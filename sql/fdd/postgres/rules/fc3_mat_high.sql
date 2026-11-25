@@ -36,6 +36,7 @@ base AS (
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 1) = 0 THEN 0
       WHEN COALESCE(mode_stable, 1) = 0 THEN 0
+      WHEN startup_ok = 0 THEN 0
       WHEN mixed_air_temperature IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL AND return_air_temperature IS NOT NULL
        AND (mixed_air_temperature - {{EPS_MAT}}) > (CASE WHEN return_air_temperature > outdoor_air_intake_temperature THEN return_air_temperature + {{EPS_RAT}} ELSE outdoor_air_intake_temperature + {{EPS_OAT}} END)
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
@@ -50,7 +51,16 @@ base AS (
         ROWS BETWEEN {{MODE_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
       ) = 0 THEN 1
       ELSE 0
-    END AS mode_stable
+    END AS mode_stable,
+    -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in
+    -- a row, this one included; unlike the restart check above, the first sample of the series counts as a start.
+    CASE
+      WHEN MIN(COALESCE(fan_on, 1)) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) = 1
+       AND COUNT(*) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) > {{STARTUP_DELAY_ROWS_PRECEDING}}
+      THEN 1 ELSE 0
+    END AS startup_ok
   FROM h
 ) h
 ),

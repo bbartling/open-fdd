@@ -17,25 +17,37 @@ median, noise deadband, operating-state context) is a different, richer algorith
 SV-RATE remains in `KNOWN_DIVERGENT` and the section above still applies. Only the SQL side reads `rate_per_h`; the pandas
 profile numbers are unchanged. Porting the profile algorithm to SQL is a separate decision, not part of the limits source.
 
-## Stress-only differences: TRIM-3 and VAV-REHEAT (#1582)
+## Stress-only difference: VAV-REHEAT (#1582)
 
-`python tests/parity/stress.py --equips 8 --days 7` compares 71 pandas twins; the 2x3 pytest dataset never reaches the
-branches below, so these two are pinned in `STRESS_ONLY_DIVERGENT` (tests/parity/test_parity.py), not in `KNOWN_DIVERGENT`.
+`python tests/parity/stress.py --equips 8 --days 7` reaches branches the 2x3 pytest dataset never does, so VAV-REHEAT is
+pinned in `STRESS_ONLY_DIVERGENT` (tests/parity/test_parity.py), not in `KNOWN_DIVERGENT`.
 
-- **VAV-REHEAT** (SQL 16.0833 h, pandas 15.9167 h on one equipment): pandas runs the rule behind the operational gate
-  `fan_running` with `startup_delay_seconds=600`; SQL has no startup holdoff. A standing fault at fan start is confirmed one
-  5-minute sample earlier in SQL at each of the two fan starts in the 7-day run (0.1667 h in total). With the holdoff removed
-  pandas equals SQL (regression test `test_vav_reheat_difference_is_exactly_the_startup_holdoff`). Same family as VAV-AHU-LEAVE,
-  OA-1 and CHW-1 ("Default startup/mode behavior is not yet fully equivalent" above). VAV-6 was a different cause
-  (the pandas frame never mapped `cooling_operating_mode_status`) and matches since #1642.
-- **TRIM-3** (SQL 1.5 h, pandas skipped on every equipment): three separate differences. (1) pandas reads the role
-  `hw-reset-request-sum`; the SQL contract and the NF role are `hot-water-reset-request-sum` (the same applies to TRIM-4 and
-  `chw-reset-request-sum` / `chilled-water-reset-request-sum`), so with contract names pandas has no input and returns
-  `SKIPPED_MISSING_ROLES`. (2) With the pandas name supplied, SQL faults when the request sum is `<=` `request_lo` and pandas
-  when it is `<` `request_lo` (the synthetic request sum takes the value 1 = `request_lo` on 78 of 384 hot samples). (3) pandas adds
-  the hydronic-flow gate with a 600 s startup holdoff. With the pandas name supplied the two still differ (SQL 1.5 h against
-  pandas 0.4167 h). Not changed here: aligning the names and the comparison changes public pandas roles and rule semantics and
-  needs an owner decision; see the follow-up on #1582.
+- **VAV-REHEAT** (SQL 16.0833 h, pandas 15.9167 h on one equipment): the pandas 600 s startup holdoff after the fan proves
+  on, which this SQL does not carry (the rule is retired into COIL-PERF by #1641). A standing fault at fan start is confirmed
+  one 5-minute sample earlier in SQL at each of the two fan starts in the 7-day run (0.1667 h in total); regression test
+  `test_vav_reheat_difference_is_exactly_the_startup_holdoff`.
+- **TRIM-3 / TRIM-4** match since #1758: roles and the `<=` comparison were aligned by #1588, and the SQL now carries the
+  hydronic-proof startup holdoff (next section).
+
+## Startup holdoff (#1758)
+
+pandas holds a run-proof gated rule off for `startup_delay_seconds` (`operational_gate.RULE_GATES`) after its gate signal
+turns on: `rows = max(1, ceil(delay / poll))`, and a sample counts only when the signal was on for the last `rows` samples,
+the first sample of the series included (a series that begins with the fan running is a start). These SQL rules carry the
+same holdoff, as a `startup_ok` window over the rule's own gate signal (`MIN(...)` and `COUNT(*)` over
+`ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW`; window functions only, so PostgreSQL, SQLite and
+DuckDB run it unchanged). The delay is the fixed internal constant `STARTUP_DELAY_MIN` (#1671: not a user tuner).
+
+| Rule | Gate signal | Delay |
+|---|---|---|
+| CHW-1 | plant proof (`proof_on`) | 15 min |
+| TRIM-3, TRIM-4 | plant proof, else the resolved run proof | 10 min |
+| HP-1 | compressor proof (`proof_on`) | 10 min |
+| OA-1, VAV-AHU-LEAVE, AHU-SATDEV, ECON-4, ECON-7, FC3, FC5, FC8, FC9 | `fan_on` | 10 min |
+
+The holdoff is row based, like pandas: a missing-row gap does not restart it (a gap longer than `MAX_GAP_HOURS` still breaks
+confirmation). Other gated rules with a pandas startup delay do not carry it yet; on the parity datasets their faults never
+start at a proof start, so no difference shows. The FC rules keep their fan-restart (mode) holdoff as well.
 
 ## Imported FC1 healthy baseline was not healthy under current rules
 
@@ -43,11 +55,11 @@ The old fixture held duct static at 1.2 against a 1.5 setpoint during ordinary f
 
 ## Default startup/mode behavior is not yet fully equivalent
 
-Some SQL rules check fan-on stability, while pandas GL36 rules suppress faults after heat/cool/economizer mode changes. The raw synthetic contract explicitly sets `mode_delay_min=0` and `startup_delay_min=0` where exposed; confirmation is tested separately. Source UI/default tuner values are retained unchanged. Passing these controlled cases does not establish full default-mode or arbitrary-tuning parity. Implement and test the selected holdoff policy before shipping those controls as equivalent.
+Some SQL rules check fan-on stability, while pandas GL36 rules suppress faults after heat/cool/economizer mode changes. The raw synthetic contract explicitly sets `mode_delay_min=0` and `startup_delay_min=0` where exposed; confirmation is tested separately. Source UI/default tuner values are retained unchanged. Passing these controlled cases does not establish full default-mode or arbitrary-tuning parity. The startup holdoff itself is now in the SQL for the rules listed under "Startup holdoff (#1758)".
 
 ## Sensor sweeps: per-series scores and elapsed silence (#1555, #1565)
 
-All five sensor sweeps score each assessable bound point independently and return `(equipment_id, series_id, sensor_role, fault_hours, covered_hours)`. The shared allowlists in `open_fdd/data/sensor_sweep_roles.json` are consumed by SQL rendering, the generated NF catalog, and the pandas oracle. `discharge_air_volume_flow_rate` is not a sweep target; `discharge_air_static_pressure` is assessed only by RANGE and SPIKE. `series_id` is the NF point UUID, so points with duplicate roles do not collapse together. An assessable series with no covered interval has `fault_hours = NULL` and `covered_hours = 0`, preserving the NF `null` result in Timescale. Missing data is scored once, by `SV-STALE` (#1673): a gap longer than `stale_after_hours` (through the requested window end, or the last equipment timestamp) is stale time for the series that stopped reporting, with or without run proof, and a bound series with no sample is stale for the whole window. `SV-FLATLINE`, `SV-RANGE` and `SV-SPIKE` hold a sample for at most `max_silence_hours`; the rest of the gap is unknown for them. Flatline windows use elapsed seconds, including the held sample that crosses the window cutoff, so irregular polling is not converted to an arbitrary row count. Their ordinary fault interval starts at the first observed sample after the tuned window is met; confirmation retains the existing sample-time semantics. Stale time starts exactly at the tuned threshold. `max_silence_hours` and `stale_after_hours` have a 0.25 h minimum and step.
+All five sensor sweeps score each assessable bound point independently and return `(equipment_id, series_id, sensor_role, fault_hours, covered_hours)`. The shared allowlists in `open_fdd/data/sensor_sweep_roles.json` are consumed by SQL rendering, the generated NF catalog, and the pandas oracle. `zone_flow` is not a sweep target; `duct_static` is assessed only by RANGE and SPIKE. `series_id` is the NF point UUID, so points with duplicate roles do not collapse together. An assessable series with no covered interval has `fault_hours = NULL` and `covered_hours = 0`, preserving the NF `null` result in Timescale. Missing data is scored once, by `SV-STALE` (#1673): a gap longer than `stale_after_hours` (through the requested window end, or the last equipment timestamp) is stale time for the series that stopped reporting, with or without run proof, and a bound series with no sample is stale for the whole window. `SV-FLATLINE`, `SV-RANGE` and `SV-SPIKE` hold a sample for at most `max_silence_hours`; the rest of the gap is unknown for them. Flatline windows use elapsed seconds, including the held sample that crosses the window cutoff, so irregular polling is not converted to an arbitrary row count. Their ordinary fault interval starts at the first observed sample after the tuned window is met; confirmation retains the existing sample-time semantics. Stale time starts exactly at the tuned threshold. `max_silence_hours` and `stale_after_hours` have a 0.25 h minimum and step.
 
 Existing 5.0.10 result points for roles outside a sweep's allowlist may remain in NF history. New runs stop publishing result values and timelines for those excluded roles; history is not deleted automatically.
 
@@ -95,4 +107,4 @@ is not affected.
 
 ## Percent / fraction contract (#1541)
 
-Damper, valve and fan-speed roles are PERCENT 0–100, start/stop commands and statuses are boolean 0/1, and humidity is PERCENT_RH 0–100, declared by `sql/fdd/input_contract.json` from `roles/openfdd-roles.json` (`role_scales.json` is generated for compatibility). No SQL rule and no pandas rule guesses a scale by magnitude. `norm_cmd` divides a PERCENT column by 100 for the pandas rules that still compute in 0–1; PID-HUNT-1 compares the column in percent points on both sides. A caller that feeds the SQL directly must supply PERCENT 0–100 and boolean 0/1.
+Every command and position role is a fraction 0-1, every status is 0/1, and humidity is %RH 0-100, declared by `sql/fdd/input_contract.json` (`role_scales.json` is generated for compatibility). No SQL rule and no pandas rule guesses a scale by magnitude any more (the `> 1.0` / `>= 1.5` branches, `pid_hunt_1`'s reverse guess and the pandas `num <= 1.5` / series-level `auto` guesses are gone). The pandas oracle's `norm_cmd` is a plain pass-through for fractions; only RCx analytics (`open_fdd/analytics`) keeps a series-level guess, for legacy mixed-scale exports. Removing the element-wise (SQL) vs series-level (pandas) guesses also removed three parity divergences: AHU-SIMUL, CHW-2 and FCU-VALVE-PASS-CLG now match. A caller that feeds the SQL directly must supply fractions and 0/1.
