@@ -36,7 +36,7 @@ Open-FDD is one product with two storage backends. DuckDB is recommended for sin
 |---|---|
 | `nf-app/` | Timescale-capable install (app id `open-fdd`): `app.json`, `static/` UI, `hooks/` (`fdd`, `weather`, `sparql`), `rules/` (SQL packs), `rcx-parity.json`, `dev/mock-nf.mjs`, `tests/` |
 | `lite/` | DuckDB install (app id `open-fdd-duckdb`, kept so existing installs keep working). Hourly FDD on Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) and the `sparql` hook (`oxigraph` `0.5.13`) |
-| `sql/fdd/` | The FDD math (83 SQL rules in `nf-app/static/fdd-catalog.json`, registry, role map). Packs in `nf-app/rules/` are generated from it. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
+| `sql/fdd/` | The FDD math (84 SQL rules in `nf-app/static/fdd-catalog.json`, registry, role map). Packs in `nf-app/rules/` are generated from it. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
 | `sql/analytics/` | Read-only analytics SQL. Pandas twins: `open_fdd/analytics/sql_*.py` |
 | `roles/` | Point-role contract `roles/openfdd-roles.json` (`1.1.0-draft.1`). 223P names are the core; Haystack is the binding overlay. QUDT local names (`DEG_C`, `PA`, …) are the wire units |
 | `openapi/`, `contract/` | UI API contract `openapi/open-fdd-ui-api.yaml` (`1.0.0`) and the Node 22 mock |
@@ -81,7 +81,7 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
    at runtime, the page CSP keeps `script-src 'self' https:` (and `connect-src 'self' https:`). Do not describe the
    app as "self-only" or "no CDN at runtime", and do not add any other remote script. Bump the Clerk pin only to a
    release at least two weeks old, in both `nf-app/static/nf.js` and `lite/static/nf.js`.
-5. **One FDD math.** Change rules in `sql/fdd`, then rebuild the catalog and packs (83 SQL rules). Node DuckDB
+5. **One FDD math.** Change rules in `sql/fdd`, then rebuild the catalog and packs (84 SQL rules). Node DuckDB
    (`@duckdb/node-api` 2.0.1-r.1, Parquet history) and Timescale run the Postgres pack. `auto` picks DuckDB unless
    Timescale is configured. A saved option named `sqlite` or `pglite` fails and names `duckdb`. Parity compares pandas
    with Node DuckDB and, when a server is configured, Timescale. If `@duckdb/node-api` does not load, the run stops.
