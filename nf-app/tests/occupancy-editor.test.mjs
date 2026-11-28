@@ -58,6 +58,7 @@ test("Overview occupancy editor draws a calendar without throwing on .disabled",
     clearTimeout,
     document: {
       getElementById: (id) => byId.get(id) || null,
+      createElementNS: (_ns, tag) => el(tag),
       createElement: (tag) => {
         const e = el(tag);
         const desc = Object.getOwnPropertyDescriptor(e, "id");
@@ -71,7 +72,7 @@ test("Overview occupancy editor draws a calendar without throwing on .disabled",
       },
     },
   });
-  for (const f of ["occupancy.js", "occupancy-editor.js"]) {
+  for (const f of ["zone-band.js", "occupancy.js", "occupancy-editor.js"]) {
     vm.runInContext(readFileSync(new URL(f, dir), "utf8"), ctx, { filename: f });
   }
   ctx.ofddTuning = { callHook: async () => ({ ok: true, source: "default", calendar: null, active: {} }) };
