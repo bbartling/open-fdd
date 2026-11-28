@@ -20,20 +20,37 @@ export const LAYER_NAMES = new Set(LAYERS.map((l) => l.name));
  *  accepted ("success": true) but applies nothing. Only an explicit base layer such as "model" or "automation" is applied. */
 export const BASE_LAYERS = new Set(LAYERS.filter((l) => l.kind === "LAYER_BASE").map((l) => l.name));
 
+// Security headers on every mock response (same policy as deploy/nf-caddy/routes.caddy) so CI ZAP baseline
+// sees them on NF console stubs such as GET /api and /robots.txt, not only on the static app.
+export const PAGE_CSP = "default-src 'self'; script-src 'self' https:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+export const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), usb=(), payment=()",
+  "Content-Security-Policy": PAGE_CSP,
+};
+export function withSecurityHeaders(extra = {}) {
+  return { ...SECURITY_HEADERS, ...extra };
+}
+
 // ---- errors NF's gateway sends ---------------------------------------------------------------------
 // Console API errors are an EMPTY body: gRPC-style failures carry content-type application/grpc, JSON decode
 // failures text/plain. A client that does r.json() on them throws. Routes NF does not have answer with the web
 // console (index.html, 200) for a GET and a 405 text/html for anything else.
 export function emptyError(res, status, contentType = "application/grpc") {
-  res.writeHead(status, { "Content-Type": contentType });
+  res.writeHead(status, withSecurityHeaders({ "Content-Type": contentType }));
   res.end();
 }
 export const grpcError = (res, status) => emptyError(res, status, "application/grpc");
 export const textError = (res, status) => emptyError(res, status, "text/plain");
 const SPA = "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\" /><title>Normal Framework</title></head><body><div id=\"root\"></div></body></html>\n";
 export function unknownRoute(res, method) {
-  if (method === "GET") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(SPA); }
-  res.writeHead(405, { "Content-Type": "text/html; charset=utf-8" });
+  if (method === "GET") {
+    res.writeHead(200, withSecurityHeaders({ "Content-Type": "text/html; charset=utf-8" }));
+    return res.end(SPA);
+  }
+  res.writeHead(405, withSecurityHeaders({ "Content-Type": "text/html; charset=utf-8" }));
   return res.end("");
 }
 

@@ -256,7 +256,7 @@ function data(params) {
 }
 
 const json = (res, code, body) => {
-  res.writeHead(code, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" });
+  res.writeHead(code, real.withSecurityHeaders({ "Content-Type": "application/json" }));
   res.end(JSON.stringify(body));
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json" };
@@ -369,7 +369,10 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, async (req, res) 
   }
   if (p === "/api/v1/apps/open-fdd/dependencies" && req.method === "PATCH") return json(res, 200, { success: true });
   if (p === "/api/v1/apps/open-fdd/restart" && req.method === "PATCH") return json(res, 200, { success: true });
-  if (p === "/" || p === "/api/v1/apps/static/open-fdd") { res.writeHead(302, { Location: APP_PREFIX }); return res.end(); }
+  if (p === "/" || p === "/api/v1/apps/static/open-fdd") {
+    res.writeHead(302, real.withSecurityHeaders({ Location: APP_PREFIX }));
+    return res.end();
+  }
   if (p === `${APP_PREFIX}version.json`) {
     // Same shape nf_app_sync.py writes on deploy (VERSION + git commit); dev mock marks it "dev".
     const root = path.join(HERE, "..", "..");
@@ -379,13 +382,16 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, async (req, res) 
   if (p.startsWith(APP_PREFIX)) {
     const rel = decodeURIComponent(p.slice(APP_PREFIX.length)) || "index.html";
     const file = path.join(STATIC, rel);
-    if (!file.startsWith(STATIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
-    // Same security headers as the Caddy front door (deploy/nf-caddy/routes.caddy), so the CI ZAP
-    // scan of the mock reflects a production deployment.
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff", "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "strict-origin-when-cross-origin",
-      "Permissions-Policy": "camera=(), microphone=(), geolocation=(), usb=(), payment=()",
-      "Content-Security-Policy": "frame-ancestors 'self'" });
+    if (!file.startsWith(STATIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404, real.withSecurityHeaders());
+      return res.end();
+    }
+  // Same security headers as the Caddy front door (deploy/nf-caddy/routes.caddy), so the CI ZAP
+  // scan of the mock reflects a production deployment.
+    res.writeHead(200, real.withSecurityHeaders({
+      "Content-Type": TYPES[path.extname(file)] || "application/octet-stream",
+      "Cache-Control": "no-store",
+    }));
     return res.end(fs.readFileSync(file));
   }
   if (p === "/api/v1/platform/info") return json(res, 200, real.platformInfo({ real: REAL_NF, version: "mock-3.10", timezone: REAL_NF ? "Etc/UTC" : "" }));
@@ -447,7 +453,7 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, async (req, res) 
     return one ? json(res, 200, { schedule: one }) : real.grpcError(res, 404);   // NF: an empty application/grpc 404
   }
   if (p === "/api/v1/equipment/classes") return json(res, 200, real.recorded("equipment__classes"));   // empty list without a page size, total as a string
-  if (p === "/api/v1/point/updates/data") { res.writeHead(204); return res.end(); }
+  if (p === "/api/v1/point/updates/data") { res.writeHead(204, real.withSecurityHeaders()); return res.end(); }
   // Real NF 3.10: GET /sites lists none until a site is configured, yet its totalCount still counts the model SITE records.
   if (p === "/api/v1/sites") return json(res, 200, REAL_NF ? { sites: [], totalCount: String(sites.length) } : { sites: sites.map((s) => ({ id: s.id, name: s.dis, latitude: s.lat, longitude: s.lon, timezone: s.tz })) });
   if (p === "/api/v1/bacnet/configuration") return json(res, 200, REAL_NF ? real.recorded("bacnet__configuration") : { ...real.recorded("bacnet__configuration"), deviceInstance: 54321, deviceName: "MockNF" });

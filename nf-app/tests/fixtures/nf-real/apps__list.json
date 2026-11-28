@@ -444,7 +444,7 @@
     {
      "id": "open-fdd-duckdb",
      "name": "Open-FDD DuckDB",
-     "description": "Open-FDD (DuckDB, single site) for Normal Framework. Tag-driven dashboard, charts, BACnet server view, RDF export, an Open-Meteo weather hook, and an hourly FDD hook on server-side Node DuckDB. Source of truth: open-fdd lite/",
+     "description": "Open-FDD with the DuckDB backend (single site) for Normal Framework. Tag-driven dashboard, charts, BACnet server view, RDF export, an Open-Meteo weather hook, and an hourly FDD hook on server-side Node DuckDB. Source of truth: lite/ install layout in the repo.",
      "runtime": "RUNTIME_NODE_JS",
      "compatibilityDate": "",
      "hooks": [
