@@ -23,7 +23,7 @@ records what moved where, what was deliberately left behind, and what to watch f
 | Edge-box architecture diagrams | [Architecture](../../architecture.html) (three diagrams; the big picture was already there) |
 | Enhancements backlog | [Development](../../development.html), Roadmap ideas |
 | BACnet site scanner (CSV + RDF) | [`tools/bacnet-scan/`](https://github.com/bbartling/open-fdd/tree/master/tools/bacnet-scan) (`bacnet_site_scan.py` only) |
-| DuckDB vs Timescale guidance | [editions](editions.html) |
+| DuckDB vs Timescale guidance | [editions](../../editions.html) |
 
 ## What was left out, and why
 

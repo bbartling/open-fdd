@@ -88,10 +88,10 @@ Updates and remote `SERVICE` queries are refused. Request and response shapes ar
 A client script can ask the site model which points it wants and get their history back in one step, then run the
 pandas reference rules on its own machine:
 
-| Edition | Path |
+| Install | Path |
 |---|---|
-| Full | `sparql-data` hook: SELECT / ASK only, the matched points' history from NF `point/data` (raw or resampled) or Timescale (`source=timescale`), at most 200 points a page (`pointOffset`), at most 190 000 UTF-8 bytes an answer (cut on a timestamp, continue from `next_from`), every page pinned to one model `snapshot` |
-| Lite | `rdf` hook hands over the model Turtle in pages; the client runs the query with pyoxigraph (same SELECT / ASK policy and the same answers as the Full hook) and reads history through NF `point/data` |
+| Timescale (`open-fdd`) | `sparql-data` hook: SELECT / ASK only, the matched points' history from NF `point/data` (raw or resampled) or Timescale (`source=timescale`), at most 200 points a page (`pointOffset`), at most 190 000 UTF-8 bytes an answer (cut on a timestamp, continue from `next_from`), every page pinned to one model `snapshot` |
+| DuckDB (`open-fdd-duckdb`) | `rdf` hook hands over the model Turtle in pages; the client runs the query with pyoxigraph (same SELECT / ASK policy and the same answers as the Timescale hook) and reads history through NF `point/data` |
 
 ```bash
 open-fdd-nf sparql examples/sparql_data/ahu_points.rq --days 7 --rules FC1,FC3

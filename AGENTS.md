@@ -28,7 +28,7 @@ opening a new issue.
 
 ## Deployment backends
 
-Open-FDD is one product with two storage backends. DuckDB is recommended for single-building deployments (edge, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. Do not reintroduce Lite or Full as product names. The install id `open-fdd-duckdb`, the `lite/` tree and `APP_ID` stay so existing installs keep working.
+Open-FDD is one product with two storage backends. DuckDB is recommended for single-building deployments (edge, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. Do not reintroduce Lite or Full as product names. The DuckDB install id is `open-fdd-duckdb` (`lite/app.json`); the Timescale-capable install id stays `open-fdd`. Upgrade from the retired id `open-fdd-lite` with `install lite/app.json --remove-old --yes`.
 
 ## Layout
 
