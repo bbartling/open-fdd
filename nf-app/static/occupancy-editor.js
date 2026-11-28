@@ -68,7 +68,7 @@
         input.setAttribute("aria-label", `${O().DAY_LABELS[d]} ${key}`);
         if (type === "checkbox") input.checked = st.calendar.days[d].occupied;
         else input.value = st.calendar.days[d][key];
-        controls[key === "occupancy_status" ? "occupied" : key] = input; td.append(input); row.append(td);   // the checkbox is c.occupied below (its element id keeps the occupancy_status name)
+        controls[key] = input; td.append(input); row.append(td);
       }
       inputs.set(d, controls); body.append(row);
     }

@@ -54,7 +54,7 @@ VERSION_FILE = ROOT / "VERSION"
 DIST = ROOT / "dist"
 # What sql/fdd/render_rule.py reads, shipped at the same relative paths under templates/.
 TEMPLATE_FILES = ["sql/fdd/render_rule.py", "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
-                  "sql/fdd/role_map.json", "open_fdd/rules/sensor_sweep_catalog.py",
+                  "sql/fdd/role_map.json", "open_fdd/rules/sensor_sweep_catalog.py", "open_fdd/analytics/zone_band.py",
                   "open_fdd/data/sensor_sweep_roles.json", "open_fdd/data/sensor_sweep_limits.json"]
 TEMPLATE_GLOB = "sql/fdd/postgres/rules/*.sql"
 
