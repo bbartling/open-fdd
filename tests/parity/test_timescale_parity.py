@@ -39,8 +39,8 @@ def summary(verdict) -> dict:
 
 
 def test_baseline_file_is_the_documented_verdict():
-    assert [d["verdict"] for d in _BASE] == [{"compared": 77, "matched": 60, "known_divergent": 17, "unexpected": 0},
-                                             {"compared": 77, "matched": 62, "known_divergent": 15, "unexpected": 0}]
+    assert [d["verdict"] for d in _BASE] == [{"compared": 77, "matched": 69, "known_divergent": 8, "unexpected": 0},
+                                             {"compared": 77, "matched": 70, "known_divergent": 7, "unexpected": 0}]
 
 
 def test_baseline_verdict_on_pglite(ds):
@@ -167,5 +167,8 @@ def test_timescale_native_unit_ingestion_conversion_reproduces_the_si_dataset(ds
     assert bad == [], bad
     tie_only = engines_disagree({"duckdb": pg_rows, "timescale": pg_same}, "timescale", ref_engine="duckdb")
     assert all(not r.startswith(("UTIL-", "OAT-METEO")) for r in tie_only), tie_only
-    verdict = compare(ts_rows, reference(ds), Policy.default(ARGS["profile"], stress=True))
+    # #1758: the verdict is on the inputs the engine saw. The imperial round trip moves a value by ~1e-15, which flips a
+    # sample sitting exactly on a threshold (AHU-SATDEV: sat - sat_sp = 5 degF = SAT_DEV_ERR) in pandas and SQL alike;
+    # conversion accuracy itself is history_mismatches above, and the SI test pins the verdict on the original dataset.
+    verdict = compare(ts_rows, reference(adapter.loaded_dataset(ds)), Policy.default(ARGS["profile"], stress=True))
     assert summary(verdict) == PINNED["verdict"], verdict.summary()
