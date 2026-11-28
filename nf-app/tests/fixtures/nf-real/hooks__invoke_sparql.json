@@ -2,7 +2,7 @@
  "id": "hooks__invoke_sparql",
  "request": {
   "method": "POST",
-  "path": "/api/v1/apps/open-fdd-lite/hooks/sparql",
+  "path": "/api/v1/apps/open-fdd-duckdb/hooks/sparql",
   "body": {
    "query": "SELECT * WHERE {?s ?p ?o} LIMIT 1"
   }

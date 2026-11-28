@@ -12,7 +12,7 @@ Open-FDD is one product with two storage backends. Both read the same Haystack m
 |---|---|---|
 | Recommended for | One building: an edge box, a Raspberry Pi, or another embedded host | Several sites, a campus, or a portfolio |
 | History | Parquet on disk, Node `@duckdb/node-api` 2.0.1-r.1 | NF's TimescaleDB connector |
-| Current install | [`lite/`](https://github.com/bbartling/open-fdd/tree/master/lite), app id `open-fdd-lite` | [`nf-app/`](https://github.com/bbartling/open-fdd/tree/master/nf-app), app id `open-fdd` |
+| Current install | [`lite/`](https://github.com/bbartling/open-fdd/tree/master/lite), app id `open-fdd-duckdb` | [`nf-app/`](https://github.com/bbartling/open-fdd/tree/master/nf-app), app id `open-fdd` |
 | Screens | Overview, Charts, Backend server, Model/RDF | Those, plus Analytics, Fault detection, Export, and the Overview retro-commissioning panels |
 
 `engine: auto` uses Timescale on a Timescale install or when the `timescale` option is set. Otherwise it uses DuckDB. `sqlite` and `pglite` are not backends. Naming either fails the run.

@@ -1,4 +1,4 @@
-// node --test lite/tests — logic tests for Open-FDD Lite (no NF, no browser).
+// node --test lite/tests — logic tests for Open-FDD DuckDB (no NF, no browser).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -126,8 +126,8 @@ test("Lite chart range helpers encode URL state, resolve presets and chunk bound
 
 test("manifest: the app id is the slug of the name (NF derives the id from the name)", () => {
   const { id, name } = manifest.application;
-  assert.equal(name, "Open-FDD Lite");
-  assert.equal(id, "open-fdd-lite");
+  assert.equal(name, "Open-FDD DuckDB");
+  assert.equal(id, "open-fdd-duckdb");
   assert.equal(id, appSlug(name));
 });
 
@@ -166,7 +166,7 @@ test("renamed everywhere: no Bench Viz / bench-viz left in the shipped code, pag
   // `replaces` in app.json names the predecessor apps `install --remove-old` deletes: the one allowed mention
   const shipped = (f) => (f === "app.json" ? JSON.stringify({ ...manifest, replaces: undefined }) : read(f));
   for (const f of files) assert.ok(!/bench[ -_]?viz/i.test(shipped(f)), `${f} still says Bench Viz`);
-  assert.deepEqual(manifest.replaces, ["bench-viz", "open-meteo-weather"]);
+  assert.deepEqual(manifest.replaces, ["bench-viz", "open-meteo-weather", "open-fdd-lite"]);
   for (const f of ["index.html", "chart.html", "tree.html"]) {
     const html = read(`static/${f}`);
     assert.match(html, /<title>Open-FDD/);
@@ -220,7 +220,7 @@ test("pickSite: a configured site must exist and have coordinates", () => {
   assert.throws(() => hook.pickSite([S("a", 10, 20), S("b", 0, 0)], "b"), /no latitude\/longitude/);
 });
 
-test("the weather hook is the Full edition's hook (one shared source, scripts/nf/sync_shared.py)", () => {
+test("the weather hook matches the Timescale install (one shared source, scripts/nf/sync_shared.py)", () => {
   const full = path.join(root, "..", "nf-app", "hooks", "weather.js");
   if (!existsSync(full)) return;
   const lf = (s) => s.replace(/\r\n/g, "\n").replace(/\('(full|lite)'\);/, "('X');");
@@ -315,17 +315,17 @@ test("hook run: location from NF /sites, AVs created at the configured instances
       assert.equal(o.bacnet, null, JSON.stringify(config));
       assert.ok(!calls.some((c) => c.includes("/bacnet/")), calls.join(" | "));
     }
-    // the Full edition runs the same code and mirrors by default too; the same option turns it off
+    // the Timescale install runs the same code and mirrors by default too; the same option turns it off
     const full = require(path.join(root, "..", "nf-app", "hooks", "weather.js"));
     assert.equal(full.OFDD_EDITION, "full");
     calls.length = 0;
     const fo = await full({ globalVariables: vars, sdk, config: {} });
-    assert.deepEqual(Object.keys(fo.bacnet), ["av.1", "av.2", "av.3"], "Full mirrors by default");
+    assert.deepEqual(Object.keys(fo.bacnet), ["av.1", "av.2", "av.3"], "Timescale install mirrors by default");
     assert.ok(calls.some((c) => c.includes("/bacnet/local")), calls.join(" | "));
     for (const config of [{ bacnetMirror: false }, { bacnetMirror: "false" }, { bacnet_mirror: false }]) {
       calls.length = 0;
       const off = await full({ globalVariables: vars, sdk, config });
-      assert.equal(off.bacnet, null, `Full ${JSON.stringify(config)}`);
+      assert.equal(off.bacnet, null, `Timescale ${JSON.stringify(config)}`);
       assert.ok(!calls.some((c) => c.includes("/bacnet/")), calls.join(" | "));
     }
   } finally {

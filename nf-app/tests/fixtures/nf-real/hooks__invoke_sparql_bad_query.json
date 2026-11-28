@@ -2,7 +2,7 @@
  "id": "hooks__invoke_sparql_bad_query",
  "request": {
   "method": "POST",
-  "path": "/api/v1/apps/open-fdd-lite/hooks/sparql",
+  "path": "/api/v1/apps/open-fdd-duckdb/hooks/sparql",
   "body": {
    "query": "SELEKT nonsense"
   }

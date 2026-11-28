@@ -6,7 +6,7 @@
 // returns one value per window (7 days of one sensor: 916 KB raw vs 14 KB hourly).
 // Used by the Charts tab (app-core.js) and the standalone chart.html. Needs nf.js, model.js and
 // theme.js: options here are theme-free (colors come from the registered ECharts themes). units.js is optional
-// (Full only): without it the display helpers show values and units as NF stores them.
+// (Timescale install only): without it the display helpers show values and units as NF stores them.
 
 const unitLabel = (u) => u || "";
 
@@ -20,7 +20,7 @@ const dispUnit = (p) => (typeof ofddUnits === "undefined" ? p.units || "" : ofdd
 /** [[ms, value], ...] of point `p` converted to the display system. */
 const dispSeries = (p, arr) => (typeof ofddUnits === "undefined" || !arr ? arr : arr.map(([t, v]) => [t, dispVal(p, v)]));
 /** An SI temperature (°C) as display text, e.g. "74.0 °F" (imperial) or "23.3 °C" (si). Without units.js
- *  (Lite) the display system is imperial, as everywhere else in the UI. */
+ *  (DuckDB install) the display system is imperial, as everywhere else in the UI. */
 const dispTempC = (c, d = 1) => {
   if (c == null || !Number.isFinite(Number(c))) return "–";
   const r = typeof ofddUnits !== "undefined" ? ofddUnits.fromSI(Number(c), "°C", unitSystem())
@@ -782,7 +782,7 @@ async function resolveChartSelection(list, state, { siteTz = "UTC", nowMs = Date
   if (state?.preset === "all" && list.length) {
     const found = (await oldestSamples(list)).filter(Number.isFinite);
     if (found.length) { oldestMs = Math.min(...found); oldestSource = "nf"; }
-    // Full: history that only Timescale still holds (older than NF's own retention) belongs to "All" too (#1612).
+    // Timescale install: history that only Timescale still holds (older than NF's own retention) belongs to "All" too (#1612).
     const tsOldest = typeof globalThis.ofddTimescaleOldest === "function" ? globalThis.ofddTimescaleOldest : null;
     const numeric = list.filter((p) => p.kind !== "String" && p.kind !== "Enum").map((p) => p.uuid);
     if (tsOldest && numeric.length) {

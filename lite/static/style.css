@@ -1,4 +1,4 @@
-/* Open-FDD Lite styles on top of base.css (shared/static/base.css): nothing edition-specific yet. */
+/* Open-FDD DuckDB install styles on top of base.css (shared/static/base.css): nothing install-specific yet. */
 
 /* ---- Overview (5.0.20): the Points section (one device) ------------------------------------------------------- */
 #overviewPoints { display: grid; gap: 14px; margin-top: 14px; }

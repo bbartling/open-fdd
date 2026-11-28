@@ -8,7 +8,7 @@ and ``lite/`` with a manifest (``app.json``: application + file map + hooks) for
 root is not an app. This script turns a manifest into the tree NF expects, from the same file map and hook definitions that
 ``nf_app_sync.py`` pushes (so the two install paths cannot disagree):
 
-    python scripts/nf/build_app_dist.py --edition lite --out build/dist            # build/dist/open-fdd-lite/
+    python scripts/nf/build_app_dist.py --edition lite --out build/dist            # build/dist/open-fdd-duckdb/
     python scripts/nf/build_app_dist.py --edition both --out build/dist --zip      # + open-fdd-<edition>-<version>.zip each
     python scripts/nf/build_app_dist.py --check                                    # build both in a temp dir and verify (CI, pytest)
 
@@ -125,7 +125,7 @@ def apply_recipe(tree: Path, recipe: str) -> None:
 def build(edition: str, out: Path, recipe: str | None = None) -> tuple[Path, list[str]]:
     """Write the install tree of `edition` to out/<application id>/ and return (tree dir, relative file list).
 
-    Full has two recipes. `duckdb` (the default) is the single-site build; `timescale` is the Timescale build.
+    The Timescale install (`edition=full`) has two recipes. `duckdb` (the default) is the single-site build; `timescale` is the Timescale build.
     The Timescale tree is `out/<app-id>-timescale` so both can sit side by side. The app id inside stays `open-fdd`.
     """
     sync = _load_sync()
@@ -230,14 +230,14 @@ def problems(edition: str, tree: Path, files: list[str], recipe: str | None = No
     else:
         deps = json.loads((tree / "package.json").read_text(encoding="utf-8")).get("dependencies") or {}
         if deps != RECIPE_DEPS["duckdb"]:
-            bad.append(f"Lite install dependencies {sorted(deps)} are not DuckDB plus oxigraph")
+            bad.append(f"DuckDB install dependencies {sorted(deps)} are not DuckDB plus oxigraph")
         if any(name in deps for name in ("sql.js", "@electric-sql/pglite", "pg")):
-            bad.append("Lite install pulls a retired or Timescale dependency")
+            bad.append("DuckDB install pulls a retired or Timescale dependency")
         names = "\n".join(files)
         if "hooks/fdd.js" not in names:
-            bad.append("Lite tree has no FDD hook")
+            bad.append("DuckDB tree has no FDD hook")
         if re.search(r"sql-wasm|pack-sqlite|duckdb-wasm|pglite", names, re.I):
-            bad.append("Lite tree ships a SQLite, PGlite, or WASM engine file")
+            bad.append("DuckDB tree ships a SQLite, PGlite, or WASM engine file")
     for path in files:
         if "pack-sqlite" in path or "sql.js" in path or path.endswith(".wasm") or "vendor/oxigraph/" in path:
             bad.append(f"app bundle still ships {path}")

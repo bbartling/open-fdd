@@ -51,7 +51,7 @@ Open-FDD is one product with two storage backends.
 | | DuckDB | Timescale |
 |---|---|---|
 | Recommended for | One building: edge, Raspberry Pi, embedded | Several sites, a campus, or a portfolio |
-| Install | `lite/app.json` (app id `open-fdd-lite`) | `nf-app/app.json` (app id `open-fdd`) |
+| Install | `lite/app.json` (app id `open-fdd-duckdb`) | `nf-app/app.json` (app id `open-fdd`) |
 | Deploy | `python3 scripts/nf/hooks/nf_app_sync.py --env <env> push lite/app.json` | `... push nf-app/app.json` |
 
 ## Quick start
@@ -79,7 +79,7 @@ python3 -m pytest tests -q
 | Path | Contents |
 |---|---|
 | [`nf-app/`](https://github.com/bbartling/open-fdd/blob/master/nf-app/README.md) | Timescale-capable install: UI, hooks, rule packs, tests, mock NF |
-| [`lite/`](https://github.com/bbartling/open-fdd/blob/master/lite/README.md) | DuckDB install (app id `open-fdd-lite`) |
+| [`lite/`](https://github.com/bbartling/open-fdd/blob/master/lite/README.md) | DuckDB install (app id `open-fdd-duckdb`) |
 | [`sql/fdd/`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/README.md) | Fault rules (SQL), registry, role scales, tuning catalog |
 | [`open_fdd/`](https://github.com/bbartling/open-fdd/tree/master/open_fdd) | PyPI package: pandas reference rules and NF agent tools |
 | [`scripts/nf/`](https://github.com/bbartling/open-fdd/tree/master/scripts/nf) | Build and deploy tooling |

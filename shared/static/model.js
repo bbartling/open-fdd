@@ -218,8 +218,8 @@ function rdfBaseOf() {
  * hard-coded host); with neither, the URL is omitted and the uuid is the only key. NF's class and
  * the FDD hook's ruleRef are exported as local:nfClass / local:ruleRef (defined as rdf:Property), and an
  * explicit `ofddRole` attr as local:ofddRole.
- * Full edition: pass opts.timescale = { label, uri } to add a second reference per point,
- * stored at local:store_timescaledb (same uuid; the TimescaleDB rows are keyed by it). Lite has no
+ * Timescale install: pass opts.timescale = { label, uri } to add a second reference per point,
+ * stored at local:store_timescaledb (same uuid; the TimescaleDB rows are keyed by it). DuckDB has no
  * TimescaleDB and never passes it.
  */
 function modelToTurtle(model, base, opts = {}) {
