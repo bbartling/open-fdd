@@ -1,6 +1,6 @@
 ---
 name: deploy-to-nf-box
-description: Deploy the Open-FDD full app or Lite to an NF box with nf_app_sync.py or the NF MCP.
+description: Deploy Open-FDD (DuckDB or Timescale install) to an NF box with nf_app_sync.py or the NF MCP.
 ---
 # deploy-to-nf-box
 

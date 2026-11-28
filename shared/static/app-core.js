@@ -1,10 +1,10 @@
-// Open-FDD dashboard shell, shared by both editions (source: shared/static/app-core.js, copied into nf-app/ and lite/ by
-// scripts/nf/sync_shared.py). It owns what Full and Lite have in common: the top bar (site picker, live pill, theme), the
+// Open-FDD dashboard shell, shared by both installs (source: shared/static/app-core.js, copied into nf-app/ and lite/ by
+// scripts/nf/sync_shared.py). It owns what DuckDB and Timescale installs have in common: the top bar (site picker, live pill, theme), the
 // per-tab equip pickers, the tab router, Overview (with its Points section), Charts, BACnet Server and Model & RDF, and the
 // live loop. There is no "all devices" choice anywhere: a picker always names one device (or the Weather category).
 // Everything renders from `model` (model.js: Haystack SITE / EQUIPMENT / DEVICE records + point markers and refs), so the
 // same page works on any NF whose points are tagged. The edition's own app.js loads after this file, registers the tabs
-// only that edition has (Full: FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
+// only that install has (Timescale: FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
 //
 // Needs (classic scripts, in this order): nf.js, model.js, theme.js, charts.js, then this file, then app.js.
 
@@ -486,7 +486,7 @@ async function renderPointHistory() {
   if (read !== pointHistoryRead) return;
   const effectiveWindowSec = fetched.windowSec;
   const history = dispSeries(p, fetched.series.get(p.uuid) || []);
-  // Full only: drop buckets recorded under an older output unit (rcx.js); Lite shows the history as is.
+  // Timescale install only: drop buckets recorded under an older output unit (rcx.js); DuckDB shows the history as is.
   const data = typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
   ofddRender(mk("histChart"), chartOptionSiteTime({
     tooltip, grid: { left: 50, right: 20, top: 30, bottom: 50 },

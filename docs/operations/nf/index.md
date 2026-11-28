@@ -11,7 +11,7 @@ credential is baked in, and every command uses placeholders such as `192.0.2.10`
 
 | Page | Read it when |
 |---|---|
-| [Lite or full](lite-vs-full.html) | choosing which edition a host should run |
+| [DuckDB vs Timescale](../../editions.html) | choosing which backend a host should run |
 | [Front door (Caddy)](front-door-caddy.html) | the LAN needs a login in front of NF, or HTTPS |
 | [Upgrade NF (compose)](nf-upgrade-compose.html) | changing NF's image tag or pulling the same tag |
 | [Haystack tagging](haystack-tagging.html) | points exist in NF but the dashboard or rules do not bind them |

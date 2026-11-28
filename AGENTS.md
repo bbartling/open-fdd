@@ -28,14 +28,14 @@ opening a new issue.
 
 ## Deployment backends
 
-Open-FDD is one product with two storage backends. DuckDB is recommended for single-building deployments (edge, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. Do not reintroduce Lite or Full as product names. The install id `open-fdd-lite`, the `lite/` tree and `APP_ID` stay so existing installs keep working.
+Open-FDD is one product with two storage backends. DuckDB is recommended for single-building deployments (edge, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. Do not reintroduce Lite or Full as product names. The DuckDB install id is `open-fdd-duckdb` (`lite/app.json`); the Timescale-capable install id stays `open-fdd`. Upgrade from the retired id `open-fdd-lite` with `install lite/app.json --remove-old --yes`.
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `nf-app/` | Timescale-capable install (app id `open-fdd`): `app.json`, `static/` UI, `hooks/` (`fdd`, `weather`, `sparql`), `rules/` (SQL packs), `rcx-parity.json`, `dev/mock-nf.mjs`, `tests/` |
-| `lite/` | DuckDB install (app id `open-fdd-lite`, kept so existing installs keep working). Hourly FDD on Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) and the `sparql` hook (`oxigraph` `0.5.13`) |
+| `lite/` | DuckDB install (app id `open-fdd-duckdb`, kept so existing installs keep working). Hourly FDD on Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) and the `sparql` hook (`oxigraph` `0.5.13`) |
 | `sql/fdd/` | The FDD math (83 SQL rules in `nf-app/static/fdd-catalog.json`, registry, role map). Packs in `nf-app/rules/` are generated from it. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
 | `sql/analytics/` | Read-only analytics SQL. Pandas twins: `open_fdd/analytics/sql_*.py` |
 | `roles/` | Point-role contract `roles/openfdd-roles.json` (`1.1.0-draft.1`). 223P names are the core; Haystack is the binding overlay. QUDT local names (`DEG_C`, `PA`, …) are the wire units |
@@ -138,7 +138,7 @@ Local development needs no NF box: `node nf-app/dev/mock-nf.mjs`, then open
 
 ```bash
 python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env push nf-app/app.json     # full
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env push lite/app.json       # Lite
+python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env push lite/app.json       # DuckDB
 ```
 
 The env file (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`) lives outside git. The alternative is the
@@ -147,7 +147,7 @@ minutes, so reload with `?v=N` after a deploy.
 
 ## Never
 
-- Never deploy heavy things to a Pi or other small box: build, test and run engines on a PC; the Pi runs Lite only.
+- Never deploy heavy things to a Pi or other small box: build, test and run engines on a PC; the Pi runs the DuckDB install only.
 - Never write BACnet (or any protocol) to field devices. Agents do not write a controller station (setpoints,
   schedules, programs). The app writes only its own result points and weather variables, and only a human deploy does that.
 - Agents do not map or poll every point on a live HVAC system. Read the NF model and the points the task names.

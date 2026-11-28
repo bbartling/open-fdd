@@ -1,8 +1,8 @@
 {
- "id": "hook_runs__open-fdd-lite__open-meteo-weather__last",
+ "id": "hook_runs__open-fdd-duckdb__open-meteo-weather__last",
  "request": {
   "method": "GET",
-  "path": "/api/v1/apps/open-fdd-lite/hooks/open-meteo-weather/runs?page_size=1&include_results=true"
+  "path": "/api/v1/apps/open-fdd-duckdb/hooks/open-meteo-weather/runs?page_size=1&include_results=true"
  },
  "response": {
   "status": 200,

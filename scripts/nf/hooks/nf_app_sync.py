@@ -18,6 +18,8 @@ read-only and cannot deploy).
     python3 $S --env $ENV install $M
     python3 $S --env $ENV install $M --remove-old          # also LIST the predecessor apps / orphan points
     python3 $S --env $ENV install $M --remove-old --yes    # ... and delete the predecessor apps
+    # DuckDB install id changed from open-fdd-lite to open-fdd-duckdb (5.0.22+):
+    python3 $S --env $ENV install lite/app.json --remove-old --yes
     python3 $S --env $ENV uninstall $M [--yes]             # dry run unless --yes
     python3 $S --env $ENV doctor $M                        # read-only pass/fail checks
     python3 $S --env $ENV prune-points $M [--stale-days 30]  # LIST this app's orphan / long-stale points (dry run)
@@ -2050,7 +2052,7 @@ def bootstrap_schema_probe(c, m: dict, a, app: dict, app_id: str, clock=time.mon
 
 def install_schema_gate(c, m: dict, a, prior: dict | None, app_id: str, environ, clock=time.monotonic,
                         sleep=time.sleep, dry_run: bool = False) -> tuple[str, str, bool]:
-    """(level, text, bootstrapped) for the install's Timescale schema check. level: SKIP (Lite / no Timescale / no app),
+    """(level, text, bootstrapped) for the install's Timescale schema check. level: SKIP (DuckDB install / no Timescale / no app),
     PASS, FAIL, DRIFT (a probe file was hand-edited), DRYRUN (a bootstrap would be needed; nothing was written).
     The probe on the box is used when it is current; an app with no `schema` hook, or one whose probe reports an older
     required schema than this release, gets the probe bootstrapped first. A manifest that ships no probe keeps the
@@ -2131,7 +2133,7 @@ def push_schema_verdict(c, m: dict, prior: dict, app_id: str, environ=None, cloc
 
 def schema_preflight(c, app: dict, app_id: str, environ=None, **kw) -> tuple[str, str]:
     """Schema check order: the NF-side probe when the installed app has it, else the NF_TIMESCALE_PREFLIGHT_DSN path
-    (psql), else a refusal that names both remedies. SKIP on Lite or a non-Timescale engine."""
+    (psql), else a refusal that names both remedies. SKIP on the DuckDB install or a non-Timescale engine."""
     engine = str(option_scalar(app, "engine") or "auto").strip().lower()
     if engine in RETIRED_ENGINES:
         return "FAIL", retired_engine_message(engine)
@@ -2303,7 +2305,7 @@ def hand_edit_line(drift: dict) -> tuple[str, str, str]:
                                   "(--save-remote DIR keeps the box copies first)")
 
 
-# hook ids of the weather hook in the two editions (Full: weather, Lite: open-meteo-weather)
+# hook ids of the weather hook in the two installs (Timescale: weather, DuckDB: open-meteo-weather)
 WEATHER_HOOK_IDS = ("weather", "open-meteo-weather")
 
 
@@ -2580,7 +2582,7 @@ def cmd_doctor(c, m: dict, now: datetime.datetime | None = None, environ=None) -
         line("WARN", "timescale schema", "schema probe not installed yet; install will bootstrap it")
     else:
         schema_lvl, schema_text = schema_preflight(c, a, app_id, environ)
-        line(schema_lvl, "timescale schema", schema_text or "not selected (Lite, or DuckDB without a Timescale connection)")
+        line(schema_lvl, "timescale schema", schema_text or "not selected (DuckDB install, or DuckDB without a Timescale connection)")
     try:
         drift = find_drift(c, m)
     except SystemExit as e:

@@ -30,7 +30,20 @@ from typing import Any, Callable, Iterable, Mapping
 from open_fdd.nf.client import NFClient, NFError, to_iso_z, parse_nf_ts
 
 APP_FULL = "open-fdd"
-APP_LITE = "open-fdd-lite"
+APP_DUCKDB = "open-fdd-duckdb"
+LEGACY_DUCKDB_APP_IDS = ("open-fdd-lite",)
+# Backward-compatible alias for callers that still import APP_LITE.
+APP_LITE = APP_DUCKDB
+
+
+def installed_duckdb_app(apps: set[str] | frozenset[str]) -> str:
+    """The DuckDB NF app id on this box (new id, or the legacy id until migrated)."""
+    if APP_DUCKDB in apps:
+        return APP_DUCKDB
+    for legacy in LEGACY_DUCKDB_APP_IDS:
+        if legacy in apps:
+            return legacy
+    return APP_DUCKDB
 HOOK_DATA = "sparql-data"
 HOOK_RDF = "rdf"
 POINT_LIMIT = 200
@@ -447,14 +460,15 @@ def fetch_auto(client: NFClient, query: str, start: datetime | str, end: datetim
         raise NFError("mode must be auto, hook or local")
     window = 0 if bucket == "raw" else _bucket_sec(bucket)
     if mode == "local":
-        return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_LITE, **kw)
+        return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_DUCKDB, **kw)
     if mode == "hook":
         return fetch(hook_transport(client, app_id or APP_FULL), query, start, end, bucket=bucket, **kw)
     apps = {a.get("id") for a in (client.get("/api/v1/apps").get("applications") or client.get("/api/v1/apps").get("apps") or [])}
     full = app_id or (APP_FULL if APP_FULL in apps else None)
     if full:
         return fetch(hook_transport(client, full), query, start, end, bucket=bucket, **kw)
-    return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_LITE, **kw)
+    return fetch_local(client, query, start, end, window_sec=window,
+                       app_id=app_id or installed_duckdb_app(apps), **kw)
 
 
 def _bucket_sec(bucket: str) -> int:

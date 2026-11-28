@@ -2,7 +2,7 @@
  "id": "hooks__invoke_unknown_hook",
  "request": {
   "method": "POST",
-  "path": "/api/v1/apps/open-fdd-lite/hooks/nope",
+  "path": "/api/v1/apps/open-fdd-duckdb/hooks/nope",
   "body": {}
  },
  "response": {

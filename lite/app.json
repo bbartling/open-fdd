@@ -1,9 +1,13 @@
 {
-  "replaces": ["bench-viz", "open-meteo-weather"],
+  "replaces": [
+    "bench-viz",
+    "open-meteo-weather",
+    "open-fdd-lite"
+  ],
   "application": {
-    "id": "open-fdd-lite",
-    "name": "Open-FDD Lite",
-    "description": "Open-FDD Lite: the small-box edition for Normal Framework. Tag-driven dashboard, charts, BACnet server view, RDF export, an Open-Meteo weather hook, and an hourly FDD hook on server-side Node DuckDB. Source of truth: open-fdd lite/",
+    "id": "open-fdd-duckdb",
+    "name": "Open-FDD DuckDB",
+    "description": "Open-FDD (DuckDB, single site) for Normal Framework. Tag-driven dashboard, charts, BACnet server view, RDF export, an Open-Meteo weather hook, and an hourly FDD hook on server-side Node DuckDB (@duckdb/node-api 2.0.1-r.1). Source of truth: open-fdd lite/",
     "runtime": "RUNTIME_NODE_JS",
     "auth": {
       "apiKey": {
@@ -48,7 +52,6 @@
     "/static/tree.js": "static/tree.js",
     "/static/vendor/echarts.min.js": "static/vendor/echarts.min.js",
     "/static/version.js": "static/version.js",
-    "/package.json": "package.json",
     "/hooks/fdd.js": "../nf-app/hooks/fdd.js",
     "/hooks/lib/engines.js": "../nf-app/hooks/lib/engines.js",
     "/hooks/lib/duckdb-parquet.js": "../nf-app/hooks/lib/duckdb-parquet.js",

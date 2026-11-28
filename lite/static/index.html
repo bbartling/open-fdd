@@ -15,7 +15,7 @@
   Everything is rendered from the Haystack model (model.js): SITE / EQUIPMENT /
   DEVICE records and point markers + refs. BACnet server objects come from
   /api/v1/bacnet/local. Code: nf.js (NF access) → model.js (Haystack) → charts.js
-  (chart catalog, NF-resampled history) → app-core.js (the dashboard shell shared with the Full edition; top bar = the
+  (chart catalog, NF-resampled history) → app-core.js (the dashboard shell shared with the Timescale install; top bar = the
   site only, each tab has its own equip picker) → app.js (starts it). chart.html = one chart per window.
 -->
 <script src="theme-init.js"></script>
@@ -52,7 +52,7 @@
 <main>
   <div id="err"></div>
 
-  <!-- Overview: site summary, the RCx dashboard (Full) and the Points section (one device) -->
+  <!-- Overview: site summary and the Points section (one device); RCx dashboard is Timescale-only -->
   <section class="tab on" id="tab-overview">
     <div class="stats" id="summary"></div>
     <!-- Points: ONE device at a time (the only device picker on Overview): live cards, status, I/O, every point, history -->

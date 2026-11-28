@@ -2,7 +2,7 @@
  "id": "hook_runs__sparql__without_results",
  "request": {
   "method": "GET",
-  "path": "/api/v1/apps/open-fdd-lite/hooks/sparql/runs?page_size=1"
+  "path": "/api/v1/apps/open-fdd-duckdb/hooks/sparql/runs?page_size=1"
  },
  "response": {
   "status": 200,

@@ -1,8 +1,8 @@
 {
- "id": "hook_runs__open-fdd-lite__rdf__last",
+ "id": "hook_runs__open-fdd-duckdb__rdf__last",
  "request": {
   "method": "GET",
-  "path": "/api/v1/apps/open-fdd-lite/hooks/rdf/runs?page_size=1&include_results=true"
+  "path": "/api/v1/apps/open-fdd-duckdb/hooks/rdf/runs?page_size=1&include_results=true"
  },
  "response": {
   "status": 200,

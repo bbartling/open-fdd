@@ -442,9 +442,9 @@
      "statusMessage": ""
     },
     {
-     "id": "open-fdd-lite",
-     "name": "Open-FDD Lite",
-     "description": "Open-FDD Lite: the small-box edition for Normal Framework. Tag-driven dashboard, charts, BACnet server view, RDF export, an Open-Meteo weather hook, and an hourly FDD hook on server-side Node DuckDB. Source of truth: open-fdd lite/",
+     "id": "open-fdd-duckdb",
+     "name": "Open-FDD DuckDB",
+     "description": "Open-FDD (DuckDB, single site) for Normal Framework. Tag-driven dashboard, charts, BACnet server view, RDF export, an Open-Meteo weather hook, and an hourly FDD hook on server-side Node DuckDB. Source of truth: open-fdd lite/",
      "runtime": "RUNTIME_NODE_JS",
      "compatibilityDate": "",
      "hooks": [

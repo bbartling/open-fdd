@@ -3,7 +3,7 @@
   "application": {
     "id": "open-fdd",
     "name": "Open-FDD",
-    "description": "Open-FDD fault detection and diagnostics as a Normal Framework app (ADR-014). Source of truth: open-fdd nf-app/",
+    "description": "Open-FDD (Timescale, multi-site): fault detection and diagnostics as a Normal Framework app (ADR-014). Recommended for campus or portfolio deployments; engine auto may use DuckDB when Timescale is not configured. Source of truth: open-fdd nf-app/",
     "runtime": "RUNTIME_NODE_JS",
     "auth": {
       "apiKey": {

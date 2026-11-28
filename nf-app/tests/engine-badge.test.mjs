@@ -13,7 +13,7 @@ test("the DuckDB build page names DuckDB and does not ship a WASM engine", () =>
   assert.doesNotMatch(html, /DuckDB build|Timescale build|Open-FDD Lite|>Full</);
   const version = readFileSync(new URL("../../shared/static/version.js", import.meta.url), "utf8");
   assert.ok(version.indexOf("whenAuthReady") < version.indexOf("hooks/schema"), "schema runs after auth");
-  assert.match(version, /open-fdd-lite/);
+  assert.match(version, /open-fdd-duckdb/);
   assert.match(version, /engine_label/);
   assert.doesNotMatch(html, /duckdb-wasm|sql-wasm|SQLite|PGlite/);
 });

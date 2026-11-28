@@ -1,4 +1,4 @@
-// The Lite manifest ships the Full FDD hook. This assembles that file map and runs it:
+// The DuckDB manifest ships the Timescale install's FDD hook. This assembles that file map and runs it:
 // server-side Node DuckDB, the Postgres rule pack, a result row. No sql.js and no PGlite.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -60,7 +60,7 @@ function assemble() {
   return dir;
 }
 
-test("Lite's shipped FDD hook writes an HW-OAT-1 result on Node DuckDB", async () => {
+test("the DuckDB install's FDD hook writes an HW-OAT-1 result on Node DuckDB", async () => {
   const dir = assemble();
   const hookPath = path.join(dir, "hooks", "fdd.js");
   const require = createRequire(hookPath);
