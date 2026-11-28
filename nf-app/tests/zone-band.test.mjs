@@ -15,7 +15,7 @@ const band = (lo, hi) => ({ lo_c: lo, hi_c: hi });
 const nearBand = (got, lo, hi) => { near(got.lo_c, lo); near(got.hi_c, hi); };
 
 test("the hook and the browser get the same file (generated copies of shared/zone-band.js)", () => {
-  const body = (p) => readFileSync(new URL(p, import.meta.url), "utf8").split("\n").slice(1).join("\n");
+  const body = (p) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n").split("\n").slice(1).join("\n");
   const src = readFileSync(new URL("../../shared/zone-band.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.equal(body("../hooks/lib/zone-band.js"), src);
   assert.equal(body("../static/zone-band.js"), src);
