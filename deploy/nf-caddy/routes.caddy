@@ -36,14 +36,14 @@
 @readPost {
 	method POST
 	path /api/v1/point/query /api/v1/auth/token
-	path /api/v1/apps/open-fdd/hooks/schema /api/v1/apps/open-fdd-duckdb/hooks/schema /api/v1/apps/open-fdd-duckdb/hooks/schema
-	path /api/v1/apps/open-fdd/hooks/analytics /api/v1/apps/open-fdd-duckdb/hooks/analytics /api/v1/apps/open-fdd-duckdb/hooks/analytics
+	path /api/v1/apps/open-fdd/hooks/schema /api/v1/apps/open-fdd-duckdb/hooks/schema
+	path /api/v1/apps/open-fdd/hooks/analytics /api/v1/apps/open-fdd-duckdb/hooks/analytics
 }
 # Results of those two hooks only (the page polls them). Not other hooks' run logs.
 @hookRuns {
 	method GET HEAD
-	path /api/v1/apps/open-fdd/hooks/schema/runs /api/v1/apps/open-fdd-duckdb/hooks/schema/runs /api/v1/apps/open-fdd-duckdb/hooks/schema/runs
-	path /api/v1/apps/open-fdd/hooks/analytics/runs /api/v1/apps/open-fdd-duckdb/hooks/analytics/runs /api/v1/apps/open-fdd-duckdb/hooks/analytics/runs
+	path /api/v1/apps/open-fdd/hooks/schema/runs /api/v1/apps/open-fdd-duckdb/hooks/schema/runs
+	path /api/v1/apps/open-fdd/hooks/analytics/runs /api/v1/apps/open-fdd-duckdb/hooks/analytics/runs
 }
 # Live values NF pushes (PointManager.ObserveDataUpdates, read-only, one long
 # chunked response). Flush every chunk at once instead of buffering it.
@@ -60,7 +60,7 @@
 }
 @tuningPost {
 	method POST
-	path /api/v1/apps/open-fdd/hooks/tuning /api/v1/apps/open-fdd-duckdb/hooks/tuning /api/v1/apps/open-fdd-duckdb/hooks/tuning
+	path /api/v1/apps/open-fdd/hooks/tuning /api/v1/apps/open-fdd-duckdb/hooks/tuning
 }
 
 # Access log: one JSON line per request, rolled by size, secrets redacted.

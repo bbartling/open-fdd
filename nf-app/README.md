@@ -119,7 +119,7 @@ Tables the **Full** edition creates, only when the optional Timescale engine is 
 | `openfdd.nf_samples` | view | n/a | NF's samples in native units (`history_buckets`, newest-sample lookup) |
 | `fdd.input_sample` | view | n/a | SI samples of the bound points (`value * si_scale + si_offset`); the loader reads it (`adapter_nf.sql`) |
 
-The Lite edition creates no FDD tables. Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) keeps history as Parquet on disk
+The DuckDB backend install does not use these Timescale FDD tables. Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) keeps history as Parquet on disk
 (`hooks/lib/duckdb-parquet.js`, layout `openfdd.parquet.v1`) and exposes the window as views: `history`, `weather`,
 `sensor_history`, `utility_interval`, `utility_monthly` (`sql/fdd/input_contract.json`, version 3).
 
