@@ -8,48 +8,41 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { createEngine } = require("../hooks/lib/engines.js");
 const pgPack = JSON.parse(readFileSync(new URL("../rules/pack-postgres.json", import.meta.url), "utf8"));
-const litePack = JSON.parse(readFileSync(new URL("../rules/pack-sqlite.json", import.meta.url), "utf8"));
 const START = Date.UTC(2026, 0, 1);
 const MIN = 60_000;
 const GATED = ["SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-RATE"];
 const near = (a, b) => a != null && Math.abs(a - b) <= 1e-6;
 
-/** One day; proof rows every 5 min at :00/:05 (proof(minute) -> run_proof, undefined = no row); SAT out of range and
+/** One day; proof rows every 5 min at :00/:05 (proof(minute) -> operating_status, undefined = no row); SAT out of range and
  *  stuck, sampled at `offset` seconds past each 5-minute grid point. */
 function input({ proof, offset = 60, days = 1, value = () => 90 }) {
   const history = [], sensorHistory = [];
   for (let m = 0; m < days * 1440; m += 5) {
     const p = proof(m);
-    if (p !== undefined) history.push({ equipment_id: "eq-1", ts: START + m * MIN, run_proof: p });
-    sensorHistory.push({ equipment_id: "eq-1", series_id: "sat-1", sensor_role: "sat", unit: "°C",
+    if (p !== undefined) history.push({ equipment_id: "eq-1", ts: START + m * MIN, operating_status: p });
+    sensorHistory.push({ equipment_id: "eq-1", series_id: "discharge_air_temperature-1", sensor_role: "discharge_air_temperature", unit: "°C",
       ts: START + m * MIN + offset * 1000, value: value(m) });
   }
-  return { historyColumns: [{ name: "run_proof", type: "double" }], history, weather: [], sensorHistory };
+  return { historyColumns: [{ name: "operating_status", type: "double" }], history, weather: [], sensorHistory };
 }
 
 async function run(inp, rules = ["SV-RANGE"]) {
   const out = {};
-  for (const [kind, pack] of [["pglite", pgPack], ["sqlite", litePack]]) {
+  for (const [kind, pack] of [["duckdb", pgPack]]) {
     const eng = await createEngine({ kind, pack });
     try {
       await eng.load(inp);
       out[kind] = {};
       for (const r of rules) {
-        const row = (await eng.query(r)).find((x) => x.series_id === "sat-1");
-        const tl = (await eng.timeline(r)).filter((x) => x.series_id === "sat-1" && x.confirmed === 1);
+        const row = (await eng.query(r)).find((x) => x.series_id === "discharge_air_temperature-1");
+        const tl = (await eng.timeline(r)).filter((x) => x.series_id === "discharge_air_temperature-1" && x.confirmed === 1);
         out[kind][r] = { ...row, confirmed_rows: tl.length, timeline_hours: tl.reduce((s, x) => s + x.held_seconds, 0) / 3600 };
       }
     } finally {
       await eng.close();
     }
   }
-  for (const r of rules) {
-    for (const k of ["fault_hours", "covered_hours", "confirmed_rows"]) {
-      const a = out.pglite[r][k], b = out.sqlite[r][k];
-      assert.ok(a === b || near(a, b), `${r}.${k}: pglite ${a} vs sqlite ${b}`);
-    }
-  }
-  return out.pglite;
+  return out.duckdb;
 }
 
 test("the #1631 repro: proof OFF all day, sensor 60 s off the proof grid -> no fault (was 23.9 h)", async () => {

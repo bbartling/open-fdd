@@ -7,7 +7,7 @@ has_children: true
 # Normal Framework
 
 Open-FDD is an app for the [Normal Framework](https://docs.normal.dev/) (NF). NF owns the model, point history, field protocols (BACnet,
-Modbus and others), authentication and remote access. Open-FDD adds a browser UI, scheduled hooks and, in Full, the FDD engine. It needs no
+Modbus and others), authentication and remote access. Open-FDD adds a browser UI, scheduled hooks and the FDD engine. It needs no
 second login or historian. For anything about NF itself, use the [official NF documentation](https://docs.normal.dev/).
 
 ```mermaid
@@ -20,7 +20,7 @@ flowchart LR
 
 ## Install
 
-Pick an edition on [Lite vs Full](editions.html), then install from a workstation that can reach the NF console. The installer is Python 3
+Pick a backend on [DuckDB vs Timescale](editions.html), then install from a workstation that can reach the NF console. The installer is Python 3
 standard library only; NF runs the app.
 
 ```bash
@@ -28,7 +28,7 @@ python3 scripts/nf/hooks/nf_app_sync.py --env <protected-env-file> doctor nf-app
 python3 scripts/nf/hooks/nf_app_sync.py --env <protected-env-file> install nf-app/app.json
 ```
 
-Use `lite/app.json` for Lite. The env file sets `NF_CONSOLE_URL`, `CONSOLE_USERNAME` and `CONSOLE_PASSWORD`. Use the local console login: a
+Use `lite/app.json` for the DuckDB install (app id `open-fdd-duckdb`). The env file sets `NF_CONSOLE_URL`, `CONSOLE_USERNAME` and `CONSOLE_PASSWORD`. Use the local console login: a
 Normal Online API key is read-only and cannot install. `install` syncs files and hooks, restarts the app and verifies the hooks; it
 refuses to overwrite hand-edited files without `--force`.
 
@@ -47,13 +47,13 @@ reach to a git host.
 | | Method | Needs | Status |
 |---|---|---|---|
 | A | **Git URL** (console **+Create**, or `POST /api/v1/apps`) | A repository whose root is the app: `python3 scripts/nf/build_app_dist.py --out build/dist` writes it (`app.json`, `hooks-update/`, `hooks/`, `static/`, `package.json`); push that folder to its own repo. NF needs outbound access to the git host and npm. | Not tested on NF |
-| B | **`nf_app_sync.py`** (NF app API) | Any PC with Python 3 and HTTPS reach to the console, plus a console login. Remote access is whatever the site already has. | Tested, Full and Lite |
-| C | **Single hook** (NF MCP `deploy_hook` / `manage_app write_file`) | The weather hook plus `hooks/lib/paging.js` and `hooks/lib/settings.js` (Lite is that one hook). Full's `fdd` hook needs its whole tree. | Not tested on NF |
-| D | **Release zip** | The `open-fdd-lite-<version>.zip` / `open-fdd-<version>.zip` attached to each release (same tree as A), checksums in `SHA256SUMS`. IT unpacks it into an internal git repo and uses A, so the NF host needs no internet. | Zip built by CI; install not tested |
+| B | **`nf_app_sync.py`** (NF app API) | Any PC with Python 3 and HTTPS reach to the console, plus a console login. Remote access is whatever the site already has. | Tested, DuckDB and Timescale installs |
+| C | **Single hook** (NF MCP `deploy_hook` / `manage_app write_file`) | The weather hook plus `hooks/lib/paging.js` and `hooks/lib/settings.js` (the DuckDB install is that one hook plus FDD). The Timescale install's `fdd` hook needs its whole tree. | Not tested on NF |
+| D | **Release zip** | The `open-fdd-duckdb-<version>.zip` / `open-fdd-<version>.zip` attached to each release (same tree as A), checksums in `SHA256SUMS`. IT unpacks it into an internal git repo and uses A, so the NF host needs no internet. | Zip built by CI; install not tested |
 
 Repository subfolders do not work for A: NF reads `app.json` from the repository root and its docs name no subfolder or branch
 field, so a clone of this repo (whose apps live in `nf-app/` and `lite/`) is not an app. For the IT department: send the zip, the
-console URL, a console login for the integrator and, for Full, the Timescale connection (the `install.sql` step runs as the
+console URL, a console login for the integrator and, for the Timescale install, the Timescale connection (the `install.sql` step runs as the
 database owner; see the install reference). Health checks need no SSH: `doctor` over the console API, the app's settings page and
 the NF console hook runs. What was tested offline: the bundle contents against the manifest, byte for byte, and B on live sites. What needs a live
 NF site: A, C and D (checklist in [#1567](https://github.com/bbartling/open-fdd/issues/1567#issuecomment-6967806025)).
@@ -61,7 +61,7 @@ NF site: A, C and D (checklist in [#1567](https://github.com/bbartling/open-fdd/
 ## Verify
 
 - `doctor` reports a clean install and the expected engine state.
-- Dashboard and charts load; Full shows current FDD results.
+- Dashboard and charts load; the Timescale install shows current FDD results.
 - RDF export has no dangling references ([data model](modeling.html)).
 - The weather hook has coordinates from its app option or the modeled site.
 
@@ -79,8 +79,8 @@ Results are ordinary NF points. See the [API reference](fdd-data-access.html) fo
 ## Security
 
 - Do not expose an unauthenticated NF console to the internet. Use the site LAN, a VPN or NF's portal with TLS, and never disable certificate checks.
-- Keep credentials outside the repository. The optional Caddy front door protects the console and write routes
-  ([`deploy/nf-caddy`](https://github.com/bbartling/open-fdd/tree/master/deploy/nf-caddy)).
+- Keep credentials outside the repository. The optional Caddy front door leaves the Open-FDD dashboard and the read-only GETs it uses open on the LAN, and puts the NF console, app options and every write behind a login
+  ([`deploy/nf-caddy`](https://github.com/bbartling/open-fdd/tree/master/deploy/nf-caddy)). Cancelling that login does not open the console.
 - Open-FDD writes only its own result points and weather variables.
 - The UI uses a strict Content Security Policy and local libraries. SPARQL rejects updates and remote `SERVICE`; CSV export escapes formula cells.
 - Report vulnerabilities through GitHub private reporting: [SECURITY.md](https://github.com/bbartling/open-fdd/blob/master/SECURITY.md).

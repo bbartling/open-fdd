@@ -1,11 +1,11 @@
 // GENERATED COPY of shared/static/app-core.js by scripts/nf/sync_shared.py: edit the source, then re-run the script.
-// Open-FDD dashboard shell, shared by both editions (source: shared/static/app-core.js, copied into nf-app/ and lite/ by
-// scripts/nf/sync_shared.py). It owns what Full and Lite have in common: the top bar (site picker, live pill, theme), the
+// Open-FDD dashboard shell, shared by both installs (source: shared/static/app-core.js, copied into nf-app/ and lite/ by
+// scripts/nf/sync_shared.py). It owns what DuckDB and Timescale installs have in common: the top bar (site picker, live pill, theme), the
 // per-tab equip pickers, the tab router, Overview (with its Points section), Charts, BACnet Server and Model & RDF, and the
 // live loop. There is no "all devices" choice anywhere: a picker always names one device (or the Weather category).
 // Everything renders from `model` (model.js: Haystack SITE / EQUIPMENT / DEVICE records + point markers and refs), so the
 // same page works on any NF whose points are tagged. The edition's own app.js loads after this file, registers the tabs
-// only that edition has (Full: FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
+// only that install has (Timescale: FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
 //
 // Needs (classic scripts, in this order): nf.js, model.js, theme.js, charts.js, then this file, then app.js.
 
@@ -72,6 +72,8 @@ function saveOverviewEquipForSite(site, equipId) {
 const siteEquips = () => model.equips.filter((e) => (e.attrs || {}).siteRef === scope.site);
 const siteEquipIds = () => siteEquips().map(idOf);
 const taggedOnSite = () => model.points.filter((p) => p.siteRef === scope.site && has(p, "point"));
+/** Tagged points the dashboard counts: fault, FDD and timeline outputs are diagnostics, not sensors, so they stay out of the totals. */
+const countedTaggedOnSite = () => taggedOnSite().filter((p) => !isDiagnosticPoint(p));
 const equipLabelOf = (e) => (e.attrs || {}).dis || e.name;
 const eligibleSingleEquips = (m, site) => sortOverviewEquips((m?.equips || []).filter((e) => (e.attrs || {}).siteRef === site && isOverviewEligibleEquip(e)));
 
@@ -182,12 +184,12 @@ function fillPickers(opts = {}) {
 }
 
 async function applyScope() {
+  if (typeof cancelHistory === "function") cancelHistory();
   ({ cards: points, weather: variables, status: statusPts } = scopedSets());
-  rdf = modelToTurtle(model, `urn:nf:${location.host}:`);
-  const tagged = taggedOnSite();
+  rdf = modelToTurtle(model, rdfBaseOf());   // host-independent subjects, same as the hooks (#1773)
+  const tagged = countedTaggedOnSite();
   const site = model.sites.find((s) => idOf(s) === scope.site);
   $("sub").textContent = `${site?.name ?? scope.site} · ${siteEquipIds().length} equips · ${tagged.length} tagged points · ${location.host}`;
-  $("nPoints").textContent = tagged.length;
   renderSummary();
   renderCards();
   renderChips();
@@ -237,12 +239,12 @@ const since = (arr, hours) => {
 
 // ---- Overview tab ---------------------------------------------------------------------
 function renderSummary() {
-  const tagged = taggedOnSite();
-  const onSite = model.points.filter((p) => p.siteRef === scope.site);
+  const tagged = countedTaggedOnSite();
+  const onSite = model.points.filter((p) => p.siteRef === scope.site && !isDiagnosticPoint(p));
   const stat = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
   $("summary").innerHTML = [
     stat(siteEquipIds().length, "equips"),
-    stat(model.devices.filter((d) => (d.attrs || {}).siteRef === scope.site).length, "devices"),
+    stat(devicesOnSite(model, scope.site).length, "devices"),
     stat(tagged.length, "tagged points"),
     stat(onSite.length - tagged.length, "untagged objects"),
     stat(points.length, "charted sensors / sp"),
@@ -419,6 +421,7 @@ function pointRows() {
   const inScope = (p) => !has(p, "point") || isWeatherPoint(p) || (!!eq && p.equipRef === eq);
   return model.points
     .filter((p) => p.siteRef === scope.site && (showUntagged || has(p, "point")))
+    .filter((p) => !isDiagnosticPoint(p))
     .filter(inScope)
     .filter((p) => tokens.every((t) => p.tags.some((m) => m.toLowerCase() === t) || p.dis.toLowerCase().includes(t)))
     .sort((a, b) => (Number(has(b, "point")) - Number(has(a, "point"))) || pointGroup(a).localeCompare(pointGroup(b))
@@ -484,7 +487,7 @@ async function renderPointHistory() {
   if (read !== pointHistoryRead) return;
   const effectiveWindowSec = fetched.windowSec;
   const history = dispSeries(p, fetched.series.get(p.uuid) || []);
-  // Full only: drop buckets recorded under an older output unit (rcx.js); Lite shows the history as is.
+  // Timescale install only: drop buckets recorded under an older output unit (rcx.js); DuckDB shows the history as is.
   const data = typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
   ofddRender(mk("histChart"), chartOptionSiteTime({
     tooltip, grid: { left: 50, right: 20, top: 30, bottom: 50 },
@@ -597,16 +600,17 @@ function entityNode(rec, kind, children, label) {
 }
 
 function buildTree() {
-  const site = model.sites.find((s) => idOf(s) === scope.site);
-  const onSite = model.points.filter((p) => p.siteRef === scope.site);
-  const equipNodes = model.equips.filter((e) => (e.attrs || {}).siteRef === scope.site).map((equip) => {
-    const eid = idOf(equip);
-    const eqPts = onSite.filter((p) => p.equipRef === eid && !isWeatherPoint(p));
-    const devs = model.devices.filter((d) => (d.attrs || {}).equipRef === eid);
-    const devNodes = devs.map((d) => {
-      const did = idOf(d);
-      const kids = eqPts.filter((p) => p.deviceRef === did).map(pointNode);
-      const internals = onSite.filter((p) => p.deviceRef === did && !p.equipRef);
+  const siteId = refId(scope.site);
+  const site = model.sites.find((s) => refId(idOf(s)) === siteId);
+  const onSite = model.points.filter((p) => refId(p.siteRef) === siteId && !isDiagnosticPoint(p));
+  const equipNodes = model.equips.filter((e) => refId((e.attrs || {}).siteRef) === siteId).map((equip) => {
+    const keys = new Set(equipKeys(equip));
+    const eqPts = onSite.filter((p) => keys.has(refId(p.equipRef)) && !isWeatherPoint(p));
+    const devs = devicesForEquip(equip, model.devices, onSite);
+    const devNodes = devs.map(({ rec: d }) => {
+      const did = refId(idOf(d));
+      const kids = eqPts.filter((p) => refId(p.deviceRef) === did).map(pointNode);
+      const internals = onSite.filter((p) => refId(p.deviceRef) === did && !refId(p.equipRef));
       if (internals.length) {
         kids.push({
           name: `untagged objects (${internals.length})`, kind: "other", collapsed: true,
@@ -618,7 +622,8 @@ function buildTree() {
       }
       return entityNode(d, "device", kids, did);
     });
-    const loose = eqPts.filter((p) => !devs.some((d) => p.deviceRef === idOf(d))).map(pointNode);
+    const devIds = new Set(devs.map(({ rec }) => refId(idOf(rec))));
+    const loose = eqPts.filter((p) => !devIds.has(refId(p.deviceRef))).map(pointNode);
     return entityNode(equip, "equip", [...devNodes, ...loose]);
   });
   const stations = [...new Set(onSite.map((p) => p.weatherStationRef).filter(Boolean))].map((ws) =>
@@ -648,13 +653,15 @@ function showDetail(node) {
 }
 
 function renderModelChecks() {
-  const onSite = model.points.filter((p) => p.siteRef === scope.site);
+  const onSite = model.points.filter((p) => refId(p.siteRef) === refId(scope.site) && !isDiagnosticPoint(p));
   const tagged = onSite.filter((p) => has(p, "point"));
   const equipIds = new Set(model.equips.map(idOf));
   const deviceIds = new Set(model.devices.map(idOf));
   const stale = tagged.filter((p) => has(p, "his") && (!p.latest?.ts || Date.now() - parseTs(p.latest.ts) > 30 * 60e3));
+  // fault / fdd / timeline markers belong to diagnostic points. They stay in the Turtle and out of this check.
+  const visualOdd = rdf.nonStandard.filter((t) => t !== "fault" && t !== "fdd" && !/timeline/i.test(t));
   const checks = [
-    [rdf.nonStandard.length === 0, "tags outside the Haystack libs", rdf.nonStandard],
+    [visualOdd.length === 0, "tags outside the Haystack libs", visualOdd],
     [tagged.every((p) => p.cls || has(p, "weather") || has(p, "spare")), "tagged points without a class",
       tagged.filter((p) => !p.cls && !has(p, "weather") && !has(p, "spare")).map((p) => p.dis)],
     [tagged.every((p) => p.kind !== "Number" || p.units), "Number points without a unit",
@@ -671,8 +678,11 @@ function renderModelChecks() {
     </div>`).join("");
   const tagSet = new Set(tagged.flatMap((p) => p.tags));
   const stat = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
+  const siteId = refId(scope.site);
+  const siteCount = model.sites.filter((s) => refId(idOf(s)) === siteId).length;
+  const equipCount = model.equips.filter((e) => refId((e.attrs || {}).siteRef) === siteId).length;
   $("modelStats").innerHTML = [
-    stat(model.sites.length, "sites"), stat(model.equips.length, "equips"), stat(model.devices.length, "devices"),
+    stat(siteCount, "sites"), stat(equipCount, "equips"), stat(devicesOnSite(model, scope.site).length, "devices"),
     stat(tagged.length, "tagged points"), stat(onSite.length - tagged.length, "untagged objects"),
     stat(tagSet.size, "distinct markers"), stat(rdf.turtle.split("\n").filter((l) => l.startsWith("local:")).length, "RDF subjects"),
   ].join("");
@@ -688,27 +698,40 @@ function renderModel() {
     return item;
   }));
   renderModelChecks();
-  const root = buildTree();
+  paintHaystackTree(buildTree(), 0);
+}
+
+function paintHaystackTree(root, tries) {
+  const el = $("tree");
+  if (!el) return;
+  if (el.clientWidth < 8 && tries < 30) {
+    requestAnimationFrame(() => paintHaystackTree(root, tries + 1));
+    return;
+  }
   const leaves = (n, depth) => (!n.children?.length || n.collapsed || depth >= 4 ? 1
     : n.children.reduce((s, c) => s + leaves(c, depth + 1), 0));
-  $("tree").style.height = `${Math.max(520, leaves(root, 0) * 24 + 60)}px`;
-  const chart = mk("tree");
-  chart.resize();
-  ofddRender(chart, {
-    tooltip: { trigger: "item",
-      formatter: (x) => esc(x.data.point?.dis || x.data.rec?.attrs?.dis || x.name) },
-    series: [{
-      type: "tree", data: [root], top: 30, bottom: 20, left: 90, right: 300,
-      orient: "LR", initialTreeDepth: 4, roam: true, expandAndCollapse: true, animationDuration: 400,
-      symbol: "circle", lineStyle: { color: cssVar("--line"), width: 1.4, curveness: 0.5 },
-      label: { position: "top", distance: 6, align: "center", color: cssVar("--text"), fontSize: 12 },
-      leaves: { label: { position: "right", verticalAlign: "middle", align: "left", distance: 6 } },
-      emphasis: { focus: "descendant" },
-    }],
-  }, "haystack-tree");
-  chart.off("click");
-  chart.on("click", (x) => showDetail(x.data));
-  showDetail(root);
+  el.style.height = `${Math.max(520, leaves(root, 0) * 24 + 60)}px`;
+  try {
+    const chart = mk("tree");
+    chart.resize();
+    ofddRender(chart, {
+      tooltip: { trigger: "item",
+        formatter: (x) => esc(x.data.point?.dis || x.data.rec?.attrs?.dis || x.name) },
+      series: [{
+        type: "tree", data: [root], top: 30, bottom: 20, left: 90, right: 300,
+        orient: "LR", initialTreeDepth: 4, roam: true, expandAndCollapse: true, animationDuration: 400,
+        symbol: "circle", lineStyle: { color: cssVar("--line"), width: 1.4, curveness: 0.5 },
+        label: { position: "top", distance: 6, align: "center", color: cssVar("--text"), fontSize: 12 },
+        leaves: { label: { position: "right", verticalAlign: "middle", align: "left", distance: 6 } },
+        emphasis: { focus: "descendant" },
+      }],
+    }, "haystack-tree");
+    chart.off("click");
+    chart.on("click", (x) => showDetail(x.data));
+    showDetail(root);
+  } catch (e) {
+    el.textContent = e && e.message ? e.message : String(e);
+  }
 }
 
 function download(name, text, type) {
@@ -737,6 +760,7 @@ function renderTab(name) {
 }
 
 function showTab(name) {
+  if (typeof cancelHistory === "function") cancelHistory();
   const requested = name, alias = TAB_ALIASES[name];
   if (alias) name = alias;
   if (!$(`tab-${name}`)) name = "overview";
@@ -832,8 +856,10 @@ async function refreshLive() {
 }
 
 function setLive(ok, txt) {
-  $("liveDot").classList.toggle("bad", !ok);
-  $("liveTxt").textContent = txt;
+  const dot = $("liveDot"), live = $("liveTxt");
+  if (!dot || !live) return;
+  dot.classList.toggle("bad", !ok);
+  live.textContent = txt;
 }
 
 function showErr(e) {
@@ -914,7 +940,7 @@ async function main() {
   setInterval(() => ($("clock").textContent = new Date().toLocaleString()), 1000);
   wireControls();
   loadChartPref();
-  await initAuth();
+  await whenAuthReady();
   await loadSiteTimeZoneSources();
   model = await loadModel();
   scope.site = idOf(model.sites[0]);

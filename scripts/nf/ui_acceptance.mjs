@@ -211,7 +211,7 @@ async function main() {
     ahu.srv.close();
 
     // Lite smoke
-    const lite = await serve({ plant: "full", staticDir: path.join(ROOT, "lite/static"), appId: "open-fdd-lite" });
+    const lite = await serve({ plant: "full", staticDir: path.join(ROOT, "lite/static"), appId: "open-fdd-duckdb" });
     const p3 = await ctx.newPage();
     const liteErr = [];
     p3.on("pageerror", (e) => liteErr.push(String(e)));

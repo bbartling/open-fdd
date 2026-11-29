@@ -46,10 +46,10 @@ async function open(ruleId) {
 const unitOf = (key) => panel().match(new RegExp(`data-param="${key}" data-unit="([^"]+)"`))[1];
 const saved = (client, ruleId) => (client.rows.find((r) => r.rule_id === ruleId && r.scope_key === SCOPE && r.active) || {}).parameters;
 
-test("76 rules have controls; FAN-RUNTIME-HOURS and AVG-ZONE-TEMP have none", () => {
+test("82 rules have controls; FAN-RUNTIME-HOURS and AVG-ZONE-TEMP have none", () => {
   const ids = pack.rule_tuning_templates ? Object.keys(pack.rules) : [];
   const withControls = ids.filter((id) => tpls[id] && Object.keys(tpls[id].controls).length);
-  assert.equal(withControls.length, 76);   // + COIL-PERF (#1724)
+  assert.equal(withControls.length, 82);   // + COIL-PERF (#1724), SHORT-CYCLE (#1781), HW-OAT-1 (#1782), XS-MIX / XS-COPY / XS-CLIP (#1780), FILTER-LOAD (#1783)
   assert.deepEqual(ids.filter((id) => !withControls.includes(id)).sort(), ["AVG-ZONE-TEMP", "FAN-RUNTIME-HOURS"]);
 });
 
@@ -67,7 +67,7 @@ test("every rule groups its controls: at most one duration, gates last, motor st
       assert.ok(groups[gates].keys.includes("require_run_proof"));
     }
   }
-  assert.deepEqual(rt.groupControls(tpls.FC2.controls).map((g) => g.id), ["duration", "thresholds", "tolerances", "gates"]);
+  assert.deepEqual(rt.groupControls(tpls.FC2.controls).map((g) => g.id), ["duration", "tolerances", "gates"]);
 });
 
 test("every shipped default survives snapToStep, including the 1.15 degF tolerances off the grid (#1726)", () => {
@@ -106,7 +106,7 @@ test("the panel renders grouped sliders and the motor-status checkbox after them
   await open("FC1");
   const html = panel();
   const at = (g) => html.indexOf(`data-group="${g}"`);
-  assert.ok(at("duration") >= 0 && at("thresholds") > at("duration") && at("gates") > at("thresholds"));
+  assert.ok(at("duration") >= 0 && at("tolerances") > at("duration") && at("gates") > at("tolerances"));
   for (const [key, ctrl] of Object.entries(tpls.FC1.controls)) {
     if (ctrl.kind === "boolean") assert.match(html, new RegExp(`type="checkbox" data-param-bool="${key}"`));
     else assert.match(html, new RegExp(`type="range"[^>]*data-param-range="${key}"[^>]*min="${ctrl.min}" max="${ctrl.max}" step="${ctrl.step}"`));

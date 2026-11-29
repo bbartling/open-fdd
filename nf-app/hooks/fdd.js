@@ -6,7 +6,7 @@
 //      (GET /api/v1/point/data …&window=300s&method=AVERAGE) for the trailing window
 //      (values are brought to the role's declared scale first: SI by unit, fraction 0-1, boolean 0/1; see siPlan)
 //   3. run every runnable rule of the SQL pack (sql/fdd → rules/pack-*.json) in an
-//      embedded engine: SQLite-WASM on small edges, PGlite (real Postgres) on big ones
+//      embedded engine: server-side Node DuckDB (@duckdb/node-api) over Parquet, or Timescale on the Timescale build.
 //   4. write one result point per (site, equip, rule): automation layer (history) + model layer (all queued, then
 //      flushed in batches at the end of the run: one UpdatePoints + one AddData call per chunk, see flushWrites)
 //      (Haystack tags fault/ruleRef/equipRef/siteRef), value = fault % of covered time
@@ -33,20 +33,21 @@
 // (ratio / count / window-statistic rules) keeps only its per-run status sample.
 // The fault_pct point, its uuid and its meaning are unchanged (FDD table, BACnet export, 5.0.1/5.0.2 readers).
 //
-// OCCUPANCY (5.0.3). A runnable rule that lists occ_mode as OPTIONAL (VAV-1, ...) and has no bound occ_mode point gets
-// occ_mode synthesized onto its history rows before the SQL runs, from the site's saved weekly occupancy calendar
+// OCCUPANCY (5.0.3). A runnable rule that lists occupancy_status as OPTIONAL (VAV-1, ...) and has no bound occupancy_status point gets
+// occupancy_status synthesized onto its history rows before the SQL runs, from the site's saved weekly occupancy calendar
 // (OCC-CALENDAR in fdd.rule_config, the Overview editor; #1636), else the site's NF schedule (read only,
 // static/schedule.js: a schedule that targets the site's occupancy point, holidays included), else the 4.x default
 // calendar (Mon-Fri 07:00-17:00), in the site timezone: 1 = occupied, 0 = unoccupied (the SQL treats <= 0.05 as
 // unoccupied). The source lands in the result attributes as fddOccSource = point | calendar | schedule | default
-// (rules with occ_mode REQUIRED, e.g. VAV-2, are untouched: no point, no run). The timescale engine writes the
-// synthesized occ_mode into its session history table after loading (engine.occupancy).
+// (rules with occupancy_status REQUIRED, e.g. VAV-2, are untouched: no point, no run). The timescale engine writes the
+// synthesized occupancy_status into its session history table after loading (engine.occupancy).
 //
 // Result contract (typed, unknown is never healthy):
 //   fault rule   = pack output_columns contain fault_pct or fault_hours. Published value = fault_pct (unit %) else
 //                  fault_hours (unit h). covered_hours null/0 -> fddStatus "not-assessed", NO numeric value written.
 //                  Otherwise fddStatus "ok" (0) or "fault" (> 0) and fddCoverageHours. Always keeps the fault marker.
-//   metric rule  = every other rule. Publishes its first declared output column (0 is a valid value), unit "".
+//   metric rule  = every other rule. Publishes its first declared output column (0 is a valid value), markers
+//                  point,his,metric,fdd, unit = the column's SI unit (static/fdd.js FDD_METRIC_UNITS; #1775).
 //   stale        = a previously published result point whose rule could not be refreshed this run (no history,
 //                  roles missing, rule error): its record gets fddStatus "stale" + fddReason, no new value.
 //   Every model record also carries fddLastRun (ISO). Any rule error makes the hook throw at the very end, after
@@ -61,17 +62,23 @@
 // Nothing site-specific: sites, equips, points and units all come from NF.
 // config (hook settings, all optional). NF stores these as app OPTIONS and passes them as ctx.config (scalars only:
 // see lib/settings.js; a string value such as "24" or a JSON string for timescale is converted):
-//   engine        "auto" | "sqlite" | "pglite" | "timescale"   (auto: timescale when configured, else pglite when NF reports ≥ 3.5 GiB RAM)
+//   engine        "auto" | "duckdb" | "timescale"
+//                 auto: Timescale when this is the Timescale build or the timescale option is set, otherwise DuckDB.
+//                 sqlite and pglite were removed: naming either fails the run and names duckdb. There is no fallback and no WASM engine.
+//                 On the DuckDB build, if @duckdb/node-api does not load, the run logs the error and does not run rules.
+//                 With the option timescale set, duckdb reads the saved tuning (fdd.rule_config) from it like the timescale engine.
+//   duckdbMemoryLimit  DuckDB memory cap, e.g. "256MB" (default) or "1GB"; duckdbThreads  DuckDB threads (default 2). Engine duckdb only
 //   timescale     the NF Timescale connection: JSON {"host","port","database","user","password"} or a postgres:// URL
 //   windowHours   trailing window per run (default 24)
 //   weather       false = web weather is OFF (#1552): weather points are ignored (they are stale leftovers), rules that read
-//                 web_oa_t use the equip's own outside-air sensor when tagged, else skip with a reason (alias weatherEnabled)
+//                 weather_service_air_temperature use the equip's own outside-air sensor when tagged, else skip with a reason (alias weatherEnabled)
 //   timezone      IANA zone (e.g. America/Chicago) for the occupancy schedule when the model site has no tz (#1587)
 //   equips        list of equip ids to limit a run to (default: every equip)
 //   dryRun        true → compute and log, write nothing
 //   bacnet        { enabled: true, firstInstance: 1000 } → fault count per equip as an AV on
 //                 NF's BACnet server (off by default; see exportToBacnet)
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
@@ -85,8 +92,8 @@ const { queryPoints } = require('./lib/paging.js');
 const settings = require('./lib/settings.js');
 const roleLimits = require('./lib/role-limits.js');
 const ruleTuning = require('./lib/rule-tuning.js');
-const PGLITE_MIN_BYTES = 3.5 * 1024 ** 3;
-
+const zoneBand = require('./lib/zone-band.js');
+const engineBuild = require('./lib/engine-build.js');
 // ---- shared code with the UI ------------------------------------------------------
 /** model.js + fdd.js run unchanged in a sandbox: one binding implementation for UI and hook. */
 function loadShared() {
@@ -98,13 +105,14 @@ function loadShared() {
   return {
     toPoint: get('toPoint'), idOf: get('idOf'), has: get('has'), equipRules: get('equipRules'),
     bindRoles: get('bindRoles'), equipPool: get('equipPool'), resolveRunProof: get('resolveRunProof'),
+    singleAhuRecord: get('singleAhuRecord'),
     ENTITY_TYPES: get('ENTITY_TYPES'),
     catalog: JSON.parse(fs.readFileSync(path.join(STATIC, 'fdd-catalog.json'), 'utf8')),
   };
 }
 
-// pglite runs the Postgres pack as written; sqlite runs the translated one.
-const PACK_FILE = { sqlite: 'pack-sqlite.json', pglite: 'pack-postgres.json', timescale: 'pack-postgres.json' };
+// duckdb and timescale run the Postgres pack. duckdb's fdd.* helpers are macros (pack.duckdb_helpers_sql).
+const PACK_FILE = { timescale: 'pack-postgres.json', duckdb: 'pack-postgres.json' };
 const loadPack = (kind) => JSON.parse(fs.readFileSync(path.join(RULES, PACK_FILE[kind]), 'utf8'));
 
 // ---- NF reads -----------------------------------------------------------------------
@@ -185,9 +193,9 @@ const STRICT_QUANTITY = ['temperature', 'pressure', 'flow'];
 function roleQuantity(role, catalog) {
   const name = String(((catalog && catalog.roles && catalog.roles[role]) || {}).name || role);
   if (/request|count/.test(name)) return null;
-  if (/temp|dewpoint|wetbulb/.test(name)) return 'temperature';
+  if (/temp|dew_?point|wet_?bulb/.test(name)) return 'temperature';
   if (/pressure/.test(name)) return 'pressure';
-  if (/airflow|(^|-)flow($|-)/.test(name)) return 'flow';
+  if (/airflow|(^|[-_])flow($|[-_])/.test(name)) return 'flow';
   return null;
 }
 
@@ -223,7 +231,7 @@ function roleScale(role, catalog) {
  * point, never guessed.
  */
 function siPlan(roles, catalog, log, warned) {
-  const plan = { convert: {}, unit: {}, skipped: new Set(), scaled: new Set(), bool: new Set() };
+  const plan = { convert: {}, unit: {}, skipped: new Set(), scaled: new Set(), bool: new Set(), percent: new Set(), raised: new Set() };
   const skip = (role, p, why) => {
     plan.skipped.add(role);
     if (log && warned && !warned.has(p.uuid)) { warned.add(p.uuid); log(`${p.name || p.uuid}: role ${role} ${why}, role skipped`); }
@@ -232,6 +240,21 @@ function siPlan(roles, catalog, log, warned) {
     const unit = p.units || '';
     const probe = ofddUnits.toSI(1, unit);
     const scale = roleScale(role, catalog);
+    if (scale === 'PERCENT') {
+      // Damper, valve and fan speed are PERCENT 0-100. A percent unit is already there. A 0-1 fraction unit is ×100.
+      const pct = !!probe && probe.quantity === 'percent' && !/rh/i.test(unit);
+      if (pct || isBoolKind(p.kind)) { plan.convert[role] = (v) => v; }
+      else if (FRACTION_UNIT.test(unit)) { plan.convert[role] = (v) => v * 100; plan.raised.add(role); }
+      else { skip(role, p, unit ? `is PERCENT 0-100 but unit "${unit}" is not a percent or fraction` : 'is PERCENT 0-100 but its point has no unit (0-100 or 0-1 cannot be told apart)'); continue; }
+      plan.percent.add(role);
+      plan.unit[role] = 'PERCENT';
+      continue;
+    }
+    if (scale === 'PERCENT_RH') {
+      plan.convert[role] = (v) => v;
+      plan.unit[role] = '%';
+      continue;
+    }
     if (scale === 'fraction' || scale === 'boolean') {
       const pct = !!probe && probe.quantity === 'percent' && !/rh/i.test(unit);
       const bool = isBoolKind(p.kind);
@@ -293,7 +316,7 @@ function buildInput({ equipId, siteId, roles, hist, grid, pack, si, occ }) {
       if (x != null) { row[role] = x; any = true; }
     }
     if (any) {                           // a timestamp with no data at all is a gap, not zeros
-      if (occ) row.occ_mode = occ(ts) ? 1 : 0;   // synthesized from the schedule (occ is only passed when no occ_mode point is bound)
+      if (occ) row.occupancy_status = occ(ts) ? 1 : 0;   // synthesized from the schedule (occ is only passed when no occupancy_status point is bound)
       history.push(row);
     }
   }
@@ -301,7 +324,7 @@ function buildInput({ equipId, siteId, roles, hist, grid, pack, si, occ }) {
   for (const ts of grid) {
     const w = { ts };
     let any = false;
-    for (const role of ['oa_t', 'web_oa_t', 'web_oa_dp']) {
+    for (const role of ['outdoor_air_intake_temperature', 'weather_service_air_temperature', 'weather_service_air_dew_point_temperature']) {
       const p = roles[role];
       const v = p && hist[p.uuid].get(ts);
       const x = v != null ? conv(role, v) : null;
@@ -367,6 +390,17 @@ const OFDD_RESULT_ATTRS = Object.freeze([
 
 const FAULT_COLS = ['fault_pct', 'fault_hours'];
 
+/** SI unit of a metric output column ('' when not declared), from static/fdd.js (shared with the UI). */
+let metricUnits = null;
+function metricUnit(column) {
+  if (!metricUnits) {
+    const ctx = vm.createContext({});
+    vm.runInContext(fs.readFileSync(path.join(STATIC, 'fdd.js'), 'utf8'), ctx, { filename: 'fdd.js' });
+    metricUnits = vm.runInContext('FDD_METRIC_UNITS', ctx);
+  }
+  return metricUnits[column] || '';
+}
+
 
 /**
  * What one rule run publishes.
@@ -394,7 +428,7 @@ function resultValue(packRule, row) {
     return { ...base, value, coverage, status: value > 0 ? 'fault' : 'ok', reason: '' };
   }
   const column = cols.find((c) => c !== 'equipment_id') || '';
-  const base = { kind: 'metric', unit: '', fault: false, column, value: null, coverage: null };
+  const base = { kind: 'metric', unit: metricUnit(column), fault: false, column, value: null, coverage: null };
   if (!row) return { ...base, status: 'not-assessed', reason: 'rule returned no row (no usable input)' };
   const value = num(row[column]);
   if (value == null) return { ...base, status: 'not-assessed', reason: `${column} is null` };
@@ -541,26 +575,26 @@ function timelineRecords({ equipRec, siteId, rule, shared, windowHours, key, run
 
 // ---- outside-air temperature policy (#1552): web weather first, else the equip's local sensor ----------------------
 /**
- * The same OAT policy as the RCx charts ("web first, else local"), applied to the rules that read `web_oa_t`:
+ * The same OAT policy as the RCx charts ("web first, else local"), applied to the rules that read `weather_service_air_temperature`:
  *   - web weather bound (a point tagged `weather`) -> used, nothing changes;
- *   - none bound but the equip has its own tagged outside-air temperature (role oa_t) -> that sensor feeds web_oa_t
+ *   - none bound but the equip has its own tagged outside-air temperature (role outdoor_air_intake_temperature) -> that sensor feeds weather_service_air_temperature
  *     (not on the timescale engine: fdd.point keys one role per point);
  *   - none of either -> the rule is skipped with a reason that says why (only when weather is switched OFF; with weather
  *     on but nothing bound yet the rule keeps its old behaviour).
- * A rule that lists BOTH oa_t and web_oa_t (OAT-METEO) compares the two, so a local fallback would compare a sensor with
+ * A rule that lists BOTH outdoor_air_intake_temperature and weather_service_air_temperature (OAT-METEO) compares the two, so a local fallback would compare a sensor with
  * itself: it is skipped when weather is off. Mutates the rows of equipRules(); returns what it did.
  * @param {any[]} rows @param {{ localOat?: any, weatherOn: boolean, canSubstitute: boolean }} o
  * @returns {{ source: 'web' | 'local' | 'none', local: any, skipped: string[] }}
  */
 function applyOatPolicy(rows, { localOat, weatherOn, canSubstitute }) {
   const out = { source: /** @type {'web' | 'local' | 'none'} */ ('none'), local: null, skipped: /** @type {string[]} */ ([]) };
-  if (rows.some((r) => (r.bound.web_oa_t || []).length)) out.source = 'web';
+  if (rows.some((r) => (r.bound.weather_service_air_temperature || []).length)) out.source = 'web';
   for (const r of rows) {
     const roles = [...r.required, ...r.optional];
-    if (!roles.includes('web_oa_t') || (r.bound.web_oa_t || []).length) continue;
-    const compares = roles.includes('oa_t');
+    if (!roles.includes('weather_service_air_temperature') || (r.bound.weather_service_air_temperature || []).length) continue;
+    const compares = roles.includes('outdoor_air_intake_temperature');
     if (!compares && localOat && canSubstitute) {
-      r.bound.web_oa_t = [localOat];
+      r.bound.weather_service_air_temperature = [localOat];
       r.oatLocal = true;
       r.missing = r.required.filter((x) => !(r.bound[x] || []).length);
       r.pointInputs = true;
@@ -579,7 +613,7 @@ function applyOatPolicy(rows, { localOat, weatherOn, canSubstitute }) {
   return out;
 }
 
-// ---- occupancy for rules whose occ_mode is optional and unbound -------------------------------------
+// ---- occupancy for rules whose occupancy_status is optional and unbound -------------------------------------
 const scheduleLib = require('../static/schedule.js');
 const occupancyLib = require('../static/occupancy.js');
 const siteTz = require('./lib/site-timezone.js');
@@ -710,33 +744,49 @@ async function flushWrites(http, queue, summary, log, baseMs) {
 }
 
 // ---- run ----------------------------------------------------------------------------
-/** True when the npm package @electric-sql/pglite is installed for this app (searched up from the hooks dir). */
-function pgliteInstalled() {
-  for (let d = __dirname, prev = ''; d !== prev; prev = d, d = path.dirname(d)) {
-    if (fs.existsSync(path.join(d, 'node_modules', '@electric-sql', 'pglite', 'package.json'))) return true;
-  }
-  return false;
+/** A run that stopped before any rule. `ok: false` and the same sentence in the log, the summary and the thrown error. */
+function engineStopped(message, config) {
+  return {
+    ok: false, error: message, failure: message, engine: null,
+    engine_configured: (config && config.engine) || 'auto', engine_note: message, engine_error: message,
+    errors: 0, written: 0, rules: 0, equips: 0, eligible: 0, results: [], skipped: [], stale_reasons: {},
+    status: { ok: 0, fault: 0, 'not-assessed': 0, stale: 0 },
+    sensor_results: { total: 0, ok: 0, fault: 0, 'not-assessed': 0, stale: 0 },
+    window: { from: null, to: null, hours: 0 },
+    source_freshness: { engine: null, newest_sample: null, age_minutes: null, nf_latest: null, nf_latest_age_minutes: null },
+  };
 }
 
 /**
- * Which engine to run. An engine the config names (sqlite | pglite | timescale) is used as is, never swapped.
- * Only when none was configured ("auto"/unset) is the choice ours: timescale if configured, else pglite on big
- * boxes, but sqlite (vendored, no npm install) when pglite is not installed. Returns {kind, note}.
+ * Which engine to run. Returns {kind, note}. Throws (never swaps) when the name is retired or unknown, and when the
+ * DuckDB build's native package does not load. `buildId` overrides the stamped build (tests). `hasDuckdb` is
+ * engine-build.duckdbLoadable, or a stub `() => ({ ok, reason })`.
+ * auto: Timescale on the Timescale build or when `timescaleConfig` is set; otherwise DuckDB over Parquet.
+ * @param {any} http unused (kept so callers stay in order)
  */
-async function pickEngine(http, wanted, timescaleConfig, hasPglite = pgliteInstalled) {
-  // FULL edition: config.timescale set -> run the pack inside NF's TimescaleDB (engine "timescale", or "auto")
-  if (wanted === 'timescale' || ((!wanted || wanted === 'auto') && timescaleConfig)) return { kind: 'timescale', note: '' };
-  if (wanted === 'sqlite' || wanted === 'pglite') return { kind: wanted, note: '' };
-  let kind = 'sqlite';
-  try {
-    const { data } = await http.get('/api/v1/platform/info');
-    const total = Math.max(0, ...((data && data.resources) || []).map((r) => Number((r.memory || {}).totalBytes) || 0));
-    if (total >= PGLITE_MIN_BYTES) kind = 'pglite';
-  } catch (e) {
-    kind = 'sqlite';
+async function pickEngine(http, wanted, timescaleConfig, hasDuckdb, buildId) {
+  void http;
+  const name = String(wanted == null || String(wanted).trim() === '' ? 'auto' : wanted).trim().toLowerCase();
+  if (name === 'sqlite' || name === 'pglite') {
+    const err = new Error(engineBuild.retiredEngineError(name));
+    /** @type {any} */ (err).code = 'OPENFDD_ENGINE_RETIRED';
+    throw err;
   }
-  if (kind === 'pglite' && !hasPglite()) {
-    return { kind: 'sqlite', note: 'engine auto: pglite is not installed (install the app dependencies to use it); using sqlite' };
+  if (name !== 'auto' && name !== 'duckdb' && name !== 'timescale') {
+    throw new Error(`unknown engine ${JSON.stringify(name)}. Use "duckdb", "timescale", or "auto" `
+      + '(auto runs DuckDB unless this is the Timescale build or Timescale is configured).');
+  }
+  const build = buildId || engineBuild.record().id;
+  const kind = (name === 'timescale' || (name === 'auto' && (build === 'timescale' || timescaleConfig))) ? 'timescale' : 'duckdb';
+  // A DuckDB build that cannot load its package stops, even if Timescale is also configured. A Timescale build
+  // does not load DuckDB unless the option asks for it. Neither path substitutes another engine.
+  if (build === 'duckdb' || kind === 'duckdb') {
+    const probe = engineBuild.describeLoad(hasDuckdb || engineBuild.duckdbLoadable);
+    if (!probe.ok) {
+      const err = new Error(engineBuild.duckdbLoadError(probe.reason));
+      /** @type {any} */ (err).code = 'OPENFDD_DUCKDB_UNAVAILABLE';
+      throw err;
+    }
   }
   return { kind, note: '' };
 }
@@ -756,7 +806,7 @@ async function pickEngine(http, wanted, timescaleConfig, hasPglite = pgliteInsta
  * @param {any} rule catalog rule  @param {any} ruleTpl pack.rule_tuning_templates.rules[id]  @param {any} tunedHere tuning.forRule()
  */
 function runProofGateOn(rule, ruleTpl, tunedHere) {
-  if (!rule || rule.run_proof !== 'gated') return false;
+  if (!rule || rule.operating_status !== 'gated') return false;
   const rp = tunedHere && tunedHere.parameters && tunedHere.parameters.rule_params;
   const layers = rp && rp.overrides ? [rp.overrides.equip, rp.overrides.site] : [];
   for (const layer of layers) {
@@ -788,7 +838,17 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
     if (!r || !r.parameters || r.parameters.reset || !r.parameters.calendar) return null;
     return { revision: r.revision, calendar: r.parameters.calendar };
   };
-  if (!pack.role_limit_templates) return { ...none, occupancyCalendar };   // a pack without tuning templates: calendar only
+  /**
+   * The site's saved occupied zone temperature range (5.0.22; the OCC-CALENDAR document's zone_band, degC), validated
+   * on read: { lo_c, hi_c, revision } or null (none saved, or an unusable value: the shipped 70-75 F default applies).
+   */
+  const siteZoneBand = (/** @type {string} */ siteId) => {
+    const c = occupancyCalendar(siteId);
+    if (!c || !c.calendar || c.calendar.zone_band == null) return null;
+    const b = zoneBand.resolveBand(c.calendar.zone_band);
+    return b.source === 'saved' ? { lo_c: b.lo_c, hi_c: b.hi_c, revision: c.revision } : null;
+  };
+  if (!pack.role_limit_templates) return { ...none, occupancyCalendar, zoneBand: siteZoneBand };   // a pack without tuning templates: calendar only
   const svRows = rows.filter((r) => !r.rule_id || r.rule_id === roleLimits.LIMITS_RULE_ID);
   const ruleRows = rows.filter((r) => r.rule_id && r.rule_id !== roleLimits.LIMITS_RULE_ID);
   summary.source = 'fdd.rule_config';
@@ -835,6 +895,7 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
   return {
     summary,
     occupancyCalendar,
+    zoneBand: siteZoneBand,
     forEquip(siteId, equipId) {
       const out = getSv(siteId, equipId);
       if (out) summary.equips++;
@@ -844,7 +905,12 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
       const svHere = roleLimits.SWEEP_RULES.includes(ruleId) ? getSv(siteId, equipId) : null;
       const siteR = byRuleKey.get(`${siteId}\u0001${ruleId}\u0001${ruleTuning.SITE_SCOPE}`);
       const equipR = byRuleKey.get(`${siteId}\u0001${ruleId}\u0001${ruleTuning.EQUIP_SCOPE_PREFIX}${equipId}`);
-      const hasRule = !(emptyRule(siteR) && emptyRule(equipR));
+      const hasExplicit = !(emptyRule(siteR) && emptyRule(equipR));
+      // 5.0.22: a rule with a comfort pair (VAV-1 zone_t_lo/hi, SCHED-1 comfort_low/high) follows the site's saved zone
+      // temperature range unless that key was tuned on the rule itself (shipped < site band < site rule < equipment rule).
+      const ruleTplHere = ruleTpls && ruleTpls.rules && ruleTpls.rules[ruleId];
+      const band = ruleTplHere && zoneBand.rulePairs(ruleTplHere.controls).length ? siteZoneBand(siteId) : null;
+      const hasRule = hasExplicit || !!band;
       if (!hasRule) {
         if (!svHere || !svHere.sweeps[ruleId]) return null;
         return {
@@ -862,12 +928,14 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
         site: !emptyRule(siteR) ? siteR.parameters.params : null,
         equip: !emptyRule(equipR) ? equipR.parameters.params : null,
       });
-      const cacheKey = `${siteId}\u0001${ruleId}\u0001${siteR ? siteR.revision : ''}|${equipR ? equipR.revision : ''}|${ruleText}|${svHere ? svHere.configHash : ''}`;
+      const bandText = band ? `${band.lo_c}|${band.hi_c}|${band.revision}` : '';
+      const cacheKey = `${siteId}\u0001${ruleId}\u0001${siteR ? siteR.revision : ''}|${equipR ? equipR.revision : ''}|${ruleText}|${svHere ? svHere.configHash : ''}|${bandText}`;
       if (!ruleCache.has(cacheKey)) {
         try {
           const merged = ruleTuning.mergeRuleParams(rTpl.controls, siteR && siteR.parameters, equipR && equipR.parameters, ruleId, rTpl.legacy);
           for (const m of merged.migration) log(`${equipId}: ${ruleId} saved tuner ${m.layer}.${m.key} ${m.action}${m.to || m.by ? ' -> ' + (m.to || m.by) : ''}${m.reason ? ' (' + m.reason + ')' : ''}`);
-          const values = ruleTuning.resolvePlaceholders(ruleTuning.ruleDefaults(ruleTpls, rTpl), rTpl.controls, merged.effective, merged.overrideKeys, pack.poll_seconds);
+          const banded = zoneBand.applyToEffective(rTpl.controls, merged.effective, merged.overrideKeys, band);
+          const values = ruleTuning.resolvePlaceholders(ruleTuning.ruleDefaults(ruleTpls, rTpl), rTpl.controls, banded.effective, merged.overrideKeys, pack.poll_seconds);
           const roleLimitsOpt = roleLimits.SWEEP_RULES.includes(ruleId) && tpl.rules && tpl.rules[ruleId]
             ? {
               roleTemplate: tpl.rules[ruleId],
@@ -878,18 +946,21 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
           const sql = ruleTuning.renderRuleSql(rTpl.sql, values, ruleId, roleLimitsOpt);
           const timeline_sql = rTpl.timeline_sql ? ruleTuning.renderRuleSql(rTpl.timeline_sql, values, ruleId, roleLimitsOpt) : null;
           const combinedOverrides = {
-            ...(hasRule ? { rule_params: { rule_id: ruleId, site_revision: !emptyRule(siteR) ? siteR.revision : null,
-              equipment_revision: !emptyRule(equipR) ? equipR.revision : null, effective: merged.effective,
+            ...(hasExplicit ? { rule_params: { rule_id: ruleId, site_revision: !emptyRule(siteR) ? siteR.revision : null,
+              equipment_revision: !emptyRule(equipR) ? equipR.revision : null, effective: banded.effective,
               overrides: JSON.parse(ruleText) } } : {}),
+            // the band that fed this run (degC), which parameters took it, and which explicit tuning won
+            ...(band ? { zone_band: { source: 'occupancy_calendar', rule_id: occupancyLib.RULE_ID, revision: band.revision,
+              lo_c: band.lo_c, hi_c: band.hi_c, applied: banded.applied, skipped: banded.skipped, effective: banded.effective } } : {}),
             ...(svHere ? svHere.parameters : {}),
           };
-          const combinedHashInput = svHere ? `${ruleText}|${svHere.configHash}` : ruleText;
+          const combinedHashInput = `${svHere ? `${ruleText}|${svHere.configHash}` : ruleText}${bandText ? `|zone_band:${bandText}` : ''}`;
           ruleCache.set(cacheKey, {
             sql,
             timeline_sql,
             ruleHash: sha(sql),
             configHash: sha(combinedHashInput),
-            configRevision: !emptyRule(equipR) ? equipR.revision : (!emptyRule(siteR) ? siteR.revision : svHere.configRevision),
+            configRevision: !emptyRule(equipR) ? equipR.revision : (!emptyRule(siteR) ? siteR.revision : (band ? band.revision : svHere.configRevision)),
             parameters: combinedOverrides,
           });
         } catch (e) {
@@ -911,20 +982,47 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
   };
 }
 
+function duckdbPin() {
+  try {
+    const pkg = require('../package.json');
+    return (pkg.dependencies && pkg.dependencies['@duckdb/node-api']) || '2.0.1-r.1';
+  } catch (e) { return '2.0.1-r.1'; }
+}
+
+function parquetDirOf(config) {
+  if (config.parquetDir) return String(config.parquetDir);
+  if (process.env.OPENFDD_PARQUET_DIR) return process.env.OPENFDD_PARQUET_DIR;
+  // node --test runs files in parallel (NODE_TEST_CONTEXT=child-v8; execArgv is empty in that child).
+  // A shared directory makes one run's coverage hide the next run's history.
+  if (process.env.NODE_TEST_CONTEXT) return fs.mkdtempSync(path.join(os.tmpdir(), 'openfdd-parquet-'));
+  return path.join(process.cwd(), 'openfdd-parquet');
+}
+
 /**
  * @typedef {{ engine?: string, windowHours?: number, equips?: string[], dryRun?: boolean,
- *   bacnet?: { enabled?: boolean, firstInstance?: number }, timescale?: object, writeRetryMs?: number }} FddConfig
- * @param {{ sdk: any, config?: FddConfig, createEngine?: Function, pack?: any, now?: number, hasPglite?: () => boolean }} args
+ *   bacnet?: { enabled?: boolean, firstInstance?: number }, timescale?: object, writeRetryMs?: number,
+ *   duckdbMemoryLimit?: string, duckdbThreads?: number | string, parquetDir?: string, parquetRetentionDays?: number }} FddConfig
+ * @param {{ sdk: any, config?: FddConfig, createEngine?: Function, pack?: any, now?: number,
+ *   hasDuckdb?: Function, buildId?: string }} args
  */
-async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn, now = Date.now(), hasPglite }) {
-  createEngine = createEngine || require('./lib/engines.js').createEngine;
+async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn, now = Date.now(), hasDuckdb, buildId }) {
+  const makeEngine = createEngine || require('./lib/engines.js').createEngine;
   // NF hands the app options over as ctx.config: strings for numbers and JSON (lib/settings.js converts them)
   const config = /** @type {FddConfig} */ (settings.normalizeConfig(rawConfig));
   const http = sdk.http;
   const log = (m) => (sdk.logEvent ? sdk.logEvent(m) : console.log(m));
-  const shared = loadShared();
-  const { kind, note: engineNote } = await pickEngine(http, config.engine, config.timescale, hasPglite);
+  // A test that supplies createEngine is not probing the native package unless it also passes hasDuckdb.
+  const probe = hasDuckdb || (createEngine ? () => ({ ok: true, reason: '' }) : undefined);
+  let kind, engineNote;
+  try {
+    ({ kind, note: engineNote } = await pickEngine(http, config.engine, config.timescale, probe, buildId));
+  } catch (e) {
+    const message = (e && e.message) || String(e);
+    log(message);
+    return engineStopped(message, config);
+  }
   if (engineNote) log(engineNote);
+  const shared = loadShared();
   const pack = packIn || loadPack(kind);
   const step = pack.poll_seconds;
   const windowHours = Number(config.windowHours) > 0 ? Number(config.windowHours) : 24;
@@ -939,7 +1037,10 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   const modelProblem = modelProblemOf(model);
   const only = Array.isArray(config.equips) && config.equips.length ? new Set(config.equips) : null;
   const runIso = new Date(now).toISOString();
-  const summary = { engine: kind, engine_configured: config.engine || 'auto', engine_note: engineNote, equips: 0, rules: 0, errors: 0, written: 0, results: [],
+  const built = engineBuild.record();
+  const summary = { ok: true, engine: kind, engine_configured: config.engine || 'auto', engine_note: engineNote,
+    engine_build: built.label, engine_library: built.library, engine_library_version: built.libraryVersion,
+    engine_error: null, equips: 0, rules: 0, errors: 0, written: 0, results: [],
     sensor_results: { total: 0, ok: 0, fault: 0, 'not-assessed': 0, stale: 0 },
     status: { ok: 0, fault: 0, 'not-assessed': 0, stale: 0 }, requests: { metadata: 0, data: 0 },
     // site time zone used for the occupancy schedule, per site, with where it came from (#1587)
@@ -949,6 +1050,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
     occupancy: /** @type {Record<string, {source: string, revision: number | null}>} */ ({}),
     // loud-failure bookkeeping (#1550): what was eligible, what was skipped and why, how fresh the input was
     eligible: 0, skipped: [], stale_reasons: {}, failure: null, roles_skipped_by_unit: {}, no_run_proof: 0,
+    assumed_feeders: 0, airref_hint: '',
     window: { from: new Date(from).toISOString(), to: new Date(to).toISOString(), hours: windowHours },
     source_freshness: { engine: kind, newest_sample: null, age_minutes: null, nf_latest: isoOrNull(newestLatest(model.points)), nf_latest_age_minutes: null } };
   let sourceNewest = null;                               // newest input sample the engine could see (ms)
@@ -956,7 +1058,13 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   const queue = { meta: [], values: [], series: [] };    // writes, flushed in batches after all equips ran
   const occCache = { logged: new Set() };    // NF schedules (read once per run) and which sites were logged
   const warnedUnits = new Set();
-  const engine = await createEngine({ kind, pack, config: config.timescale });
+  const parquetDir = kind === 'duckdb' ? parquetDirOf(config) : '';
+  const retentionDays = config.parquetRetentionDays == null ? 90 : Number(config.parquetRetentionDays);
+  if (kind === 'duckdb') log(`engine duckdb: @duckdb/node-api ${duckdbPin()}, parquet ${parquetDir}, retention ${retentionDays} days`);
+  const engine = await makeEngine({ kind, pack, config: kind === 'duckdb'
+    ? { memoryLimit: config.duckdbMemoryLimit, threads: config.duckdbThreads,
+        timescale: config.timescale, parquetDir, retentionDays }
+    : config.timescale });
   try {
     const tuning = await loadRoleLimitOverrides({ engine, pack, log });
     summary.role_limits = tuning.summary;
@@ -978,13 +1086,13 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
       };
       try {
         const bound = shared.equipRules(equipRec, model, shared.catalog).filter((r) => pack.rules[r.rule.id]);
-        if (bound.some((r) => [...r.required, ...r.optional].includes('web_oa_t'))) {
-          const localOat = shared.bindRoles(['oa_t'], shared.equipPool(equipRec, model), shared.catalog).oa_t[0] || null;
+        if (bound.some((r) => [...r.required, ...r.optional].includes('weather_service_air_temperature'))) {
+          const localOat = shared.bindRoles(['outdoor_air_intake_temperature'], shared.equipPool(equipRec, model), shared.catalog).outdoor_air_intake_temperature[0] || null;
           const oat = applyOatPolicy(bound, { localOat, weatherOn, canSubstitute: kind !== 'timescale' });
           summary.oat[oat.source]++;
           if (oat.local) {
             summary.oat.local_points.push({ site: siteId, equip: equipId, point: oat.local.name });
-            log(`${equipId}: no web weather bound, using the local outside-air sensor "${oat.local.name}" for web_oa_t`);
+            log(`${equipId}: no web weather bound, using the local outside-air sensor "${oat.local.name}" for weather_service_air_temperature`);
           }
           if (oat.skipped.length) log(`${equipId}: ${oat.skipped.join(', ')} skipped: no outside-air temperature (weather disabled)`);
         }
@@ -1002,14 +1110,18 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         }
         let roles = roleInputs(runnable);
         // Run proof (#1608): ONE resolved point (own status, own command, or the feeding equipment's), fed to the rules as the
-        // history column run_proof. None found = gated rules are SKIPPED no_run_proof (SQL returns covered_hours 0).
+        // history column operating_status. None found = gated rules are SKIPPED no_run_proof (SQL returns covered_hours 0).
         let proof = { found: false };
-        if (runnable.some((r) => r.rule.run_proof === 'gated')) {
-          proof = shared.resolveRunProof(equipRec, model, shared.catalog);
+        if (runnable.some((r) => r.rule.operating_status === 'gated')) {
+          proof = shared.resolveRunProof(equipRec, model, shared.catalog, { assumeSingleFeeder: settings.assumeSingleFeeder(config) });
           // #1631: commands with an unknown scale are skipped by the resolver (the next candidate wins); say so
           for (const r of proof.refused || []) log(`${equipId}: run proof candidate ${r.equip}/${r.point} (${r.role}) not used: ${r.reason}`);
           if (!proof.found && (proof.refused || []).length) proof = { ...proof, reason: proof.refused.map((r) => r.reason).join('; ') };
-          if (proof.found && proof.point) roles.run_proof = proof.point;
+          if (proof.found && proof.via === 'assumedSingleAhu') {
+            summary.assumed_feeders++;
+            log(`${equipId}: run proof uses the site's only AHU ${proof.equip} (no airRef)`);
+          }
+          if (proof.found && proof.point) roles.operating_status = proof.point;
         }
         const si = siPlan(roles, shared.catalog, log, warnedUnits);
         const sweepSensors = [];
@@ -1018,7 +1130,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           const assessableRoles = shared.catalog.sensor_sweep_roles?.[r.rule.id];
           if (!Array.isArray(assessableRoles)) throw new Error(`fdd catalog has no assessable-role list for ${r.rule.id}`);
           for (const [role, points] of Object.entries(r.bound || {})) {
-            if (!assessableRoles.includes(role) || (r.oatLocal && role === 'web_oa_t')) continue;
+            if (!assessableRoles.includes(role) || (r.oatLocal && role === 'weather_service_air_temperature')) continue;
             for (const point of points || []) {
               let sensor = sweepSensors.find((s) => s.point.uuid === point.uuid);
               if (!sensor) { sensor = { role, point, ruleIds: new Set() }; sweepSensors.push(sensor); }
@@ -1036,7 +1148,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           }
           runnable = runnable.filter((r) => !r.required.some((x) => si.skipped.has(x)));
           roles = roleInputs(runnable);
-          if (proof.found && proof.point) roles.run_proof = proof.point;
+          if (proof.found && proof.point) roles.operating_status = proof.point;
           for (const x of si.skipped) delete roles[x];
           if (!runnable.length) {
             skip('unit-unusable', `unit unusable (role ${bad}: unknown or missing unit on the point)`);
@@ -1049,8 +1161,8 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         let loadedRows;
         let declaredSweep = 0;        // bound sweep series expected over the window (#1673)
         let histByTs = null;          // ms -> history row (which required inputs exist at a timestamp); not on timescale
-        let occ = null;               // synthesized occupancy: a runnable rule has occ_mode optional and no point is bound
-        if (!roles.occ_mode && runnable.some((r) => r.optional.includes('occ_mode'))
+        let occ = null;               // synthesized occupancy: a runnable rule has occupancy_status optional and no point is bound
+        if (!roles.occupancy_status && runnable.some((r) => r.optional.includes('occupancy_status'))
           && (kind !== 'timescale' || typeof engine.occupancy === 'function')) {
           try {
             let calendar = null;
@@ -1058,13 +1170,13 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
             occ = await siteOccupancy({ http, model, shared, siteId, cache: occCache, config, calendar });
             if (!occCache.logged.has(siteId)) {
               occCache.logged.add(siteId);
-              log(`${siteId || 'site'}: occ_mode synthesized from ${occ.source} (${occ.label}, ${occ.tz}, zone from ${occ.tz_source})`);
+              log(`${siteId || 'site'}: occupancy_status synthesized from ${occ.source} (${occ.label}, ${occ.tz}, zone from ${occ.tz_source})`);
               if (occ.tz_ignored) log(`${siteId || 'site'}: ${occ.tz_ignored}`);
               if (occ.tz_sites_error) log(`${siteId || 'site'}: NF Sites unavailable for the time zone (${occ.tz_sites_error})`);
               summary.timezones[siteId || ''] = { zone: occ.tz, source: occ.tz_source, fallback: occ.tz_fallback };
               summary.occupancy[siteId || ''] = { source: occ.source, revision: occ.revision ?? null };
             }
-          } catch (e) { log(`${equipId}: occupancy schedule unavailable (${errText(e)}); occ_mode not synthesized`); }
+          } catch (e) { log(`${equipId}: occupancy schedule unavailable (${errText(e)}); occupancy_status not synthesized`); }
         }
         if (kind === 'timescale') {   // SQL builds the wide and per-series sweep inputs from stored SI data
           const roleToUuid = Object.fromEntries(Object.entries(roles).map(([r, p]) => [r, p.uuid]));
@@ -1074,14 +1186,29 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           const pointMeta = Object.fromEntries([...Object.values(roles), ...sweepSensors.map((s) => s.point)]
             .map((p) => [p.uuid, { name: p.name, dis: p.dis, kind: p.kind }]));
           loadedRows = await engine.load({ equipId, siteId, roleToUuid, unitsByUuid, pointMeta,
-            sensorSeries: sensorPlan.sensorSeries, fractionRoles: [...si.scaled], booleanRoles: [...si.bool], from, to, stepSec: step });
+            sensorSeries: sensorPlan.sensorSeries, fractionRoles: [...si.scaled], booleanRoles: [...si.bool],
+            percentRoles: [...si.percent], raisedRoles: [...si.raised], from, to, stepSec: step });
           declaredSweep = sensorPlan.sensorSeries.length;   // the engine also fills sweep_series over [from, to) (#1673)
-          if (loadedRows && occ && engine.occupancy) await engine.occupancy(equipId, occ.at);   // #1636: same occ_mode as the other engines
+          if (loadedRows && occ && engine.occupancy) await engine.occupancy(equipId, occ.at);   // #1636: same occupancy_status as the other engines
           if (!loadedRows && engine.newestSample) {   // empty window: when did these points last have a sample at all?
             try { newestHere = await engine.newestSample(uuids); } catch (e) { log(`${equipId}: newest-sample lookup failed: ${errText(e)}`); }
           }
         } else {
-          const hist = await fetchHistory(http, uuids, from, to, step);
+          let fetchFrom = from;
+          if (typeof engine.coverage === 'function') {
+            try {
+              const cov = await engine.coverage(uuids);
+              const rows = uuids.map((id) => cov[id]);
+              const gap = rows.some((r) => !r || r.min_ms == null || r.min_ms > from);
+              if (!gap && rows.length) fetchFrom = Math.min(to, Math.min(...rows.map((r) => r.max_ms)) + step * 1000);
+            } catch (e) {
+              log(`${equipId}: parquet coverage failed (${errText(e)}); reading the full window`);
+              fetchFrom = from;
+            }
+          }
+          const hist = fetchFrom >= to
+            ? Object.fromEntries(uuids.map((u) => [u, new Map()]))
+            : await fetchHistory(http, uuids, fetchFrom, to, step);
           newestHere = newestOfHistory(hist);
           const input = buildInput({ equipId, siteId, roles, hist, grid, pack, si, occ: occ && occ.at });
           const long = buildSensorInput({ equipId, sensors: sweepSensors, hist, grid, catalog: shared.catalog, log, warned: warnedUnits });
@@ -1093,9 +1220,18 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           input.sweepSeries = long.sensorSeries.map(({ uuid, role, unit }) => ({ equipment_id: equipId, series_id: uuid,
             sensor_role: role, unit, window_start: from, window_end: to }));
           declaredSweep = input.sweepSeries.length;
-          loadedRows = input.history.length + input.sensorHistory.length;
-          histByTs = new Map(input.history.map((row) => [row.ts, row]));
-          if (loadedRows || declaredSweep) await engine.load(input);
+          input.pointIds = Object.fromEntries(Object.entries(roles).map(([role, p]) => [role, p.uuid]));
+          input.siteId = siteId;
+          input.equipId = equipId;
+          input.window = { from, to };
+          const loaded = await engine.load(input);
+          loadedRows = typeof loaded === 'number' ? loaded : input.history.length + input.sensorHistory.length;
+          if (fetchFrom > from && typeof engine.windowHistory === 'function') {
+            const wide = await engine.windowHistory(equipId);
+            histByTs = new Map((wide || []).map((row) => [row.ts, row]));
+          } else {
+            histByTs = new Map(input.history.map((row) => [row.ts, row]));
+          }
         }
         if (newestHere != null) sourceNewest = Math.max(sourceNewest == null ? -Infinity : sourceNewest, newestHere);
         if (!loadedRows) {
@@ -1119,6 +1255,8 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         tuning.forEquip(siteId, equipId);                         // keep SV-LIMITS summary counter / validation up to date
         for (const r of runnable) {
           const tunedHere = tuning.forRule(siteId, equipId, r.rule.id);
+          const zb = tunedHere && tunedHere.parameters && tunedHere.parameters.zone_band;
+          if (zb) log(`${equipId} ${r.rule.id}: occupied zone range ${zb.lo_c.toFixed(3)}..${zb.hi_c.toFixed(3)} degC from the site calendar (rev ${zb.revision}); applied: ${Object.entries(zb.applied).map(([k, v]) => `${k}=${Number(v).toFixed(3)}`).join(', ') || 'none (rule tuning wins)'}`);
           let rows;
           try {
             rows = await engine.query(r.rule.id, tunedHere ? { sql: tunedHere.sql, timeline_sql: tunedHere.timeline_sql } : undefined);
@@ -1145,10 +1283,18 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           const out = resultValue(packRule, row);
           const gateOn = runProofGateOn(r.rule, pack.rule_tuning_templates && pack.rule_tuning_templates.rules
             && pack.rule_tuning_templates.rules[r.rule.id], tunedHere);
-          const noProof = gateOn && !roles.run_proof;
+          const noProof = gateOn && !roles.operating_status;
           if (noProof && out.status === 'not-assessed') {
-            out.reason = `${shared.catalog.run_proof.skip_reason}: ${proof.reason && proof.reason !== shared.catalog.run_proof.skip_reason ? proof.reason : 'no status or command of this equipment, or of the equipment feeding it (airRef / chilledWaterRef / hotWaterRef / feeds), is bound'}`;
+            const oneAhu = shared.singleAhuRecord(equipRec, model, shared.catalog);
+            const hint = oneAhu ? 'add airRef on this VAV (the site has one AHU) to name its feeder' : '';
+            out.reason = `${shared.catalog.operating_status.skip_reason}: ${proof.reason && proof.reason !== shared.catalog.operating_status.skip_reason ? proof.reason : 'no status or command of this equipment, or of the equipment feeding it (airRef / chilledWaterRef / hotWaterRef / feeds), is bound'}`
+              + (hint ? `; ${hint}` : '');
             summary.no_run_proof++;
+            if (hint) {
+              if (!summary.airref_vavs) summary.airref_vavs = new Set();
+              summary.airref_vavs.add(equipId);
+              summary.airref_rules = (summary.airref_rules || 0) + 1;
+            }
           }
           const sensorFaultHours = row && row.sensor_fault_hours;
           const perSensor = row && row.sensor_rows || [];
@@ -1188,13 +1334,13 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           }
           if (noProof && out.status === 'not-assessed') {
             for (const dbRow of dbRows) if (dbRow && dbRow.rule_id === r.rule.id && dbRow.equipment_id === equipId) {
-              Object.assign(dbRow, { status: 'SKIPPED', reason: shared.catalog.run_proof.skip_reason, fault_hours: null, covered_hours: null, fault_pct: null });
+              Object.assign(dbRow, { status: 'SKIPPED', reason: shared.catalog.operating_status.skip_reason, fault_hours: null, covered_hours: null, fault_pct: null });
             }
           }
           const uuid = resultUuid(key, r.rule.id);
           touched.add(uuid);
-          const usesOcc = r.required.includes('occ_mode') || r.optional.includes('occ_mode');
-          const occSource = usesOcc ? (roles.occ_mode ? 'point' : occ ? occ.source : undefined) : undefined;
+          const usesOcc = r.required.includes('occupancy_status') || r.optional.includes('occupancy_status');
+          const occSource = usesOcc ? (roles.occupancy_status ? 'point' : occ ? occ.source : undefined) : undefined;
           records.push(...resultRecords({ equipRec, siteId, rule: r.rule, out, shared, windowHours, key, runIso, occSource,
             sensorFaultHours, previous: model.results.get(uuid), outputSince: new Date(to).toISOString() }));
           if (out.status !== 'not-assessed') values.push({ uuid, value: out.value });
@@ -1291,6 +1437,8 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           if (attrs.sensorRef) {
             summary.sensor_results.total++;
             summary.sensor_results.stale++;
+            const bucket = why.replace(/\s*\(.*$/s, '').slice(0, 60);
+            summary.stale_reasons[bucket] = (summary.stale_reasons[bucket] || 0) + 1;
             const timeline = model.timelines.get(timelineUuid(key, ruleId, attrs.sensorRef));
             if (timeline) stale.push(staleRecord(timeline, why, runIso));
           } else {
@@ -1327,6 +1475,10 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
     }
   }
   const st = summary.status;
+  const sensorStale = summary.sensor_results.stale || 0;
+  const reportedStale = st.stale + sensorStale;
+  summary.reported_stale = reportedStale;
+  const reportedNa = st['not-assessed'] + (summary.sensor_results['not-assessed'] || 0);
   const skippedRoles = Object.entries(summary.roles_skipped_by_unit).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b));
   const skippedRoleCount = skippedRoles.reduce((n, [, count]) => n + count, 0);
   const unitSkipText = `roles skipped by unit: ${skippedRoleCount} (${skippedRoles.length ? skippedRoles.map(([role, count]) => `${role} ${count}`).join(', ') : 'none'})`;
@@ -1341,10 +1493,14 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   }
   // An empty / incomplete MODEL is its own failure with its own reason: never "required roles missing" (#1550)
   if (modelProblem) summary.failure = modelProblem;
+  if (summary.airref_vavs && summary.airref_vavs.size) {
+    summary.airref_hint = `add airRef to ${summary.airref_vavs.size} VAVs to enable ${summary.airref_rules} rules`;
+    summary.airref_vavs = summary.airref_vavs.size;
+  }
   for (const line of runReport(summary, windowHours)) log(line);
   log(`open-fdd ${kind}: ${summary.equips} equips, ${summary.rules} rule runs, ${summary.errors} errors, `
     + `${faults.length} with fault time, ${summary.written} values written (window ${windowHours} h); `
-    + `ok ${st.ok}, fault ${st.fault}, not-assessed ${st['not-assessed']}, stale ${st.stale}; `
+    + `ok ${st.ok}, fault ${st.fault}, not-assessed ${reportedNa}, stale ${reportedStale} (equipment ${st.stale}, sensor ${sensorStale}); `
     + `requests: ${summary.requests.metadata} metadata, ${summary.requests.data} data; ${unitSkipText}`);
   return summary;
 }
@@ -1383,9 +1539,11 @@ function runReport(s, windowHours) {
     `open-fdd run: engine ${s.engine}, data window ${s.window.from} .. ${s.window.to} (${windowHours} h); `
     + `newest input sample in the ${s.engine} source ${fr.newest_sample || 'not read'}${age(fr.age_minutes)}, `
     + `NF latest value ${fr.nf_latest || 'none'}${age(fr.nf_latest_age_minutes)}`,
-    `open-fdd counts: eligible ${s.eligible}, evaluated ${s.equips}, written ${s.written}, skipped ${s.skipped.length}, stale ${s.status.stale}; `
+    `open-fdd counts: eligible ${s.eligible}, evaluated ${s.equips}, written ${s.written}, skipped ${s.skipped.length}, stale ${s.reported_stale ?? s.status.stale} (equipment ${s.status.stale}, sensor ${s.sensor_results.stale || 0}); `
     + `skipped by reason: ${tally(s.skipped, (x) => x.kind)}; stale by reason: ${Object.entries(s.stale_reasons).map(([k, n]) => `${k} x${n}`).join('; ') || 'none'}`,
   ];
+  if (s.assumed_feeders) lines.push(`open-fdd run proof: ${s.assumed_feeders} VAVs use the site's only AHU (no airRef)`);
+  if (s.airref_hint) lines.push(`open-fdd run proof: ${s.airref_hint}`);
   for (const x of s.skipped.slice(0, 20)) lines.push(`open-fdd skipped ${x.site ? `${x.site}/` : ''}${x.equip}: ${x.detail}`);
   if (s.skipped.length > 20) lines.push(`open-fdd skipped: ${s.skipped.length - 20} more equips (same format)`);
   if (s.failure) lines.push(`open-fdd FAILED: ${s.failure}`);
@@ -1467,6 +1625,11 @@ async function exportToBacnet(http, results, cfg, log) {
  */
 async function hook({ sdk, config, ...rest }) {
   const summary = await runFdd({ sdk, config: config || {}, ...rest });
+  if (summary && summary.ok === false && summary.error) {
+    const err = new Error(summary.error);
+    /** @type {any} */ (err).summary = summary;
+    throw err;
+  }
   const st = summary.status;
   if (summary.errors || summary.failure) {
     const fr = summary.source_freshness;
@@ -1474,7 +1637,7 @@ async function hook({ sdk, config, ...rest }) {
     const skipped = Object.entries(summary.skipped.reduce((a, x) => ({ ...a, [x.kind]: (a[x.kind] || 0) + 1 }), {})).map(([k, n]) => `${k} x${n}`).join('; ');
     const err = new Error((summary.errors ? `open-fdd: ${summary.errors} error${summary.errors === 1 ? '' : 's'} during the run (see the log); ` : 'open-fdd: ')
       + (summary.failure ? `${summary.failure}; ` : '')
-      + `ok ${st.ok}, fault ${st.fault}, not-assessed ${st['not-assessed']}, stale ${st.stale}; `
+      + `ok ${st.ok}, fault ${st.fault}, not-assessed ${st['not-assessed'] + (summary.sensor_results['not-assessed'] || 0)}, stale ${st.stale + (summary.sensor_results.stale || 0)} (equipment ${st.stale}, sensor ${summary.sensor_results.stale || 0}); `
       + `eligible ${summary.eligible}, evaluated ${summary.equips}, written ${summary.written}, skipped ${summary.skipped.length}${skipped ? ` (${skipped})` : ''}`
       + `${why ? `; stale reasons: ${why}` : ''}; engine ${summary.engine}, window ${summary.window.from} .. ${summary.window.to}; `
       + `newest input sample ${fr.newest_sample || 'not read'}, NF latest value ${fr.nf_latest || 'none'}`);
@@ -1483,4 +1646,4 @@ async function hook({ sdk, config, ...rest }) {
   }
   return summary;
 }
-module.exports = Object.assign(hook, { applyOatPolicy, runFdd, loadRoleLimitOverrides, modelProblemOf, loadModel, pickEngine, pgliteInstalled, nameUuid, resultKey, resultUuid, sensorResultUuid, timelineUuid, timelineSamples, buildInput, buildSensorInput, siPlan, resultValue, equipmentResult, resultRecords, OFDD_RESULT_ATTRS, bacnetPlan, chunkBySize });
+module.exports = Object.assign(hook, { applyOatPolicy, runFdd, loadRoleLimitOverrides, modelProblemOf, loadModel, pickEngine, duckdbLoadable: engineBuild.duckdbLoadable, nameUuid, resultKey, resultUuid, sensorResultUuid, timelineUuid, timelineSamples, buildInput, buildSensorInput, siPlan, resultValue, equipmentResult, resultRecords, OFDD_RESULT_ATTRS, bacnetPlan, chunkBySize });

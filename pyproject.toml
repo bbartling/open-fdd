@@ -23,7 +23,6 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering",
 ]
 keywords = [
@@ -58,6 +57,7 @@ open-fdd-nf = "open_fdd.nf.cli:main"
 open-fdd-ml = "open_fdd.ml.cli:main"
 open-fdd-scorecard = "open_fdd.scorecard.cli:main"
 open-fdd-ontology-audit = "open_fdd.ontology_audit.cli:main"
+open-fdd-rca = "open_fdd.rca.cli:main"
 
 [project.optional-dependencies]
 ecm-web = [
@@ -88,13 +88,15 @@ analytics = [
 nf = [
     "open-fdd[oracle]",
 ]
-# Read the NF app's RDF/Turtle export.
+# Read the NF app's RDF/Turtle export. rdflib parses; pyoxigraph 0.5.13 evaluates SPARQL
+# (the same release as the vendored Oxigraph build in the Full app).
 rdf = [
-    "rdflib>=7.6.0",
+    "rdflib==7.6.0",
+    "pyoxigraph==0.5.13",
 ]
 # Offline SQL parity replay (borrowing sql/fdd on DuckDB); also the in-process DuckDB engine of the SQL analytics.
 duckdb = [
-    "duckdb>=2.0.0",
+    "duckdb>=2.0.1",
 ]
 # Standalone PostgreSQL parity driver.
 postgres = [
@@ -122,14 +124,22 @@ ml-copod = [
     "open-fdd[ml]",
     "pyod>=3.6.8",
 ]
-# open-fdd-ontology-audit: requirements coverage audit and model doctor (#1569); SHACL is optional
+# open-fdd-ontology-audit: requirements coverage audit and model doctor (#1569); SHACL is optional.
+# rdflib parses. SPARQL answers use pyoxigraph, pinned to the app's Oxigraph release.
 ontology = [
-    "rdflib>=7.6.0",
+    "rdflib==7.6.0",
+    "pyoxigraph==0.5.13",
     "openpyxl>=3.1.5",
 ]
 ontology-shacl = [
     "open-fdd[ontology]",
-    "pyshacl>=0.40.2",
+    "pyshacl==0.40.2",
+]
+# Offline 223P closure (OntoEnv) and Shifty. Not imported by the NF app.
+ontology-align = [
+    "open-fdd[ontology-shacl]",
+    "ontoenv==0.6.4",
+    "pyshifty==0.6.0",
 ]
 test = [
     "pytest>=9.2.0",
@@ -137,7 +147,9 @@ test = [
     "open-fdd[anomaly]",
     "open-fdd[ml]",
     "open-fdd[ontology-shacl]",
-    "duckdb>=2.0.0",
+    "duckdb>=2.0.1",
+    "rdflib>=7.6.0",
+    "pyoxigraph>=0.5.13",
 ]
 dev = [
     "pytest>=9.2.0",
@@ -158,7 +170,8 @@ include = ["open_fdd*"]
 
 [tool.setuptools.package-data]
 "open_fdd" = ["data/*.json", "data/*.sql"]
-"open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl"]
+"open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*"]
+"open_fdd.rca" = ["data/*.ttl", "data/*.json"]
 "open_fdd.scorecard" = ["*.sql"]
 "open_fdd.ecm_engineering" = [
     "data/*.xlsx",

@@ -15,6 +15,116 @@ const idOf = (r) => (r.attrs || {}).id || r.name;
 const markersOf = (r) => ((r.attrs || {}).markers || "").split(",").filter(Boolean);
 const ENTITY_TYPES = ["SITE", "EQUIPMENT", "DEVICE"];
 
+/** Haystack ref text, without a leading @. */
+function refId(v) {
+  return String(v == null ? "" : v).trim().replace(/^@/, "");
+}
+
+function pointAttrs(p) {
+  if (!p) return {};
+  if (p.rec && p.rec.attrs) return p.rec.attrs;
+  return p.attrs || {};
+}
+
+function pointMarkers(p) {
+  if (p && Array.isArray(p.tags)) return p.tags;
+  return markersOf(p || {});
+}
+
+/**
+ * Fault, FDD-result and fault-timeline points. They stay in the model and in Turtle.
+ * Overview lists and the visual model (tree, unclassified checks) omit them.
+ */
+function isDiagnosticPoint(p) {
+  if (!p) return false;
+  const tags = pointMarkers(p);
+  if (tags.some((t) => t === "fault" || t === "fdd" || t === "fault_timeline" || t === "timeline" || /timeline/i.test(String(t)))) return true;
+  const a = pointAttrs(p);
+  if (a.ruleRef || a.fddOutput || a.fddKind || a.fddTimelineOf) return true;
+  const type = String(a.type || "");
+  return type === "fdd-result" || type === "fdd-fault-timeline";
+}
+
+/** Ids a device equipRef or a point equipRef may use for this equipment record. */
+function equipKeys(equip) {
+  const a = (equip && equip.attrs) || {};
+  return [a.id, equip && equip.name, equip && equip.uuid, a.uuid].map(refId).filter(Boolean);
+}
+
+function pointRef(p, key) {
+  if (!p) return "";
+  if (p[key]) return refId(p[key]);
+  return refId(pointAttrs(p)[key]);
+}
+
+/**
+ * DEVICE records under this equipment, plus a synthetic node for a deviceRef that has no record.
+ * A device matches when its equipRef is this equipment's id, name or uuid, or a point on the
+ * equipment names it. Orphan devices (equipRef that does not match, or only a point deviceRef)
+ * still appear.
+ * @returns {{rec: object, synthetic: boolean}[]}
+ */
+function devicesForEquip(equip, devices, points) {
+  const keys = new Set(equipKeys(equip));
+  const onEquip = (points || []).filter((p) => keys.has(pointRef(p, "equipRef")));
+  const wanted = new Set();
+  const out = [];
+  for (const d of devices || []) {
+    const did = refId(idOf(d));
+    const byEquip = keys.has(refId((d.attrs || {}).equipRef));
+    const byPoint = !!did && onEquip.some((p) => pointRef(p, "deviceRef") === did);
+    if (!byEquip && !byPoint) continue;
+    if (did) wanted.add(did);
+    out.push({ rec: d, synthetic: false });
+  }
+  for (const p of onEquip) {
+    const did = pointRef(p, "deviceRef");
+    if (!did || wanted.has(did)) continue;
+    wanted.add(did);
+    out.push({ rec: { name: did, pointType: "DEVICE", attrs: { id: did, dis: did, markers: "device" } }, synthetic: true });
+  }
+  return out;
+}
+
+/**
+ * Devices the dashboard counts on a site: the same set the Haystack tree shows
+ * (DEVICE records under the site's equipment, plus a synthetic node for a
+ * point deviceRef with no record). DEVICE records that only carry this site's
+ * siteRef are included too. Diagnostic points do not contribute devices.
+ */
+function devicesOnSite(model, site) {
+  const siteId = refId(site);
+  if (!siteId || !model) return [];
+  const onSitePts = (model.points || []).filter((p) => refId(p.siteRef) === siteId && !isDiagnosticPoint(p));
+  const equips = (model.equips || []).filter((e) => refId((e.attrs || {}).siteRef) === siteId);
+  const seen = new Set();
+  const out = [];
+  const add = (rec) => {
+    if (!rec) return;
+    const key = refId(idOf(rec)) || rec.uuid || "";
+    if (key) {
+      if (seen.has(key)) return;
+      seen.add(key);
+    }
+    out.push(rec);
+  };
+  for (const equip of equips) {
+    for (const { rec } of devicesForEquip(equip, model.devices, onSitePts)) add(rec);
+  }
+  for (const d of model.devices || []) {
+    if (refId((d.attrs || {}).siteRef) === siteId) add(d);
+  }
+  return out;
+}
+
+/** DEVICE records, including a device marker that NF did not store as pointType DEVICE. */
+function isDeviceRecord(r) {
+  const t = String((r && r.pointType) || "").toUpperCase();
+  if (t === "DEVICE") return true;
+  const tags = markersOf(r || {});
+  return tags.includes("device") && !tags.includes("point") && t !== "SITE" && t !== "EQUIPMENT" && t !== "POINT";
+}
+
 /** @param {NfRecord} r @returns {OfddPoint} */
 function toPoint(r) {
   const a = r.attrs || {};
@@ -34,11 +144,12 @@ async function loadModel() {
   const recs = await queryAll({ layer: "model" });
   const of = (t) => recs.filter((r) => r.pointType === t);
   /** @type {OfddModel} */
-  const model = { sites: of("SITE"), equips: of("EQUIPMENT"), devices: of("DEVICE"), points: [] };
+  const model = { sites: of("SITE"), equips: of("EQUIPMENT"), devices: recs.filter(isDeviceRecord), points: [] };
   if (!model.sites.length) {
     throw new Error("no Haystack site in this NF's model layer; tag the site, equipment and points first");
   }
-  if (typeof noteModelSiteCount === "function") noteModelSiteCount(model.sites.length);
+  const noteSites = /** @type {any} */ (globalThis).noteModelSiteCount;
+  if (typeof noteSites === "function") noteSites(model.sites.length);
   model.points = await loadPoints(model);
   return model;
 }
@@ -52,13 +163,16 @@ async function loadPoints(model) {
 }
 
 // ---- RDF (Turtle) export ----------------------------------------------------------
-// Haystack 4 splits its defs over ph / phScience / phIoT / phIct. Markers outside the
-// lists below are written under the local namespace and reported as non-standard.
+// Haystack 4.0.0 is the overlay. 223P is the rule-input contract (roles/openfdd-roles.json);
+// this export does not embed 223P. Def IRIs are the published versioned form
+// (https://project-haystack.org/def/<lib>/4.0.0#<name>). Markers outside the lists below
+// are written under the local namespace and reported as non-standard.
+const HAYSTACK_DEFS = "4.0.0";
 const HS_NS = {
-  ph: "https://project-haystack.org/def/ph/",
-  phScience: "https://project-haystack.org/def/phScience/",
-  phIoT: "https://project-haystack.org/def/phIoT/",
-  phIct: "https://project-haystack.org/def/phIct/",
+  ph: `https://project-haystack.org/def/ph/${HAYSTACK_DEFS}#`,
+  phScience: `https://project-haystack.org/def/phScience/${HAYSTACK_DEFS}#`,
+  phIoT: `https://project-haystack.org/def/phIoT/${HAYSTACK_DEFS}#`,
+  phIct: `https://project-haystack.org/def/phIct/${HAYSTACK_DEFS}#`,
   ref: "https://brickschema.org/schema/Brick/ref#",
   brick: "https://brickschema.org/schema/Brick#",
   schema: "https://schema.org/",
@@ -69,14 +183,28 @@ const TAG_LIB = {
   phIoT: [
     "site", "space", "equip", "point", "sensor", "cmd", "sp", "his", "cur", "writable",
     "discharge", "outside", "zone", "return", "mixed", "exhaust", "inlet", "economizer",
-    "damper", "fan", "run", "heat", "cool", "stage", "valve", "enable", "occ", "unocc",
+    "damper_position", "fan", "run", "heat", "cool", "stage", "valve", "enable", "occ", "unocc",
     "ahu", "fcu", "vav", "weather", "weatherStation", "elec", "meter", "chilled", "hot",
+    "plant", "boiler", "chiller", "hot-water-plant", "chilled-water-plant", "steam-plant",
   ],
 };
 const TAG_NS = Object.fromEntries(Object.entries(TAG_LIB).flatMap(([ns, tags]) => tags.map((t) => [t, ns])));
 
 const ttlStr = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
 const ttlId = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_");
+
+/**
+ * Base IRI of the model's Turtle (#1773): the fixed `urn:nf:`, so a subject is `urn:nf:<NF uuid>` (uuids are globally
+ * unique). It depends neither on the host the model was read through (before, location.host, a LAN / VPN IP, a proxy
+ * name or the hook's 127.0.0.1 each gave other subjects) nor on the sites, so adding a site never rewrites a subject.
+ * The Model & RDF tab, the SPARQL tab and the rdf / sparql / sparql-data hooks all call this. Older exports used
+ * `urn:nf:<host>:<uuid>` (and briefly `urn:nf:site:<site>:<uuid>`); the sparql-data hook and the Python client still
+ * read such point IRIs.
+ * @returns {string}
+ */
+function rdfBaseOf() {
+  return "urn:nf:";
+}
 
 /**
  * Turtle for the model + the set of tags that aren't in the Haystack libs above.
@@ -90,8 +218,8 @@ const ttlId = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_");
  * hard-coded host); with neither, the URL is omitted and the uuid is the only key. NF's class and
  * the FDD hook's ruleRef are exported as local:nfClass / local:ruleRef (defined as rdf:Property), and an
  * explicit `ofddRole` attr as local:ofddRole.
- * Full edition: pass opts.timescale = { label, uri } to add a second reference per point,
- * stored at local:store_timescaledb (same uuid; the TimescaleDB rows are keyed by it). Lite has no
+ * Timescale install: pass opts.timescale = { label, uri } to add a second reference per point,
+ * stored at local:store_timescaledb (same uuid; the TimescaleDB rows are keyed by it). DuckDB has no
  * TimescaleDB and never passes it.
  */
 function modelToTurtle(model, base, opts = {}) {

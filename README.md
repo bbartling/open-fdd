@@ -15,7 +15,7 @@
     <img src="https://img.shields.io/badge/Docs-online-2563EB?style=for-the-badge" alt="Online docs">
   </a>
   <a href="https://bbartling.github.io/open-fdd/rules/">
-    <img src="https://img.shields.io/badge/FDD%20Rule%20Cookbook-78%20SQL%20%2B%2073%20Pandas%20%C2%B7%20SI-DC2626?style=for-the-badge" alt="FDD Rule Cookbook — 78 SQL + 73 pandas, SI units">
+    <img src="https://img.shields.io/badge/FDD%20Rule%20Cookbook-84%20SQL%20%2B%2079%20Pandas%20%C2%B7%20SI-DC2626?style=for-the-badge" alt="FDD Rule Cookbook — 84 SQL + 79 pandas, SI units">
   </a>
   <a href="https://pypi.org/project/open-fdd/">
     <img src="https://img.shields.io/pypi/v/open-fdd?style=for-the-badge&label=PyPI&color=3775A9" alt="Open-FDD on PyPI">
@@ -44,13 +44,15 @@ Haystack model and point history directly, and works on the local network or thr
 - All calculations in SI units; the display can be imperial or SI.
 - No site-specific code: equipment and points are bound by Haystack tags and NF classes.
 
-## Editions
+## Backends
 
-| | Open-FDD (`nf-app/`) | Open-FDD Lite (`lite/`) |
+Open-FDD is one product with two storage backends.
+
+| | DuckDB | Timescale |
 |---|---|---|
-| Hardware | 2 GB+ (4 GB+ for PGlite, TimescaleDB on larger hosts) | 1 GB, e.g. Raspberry Pi 3 |
-| Includes | FDD engine, RCx charts, CSV export, SPARQL | Dashboard, charts, weather, BACnet mirror |
-| Deploy | `python3 scripts/nf/hooks/nf_app_sync.py --env <env> push nf-app/app.json` | `... push lite/app.json` |
+| Recommended for | One building: edge, Raspberry Pi, embedded | Several sites, a campus, or a portfolio |
+| Install | `lite/app.json` (app id `open-fdd-duckdb`) | `nf-app/app.json` (app id `open-fdd`) |
+| Deploy | `python3 scripts/nf/hooks/nf_app_sync.py --env <env> push lite/app.json` | `... push nf-app/app.json` |
 
 ## Quick start
 
@@ -76,8 +78,8 @@ python3 -m pytest tests -q
 
 | Path | Contents |
 |---|---|
-| [`nf-app/`](https://github.com/bbartling/open-fdd/blob/master/nf-app/README.md) | Full edition: UI, hooks, rule packs, tests, mock NF |
-| [`lite/`](https://github.com/bbartling/open-fdd/blob/master/lite/README.md) | Lite edition |
+| [`nf-app/`](https://github.com/bbartling/open-fdd/blob/master/nf-app/README.md) | Timescale-capable install: UI, hooks, rule packs, tests, mock NF |
+| [`lite/`](https://github.com/bbartling/open-fdd/blob/master/lite/README.md) | DuckDB install (app id `open-fdd-duckdb`) |
 | [`sql/fdd/`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/README.md) | Fault rules (SQL), registry, role scales, tuning catalog |
 | [`open_fdd/`](https://github.com/bbartling/open-fdd/tree/master/open_fdd) | PyPI package: pandas reference rules and NF agent tools |
 | [`scripts/nf/`](https://github.com/bbartling/open-fdd/tree/master/scripts/nf) | Build and deploy tooling |
@@ -124,12 +126,16 @@ pip install "open-fdd[nf]"                    # NF + SPARQL client, only when yo
 
 Extras: `oracle` (pandas rules), `nf`, `analytics`, `anomaly`, `ml`, `ml-copod`, `ontology`, `ontology-shacl`, `reporting`, `rdf`, `duckdb`, `postgres`, `ecm-web`.
 
-Python 3.11 or newer (3.11-3.15 tested, 3.14 is the default).
+Python 3.11 or newer (3.11-3.14 tested, 3.14 is the default).
 Commands: `open-fdd-nf`, `open-fdd-anomaly`, `open-fdd-ml`, `open-fdd-report`, `open-fdd-ecm`, `open-fdd-ontology-audit`, `open-fdd-version`.
 Every tool with an example: [PyPI agent tools](https://bbartling.github.io/open-fdd/pypi-agent-tools.html).
 The ML detectors are benchmarked on public LBNL AHU data: [results](https://github.com/bbartling/open-fdd/blob/master/docs/ml/lbnl-ahu-benchmark.md).
 The anomaly and ML tools need no NF box or database: they read a device folder (`history_wide.csv` in SI +
-`column_map.json`). The package (4.x) is versioned separately from the NF app (5.x).
+`column_map.json`). Rule inputs are the ASHRAE 223P role names in `roles/openfdd-roles.json` (1.1.0-draft.1),
+for example `discharge_air_temperature`. `open_fdd.point_roles` loads that file. Legacy keys (`sat`) still resolve.
+The pandas reference also accepts the older hyphenated columns (`discharge-air-temp`).
+`open-fdd-anomaly screen --engine sql --sql-engine duckdb` runs the z-score on DuckDB (`duckdb>=2.0.1`).
+Timescale uses the same PostgreSQL statements on a connection that already has the core tables. The package (4.x) is versioned separately from the NF app (5.x).
 
 ## Support
 

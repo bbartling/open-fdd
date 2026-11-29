@@ -2,49 +2,66 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- trim3_hwst.sql — HWST trim advisory
 WITH rp AS (
-  -- Run proof (#1608): the input role run_proof is resolved from the model (own status, own command, feeding equipment).
+  -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
   SELECT equipment_id,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(run_proof) = 0 THEN 1 ELSE 0 END AS no_run_proof
+    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
   GROUP BY equipment_id
 ),
 h AS (
   SELECT
-    run_proof,
+    operating_status,
     equipment_id,
     timestamp_utc,
-    hw_supply_t,
-    hw_reset_request_sum,
-    pump_status,
-    chiller_status,
-    chw_flow,
-    chw_pump_cmd,
+    supply_hot_water_temperature,
+    hot_water_reset_request_count,
+    pump_operating_status,
+    chiller_operating_status,
+    chilled_water_volume_flow_rate,
+    chilled_water_pump_command,
     CASE
-      WHEN pump_status IS NOT NULL THEN CASE WHEN pump_status > 0.05 THEN 1 ELSE 0 END
-      WHEN chiller_status IS NOT NULL THEN CASE WHEN chiller_status > 0.05 THEN 1 ELSE 0 END
-      WHEN chw_flow IS NOT NULL THEN CASE WHEN chw_flow > 0.0630902 THEN 1 ELSE 0 END
-      WHEN chw_pump_cmd IS NOT NULL THEN CASE WHEN chw_pump_cmd > 0.05 THEN 1 ELSE 0 END
-      -- #1631: no legacy plant point bound = unknown, not OFF; the resolved run_proof gate above decides
+      WHEN pump_operating_status IS NOT NULL THEN CASE WHEN pump_operating_status > 0.05 THEN 1 ELSE 0 END
+      WHEN chiller_operating_status IS NOT NULL THEN CASE WHEN chiller_operating_status > 0.05 THEN 1 ELSE 0 END
+      WHEN chilled_water_volume_flow_rate IS NOT NULL THEN CASE WHEN chilled_water_volume_flow_rate > 0.0630902 THEN 1 ELSE 0 END
+      WHEN chilled_water_pump_command IS NOT NULL THEN CASE WHEN chilled_water_pump_command > 0.5 THEN 1 ELSE 0 END
+      -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate above decides
       ELSE NULL
     END AS proof_on
   FROM history
+),
+started AS (
+  -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the plant proof (else
+  -- the resolved run proof) has been on for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of
+  -- the series counts as a start. No proof at all is unknown, not OFF (#1631).
+  SELECT
+    *,
+    CASE
+      WHEN MIN(COALESCE(proof_on, CASE WHEN operating_status IS NULL OR operating_status > 0.05 THEN 1 ELSE 0 END))
+             OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) = 1
+       AND COUNT(*) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) > {{STARTUP_DELAY_ROWS_PRECEDING}}
+      THEN 1 ELSE 0
+    END AS startup_ok
+  FROM h
 ),
 base AS (
   SELECT
     equipment_id,
     timestamp_utc,
     CAST(CASE
-      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(run_proof, 0) <= 0.05 THEN 0
+      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN proof_on = 0 THEN 0
-      WHEN hw_supply_t IS NULL THEN 0
-      WHEN hw_supply_t > {{HWST_HI}}
-       AND hw_reset_request_sum <= {{REQUEST_LO}} THEN 1
+      WHEN startup_ok = 0 THEN 0
+      WHEN supply_hot_water_temperature IS NULL THEN 0
+      WHEN supply_hot_water_temperature > {{HWST_HI}}
+       AND hot_water_reset_request_count <= {{REQUEST_LO}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN run_proof > 0.05 THEN 1 ELSE 0 END AS proof_active
-  FROM h
+    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+  FROM started
 ),
 elapsed_hold AS (
   -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:

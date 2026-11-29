@@ -23,12 +23,12 @@ records what moved where, what was deliberately left behind, and what to watch f
 | Edge-box architecture diagrams | [Architecture](../../architecture.html) (three diagrams; the big picture was already there) |
 | Enhancements backlog | [Development](../../development.html), Roadmap ideas |
 | BACnet site scanner (CSV + RDF) | [`tools/bacnet-scan/`](https://github.com/bbartling/open-fdd/tree/master/tools/bacnet-scan) (`bacnet_site_scan.py` only) |
-| Lite versus full guidance | [Lite or full](lite-vs-full.html) |
+| DuckDB vs Timescale guidance | [editions](../../editions.html) |
 
 ## What was left out, and why
 
 - The two dashboard apps from the lab (`nf-bench-viz`, `open-fdd-edge`) and their hook backups: superseded by
-  Lite and the full app. No UI pattern was missing from Lite.
+  the DuckDB and Timescale installs. No UI pattern was missing from the DuckDB install.
 - A FastAPI + React sidecar dashboard with its CI and deploy scripts, and one-off helper scripts for it (poll
   period, quality-rule upserts, a built-in-dashboard writer using internal config keys): a different product that
   guesses at NF internals. The rules in its design note live on in `AGENTS.md`: discover everything from NF.
@@ -53,13 +53,13 @@ records what moved where, what was deliberately left behind, and what to watch f
   only, and the history tool requires explicit markers.
 - `nf_bacnet_validate.py` imported bacpypes3 at the top, so even `--help` failed without it; it now degrades with a
   clear message.
-- Install docs said the full edition needs PGlite at 4 GB; the TimescaleDB profile with the 100 GB cap now has its
+- Install docs said the Timescale install needs PGlite at 4 GB; the TimescaleDB profile with the 100 GB cap now has its
   own row ([Install](../../install.html)).
 
 ## Watch for
 
-- Both editions ship a weather hook that writes the same global-variable labels. Run one edition per NF.
-- `deploy/nf-caddy`'s `:80` redirect now follows `APP_ID` (default `open-fdd`); on a Lite box set `open-fdd-lite`.
+- Both installs ship a weather hook that writes the same global-variable labels. Run one install per NF.
+- `deploy/nf-caddy`'s `:80` redirect now follows `APP_ID` (default `open-fdd`); on a DuckDB box set `open-fdd-duckdb`.
 - Any pasted NF environment output (`nf version`, `docker logs`) can contain the cloud-backup URL with its write
   signature; see the [gotcha](nf-gotchas.html).
 - `scripts/nf/tools/` are validated by `py_compile` and `--help` only; they were not run against a live NF as part of

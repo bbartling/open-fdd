@@ -20,7 +20,7 @@ const near = (a, b, msg, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${msg}
 function load({ units = "si" } = {}) {
   // #1649: the views run the SQL analytics; in a page they reach them through the analytics hook, here in-process
   const ctx = vm.createContext({ console, URLSearchParams, TextDecoder, atob, btoa, Intl, localStorage: { getItem: () => units },
-    ofddSqlAnalytics: { runtime: (g, specs) => SA.runtimeFromGrid("sqlite", g, specs), mech: (g, specs) => SA.mechFromGrid("sqlite", g, specs), econ: (g) => SA.econFromGrid("sqlite", g), bas: (g) => SA.basFromGrid("sqlite", g) } });
+    ofddSqlAnalytics: { runtime: (g, specs) => SA.runtimeFromGrid("duckdb", g, specs), mech: (g, specs) => SA.mechFromGrid("duckdb", g, specs), econ: (g) => SA.econFromGrid("duckdb", g), bas: (g) => SA.basFromGrid("duckdb", g) } });
   ctx.pickWindow = pickWindow;
   ctx.FAULT_LANE = { lineStyle: { color: "red" }, areaStyle: { color: "red" } };
   ctx.ofddChart = (el) => ({ el });
@@ -151,7 +151,7 @@ test("two sites with the same AHU-1 in one chart get separate stacks, legend nam
 });
 
 // ---- nulls ---------------------------------------------------------------------------------------------
-test("null fan_status gap: not 'off' (no after-hours), not covered (the long interval counts for nothing)", async () => {
+test("null supply_fan_operating_status gap: not 'off' (no after-hours), not covered (the long interval counts for nothing)", async () => {
   const ctx = load();
   const { option } = await render(ctx, "weekly-fan", siteEquips("site-a"));
   const [inS] = inSchedule(option), [after] = bySuffix(option, " (after hours)");
@@ -166,10 +166,10 @@ test("null fan_status gap: not 'off' (no after-hours), not covered (the long int
   const M = ctx.get("rcxOverviewMath");
   const t = [0, 300e3, 600e3, 900e3, 1200e3, 1500e3], fan = [1, 1, null, null, null, 1], oat = [5, 5, 5, 5, 5, 5];
   const wk = { key: 0, motor: "m", oat: null, weekOf: M.weekStart };
-  near((await SA.runtimeFromGrid("sqlite", { t, cols: { m: fan } }, [wk])).get(0).get(M.weekStart(0)).hours, 1500 / 3600, "a null hole UNDER the 3600 s cap is bridged by the last real sample (4.x LEAD), not counted as off");
+  near((await SA.runtimeFromGrid("duckdb", { t, cols: { m: fan } }, [wk])).get(0).get(M.weekStart(0)).hours, 1500 / 3600, "a null hole UNDER the 3600 s cap is bridged by the last real sample (4.x LEAD), not counted as off");
   const long = [0, 300e3, 600e3, 7200e3 + 600e3];
-  assert.equal((await SA.runtimeFromGrid("sqlite", { t: long, cols: { m: [1, 1, null, 1] } }, [wk])).get(0).get(M.weekStart(0)).hours, 300 / 3600, "hole over the cap: only the first interval counts");
-  assert.equal((await SA.mechFromGrid("sqlite", { t: long, cols: { a: [1, 1, 1, 1], o: [5, 5, null, 5] } }, [{ key: 0, proof: "a", oat: "o" }])).get(0)[0], 600 / 3600, "bins: OAT carried as-of over the null (pandas), the 600 -> 7800 s gap is not stretched");
+  assert.equal((await SA.runtimeFromGrid("duckdb", { t: long, cols: { m: [1, 1, null, 1] } }, [wk])).get(0).get(M.weekStart(0)).hours, 300 / 3600, "hole over the cap: only the first interval counts");
+  assert.equal((await SA.mechFromGrid("duckdb", { t: long, cols: { a: [1, 1, 1, 1], o: [5, 5, null, 5] } }, [{ key: 0, proof: "a", oat: "o" }])).get(0)[0], 600 / 3600, "bins: OAT carried as-of over the null (pandas), the 600 -> 7800 s gap is not stretched");
   void oat;
 });
 
@@ -178,13 +178,13 @@ test("short cooling event: 1/3 h lands in the <10 bin on the fine grid; a coarse
   const ctx = load();
   const cols = (eq, role) => ctx.rcxBind(view(ctx, "mech-cooling-compressor-status"), [eq], fx.model, catalog)[0].bound[role][0];
   const eq = siteEquips("site-a")[0], M = ctx.get("rcxOverviewMath");
-  const pts = { a: cols(eq, "compressor_status"), o: cols(eq, "oa_t") };
+  const pts = { a: cols(eq, "compressor_operating_status"), o: cols(eq, "outdoor_air_intake_temperature") };
   const rc = ctx.rcxContext(view(ctx, "mech-cooling-compressor-status"), ctx.rcxBind(view(ctx, "mech-cooling-compressor-status"), [eq], fx.model, catalog), 672, fx.model, catalog);
   const fine = await rc.alignedFine(pts, { hours: 672 }), coarse = await rc.aligned(pts, { hours: 672 });
   assert.equal(fine.windowSec, 300);
   assert.equal(coarse.t[1] - coarse.t[0] > 300e3, true, `display grid is coarse (${pickWindow(672)} s)`);
   const spec = [{ key: 0, proof: "a", oat: "o" }];
-  const f = (await SA.mechFromGrid("sqlite", fine, spec)).get(0), c = (await SA.mechFromGrid("sqlite", coarse, spec)).get(0);
+  const f = (await SA.mechFromGrid("duckdb", fine, spec)).get(0), c = (await SA.mechFromGrid("duckdb", coarse, spec)).get(0);
   near(f[0], 1 / 3, "fine <10 bin");
   near(f[0], TRUTH["site-a"].cooling.belowTenHours, "fine <10 bin == TRUTH");
   assert.ok(Math.abs(c[0] - 1 / 3) > 0.1, `coarse grid distorts the event (${c[0]} h vs 1/3 h)`);
@@ -213,7 +213,7 @@ test("alignedFine: a long span is fetched in <= 9000-sample chunks walked back f
   const eq = siteEquips("site-a")[0];
   const v = view(ctx, "weekly-fan"), bound = ctx.rcxBind(v, [eq], fx.model, catalog);
   const rc = ctx.rcxContext(v, bound, 1500, fx.model, catalog);
-  const fan = bound[0].bound.fan_status[0];
+  const fan = bound[0].bound.supply_fan_operating_status[0];
   const g = await rc.alignedFine({ f: fan }, { hours: 1500 });
   const chunks = ctx.requests.filter((r) => r.windowSec === 300);
   assert.equal(chunks.length, 2, JSON.stringify(ctx.requests));                  // 1500 h = 2 x 750 h at 300 s (9000 samples)

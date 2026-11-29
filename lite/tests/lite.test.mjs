@@ -1,4 +1,4 @@
-// node --test lite/tests — logic tests for Open-FDD Lite (no NF, no browser).
+// node --test lite/tests — logic tests for Open-FDD DuckDB (no NF, no browser).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -20,6 +20,21 @@ test("manifest: every file it lists exists, and every hook entry point is a list
     assert.ok(existsSync(path.join(root, rel)), `missing ${rel}`);
   }
   for (const h of manifest.hooks) assert.ok(h.entryPoint in manifest.files, h.entryPoint);
+});
+
+test("manifest: scheduled and on-request hooks declare Pi-sized runtime memory caps (MB)", () => {
+  const limits = { "open-meteo-weather": 64, fdd: 128, rdf: 64, sparql: 96 };
+  for (const h of manifest.hooks) {
+    const cap = h.runtimeConfig && h.runtimeConfig.memoryLimit;
+    assert.equal(cap, limits[h.id], `${h.id} runtimeConfig.memoryLimit`);
+    assert.ok(cap >= 64 && cap <= 128, `${h.id} cap ${cap} MB is out of the 64–128 MB band`);
+  }
+  const weather = manifest.hooks.find((h) => h.id === "open-meteo-weather");
+  const fdd = manifest.hooks.find((h) => h.id === "fdd");
+  assert.match(weather.schedule.rrule, /T000300Z/, "weather is offset from the hour");
+  assert.match(fdd.schedule.rrule, /T002000Z/, "fdd is offset from weather");
+  assert.equal(fdd.config.duckdbThreads, 1);
+  assert.equal(fdd.config.duckdbMemoryLimit, "96MB");
 });
 
 test("manifest: every shipped file is listed (static/ and hooks/)", () => {
@@ -111,20 +126,30 @@ test("Lite chart range helpers encode URL state, resolve presets and chunk bound
 
 test("manifest: the app id is the slug of the name (NF derives the id from the name)", () => {
   const { id, name } = manifest.application;
-  assert.equal(name, "Open-FDD Lite");
-  assert.equal(id, "open-fdd-lite");
+  assert.equal(name, "Open-FDD DuckDB");
+  assert.equal(id, "open-fdd-duckdb");
   assert.equal(id, appSlug(name));
 });
 
-test("manifest: no FDD hook, no npm dependencies", () => {
-  assert.deepEqual(manifest.hooks.map((h) => h.id), ["open-meteo-weather", "rdf"]);
-  // the rdf hook (5.0.19) only serves the model Turtle: on request, no SPARQL engine and no FDD on the small box
-  assert.equal(manifest.hooks[1].mode, "MODE_ON_REQUEST");
-  assert.ok(!/oxigraph|sql\.js|pglite/i.test(read("hooks/rdf.js")), "the Lite rdf hook carries no query engine");
+test("manifest: hourly DuckDB FDD hook and the shared oxigraph SPARQL hook", () => {
+  assert.deepEqual(manifest.hooks.map((h) => h.id), ["open-meteo-weather", "fdd", "rdf", "sparql"]);
+  const fdd = manifest.hooks.find((h) => h.id === "fdd");
+  assert.equal(fdd.mode, "MODE_SCHEDULED");
+  assert.equal(fdd.config.engine, "duckdb");
+  assert.match(fdd.schedule.rrule, /FREQ=HOURLY/);
+  assert.equal(fdd.entryPoint, "/hooks/fdd.js");
+  assert.ok(manifest.files["/hooks/fdd.js"]);
+  assert.ok(manifest.files["/rules/pack-postgres.json"]);
+  assert.equal(manifest.hooks.find((h) => h.id === "rdf").mode, "MODE_ON_REQUEST");
+  assert.equal(manifest.hooks.find((h) => h.id === "sparql").entryPoint, "/hooks/sparql.js");
+  assert.ok(!/require\(["']oxigraph["']\)|sql\.js|pglite/i.test(read("hooks/rdf.js")), "the Lite rdf hook carries no query engine");
   assert.ok(!/require\((?!['"](fs|path|vm|crypto|\.\/lib\/(paging|start-hook-args)\.js)['"]\))/.test(read("hooks/rdf.js")), "rdf hook: node built-ins and ./lib/{paging,start-hook-args}.js only");
-  assert.ok(!existsSync(path.join(root, "package.json")));
-  // node built-ins plus the dependency-free shared libs (shared/paging.js, shared/hooks/settings.js; scripts/nf/sync_shared.py)
-  assert.ok(!/require\((?!['"](https|http|node:|\.\/lib\/(paging|settings)\.js)['"]\))/.test(read("hooks/open_meteo_weather.js")), "hook may only require node built-ins and ./lib/{paging,settings}.js");
+  const pkg = JSON.parse(read("package.json"));
+  assert.deepEqual(pkg.dependencies, { "@duckdb/node-api": "2.0.1-r.1", "oxigraph": "0.5.13" });
+  assert.equal(pkg.devDependencies, undefined);
+  const shipped = JSON.stringify(manifest.files);
+  assert.ok(!/sql\.js|pglite|sql-wasm|pack-sqlite|duckdb-wasm/i.test(shipped));
+  assert.ok(!/require\((?!['"](https|http|node:|\.\/lib\/(paging|settings)\.js)['"]\))/.test(read("hooks/open_meteo_weather.js")), "weather hook may only require node built-ins and ./lib/{paging,settings}.js");
 });
 
 test("manifest: the weather hook config defaults to av.1-3 and matches the code", () => {
@@ -141,8 +166,14 @@ test("renamed everywhere: no Bench Viz / bench-viz left in the shipped code, pag
   // `replaces` in app.json names the predecessor apps `install --remove-old` deletes: the one allowed mention
   const shipped = (f) => (f === "app.json" ? JSON.stringify({ ...manifest, replaces: undefined }) : read(f));
   for (const f of files) assert.ok(!/bench[ -_]?viz/i.test(shipped(f)), `${f} still says Bench Viz`);
-  assert.deepEqual(manifest.replaces, ["bench-viz", "open-meteo-weather"]);
-  for (const f of ["index.html", "chart.html", "tree.html"]) assert.match(read(`static/${f}`), /<title>Open-FDD Lite/);
+  assert.deepEqual(manifest.replaces, ["bench-viz", "open-meteo-weather", "open-fdd-lite"]);
+  for (const f of ["index.html", "chart.html", "tree.html"]) {
+    const html = read(`static/${f}`);
+    assert.match(html, /<title>Open-FDD/);
+    assert.doesNotMatch(html, /<title>Open-FDD Lite/);
+    assert.match(html, /DuckDB backend/);
+    assert.doesNotMatch(html, /DuckDB build|>Lite<|>Full</);
+  }
   assert.match(read("hooks/open_meteo_weather.js"), /openfdd-nf-weather-hook/);
 });
 
@@ -189,7 +220,7 @@ test("pickSite: a configured site must exist and have coordinates", () => {
   assert.throws(() => hook.pickSite([S("a", 10, 20), S("b", 0, 0)], "b"), /no latitude\/longitude/);
 });
 
-test("the weather hook is the Full edition's hook (one shared source, scripts/nf/sync_shared.py)", () => {
+test("the weather hook matches the Timescale install (one shared source, scripts/nf/sync_shared.py)", () => {
   const full = path.join(root, "..", "nf-app", "hooks", "weather.js");
   if (!existsSync(full)) return;
   const lf = (s) => s.replace(/\r\n/g, "\n").replace(/\('(full|lite)'\);/, "('X');");
@@ -284,17 +315,17 @@ test("hook run: location from NF /sites, AVs created at the configured instances
       assert.equal(o.bacnet, null, JSON.stringify(config));
       assert.ok(!calls.some((c) => c.includes("/bacnet/")), calls.join(" | "));
     }
-    // the Full edition runs the same code and mirrors by default too; the same option turns it off
+    // the Timescale install runs the same code and mirrors by default too; the same option turns it off
     const full = require(path.join(root, "..", "nf-app", "hooks", "weather.js"));
     assert.equal(full.OFDD_EDITION, "full");
     calls.length = 0;
     const fo = await full({ globalVariables: vars, sdk, config: {} });
-    assert.deepEqual(Object.keys(fo.bacnet), ["av.1", "av.2", "av.3"], "Full mirrors by default");
+    assert.deepEqual(Object.keys(fo.bacnet), ["av.1", "av.2", "av.3"], "Timescale install mirrors by default");
     assert.ok(calls.some((c) => c.includes("/bacnet/local")), calls.join(" | "));
     for (const config of [{ bacnetMirror: false }, { bacnetMirror: "false" }, { bacnet_mirror: false }]) {
       calls.length = 0;
       const off = await full({ globalVariables: vars, sdk, config });
-      assert.equal(off.bacnet, null, `Full ${JSON.stringify(config)}`);
+      assert.equal(off.bacnet, null, `Timescale ${JSON.stringify(config)}`);
       assert.ok(!calls.some((c) => c.includes("/bacnet/")), calls.join(" | "));
     }
   } finally {

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Build the NF-app SQL rule packs from the Open-FDD SQL pack (sql/fdd).
 
-Writes, for the hook's two SQL engines:
+Writes the pack the NF app ships:
 
-  nf-app/rules/pack-postgres.json   rendered Postgres SQL (PGlite runs it as is)
-  nf-app/rules/pack-sqlite.json     the same rules translated to SQLite (sql.js)
+  nf-app/rules/pack-postgres.json   rendered Postgres SQL (Node DuckDB and Timescale)
 
 Both files have the shape
 
   { "poll_seconds": 300,
     "dialect": "postgres" | "sqlite",
     "helpers_sql": "<fdd.* helper functions; empty for sqlite, see helper_functions>",
+    "duckdb_helpers_sql": "<postgres only: the same helpers as DuckDB macros (sql/fdd/duckdb), #1645>",
     "helper_functions": [...],              # sqlite only: implemented in JS by engines.js
     "contract": { table: [ {name, type} ] },  # type = double | text | timestamp
     "rules": { rule_id: { "sql", "output_columns", "timeline_sql", "timeline_reason" } },
@@ -594,7 +594,10 @@ def build():
             lite_rules[rid] = {"sql": lite, "output_columns": cols, "timeline_sql": tl_lite,
                                "timeline_reason": "" if tl_lite else tl_reason}
     head = {"poll_seconds": POLL_SECONDS}
-    pg_pack = {**head, "dialect": "postgres", "helpers_sql": helpers, "contract": contract, "rules": pg_rules,
+    # #1645: the DuckDB engine runs these same Postgres rules; its fdd.* helpers are the macros in duckdb_helpers.sql.
+    duckdb_helpers = (SQL_DIR / "duckdb" / "duckdb_helpers.sql").read_text(encoding="utf-8")
+    pg_pack = {**head, "dialect": "postgres", "helpers_sql": helpers, "duckdb_helpers_sql": duckdb_helpers,
+               "contract": contract, "rules": pg_rules,
                "role_limit_templates": role_limit_templates(pg_rules),
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}
     lite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),
@@ -602,7 +605,8 @@ def build():
     if column_fixes:
         print(f"note: tuning_catalog.json output_columns incomplete for {len(column_fixes)} rules "
               f"(using the SELECT list): {', '.join(sorted(column_fixes))}", file=sys.stderr)
-    return {"pack-postgres.json": pg_pack, "pack-sqlite.json": lite_pack}
+    # The SQLite translation is only a build-time column probe. The app does not ship pack-sqlite.json.
+    return {"pack-postgres.json": pg_pack}
 
 
 def dump(obj):
@@ -626,13 +630,9 @@ def main():
             OUT_DIR.mkdir(parents=True, exist_ok=True)
             path.write_bytes(text.encode("utf-8"))
             print(f"wrote {path.relative_to(ROOT)} ({len(text) // 1024} KB, {len(obj['rules'])} rules)")
-    lite = packs["pack-sqlite.json"]
-    print(f"sqlite: {len(lite['rules'])} translated, {len(lite['skipped'])} skipped")
     for nm, pk in packs.items():
         n = sum(1 for r in pk["rules"].values() if r["timeline_sql"])
         print(f"{nm}: timeline_sql on {n} of {len(pk['rules'])} rules")
-    for rid, why in lite["skipped"].items():
-        print(f"  skipped {rid}: {why}")
     if args.check and stale:
         print("STALE: " + ", ".join(stale) + " (run: python scripts/nf/build_sql_pack.py)", file=sys.stderr)
         return 1

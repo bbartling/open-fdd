@@ -80,7 +80,7 @@ def csv_frames(
 
     A CSV has no model, so a column is matched to a role by its point name: the text after the
     equipment name equals (or ends with) a catalog role name or key (``discharge-air-temp``,
-    ``ahu_sat`` ...), or you pass ``column_roles={"AHU-1 SAT [°F]": "ahu_sat"}`` (SQL role keys or
+    ``air_handling_unit_discharge_air_temperature`` ...), or you pass ``column_roles={"AHU-1 SAT [°F]": "air_handling_unit_discharge_air_temperature"}`` (SQL role keys or
     pandas column names). The equipment is the label's prefix before that name. A unitless column
     whose values all lie in 0-1 is kept as a fraction/boolean role (it is the same in both).
     Everything else is dropped; the frame's ``attrs["skipped"]`` says why.
@@ -94,6 +94,11 @@ def csv_frames(
         for alias in (key, d.get("name", ""), column_for(key)):
             if alias:
                 by_name.setdefault(_norm(alias), key)
+    from open_fdd.role_vocab import legacy_to_role
+
+    for alias, role in legacy_to_role().items():
+        if role in cat["roles"]:
+            by_name.setdefault(_norm(alias), role)
     explicit = {_norm(k): v for k, v in (column_roles or {}).items()}
     names = sorted(by_name, key=len, reverse=True)
     groups: dict[str, dict[str, Any]] = {}
@@ -168,7 +173,6 @@ def read_turtle(source: str | Path) -> Model:
     else:
         g.parse(data=str(source), format="turtle")
     REF = Namespace("https://brickschema.org/schema/Brick/ref#")
-    PH = Namespace("https://project-haystack.org/def/ph/")
     local = next((str(ns) for p, ns in g.namespaces() if p == "local"), "")
 
     def lname(node: Any) -> str:
@@ -188,7 +192,9 @@ def read_turtle(source: str | Path) -> Model:
             kinds[k].append(s)
 
     def tags(s: Any) -> list[str]:
-        return sorted(lname(o) for o in g.objects(s, PH.hasTag))
+        # Versioned (4.0.0#) and older unversioned Haystack hasTag IRIs.
+        return sorted(lname(o) for p, o in g.predicate_objects(s)
+                      if str(p).endswith("hasTag") and "project-haystack.org/def/" in str(p))
 
     def entity(s: Any, extra: dict[str, str] | None = None) -> dict:
         attrs = {"id": lname(s), "dis": str(g.value(s, RDFS.label) or lname(s)),

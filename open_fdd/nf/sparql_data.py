@@ -6,13 +6,13 @@ Open-FDD NF app itself (#1618):
     from open_fdd.nf import NFClient
     from open_fdd.nf.sparql_data import fetch_auto, frames, run_rules
     client = NFClient.from_env()
-    answer = fetch_auto(client, open("ahu_points.rq").read(), start, end)     # Full: sparql-data hook; Lite: rdf + rdflib
+    answer = fetch_auto(client, open("ahu_points.rq").read(), start, end)     # Full: sparql-data hook; Lite: rdf + pyoxigraph
     print(run_rules(frames(answer)))                                           # the same open_fdd.rules functions
 
 * Full edition: the ``sparql-data`` hook runs the query (SELECT / ASK, read-only) and returns the matched points'
   history (NF point/data or Timescale), paged over points (200 a page) and time (``next_from``) on one model
   ``snapshot``.
-* Lite (or ``mode="local"``): the ``rdf`` hook hands over the model Turtle in pages; the query runs here with rdflib
+* Lite (or ``mode="local"``): the ``rdf`` hook hands over the model Turtle in pages; the query runs here with pyoxigraph
   (SELECT / ASK only, no SERVICE) and history comes from NF ``/api/v1/point/data`` through the read-only client.
 
 ``frames`` builds one SI DataFrame per equipment exactly like ``open_fdd.nf.model.equipment_frames`` (same SI plan,
@@ -30,7 +30,20 @@ from typing import Any, Callable, Iterable, Mapping
 from open_fdd.nf.client import NFClient, NFError, to_iso_z, parse_nf_ts
 
 APP_FULL = "open-fdd"
-APP_LITE = "open-fdd-lite"
+APP_DUCKDB = "open-fdd-duckdb"
+LEGACY_DUCKDB_APP_IDS = ("open-fdd-lite",)
+# Backward-compatible alias for callers that still import APP_LITE.
+APP_LITE = APP_DUCKDB
+
+
+def installed_duckdb_app(apps: set[str] | frozenset[str]) -> str:
+    """The DuckDB NF app id on this box (new id, or the legacy id until migrated)."""
+    if APP_DUCKDB in apps:
+        return APP_DUCKDB
+    for legacy in LEGACY_DUCKDB_APP_IDS:
+        if legacy in apps:
+            return legacy
+    return APP_DUCKDB
 HOOK_DATA = "sparql-data"
 HOOK_RDF = "rdf"
 POINT_LIMIT = 200
@@ -68,22 +81,22 @@ def _merge(out: dict, ans: Mapping[str, Any]) -> None:
 
 
 def _merge_run_proof(out: dict, ans: Mapping[str, Any]) -> None:
-    """Carry the hook's resolved run proof (#1635): ``run_proof`` entries per equipment and ``run_proof_series``.
+    """Carry the hook's resolved run proof (#1635): ``operating_status`` entries per equipment and ``run_proof_series``.
 
-    ``run_proof`` is a list of ``{"site", "equip", "uuid" (null = the explicit no-binding marker), "source", "unit"}``.
+    ``operating_status`` is a list of ``{"site", "equip", "uuid" (null = the explicit no-binding marker), "source", "unit"}``.
     Its presence on any page means the hook resolved the proof for every equipment it returned. The same equipment
     must resolve to the same point on every page; a different answer is a :class:`PageError`.
     """
-    entries = ans.get("run_proof")
+    entries = ans.get("operating_status")
     if entries is None:
         return
     if not isinstance(entries, list):
-        raise PageError("sparql-data page: run_proof is not a list")
-    known = out.setdefault("run_proof", [])
+        raise PageError("sparql-data page: operating_status is not a list")
+    known = out.setdefault("operating_status", [])
     by = {(e["site"], e["equip"]): e for e in known}
     for e in entries:
         if not isinstance(e, Mapping) or "site" not in e or "equip" not in e or "uuid" not in e:
-            raise PageError("sparql-data page: a run_proof entry needs site, equip and uuid (null = none bound)")
+            raise PageError("sparql-data page: a operating_status entry needs site, equip and uuid (null = none bound)")
         key = (e["site"], e["equip"])
         if key in by:
             if by[key].get("uuid") != e.get("uuid"):
@@ -371,10 +384,22 @@ def rdf_turtle(transport: Transport) -> tuple[str, str]:
     raise NFError("rdf: too many pages")
 
 
+def _key(value, keys: Mapping[str, str]) -> str | None:
+    """The point uuid a result value names: a key of ``keys`` (uuid or base + uuid), or an older IRI of a model point,
+    ``urn:nf:<host>:<uuid>`` or ``urn:nf:site:<site>:<uuid>`` (before #1773 settled on ``urn:nf:<uuid>``)."""
+    if not isinstance(value, str):
+        return None
+    if value in keys:
+        return keys[value]
+    if value.startswith("urn:nf:"):
+        return keys.get(value.rsplit(":", 1)[-1])
+    return None
+
+
 def _pick(vars_: list[str], rows: list[dict], keys: Mapping[str, str], uuid_var: str = "") -> tuple[str, list[str]]:
     order = [uuid_var] if uuid_var else [*[v for v in UUID_VARS if v in vars_], *[v for v in vars_ if v not in UUID_VARS]]
     for v in order:
-        ids = sorted({keys[r[v]] for r in rows if r.get(v) in keys})
+        ids = sorted({k for r in rows if (k := _key(r.get(v), keys))})
         if ids:
             return v, ids
     raise NFError("the result names no point of the model: select a uuid (ref:hasTimeseriesId) or a point IRI")
@@ -384,22 +409,20 @@ def fetch_local(client: NFClient, query: str, start: datetime | str, end: dateti
                 app_id: str = APP_LITE, turtle: str | None = None, base: str | None = None, uuid_var: str = "",
                 transport: Transport | None = None) -> dict:
     """Same answer as ``fetch`` without a SPARQL engine on the box: Turtle from the ``rdf`` hook (or given), the query
-    here (rdflib), history through ``NFClient.point_data`` (``window_sec=0`` = raw). Read-only throughout."""
-    import rdflib
-
+    here (pyoxigraph, same 0.5.13 answers as the Full hook), history through ``NFClient.point_data``
+    (``window_sec=0`` = raw). Read-only throughout. rdflib only parses the query for the SELECT / ASK policy."""
     from open_fdd.nf.model import load_model
+    from open_fdd.sparql_eval import query_turtle
 
     if turtle is None:
         turtle, base = rdf_turtle(transport or hook_transport(client, app_id))
     q = with_prefixes(query, turtle)
     form = check_query(q)
-    g = rdflib.Graph()
-    g.parse(data=turtle, format="turtle")
-    res = g.query(q)
+    res = query_turtle(turtle, q)
     if form == "ASK":
-        return {**_empty("raw" if not window_sec else f"{window_sec} s"), "kind": "ask", "value": bool(res.askAnswer)}
-    vars_ = [str(v) for v in res.vars]
-    rows = [{v: (None if r[i] is None else str(r[i])) for i, v in enumerate(vars_)} for r in res]
+        return {**_empty("raw" if not window_sec else f"{window_sec} s"), "kind": "ask", "value": bool(res.value)}
+    vars_ = list(res.variables)
+    rows = [{v: row.get(v) for v in vars_} for row in res.rows]
     if len(rows) > 5000:
         raise NFError("SPARQL result exceeds 5000 rows; narrow the query or add LIMIT")
     model = load_model(client)
@@ -437,14 +460,15 @@ def fetch_auto(client: NFClient, query: str, start: datetime | str, end: datetim
         raise NFError("mode must be auto, hook or local")
     window = 0 if bucket == "raw" else _bucket_sec(bucket)
     if mode == "local":
-        return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_LITE, **kw)
+        return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_DUCKDB, **kw)
     if mode == "hook":
         return fetch(hook_transport(client, app_id or APP_FULL), query, start, end, bucket=bucket, **kw)
     apps = {a.get("id") for a in (client.get("/api/v1/apps").get("applications") or client.get("/api/v1/apps").get("apps") or [])}
     full = app_id or (APP_FULL if APP_FULL in apps else None)
     if full:
         return fetch(hook_transport(client, full), query, start, end, bucket=bucket, **kw)
-    return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_LITE, **kw)
+    return fetch_local(client, query, start, end, window_sec=window,
+                       app_id=app_id or installed_duckdb_app(apps), **kw)
 
 
 def _bucket_sec(bucket: str) -> int:
@@ -538,19 +562,19 @@ def frames(answer: Mapping[str, Any], *, weather: str = "columns", roles: Iterab
 def stamp_run_proof(frames_: Mapping[tuple[str, str], Any], answer: Mapping[str, Any]) -> None:
     """Give client frames the run proof the hook resolved (#1635), so client rules gate like the hook and SQL.
 
-    When the answer carries ``run_proof`` every frame is stamped ``run_proof_resolved``: an equipment whose entry has
+    When the answer carries ``operating_status`` every frame is stamped ``run_proof_resolved``: an equipment whose entry has
     a point gets that point's samples as the ``run-proof`` column (exact timestamp join on the frame's grid, a missing
     sample is not proof; a ``%`` unit is scaled to 0-1); an equipment whose entry is the no-binding marker (``uuid``
     null) or is not listed gets no column, so ``derive_run_proof`` returns no proof and gated rules are SKIPPED
     ``no_run_proof`` instead of falling back to the unit's own status or command columns. ``attrs["run_proof_source"]``
-    records the hook's source (or ``None``). An answer without ``run_proof`` (an older hook) is left unchanged and
+    records the hook's source (or ``None``). An answer without ``operating_status`` (an older hook) is left unchanged and
     marked ``attrs["run_proof_source"] = "client_fallback"``.
     """
     import pandas as pd
 
     from open_fdd.run_proof import spec
 
-    entries = answer.get("run_proof")
+    entries = answer.get("operating_status")
     if entries is None:
         for df in frames_.values():
             df.attrs.setdefault("run_proof_source", "client_fallback")

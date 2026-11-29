@@ -1,0 +1,11 @@
+{
+  "name": "open-fdd-duckdb",
+  "version": "5.0.22",
+  "private": true,
+  "description": "Open-FDD DuckDB install: server-side Node DuckDB for the hourly FDD hook, and the oxigraph package for the sparql hook.",
+  "license": "MIT",
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "oxigraph": "0.5.13"
+  }
+}

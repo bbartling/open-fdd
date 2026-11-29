@@ -3,7 +3,7 @@
 Run:  python -m pytest tests/parity -q      (needs node + `npm ci` in nf-app, and pandas/numpy/pyyaml)
 
 Everything is SI. The dataset is nf-app/tests/fixtures/synthetic_dataset.js (deterministic; AHU-1 mostly healthy,
-AHU-2 "sick" with injected fault windows), run through PGlite + sql.js by tests/parity/sql_run.mjs.
+AHU-2 "sick" with injected fault windows), run through Node DuckDB by tests/parity/sql_run.mjs.
 """
 from __future__ import annotations
 
@@ -50,14 +50,14 @@ def test_dataset_is_si(data):
     # every declared unit is an SI unit (or the two deliberate probes: missing and °F, which the SQL gate masks)
     declared = set(data["units"].values())
     assert declared <= {"°C", "%", "Pa", "°F", None}, declared
-    pg = data["results"]["pglite"]
-    assert len(pg) == 78
+    pg = data["results"]["duckdb"]
+    assert len(pg) == 84
 
 
 def test_dataset_follows_the_declared_scales(data):
-    """Issue #1541: both oracles are fed fractions 0-1 for command/position roles and 0/1 for statuses."""
+    """Roles 1.1.0: damper, valve and speed columns are PERCENT 0-100; commands and statuses are boolean 0/1."""
     scales = json.loads((ROOT / "sql/fdd/role_scales.json").read_text(encoding="utf-8"))["roles"]
-    seen = {"fraction": 0, "boolean": 0}
+    seen = {"PERCENT": 0, "boolean": 0}
     for equip, cols in data["history"].items():
         for role, vals in cols.items():
             sc = scales.get(role)
@@ -66,39 +66,23 @@ def test_dataset_follows_the_declared_scales(data):
                 continue
             seen[sc] += 1
             lo, hi = min(nums), max(nums)
-            assert 0.0 <= lo and hi <= 1.0, (equip, role, sc, lo, hi)
-            if sc == "boolean":
+            if sc == "PERCENT":
+                assert 0.0 <= lo and hi <= 100.0, (equip, role, sc, lo, hi)
+            else:
+                assert 0.0 <= lo and hi <= 1.0, (equip, role, sc, lo, hi)
                 assert set(nums) <= {0, 1, 0.0, 1.0}, (equip, role)
-    assert seen["fraction"] >= 20 and seen["boolean"] >= 10, seen
+    assert seen["PERCENT"] >= 6 and seen["boolean"] >= 10, seen
 
 
-def test_sql_engines_agree(data):
-    pg, lite = data["results"]["pglite"], data["results"]["sqlite"]
-    assert set(pg) == set(lite), (set(pg) - set(lite), set(lite) - set(pg))
-    bad = []
-    for rule in pg:
-        a = sorted(pg[rule], key=h.sql_result_key)
-        b = sorted(lite[rule], key=h.sql_result_key)
-        if len(a) != len(b):
-            bad.append(f"{rule}: {len(a)} vs {len(b)} rows")
-            continue
-        for ra, rb in zip(a, b):
-            if set(ra) != set(rb):
-                bad.append(f"{rule}.{h.sql_result_key(ra)}: columns differ {sorted(ra)} vs {sorted(rb)}")
-                continue
-            for k in ra:
-                x, y = ra[k], rb.get(k)
-                if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-                    if abs(x - y) > 1e-9 + 1e-6 * max(abs(x), abs(y)):
-                        bad.append(f"{rule}.{h.sql_result_key(ra)}.{k}: {x} vs {y}")
-                elif x != y:
-                    bad.append(f"{rule}.{h.sql_result_key(ra)}.{k}: {x} vs {y}")
-    assert not bad, bad[:10]
+def test_duckdb_returns_every_rule(data):
+    pg = data["results"]["duckdb"]
+    assert len(pg) == 84
+    assert all(isinstance(rows, list) for rows in pg.values())
 
 
 def test_sweep_rows_retain_series_identity_and_coverage(data):
     for rule in SWEEP_RULES:
-        rows = data["results"]["pglite"][rule]
+        rows = data["results"]["duckdb"][rule]
         assert rows, rule
         assert all({"equipment_id", "series_id", "sensor_role", "fault_hours", "covered_hours"} <= set(row) for row in rows), rule
         identities = [h.sql_result_key(row) for row in rows]
@@ -120,15 +104,15 @@ def test_pandas_equals_sql_in_si(report):
 def test_rules_without_pandas_twin_are_listed(report):
     # SQL-only rules (no open_fdd.rules twin): listed by stress.py in the report, never silently skipped
     assert set(report["no_twin"]) == NO_TWIN
-    assert len(report["twins"]) + len(report["no_twin"]) == 78
+    assert len(report["twins"]) + len(report["no_twin"]) == 84
 
 
 # ---- SI-only contract (no imperial anywhere in the pack or the oracle) -------------------------------------------
 
 def test_catalog_units_are_si():
     cat = json.loads((ROOT / "sql/fdd/tuning_catalog.json").read_text(encoding="utf-8"))["rules"]
-    allowed = {"degC", "degC_delta", "degC_delta_per_h", "Pa", "L_per_s", "kWh", "min", "frac", "pct", "bool", "x", "count",
-               "h", "sec", "unit", "ppm", "%"}
+    allowed = {"DEG_C", "K", "K-PER-HR", "PA", "L-PER-SEC", "KiloW-HR", "MIN", "SEC", "HR", "PERCENT", "PPM",
+               "boolean", "x", "NUM", "unit"}
     for r in cat:
         for k, d in r["parameters"].items():
             assert d["unit"] in allowed, (r["rule_id"], k, d["unit"])
@@ -147,11 +131,11 @@ def test_no_imperial_literals_in_sql():
 
 def test_unit_gate_rejects_imperial_and_unknown():
     from open_fdd.rules.sensor_sweep_catalog import sweep_assessable_role as ok
-    assert ok("zone-air-temp", "°C") and ok("duct-static-pressure", "Pa") and ok("zone-air-humidity", "%")
+    assert ok("zone_air_temperature", "°C") and ok("discharge_air_static_pressure", "Pa") and ok("zone_air_relative_humidity", "%")
     for bad in ("°F", "degF", None, "", "kPa"):
-        assert not ok("zone-air-temp", bad), bad
+        assert not ok("zone_air_temperature", bad), bad
     for bad in ("inH2O", "inWC", "kPa", None):
-        assert not ok("duct-static-pressure", bad), bad
+        assert not ok("discharge_air_static_pressure", bad), bad
 
 
 def test_pandas_defaults_equal_sql_catalog(report):
@@ -163,7 +147,7 @@ def test_pandas_defaults_equal_sql_catalog(report):
             continue
         for p in rule.params:
             q = sql["parameters"].get(p.key)
-            if q and q["unit"] in ("degC", "degC_delta", "L_per_s", "Pa"):
+            if q and q["unit"] in ("degC", "degC_delta", "L_per_s", "Pa", "DEG_C", "L-PER-SEC", "PA"):
                 if abs(float(p.default) - float(q["default"])) > 1e-4 * max(1.0, abs(float(q["default"]))):
                     bad.append((rid, p.key, p.default, q["default"]))
     assert not bad, bad[:10]
@@ -201,21 +185,16 @@ def duplicate_sensor_data(tmp_path_factory):
     return d
 
 
-def test_duplicate_role_sensor_series_are_distinct_and_sql_engines_agree(duplicate_sensor_data):
+def test_duplicate_role_sensor_series_are_distinct(duplicate_sensor_data):
     """Two points with the same SAT role must survive SQL authorization as separate identities."""
-    pg, lite = duplicate_sensor_data["results"]["pglite"], duplicate_sensor_data["results"]["sqlite"]
+    pg = duplicate_sensor_data["results"]["duckdb"]
     assert set(pg) == set(SWEEP_RULES)
     for rule in SWEEP_RULES:
         a = sorted(pg[rule], key=h.sql_result_key)
-        b = sorted(lite[rule], key=h.sql_result_key)
-        assert len(a) == len(b), (rule, len(a), len(b))
-        assert [h.sql_result_key(row) for row in a] == [h.sql_result_key(row) for row in b], rule
-        for ra, rb in zip(a, b):
-            assert ra == rb, (rule, h.sql_result_key(ra), ra, rb)
-        sat = [row for row in a if row["equipment_id"] == "AHU-1" and row.get("sensor_role") == "sat"]
-        ids = {row["series_id"] for row in sat}
-        assert len(sat) == 2 and len(ids) == 2, (rule, sat)
-        assert all(row.get("covered_hours") is not None for row in sat), (rule, sat)
+        discharge_air_temperature = [row for row in a if row["equipment_id"] == "AHU-1" and row.get("sensor_role") == "discharge_air_temperature"]
+        ids = {row["series_id"] for row in discharge_air_temperature}
+        assert len(discharge_air_temperature) == 2 and len(ids) == 2, (rule, discharge_air_temperature)
+        assert all(row.get("covered_hours") is not None for row in discharge_air_temperature), (rule, discharge_air_temperature)
 
 
 def test_stress_verdict_fails_on_unexpected_divergence_or_short_comparison():
@@ -258,9 +237,9 @@ def test_vav_reheat_difference_is_exactly_the_startup_holdoff(monkeypatch):
     n = 30
     fan = [0] * 4 + [1] * 26
     rise_bad = [0.5] * 22 + [2.5] * 8  # the fault is present from the first fan-on sample, then ends
-    df = _fixture_frame(n, **{"fan-status": fan, "zone-airflow": [50.0] * n, "reheat-valve": [0.7] * n,
-                              "vav-inlet-air-temp": [15.0] * n,
-                              "vav-discharge-air-temp": [15.0 + r for r in rise_bad]})
+    df = _fixture_frame(n, **{"supply_fan_operating_status": fan, "discharge_air_volume_flow_rate": [50.0] * n, "terminal_unit_heating_valve_position_command": [70.0] * n,
+                              "terminal_unit_inlet_air_temperature": [15.0] * n,
+                              "terminal_unit_discharge_air_temperature": [15.0 + r for r in rise_bad]})
     raw = [f == 1 and r < 1.666667 for f, r in zip(fan, rise_bad)]
     sql_hours = _sql_confirmed_hours(raw, CATALOG_CONFIRM["VAV-REHEAT"])
     pandas_hours, status = h.pandas_fault_hours("VAV-REHEAT", df.copy(), None)
@@ -273,23 +252,85 @@ def test_vav_reheat_difference_is_exactly_the_startup_holdoff(monkeypatch):
     assert h.pandas_fault_hours("VAV-REHEAT", df.copy(), None)[0] == pytest.approx(sql_hours)
 
 
-def test_trim3_is_aligned_with_the_sql_contract_and_differs_only_by_the_startup_holdoff():
+def test_trim3_is_aligned_with_the_sql_contract():
     """#1588: pandas TRIM-3 reads the contract role, faults at request sum <= request_lo like SQL, and skips when the
-    request sum is absent (SQL has no rows then); what is left is the pandas 600 s hydronic-proof startup holdoff."""
+    request sum is absent (SQL has no rows then). The startup holdoff that was left is in the SQL since #1758
+    (test_sql_startup_holdoff_matches_pandas)."""
     n = 24
-    common = {"hot-water-supply-temp": [75.0] * n, "pump-status": [1] * n}
-    df = _fixture_frame(n, **common, **{"hot-water-reset-request-sum": [1.0] * n})     # exactly at request_lo
+    common = {"supply_hot_water_temperature": [75.0] * n, "pump_operating_status": [1] * n}
+    df = _fixture_frame(n, **common, **{"hot_water_reset_request_count": [1.0] * n})     # exactly at request_lo
     pandas_hours, status = h.pandas_fault_hours("TRIM-3", df, None)
     assert not str(status).startswith("SKIPPED") and pandas_hours > 0.0
-    sql_hours = _sql_confirmed_hours([True] * n, CATALOG_CONFIRM["TRIM-3"])
-    assert sql_hours >= pandas_hours and sql_hours - pandas_hours <= 600 / 3600 + 1e-9, (sql_hours, pandas_hours)
-    df = _fixture_frame(n, **common, **{"hot-water-reset-request-sum": [2.0] * n})     # above request_lo: no fault
+    df = _fixture_frame(n, **common, **{"hot_water_reset_request_count": [2.0] * n})     # above request_lo: no fault
     assert h.pandas_fault_hours("TRIM-3", df, None)[0] == 0.0
     df = _fixture_frame(n, **common)                                                    # absent: not assessed
     assert str(h.pandas_fault_hours("TRIM-3", df, None)[1]).startswith("SKIPPED")
 
 
-CATALOG_CONFIRM = {rid: h.CATALOG[rid]["parameters"]["confirm_min"]["default"] * 60 for rid in ("VAV-REHEAT", "TRIM-3")}
+CATALOG_CONFIRM = {rid: h.CATALOG[rid]["parameters"]["confirm_min"]["default"] * 60 for rid in ("VAV-REHEAT",)}
+
+# #1758: the rules whose SQL carries the pandas operational-gate startup holdoff (STARTUP_DELAY_MIN internal constant).
+# FC3, FC8, FC9 and ECON-7 carry it too; their fixtures need economizer or weather inputs and the stress runs cover them.
+STARTUP_HOLDOFF_RULES = ("AHU-SATDEV", "CHW-1", "ECON-4", "FC5", "HP-1", "OA-1", "TRIM-3", "TRIM-4", "VAV-AHU-LEAVE")
+
+
+def test_sql_startup_holdoff_matches_pandas():
+    """#1758: a fault present from the moment the proof turns on is held off for the rule's startup delay in both engines,
+    at the first sample of the series (already running) and after a restart; without the pandas delay the hours differ,
+    so the fixture exercises the holdoff. Runs the shipped pack SQL in DuckDB."""
+    pytest.importorskip("duckdb")
+    from types import SimpleNamespace
+
+    from adapters import DuckDBAdapter
+    from open_fdd.parity import reference
+    from open_fdd.rules.operational_gate import RULE_GATES
+
+    on = [1] * 16 + [0] * 6 + [1] * 20 + [0] * 6           # starts running, stops, restarts, stops
+    values = {
+        "supply_chilled_water_temperature": 7.0,
+        "return_chilled_water_temperature": 8.0,
+        "supply_hot_water_temperature": 75.0,
+        "hot_water_reset_request_count": 0.0,
+        "chilled_water_reset_request_count": 0.0,
+        "mixed_air_temperature": 22.0,
+        "return_air_temperature": 22.0,
+        "outdoor_air_intake_temperature": 5.0,
+        "discharge_air_temperature": 12.0,
+        "discharge_air_temperature_setpoint": 18.0,
+        "zone_air_temperature": 18.0,
+        "heating_valve_position_command": 0.6,
+        "terminal_unit_discharge_air_temperature": 30.0,
+        "air_handling_unit_discharge_air_temperature": 13.0,
+        "discharge_air_volume_flow_rate": 200.0,
+    }
+    status = (
+        "operating_status",
+        "supply_fan_operating_status",
+        "supply_fan_command",
+        "pump_operating_status",
+        "compressor_operating_status",
+    )
+    t0 = 1767600000000                                         # 2026-01-05T08:00:00Z, epoch ms
+    rows = [{"equipment_id": "E1", "ts": t0 + i * STEP_S * 1000, **values, **{c: float(s) for c in status}}
+            for i, s in enumerate(on)]
+    ds = SimpleNamespace(history=rows, history_columns=[{"name": c, "type": "double"} for c in (*values, *status)],
+                         weather=[], sensor_history=[], utility_interval=[], utility_monthly=[], units={},
+                         equipment=[{"equipment_id": "E1"}], step_seconds=STEP_S)
+    duck = DuckDBAdapter()
+    duck.load(ds)
+    try:
+        sql = duck.run(list(STARTUP_HOLDOFF_RULES))
+    finally:
+        duck.close()
+    ref = reference(ds, rules=STARTUP_HOLDOFF_RULES)
+    no_delay = reference(ds, rules=STARTUP_HOLDOFF_RULES, params={"startup_delay_min": 0})
+    for rule in STARTUP_HOLDOFF_RULES:
+        assert RULE_GATES[rule].startup_delay_seconds / 60 == h.CATALOG[rule]["internal_constants"]["STARTUP_DELAY_MIN"]
+        sql_hours = sql[rule][0]["fault_hours"]
+        pandas_hours = ref[rule]["E1"]["pandas"]
+        assert sql_hours == pytest.approx(pandas_hours, abs=1e-9), (rule, sql_hours, pandas_hours)
+        if pandas_hours:
+            assert no_delay[rule]["E1"]["pandas"] > pandas_hours, rule
 
 
 def test_pinned_delta_band_catches_a_widened_known_difference():

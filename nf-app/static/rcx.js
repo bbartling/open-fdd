@@ -10,6 +10,20 @@
 // equipPool, equipKinds, loadCatalog). Loaded before the rcx-*.js view modules and app.js.
 
 const RCX_VIEWS = [];
+// Overview (#1643) draws plant run hours, plant temperatures and zone temperatures. Scatter, metering, energy,
+// VAV position/health and the per-AHU timeseries live on the Analytics tab and are not fetched with Overview.
+const RCX_MORE_GROUPS = new Set(["Scatter plots", "Metering", "Energy", "VAV"]);
+const RCX_MORE_IDS = new Set([
+  "economizer-delta", "economizer-mat-residual", "economizer-temps",
+  "ahu_dats", "ahu_mats", "ahu_rats", "ahu_dampers", "fan_speeds", "duct_static_ts", "duct_static_box",
+]);
+/** @param {RcxViewDef} view @returns {"overview" | "more"} */
+function viewPlace(view) {
+  if (view.place) return view.place;
+  if (view.tab && view.tab !== "rcx") return "overview";
+  if (RCX_MORE_GROUPS.has(view.group) || RCX_MORE_IDS.has(view.id)) return "more";
+  return "overview";
+}
 
 /** RCx tab state (the device filter is the shell's per-tab equip picker): ahuOn = the "AHU on" filter (null = automatic: on when the feeding AHU is known). */
 const rcxUi = { ahuOn: null };
@@ -21,7 +35,7 @@ const rcxUi = { ahuOn: null };
  *   group: "Air handlers",                    section heading on the RCx tab
  *   title: "Economizer: OAT − MAT",           card title
  *   kinds: ["ahu"],                           equipment kinds (fdd-catalog equipment_kinds); [] = any
- *   roles: { required: ["oa_t", "mat"], optional: ["rat"] },     anyOf: [..] = at least one of these roles must bind (e.g. fan status OR command)
+ *   roles: { required: ["outdoor_air_intake_temperature", "mixed_air_temperature"], optional: ["return_air_temperature"] },     anyOf: [..] = at least one of these roles must bind (e.g. fan status OR command)
  *   scope: "equip" | "site",                  equip: one card per bound equip; site: one card, all bound equips
  *   minEquips: 1,                             site views: how many bound equips it needs
  *   hours: 168,                               default history span (the tab's range picker overrides)
@@ -256,8 +270,8 @@ function rcxContext(view, equips, hours, model, catalog, range = null, siteTz = 
   const feeds = () => rcxAirFeeds(model, site, catalog);
   const feedingAhu = (eq) => feeds().get(eq.id) || null;
   const fanOf = (ahu) => {
-    const bound = bindRoles(["fan_status", "fan_cmd"], equipPool(ahu.rec, model), catalog);
-    const role = bound.fan_status.length ? "fan_status" : bound.fan_cmd.length ? "fan_cmd" : null;
+    const bound = bindRoles(["supply_fan_operating_status", "supply_fan_command"], equipPool(ahu.rec, model), catalog);
+    const role = bound.supply_fan_operating_status.length ? "supply_fan_operating_status" : bound.supply_fan_command.length ? "supply_fan_command" : null;
     return role ? { role, p: bound[role][0] } : null;
   };
   const maskCache = extra.maskCache || new Map();    // AHU fan point + window -> pending mask (VAVs share their AHU; the tab shares it across cards)
@@ -284,7 +298,7 @@ function rcxContext(view, equips, hours, model, catalog, range = null, siteTz = 
     dispSystem: () => (rcxUnits() ? rcxUnits().displaySystem() : "si"),
     dispSeries: rcxDispSeries,
     unit: (p) => rcxDisp(0, rcxSiUnit(p)).unit,
-    // weather switched off (app option `weather`: false) -> its points are stale leftovers: RCx falls back to the equip oa_t
+    // weather switched off (app option `weather`: false) -> its points are stale leftovers: RCx falls back to the equip outdoor_air_intake_temperature
     weather: typeof weatherDisabled === "function" && weatherDisabled() ? [] : model.points.filter((p) => has(p, "weather") && has(p, "point") && p.siteRef === site),
   };
 }
@@ -296,11 +310,17 @@ const rcxRefId = (v) => String(v ?? "").trim().replace(/^@/, "");
 /**
  * Which AHU feeds each VAV: Map(vav id -> { ahu: OfddEquip-like { rec, id, name }, assumed }).
  *   1. the VAV's Haystack `airRef` names an AHU of the same site (by id, name or NF uuid): assumed = false;
- *   2. no airRef at all and the site has exactly ONE AHU: that AHU, assumed = true (the UI says "assumed");
+ *   2. no airRef at all and the site has exactly ONE AHU, and assumeSingleFeeder is on (the default): that AHU, assumed = true;
  *   3. otherwise no entry (an airRef that points nowhere is not guessed around).
  * `equips` = NF equip records of the site, `kindsOf(rec)` = equipment kinds of a record (fdd.js equipKinds).
+ * The same rule is `singleAhuRecord` / `resolveRunProof` in run-proof.js (FDD and sparql-data).
  */
-function rcxAirFeedMap(equips, kindsOf) {
+function rcxAssumeSingle() {
+  if (typeof siteAssumeSingleFeeder === "function") return siteAssumeSingleFeeder() !== false;
+  return true;
+}
+function rcxAirFeedMap(equips, kindsOf, opts = {}) {
+  const assume = opts.assumeSingle !== undefined ? opts.assumeSingle !== false : rcxAssumeSingle();
   const ahus = equips.filter((e) => kindsOf(e).includes("ahu"));
   const out = new Map();
   for (const e of equips) {
@@ -310,7 +330,7 @@ function rcxAirFeedMap(equips, kindsOf) {
     if (ref) {
       const hit = ahus.find((a) => [idOf(a), a.name, a.uuid, (a.attrs || {}).dis].some((x) => x && rcxRefId(x) === ref));
       if (hit) out.set(idOf(e), mk(hit, false));
-    } else if (ahus.length === 1) out.set(idOf(e), mk(ahus[0], true));
+    } else if (assume && ahus.length === 1) out.set(idOf(e), mk(ahus[0], true));
   }
   return out;
 }
@@ -356,6 +376,7 @@ function rcxPlan(equips, model, catalog, opts = {}) {
   for (const view of RCX_VIEWS) {
     if (opts.tab && view.tab !== opts.tab) continue;
     if (opts.tab && view.tabHidden) continue;
+    if (opts.place && viewPlace(view) !== opts.place) continue;
     if (opts.single && view.fleet) continue;
     const bound = rcxBind(view, equips, model, catalog);
     if (bound.length >= (view.scope === "site" ? view.minEquips : 1)) ready.push({ view, equips: bound });
@@ -411,6 +432,14 @@ function rcxBestPoint(model, equip, ruleId, markers, sensorRef = null) {
 /** The FDD hook's fault_pct result point (markers fdd + fault, ruleRef) of an equip + rule, site scoped, or null. */
 function rcxResultPoint(model, equip, ruleId, sensorRef = null) {
   return rcxBestPoint(model, equip, ruleId, ["fdd", "fault"], sensorRef);
+}
+
+/**
+ * The hook's summary result point of an equip + rule for the FDD tab: the fault point (fdd + fault), else a metric rule's
+ * point (fdd + metric, #1775). Fault lanes keep rcxResultPoint, so a metric value is never drawn as a fault.
+ */
+function rcxRuleResultPoint(model, equip, ruleId) {
+  return rcxResultPoint(model, equip, ruleId) || rcxBestPoint(model, equip, ruleId, ["fdd", "metric"]);
 }
 
 /** The hook's per-timestamp confirmed-fault point (marker fault_timeline, ruleRef) of an equip + rule, site scoped, or null. */

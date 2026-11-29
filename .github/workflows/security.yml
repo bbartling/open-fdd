@@ -48,7 +48,7 @@ jobs:
 
   zap-baseline:
     name: ZAP baseline (mock NF server)
-    if: github.event_name != 'pull_request' || github.base_ref == 'master'
+    if: github.event_name != 'pull_request' || github.base_ref == 'master' || startsWith(github.base_ref, 'release/')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

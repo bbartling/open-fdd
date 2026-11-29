@@ -20,7 +20,7 @@
 // id or name). A single-equip tool whose equip matches several sites is an ERROR listing the candidates, never a guess;
 // the list tools simply return every matching equip, each under its own equipUuid.
 //
-// The numbers are the SQL analytics (#1649: sql/analytics/*.sql, run in-process by hooks/lib/sql-analytics.js on sql.js).
+// The numbers are the SQL analytics (#1649: sql/analytics/*.sql, run in-process by hooks/lib/sql-analytics.js on DuckDB).
 // The dashboard's grid building (static/rcx.js + rcx-overview.js + schedule.js, fdd.js, model.js) runs unchanged in a
 // vm sandbox, the same way hooks/fdd.js shares model.js / fdd.js (browser fetchSeries -> sdk.http GET /api/v1/point/data),
 // with ctx.sqlAnalytics bound to the in-process SQL. Hours integrate on the fine grid (ctx.alignedFine), never on the
@@ -42,9 +42,9 @@ const SQL_GRID_MAX_CHARS = 32 * 1024 * 1024;   // sql_grid: raw JSON per argumen
 const FINE_SEC = 300;                   // the pack grid: native cadence of the FDD timeline points
 const FINE_MAX_SAMPLES = 9000;          // per series per request (NF caps at ~10000)
 const MAX_DAYS = 366;
-const SCRIPTS = ['units.js', 'model.js', 'fdd.js', 'schedule.js', 'occupancy.js', 'charts.js', 'rcx.js', 'rcx-overview.js', 'rcx-presets.js', 'fdd-plots.js', 'energy.js'];
+const SCRIPTS = ['units.js', 'model.js', 'fdd.js', 'schedule.js', 'zone-band.js', 'occupancy.js', 'charts.js', 'rcx.js', 'rcx-overview.js', 'rcx-presets.js', 'fdd-plots.js', 'energy.js'];
 const READ_POSTS = new Set(['/api/v1/point/query', '/api/v1/auth/token']);
-const COOLING_ROLES = ['compressor_status', 'chiller_status', 'chiller_cmd'];
+const COOLING_ROLES = ['compressor_operating_status', 'chiller_operating_status', 'chiller_command'];
 
 /** A tool failure that is the caller's to fix (bad args, ambiguous equip): returned as { ok: false, error, ... }. */
 class ToolError extends Error {
@@ -112,12 +112,12 @@ function loadSandbox(http, nowMs, tzSources) {
   const ctx = vm.createContext({
     console, URLSearchParams, TextDecoder, atob, btoa, Intl, Date: PinnedDate,
     localStorage: { getItem: () => 'si' },                  // calculations are SI whatever the display system
-    // #1649: the analytics are SQL (sql/analytics/*.sql) run in-process on SQLite, never JS math
+    // #1649: the analytics are SQL (sql/analytics/*.sql) run in-process on DuckDB, never JS math
     ofddSqlAnalytics: {
-      runtime: (g, specs) => require('./lib/sql-analytics.js').runtimeFromGrid('sqlite', g, specs),
-      mech: (g, specs) => require('./lib/sql-analytics.js').mechFromGrid('sqlite', g, specs),
-      econ: (g) => require('./lib/sql-analytics.js').econFromGrid('sqlite', g),
-      bas: (g) => require('./lib/sql-analytics.js').basFromGrid('sqlite', g),
+      runtime: (g, specs) => require('./lib/sql-analytics.js').runtimeFromGrid('duckdb', g, specs),
+      mech: (g, specs) => require('./lib/sql-analytics.js').mechFromGrid('duckdb', g, specs),
+      econ: (g) => require('./lib/sql-analytics.js').econFromGrid('duckdb', g),
+      bas: (g) => require('./lib/sql-analytics.js').basFromGrid('duckdb', g),
     },
     api: async (p) => (await http.get(p)).data,
   });
@@ -214,7 +214,7 @@ async function analyze_ahu_weekly_runtime(sb, args) {
     const seen = new Set(withStatus.map((e) => e.rec.uuid || e.id));
     // an equip with a fan status is counted by it; the command only counts equips that lack one (no equip twice)
     const withCmd = g('rcxBind')(cmd, list, model, g.catalog).filter((e) => !seen.has(e.rec.uuid || e.id));
-    for (const [view, bound, role] of [[status, withStatus, 'fan_status'], [cmd, withCmd, 'fan_cmd']]) {
+    for (const [view, bound, role] of [[status, withStatus, 'supply_fan_operating_status'], [cmd, withCmd, 'supply_fan_command']]) {
       if (!bound.length) continue;
       const { perEq } = await D.weeklyData(ctxFor(g, view, bound, hours, model), bound, role);
       for (const p of perEq) {
@@ -286,7 +286,7 @@ async function analyze_economizer(sb, args) {
     for (const eq of bound) {
       const { summary: s } = await D.econGrid(ctx, eq, true);      // fine grid; the SQL metrics (#1649)
       rows.push({ ...identity(g, eq.rec), n: s.n, n_identifiable: s.nIdent, median_residual_k: round(s.medianResid), mae_k: round(s.maeResid),
-        has_damper: !!ctx.first(eq, 'oa_damper_pct'), min_delta_k: round(M.ECON_DT_MIN_C, 4) });
+        has_damper: !!ctx.first(eq, 'outdoor_air_intake_damper_position_command'), min_delta_k: round(M.ECON_DT_MIN_C, 4) });
     }
   }
   rows.sort((a, b) => a.siteRef.localeCompare(b.siteRef) || a.equipRef.localeCompare(b.equipRef) || String(a.equipUuid).localeCompare(String(b.equipUuid)));
@@ -413,8 +413,8 @@ async function sqlGrid(args) {
   const asTool = (f) => { try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(errText(e)); } };
   const g = asTool(() => wire.decodeGrid(parse('grid')));
   const specs = kind === 'runtime' || kind === 'mech' ? asTool(() => wire.checkSpecs(parse('specs'))) : null;
-  const run = { runtime: () => SA.runtimeFromGrid('sqlite', g, specs), mech: () => SA.mechFromGrid('sqlite', g, specs),
-    econ: () => SA.econFromGrid('sqlite', g), bas: () => SA.basFromGrid('sqlite', g) }[kind];
+  const run = { runtime: () => SA.runtimeFromGrid('duckdb', g, specs), mech: () => SA.mechFromGrid('duckdb', g, specs),
+    econ: () => SA.econFromGrid('duckdb', g), bas: () => SA.basFromGrid('duckdb', g) }[kind];
   return { kind, result: wire.encodeResult(kind, await run()) };
 }
 
@@ -491,7 +491,7 @@ async function handle({ sdk, args = {}, config = {}, now = () => Date.now(), con
     const cfg = settings.normalizeConfig(config);
     const nfSites = (await siteTz.loadNfSites(http)).sites;
     const calendars = tool === 'analyze_ahu_weekly_runtime' ? await loadCalendars(cfg, connect, log) : {};
-    const g = loadSandbox(http, nowMs, { appOption: siteTz.knownZone(siteTz.optionOf(cfg)), sites: nfSites, weatherOff: !settings.weatherEnabled(cfg), calendars });
+    const g = loadSandbox(http, nowMs, { appOption: siteTz.knownZone(siteTz.optionOf(cfg)), sites: nfSites, weatherOff: !settings.weatherEnabled(cfg), assumeSingle: settings.assumeSingleFeeder(cfg), calendars });
     const model = await loadModel(http, g);
     const out = await TOOLS[tool]({ g, model, http, now: nowMs }, args);
     result = { ok: true, tool, ms: now() - t0, ...out };

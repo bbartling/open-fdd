@@ -1,0 +1,6 @@
+{
+  "id": "duckdb",
+  "label": "DuckDB backend",
+  "library": "@duckdb/node-api",
+  "libraryVersion": "2.0.1-r.1"
+}

@@ -1,5 +1,5 @@
 // SQL analytics for the NF app (#1649): the portable queries in sql/analytics (copied to nf-app/rules/analytics by
-// scripts/nf/sync_shared.py) rendered and run in-process on SQLite (the vendored sql.js) or PGlite.
+// scripts/nf/sync_shared.py) rendered and run in-process on DuckDB. There is no SQLite and no PGlite.
 //
 // The renderers mirror the Python ones byte for byte (open_fdd/analytics/sql_runtime.py, sql_mech_cooling.py,
 // sql_economizer.py, sql_bas_web.py): comment lines dropped, {placeholders} replaced by checked literals (quoted strings,
@@ -11,7 +11,9 @@ const fs = require("fs");
 const path = require("path");
 
 const TEMPLATE_DIR = path.join(__dirname, "..", "..", "rules", "analytics");
-const TS_MS = { sqlite: "s.ts", postgres: "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)" };
+const TS_MS = { sqlite: "s.ts", postgres: "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)", duckdb: "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)" };
+/** DuckDB runs the Postgres SQL text. */
+const dialectOf = (engine) => (engine === "pglite" || engine === "duckdb" ? "postgres" : engine);
 /** open_fdd.analytics.si_thresholds.MECH_OAT_BIN_EDGES_C and MECH_OAT_BIN_LABELS. */
 const MECH_OAT_BIN_EDGES_C = [10.0, 15.555555555555556, 21.11111111111111, 26.666666666666668, 32.22222222222222];
 const MECH_OAT_BIN_LABELS = ["<10", "10-16", "16-21", "21-27", "27-32", ">=32"];
@@ -133,7 +135,7 @@ function renderMechBins(engine, plan, { siteId = "local", startMs = null, endMs 
 function renderEconomizer(engine, roles, { siteId = "local", dtMinC = ECON_DIAG_DT_MIN_C, startMs = null, endMs = null,
   maxGapSeconds = ELAPSED_MAX_GAP_SECONDS } = {}) {
   checkEngine(engine);
-  for (const [, role] of roles) if (!["fan", "oat", "rat", "mat", "damper"].includes(role)) throw new Error(`unknown economizer role ${role}`);
+  for (const [, role] of roles) if (!["fan", "oat", "return_air_temperature", "mixed_air_temperature", "damper_position"].includes(role)) throw new Error(`unknown economizer role ${role}`);
   const dt = Number(dtMinC);
   if (!Number.isFinite(dt) || dt < 0) throw new Error("dt_min_c must be a non-negative number");
   return render("economizer_metrics", {
@@ -149,7 +151,7 @@ function renderEconomizer(engine, roles, { siteId = "local", dtMinC = ECON_DIAG_
 /** sql_economizer.render_economizer_points_sql (same roles and checks as the metrics query, no gap limit). */
 function renderEconomizerPoints(engine, roles, { siteId = "local", dtMinC = ECON_DIAG_DT_MIN_C, startMs = null, endMs = null } = {}) {
   checkEngine(engine);
-  for (const [, role] of roles) if (!["fan", "oat", "rat", "mat", "damper"].includes(role)) throw new Error(`unknown economizer role ${role}`);
+  for (const [, role] of roles) if (!["fan", "oat", "return_air_temperature", "mixed_air_temperature", "damper_position"].includes(role)) throw new Error(`unknown economizer role ${role}`);
   const dt = Number(dtMinC);
   if (!Number.isFinite(dt) || dt < 0) throw new Error("dt_min_c must be a non-negative number");
   return render("economizer_points", {
@@ -196,61 +198,49 @@ function renderBasWebTemplate(name, engine, pairs, { siteId = "local", bandC = B
  * An in-process database with fdd.point + fdd.input_sample (a view over fdd.sample_store). samples: [[pointKey, tsMs,
  * value]] (SI, UTC ms). Returns { engine, query(sql) -> rows, close() }. SQLite stores integer ms; PGlite timestamptz.
  */
-async function openCore(engine, points, samples, { siteId = "local" } = {}) {
-  checkEngine(engine === "pglite" ? "postgres" : engine);
-  if (engine === "sqlite") {
-    const { loadSqlJs } = require("./engines.js");
-    const SQL = await loadSqlJs();
-    const db = new SQL.Database();
-    db.run("ATTACH DATABASE ':memory:' AS fdd");
-    db.run("CREATE TABLE fdd.point (site_id TEXT NOT NULL, point_key TEXT NOT NULL, equipment_id TEXT, role TEXT, PRIMARY KEY (site_id, point_key))");
-    db.run("CREATE TABLE fdd.sample_store (site_id TEXT NOT NULL, point_key TEXT NOT NULL, ts INTEGER NOT NULL, value REAL)");
-    db.run("CREATE VIEW fdd.input_sample AS SELECT site_id, point_key, ts, value FROM sample_store WHERE value IS NOT NULL");
-    db.run("BEGIN");
-    const ps = db.prepare("INSERT INTO fdd.point VALUES (?, ?, ?, ?)");
-    for (const p of points) ps.run([siteId, p.point_key, p.equipment_id == null ? null : String(p.equipment_id), p.role || null]);
-    ps.free();
-    const ss = db.prepare("INSERT INTO fdd.sample_store VALUES (?, ?, ?, ?)");
-    for (const [k, t, v] of samples) ss.run([siteId, k, Math.trunc(t), v]);
-    ss.free();
-    db.run("COMMIT");
-    return {
-      engine: "sqlite",
-      query(sql) {
-        const res = db.exec(sql);
-        if (!res.length) return [];
-        const { columns, values } = res[0];
-        return values.map((v) => Object.fromEntries(columns.map((c, i) => [c, v[i]])));
-      },
-      close() { db.close(); },
-    };
+async function openDuckCore(points, samples, siteId) {
+  let api;
+  try { api = await import("@duckdb/node-api"); }
+  catch (e) {
+    const err = new Error(`DuckDB engine failed to load: ${e && e.message ? e.message : e}. Reinstall the DuckDB backend or switch to the Timescale backend.`);
+    /** @type {any} */ (err).code = "OPENFDD_DUCKDB_UNAVAILABLE";
+    throw err;
   }
-  const { PGlite } = await import("@electric-sql/pglite");
-  const db = new PGlite();
-  await db.waitReady;
-  await db.exec("SET TIME ZONE 'UTC'; CREATE SCHEMA fdd;"
-    + " CREATE TABLE fdd.point (site_id text NOT NULL, point_key text NOT NULL, equipment_id text, role text, PRIMARY KEY (site_id, point_key));"
-    + " CREATE TABLE fdd.sample_store (site_id text NOT NULL, point_key text NOT NULL, ts timestamptz NOT NULL, value double precision);"
-    + " CREATE VIEW fdd.input_sample AS SELECT site_id, point_key, ts, value FROM fdd.sample_store WHERE value IS NOT NULL;");
+  const instance = await api.DuckDBInstance.create(":memory:", {
+    autoinstall_known_extensions: "false", autoload_known_extensions: "false", temp_directory: "",
+  });
+  const conn = await instance.connect();
+  const num = (v) => (typeof v === "bigint" ? Number(v) : typeof v === "object" && v && typeof v.toDouble === "function" ? v.toDouble() : v);
+  await conn.run("SET TimeZone = 'UTC'");
+  await conn.run("SET threads = 1");   // one thread: AVG stays the same number on every run
+  await conn.run("CREATE SCHEMA fdd");
+  await conn.run("CREATE TABLE fdd.point (site_id VARCHAR NOT NULL, point_key VARCHAR NOT NULL, equipment_id VARCHAR, role VARCHAR, PRIMARY KEY (site_id, point_key))");
+  await conn.run("CREATE TABLE fdd.sample_store (site_id VARCHAR NOT NULL, point_key VARCHAR NOT NULL, ts TIMESTAMPTZ NOT NULL, value DOUBLE)");
+  await conn.run("CREATE VIEW fdd.input_sample AS SELECT site_id, point_key, ts, value FROM fdd.sample_store WHERE value IS NOT NULL");
   for (let i = 0; i < points.length; i += 200) {
     const vals = points.slice(i, i + 200).map((p) => `(${quote(siteId)}, ${quote(p.point_key)}, ${p.equipment_id == null ? "NULL" : quote(p.equipment_id)}, ${p.role ? quote(p.role) : "NULL"})`);
-    await db.exec(`INSERT INTO fdd.point VALUES ${vals.join(", ")}`);
+    await conn.run(`INSERT INTO fdd.point VALUES ${vals.join(", ")}`);
   }
   for (let i = 0; i < samples.length; i += 500) {
     const vals = samples.slice(i, i + 500).map(([k, t, v]) =>
       `(${quote(siteId)}, ${quote(k)}, to_timestamp(${Math.trunc(t)} / 1000.0), ${v == null ? "NULL" : pyRepr(v)})`);
-    await db.exec(`INSERT INTO fdd.sample_store VALUES ${vals.join(", ")}`);
+    await conn.run(`INSERT INTO fdd.sample_store VALUES ${vals.join(", ")}`);
   }
-  await db.exec("ANALYZE fdd.sample_store; ANALYZE fdd.point;");
   return {
-    engine: "postgres",
+    engine: "duckdb",
     async query(sql) {
-      const res = await db.query(sql);
-      return res.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "bigint" ? Number(v)
-        : typeof v === "string" && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(v) && k !== "equipment_id" && k !== "signal" && k !== "motor_family" ? Number(v) : v])));
+      const rows = (await conn.runAndReadAll(sql)).getRowObjectsJS();
+      return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, num(v)])));
     },
-    async close() { await db.close(); },
+    close() { conn.closeSync(); instance.closeSync(); },
   };
+}
+
+async function openCore(engine, points, samples, { siteId = "local" } = {}) {
+  if (engine !== "duckdb") {
+    throw new Error(`analytics SQL runs on DuckDB (got ${JSON.stringify(engine)}). There is no SQLite and no PGlite.`);
+  }
+  return openDuckCore(points, samples, siteId);
 }
 
 // ---------------------------------------------------------------- grid adapters (the RCx data entry points)
@@ -270,7 +260,7 @@ async function runtimeFromGrid(engine, g, specs) {
   specs.forEach((s, i) => {
     const eq = `e${i}`;
     const motor = g.cols[s.motor] || [];
-    points.push({ point_key: `${eq}/m`, equipment_id: eq, role: "fan_status" });
+    points.push({ point_key: `${eq}/m`, equipment_id: eq, role: "supply_fan_operating_status" });
     for (let j = 0; j < t.length; j++) if (motor[j] != null && Number.isFinite(Number(motor[j]))) samples.push([`${eq}/m`, t[j], Number(motor[j])]);
     if (s.oat && g.cols[s.oat]) {
       points.push({ point_key: `${eq}/o`, equipment_id: eq, role: "outside_air_temp" });
@@ -284,7 +274,7 @@ async function runtimeFromGrid(engine, g, specs) {
   const anyOcc = specs.some((s) => s.occupied);
   const db = await openCore(engine, points, samples);
   try {
-    const rows = await db.query(renderRuntime(engine === "pglite" ? "postgres" : engine,
+    const rows = await db.query(renderRuntime(dialectOf(engine),
       { oats, weeks, occupied: anyOcc ? occupied : null }));
     const out = new Map(specs.map((s) => [s.key, new Map()]));
     for (const r of rows) {
@@ -320,7 +310,7 @@ async function mechFromGrid(engine, g, specs) {
   });
   const db = await openCore(engine, points, samples);
   try {
-    const rows = await db.query(renderMechBins(engine === "pglite" ? "postgres" : engine, plan));
+    const rows = await db.query(renderMechBins(dialectOf(engine), plan));
     const out = new Map(specs.map((s) => [s.key, MECH_OAT_BIN_LABELS.map(() => 0)]));
     for (const r of rows) out.get(specs[Number(String(r.equipment_id).slice(1))].key)[Number(r.bin)] = Number(r.on_ms) / 3600000;
     return out;
@@ -331,11 +321,11 @@ async function mechFromGrid(engine, g, specs) {
 
 /**
  * Economizer rows (the chart points) and the per-equip metrics from one equip's aligned grid
- * g = { t, cols: { oa_t, rat, mat, fan, sat, damper } }. Every value is computed by economizer_points.sql /
- * economizer_metrics.sql; sat only passes through for display. Rows keep the view's shape.
+ * g = { t, cols: { outdoor_air_intake_temperature, return_air_temperature, mixed_air_temperature, fan, discharge_air_temperature, damper } }. Every value is computed by economizer_points.sql /
+ * economizer_metrics.sql; discharge_air_temperature only passes through for display. Rows keep the view's shape.
  */
 async function econFromGrid(engine, g) {
-  const t = g.t, roleOf = { fan: "fan", oa_t: "oat", rat: "rat", mat: "mat", damper: "damper" };
+  const t = g.t, roleOf = { fan: "fan", outdoor_air_intake_temperature: "oat", return_air_temperature: "return_air_temperature", mixed_air_temperature: "mixed_air_temperature", damper: "damper_position" };
   const points = [], samples = [], roles = [];
   for (const [col, role] of Object.entries(roleOf)) {
     const v = g.cols[col];
@@ -344,20 +334,20 @@ async function econFromGrid(engine, g) {
     roles.push(["E", role, col]);
     for (let j = 0; j < t.length; j++) if (v[j] != null && Number.isFinite(Number(v[j]))) samples.push([col, t[j], Number(v[j])]);
   }
-  if (!roles.some((r) => r[1] === "fan") || !roles.some((r) => r[1] === "oat") || !roles.some((r) => r[1] === "rat")) {
+  if (!roles.some((r) => r[1] === "fan") || !roles.some((r) => r[1] === "oat") || !roles.some((r) => r[1] === "return_air_temperature")) {
     return { rows: [], summary: { n: 0, nIdent: 0, medianResid: null, maeResid: null } };
   }
-  const eng = engine === "pglite" ? "postgres" : engine;
+  const eng = dialectOf(engine);
   const db = await openCore(engine, points, samples);
   try {
-    const sat = new Map((g.cols.sat || []).map((v, j) => [t[j], v]));
+    const discharge_air_temperature = new Map((g.cols.discharge_air_temperature || []).map((v, j) => [t[j], v]));
     const pts = await db.query(renderEconomizerPoints(eng, roles));
-    const rows = pts.filter((r) => r.mat != null).map((r) => {
+    const rows = pts.filter((r) => r.mixed_air_temperature != null).map((r) => {
       const ts = Number(r.t), resid = r.mat_resid == null ? null : Number(r.mat_resid);
-      return { t: ts, oa: Number(r.oat), rat: Number(r.rat), mat: Number(r.mat), sat: sat.get(ts) ?? null,
-        damperPct: r.damper_pct == null ? null : Number(r.damper_pct), dOR: Number(r.d_or), dMR: Number(r.d_mr),
+      return { t: ts, oa: Number(r.oat), return_air_temperature: Number(r.return_air_temperature), mixed_air_temperature: Number(r.mixed_air_temperature), discharge_air_temperature: discharge_air_temperature.get(ts) ?? null,
+        damperPct: r.damper_position == null ? null : Number(r.damper_position), dOR: Number(r.d_or), dMR: Number(r.d_mr),
         ident: !!Number(r.identifiable), oaFrac: r.oa_frac_pct == null ? null : Number(r.oa_frac_pct),
-        matPred: resid == null ? null : Number(r.mat) - resid, matResid: resid };
+        matPred: resid == null ? null : Number(r.mixed_air_temperature) - resid, matResid: resid };
     });
     const m = (await db.query(renderEconomizer(eng, roles)))[0];
     const summary = m ? { n: Number(m.n_fan_on), nIdent: Number(m.n_identifiable),
@@ -396,10 +386,10 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
     for (let j = 0; j < t.length; j++) if (v[j] != null && Number.isFinite(Number(v[j]))) samples.push([key, t[j], Number(v[j])]);
   }
   if (!samples.some((s) => s[0] === "bas") || !samples.some((s) => s[0] === "web")) return empty;
-  const eng = engine === "pglite" ? "postgres" : engine;
+  const eng = dialectOf(engine);
   const pairs = [["E", "bas", "web", Math.floor(maxAgeMs == null ? webMaxAgeMs(t, bas, web) : maxAgeMs)]];
-  const db = await openCore(engine, [{ point_key: "bas", equipment_id: "E", role: "oa_t" },
-    { point_key: "web", equipment_id: null, role: "web_oa_t" }], samples);
+  const db = await openCore(engine, [{ point_key: "bas", equipment_id: "E", role: "outdoor_air_intake_temperature" },
+    { point_key: "web", equipment_id: null, role: "weather_service_air_temperature" }], samples);
   try {
     const rows = (await db.query(renderBasWebPoints(eng, pairs))).map((r) =>
       ({ t: Number(r.t), bas: Number(r.bas), web: Number(r.web), d: Number(r.d) }));

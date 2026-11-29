@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const dir = new URL("../static/", import.meta.url);
 const hook = require("../hooks/sparql.js");
 const lib = require("../static/sparql.js");
-const ox = require("../static/vendor/oxigraph/node.js");
+const ox = require("oxigraph");
 
 test("SPARQL hook StartHook args coerce maxTriples but preserve string fields", () => {
   const nfArgs = hook.argsOf({ args: { query: "SELECT * WHERE {}", format: "json", maxTriples: "1200" } });
@@ -23,8 +23,8 @@ test("SPARQL hook StartHook args coerce maxTriples but preserve string fields", 
 const fixture = JSON.parse(readFileSync(new URL("../../tools/rdf-check/fixtures/model.json", import.meta.url), "utf8"));
 // The fixture has no fault result point; add one (as the FDD hook writes them).
 const records = [...fixture.records, {
-  uuid: "22222222-0000-4000-8000-000000000001", name: "fault-AHU-1-sat", pointType: "POINT",
-  attrs: { siteRef: "site-a", equipRef: "AHU-1", markers: "point,fault,fdd,his", ruleRef: "sat-low", kind: "Number", dis: "SAT low fault" },
+  uuid: "22222222-0000-4000-8000-000000000001", name: "fault-AHU-1-discharge_air_temperature", pointType: "POINT",
+  attrs: { siteRef: "site-a", equipRef: "AHU-1", markers: "point,fault,fdd,his", ruleRef: "discharge_air_temperature-low", kind: "Number", dis: "SAT low fault" },
 }];
 
 function turtleOf(recs, nfBase = "http://nf.example.test") {
@@ -58,10 +58,10 @@ test("default example lists points with their time-series id and history URL", (
   const ex = lib.sparqlExamples(TTL)[0];
   const r = hook.runSparql(TTL, ex.query, "json", { ox });
   assert.deepEqual(r.vars, ["equip", "point", "tsId", "history"]);
-  const sat = r.rows.find((row) => row[1] === "Supply air temp");
-  assert.ok(sat, "SAT row");
-  assert.equal(sat[2], "11111111-0000-4000-8000-000000000004");
-  assert.equal(sat[3], "http://nf.example.test/api/v1/point/data?uuids=11111111-0000-4000-8000-000000000004");
+  const discharge_air_temperature = r.rows.find((row) => row[1] === "Supply air temp");
+  assert.ok(discharge_air_temperature, "SAT row");
+  assert.equal(discharge_air_temperature[2], "11111111-0000-4000-8000-000000000004");
+  assert.equal(discharge_air_temperature[3], "http://nf.example.test/api/v1/point/data?uuids=11111111-0000-4000-8000-000000000004");
 });
 
 test("no-equip example finds the weather point only; fault example finds the result point", () => {
@@ -131,7 +131,7 @@ test("hook handle(): loads the model through sdk.http, logs and returns the answ
   };
   const logs = [];
   const sdk = { http, logEvent: (m) => logs.push(m) };
-  const out = await hook.handle({ sdk, args: { query: "SELECT (COUNT(*) AS ?n) WHERE { ?p a <https://project-haystack.org/def/phIoT/point> }", format: "json" } });
+  const out = await hook.handle({ sdk, args: { query: "SELECT (COUNT(*) AS ?n) WHERE { ?p a <https://project-haystack.org/def/phIoT/4.0.0#point> }", format: "json" } });
   assert.equal(out.ok, true, JSON.stringify(out));
   assert.equal(out.rows[0][0], String(records.filter((r) => r.pointType === "POINT" && r.attrs.markers).length));
   assert.equal(logs.length, 1);
@@ -319,15 +319,24 @@ test("worker client: worker errors reject; a worker that cannot start is flagged
   await assert.rejects(throwing.run("t", "ASK {}", 1), (e) => e.workerUnavailable === true);
 });
 
-test("worker side: loaded as a classic worker script it answers messages (engine load failure -> unavailable)", async () => {
-  const posted = [];
-  const ctx = vm.createContext({ console, URL, location: { href: "http://h/api/v1/apps/static/open-fdd/sparql.js?v=abc" }, postMessage: (m) => posted.push(m) });
-  vm.runInContext("globalThis.WorkerGlobalScope = class {}; Object.setPrototypeOf(globalThis, WorkerGlobalScope.prototype);", ctx);
-  vm.runInContext(readFileSync(new URL("sparql.js", dir), "utf8"), ctx, { filename: "sparql.js" });
-  assert.equal(typeof vm.runInContext("onmessage", ctx), "function");
-  await vm.runInContext("onmessage", ctx)({ data: { id: 7, query: "ASK {}", turtle: "", cap: 5 } });
-  assert.equal(posted.length, 1);
-  assert.equal(posted[0].id, 7);
-  assert.equal(posted[0].ok, false);
-  assert.equal(posted[0].unavailable, true);          // dynamic import() is not available here -> page falls back
+test("the page does not ship an Oxigraph WASM build", () => {
+  const src = readFileSync(new URL("../static/sparql.js", import.meta.url), "utf8");
+  assert.ok(!/web_bg\.wasm|vendor\/oxigraph|wasm-unsafe-eval/.test(src));
+  assert.match(src, /sparqlFetch/);
+  assert.match(src, /application\/sparql-results\+json/);
+});
+
+test("SPARQL endpoint answers a SELECT on the loaded 223P model", () => {
+  const ttl = readFileSync(new URL("./fixtures/223p-6fdc11c.ttl", import.meta.url), "utf8");
+  const query = `PREFIX s223: <http://data.ashrae.org/standard223#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?label WHERE { s223:TemperatureSensor rdfs:label ?label }`;
+  const res = hook.sparqlEndpoint({ method: "POST", contentType: "application/sparql-query", body: query }, ttl);
+  assert.equal(res.status, 200);
+  assert.equal(res.contentType, "application/sparql-results+json");
+  const doc = JSON.parse(res.body);
+  assert.deepEqual(doc.head.vars, ["label"]);
+  assert.equal(doc.results.bindings[0].label.value, "Temperature sensor");
+  const refused = hook.sparqlEndpoint({ method: "POST", contentType: "text/plain", body: query }, ttl);
+  assert.equal(refused.status, 415);
 });

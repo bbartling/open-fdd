@@ -8,7 +8,7 @@ nav_order: 7
 
 [`open-fdd`](https://pypi.org/project/open-fdd/) on PyPI is the Python toolbox an AI agent (or an engineer) runs next
 to the Open-FDD app. Everything is SI and read-only toward the building system. Package versions (4.x) are separate
-from the app (5.x). Python 3.11 or newer (3.11-3.15 tested, 3.14 is the default).
+from the app (5.x). Python 3.11 or newer (3.11-3.14 tested, 3.14 is the default).
 
 ```bash
 pip install open-fdd                       # core: ECM / ROI calculators and workbooks
@@ -32,9 +32,10 @@ pip install "open-fdd[nf]"                 # only for reading an NF box (table b
 | Engineering Findings (`open-fdd-report`) | Evidence-reviewed findings from a checklist, an NF box or a CSV: DOCX, XLSX, JSON | `reporting` | `open-fdd-report --csv export.csv --out ./findings --docx --xlsx` |
 | ML detectors (`open-fdd-ml detect`) | PCA / SPE with contributions, gray-box residuals, mode-gated one-class SVM / COPOD, trained on known-good rows | `ml` (`ml-copod`) | `open-fdd-ml detect ./AHU_1 --method grey_box --train-until 2026-06-01 --out ./ml` |
 | LBNL benchmark (`open-fdd-ml benchmark`) | Scores the rules and detectors on public LBNL AHU data: TPR, FPR, delay ([results](https://github.com/bbartling/open-fdd/blob/master/docs/ml/lbnl-ahu-benchmark.md)) | `ml` | `open-fdd-ml download && open-fdd-ml benchmark --out bench.md` |
-| Device folder (`open-fdd-ml make-folder`) | Builds the `history_wide.csv` + `column_map.json` folder the anomaly and ML tools read, from any wide CSV (`--map ROLE=COLUMN`), an LBNL file or a synthetic example; `--list-roles` | `ml` | `open-fdd-ml make-folder trend.csv --time-col Time --map discharge-air-temp=SAT --map fan-status=SF_S --out AHU_1` |
+| Device folder (`open-fdd-ml make-folder`) | Builds the `history_wide.csv` + `column_map.json` folder the anomaly and ML tools read, from any wide CSV (`--map ROLE=COLUMN`), an LBNL file or a synthetic example; `--list-roles` prints the 223P role names | `ml` | `open-fdd-ml make-folder trend.csv --time-col Time --map discharge_air_temperature=SAT --map supply_fan_operating_status=SF_S --out AHU_1` |
+| Fault confidence (`open-fdd-ml confidence`) | Advisory screen of rule fault episodes from any SQL engine or pandas: `p_real` / `p_false_positive` / `p_tuning`, a label and a reason per episode, plus equipment and rule roll-ups ([guide](https://github.com/bbartling/open-fdd/blob/master/docs/ml/fault-confidence.md)) | `ml` | `open-fdd-ml confidence --flags flags.csv --history history.csv --out-dir out`; `open-fdd-ml confidence --evaluate --out-dir eval` |
 | Method check (`open-fdd-ml methods`) | Roles each detector needs; with a folder, which can run and why not | `ml` | `open-fdd-ml methods ./AHU_1` |
-| Ontology audit (`open-fdd-ontology-audit`) | Requirements sheet vs pinned Brick / 223P / Haystack snapshots (evidence-backed statuses); model doctor: standard vs Open-FDD vs site terms, identity, history links, SHACL | `ontology` (`ontology-shacl`) | `open-fdd-ontology-audit req.xlsx --graph building.ttl --shacl --out r` |
+| Ontology audit (`open-fdd-ontology-audit`) | Requirements sheet vs pinned Brick / 223P / Haystack snapshots (evidence-backed statuses); model doctor: standard vs Open-FDD vs site terms, identity, history links; SHACL with Shifty (`--engine shifty`, `--closure` for the vendored 223P imports) | `ontology` (`ontology-shacl`, `ontology-align`) | `open-fdd-ontology-audit req.xlsx --graph building.ttl --shacl --closure --out r` |
 | Energy calcs (`open-fdd-ecm calc`) | Fan affinity, schedule reduction, OA sensible / total, economizer cap, CHW reset, kW/ton, boiler efficiency, condenser water | core | `open-fdd-ecm calc fan_affinity --json '{"design_kw":20,"hours":4000,"baseline_speed_fraction":1,"proposed_speed_fraction":0.8}'` |
 | ROI (`open_fdd.ecm_engineering.finance`) | Simple payback and NPV with discount and escalation | core | `npv(50000, 12000, years=15, discount_rate=0.05)` |
 | ECM workbooks (`open-fdd-ecm demo`, `stage2-workbook`) | Auditable Excel ECM workbooks with dual-rail inputs and assumptions | core | `open-fdd-ecm demo --out Demo_ECMs.xlsx` |

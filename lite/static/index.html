@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open-FDD Lite</title>
+<title>Open-FDD</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- CSP: script-src allows https: ONLY for the portal path, where nf.js loads the pinned clerk-js from the
      Clerk host named in the portal's publishable key (host unknown until runtime). Everything else is 'self';
@@ -15,7 +15,7 @@
   Everything is rendered from the Haystack model (model.js): SITE / EQUIPMENT /
   DEVICE records and point markers + refs. BACnet server objects come from
   /api/v1/bacnet/local. Code: nf.js (NF access) → model.js (Haystack) → charts.js
-  (chart catalog, NF-resampled history) → app-core.js (the dashboard shell shared with the Full edition; top bar = the
+  (chart catalog, NF-resampled history) → app-core.js (the dashboard shell shared with the Timescale install; top bar = the
   site only, each tab has its own equip picker) → app.js (starts it). chart.html = one chart per window.
 -->
 <script src="theme-init.js"></script>
@@ -32,7 +32,8 @@
 <body>
 <header>
   <div>
-    <h1>⚡ Open-FDD Lite</h1>
+    <h1>⚡ Open-FDD</h1>
+    <span class="pill app-engine" id="engineBuild" data-ofdd-engine="duckdb">DuckDB backend</span>
     <div class="sub" id="sub">Loading the Haystack model…</div>
   </div>
   <div class="spacer"></div>
@@ -44,14 +45,14 @@
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="on">Overview</button>
   <button data-tab="charts">Charts</button>
-  <button data-tab="bacnet">BACnet Server <span class="count" id="nBacnet"></span></button>
-  <button data-tab="model">Model &amp; RDF</button>
+  <button data-tab="bacnet">Backend server <span class="count" id="nBacnet"></span></button>
+  <button data-tab="model">Model/RDF</button>
 </nav>
 
 <main>
   <div id="err"></div>
 
-  <!-- Overview: site summary, the RCx dashboard (Full) and the Points section (one device) -->
+  <!-- Overview: site summary and the Points section (one device); RCx dashboard is Timescale-only -->
   <section class="tab on" id="tab-overview">
     <div class="stats" id="summary"></div>
     <!-- Points: ONE device at a time (the only device picker on Overview): live cards, status, I/O, every point, history -->
@@ -75,7 +76,7 @@
         </table></div>
       </section>
       <section class="panel">
-        <h2>Point data <span class="count" id="nPoints"></span>
+        <h2>Point data
           <input type="search" id="pointFilter" placeholder="markers, e.g. temp sensor (all must match)">
           <label class="hint"><input type="checkbox" id="showUntagged"> show untagged objects</label>
           <span class="hint" id="pointHint"></span>
@@ -164,6 +165,7 @@
   BACnet <code>/api/v1/bacnet/*</code> · <a href="tree.html">standalone tree</a></footer>
 
 <script src="app.js"></script>
+<script src="sparql.js"></script>
 <script src="version.js"></script>
 </body>
 </html>

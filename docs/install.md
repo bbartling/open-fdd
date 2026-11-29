@@ -7,11 +7,11 @@ title: NF app install reference
 The full installer runbook. Not published on the site: the site has the short [Normal Framework](normal-framework.html) page.
 
 Open-FDD is an app for the Normal Framework (NF). It reads the modeled site, equipment, points, and history from NF.
-It does not need a separate login or historian. Choose Full for FDD and larger hosts, or Lite for smaller hosts.
+It does not need a separate login or historian. Choose the Timescale install for FDD and larger hosts, or the DuckDB install for smaller hosts.
 
-## Choose Full or Lite
+## Choose DuckDB or Timescale
 
-See [Lite vs Full](editions.html). App ids: Full `open-fdd` (`nf-app/app.json`), Lite `open-fdd-lite` (`lite/app.json`).
+See [DuckDB vs Timescale](editions.html). App ids: Timescale-capable `open-fdd` (`nf-app/app.json`), DuckDB `open-fdd-duckdb` (`lite/app.json`).
 
 Do not install both editions on a constrained box. Build, test, and run installer commands from a PC. NF runs the
 installed app and hooks.
@@ -38,7 +38,7 @@ python3 scripts/nf/hooks/nf_app_sync.py --env <protected-env-file> doctor nf-app
 python3 scripts/nf/hooks/nf_app_sync.py --env <protected-env-file> install nf-app/app.json
 ```
 
-Use `lite/app.json` for Lite. To install or upgrade, `install` checks connectivity, syncs app files and hook
+Use `lite/app.json` for the DuckDB install. To install or upgrade, `install` checks connectivity, syncs app files and hook
 definitions, installs app dependencies when needed, restarts the app, and verifies scheduled hooks. It refuses to
 overwrite hand-edited files unless you explicitly choose the force option. Read the diff first.
 
@@ -59,12 +59,12 @@ or expose the console to the public internet. See [Security](security.html).
 The workstation must reach the NF console over the site LAN, an approved VPN, or a temporary SSH forward. If the
 console is behind a TLS proxy, trust its certificate with the installer CA-file or certificate-pin option. Do not
 disable certificate verification. Use the front-door URL that the workstation can reach and confirm that the proxy
-and NF accept the same console login. Plain HTTP is for a trusted local network only. The portal API key path is for
+and NF accept the same console login. Plain HTTP is for a trusted local network only. On that front door the dashboard and its read-only GETs are open; the console and writes ask for the login, and cancelling it does not show the console. The portal API key path is for
 reads and is not a deployment route.
 
 ## Timescale option and schema preflight
 
-Full can use SQLite, PGlite, or TimescaleDB. Lite does not use Timescale. For Timescale, configure the app option
+Both installs run Node `@duckdb/node-api` 2.0.1-r.1 (Parquet on disk) unless this is the Timescale build. `sqlite` and `pglite` are rejected and the message names `duckdb`. A DuckDB package that does not load stops the run. For Timescale, configure the app option
 `timescale` as a JSON string or PostgreSQL URL, then apply `core.sql`, `adapter_nf.sql` and `install.sql` (in that
 order, `psql -v ON_ERROR_STOP=1 -1`) using a database installer role. Give the hooks a separate least-privilege runtime role. See the
 [`nf-app/timescale` guide](https://github.com/bbartling/open-fdd/tree/master/nf-app/timescale).
@@ -74,8 +74,8 @@ The installer and `doctor` check the selected Timescale schema before upgrading.
 read-only `schema` hook: the check runs inside NF with the hook's own `timescale` option and returns only the installed
 and required versions. It needs no database route and no `psql` on the workstation. When the installed app has no
 `schema` hook (any upgrade from 5.0.12 or earlier), `install` bootstraps it first: it checks the probe's files for hand
-edits (`--force` overrides), pushes only `hooks/schema.js`, `hooks/lib/settings.js`, `hooks/lib/timescale.js` and
-`static/units.js`, registers only the `schema` hook, records them in the push manifest, runs the probe, and then
+edits (`--force` overrides), pushes only `hooks/schema.js`, `hooks/lib/engine-build.js`, `hooks/lib/settings.js`, `hooks/lib/timescale.js`,
+`static/engine-build.json` and `static/units.js`, registers only the `schema` hook, records them in the push manifest, runs the probe, and then
 continues with the normal install. If the schema is behind, the install stops there and those probe files stay on the
 box; the app keeps its version and its other hooks. `install --dry-run` only reports "would bootstrap the schema probe".
 `doctor` stays read-only and shows a WARN until the probe is installed. If the probe cannot run (the hook does not start,
@@ -83,11 +83,11 @@ or the `pg` package is missing), the installer stops and names both remedies: fo
 (set `NF_TIMESCALE_PREFLIGHT_DSN` in the protected environment to a reachable endpoint for the same database and install
 a PostgreSQL client; a `localhost`, `127.0.0.1` or `::1` option names the NF host, so it is never used from the
 workstation), or fix the probe by installing the app dependencies. Keep credentials out of the command line.
-Lite, SQLite, and PGlite skip this preflight and never bootstrap the probe.
+The DuckDB install and a DuckDB build with no Timescale connection skip this preflight and never bootstrap the probe. An option that still says `sqlite` or `pglite` fails the install and names `duckdb`.
 
 ## Weather hook: on, off, exporters
 
-Full and Lite run the same weather hook. NF drops hook-level config, so every setting is an app **option** (NF console >
+Both installs run the same weather hook. NF drops hook-level config, so every setting is an app **option** (NF console >
 app settings; or `PATCH /api/v1/apps/<id>` with `updateMask: ["options"]`).
 
 | option | default | meaning |
@@ -100,8 +100,8 @@ app settings; or `PATCH /api/v1/apps/<id>` with `updateMask: ["options"]`).
 
 **Off (air-gapped or IT-restricted site).** Set `weather` to `false` before or after install. The hook then makes no outbound
 request and no NF call, and returns `{skipped: true, reason: "weather disabled"}`; its schedule can stay. `doctor` reports
-"weather disabled" and passes. Rules and charts that read the web outdoor-air temperature (`web_oa_t`) ignore the old weather
-points (they would be stale) and use the equipment's own outside-air sensor (role `oa_t`) when one is tagged: the `fdd` run
+"weather disabled" and passes. Rules and charts that read the web outdoor-air temperature (`weather_service_air_temperature`) ignore the old weather
+points (they would be stale) and use the equipment's own outside-air sensor (role `outdoor_air_intake_temperature`) when one is tagged: the `fdd` run
 summary has `oat: {weather, web, local, none}` and the log names each equip that fell back. A rule with no outside-air
 temperature at all is skipped with the reason; the OAT-METEO check (BAS sensor against web weather) is skipped because it would
 compare a sensor with itself. On the Timescale engine the local fallback is not available (one role per point), so those rules are
@@ -123,7 +123,7 @@ An exporter you name that is absent or fails makes the run fail after the variab
 Range pickers, hour labels, and RCx weekly views use the site timezone. Open-FDD takes the first of: the modeled site's
 `tz` or `timezone`, the app option `timezone` (an IANA name such as `America/Chicago`, set in the NF console app
 settings like `latitude` and `longitude`), the NF Sites API `timezone`, the browser zone, then UTC. The `fdd` hook's
-occupancy schedule (VAV-1 `occ_mode`) and the `analytics` weekly runtime use the same order with the host zone in place of the
+occupancy schedule (VAV-1 `occupancy_status`) and the `analytics` weekly runtime use the same order with the host zone in place of the
 browser zone (UTC on real NF); the `fdd` run summary reports `timezones: {site: {zone, source}}`. When the UI has to
 fall back, the label says so, for example `UTC (fallback)`, and `doctor` reports a WARN that names the fix. No point is
 retagged. Keep `windowHours` no longer than the history retention of the timeline points: NF acknowledges an AddData
@@ -137,7 +137,7 @@ and rules. The FDD page lists missing required roles. See the [data model](model
 After install, verify the following.
 
 - `doctor` reports a clean install and the expected engine/schema state.
-- The dashboard and charts load. Full FDD reports current results.
+- The dashboard and charts load. The Timescale install's FDD reports current results.
 - RDF export has no dangling references.
 - The weather hook has coordinates from its app option or modeled site.
 - If using the BACnet server, validate point mappings before enabling its output. See the
@@ -155,6 +155,10 @@ Back up NF configuration before changing the host itself. Upgrading the NF frame
 the framework's release instructions and verify its console before installing Open-FDD. For the NF Compose backup,
 upgrade, and rollback steps, see the [NF Compose guide](https://github.com/bbartling/open-fdd/blob/master/docs/operations/nf/nf-upgrade-compose.md).
 App uninstall is not a substitute for an NF backup.
+
+A release that drops a file: `install` and `push` delete files an earlier push wrote that the new manifest no longer
+lists, only when unchanged since that push and not a hook's entry point. Files the tool never wrote and NF's own files
+stay. `install --dry-run` and `doctor` (`extra files`) list them; `--keep-files` keeps them.
 
 Points the app leaves behind are cleaned up with `prune-points`, which is a dry run unless `--yes` is given:
 
@@ -182,8 +186,7 @@ the same uuids can be deleted with the NF MCP `delete_points` tool (dry run firs
 
 ## Hooks
 
-Full schedules `fdd` hourly and `weather` every 20 minutes. `sparql` is on request. Lite schedules `weather`
-only. Hook runs and results appear in NF. The app writes its own result points and weather variables. It does not
+The Timescale install schedules `fdd` hourly and `weather` every 20 minutes. `sparql` is on request. The DuckDB install schedules `weather`, `fdd`, `rdf`, and `sparql` as declared in `lite/app.json`. Hook runs and results appear in NF. The app writes its own result points and weather variables. It does not
 write to HVAC controllers or other field devices.
 
 ## Further help

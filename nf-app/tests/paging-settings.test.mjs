@@ -137,13 +137,13 @@ const STEP = 300;
 const NOW = Date.parse("2026-11-09T15:02:00Z");
 const PACK = {
   poll_seconds: STEP,
-  contract: { history: [{ name: "equipment_id", type: "text" }, { name: "timestamp_utc", type: "timestamp" }, { name: "fan_cmd", type: "double" }] },
+  contract: { history: [{ name: "equipment_id", type: "text" }, { name: "timestamp_utc", type: "timestamp" }, { name: "supply_fan_command", type: "double" }] },
   rules: { "FAN-RUNTIME-HOURS": { sql: "-", output_columns: ["equipment_id", "fan_runtime_hours", "total_hours"] } },
 };
 const fanPt = { uuid: "u-FANC", name: "FAN-C", layer: "default", pointType: "POINT",
   attrs: { siteRef: "site-a", equipRef: "AHU-1", markers: "point,his,discharge,fan,run,cmd", dis: "FAN-C", class: "discharge-run-cmd", unit: "%" } };
 const engineStub = async () => ({
-  kind: "sqlite", async load() { return 288; }, async query() { return [{ equipment_id: "AHU-1", fan_runtime_hours: 24, total_hours: 24 }]; }, async close() {},
+  kind: "duckdb", async load() { return 288; }, async query() { return [{ equipment_id: "AHU-1", fan_runtime_hours: 24, total_hours: 24 }]; }, async close() {},
 });
 /** Fake NF over a model layer (offset-paged, like NF) + the site's default-layer points. */
 function nfOver(model, points = [fanPt]) {

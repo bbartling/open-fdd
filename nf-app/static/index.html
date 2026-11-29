@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open-FDD</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https: 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="ofdd-engine-build" content="duckdb">
+<meta name="ofdd-engine-library" content="@duckdb/node-api">
+<meta name="ofdd-engine-library-version" content="2.0.1-r.1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!--
   Open-FDD as a Normal Framework app (ADR-014): light/dark theme in theme.js. Top bar = the site only; each tab that
-  needs an equip has its own picker (app-core.js adds it). app-core.js is the dashboard shell shared with Lite;
-  app.js adds the Full-only tabs (FDD with inline Tuners, RCx, Export).
+  needs an equip has its own picker (app-core.js adds it). app-core.js is the dashboard shell shared with the DuckDB install;
+  app.js adds the Timescale-only tabs (FDD with inline Tuners, RCx, Export).
   NF static plugin: served by Normal from the app's static/ folder at
   /api/v1/apps/static/<app-id>/ — same origin as the console, so the page
   calls /api/v1/* directly (LAN or portal tunnel, whichever you opened).
@@ -31,6 +34,7 @@
 <script defer src="fdd.js"></script>
 <script defer src="run-proof.js"></script>
 <script defer src="schedule.js"></script>
+<script defer src="zone-band.js"></script>
 <script defer src="occupancy.js"></script>
 <script defer src="rcx.js"></script>
 <script defer src="plot-spec-data.js"></script>
@@ -55,6 +59,7 @@
 <header>
   <div>
     <h1>⚡ Open-FDD</h1>
+    <span class="pill app-engine" id="engineBuild" data-ofdd-engine="duckdb">DuckDB backend</span>
     <div class="sub" id="sub">Loading the Haystack model…</div>
   </div>
   <div class="spacer"></div>
@@ -67,26 +72,28 @@
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="on">Overview</button>
   <button data-tab="charts">Charts</button>
-  <button data-tab="fdd">FDD <span class="count" id="nRules"></span></button>
-  <button data-tab="bacnet">BACnet Server <span class="count" id="nBacnet"></span></button>
+  <button data-tab="analytics">Analytics</button>
+  <button data-tab="fdd">Fault detection <span class="count" id="nRules"></span></button>
+  <button data-tab="bacnet">Backend server <span class="count" id="nBacnet"></span></button>
   <button data-tab="export">Export</button>
-  <button data-tab="model">Model &amp; RDF</button>
+  <button data-tab="model">Model/RDF</button>
 </nav>
 
 <main>
   <div id="err"></div>
 
-  <!-- Overview: site summary, the RCx dashboard (Full) and the Points section (one device) -->
+  <!-- Overview: site summary, the RCx dashboard, and the Points section (one device) -->
   <section class="tab on" id="tab-overview">
     <div class="stats" id="summary"></div>
-    <!-- RCx dashboard (Full): every modeled device on the site at once, no device picker; a panel draws only when the
+    <!-- RCx dashboard: every modeled device on the site at once, no device picker; a panel draws only when the
          model has its equipment (AHU, DX / compressor / chiller, hot-water plant, zones, ...) and is hidden otherwise -->
     <section class="panel" id="overviewOccupancy" hidden></section>
     <div id="overviewRcx" hidden>
       <section class="panel" id="rcxHead">
-        <h2>Retro-commissioning <span class="hint" id="rcxHint">every modeled device on this site · a panel shows only when the model has that equipment</span></h2>
+        <h2>Retro-commissioning <span class="hint" id="rcxHint">plant, run hours and zone temperatures · more plots are on Analytics</span></h2>
         <div class="rcx-controls">
           <button class="btn" id="rcxAhuOn" type="button" aria-pressed="false" title="Only times the feeding AHU's fan is running">AHU on</button>
+          <button class="btn" id="rcxMore" type="button">More analytics</button>
           <span class="hint" id="rcxAhuNote"></span>
         </div>
         <p class="hint" id="rcxMode"></p>
@@ -116,7 +123,7 @@
         </table></div>
       </section>
       <section class="panel">
-        <h2>Point data <span class="count" id="nPoints"></span>
+        <h2>Point data
           <input type="search" id="pointFilter" placeholder="markers, e.g. temp sensor (all must match)">
           <label class="hint"><input type="checkbox" id="showUntagged"> show untagged objects</label>
           <span class="hint" id="pointHint"></span>
@@ -153,6 +160,17 @@
     </section>
   </section>
 
+  <!-- Analytics: scatter, air-handler timeseries, VAV plots and energy. Fetched only after this tab is opened. -->
+  <section class="tab" id="tab-analytics">
+    <section class="panel">
+      <h2>Analytics <span class="hint">scatter, air-handler timeseries, VAV plots and energy · loaded when you open this tab</span></h2>
+      <p class="hint" id="anMode"></p>
+      <div id="anRangeControl"></div><p id="anRangeStatus" class="hint" role="status"></p>
+    </section>
+    <div class="kpis" id="anKpis"></div>
+    <div id="anBody"></div>
+  </section>
+
   <!-- FDD: the selected equipment's rules, faults first. Summary chips filter the list; one rule opens at a time with its
        plot, SI thresholds and inputs; tuning sits in a side drawer. Equipment, window and open rule live in the URL. -->
   <section class="tab" id="tab-fdd">
@@ -183,7 +201,7 @@
       <section class="tuners-panel" id="fddTunersPanel"></section>
     </aside>
     <details class="panel fdd-more" id="fddMore">
-      <summary>More: fault-history heat map, FDD charts, every rule and its inputs</summary>
+      <summary>More: fault-history heat map, fault charts, every rule and its inputs</summary>
       <div class="stats" id="fddStats"></div>
       <section class="panel" id="fddResultsPanel" hidden>
         <h2>Faults <span class="hint" id="fddResultsHint">written by the open-fdd hook · sensor sweeps show per-sensor results</span>
@@ -199,7 +217,7 @@
         </table></div>
       </section>
       <section class="panel">
-        <h2>FDD charts <span class="hint">signals on top, bool fault lane at the bottom</span></h2>
+        <h2>Fault charts <span class="hint">signals on top, bool fault lane at the bottom</span></h2>
         <div id="fddChartsRangeControl"></div><p id="fddChartsRangeStatus" class="hint" role="status"></p>
       </section>
       <div id="fddBody"></div>

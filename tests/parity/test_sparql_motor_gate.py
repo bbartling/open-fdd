@@ -37,30 +37,25 @@ def motor_dataset(variant: str):
     for r in ds.history:
         h = (r["ts"] - t0) / 3.6e6
         on = variant != "always_off" and not (8 <= h < 16)
-        r["fan_status"] = None if variant == "cmd_only" else (1.0 if on else 0.0)
-        r["fan_cmd"] = 1.0 if on else 0.0
-        r["sat_sp"], r["sat"] = SP, SP
+        r["supply_fan_operating_status"] = None if variant == "cmd_only" else (1.0 if on else 0.0)
+        r["supply_fan_command"] = 1.0 if on else 0.0
+        r["discharge_air_temperature_setpoint"], r["discharge_air_temperature"] = SP, SP
         if 10 <= h < 12:                                   # inside the OFF window
-            r["sat"] = FAULT
+            r["discharge_air_temperature"] = FAULT
         if variant in ("on_and_off", "cmd_only", "always_off") and 18 <= h < 20:   # inside the 2nd ON window
-            r["sat"] = FAULT
+            r["discharge_air_temperature"] = FAULT
     return ds
 
 
 @pytest.fixture(scope="module", params=["off_only", "on_and_off", "cmd_only", "always_off"])
 def legs(request):
     ds = motor_dataset(request.param)
-    rows = {}
-    for engine in ("pglite", "sqlite"):
-        ad = ADAPTERS[engine]()
-        ad.load(ds)
-        try:
-            rows[engine] = [r for r in ad.run([RULE])[RULE] if r["equipment_id"] == "AHU-1"][0]
-        finally:
-            ad.close()
-    a, b = rows["pglite"], rows["sqlite"]
-    assert float(a["fault_hours"]) == pytest.approx(float(b["fault_hours"]), abs=1e-9), rows
-    row = a
+    ad = ADAPTERS["duckdb"]()
+    ad.load(ds)
+    try:
+        row = [r for r in ad.run([RULE])[RULE] if r["equipment_id"] == "AHU-1"][0]
+    finally:
+        ad.close()
     oracle = reference(ds, [RULE])[RULE]["AHU-1"]
     sparql = leg.sparql_reference(ds, [RULE])[0][RULE]["AHU-1"]
     return request.param, row, oracle, sparql
