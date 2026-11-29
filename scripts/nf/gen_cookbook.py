@@ -339,9 +339,9 @@ nav_order: 2
 
 **Conventions**
 
-- SI `DataFrame`, UTC `DatetimeIndex`, one column per signal (units table below). Haystack column names. Role and QUDT come from `roles/openfdd-roles.json` (`openfdd-roles` {d["contract"].roles_version}). Engines and pins: [SQL cookbook](sql-cookbook.html#engines). A rule never converts units.
+- SI `DataFrame`, UTC `DatetimeIndex`, one column per signal (units table below). Haystack column names. Roles: `roles/openfdd-roles.json` ({d["contract"].roles_version}). A rule never converts units.
 - `run_rule` returns `status`, `fault_hours` (h) and the fault masks. Set `df.attrs["equipment_id"]` and `df.attrs["equipment_type"]`.
-- The runner applies the [run-proof gate](sql-cookbook.html#run-proof) and `confirm_min` (minutes). Parameter keys can differ from SQL.
+- The runner applies [run-proof](sql-cookbook.html#run-proof) and `confirm_min`.
 
 ```python
 {quick}

@@ -1601,6 +1601,72 @@ def coil_perf(d, p, poll):
             & drop.notna() & (drop < min_dt))
     return (fan_on & flow_ok & (heat | cool)).fillna(False)
 
+
+def _rank_pick(values: pd.Series, k: int) -> float:
+    """Lowest value whose 1-based rank r satisfies r * 10 >= n * k: the portable percentile of filter_load.sql."""
+    s = np.sort(values.to_numpy(dtype=float))
+    n = len(s)
+    return float(s[-(-n * k // 10) - 1]) if n else float("nan")
+
+
+def filter_load(d, p, poll):
+    """Filter loading / fouling (#1783), twin of sql/fdd/postgres/rules/filter_load.sql.
+
+    Filter DP above dp_dirty (Pa, out-of-range readings ignored) with the fan on and normal airflow, else advisory fan
+  effort (kW per L/s) above effort_ratio x the 10th percentile of its own airflow bin; under 4 h baseline -> not
+  assessed. ``d.attrs["filter_load_assessment"]`` names the path."""
+    from open_fdd.rules.base import _eligible_hold_seconds
+    from open_fdd.rules.operational_gate import apply_startup_delay
+
+    def col(name):
+        return pd.to_numeric(d[name], errors="coerce") if name in d.columns else pd.Series(np.nan, index=d.index)
+
+    dp, power, flow = col("filter_air_pressure_delta"), col("supply_fan_electric_power"), col("discharge_air_volume_flow_rate")
+    status = col("supply_fan_operating_status")
+    fan_cmd = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else pd.Series(np.nan, index=d.index)
+    fan_on = pd.Series(True, index=d.index)
+    fan_on = fan_on.where(fan_cmd.isna(), fan_cmd > _gl36_value(p, "fan_on_min", None, FAN_ON_MIN))
+    fan_on = fan_on.where(status.isna(), status > 0.05).astype(bool)
+    fan_ready = apply_startup_delay(fan_on.astype(float), poll, 600.0).fillna(0.0).astype(bool)
+    on_flow = flow[fan_on & flow.notna()]
+    flow_ref = _rank_pick(on_flow, 9) if len(on_flow) else float("nan")
+    floor = _f(p, "flow_frac", 0.5) * flow_ref
+
+    if dp.notna().any():
+        d.attrs["filter_load_assessment"] = "filter_dp"
+        # an unknown airflow on a bound airflow series is not "airflow normal"
+        flow_ok = (flow >= floor) if not np.isnan(flow_ref) else pd.Series(True, index=d.index)
+        plausible = (dp >= 0.0) & (dp <= 2500.0)
+        return (fan_ready & flow_ok & dp.notna() & plausible & (dp > _f(p, "dp_dirty", 248.84))).fillna(False)
+
+    # like with like: effort rises with airflow on a clean filter, so each sample is judged against its own airflow bin
+    ok = fan_ready & (power > 0.0) & (flow > 0.0) & (flow >= floor)
+    effort = (power / flow).where(ok)
+    flow_bin = pd.Series(0, index=d.index)
+    for edge in FILTER_LOAD_BIN_EDGES:
+        flow_bin = flow_bin + (flow >= edge * flow_ref).astype(int)
+    held = _eligible_hold_seconds(d.index)
+    if held is None:
+        held = pd.Series(0.0, index=d.index)
+    base = pd.Series(np.nan, index=d.index)
+    hours = 0.0
+    for b in sorted(flow_bin[effort.notna()].unique()):
+        members = effort.notna() & (flow_bin == b)
+        bin_hours = float(held[members].sum()) / 3600.0
+        if bin_hours >= 1.0:   # a bin needs 1 h of samples to be judged
+            hours += bin_hours
+            base[members] = _rank_pick(effort[members], 1)
+    if hours < 4.0:
+        d.attrs["filter_load_assessment"] = "insufficient_baseline"
+        return pd.Series(False, index=d.index)
+    d.attrs["filter_load_assessment"] = "fan_effort"
+    return (effort.notna() & base.notna() & (effort > _f(p, "effort_ratio", 1.3) * base)).fillna(False)
+
+
+#: FILTER-LOAD airflow bins: fractions of the 90th percentile airflow (0.1 wide; 1.2 and up is one bin)
+FILTER_LOAD_BIN_EDGES = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2)
+
+
 def fcu_clg_coil(d, p, poll):
     cool = norm_cmd(d["cooling_valve_position_command"])
     heat = norm_cmd(d["heating_valve_position_command"])
@@ -2397,6 +2463,16 @@ RULES: list[CookbookRule] = [
                         "heating_coil_outlet_air_temperature", "cooling_coil_inlet_air_temperature", "cooling_coil_outlet_air_temperature",
                         "mixed_air_temperature", "discharge_air_temperature", "terminal_unit_inlet_air_temperature", "terminal_unit_discharge_air_temperature",
                         "zone_air_temperature", "discharge_air_volume_flow_rate", "supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
+    CookbookRule("FILTER-LOAD", "Filter loading", "ahu", ["ahu"], [],
+        "Fan on: filter DP or fan effort too high.",
+        filter_load, params=[
+            CookbookParam("dp_dirty", "Dirty filter pressure drop", "Pa", 49.768, 995.36, 12.442, 248.84),
+            CookbookParam("flow_frac", "Minimum airflow fraction", "frac", 0.0, 0.9, 0.05, 0.5),
+            CookbookParam("effort_ratio", "Fan effort ratio", "x", 1.05, 3.0, 0.05, 1.3),
+            CONFIRM_PARAM(20.0)],
+        optional_roles=["filter_air_pressure_delta", "supply_fan_electric_power", "discharge_air_volume_flow_rate",
+                        "supply_fan_operating_status", "supply_fan_command"],
+        confirm_seconds=1200),
     CookbookRule("XS-MIX", "Mixing envelope breach", "sensor", ["ahu"],
         ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature"],
         "MAT outside OAT/RAT ± band, fan on.",

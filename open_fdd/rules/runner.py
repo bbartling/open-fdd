@@ -212,6 +212,14 @@ def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
         if any(r in df.columns and df[r].notna().any() for r in proofs):
             return []
         return ["fan_or_pump_status_or_cmd"]
+    if rule.id == "FILTER-LOAD":
+        # #1783: a filter DP, or fan power and airflow together (SQL assessment 'no_filter_inputs')
+        def has(r):
+            return r in df.columns and df[r].notna().any()
+
+        if has("filter_air_pressure_delta") or (has("supply_fan_electric_power") and has("discharge_air_volume_flow_rate")):
+            return []
+        return ["filter_air_pressure_delta|supply_fan_electric_power+discharge_air_volume_flow_rate"]
     if rule.sensor_sweep:
         present = [r for r in cb.SWEEP_SENSOR_ROLES if r in df.columns and df[r].notna().any()]
         return [] if present else ["any sensor role from sweep list"]
@@ -781,6 +789,18 @@ def run_cookbook_rule(
             result.fault_pct = None
             result.notes = f"NOT ASSESSED — {why.replace('_', ' ')}"
             result.metrics["assessment"] = why
+        if rule.id == "FILTER-LOAD":
+            # #1783: which path judged the filter; a thin fan-effort baseline is not assessable, never an assessed zero
+            why = d.attrs.get("filter_load_assessment", "filter_dp")
+            result.metrics["filter_path"] = "fan_effort" if why == "insufficient_baseline" else why
+            result.metrics["assessment"] = why if why == "insufficient_baseline" else "assessed"
+            if why == "insufficient_baseline":
+                result.status = "NOT_ASSESSED_INSUFFICIENT_BASELINE"
+                result.fault_hours = None
+                result.fault_pct = None
+                result.notes = "NOT ASSESSED — under 4 h of fan-effort baseline"
+            elif why == "fan_effort" and result.status == "FAULT":
+                result.notes = f"Advisory (fan effort, no filter DP): {result.notes}"
         if rule.id == "SHORT-CYCLE":
             # #1781: no run status -> skipped (never a silent pass); a trend too coarse to count cycles -> not assessed;
             # a fault found on a coarse trend is a floor (the counts can only be higher)

@@ -15,9 +15,9 @@ SQL engine when a server is configured. A pass is evidence for that dataset, not
 
 | | Rules |
 |---|---:|
-| SQL rules | **83** |
-| With a pandas twin | **77** |
-| Match on the synthetic suite | **70** |
+| SQL rules | **84** |
+| With a pandas twin | **78** |
+| Match on the synthetic suite | **71** |
 | Known divergence | **7** |
 | SQL only (no twin) | **6** |
 
@@ -85,6 +85,7 @@ the same in all three legs. See the [harness](parity-harness.html).
 | <a id="fcu-sensor-null"></a>[FCU-SENSOR-NULL](sql-cookbook.html#fcu-sensor-null) | match |  |
 | <a id="fcu-valve-pass-clg"></a>[FCU-VALVE-PASS-CLG](sql-cookbook.html#fcu-valve-pass-clg) | match | match; differs only on edge data: Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. |
 | <a id="fcu-valve-pass-htg"></a>[FCU-VALVE-PASS-HTG](sql-cookbook.html#fcu-valve-pass-htg) | match |  |
+| <a id="filter-load"></a>[FILTER-LOAD](sql-cookbook.html#filter-load) | match |  |
 | <a id="hp-1"></a>[HP-1](sql-cookbook.html#hp-1) | match |  |
 | <a id="hw-oat-1"></a>[HW-OAT-1](sql-cookbook.html#hw-oat-1) | match |  |
 | <a id="mech-oat-1"></a>[MECH-OAT-1](sql-cookbook.html#mech-oat-1) | match |  |
