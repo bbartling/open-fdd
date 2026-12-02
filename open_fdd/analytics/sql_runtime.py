@@ -15,6 +15,7 @@ import math
 from importlib import resources
 from typing import Any, Iterable
 
+from open_fdd.analytics.motor_runtime import cap_ms, check_max_weeks, family_kind, motor_sql_parts, role_family
 from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.sql_anomaly import (
     DEFAULT_SITE, ENGINES, _connect, _quote, create_core, load_core, normalize_engine,
@@ -28,20 +29,12 @@ TS_MS = {
     "timescale": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
 }
 
-#: SQL role -> pandas analytics role (the hyphenated names used by ``open_fdd.analytics.core``).
-MOTOR_ROLES = {
-    "supply_fan_operating_status": "supply_fan_operating_status",
-    "supply_fan_command": "supply_fan_command",
-    "pump_operating_status": "pump_operating_status",
-    "pump_cmd": "pump-cmd",
-    "chilled_water_pump_operating_status": "chilled_water_pump_operating_status",
-    "chilled_water_pump_command": "chilled_water_pump_command",
-    "hw_pump_cmd": "hw-pump-cmd",
-}
+#: Motor roles (sql/analytics/motor_roles.json, 223P names): the pandas analytics roles are the same names.
+MOTOR_ROLES = {role: role for role in role_family()}
 
 #: Equipment types whose first pump signal is reported as the chiller's run, and the order that picks it.
 CHILLER_TYPES = {"CHW_PLANT", "CHILLER"}
-CHILLER_RUN_ORDER = ("chilled_water_pump_operating_status", "pump_operating_status", "chilled_water_pump_command", "pump-cmd")
+CHILLER_RUN_ORDER = ("chilled_water_pump_operating_status", "pump_operating_status", "chilled_water_pump_command")
 
 COLUMNS = ("equipment_id", "signal", "motor_family", "week_start_ms", "run_hours", "n_samples", "partial_week",
            "avg_oat_c", "in_hours")
@@ -81,32 +74,15 @@ def runtime_sql_template() -> str:
     return resources.files("open_fdd").joinpath("data/motor_weekly_runtime.sql").read_text(encoding="utf-8")
 
 
-def render_runtime_sql(
-    engine: str,
-    *,
-    site_id: str = DEFAULT_SITE,
-    equipment_ids: Iterable[str] | None = None,
-    start_ms: int | None = None,
-    end_ms: int | None = None,
-    max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
-    oats: Iterable[tuple[str, str]] = (),
-    weeks: Iterable[tuple[str, int]] = (),
-    occupied: Iterable[tuple[str, int, int]] | None = None,
-) -> str:
-    """Render the query with checked literals (no string from the caller reaches SQL unquoted).
+def skipped_sql_template() -> str:
+    """The packaged template of the ambiguous-family query."""
+    return resources.files("open_fdd").joinpath("data/motor_weekly_runtime_skipped.sql").read_text(encoding="utf-8")
 
-    ``start_ms`` / ``end_ms`` bound the samples read (UTC epoch ms, end exclusive); an interval is only measured
-    between samples inside the window. ``oats`` is (equipment_id, point_key) of each equipment's outdoor-air point;
-    without one, ``avg_oat_c`` is NULL. ``weeks`` is (equipment_id, week start UTC ms) to replace that equipment's UTC
-    Monday weeks; ``occupied`` is (equipment_id, start_ms, end_ms) occupied intervals, and passing it (even empty)
-    turns on ``in_hours``.
-    """
+
+def _filters(engine, site_id, equipment_ids, start_ms, end_ms) -> dict[str, str]:
     engine = normalize_engine(engine)
     if engine not in TS_MS:
         raise ValueError(f"unknown engine {engine!r}; choose from {', '.join(ENGINES)}")
-    gap = float(max_gap_seconds)
-    if not math.isfinite(gap) or gap <= 0:
-        raise ValueError("max_gap_seconds must be a positive number")
     eqs = list(equipment_ids) if equipment_ids is not None else []
     equipment_filter = ""
     if eqs:
@@ -118,13 +94,51 @@ def render_runtime_sql(
         window_filter += f" AND t < {int(end_ms)}"
     if start_ms is not None and end_ms is not None and int(end_ms) <= int(start_ms):
         raise ValueError("end_ms must be after start_ms")
-    sql = runtime_sql_template()
-    body = "\n".join(ln for ln in sql.splitlines() if not ln.lstrip().startswith("--"))
-    return body.format(
-        site_id=_quote(site_id),
-        equipment_filter=equipment_filter,
-        window_filter=window_filter,
-        ts_ms=TS_MS[engine],
+    return {"site_id": _quote(site_id), "equipment_filter": equipment_filter, "window_filter": window_filter,
+            "ts_ms": TS_MS[engine], **motor_sql_parts()}
+
+
+def _strip_comments(sql: str) -> str:
+    return "\n".join(ln for ln in sql.splitlines() if not ln.lstrip().startswith("--"))
+
+
+def render_skipped_sql(engine: str, *, site_id: str = DEFAULT_SITE, equipment_ids: Iterable[str] | None = None,
+                       start_ms: int | None = None, end_ms: int | None = None) -> str:
+    """Render the ambiguous-family query (same filters as :func:`render_runtime_sql`)."""
+    return _strip_comments(skipped_sql_template()).format(**_filters(engine, site_id, equipment_ids, start_ms, end_ms))
+
+
+def render_runtime_sql(
+    engine: str,
+    *,
+    site_id: str = DEFAULT_SITE,
+    equipment_ids: Iterable[str] | None = None,
+    start_ms: int | None = None,
+    end_ms: int | None = None,
+    max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
+    oats: Iterable[tuple[str, str]] = (),
+    weeks: Iterable[tuple[str, int]] = (),
+    occupied: Iterable[tuple[str, int, int]] | None = None,
+    max_weeks: int | None = None,
+) -> str:
+    """Render the query with checked literals (no string from the caller reaches SQL unquoted).
+
+    ``start_ms`` / ``end_ms`` bound the samples read (UTC epoch ms, end exclusive); an interval is only measured
+    between samples inside the window. ``oats`` is (equipment_id, point_key) of each equipment's outdoor-air point;
+    without one, ``avg_oat_c`` is NULL. ``weeks`` is (equipment_id, week start UTC ms) to replace that equipment's UTC
+    Monday weeks; ``occupied`` is (equipment_id, start_ms, end_ms) occupied intervals, and passing it (even empty)
+    turns on ``in_hours``. ``max_weeks`` (default and limit 52) keeps the latest weeks per equipment and family; a
+    larger value is refused.
+    """
+    gap = float(max_gap_seconds)
+    if not math.isfinite(gap) or gap <= 0:
+        raise ValueError("max_gap_seconds must be a positive number")
+    weeks_kept = check_max_weeks(max_weeks)
+    filters = _filters(engine, site_id, equipment_ids, start_ms, end_ms)
+    return _strip_comments(runtime_sql_template()).format(
+        **filters,
+        max_weeks=weeks_kept,
+        cap_ms=cap_ms(weeks_kept),
         max_gap_ms=int(round(gap * 1000.0)),
         oats=_inline([("equipment_id", "TEXT"), ("point_key", "TEXT")], list(oats)),
         weeks=_inline([("equipment_id", "TEXT"), ("week_ms", "INTEGER")], list(weeks)),
@@ -155,6 +169,19 @@ def run_runtime_sql(conn: Any, engine: str, **kwargs: Any) -> list[dict]:
         rec["in_hours"] = None if rec["in_hours"] is None else float(rec["in_hours"])
         out.append(rec)
     return out
+
+
+def run_skipped_sql(conn: Any, engine: str, **kwargs: Any) -> list[dict]:
+    """Run the ambiguous-family query; one dict per (equipment, family): equipment_id, family, n_points, reason."""
+    engine = normalize_engine(engine)
+    sql = render_skipped_sql(engine, **kwargs)
+    if engine == "postgres":
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            rows = cur.fetchall()
+    else:
+        rows = conn.execute(sql).fetchall()
+    return [{"equipment_id": r[0], "family": r[1], "n_points": int(r[2]), "reason": r[3]} for r in rows]
 
 
 def _core_from_frames(frames: dict, role_map: dict) -> tuple[list[dict], list[tuple], list[tuple]]:
@@ -274,7 +301,7 @@ def motor_run_hours_weekly_sql(
         eq_id = r["equipment_id"]
         raw = frames.get(eq_id)
         role = MOTOR_ROLES[r["signal"]]
-        kind = "fan" if r["motor_family"] == "fan" else "pump"
+        kind = family_kind()[r["motor_family"]]
         if chiller_signal.get(eq_id) == role:
             kind = "chiller"
         et = resolve_equipment_type(eq_id, df=raw, role_map=role_map)

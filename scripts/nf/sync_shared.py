@@ -55,12 +55,16 @@ SHARED: dict[str, list[str]] = {
 # #1649: the portable SQL analytics run in the NF analytics hook (hooks/lib/sql-analytics.js); pandas is the reference
 for _name in ("motor_weekly_runtime", "mech_cooling_oat_bins", "economizer_metrics", "economizer_points", "bas_vs_web_oat", "bas_vs_web_points"):
     SHARED[f"sql/analytics/{_name}.sql"] = [f"nf-app/rules/analytics/{_name}.sql"]
+SHARED["sql/analytics/motor_weekly_runtime_skipped.sql"] = ["nf-app/rules/analytics/motor_weekly_runtime_skipped.sql"]
+SHARED["sql/analytics/motor_roles.json"] = ["nf-app/rules/analytics/motor_roles.json"]   # JSON: no banner (no comments)
 for _name in ("nf.js", "model.js", "theme-init.js", "tree.css", "version.js",
               "app-core.js", "charts.js", "theme.js", "chart-page.js", "tree.js", "base.css"):
     SHARED[f"shared/static/{_name}"] = [f"nf-app/static/{_name}"]
 
 
 def banner(source: str, dest: str) -> str:
+    if dest.endswith(".json"):
+        return ""
     text = f"GENERATED COPY of {source} by scripts/nf/sync_shared.py: edit the source, then re-run the script."
     if dest.endswith(".sql"):
         return f"-- {text}"
@@ -70,7 +74,8 @@ def banner(source: str, dest: str) -> str:
 def expected(source: str, dest: str) -> str:
     """The destination's text (LF line endings): banner line + the source."""
     body = (ROOT / source).read_bytes().decode("utf-8").replace("\r\n", "\n")
-    return banner(source, dest) + "\n" + body
+    head = banner(source, dest)
+    return (head + "\n" if head else "") + body
 
 
 def pairs() -> list[tuple[str, str]]:

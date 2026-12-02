@@ -37,11 +37,11 @@
             "equipment_id": "equipment-2",
             "hours": 82.0,
             "in_hours": 4.0,
-            "label": "equipment-2 \u00b7 hw-pump-cmd",
+            "label": "equipment-2 \u00b7 chilled_water_pump_command",
             "motor_kind": "pump",
             "partial_week": false,
             "plant_group": "boiler",
-            "signal": "hw-pump-cmd",
+            "signal": "chilled_water_pump_command",
             "week_label": "2026-03-02",
             "week_start": 1772431200000
           }
@@ -1059,671 +1059,671 @@
           "equipment_type": "BOILER",
           "rows": [
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772431200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772434800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772438400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772442000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772445600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772449200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772452800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772456400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772460000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772463600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772467200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772470800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772474400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772478000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772481600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772485200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772488800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772492400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772496000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772499600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772503200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772506800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772510400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772514000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772517600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772521200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772524800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772528400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772532000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772535600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772539200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772542800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772546400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772550000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772553600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772557200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772560800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772564400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772568000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772571600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772575200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772578800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772582400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772586000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772589600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772593200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772596800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772600400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772604000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772607600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772614800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772618400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772622000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772625600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772629200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772632800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772636400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772640000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772643600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772647200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772650800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772654400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772658000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772661600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772665200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772668800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772672400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772676000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772679600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772683200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772686800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772690400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772694000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772697600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772701200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772704800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772708400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772712000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772715600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772719200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772722800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772726400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772730000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772733600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772737200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772740800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772744400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772748000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772751600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772755200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772758800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772762400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772766000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772769600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772773200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772776800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772780400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772784000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772787600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772791200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772794800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772798400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772802000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772805600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772809200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772812800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772816400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772820000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772823600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772827200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772830800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772834400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772838000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772841600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772845200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772848800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772852400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772856000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772859600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772863200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772866800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772870400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772874000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772877600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772881200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772884800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772888400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772892000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772895600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772899200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772902800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772906400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772910000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772913600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772917200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772920800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772924400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772928000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772931600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772935200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772938800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772942400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772946000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772949600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772953200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772956800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772960400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772964000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772967600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772971200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772974800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772978400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772982000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772985600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772989200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1772992800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1772996400000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1773000000000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1773003600000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1773007200000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1773010800000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1773014400000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1773018000000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1773021600000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1773025200000
             },
             {
-              "hw-pump-cmd": 100.0,
+              "chilled_water_pump_command": 100.0,
               "ts_ms": 1773028800000
             },
             {
-              "hw-pump-cmd": 0.0,
+              "chilled_water_pump_command": 0.0,
               "ts_ms": 1773032400000
             }
           ]
@@ -1750,7 +1750,7 @@
           "supply_fan_operating_status": "supply_fan_operating_status"
         },
         "equipment-2": {
-          "hw-pump-cmd": "hw-pump-cmd"
+          "chilled_water_pump_command": "chilled_water_pump_command"
         }
       },
       "tool": "motor_run_hours_weekly"

@@ -72,6 +72,38 @@ function render(name, values) {
   });
 }
 
+// ---------------------------------------------------------------- motor families (sql/analytics/motor_roles.json)
+
+const WEEK_MS = 604800000;
+let motorDoc = null;
+/** The motor families, copied to rules/analytics by scripts/nf/sync_shared.py. */
+function motorRoles() {
+  if (!motorDoc) motorDoc = JSON.parse(fs.readFileSync(path.join(TEMPLATE_DIR, "motor_roles.json"), "utf8"));
+  return motorDoc;
+}
+
+/** open_fdd.analytics.motor_runtime.motor_sql_parts: the IN lists and the role -> family CASE. */
+function motorSqlParts() {
+  const roles = [];                                   // [role, family, pref]; pref 1 is a status role, 2 a command role
+  for (const f of motorRoles().families) {
+    for (const [pref, key] of [[1, "status"], [2, "command"]]) for (const r of f[key]) roles.push([r, f.family, pref]);
+  }
+  return {
+    motor_roles: roles.map(([r]) => quote(r)).join(", "),
+    status_roles: roles.filter(([, , p]) => p === 1).map(([r]) => quote(r)).join(", "),
+    family_case: "CASE role " + roles.map(([r, f]) => `WHEN ${quote(r)} THEN ${quote(f)}`).join(" ") + " END",
+  };
+}
+
+/** open_fdd.analytics.motor_runtime.check_max_weeks: the 52-week cap (the limit is in motor_roles.json). */
+function checkMaxWeeks(weeks) {
+  const limit = Number(motorRoles().max_weeks);
+  if (weeks == null) return limit;
+  const n = Math.trunc(Number(weeks));
+  if (!Number.isFinite(n) || n < 1 || n > limit) throw new Error(`max_weeks must be between 1 and ${limit}`);
+  return n;
+}
+
 function windowFilter(startMs, endMs, col = "t") {
   if (startMs != null && endMs != null && Number(endMs) <= Number(startMs)) throw new Error("end_ms must be after start_ms");
   let f = "";
@@ -94,9 +126,10 @@ function gapMs(seconds = ELAPSED_MAX_GAP_SECONDS) {
 
 /** sql_runtime.render_runtime_sql. */
 function renderRuntime(engine, { siteId = "local", equipmentIds = null, startMs = null, endMs = null,
-  maxGapSeconds = ELAPSED_MAX_GAP_SECONDS, oats = [], weeks = [], occupied = null } = {}) {
+  maxGapSeconds = ELAPSED_MAX_GAP_SECONDS, oats = [], weeks = [], occupied = null, maxWeeks = null } = {}) {
   checkEngine(engine);
   const g = gapMs(maxGapSeconds);
+  const kept = checkMaxWeeks(maxWeeks);
   const eqs = equipmentIds || [];
   return render("motor_weekly_runtime", {
     site_id: quote(siteId),
@@ -108,6 +141,22 @@ function renderRuntime(engine, { siteId = "local", equipmentIds = null, startMs 
     weeks: inline([["equipment_id", "TEXT"], ["week_ms", "INTEGER"]], weeks),
     occ: inline([["equipment_id", "TEXT"], ["start_ms", "INTEGER"], ["end_ms", "INTEGER"]], occupied || []),
     use_occ: occupied == null ? "0" : "1",
+    max_weeks: String(kept),
+    cap_ms: String((kept - 1) * WEEK_MS + WEEK_MS / 2),
+    ...motorSqlParts(),
+  });
+}
+
+/** sql_runtime.render_skipped_sql: the (equipment, family) pairs the runtime query leaves out as ambiguous. */
+function renderRuntimeSkipped(engine, { siteId = "local", equipmentIds = null, startMs = null, endMs = null } = {}) {
+  checkEngine(engine);
+  const eqs = equipmentIds || [];
+  return render("motor_weekly_runtime_skipped", {
+    site_id: quote(siteId),
+    equipment_filter: eqs.length ? "\n    AND p.equipment_id IN (" + eqs.map(quote).join(", ") + ")" : "",
+    window_filter: windowFilter(startMs, endMs),
+    ts_ms: TS_MS[engine],
+    ...motorSqlParts(),
   });
 }
 
@@ -404,7 +453,7 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
 }
 
 module.exports = {
-  runtimeFromGrid, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
+  runtimeFromGrid, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
   TS_MS, MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS, ELAPSED_MAX_GAP_SECONDS, ECON_DIAG_DT_MIN_C, BAS_WEB_BAND_C,
   pyRepr, inline, render, renderRuntime, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
 };
