@@ -1543,23 +1543,23 @@ Always-on fan or pump runtime
 
 Motor on while unoccupied and zones satisfied.
 
-**Priority** P0 · **Equipment** `ahu`, `chiller`, `boiler`, `heatpump` · **Confirm** 30 min · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/sched_motor_offhrs.sql) · [pandas twin](pandas-cookbook.html#sched-motor-offhrs)
+**Priority** P0 · **Equipment** `ahu`, `chiller` · **Confirm** 30 min · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/sched_motor_offhrs.sql) · [pandas twin](pandas-cookbook.html#sched-motor-offhrs)
 
 **Inputs**
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `occupancy_status` | `occupancy_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `zone_satisfied_fraction` | `zone_satisfied_fraction` | — | Command or position | % | % | 0 to 100 | optional |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `pump_operating_status` | `pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chiller_operating_status` | `chiller_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chilled_water_pump_command` | `chilled_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `condenser_water_pump_command` | `condenser_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `cooling_tower_fan_command` | `cooling_tower_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| — | `occupancy_status` | `occupancy_status` | — | Status | 0/1 | bool | 0 or 1 | required (the FDD hook synthesizes it from the occupancy schedule when no point is bound) |
+| — | `zone_satisfied_fraction` | `zone_satisfied_fraction` | — | Command or position | % | % | 0 to 100 | required (the FDD hook computes it from the VAV zone temperatures) |
+| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `pump_operating_status` | `pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `chiller_operating_status` | `chiller_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `chilled_water_pump_command` | `chilled_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `condenser_water_pump_command` | `condenser_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| — | `cooling_tower_fan_command` | `cooling_tower_fan_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
 
 **Parameters**
 

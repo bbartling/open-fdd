@@ -4636,8 +4636,6 @@ rules:
   equipment_kinds:
   - ahu
   - chiller
-  - boiler
-  - heatpump
   operating_status: exempt
   run_proof_note: 'runtime outside the schedule: the proof is the signal'
   sql_file: sched_motor_offhrs.sql

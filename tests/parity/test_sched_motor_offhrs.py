@@ -25,12 +25,12 @@ N = 37  # three hours at five minutes
 PROOF = ("supply_fan_operating_status", "supply_fan_command")
 
 
-def _case(name, *, occ=0.0, frac=80.0, status=1.0, cmd=None, drop=(), nulls=None):
+def _case(name, *, occ=0.0, frac=80.0, status=1.0, cmd=None, drop=(), nulls=None, null_frac_until=0):
     rows = []
     for i in range(N):
         if i in drop:
             continue
-        r = {"ts": T0 + i * STEP, "occupancy_status": occ, "zone_satisfied_fraction": frac,
+        r = {"ts": T0 + i * STEP, "occupancy_status": occ, "zone_satisfied_fraction": None if i < null_frac_until else frac,
              "supply_fan_operating_status": status, "supply_fan_command": cmd}
         for k in (nulls or ()):
             r[k] = None
@@ -52,6 +52,7 @@ CASES = [
     _case("command_only_off", status=None, cmd=0.0),
     _case("no_proof_at_all", status=None, cmd=None),
     _case("unknown_occupancy", occ=None),
+    _case("leading_null_fraction", null_frac_until=18),     # unknown zone fraction for the first 18 samples: not covered time (fault_pct 100)
     _case("gap_breaks_streak", drop=range(10, 20)),         # 50 min with no sample: > MAX_GAP_HOURS? (no: 55 min, held)
     _case("long_gap", drop=range(8, 30)),                   # 115 min: unknown time, not fault, not covered
 ]
@@ -115,6 +116,18 @@ def test_pandas_matches_duckdb(duck, case):
         return
     assert math.isclose(_fault_seconds(res, case), float(row["fault_hours"] or 0.0), abs_tol=1e-9), (
         _fault_seconds(res, case), row)
+    # the rule's own reported fault_hours (rounded to 0.01 h) is the SQL value
+    assert math.isclose(float(res.fault_hours or 0.0), float(row["fault_hours"] or 0.0), abs_tol=0.005), (res.fault_hours, row)
+
+
+def test_fault_pct_denominator_is_assessed_time_only(duck):
+    """37 samples, the first 18 with an unknown zone fraction: 1.5 h assessed (covered) time in SQL; fault_pct divides by it in both."""
+    case = next(c for c in CASES if c["equipment_id"] == "leading_null_fraction")
+    row, res = duck["leading_null_fraction"], _pandas(case)
+    assert float(row["covered_hours"]) == pytest.approx(1.5)
+    assert float(row["fault_hours"]) == pytest.approx(float(res.fault_hours), abs=0.005)
+    assert float(row["fault_pct"]) == pytest.approx(100.0 * float(row["fault_hours"]) / 1.5)
+    assert res.fault_pct == pytest.approx(float(row["fault_pct"]), abs=0.5), "the pandas denominator excludes the unknown-fraction samples, as SQL covered time does"
 
 
 def test_expected_values(duck):

@@ -139,6 +139,7 @@ def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     site wide) >= 100 * ``zone_sat_fraction`` AND the ranked run proof (status > 0.05, else command > 0.5) says ON.
     A sample with any of the three unknown is not assessed: never a fault (SQL: not covered time either).
     """
+    d.attrs.pop("sched_motor_assessed", None)
     if "occupancy_status" not in d.columns or "zone_satisfied_fraction" not in d.columns:
         return _false(d.index)
     occ_raw = d["occupancy_status"]
@@ -149,6 +150,7 @@ def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     frac = pd.to_numeric(d["zone_satisfied_fraction"], errors="coerce")
     on, _source = _sched247_ranked_proof(d, SCHED_MOTOR_STATUS_ROLES, SCHED_MOTOR_COMMAND_ROLES)
     assessed = occ_raw.notna() & frac.notna() & on.notna()
+    d.attrs["sched_motor_assessed"] = assessed   # the fault_pct denominator (SQL covered time): runner.py passes it as pct_mask
     satisfied = frac >= 100.0 * _f(p, "zone_sat_fraction", 0.5)
     return (assessed & unoccupied & satisfied & (on == 1.0)).fillna(False).astype(bool)
 
@@ -2814,7 +2816,7 @@ RULES: list[CookbookRule] = [
         "SCHED-MOTOR-OFFHRS",
         "Motor on, zones satisfied",
         "schedule",
-        ["ahu", "chiller", "boiler", "heatpump"],
+        ["ahu", "chiller"],
         [],
         "Unoccupied, zones satisfied, motor proven on.",
         sched_motor_offhrs,

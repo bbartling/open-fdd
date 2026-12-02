@@ -785,7 +785,8 @@ def run_cookbook_rule(
             params_fingerprint=fp,
             # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
             # every sample when the gate is off, exactly the SQL active_hours (proof_active).
-            pct_mask=(proof_ok if proof_ok is not None
+            pct_mask=(d.attrs["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in d.attrs
+                      else proof_ok if proof_ok is not None
                       else pd.Series(True, index=d.index) if rule.id in run_proof_gated_ids() else None),
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"

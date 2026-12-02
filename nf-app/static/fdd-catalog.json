@@ -3409,9 +3409,7 @@
    "priority": "P0",
    "equipment_kinds": [
     "ahu",
-    "chiller",
-    "boiler",
-    "heatpump"
+    "chiller"
    ],
    "required_roles": [],
    "optional_roles": [
