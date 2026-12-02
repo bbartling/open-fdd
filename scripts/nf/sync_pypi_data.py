@@ -4,13 +4,13 @@
 The package must not import from ``nf-app/`` (a wheel has no checkout), so the files it needs are
 copied here from their single source of truth:
 
-    nf-app/static/fdd-catalog.json  ->  open_fdd/data/fdd-catalog.json   (role -> NF classes/markers, rules)
+    sql/fdd/generated/fdd-catalog.json  ->  open_fdd/data/fdd-catalog.json   (role -> NF classes/markers, rules)
     sql/fdd/role_scales.json        ->  open_fdd/data/role_scales.json   (role -> declared scale)
     sql/fdd/role_map.json           ->  open_fdd/data/role_map.json      (SQL role -> pandas Haystack column)
 
 and builds one derived file for the parity harness (``open_fdd.parity``):
 
-    nf-app/rules/pack-postgres.json (contract.history) + sql/fdd/tuning_catalog.json (confirm_min defaults)
+    sql/fdd/generated/pack-postgres.json (contract.history) + sql/fdd/tuning_catalog.json (confirm_min defaults)
                                     ->  open_fdd/data/parity_contract.json
 
     python scripts/nf/sync_pypi_data.py            # copy
@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAIRS = [
-    ("nf-app/static/fdd-catalog.json", "open_fdd/data/fdd-catalog.json"),
+    ("sql/fdd/generated/fdd-catalog.json", "open_fdd/data/fdd-catalog.json"),
     ("sql/fdd/role_scales.json", "open_fdd/data/role_scales.json"),
     ("sql/fdd/role_map.json", "open_fdd/data/role_map.json"),
 ]
@@ -33,7 +33,7 @@ PAIRS = [
 
 def parity_contract() -> bytes:
     """History columns of the SQL input contract and each rule's default confirm_min, for open_fdd.parity."""
-    pack = json.loads((ROOT / "nf-app/rules/pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
     tuning = json.loads((ROOT / "sql/fdd/tuning_catalog.json").read_text(encoding="utf-8"))
     cols = [{"name": c["name"], "type": c["type"]} for c in pack["contract"]["history"]
             if c["name"] not in ("equipment_id", "timestamp_utc")]

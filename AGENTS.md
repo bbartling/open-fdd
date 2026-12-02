@@ -36,7 +36,7 @@ Open-FDD is one product with two storage backends. DuckDB is recommended for sin
 |---|---|
 | `nf-app/` | Timescale-capable install (app id `open-fdd`): `app.json`, `static/` UI, `hooks/` (`fdd`, `weather`, `sparql`), `rules/` (SQL packs), `rcx-parity.json`, `dev/mock-nf.mjs`, `tests/` |
 | `lite/` | DuckDB install (app id `open-fdd-duckdb`, kept so existing installs keep working). Hourly FDD on Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) and the `sparql` hook (`oxigraph` `0.5.13`) |
-| `sql/fdd/` | The FDD math (84 SQL rules in `nf-app/static/fdd-catalog.json`, registry, role map). Packs in `nf-app/rules/` are generated from it. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
+| `sql/fdd/` | The FDD math (84 SQL rules in `sql/fdd/generated/fdd-catalog.json`, registry, role map). The catalog and pack are generated into `sql/fdd/generated/` and copied byte-for-byte into `nf-app/`. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
 | `sql/analytics/` | Read-only analytics SQL. Pandas twins: `open_fdd/analytics/sql_*.py` |
 | `roles/` | Point-role contract `roles/openfdd-roles.json` (`1.1.0-draft.1`). 223P names are the core; Haystack is the binding overlay. QUDT local names (`DEG_C`, `PA`, …) are the wire units |
 | `openapi/`, `contract/` | UI API contract `openapi/open-fdd-ui-api.yaml` (`1.0.0`) and the Node 22 mock |
@@ -154,7 +154,7 @@ minutes, so reload with `?v=N` after a deploy.
 - Never commit secrets: NF passwords, API keys, tokens, `auth.caddy`, certificates, private hostnames.
 - Never pass an existing point uuid to `POST /api/v1/bacnet/local` (it overwrites that point).
 - Never reintroduce Rust, GHCR images, a second historian or a second auth system; NF owns those.
-- Never edit generated files by hand (`fdd-catalog.json`, `rules/pack-*.json`, `docs/rules/index.md`, `docs/rules/sql-cookbook.md`, `docs/rules/pandas-cookbook.md`, `docs/rules/parity.md`).
+- Never edit generated files by hand (`sql/fdd/generated/*`, `fdd-catalog.json`, `rules/pack-*.json`, `docs/rules/index.md`, `docs/rules/sql-cookbook.md`, `docs/rules/pandas-cookbook.md`, `docs/rules/parity.md`).
 
 ## Live patching a box (last resort)
 

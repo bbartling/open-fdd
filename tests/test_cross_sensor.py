@@ -15,7 +15,7 @@ from open_fdd.parity.pandas_ref import pandas_rule_result
 ROOT = Path(__file__).resolve().parents[1]
 CASES = json.loads((ROOT / "tests/fixtures/cross_sensor_cases.json").read_text(encoding="utf-8"))["cases"]
 ROLE_MAP = json.loads((ROOT / "sql/fdd/role_map.json").read_text(encoding="utf-8"))
-PACK = json.loads((ROOT / "nf-app/rules/pack-postgres.json").read_text(encoding="utf-8"))
+PACK = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
 START = int(datetime(2026, 7, 1, tzinfo=timezone.utc).timestamp())
 STEP, N = 300, 97
 RULES = sorted({c["rule"] for c in CASES})

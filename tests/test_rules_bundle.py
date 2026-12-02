@@ -44,13 +44,13 @@ def test_check_mode_is_reproducible(tmp_path):
 
 
 def test_manifest_covers_every_pack_rule_and_input(manifest, unpacked):
-    pack = json.loads((ROOT / "nf-app" / "rules" / "pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
     assert sorted(r["rule_id"] for r in manifest["rules"]) == sorted(pack["rules"])
     assert manifest["rule_count"] == len(pack["rules"])
     assert bundle.validate(manifest) == []
     roles = {r["role"]: r for r in json.loads((ROOT / "roles" / "openfdd-roles.json").read_text(encoding="utf-8"))["roles"]}
     units = json.loads((ROOT / "roles" / "openfdd-roles.json").read_text(encoding="utf-8"))["units"]
-    catalog = {r["id"]: r for r in json.loads((ROOT / "nf-app" / "static" / "fdd-catalog.json").read_text(encoding="utf-8"))["rules"]}
+    catalog = {r["id"]: r for r in json.loads((ROOT / "sql" / "fdd" / "generated" / "fdd-catalog.json").read_text(encoding="utf-8"))["rules"]}
     for r in manifest["rules"]:
         assert r["title"] and r["confirm_min"] * 60 == catalog[r["rule_id"]]["confirm_seconds"]   # existing default
         for i in r["inputs"]:

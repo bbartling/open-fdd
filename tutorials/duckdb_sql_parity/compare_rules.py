@@ -16,7 +16,7 @@ import pandas as pd
 from open_fdd.parity import generate, reference
 
 ROOT = Path(__file__).resolve().parents[2]
-PACK = ROOT / "nf-app" / "rules" / "pack-postgres.json"
+PACK = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
 DEFAULT_RULES = ("FC1", "FC2", "CMD-1")
 
 

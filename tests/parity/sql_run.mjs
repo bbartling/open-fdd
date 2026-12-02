@@ -1,4 +1,4 @@
-// Runs the Open-FDD SQL pack (nf-app/rules/pack-postgres.json) over a deterministic SI dataset on Node DuckDB
+// Runs the Open-FDD SQL pack (sql/fdd/generated/pack-postgres.json) over a deterministic SI dataset on Node DuckDB
 // and writes everything the pandas side needs to a JSON file.
 //
 //   node tests/parity/sql_run.mjs --equips 4 --days 3 --out out.json [--engines duckdb] [--rules FC1,FC2]
@@ -47,7 +47,7 @@ function loadDataset(file) {
   return d;
 }
 
-const readPack = (n) => JSON.parse(readFileSync(path.join(root, "nf-app/rules", n), "utf8"));
+const readPack = (n) => JSON.parse(readFileSync(path.join(root, "sql/fdd/generated", n), "utf8"));
 // duckdb runs the Postgres pack; engines.js installs pack.duckdb_helpers_sql (#1797).
 const PACK = { duckdb: readPack("pack-postgres.json") };
 // --rule-sql file.json: {rule_id: sql} replaces that rule's DuckDB SQL (e.g. a render with overridden role limits)

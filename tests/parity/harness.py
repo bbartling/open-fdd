@@ -2,7 +2,7 @@
 
 Dataset:  ``open_fdd.parity.generate`` (a bit-exact port of nf-app/tests/fixtures/synthetic_dataset.js; see
           test_generator_equivalence.py).
-SQL side: ``adapters.NodeEngineAdapter`` runs the pack (nf-app/rules/pack-postgres.json) on Node DuckDB through
+SQL side: ``adapters.NodeEngineAdapter`` runs the pack (sql/fdd/generated/pack-postgres.json) on Node DuckDB through
           ``sql_run.mjs``. Timescale is the other SQL engine when a server is configured.
 pandas:   ``open_fdd.parity.pandas_ref`` runs ``open_fdd.rules``; ``open_fdd.parity.compare`` applies the policy.
 Nothing here converts units: every value is SI. ``data`` dicts returned by ``run_sql`` carry the ``Dataset`` as

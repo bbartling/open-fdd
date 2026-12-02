@@ -23,7 +23,7 @@ from open_fdd.parity import generate, reference
 
 ds = generate(seed=0, equips=2, days=3, profile="basic")
 data = ds.to_engine_input()
-pack = json.load(open("nf-app/rules/pack-postgres.json"))   # rule SQL rendered at default parameters
+pack = json.load(open("sql/fdd/generated/pack-postgres.json"))   # rule SQL rendered at default parameters
 
 hist = pd.DataFrame(data["history"])
 hist["timestamp_utc"] = pd.to_datetime(hist.pop("ts"), unit="ms", utc=True)
@@ -48,7 +48,7 @@ import json, duckdb, pandas as pd
 from open_fdd.parity import generate, reference
 
 ds = generate(seed=0, equips=2, days=3, profile="basic")
-pack = json.load(open("nf-app/rules/pack-postgres.json"))
+pack = json.load(open("sql/fdd/generated/pack-postgres.json"))
 hist = pd.DataFrame(ds.to_engine_input()["history"])
 hist["timestamp_utc"] = pd.to_datetime(hist.pop("ts"), unit="ms", utc=True)
 
@@ -101,7 +101,7 @@ Each release tag attaches `open-fdd-rules-<version>.zip` and its `.zip.sha256`. 
 
 | Database | Rule SQL | Shims |
 |---|---|---|
-| PostgreSQL 14+ | `nf-app/rules/pack-postgres.json` or `sql/fdd/postgres/rules/*.sql` | Run `sql/fdd/postgres/postgres_helpers.sql` once (`fdd.try_double`, `fdd.mask_sweep_val` and the unit gates); `SET TimeZone = 'UTC'` |
+| PostgreSQL 14+ | `sql/fdd/generated/pack-postgres.json` or `sql/fdd/postgres/rules/*.sql` | Run `sql/fdd/postgres/postgres_helpers.sql` once (`fdd.try_double`, `fdd.mask_sweep_val` and the unit gates); `SET TimeZone = 'UTC'` |
 | Timescale | same as PostgreSQL | same; Timescale only supplies `history` |
 | DuckDB | the PostgreSQL pack | In-process (`duckdb>=2.0.1`). Run `sql/fdd/duckdb/duckdb_helpers.sql` (macros; plpgsql does not parse) and `SET TimeZone = 'UTC'`. |
 

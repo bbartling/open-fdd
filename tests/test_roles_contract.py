@@ -27,7 +27,7 @@ def _contract():
 
 
 def _catalog():
-    return json.loads((ROOT / "nf-app/static/fdd-catalog.json").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "sql/fdd/generated/fdd-catalog.json").read_text(encoding="utf-8"))
 
 
 def _roles():

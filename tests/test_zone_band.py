@@ -127,7 +127,7 @@ def test_render_rule_cli_and_js_hook_render_the_same_sql_for_the_same_band():
         pytest.skip("node is not available")
     import render_rule as rr
 
-    script = ("const fdd=require(process.argv[1]+'/nf-app/hooks/fdd.js');const pack=require(process.argv[1]+'/nf-app/rules/pack-postgres.json');"
+    script = ("const fdd=require(process.argv[1]+'/nf-app/hooks/fdd.js');const pack=require(process.argv[1]+'/sql/fdd/generated/pack-postgres.json');"
               "const rows=[{site_id:'S',rule_id:'OCC-CALENDAR',scope_key:'site',revision:3,parameters:{version:1,calendar:{timezone:'America/Chicago',days:{},zone_band:{lo_c:20,hi_c:25}}}}];"
               "fdd.loadRoleLimitOverrides({engine:{ruleConfigOverrides:async()=>rows},pack,log:()=>{}}).then(t=>console.log(JSON.stringify(['VAV-1','SCHED-1'].map(id=>t.forRule('S','E',id).sql))))")
     out = subprocess.run([node, "-e", script, str(ROOT)], capture_output=True, text=True, encoding="utf-8", check=True)

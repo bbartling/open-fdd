@@ -146,7 +146,7 @@ def _load_json(root: Path, rel: str) -> dict:
 def fact_errors(root: Path, text: str) -> list[str]:
     errors = []
     roles = _load_json(root, "roles/openfdd-roles.json")
-    catalog = _load_json(root, "nf-app/static/fdd-catalog.json")
+    catalog = _load_json(root, "sql/fdd/generated/fdd-catalog.json")
     pkg = _load_json(root, "nf-app/package.json")
     openapi = (root / "openapi/open-fdd-ui-api.yaml").read_text(encoding="utf-8")
     version_match = re.search(r"(?m)^  version:\s*(\S+)\s*$", openapi)
@@ -219,7 +219,7 @@ def check(root: Path) -> list[str]:
     if not files:
         return ["no agent spec files"]
     text = spec_text(root)
-    catalog = _load_json(root, "nf-app/static/fdd-catalog.json")
+    catalog = _load_json(root, "sql/fdd/generated/fdd-catalog.json")
     ids = {rule["id"] for rule in catalog["rules"]}
     errors = path_errors(text, root) + rule_id_errors(text, ids, root) + fact_errors(root, text)
     return errors

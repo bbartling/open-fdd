@@ -20,7 +20,7 @@ from open_fdd.parity.pandas_ref import pandas_rule_result
 ROOT = Path(__file__).resolve().parents[1]
 CASES = json.loads((ROOT / "tests/fixtures/filter_load_cases.json").read_text(encoding="utf-8"))["cases"]
 ROLE_MAP = json.loads((ROOT / "sql/fdd/role_map.json").read_text(encoding="utf-8"))
-PACK = json.loads((ROOT / "nf-app/rules/pack-postgres.json").read_text(encoding="utf-8"))
+PACK = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
 RULE = PACK["rules"]["FILTER-LOAD"]
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 STATUS = {"no_filter_inputs": "SKIPPED_MISSING_ROLES", "insufficient_baseline": "NOT_ASSESSED_INSUFFICIENT_BASELINE"}

@@ -43,7 +43,7 @@ noninteractive `Agg` backend runs the plotting code without opening a window.
 `compare_rules.py` generates **two AHUs × three days**, sampled every five
 minutes, using `generate(seed=0, equips=2, days=3, profile="basic")`.
 The history is loaded into in-memory DuckDB with UTC timestamps. It runs the
-**unchanged, generated** `nf-app/rules/pack-postgres.json` rule SQL and compares
+**unchanged, generated** `sql/fdd/generated/pack-postgres.json` rule SQL and compares
 each equipment's `fault_hours` to `open_fdd.parity.reference`.
 
 The default rules are `FC1`, `FC2`, and `CMD-1`. An absent equipment, NULL
