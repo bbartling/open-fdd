@@ -317,7 +317,7 @@ function buildInput({ equipId, siteId, roles, hist, grid, pack, si, occ, zsf }) 
     }
     if (any) {                           // a timestamp with no data at all is a gap, not zeros
       if (occ) row.occupancy_status = occ(ts) ? 1 : 0;   // synthesized from the schedule (occ is only passed when no occupancy_status point is bound)
-      if (zsf) { const f = zsf(ts); if (f != null) row.zone_satisfied_fraction = f; }   // the site's zone fraction (null = unknown: the column stays NULL)
+      if (zsf) { const f = zsf(ts); row.zone_satisfied_fraction = f == null ? null : f; }   // the site's zone fraction; unknown is an explicit null (the Parquet store keeps it, so it replaces a value an earlier run wrote)
       history.push(row);
     }
   }
@@ -669,6 +669,14 @@ const ZONE_EQUIP_KIND = 'vav';
 const FEEDER_EQUIP_KIND = 'ahu';       // an air-side feeder: AHU, RTU, MAU, DOAS (equipment_kinds.json); judged against the zones it feeds
 const ZONE_MAX_GAP_SECONDS = 3600;     // MAX_GAP_HOURS (sql/fdd/run_proof.json alignment, runtime_defaults.json)
 
+/** Grid timestamps (ms) of [from, to) on whole `step`-second buckets counted from the Unix epoch: the origin of loadHistory's time_bucket. */
+function epochGrid(from, to, step) {
+  const stepMs = step * 1e3;
+  const grid = [];
+  for (let t = Math.ceil(from / stepMs) * stepMs; t < to; t += stepMs) grid.push(t);
+  return grid;
+}
+
 /**
  * The zone band in effect for a site (degC): the saved calendar band, then the `schedule` option band, then the shipped
  * default: the same order as parameters.zone_band of a comfort rule. `tuning` is loadRoleLimitOverrides' result.
@@ -698,6 +706,7 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
     const byAhu = new Map();
     /** @type {{ at: (ms: number) => number | null, zones: number } | null} */
     let site = null;
+    const servedAhus = new Set();   // AHUs that feed at least one usable VAV zone (membership, apart from whether samples exist)
     try {
       if (typeof engine.zoneSatisfiedFraction !== 'function') {
         out.reason = 'zone_satisfied_fraction unavailable: this engine cannot compute the site zone fraction';
@@ -737,8 +746,7 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
         }
         return rows;
       };
-      const grid = [];
-      for (let t = from; t < to; t += step * 1e3) grid.push(t);
+      const grid = epochGrid(from, to, step);   // the epoch buckets loadHistory's time_bucket (Timescale) and NF's resample (DuckDB) use
       const answer = async (/** @type {typeof zones} */ list) => {
         const rows = await engine.zoneSatisfiedFraction({ samples: samplesOf(list), grid, lo: band.lo_c, hi: band.hi_c, maxGapSeconds: ZONE_MAX_GAP_SECONDS });
         const byTs = new Map();
@@ -749,6 +757,7 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
       const ahuIds = [...new Set(zones.map((z) => z.ahu).filter((x) => x != null))];
       for (const id of ahuIds) { const one = await answer(zones.filter((z) => z.ahu === id)); if (one) byAhu.set(/** @type {string} */ (id), one); }
       out.ahus = ahuIds.length;
+      for (const id of ahuIds) servedAhus.add(/** @type {string} */ (id));
       if (!site) out.reason = `zone_satisfied_fraction unavailable: no sample of the site's ${zones.length} VAV zone temperatures in the window`;
       else out.available = true;
     } catch (e) {
@@ -761,8 +770,9 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
       if (!out.available || !site) return { reason: out.reason };
       if (shared.equipKinds(equipRec, shared.catalog).includes(FEEDER_EQUIP_KIND)) {   // an AHU / fan: the zones it feeds
         const own = byAhu.get(shared.idOf(equipRec));
-        return own ? { at: own.at, zones: own.zones, scope: 'ahu' }
-          : { reason: 'zone_satisfied_fraction unavailable: no VAV zone with a zone air temperature is fed by this AHU (set airRef on its VAVs, or leave assumeSingleFeeder on for a single-AHU site)' };
+        if (own) return { at: own.at, zones: own.zones, scope: 'ahu' };
+        if (servedAhus.has(shared.idOf(equipRec))) return { reason: 'zone_satisfied_fraction unavailable: no recent zone temperature samples for the VAV zones fed by this AHU in the window' };
+        return { reason: 'zone_satisfied_fraction unavailable: no VAV zone with a zone air temperature is fed by this AHU (set airRef on its VAVs, or leave assumeSingleFeeder on for a single-AHU site)' };
       }
       return { at: site.at, zones: site.zones, scope: 'site' };   // plant motors: every zone of the site
     };
@@ -1356,7 +1366,10 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
             percentRoles: [...si.percent], raisedRoles: [...si.raised], from, to, stepSec: step });
           declaredSweep = sensorPlan.sensorSeries.length;   // the engine also fills sweep_series over [from, to) (#1673)
           if (loadedRows && occ && engine.occupancy) await engine.occupancy(equipId, occ.at);   // #1636: same occupancy_status as the other engines
-          if (loadedRows && zsf && engine.zoneFraction) await engine.zoneFraction(equipId, zsf.at);   // the site zone fraction, same values as DuckDB
+          if (loadedRows && zsf && engine.zoneFraction) {   // the site zone fraction, same values as DuckDB
+            const n = await engine.zoneFraction(equipId, zsf.at);
+            if (!n) log(`${equipId}: zone_satisfied_fraction matched no history row (no timestamp of the pre-pass grid is in the loaded history); the motor rule sees an unknown zone fraction`);
+          }
           if (!loadedRows && engine.newestSample) {   // empty window: when did these points last have a sample at all?
             try { newestHere = await engine.newestSample(uuids); } catch (e) { log(`${equipId}: newest-sample lookup failed: ${errText(e)}`); }
           }
@@ -1815,4 +1828,4 @@ async function hook({ sdk, config, ...rest }) {
   }
   return summary;
 }
-module.exports = Object.assign(hook, { loadShared, applyOatPolicy, siteOccupancy, siteZoneFraction, siteZoneBandFor, ZONE_FRACTION_ROLE, runFdd, loadRoleLimitOverrides, modelProblemOf, loadModel, pickEngine, duckdbLoadable: engineBuild.duckdbLoadable, nameUuid, resultKey, resultUuid, sensorResultUuid, timelineUuid, timelineSamples, buildInput, buildSensorInput, siPlan, resultValue, equipmentResult, resultRecords, OFDD_RESULT_ATTRS, bacnetPlan, chunkBySize });
+module.exports = Object.assign(hook, { epochGrid, loadShared, applyOatPolicy, siteOccupancy, siteZoneFraction, siteZoneBandFor, ZONE_FRACTION_ROLE, runFdd, loadRoleLimitOverrides, modelProblemOf, loadModel, pickEngine, duckdbLoadable: engineBuild.duckdbLoadable, nameUuid, resultKey, resultUuid, sensorResultUuid, timelineUuid, timelineSamples, buildInput, buildSensorInput, siPlan, resultValue, equipmentResult, resultRecords, OFDD_RESULT_ATTRS, bacnetPlan, chunkBySize });

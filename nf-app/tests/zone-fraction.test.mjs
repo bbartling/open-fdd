@@ -15,6 +15,9 @@ const engines = require("../hooks/lib/engines.js");
 const ts = require("../hooks/lib/timescale.js");
 const zoneBand = require("../hooks/lib/zone-band.js");
 
+let unavailable = "";
+try { await import("@duckdb/node-api"); } catch (e) { unavailable = `@duckdb/node-api not loadable here: ${e.message}`; }
+
 const STEP = 300;
 const FROM = Date.parse("2026-11-05T00:00:00Z");
 const TO = FROM + 2 * 3600e3;      // 24 grid points
@@ -162,17 +165,71 @@ test("pre-pass: no VAV zone temperatures, an engine without the query, no sample
   assert.match(z.reason, /zone_satisfied_fraction unavailable: HTTP 503/);
 });
 
-test("buildInput: the site fraction is a synthesized column on rows that exist, left out where unknown", () => {
+test("buildInput: the site fraction is a synthesized column on rows that exist, an explicit null where unknown", () => {
   const pack = { contract: { history: [{ name: "equipment_id", type: "text" }, { name: "timestamp_utc", type: "timestamp" },
     { name: "supply_fan_operating_status", type: "double" }, { name: "zone_satisfied_fraction", type: "double" }] } };
   const roles = { supply_fan_operating_status: { uuid: "u-fan", units: "" } };
   const hist = { "u-fan": new Map([[0, 1], [300000, 1], [600000, 0]]) };
   const zsf = (t) => (t === 0 ? 0.75 : t === 300000 ? null : 0);
   const inp = fdd.buildInput({ equipId: "AHU-1", siteId: "s", roles, hist, grid: [0, 300000, 600000, 900000], pack, zsf });
-  assert.deepEqual(inp.history.map((r) => r.zone_satisfied_fraction), [0.75, undefined, 0], "0 is a real value; null is left out; no row, no column at an empty timestamp");
+  assert.deepEqual(inp.history.map((r) => r.zone_satisfied_fraction), [0.75, null, 0], "0 is a real value; unknown is an explicit null (so the store replaces an older value); no row at an empty timestamp");
   assert.equal(inp.history.length, 3);
   const none = fdd.buildInput({ equipId: "AHU-1", siteId: "s", roles, hist, grid: [0], pack });
   assert.equal("zone_satisfied_fraction" in none.history[0], false, "not requested: absent");
+});
+
+test("pre-pass: an AHU that serves zones but has no recent samples gets the missing-samples reason, not the no-zones one", async () => {
+  const model = await modelOf([equip("VAV-1", "equip,vav", "site-a", { airRef: "AHU-1" }), equip("VAV-2", "equip,vav", "site-a", { airRef: "AHU-2" }),
+    equip("AHU-1", "equip,ahu"), equip("AHU-2", "equip,ahu"), equip("AHU-3", "equip,ahu")], [zoneT("VAV-1", "°C"), zoneT("VAV-2", "°C")]);
+  const http = fakeHistory((u) => (u === "u-VAV-2" ? 22 : null));   // AHU-1's only zone has no samples
+  const z = await fdd.siteZoneFraction(base({ http, engine: fakeEngine(({ samples, grid }) => asRows(grid, () => (samples.length ? 1 : null))), model }));
+  assert.equal(z.available, true);
+  const pick = (id) => z.pick(model.equips.find((e) => e.attrs.id === id));
+  assert.match(pick("AHU-1").reason, /no recent zone temperature samples for the VAV zones fed by this AHU/);
+  assert.equal(pick("AHU-2").scope, "ahu");
+  assert.match(pick("AHU-3").reason, /no VAV zone with a zone air temperature is fed by this AHU/);
+});
+
+test("pre-pass grid is on epoch poll buckets even when the window start is not (Timescale time_bucket origin)", async () => {
+  assert.deepEqual(fdd.epochGrid(FROM + 7e3, FROM + 7e3 + 900e3, STEP), [FROM + 300e3, FROM + 600e3, FROM + 900e3]);
+  assert.deepEqual(fdd.epochGrid(FROM, FROM + 600e3, STEP), [FROM, FROM + 300e3], "an aligned start is kept");
+  const model = await modelOf([equip("VAV-1"), equip("AHU-1", "equip,ahu")], [zoneT("VAV-1", "°C")]);
+  const eng = fakeEngine(({ grid }) => asRows(grid, () => 0.5));
+  const z = await fdd.siteZoneFraction(base({ http: fakeHistory(() => 22), engine: eng, model, from: FROM + 7e3, to: TO + 7e3 }));
+  assert.ok(eng.calls[0].grid.every((t) => t % (STEP * 1e3) === 0), "every grid timestamp is a whole poll bucket from the epoch");
+  assert.equal(z.pick(model.equips.find((e) => e.attrs.id === "VAV-1")).at(FROM + 300e3), 0.5);
+  // the Timescale writer then finds the bucketed history timestamps
+  const hist = [new Date(FROM + 300e3), new Date(FROM + 600e3)];
+  const client = scriptedClient({ "SELECT DISTINCT timestamp_utc FROM pg_temp.history": { rows: hist.map((d) => ({ timestamp_utc: d })) },
+    "UPDATE pg_temp.history": (params) => ({ rows: [], rowCount: params[1].length }) });
+  const tse = await engines.createEngine({ kind: "timescale", pack: { rules: {}, contract: { history: [] } }, client });
+  assert.equal(await tse.zoneFraction("AHU-1", z.pick(model.equips[0]).at), 2);
+});
+
+test("duckdb store: a fraction that becomes unknown is an explicit null that replaces the value an earlier run wrote", { skip: unavailable || false }, async () => {
+  const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
+  const dir = mkdtempSync(require("node:path").join(tmpdir(), "openfdd-zsf-"));
+  const full = JSON.parse(readFileSync(fileURLToPath(new URL("../rules/pack-postgres.json", import.meta.url)), "utf8"));
+  const pack = full;
+  const hp = require("../hooks/lib/duckdb-parquet.js");
+  const roles = { supply_fan_operating_status: { uuid: "u-fan", units: "" } };
+  const hist = { "u-fan": new Map([[FROM, 1], [FROM + 300e3, 1]]) };
+  const grid = [FROM, FROM + 300e3];
+  const mkInput = (zsf) => ({ ...fdd.buildInput({ equipId: "AHU-1", siteId: "s", roles, hist, grid, pack, zsf }), pointIds: { supply_fan_operating_status: "u-fan" },
+    siteId: "s", equipId: "AHU-1", window: { from: FROM, to: FROM + 600e3 }, sensorHistory: [], sweepSeries: [] });
+  const second = mkInput((t) => (t === FROM ? null : 25));
+  assert.ok(hp.samplesFromInput(second).some((x) => x.role === "zone_satisfied_fraction" && x.ts_ms === FROM && x.value === null), "the unknown timestamp is written as a null sample");
+  try {
+    const e1 = await engines.createEngine({ kind: "duckdb", pack, config: { parquetDir: dir, retentionDays: 0 } });
+    await e1.load(mkInput(() => 100));
+    await e1.close(); await engines.releaseDuckDb();
+    const e2 = await engines.createEngine({ kind: "duckdb", pack, config: { parquetDir: dir, retentionDays: 0 } });
+    await e2.load(second);
+    const wide = (await e2.windowHistory("AHU-1")).sort((a, b) => a.ts - b.ts);
+    assert.deepEqual(wide.map((r) => r.zone_satisfied_fraction), [null, 25], "the earlier 100 at the first timestamp is replaced by unknown");
+    await e2.close();
+  } finally { await engines.releaseDuckDb(); rmSync(dir, { recursive: true, force: true }) }
 });
 
 test("the JS renderer gives the SQL the Python renderer gives", () => {
@@ -232,9 +289,6 @@ test("timescale engine: zoneFraction updates only the rows whose fraction is kno
   assert.equal(await eng.zoneFraction("AHU-1", () => null), 0, "nothing known: no update at all");
   assert.equal(client.log.filter((x) => x.sql.includes("UPDATE pg_temp.history")).length, 1);
 });
-
-let unavailable = "";
-try { await import("@duckdb/node-api"); } catch (e) { unavailable = `@duckdb/node-api not loadable here: ${e.message}`; }
 
 test("duckdb engine: zoneSatisfiedFraction gives the rows of the SQL (band edges inclusive, gap expiry, unknown = null)", { skip: unavailable || false }, async () => {
   const pack = JSON.parse((await import("node:fs")).readFileSync(new URL("../rules/pack-postgres.json", import.meta.url), "utf8"));
