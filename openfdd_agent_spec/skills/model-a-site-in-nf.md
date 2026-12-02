@@ -12,7 +12,7 @@ Issue #1740 (`fdd.feeds`, extra zone and pump roles) is not in this tree. Do not
 1. Connect the NF MCP (`connect`); check `session` status and notes first.
 2. Site record: latitude, longitude, timezone, optional `area` (ft2 unless `areaUnit` is m2). The weather hook and EUI use them.
 3. Equipment: one equip instance per physical unit (`manage_equipment`) with kind markers (`ahu`, `vav`, `chiller`,
-   `boiler`, `meter`, ...). Kinds come from `equipment_kinds` in `nf-app/static/fdd-catalog.json`.
+   `boiler`, `meter`, ...). Kinds come from `sql/fdd/equipment_kinds.json`.
 4. Points (`tag_points`): `siteRef`, `equipRef`, `deviceRef`, NF `class` in dash-case (for example
    `discharge-air-temp-sensor`), `markers`, `kind`, `unit` (so ingest can convert to SI). Prefer a class over bare markers.
    Trend (history) every point to chart or run rules on. Tag spare I/O `spare`.
