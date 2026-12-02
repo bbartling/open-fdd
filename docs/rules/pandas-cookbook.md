@@ -2348,7 +2348,7 @@ Chiller/plant proven running while building load is satisfied: all mapped zones 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `comfort_high` | Comfort high | 23.8889 | 20 | 29.4444 | °C |
-| `comfort_low` | Comfort low | 21.1111 | 15.5556 | 25.5556 | °C |
+| `comfort_low` | Comfort low | 20.5556 | 15.5556 | 25.5556 | °C |
 | `confirm_min` | Fault confirm delay | 30 | 0 | 60 | min |
 | `sat_band` | AHU SAT≈SP band | 1.11111 | 0.277778 | 3.33333 | Δ°C |
 

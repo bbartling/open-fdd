@@ -35,9 +35,9 @@
 //
 // OCCUPANCY (5.0.3). A runnable rule that lists occupancy_status as OPTIONAL (VAV-1, ...) and has no bound occupancy_status point gets
 // occupancy_status synthesized onto its history rows before the SQL runs, from the site's saved weekly occupancy calendar
-// (OCC-CALENDAR in fdd.rule_config, the Overview editor; #1636), else the site's NF schedule (read only,
-// static/schedule.js: a schedule that targets the site's occupancy point, holidays included), else the 4.x default
-// calendar (Mon-Fri 07:00-17:00), in the site timezone: 1 = occupied, 0 = unoccupied (the SQL treats <= 0.05 as
+// (OCC-CALENDAR in fdd.rule_config, the Overview editor; #1636), else the app option `schedule` (the same document as
+// JSON), else the site's NF schedule (read only, static/schedule.js: a schedule that targets the site's occupancy
+// point, holidays included), else the default calendar (Mon-Fri 07:00-17:00, Sat/Sun 09:00-13:00), in the site timezone: 1 = occupied, 0 = unoccupied (the SQL treats <= 0.05 as
 // unoccupied). The source lands in the result attributes as fddOccSource = point | calendar | schedule | default
 // (rules with occupancy_status REQUIRED, e.g. VAV-2, are untouched: no point, no run). The timescale engine writes the
 // synthesized occupancy_status into its session history table after loading (engine.occupancy).
@@ -1187,7 +1187,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           && (kind !== 'timescale' || typeof engine.occupancy === 'function')) {
           try {
             let calendar = null;
-            try { calendar = tuning.occupancyCalendar(siteId); } catch (e) { log(`${siteId || 'site'}: occupancy calendar unreadable (${errText(e)}); NF schedule used`); }
+            try { calendar = tuning.occupancyCalendar(siteId); } catch (e) { log(`${siteId || 'site'}: occupancy calendar unreadable (${errText(e)}); falling back to the schedule option, NF schedule or default`); }
             occ = await siteOccupancy({ http, model, shared, siteId, cache: occCache, config, calendar, scheduleOption });
             if (!occCache.logged.has(siteId)) {
               occCache.logged.add(siteId);

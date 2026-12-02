@@ -932,7 +932,7 @@ def run_batch(
             enrich_frames_with_ahu_feeds(equipment_frames, vav_to_ahu, role_map=rm)
 
     # Comfort band from CHW-NOLOAD / VAV-1 params when present
-    comfort_lo = 21.111111
+    comfort_lo = 20.555556
     comfort_hi = 23.888889
     sat_band = 1.111111
     pbr = params_by_rule or {}

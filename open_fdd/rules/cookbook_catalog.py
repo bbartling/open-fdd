@@ -2423,7 +2423,7 @@ RULES: list[CookbookRule] = [
         "comfort band OR all mapped AHU SAT within sat_band of setpoint. Default confirm 30 min.",
         __import__("open_fdd.rules.economizer_weather", fromlist=["chw_noload1_compute"]).chw_noload1_compute,
         params=[
-            CookbookParam("comfort_low", "Comfort low", "°C", 15.555556, 25.555556, 0.277778, 21.111111),
+            CookbookParam("comfort_low", "Comfort low", "°C", 15.555556, 25.555556, 0.277778, 20.555556),
             CookbookParam("comfort_high", "Comfort high", "°C", 20.0, 29.444444, 0.277778, 23.888889),
             CookbookParam("sat_band", "AHU SAT≈SP band", "Δ°C", 0.277778, 3.333333, 0.277778, 1.111111),
             CookbookParam("confirm_min", "Fault confirm delay", "min", 0.0, 60.0, 1.0, 30.0),
