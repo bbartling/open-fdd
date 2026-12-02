@@ -94,7 +94,7 @@ test("nav: no RCx or Points tab; Overview holds the Points section (its only dev
   assert.ok(!/data-tab="(rcx|points)"/.test(nav), "the RCx and Points tabs are gone");
   assert.ok(!/id="tab-(rcx|points)"/.test(html));
   const ov = html.slice(html.indexOf('id="tab-overview"'), html.indexOf("<!-- Charts"));
-  for (const id of ["overviewPoints", "overviewPointsScope", "pointRows", "pointFilter", "histChart", "cards", "overviewIoRows"]) assert.match(ov, new RegExp(`id="${id}"`), id);
+  for (const id of ["overviewPoints", "overviewPointsScope", "pointRows", "pointFilter", "histChart", "cards"]) assert.match(ov, new RegExp(`id="${id}"`), id);
   assert.ok(!/id="nPoints"/.test(ov), "the Point data heading has no bare count");
   for (const id of ["overviewRcx", "rcxBody", "rcxKpis", "rcxAhuOn", "rcxRangeControl"]) assert.match(ov, new RegExp(`id="${id}"`), id);
   assert.match(ov, /id="overviewRcx" hidden/, "the dashboard is hidden until a panel draws");
@@ -181,7 +181,7 @@ test("the Weather vs outside air chart is gone from the Charts tab", () => {
   const ctx = load();
   const ids = Array.from(ctx.get("CHARTS"), (c) => c.id);
   assert.ok(!ids.includes("weather"));
-  assert.deepEqual(ids, ["temps", "heatmap", "daily", "runtime", "psy", "other"]);
+  assert.deepEqual(ids, ["temps", "heatmap", "runtime", "psy", "other"]);
   assert.ok(!/Weather vs outside air/.test(text("charts.js")));
 });
 
