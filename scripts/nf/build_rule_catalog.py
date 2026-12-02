@@ -38,6 +38,9 @@ from input_contract import load_source  # noqa: E402
 BINDING_KEYS = ("classes", "markers", "alt_markers", "custom_markers", "forbid", "equip_markers", "equip_forbid",
                 "binding_scope", "optional")
 
+#: Mapped roles that legitimately have no point binding: resolved from sql/fdd/run_proof.json, not from a point.
+UNBOUND_ROLES = frozenset({"operating_status"})
+
 
 def build() -> dict:
     role_map = json.loads((ROOT / "sql/fdd/role_map.json").read_text(encoding="utf-8"))
@@ -50,7 +53,7 @@ def build() -> dict:
         rule_id: [sql_role_by_name[name] for name in names]
         for rule_id, names in sweep_roles.items()
     }
-    contract_roles = {r["role"]: r.get("haystack", {}) for r in json.loads((ROOT / "roles/openfdd-roles.json").read_text(encoding="utf-8"))["roles"]}
+    contract_roles = {r["role"]: r.get("haystack") for r in json.loads((ROOT / "roles/openfdd-roles.json").read_text(encoding="utf-8"))["roles"]}
     kinds = json.loads((ROOT / "sql/fdd/equipment_kinds.json").read_text(encoding="utf-8"))
     kinds.pop("_doc", None)
     registry = yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
@@ -63,11 +66,16 @@ def build() -> dict:
     no_binding = sorted(set(role_map) - set(contract_roles))
     if no_binding:
         raise SystemExit(f"roles/openfdd-roles.json lacks roles named in sql/fdd/role_map.json: {no_binding}")
+    unbound = sorted(r for r in role_map if r not in UNBOUND_ROLES
+                     and not ((contract_roles[r] or {}).get("markers") or (contract_roles[r] or {}).get("classes")))
+    if unbound:
+        raise SystemExit(f"roles/openfdd-roles.json gives these mapped roles no haystack markers or classes, so no point "
+                         f"could ever bind and their rules would never run: {unbound}")
 
     scales = {role: spec["scale"] for role, spec in load_source()["roles"].items()}
     roles = {}
     for role, name in sorted(role_map.items()):
-        hay = contract_roles[role]
+        hay = contract_roles[role] or {}
         # An empty forbid list means "no forbid"; omit it as the shipped catalog always has (fdd.js treats both alike).
         roles[role] = {"name": name, **{k: v for k, v in hay.items() if k in BINDING_KEYS and not (k == "forbid" and not v)}}
 
