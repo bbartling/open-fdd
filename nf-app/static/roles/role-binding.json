@@ -2502,6 +2502,26 @@
         "equip_forbid": [],
         "binding_scope": "derived"
       }
+    },
+    {
+      "iri": "urn:openfdd:role#zone_satisfied_fraction",
+      "name": "zone_satisfied_fraction",
+      "required": true,
+      "unit": "PERCENT",
+      "si": "%",
+      "value_type": "number",
+      "writable": "never",
+      "nf": {
+        "classes": [],
+        "markers": [],
+        "alt_markers": [],
+        "custom_markers": [],
+        "optional": [],
+        "forbid": [],
+        "equip_markers": [],
+        "equip_forbid": [],
+        "binding_scope": "derived"
+      }
     }
   ]
 }

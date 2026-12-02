@@ -131,8 +131,9 @@ function enforceRetention(root, days) {
   return removed;
 }
 
-function pushSample(out, rawId, ts, raw, siteId, equipmentId, role, kind, unit) {
-  if (raw === undefined || raw === null || (typeof raw === "number" && Number.isNaN(raw))) return;
+function pushSample(out, rawId, ts, raw, siteId, equipmentId, role, kind, unit, keepNull) {
+  // keepNull: a derived role the run found UNKNOWN at this timestamp is stored as an explicit NULL, so the newer row replaces a value an earlier run wrote
+  if (raw === undefined || raw === null || (typeof raw === "number" && Number.isNaN(raw))) { if (!(keepNull && raw === null)) return; }
   const tsMs = Number(ts);
   if (!Number.isFinite(tsMs)) return;
   const text = typeof raw === "string";
@@ -141,7 +142,7 @@ function pushSample(out, rawId, ts, raw, siteId, equipmentId, role, kind, unit) 
     point_id: pointIdFor(rawId),
     date: utcDate(tsMs),
     ts_ms: tsMs,
-    value: text ? null : Number(raw),
+    value: text || raw === null ? null : Number(raw),
     value_text: text ? raw : null,
     site_id: siteId || "",
     equipment_id: equipmentId || "",
@@ -150,6 +151,9 @@ function pushSample(out, rawId, ts, raw, siteId, equipmentId, role, kind, unit) 
     unit: unit || "",
   });
 }
+
+// roles the hook derives (not points): unknown is written as NULL, never left out (see pushSample)
+const DERIVED_ROLES = new Set(["zone_satisfied_fraction"]);
 
 function samplesFromInput(input) {
   const out = [];
@@ -161,7 +165,7 @@ function samplesFromInput(input) {
     const equipmentId = row.equipment_id || input.equipId || "";
     for (const [role, raw] of Object.entries(row)) {
       if (role === "equipment_id" || role === "ts" || role === "timestamp_utc") continue;
-      pushSample(out, ids[role] || `${equipmentId}~${role}`, row.ts, asStored(role, raw), site, equipmentId, role, "history", "");
+      pushSample(out, ids[role] || `${equipmentId}~${role}`, row.ts, asStored(role, raw), site, equipmentId, role, "history", "", DERIVED_ROLES.has(role));
     }
   }
   for (const row of input.weather || []) {
@@ -384,4 +388,4 @@ async function explain(conn, sql) {
   return reader.getRowObjectsJS().map((row) => Object.values(row).join(" ")).join("\n");
 }
 
-module.exports = { loadWindow, coverage, windowHistory, explain, FORMAT, pointIdFor, parquetFiles };
+module.exports = { samplesFromInput, loadWindow, coverage, windowHistory, explain, FORMAT, pointIdFor, parquetFiles };

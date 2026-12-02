@@ -1300,6 +1300,13 @@
    ],
    "binding_scope": "derived",
    "scale": "boolean"
+  },
+  "zone_satisfied_fraction": {
+   "name": "zone_satisfied_fraction",
+   "classes": [],
+   "markers": [],
+   "binding_scope": "derived",
+   "scale": "PERCENT"
   }
  },
  "sensor_sweep_roles": {
@@ -3394,6 +3401,38 @@
    },
    "operating_status": "exempt",
    "run_proof_note": "always-on detection: the proof is the signal and off samples must be seen"
+  },
+  {
+   "id": "SCHED-MOTOR-OFFHRS",
+   "description": "Motor on while unoccupied and zones satisfied.",
+   "sql_file": "sched_motor_offhrs.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "chiller"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "occupancy_status",
+    "zone_satisfied_fraction",
+    "supply_fan_operating_status",
+    "pump_operating_status",
+    "chilled_water_pump_operating_status",
+    "chiller_operating_status",
+    "compressor_operating_status",
+    "supply_fan_command",
+    "chilled_water_pump_command",
+    "condenser_water_pump_command",
+    "cooling_tower_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "confirm_seconds": 1800.0,
+    "zone_sat_fraction": 0.5
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "runtime outside the schedule: the proof is the signal"
   },
   {
    "id": "FCU-SENSOR-NULL",

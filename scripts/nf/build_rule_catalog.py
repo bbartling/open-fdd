@@ -38,8 +38,9 @@ from input_contract import load_source  # noqa: E402
 BINDING_KEYS = ("classes", "markers", "alt_markers", "custom_markers", "forbid", "equip_markers", "equip_forbid",
                 "binding_scope", "optional")
 
-#: Mapped roles that legitimately have no point binding: resolved from sql/fdd/run_proof.json, not from a point.
-UNBOUND_ROLES = frozenset({"operating_status"})
+#: Mapped roles that legitimately have no point binding: operating_status is resolved from sql/fdd/run_proof.json, and
+#: zone_satisfied_fraction (PERCENT 0-100) is computed per site by the FDD hook (sql/analytics/zone_satisfied_fraction.sql), not read from a point.
+UNBOUND_ROLES = frozenset({"operating_status", "zone_satisfied_fraction"})
 
 
 def build() -> dict:

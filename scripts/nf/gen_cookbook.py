@@ -202,15 +202,31 @@ def parity_line(d: dict, rid: str) -> str:
     return text
 
 
-def inputs_table(d: dict, required: list[str], optional: list[str]) -> str:
+# Per-rule "Needed" wording where the registry list says "optional" for a mechanical reason: the hook only synthesizes
+# occupancy_status (and computes the site zone fraction) for a rule that lists the role as OPTIONAL, so it cannot be listed as
+# required, yet the rule assesses nothing without it (open_fdd/rules/runner.py _missing_roles).
+NEEDED_NOTE = {
+    "SCHED-MOTOR-OFFHRS": {
+        "occupancy_status": "required (the FDD hook synthesizes it from the occupancy schedule when no point is bound)",
+        "zone_satisfied_fraction": "required (the FDD hook computes it from the VAV zone temperatures)",
+        **{r: "one motor proof required (status ranked before command)" for r in (
+            "supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status",
+            "compressor_operating_status", "supply_fan_command", "chilled_water_pump_command", "condenser_water_pump_command",
+            "cooling_tower_fan_command")},
+    },
+}
+
+
+def inputs_table(d: dict, required: list[str], optional: list[str], rid: str = "") -> str:
     rows = list(INPUT_HEADER)
     seen = set()
+    notes = NEEDED_NOTE.get(rid, {})
     for names, need in ((required, "required"), (optional, "optional")):
         for n in names:
             if n in seen:
                 continue
             seen.add(n)
-            rows.append(d["contract"].input_row(n, need))
+            rows.append(d["contract"].input_row(n, notes.get(n, need)))
     return "\n".join(rows)
 
 
@@ -265,7 +281,7 @@ unknown, not fault and not ok. `fault_hours` counts confirmed fault time. More i
             out.append(f"{md_text(r.get('description', ''))}\n")
             out.append(f"**Priority** {r.get('priority', '')} · **Equipment** {kinds} · **Confirm** {confirm_text(r)} · "
                        f"[SQL file]({GH}/sql/fdd/postgres/rules/{tun['sql_file']}) · {twin_txt}\n")
-            out.append("**Inputs**\n\n" + inputs_table(d, req, opt) + "\n")
+            out.append("**Inputs**\n\n" + inputs_table(d, req, opt, rid) + "\n")
             out.append("**Parameters**\n\n" + (params_block(prow, info) if prow else "_None._") + "\n")
             out.append("**Outputs**\n\n" + "\n".join(output_rows(cols)) + "\n")
             out.append(parity_line(d, rid) + "\n")
@@ -373,7 +389,7 @@ nav_order: 2
             opt = [x for x in rule.optional_roles if x not in req]
             prow, _has_delta = pandas_param_rows(rule)
             cols = d["pack"][rid].get("output_columns") or d["tuning"][rid].get("output_columns") or []
-            out.append("**Inputs**\n\n" + inputs_table(d, req, opt) + "\n")
+            out.append("**Inputs**\n\n" + inputs_table(d, req, opt, rid) + "\n")
             out.append("**Parameters**\n\n" + ("\n".join(PARAM_HEADER + prow) if prow else "_None._") + "\n")
             out.append("**Outputs**\n\n" + "\n".join(output_rows(cols)) + "\n")
             out.append(parity_line(d, rid) + "\n")

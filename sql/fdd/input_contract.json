@@ -339,6 +339,10 @@
     "zone_load_satisfied_status": {
       "scale": "boolean",
       "type": "double"
+    },
+    "zone_satisfied_fraction": {
+      "scale": "PERCENT",
+      "type": "double"
     }
   },
   "tables": {
@@ -657,6 +661,10 @@
         "zone_load_satisfied_status": {
           "type": "double",
           "role": "zone_load_satisfied_status"
+        },
+        "zone_satisfied_fraction": {
+          "type": "double",
+          "role": "zone_satisfied_fraction"
         }
       }
     },

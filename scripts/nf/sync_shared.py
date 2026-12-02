@@ -53,7 +53,7 @@ SHARED: dict[str, list[str]] = {
     "shared/types/shapes.d.ts": ["nf-app/types/shapes.d.ts"],
 }
 # #1649: the portable SQL analytics run in the NF analytics hook (hooks/lib/sql-analytics.js); pandas is the reference
-for _name in ("motor_weekly_runtime", "mech_cooling_oat_bins", "economizer_metrics", "economizer_points", "bas_vs_web_oat", "bas_vs_web_points"):
+for _name in ("motor_weekly_runtime", "mech_cooling_oat_bins", "economizer_metrics", "economizer_points", "bas_vs_web_oat", "bas_vs_web_points", "zone_satisfied_fraction"):
     SHARED[f"sql/analytics/{_name}.sql"] = [f"nf-app/rules/analytics/{_name}.sql"]
 SHARED["sql/analytics/motor_weekly_runtime_skipped.sql"] = ["nf-app/rules/analytics/motor_weekly_runtime_skipped.sql"]
 SHARED["sql/analytics/motor_roles.json"] = ["nf-app/rules/analytics/motor_roles.json"]   # JSON: no banner (no comments)

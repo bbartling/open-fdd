@@ -75,5 +75,6 @@
   "zone_air_temperature_setpoint": "zone_air_temperature_setpoint",
   "zone_cooling_air_temperature_setpoint": "zone_cooling_air_temperature_setpoint",
   "zone_heating_air_temperature_setpoint": "zone_heating_air_temperature_setpoint",
-  "zone_load_satisfied_status": "zone_load_satisfied_status"
+  "zone_load_satisfied_status": "zone_load_satisfied_status",
+  "zone_satisfied_fraction": "zone_satisfied_fraction"
 }

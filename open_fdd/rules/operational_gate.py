@@ -98,6 +98,7 @@ RULE_GATES: dict[str, GateSpec] = {
     "TRIM-4": GateSpec("hydronic_flow", startup_delay_seconds=600),
     "SCHED-1": GateSpec("always"),
     "SCHED-247": GateSpec("always"),  # always-on detection must see the full window
+    "SCHED-MOTOR-OFFHRS": GateSpec("always"),  # the motor proof is the signal (unoccupied runtime)
     "RESET-1": GateSpec("fan_running", startup_delay_seconds=300),
     "CMD-1": GateSpec("always"),
     "OA-1": GateSpec("fan_running", startup_delay_seconds=600),

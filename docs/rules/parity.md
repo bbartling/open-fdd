@@ -15,9 +15,9 @@ SQL engine when a server is configured. A pass is evidence for that dataset, not
 
 | | Rules |
 |---|---:|
-| SQL rules | **84** |
-| With a pandas twin | **78** |
-| Match on the synthetic suite | **71** |
+| SQL rules | **85** |
+| With a pandas twin | **79** |
+| Match on the synthetic suite | **72** |
 | Known divergence | **7** |
 | SQL only (no twin) | **6** |
 
@@ -95,6 +95,7 @@ the same in all three legs. See the [harness](parity-harness.html).
 | <a id="reset-1"></a>[RESET-1](sql-cookbook.html#reset-1) | match |  |
 | <a id="sched-1"></a>[SCHED-1](sql-cookbook.html#sched-1) | match |  |
 | <a id="sched-247"></a>[SCHED-247](sql-cookbook.html#sched-247) | match |  |
+| <a id="sched-motor-offhrs"></a>[SCHED-MOTOR-OFFHRS](sql-cookbook.html#sched-motor-offhrs) | match |  |
 | <a id="short-cycle"></a>[SHORT-CYCLE](sql-cookbook.html#short-cycle) | match |  |
 | <a id="sv-flatline"></a>[SV-FLATLINE](sql-cookbook.html#sv-flatline) | match |  |
 | <a id="sv-range"></a>[SV-RANGE](sql-cookbook.html#sv-range) | match |  |
