@@ -68,7 +68,7 @@ NF site: A, C and D (checklist in [#1567](https://github.com/bbartling/open-fdd/
 ## Upgrade, pin and remove
 
 Run `doctor`, read the release notes, then run `install` from the exact release tag you intend to deploy. Pin each site to a reviewed
-revision, not `master`. `install --remove-old` lists predecessor apps (including the retired `open-fdd-duckdb` and `open-fdd-lite`); add `--yes` to remove them. `uninstall` removes the current app and
+revision, not `master`. `install --remove-old` installs, carries a predecessor's options over and lists predecessor apps (including the retired `open-fdd-duckdb` and `open-fdd-lite`); remove them with `remove-old --yes` once verified ([steps](install.html#upgrading-from-the-duckdb-install-open-fdd-duckdb)). `uninstall` removes the current app and
 keeps hook-created history. `prune-points` lists the app's orphan and long-stale result points (dry run; `--yes` deletes exactly
 the listed uuids, never points of other apps or field layers). Back up NF before changing the host.
 
