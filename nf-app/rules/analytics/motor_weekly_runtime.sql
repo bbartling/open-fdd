@@ -5,19 +5,22 @@
 -- literals: the quoted site id, an optional equipment filter, the window bounds and the engine's ts-to-epoch-ms
 -- expression ({ts_ms}). All time math is in integer milliseconds, so the engines agree to the millisecond.
 --
--- Same semantics as open_fdd.analytics.core.motor_run_hours_weekly on each chosen motor point's samples:
---   * motor roles come from bound roles only, never from point names. Families, status before command:
---       fan      supply_fan_operating_status, supply_fan_command
---       pump     pump_operating_status, pump_cmd
---       chw_pump chilled_water_pump_operating_status, chilled_water_pump_command
---       hw_pump  hw_pump_cmd
---     A family uses its status point when one has samples in the window, else its command point.
---   * a role bound to two points on one equipment is ambiguous: it is left out, never summed;
+-- Same semantics as open_fdd.analytics.motor_runtime.weekly_motor_hours (the pandas twin of this file; the Charts tab
+-- "Equipment runtime" in nf-app/static/charts.js is the daily, hours-per-day view of the same on/off logic) and, for the
+-- plain fan and pump roles, open_fdd.analytics.core.motor_run_hours_weekly:
+--   * motor roles come from bound roles only, never from point names. Every motor family is defined once in
+--     sql/analytics/motor_roles.json (223P operating-status and on/off command roles of roles/openfdd-roles.json):
+--     {motor_roles} is its role list and {family_case} maps a role to its family. Per equipment and family a status
+--     point with samples in the window wins over a command point; otherwise the command point is used;
+--   * a family with two points of the chosen kind on one equipment is ambiguous: it is left out, never summed. The
+--     companion query motor_weekly_runtime_skipped.sql lists those (equipment, family) pairs;
 --   * a sample is ON when its value, scaled to 0-1 (a value above 1.5 is a percent and is divided by 100), is above
 --     0.05 (the run-proof threshold);
 --   * each sample owns the interval to the point's next sample. An interval longer than {max_gap_ms} is unknown and
 --     counts 0 hours (it is not clipped); the last sample owns 0;
---   * the interval is booked to the UTC week (Monday 00:00) of its starting sample; weeks with no ON time are omitted;
+--   * the interval is booked to the UTC week (Monday 00:00) of its starting sample; weeks with no ON time are omitted
+--     (a consumer draws a missing week as 0 h). At most the latest {max_weeks} weeks per equipment and family are
+--     returned (the 52-week cap, {cap_ms} ms back from the newest week less half a week of slack for DST weeks);
 --   * partial_week is true when the samples in that week span less than 6 days;
 --   * {weeks} (equipment_id, week_ms) optionally replaces the UTC Monday weeks of an equipment with the caller's
 --     boundaries (e.g. the site's local Mondays as UTC ms): a sample goes to the last boundary at or before it, and
@@ -41,34 +44,30 @@ WITH src AS (
   JOIN fdd.point p ON p.site_id = s.site_id AND p.point_key = s.point_key
   WHERE s.site_id = {site_id}
     AND p.equipment_id IS NOT NULL
-    AND p.role IN ('supply_fan_operating_status', 'supply_fan_command', 'pump_operating_status', 'pump_cmd', 'chilled_water_pump_operating_status', 'chilled_water_pump_command',
-                   'hw_pump_cmd'){equipment_filter}
+    AND p.role IN ({motor_roles}){equipment_filter}
 ),
 windowed AS (
   SELECT point_key, equipment_id, role, t, value
   FROM src
   WHERE 1 = 1{window_filter}
 ),
-bound AS (
-  SELECT equipment_id, role, MIN(point_key) AS point_key
-  FROM (SELECT DISTINCT equipment_id, role, point_key FROM windowed) d
-  GROUP BY equipment_id, role
-  HAVING COUNT(*) = 1
-),
 tagged AS (
-  SELECT equipment_id, role, point_key,
-         CASE WHEN role IN ('supply_fan_operating_status', 'supply_fan_command') THEN 'fan'
-              WHEN role IN ('pump_operating_status', 'pump_cmd') THEN 'pump'
-              WHEN role IN ('chilled_water_pump_operating_status', 'chilled_water_pump_command') THEN 'chw_pump'
-              ELSE 'hw_pump' END AS family,
-         CASE WHEN role LIKE '%status' THEN 1 ELSE 2 END AS pref
-  FROM bound
+  SELECT DISTINCT equipment_id, role, point_key,
+         {family_case} AS family,
+         CASE WHEN role IN ({status_roles}) THEN 1 ELSE 2 END AS pref
+  FROM windowed
 ),
-chosen AS (
-  SELECT t.equipment_id, t.role, t.point_key, t.family
+tiered AS (
+  SELECT t.equipment_id, t.role, t.point_key, t.family,
+         COUNT(*) OVER (PARTITION BY t.equipment_id, t.family, t.pref) AS n_points
   FROM tagged t
   WHERE t.pref = (SELECT MIN(t2.pref) FROM tagged t2
                   WHERE t2.equipment_id = t.equipment_id AND t2.family = t.family)
+),
+chosen AS (
+  SELECT equipment_id, role, point_key, family
+  FROM tiered
+  WHERE n_points = 1
 ),
 series AS (
   SELECT c.equipment_id, c.role, c.family, w.t, w.value,
@@ -125,7 +124,8 @@ carried AS (
          MAX(oat) OVER (PARTITION BY equipment_id, grp) AS oat,
          MAX(CASE WHEN src = 1 THEN t END) OVER (PARTITION BY equipment_id, grp) AS oat_t
   FROM grouped
-)
+),
+weekly AS (
 SELECT equipment_id,
        role AS signal,
        family AS motor_family,
@@ -139,4 +139,12 @@ FROM carried
 WHERE src = 2
 GROUP BY equipment_id, role, family, week_ms
 HAVING SUM(on_ms) > 0
+),
+capped AS (
+  SELECT w.*, MAX(week_start_ms) OVER (PARTITION BY equipment_id, motor_family) AS last_week_ms
+  FROM weekly w
+)
+SELECT equipment_id, signal, motor_family, week_start_ms, run_hours, n_samples, partial_week, avg_oat_c, in_hours
+FROM capped
+WHERE week_start_ms > last_week_ms - {cap_ms}
 ORDER BY equipment_id, motor_family, week_start_ms

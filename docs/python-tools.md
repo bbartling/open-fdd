@@ -131,8 +131,12 @@ across off periods; read STL results on intermittently running equipment with th
 `activity.json`, the README and the scoreboard's `gate` / `assessed_rows` columns record the choice and the counts;
 `open-fdd-ml detect` writes the same receipt under `activity` in `summary.json`.
 
-Weekly motor run hours are SQL too: `sql/analytics/motor_weekly_runtime.sql` reads bound fan and pump roles (status
-before command) and matches `open_fdd.analytics.core.motor_run_hours_weekly` (`tests/test_sql_motor_runtime.py`). Use
+Weekly motor run hours are SQL too: `sql/analytics/motor_weekly_runtime.sql` covers every motor family of
+`sql/analytics/motor_roles.json` (fans, pumps, compressor, chiller, boiler: 223P on/off status and command roles; status
+wins over command per equipment and family; a family bound to two points is reported by
+`motor_weekly_runtime_skipped.sql`, not summed). It returns at most the latest 52 weeks, omits weeks with no ON time and
+matches `open_fdd.analytics.motor_runtime.weekly_motor_hours` (`tests/test_motor_families_runtime.py`) and, for plain fans
+and pumps, `open_fdd.analytics.core.motor_run_hours_weekly` (`tests/test_sql_motor_runtime.py`). Use
 `open_fdd.analytics.sql_runtime.run_runtime_sql(conn, engine)` on a core database, or `motor_run_hours_weekly_sql(frames,
 role_map)` on frames. Mechanical-cooling hours by outdoor-air bin are `sql/analytics/mech_cooling_oat_bins.sql`: the
 proof ladder (chiller / compressor status, command, stages, amps or kW; heat pumps only in cooling mode) is built from

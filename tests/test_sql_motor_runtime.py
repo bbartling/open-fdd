@@ -33,6 +33,9 @@ MS = 1000
 H = 3_600_000
 MON = pd.Timestamp("2026-03-02", tz="UTC")  # a Monday
 T0 = int(MON.value // 1_000_000)
+# the signals the pandas plant discovery also reports; the SQL covers more (sql/analytics/motor_roles.json)
+MOTOR_SIGNALS = ["supply_fan_operating_status", "supply_fan_command", "pump_operating_status",
+                 "chilled_water_pump_operating_status", "chilled_water_pump_command"]
 COMPARE = ["week_start", "week_label", "equipment_id", "signal", "motor_kind", "plant_group", "hours", "avg_oat_c",
            "partial_week"]
 
@@ -59,7 +62,7 @@ def _frames():
     frames = {"AHU-1": ahu, "HW-1": hw, "CHW-1": chw}
     role_map = {
         "AHU-1": {"supply_fan_operating_status": "sf_status", "supply_fan_command": "sf_cmd", "outdoor_air_intake_temperature": "oat"},
-        "HW-1": {"hw-pump-cmd": "p1", "weather_service_air_temperature": "wx"},
+        "HW-1": {"pump_operating_status": "p1", "weather_service_air_temperature": "wx"},
         "CHW-1": {"chilled_water_pump_operating_status": "pmp_s", "chilled_water_pump_command": "pmp_c"},
     }
     return frames, role_map
@@ -69,8 +72,7 @@ def _pandas_reference(frames, role_map):
     want = motor_run_hours_weekly(frames, role_map, include_all_mapped=True)
     # Plant discovery may add series the SQL never reads (a chiller "on" derived from temperatures, named towers);
     # the SQL contract is bound fan / pump roles only.
-    want = want[want["signal"].isin(["supply_fan_operating_status", "supply_fan_command", "pump_operating_status", "pump-cmd", "chilled_water_pump_operating_status",
-                                     "chilled_water_pump_command", "hw-pump-cmd"])]
+    want = want[want["signal"].isin(MOTOR_SIGNALS)]
     return want
 
 
@@ -136,14 +138,14 @@ def test_status_beats_command_and_ambiguous_roles_are_left_out():
 
 
 def test_gap_cap_is_inclusive_and_longer_gaps_count_zero():
-    points = [_pt("p", "P-1", "pump_cmd")]
+    points = [_pt("p", "P-1", "pump_operating_status")]
     times = [T0, T0 + H, T0 + 2 * H + 1]  # exactly 1 h counts; 1 h + 1 ms is unknown
     rows = _run(points, [("local", "p", t, 1.0) for t in times])
     assert rows[0]["run_hours"] == pytest.approx(1.0)
 
 
 def test_percent_values_and_threshold():
-    points = [_pt("p", "P-1", "pump_cmd")]
+    points = [_pt("p", "P-1", "pump_operating_status")]
     vals = [100.0, 4.0, 0.06, 0.05, 1.0]  # 4 % is off, 0.06 is on, 0.05 is not above the threshold
     rows = _run(points, [("local", "p", T0 + i * H, v) for i, v in enumerate(vals)])
     assert rows[0]["run_hours"] == pytest.approx(2.0)
@@ -231,8 +233,7 @@ def test_custom_weeks_drop_samples_before_the_first_boundary():
 
 def _pandas_reference_kw(frames, role_map, **kw):
     want = motor_run_hours_weekly(frames, role_map, include_all_mapped=True, **kw)
-    return want[want["signal"].isin(["supply_fan_operating_status", "supply_fan_command", "pump_operating_status", "pump-cmd", "chilled_water_pump_operating_status",
-                                      "chilled_water_pump_command", "hw-pump-cmd"])]
+    return want[want["signal"].isin(MOTOR_SIGNALS)]
 
 
 @pytest.mark.skipif(not _postgres_configured(), reason="needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
