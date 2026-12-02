@@ -46,7 +46,7 @@ async function draw() {
 }
 
 async function main() {
-  // The unit toggle (Timescale install only, units.js) lives in the dashboard; follow it when it changes.
+  // The unit toggle (units.js) lives in the dashboard; follow it when it changes.
   window.addEventListener("storage", (e) => { if (e.key === "openfdd-units") draw(); });
   await whenAuthReady();
   await loadSiteTimeZoneSources();

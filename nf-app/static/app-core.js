@@ -487,7 +487,7 @@ async function renderPointHistory() {
   if (read !== pointHistoryRead) return;
   const effectiveWindowSec = fetched.windowSec;
   const history = dispSeries(p, fetched.series.get(p.uuid) || []);
-  // Timescale install only: drop buckets recorded under an older output unit (rcx.js); DuckDB shows the history as is.
+  // With rcx.js loaded, drop buckets recorded under an older output unit; otherwise the history is shown as is.
   const data = typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
   ofddRender(mk("histChart"), chartOptionSiteTime({
     tooltip, grid: { left: 50, right: 20, top: 30, bottom: 50 },

@@ -1,6 +1,6 @@
-// Open-FDD Timescale install tabs on top of the shared dashboard shell. The shell (top bar, equip pickers, tab router, Overview,
+// Open-FDD tabs on top of the shared dashboard shell. The shell (top bar, equip pickers, tab router, Overview,
 // Charts, Points, BACnet Server, Model & RDF, live loop) is shared/static/app-core.js, loaded before this file; this file only
-// adds what the Timescale install has on top: FDD, RCx, Export, the display-units toggle and the Run FDD button.
+// adds: FDD, RCx, Export, the display-units toggle and the Run FDD button.
 // Everything renders from `model` (model.js), narrowed by the site picker and the equip picker inside each tab.
 
 const fddExpandedGroups = new Set();
