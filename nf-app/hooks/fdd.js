@@ -751,7 +751,9 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
         const rows = await engine.zoneSatisfiedFraction({ samples: samplesOf(list), grid, lo: band.lo_c, hi: band.hi_c, maxGapSeconds: ZONE_MAX_GAP_SECONDS });
         const byTs = new Map();
         for (const r of rows || []) if (r.zone_satisfied_fraction != null && Number.isFinite(Number(r.zone_satisfied_fraction))) byTs.set(Number(r.t_ms), Number(r.zone_satisfied_fraction));
-        return byTs.size ? { zones: list.length, at: (/** @type {number} */ ms) => (byTs.has(ms) ? byTs.get(ms) : null) } : null;
+        // a timestamp of the run grid (which starts at `from`) reads the epoch bucket at or before it: as-of backward, never a later value
+        const stepMs = step * 1e3;
+        return byTs.size ? { zones: list.length, at: (/** @type {number} */ ms) => { const k = Math.floor(ms / stepMs) * stepMs; return byTs.has(k) ? byTs.get(k) : null; } } : null;
       };
       site = await answer(zones);
       const ahuIds = [...new Set(zones.map((z) => z.ahu).filter((x) => x != null))];

@@ -113,7 +113,7 @@ test("pre-pass: VAV zone temperatures, SI per point, ONE fetch, a site series an
   assert.match(none.reason, /no VAV zone with a zone air temperature is fed by this AHU/, "no served zones: a reason, never a silent value");
   assert.equal(plant.at(FROM), 0.5);
   assert.equal(plant.at(FROM + 3600e3), null, "an unknown timestamp is null, not 0");
-  assert.equal(plant.at(FROM + 7), null, "off-grid");
+  assert.equal(plant.at(FROM + 7), 0.5, "a run-grid timestamp between buckets reads the bucket at or before it (as-of backward)");
   // cached: the same site and band again costs nothing, whatever the equipment asking
   assert.equal(await fdd.siteZoneFraction(args), z);
   assert.equal(http.calls.length, 1);
