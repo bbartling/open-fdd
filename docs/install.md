@@ -200,7 +200,7 @@ python3 $S --env <protected-env-file> remove-old nf-app/app.json --yes        # 
 1. **`doctor` first.** On a 1 GB box both apps run for a while, and `npm install` of `@duckdb/node-api` happens before the old app is removed. Stop if memory is tight.
 2. **`install --remove-old` without `--yes`** installs and verifies `open-fdd`, carries the old app's options over (latitude, longitude, timezone, `timescale`, ...; names are printed, values never) and only lists the old app.
 3. **Verify:** `doctor` and `run --hook fdd`.
-4. **History (optional).** NF keeps about 7 days; the Parquet store keeps up to 90 by default and lives in the old app's working directory (`openfdd-parquet`). The new app starts empty and refills only from NF history. To keep older history, copy that folder into the new app's working directory before step 5.
+4. **History (optional).** NF keeps about 7 days; the Parquet store keeps up to 90 by default and lives in the old app's working directory (`openfdd-parquet`). The new app starts empty and refills only from NF history. To keep older history, copy that folder into the new app's working directory before step 5. That needs host access (SSH); with console access only, the older history goes with the old app.
 5. **`remove-old --yes`** (or re-run `install ... --remove-old --yes`) deletes the old app, never points.
 
 Between steps 2 and 5 both apps run and write the same weather labels, so finish step 5 promptly. The old app's result points stay in NF; check them with a `prune-points` dry run (see above) before deleting any. Bookmarks that name `open-fdd-duckdb` must change to `open-fdd`.

@@ -1252,7 +1252,8 @@ def carry_predecessor_options(c, m: dict, app_id: str, installed: dict[str, dict
                  "value": t["value"]} for t in take]
         c.call("PATCH", f"/api/v1/apps/{app_id}", {"id": app_id, "updateMask": ["options"], "options": keep + defs})
         c.call("PATCH", f"/api/v1/apps/{app_id}", {"id": app_id, "updateMask": ["configuration"],
-               "configuration": {t["name"]: t["value"] for t in take}})
+               # Send the merged configuration so a replace-style PATCH keeps the values already set (version stamp).
+               "configuration": {**(cur.get("configuration") or {}), **{t["name"]: t["value"] for t in take}}})
     except SystemExit as e:
         print(f"options: could not carry the options over from {src_id} ({e}); set them in the NF console (app settings)")
         return []
