@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Topic PRs target release/<version> (AGENTS.md "Release"), not the default branch, so review those too.
+reviews:
+  auto_review:
+    enabled: true
+    base_branches:
+      - "release/.*"
