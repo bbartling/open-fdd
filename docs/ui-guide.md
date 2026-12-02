@@ -102,7 +102,7 @@ The weekly runtime charts and VAV-1 / SCHED-1 use one weekly calendar, in the si
 
 ## Occupied zone temperature range
 
-The Overview shows a two-handle slider beside the weekly occupancy calendar. It sets the temperature band the site's occupied zones should hold.
+The Overview's two-handle slider, beside the occupancy calendar, sets the band occupied zones should hold.
 
 | | |
 |---|---|

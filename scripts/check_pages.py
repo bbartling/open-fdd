@@ -41,7 +41,7 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2800,   # honest count since #1769 (inequalities are prose; parity reasons live on parity.md)
     "rules/pandas-cookbook.md": 2500,
 }
-TOTAL_BUDGET = 12100  # prose words across every published page
+TOTAL_BUDGET = 12000  # prose words across every published page
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 

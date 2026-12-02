@@ -131,3 +131,20 @@ def test_expected_values(duck):
         assert h(name, "fault_hours") == 0.0 and h(name, "covered_hours") == 0.0, name
     # a 115 minute hole is unknown time: neither fault nor covered
     assert h("long_gap", "covered_hours") < 3.0 - 115 / 60 + 0.1
+
+
+def test_motor_proof_lists_follow_run_proof_json():
+    """The SQL CASE order and the pandas tuples are the ranked list of sql/fdd/run_proof.json (status, then command)."""
+    import json
+    import re
+    from pathlib import Path
+
+    from open_fdd.rules import cookbook_catalog as cb
+
+    root = Path(__file__).resolve().parents[2]
+    own = json.loads((root / "sql/fdd/run_proof.json").read_text(encoding="utf-8"))["own"]
+    assert list(cb.SCHED_MOTOR_STATUS_ROLES) == own["status"]
+    assert list(cb.SCHED_MOTOR_COMMAND_ROLES) == own["command"]
+    sql = (root / "sql/fdd/postgres/rules/sched_motor_offhrs.sql").read_text(encoding="utf-8")
+    order = re.findall(r"WHEN (\w+) IS NOT NULL THEN CASE WHEN", sql)
+    assert order == own["status"] + own["command"]
