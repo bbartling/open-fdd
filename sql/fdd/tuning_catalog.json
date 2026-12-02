@@ -6324,7 +6324,7 @@
         },
         "comfort_low": {
           "control": "slider",
-          "default": 21.111111,
+          "default": 20.5555556,
           "effect": "branch_sensitive",
           "effect_in_sql": true,
           "frontend_control": "slider",
@@ -7671,7 +7671,7 @@
         },
         "zone_t_lo": {
           "control": "slider",
-          "default": 21.111111111,
+          "default": 20.5555556,
           "effect": "branch_sensitive",
           "effect_in_sql": true,
           "frontend_control": "slider",

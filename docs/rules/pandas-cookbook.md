@@ -1303,7 +1303,7 @@ Fan on AND \|SAT SP − (11.1 + 0.25×(OAT−18.3))\| &gt; 1.7 Δ°C.
 
 **Unoccupied runtime** · `ahu` · [`sched1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1975) · [SQL](sql-cookbook.html#sched-1)
 
-Fan running while occupancy is unoccupied (Overview calendar → occupancy_status). When zone_air_temperature is mapped, also require zone inside comfort_low…comfort_high (defaults 21.1–23.9 °C; synced from Overview zone band).
+Fan running while occupancy is unoccupied (Overview calendar → occupancy_status). When zone_air_temperature is mapped, also require zone inside comfort_low…comfort_high (defaults 20.6–23.9 °C; synced from Overview zone band).
 
 **Inputs**
 
@@ -1318,7 +1318,7 @@ Fan running while occupancy is unoccupied (Overview calendar → occupancy_statu
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `comfort_high` | Comfort high | 23.8889 | 12.7778 | 32.2222 | °C |
-| `comfort_low` | Comfort low | 21.1111 | 10 | 26.6667 | °C |
+| `comfort_low` | Comfort low | 20.5556 | 10 | 26.6667 | °C |
 | `confirm_min` | Fault confirm delay | 30 | 0 | 60 | min |
 
 **Outputs**
@@ -1571,7 +1571,7 @@ MAT outside OAT/RAT ± band, fan on.
 
 **Zone comfort band** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`vav1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1390) · [SQL](sql-cookbook.html#vav-1)
 
-Zone temp outside zone_lo–zone_hi (default 21.1–23.9 °C) during occupied hours when an occupancy column or Overview calendar is set (require_occupied, default on). Unoccupied setback stays on VAV-2.
+Zone temp outside zone_lo–zone_hi (default 20.6–23.9 °C) during occupied hours when an occupancy column or Overview calendar is set (require_occupied, default on). Unoccupied setback stays on VAV-2.
 
 **Inputs**
 
@@ -1587,7 +1587,7 @@ Zone temp outside zone_lo–zone_hi (default 21.1–23.9 °C) during occupied ho
 | `confirm_min` | Fault confirm delay | 15 | 0 | 60 | min |
 | `require_occupied` | Require occupied | 1 | 0 | 1 | 0/1 |
 | `zone_hi` | Zone high | 23.8889 | 22.2222 | 29.4444 | °C |
-| `zone_lo` | Zone low | 21.1111 | 12.7778 | 22.2222 | °C |
+| `zone_lo` | Zone low | 20.5556 | 12.7778 | 22.2222 | °C |
 
 **Outputs**
 
@@ -2348,7 +2348,7 @@ Chiller/plant proven running while building load is satisfied: all mapped zones 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `comfort_high` | Comfort high | 23.8889 | 20 | 29.4444 | °C |
-| `comfort_low` | Comfort low | 21.1111 | 15.5556 | 25.5556 | °C |
+| `comfort_low` | Comfort low | 20.5556 | 15.5556 | 25.5556 | °C |
 | `confirm_min` | Fault confirm delay | 30 | 0 | 60 | min |
 | `sat_band` | AHU SAT≈SP band | 1.11111 | 0.277778 | 3.33333 | Δ°C |
 

@@ -120,4 +120,4 @@ It feeds, on both backends:
 | Zone comfort analytics and charts | `{lo}` / `{hi}` of `sql/analytics/zone_comfort.sql`; a zone's own setpoint band still wins on the chart |
 | Zone comfort FDD rules | VAV-1 `ZONE_T_LO` / `ZONE_T_HI`, SCHED-1 `comfort_low` / `comfort_high`; the run records the band in `parameters.zone_band` |
 
-Precedence, lowest to highest: shipped rule thresholds (70-75 F) < saved band (site calendar, else `schedule` option) < site rule tuning < equipment rule tuning. If only one end of a pair is tuned, the band supplies the other end while the gap stays at least 2 F.
+Precedence, lowest to highest: shipped rule thresholds (69-75 F) < saved band (site calendar, else `schedule` option) < site rule tuning < equipment rule tuning. If only one end of a pair is tuned, the band supplies the other end while the gap stays at least 2 F.

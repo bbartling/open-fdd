@@ -79,9 +79,13 @@ print(round(run_bas_web_sql(conn, "sqlite", [("AHU-1", "ahu1/oat", "web/oat", 5_
 
 ## Box plots and the fan-running filter
 
-`box_plot_stats.sql` and `box_plot_outliers.sql` give one row per equipment, role and point. Below 5 samples the statistics are NULL. Percentiles use linear interpolation (pandas `quantile`); whiskers are the most extreme samples inside the Tukey fences. The pandas twin is `open_fdd.analytics.box_plot`; render and run through `open_fdd.analytics.sql_box_plot`.
-
-By default a sample counts only while the equipment is proven running, by the run-proof contract (`sql/fdd/run_proof.json`): its own status or command point, else the feeding equipment's (VAV to AHU), aligned as-of backward within `MAX_GAP_HOURS`. The model resolves which equipment carries the proof (`proof_map_from_nodes`); the SQL reads it as an inline table. `filter_status` is `filtered`, `assumed_single_ahu`, `no_run_proof_unfiltered` (all samples kept) or `off`.
+| Item | Behaviour |
+|---|---|
+| Rows | One per equipment, role and point; NULL statistics below 5 samples |
+| Percentiles | Linear interpolation (pandas `quantile`); whiskers are the most extreme samples inside the Tukey fences |
+| Twin and runner | pandas `open_fdd.analytics.box_plot`; render and run with `open_fdd.analytics.sql_box_plot` |
+| Fan-running filter (default on) | A sample counts only while the equipment is proven running by `sql/fdd/run_proof.json`: its own status or command, else the feeding AHU's, as-of backward within `MAX_GAP_HOURS`. `proof_map_from_nodes` resolves the carrier; the SQL reads it as an inline table |
+| `filter_status` | `filtered`, `assumed_single_ahu`, `no_run_proof_unfiltered` (all samples kept) or `off` |
 
 ## Plain SQL
 

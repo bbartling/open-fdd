@@ -68,7 +68,7 @@ def build_overview_context(
     oat_err: float = 5.0,
     chw_leave_max: float = 8.8888888889,
     use_status_proof: bool = True,
-    zone_lo: float = 21.111111,
+    zone_lo: float = 20.555556,
     zone_hi: float = 23.888889,
     bare_min_occ_hours: float | None = None,
     occupancy_schedule: dict | None = None,

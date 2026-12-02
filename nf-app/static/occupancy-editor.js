@@ -81,7 +81,7 @@
     const details = node("details", null, { className: "occ-editor" });
     const sum = node("summary", "Weekly occupancy calendar");
     const hours = node("strong", "", { id: "occHours" });
-    const note = node("p", "Times are local to the site. An end at or before start wraps past midnight. Edits update the weekly reference line live; Save stores this site’s calendar.", { className: "hint" });
+    const note = node("p", "Times are local to the site. An end at or before start wraps past midnight. Edits update the weekly reference line live; " + (st.option ? "copy the JSON below into the `schedule` app option to keep them." : "Save stores this site’s calendar."), { className: "hint" });
     const zoneLabel = node("label", "Site timezone ");
     const zone = node("input", null, { type: "text", value: st.calendar.timezone, id: "occTimezone", required: true });
     zoneLabel.append(zone);

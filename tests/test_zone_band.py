@@ -23,8 +23,8 @@ from open_fdd.analytics import zone_band as zb
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sql" / "fdd"))
 F2C = lambda f: (f - 32) * 5 / 9  # noqa: E731
-#: the shipped zone comfort rule thresholds (VAV-1 zone_t_lo/hi, SCHED-1 comfort_low/high) stay 70-75 F; only the band default is 69-75 F
-SHIPPED_RULE_LO_C, SHIPPED_RULE_HI_C = 21.111111, 23.888889
+#: the shipped zone comfort rule thresholds (VAV-1 zone_t_lo/hi, SCHED-1 comfort_low/high) equal the band default, 69-75 F
+SHIPPED_RULE_LO_C, SHIPPED_RULE_HI_C = 20.555556, 23.888889
 
 
 def test_constants_are_si_limits_65_80_default_69_75_deadband_2f():
@@ -174,7 +174,7 @@ def test_zone_comfort_analytics_recompute_with_the_band():
         assert "value >= 20.0 AND value <= 26.666666666666668" in sql, "the saved band is clamped to 80 F and fills {lo} / {hi}"
         wide = sps.run_zone_comfort_sql(conn, "duckdb", occ, band={"lo_c": 20.0, "hi_c": 26.5})
         by = lambda rows: {r["point_key"]: r["pct_in_band"] for r in rows}  # noqa: E731
-        print(f"ZONE-BAND-PROOF zone_comfort.sql default 21.1-23.9 C {by(default)} -> saved band 20-26.5 C {by(wide)}")
+        print(f"ZONE-BAND-PROOF zone_comfort.sql default 20.6-23.9 C {by(default)} -> saved band 20-26.5 C {by(wide)}")
         assert by(wide)["v2/zt"] > by(default)["v2/zt"] + 10, "the hot zone is mostly comfortable in the wider band"
         # the SQL equals the pandas twin for the same saved band
         twin = ps.zone_comfort(long, occ, lo_c=20.0, hi_c=26.5)
