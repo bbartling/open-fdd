@@ -6,7 +6,7 @@ has_children: true
 
 # DuckDB vs Timescale
 
-Open-FDD is one NF app, [`nf-app/`](https://github.com/bbartling/open-fdd/tree/master/nf-app), app id `open-fdd`, with two storage backends. Both read the same Haystack model in NF ([data model](modeling.html)) and show the same screens. Pick the backend from the deployment.
+Open-FDD is one NF app, [`nf-app/`](https://github.com/bbartling/open-fdd/tree/master/nf-app), app id `open-fdd`, with two storage backends. Both read the same Haystack model in NF ([data model](modeling.html)) and have the same tabs; a few panels need Timescale (last table row). Pick the backend from the deployment.
 
 | | **DuckDB** | **Timescale** |
 |---|---|---|
@@ -14,9 +14,9 @@ Open-FDD is one NF app, [`nf-app/`](https://github.com/bbartling/open-fdd/tree/m
 | Host | About 1 GB of RAM is enough; a Pi 3 works | 2 GB or more; 4 GB is comfortable |
 | History | Parquet on disk (default retention 90 days), refilled from NF's history, which keeps about 7 days. Node `@duckdb/node-api` 2.0.1-r.1 | NF's TimescaleDB connector: long-range history and results stay in the database |
 | Hook dependencies | `@duckdb/node-api`, `oxigraph` | `pg`, `oxigraph` |
-| Only on this backend | | Persisted rule tuning and sweep limits, long-range history, SPARQL data hook on Timescale history |
+| Only on this backend | | Persisted rule tuning and sweep limits, long-range history, the occupancy calendar editor and the occupied zone temperature range slider (both save to the database) |
 
-`engine: auto` picks Timescale only when the `timescale` option is set. Otherwise it picks DuckDB. `sqlite` and `pglite` are not backends. Naming either fails the run, and so does a DuckDB package that does not load.
+The Timescale zip defaults `engine` to `timescale`. `engine: auto` picks Timescale only when the `timescale` option is set. Otherwise it picks DuckDB. `sqlite` and `pglite` are not backends. Naming either fails the run, and so does a DuckDB package that does not load.
 
 ## Choose DuckDB when
 
