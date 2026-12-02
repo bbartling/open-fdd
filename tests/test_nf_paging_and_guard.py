@@ -329,7 +329,9 @@ def test_install_stops_on_drift_without_verifying_or_touching_the_box(tmp_path, 
     assert a.force and a.save_remote == Path("d")
 
 
-def test_doctor_lists_hand_edited_files_read_only_and_does_not_fail(tmp_path, capsys):
+def test_doctor_lists_hand_edited_files_read_only_and_does_not_fail(tmp_path, capsys, monkeypatch):
+    # The fake keeps the timescale option across pushes, so stub the schema check: this test is about hand edits.
+    monkeypatch.setattr(sync, "schema_preflight", lambda *a, **k: ("PASS", "timescale schema: stubbed"))
     m, nf = doctor_nf(tmp_path, sites=[{"id": "s", "latitude": 43.0, "longitude": -89.0}],
                       redirect=(302, {"Location": "https://h/api/v1/apps/static/new-app/"}), timescale=True)
     clk = Clock()

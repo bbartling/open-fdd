@@ -1241,7 +1241,7 @@ def carry_predecessor_options(c, m: dict, app_id: str, installed: dict[str, dict
         take = []
         for o in src.get("options", []):
             name = o.get("name")
-            if not name or name == "version" or name in have or option_scalar(src, name) is None:
+            if not name or name == "version" or name in have or "value" not in o or option_scalar(src, name) is None:
                 continue
             take.append(o)
         if not take:

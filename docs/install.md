@@ -194,7 +194,7 @@ S=scripts/nf/hooks/nf_app_sync.py
 python3 $S --env <protected-env-file> doctor nf-app/app.json                  # 1. before
 python3 $S --env <protected-env-file> install nf-app/app.json --remove-old    # 2. install, verify, list the old app
 python3 $S --env <protected-env-file> doctor nf-app/app.json                  # 3. check (and: run --hook fdd)
-python3 $S --env <protected-env-file> remove-old nf-app/app.json --yes        # 5. delete the old app
+python3 $S --env <protected-env-file> remove-old nf-app/app.json --yes        # 5. delete the old app (step 4 is the manual Parquet copy)
 ```
 
 1. **`doctor` first.** On a 1 GB box both apps run for a while, and `npm install` of `@duckdb/node-api` happens before the old app is removed. Stop if memory is tight.

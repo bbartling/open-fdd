@@ -31,7 +31,7 @@ The Timescale zip defaults `engine` to `timescale`. `engine: auto` picks Timesca
 ## Rules of thumb
 
 - Build, test and run installer commands from a PC, never on a small box ([install](normal-framework.html#install)).
-- Install `open-fdd` once per NF. Retired app ids (`open-fdd-duckdb`, `open-fdd-lite`) upgrade in steps (`doctor`, `install --remove-old`, verify, `remove-old --yes`); see [upgrading](install.html#upgrading-from-the-duckdb-install-open-fdd-duckdb).
+- Install `open-fdd` once per NF. Retired app ids (`open-fdd-duckdb`, `open-fdd-lite`) upgrade in steps (`doctor`, `install --remove-old`, verify, `remove-old --yes`); see [upgrading](https://github.com/bbartling/open-fdd/blob/master/docs/install.md#upgrading-from-the-duckdb-install-open-fdd-duckdb).
 - Two weather writers fight over the same labels (`oa_dry_bulb_web`, ...), so never run another weather app next to this one.
 
 Charts and CSV export are in [Charts and export](charts.html). Screens are in the [UI guide](ui-guide.html).
