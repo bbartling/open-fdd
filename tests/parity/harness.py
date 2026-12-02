@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import time
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -50,7 +51,7 @@ DUCKDB_ENGINES = ("duckdb-py", "duckdb", "duckdb-parquet")  # engines that run t
 
 def _json_default(v):
     """Python DuckDB returns Decimal cells; the summary file only needs a readable number."""
-    return float(v) if hasattr(v, "as_tuple") else str(v)
+    return float(v) if isinstance(v, Decimal) else str(v)
 
 
 def run_sql(equips: int, days: int, out: Path, engines: str = DEFAULT_ENGINE, rules: str = "",

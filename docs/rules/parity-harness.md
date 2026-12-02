@@ -112,7 +112,8 @@ class SqliteAdapter:
 assert conformance_errors(SqliteAdapter(), generate(0, 2, 1), ["FC1"]) == []
 ```
 
-The in-repo adapters (`tests/parity/adapters.py`) run the pack on Node DuckDB through `nf-app/hooks/lib/engines.js`.
+The in-repo adapters (`tests/parity/adapters.py`) run the pack on Python DuckDB (`duckdb-py`, the default) and, for the
+NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duckdb`).
 
 ## Adapter contract for apps that store data in the core tables
 
