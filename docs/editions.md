@@ -16,7 +16,7 @@ Open-FDD is one NF app, [`nf-app/`](https://github.com/bbartling/open-fdd/tree/m
 | Hook dependencies | `@duckdb/node-api`, `oxigraph` | `pg`, `oxigraph` |
 | Only on this backend | | Persisted rule tuning and sweep limits, long-range history, the occupancy calendar editor and the occupied zone temperature range slider (both save to the database) |
 
-The Timescale zip defaults `engine` to `timescale`. `engine: auto` picks Timescale only when the `timescale` option is set. Otherwise it picks DuckDB. Naming `sqlite`, `pglite` or a DuckDB package that does not load fails the run.
+The Timescale zip defaults `engine` to `timescale`. `engine: auto` picks Timescale only when the `timescale` option is set. Otherwise DuckDB. Naming `sqlite`, `pglite` or a DuckDB package that does not load fails the run.
 
 ## Choose DuckDB when
 
