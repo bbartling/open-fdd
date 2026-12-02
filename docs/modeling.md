@@ -79,19 +79,19 @@ Sensor-validation rules also require the sensor's declared unit to match its SI 
 | Check a Turtle file | `pip install rdflib==7.6.0 pyoxigraph==0.5.13`, then `python tools/rdf-check/check_ttl.py model.ttl` |
 | Build Turtle from a fixture | `node tools/rdf-check/gen_ttl.js fixture.json fixture.ttl` (fixture has a `records` array) |
 | Query in the browser | SELECT, ASK, CONSTRUCT or DESCRIBE over the loaded model; results are capped and download as CSV |
-| Query from code (Full) | `POST /api/v1/apps/{app-id}/hooks/sparql`, then read `GET /api/v1/apps/{app-id}/hooks/sparql/runs?include_results=true` |
+| Query from code | `POST /api/v1/apps/{app-id}/hooks/sparql`, then read `GET /api/v1/apps/{app-id}/hooks/sparql/runs?include_results=true` |
 
 Updates and remote `SERVICE` queries are refused. Request and response shapes are in the [API reference](fdd-data-access.html).
 
-### SPARQL to trend data to pandas (both editions)
+### SPARQL to trend data to pandas (both backends)
 
 A client script can ask the site model which points it wants and get their history back in one step, then run the
 pandas reference rules on its own machine:
 
-| Install | Path |
+| Mode | Path |
 |---|---|
-| Timescale (`open-fdd`) | `sparql-data` hook: SELECT / ASK only, the matched points' history from NF `point/data` (raw or resampled) or Timescale (`source=timescale`), at most 200 points a page (`pointOffset`), at most 190 000 UTF-8 bytes an answer (cut on a timestamp, continue from `next_from`), every page pinned to one model `snapshot` |
-| DuckDB (`open-fdd-duckdb`) | `rdf` hook hands over the model Turtle in pages; the client runs the query with pyoxigraph (same SELECT / ASK policy and the same answers as the Timescale hook) and reads history through NF `point/data` |
+| `hook` (default) | `sparql-data` hook of `open-fdd`: SELECT / ASK only, the matched points' history from NF `point/data` (raw or resampled) or Timescale (`source=timescale`), at most 200 points a page (`pointOffset`), at most 190 000 UTF-8 bytes an answer (cut on a timestamp, continue from `next_from`), every page pinned to one model `snapshot` |
+| `local` | `rdf` hook hands over the model Turtle in pages; the client runs the query with pyoxigraph (same SELECT / ASK policy and the same answers as the hook) and reads history through NF `point/data`. `auto` also uses it for a box that still runs a retired DuckDB app id |
 
 ```bash
 open-fdd-nf sparql examples/sparql_data/ahu_points.rq --days 7 --rules FC1,FC3

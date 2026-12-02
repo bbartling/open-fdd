@@ -34,7 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--from-nf", action="store_true", help="read the graph from an NF box's rdf hook (open-fdd[nf])")
     p.add_argument("--nf-url", help="NF URL (else NF_URL / NFURL / NF_LAN_URL)")
     p.add_argument("--env", help="KEY=VALUE env file for the NF client")
-    p.add_argument("--app", choices=["full", "lite"], default="full")
+    p.add_argument("--app", default="open-fdd", help="NF app id (default open-fdd)")
     p.add_argument("--shacl", nargs="?", const="default", help="validate the graph with SHACL (default shapes or a file)")
     p.add_argument("--closure", action="store_true",
                    help="resolve owl:imports from the vendored 223P closure (offline, no download) and validate against it")

@@ -11,9 +11,9 @@ site-neutral and use SI values at the rule boundary.
 
 ## Where inputs and results live
 
-Rules read per-run scratch tables (`history`, `weather`, ...) built from the input contract. In the Full edition the
+Rules read per-run scratch tables (`history`, `weather`, ...) built from the input contract. On the Timescale backend the
 scratch `history` is built from the view `fdd.input_sample(site_id, point_key, ts, value)` (SI values) joined to
-`fdd.point`, and results are upserted into `fdd.rule_result`; tuning revisions live in `fdd.rule_config` (the Full edition's Tuning tab
+`fdd.point`, and results are upserted into `fdd.rule_result`; tuning revisions live in `fdd.rule_config` (the Tuning tab
 stores per-site and per-equipment sensor-sweep limits there in SI, rule id `SV-LIMITS`). All
 three tables are in `sql/fdd/schema/core.sql`, which every application using Open-FDD shares byte for byte. An
 application provides only its own `fdd.input_sample` view with the signature declared under `sources` in
@@ -62,7 +62,7 @@ and never convert values.
 
 ## Tuning
 
-In the Full edition, each rule view on the **FDD** tab embeds inline **Tuners** for per-rule parameters and sensor-sweep role limits (`SV-LIMITS`). Operators edit in display units (°F, Δ°F, inH2O, cfm, gpm) with reversible boundary conversion, preview the validated override, and save append-only SI revisions in `fdd.rule_config` scoped to `site` or `site:<site>:equip:<equip>`. Rollback restores only the selected rule's fields without disturbing sibling overrides. From the CLI, `python sql/fdd/render_rule.py SV-RANGE --params '{"confirm_min":10}'` renders standalone SQL.
+On the Timescale backend, each rule view on the **FDD** tab embeds inline **Tuners** for per-rule parameters and sensor-sweep role limits (`SV-LIMITS`). Operators edit in display units (°F, Δ°F, inH2O, cfm, gpm) with reversible boundary conversion, preview the validated override, and save append-only SI revisions in `fdd.rule_config` scoped to `site` or `site:<site>:equip:<equip>`. Rollback restores only the selected rule's fields without disturbing sibling overrides. From the CLI, `python sql/fdd/render_rule.py SV-RANGE --params '{"confirm_min":10}'` renders standalone SQL.
 
 ## Verification
 

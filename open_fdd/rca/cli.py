@@ -57,7 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     src.add_argument("--from-nf", action="store_true", help="Fetch Turtle model from a Normal Framework rdf hook")
     src.add_argument("--nf-url", help="NF URL (else NF_URL / NFURL / NF_LAN_URL)")
     src.add_argument("--env", help="KEY=VALUE env file for the NF client")
-    src.add_argument("--app", choices=("full", "lite"), default="full")
+    src.add_argument("--app", default="open-fdd", help="NF app id (default open-fdd)")
     src.add_argument("--infer-topology", action="store_true", help="Opt-in read-only topology inference from telemetry + tags (discounted, never written back)")
     src.add_argument("--history-csv", type=Path, help="Wide or long telemetry CSV for --infer-topology")
     src.add_argument("--suggest-links-ttl", type=Path, help="Optional path to write proposed 223P connection Turtle for human review")

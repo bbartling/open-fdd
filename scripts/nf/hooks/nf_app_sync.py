@@ -2,7 +2,7 @@
 """Sync an NF Applications SDK app between open-fdd (source of truth) and an NF box.
 
 The app is described by a manifest next to the hook source, e.g.
-``nf-app/app.json`` or ``lite/app.json``: the application (id, runtime,
+``nf-app/app.json``: the application (id, runtime,
 auth scopes), a map of NF file path -> repo file, the hook definitions
 (UpdateHook bodies) and an optional top-level ``replaces`` list (ids of
 predecessor apps that ``install --remove-old`` may delete). Talks to the NF
@@ -18,8 +18,8 @@ read-only and cannot deploy).
     python3 $S --env $ENV install $M
     python3 $S --env $ENV install $M --remove-old          # also LIST the predecessor apps / orphan points
     python3 $S --env $ENV install $M --remove-old --yes    # ... and delete the predecessor apps
-    # DuckDB install id changed from open-fdd-lite to open-fdd-duckdb (5.0.22+):
-    python3 $S --env $ENV install lite/app.json --remove-old --yes
+    # the DuckDB-only app (retired ids open-fdd-duckdb, open-fdd-lite) was merged into open-fdd (5.0.23+); upgrade a DuckDB site with:
+    python3 $S --env $ENV install nf-app/app.json --remove-old --yes
     python3 $S --env $ENV uninstall $M [--yes]             # dry run unless --yes
     python3 $S --env $ENV doctor $M                        # read-only pass/fail checks
     python3 $S --env $ENV prune-points $M [--stale-days 30]  # LIST this app's orphan / long-stale points (dry run)

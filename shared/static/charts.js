@@ -1,4 +1,4 @@
-// Chart catalog for the Open-FDD pages (both editions; source: shared/static/charts.js). Each chart says which points it needs (by tags), which
+// Chart catalog for the Open-FDD pages (source: shared/static/charts.js). Each chart says which points it needs (by tags), which
 // ranges it offers and how NF should resample them, so only one small request goes
 // out per chart and nothing is fetched for charts that aren't on screen.
 //

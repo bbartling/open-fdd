@@ -243,7 +243,7 @@ def test_postgres_matches_sqlite():
     starts, occ = _local_weeks_and_schedule()
     kw = {"oats": oats, "weeks": [(e, _ms(w)) for e in frames for w in starts],
           "occupied": [(e, _ms(x), _ms(y)) for e in frames for x, y in occ]}
-    lite = _run(points, samples, **kw)
+    sql_motor = _run(points, samples, **kw)
     base = os.environ["POSTGRES_TEST_URL"]
     dbname = f"openfdd_runtime_{secrets.token_hex(6)}"
     with psycopg.connect(base, autocommit=True) as admin:
@@ -258,8 +258,8 @@ def test_postgres_matches_sqlite():
     finally:
         with psycopg.connect(base, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')
-    assert len(rows) == len(lite) > 0
-    for a, b in zip(rows, lite):
+    assert len(rows) == len(sql_motor) > 0
+    for a, b in zip(rows, sql_motor):
         assert {k: a[k] for k in a if k not in ("run_hours", "avg_oat_c")} == {k: b[k] for k in b if k not in ("run_hours", "avg_oat_c")}
         assert a["run_hours"] == pytest.approx(b["run_hours"], abs=1e-9)
         assert (a["avg_oat_c"] is None) == (b["avg_oat_c"] is None)

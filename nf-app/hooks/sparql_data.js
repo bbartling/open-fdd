@@ -1,4 +1,4 @@
-// SPARQL data: on-request hook (FULL edition). Query the site model, get the matched points' trend data back.
+// SPARQL data: on-request hook. Query the site model, get the matched points' trend data back.
 //
 //   POST /api/v1/apps/open-fdd/hooks/sparql-data   flat string map (NF StartHook), e.g.
 //        {"query": "SELECT ?uuid WHERE { ... }", "from": "2026-11-01T00:00:00Z", "to": "2026-11-02T00:00:00Z",
@@ -356,7 +356,7 @@ async function handle({ sdk, args = {}, config: rawConfig = {}, now = () => Date
       let source = a.source;
       const conn = settings.parseTimescale(settings.normalizeConfig(rawConfig).timescale);
       if (source === 'auto') source = conn && a.windowSec ? 'timescale' : 'nf';
-      if (source === 'timescale' && !conn) throw new Error('source timescale: Timescale connection settings not found (full edition only): ' + settings.TIMESCALE_WHERE);
+      if (source === 'timescale' && !conn) throw new Error('source timescale: Timescale connection settings not found (Timescale backend only): ' + settings.TIMESCALE_WHERE);
       const equips = equipsOf(model, page.map((u) => byUuid.get(u)), shared.idOf);
       const runProof = runProofOf(model, equips);
       // proof points that are not on this page are fetched with it and returned in run_proof_series (#1635)

@@ -1,6 +1,6 @@
 // CSV export for the Open-FDD app (Export tab): single-equipment joined I/O + published FDD results,
 // display units (canonical labels; values converted from the point's own unit), exact source timestamp
-// join with 10k-sample cap detection, aligned bucketed fallback, and Full Timescale long-range fallback.
+// join with 10k-sample cap detection, aligned bucketed fallback, and Timescale long-range fallback.
 //
 // Pure functions are at the top and run in Node too (tests/export.test.mjs); DOM wiring is at the bottom.
 (function (root) {
@@ -348,7 +348,7 @@
    * Collect joined history for one equipment's columns:
    * 1) Exact raw NF timestamps via /api/v1/point/data without window/method, subdividing any chunk that hits NF's 10k sample cap.
    * 2) Falls back to aligned buckets if raw density exceeds maxCells or un-splittable 10k limit.
-   * 3) Queries Full Timescale `timescaleFn` (hooks/history) when the requested range starts before NF retention.
+   * 3) Queries Timescale `timescaleFn` (hooks/history) when the requested range starts before NF retention.
    */
   async function collectJoined({
     columns,

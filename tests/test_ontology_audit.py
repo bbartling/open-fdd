@@ -407,7 +407,7 @@ def test_from_nf_url_keeps_credentials_from_the_environment(monkeypatch):
     class FakeNFClient:
         def get(self, path):
             if path == "/api/v1/apps":
-                return {"applications": [{"id": sparql_data.APP_DUCKDB}]}
+                return {"applications": [{"id": sparql_data.APP_ID}]}
             return {}
 
     def fake_from_env(cls, via=None, env_file=None, env=None, **kw):
@@ -418,9 +418,9 @@ def test_from_nf_url_keeps_credentials_from_the_environment(monkeypatch):
     monkeypatch.setattr(nf_client.NFClient, "from_env", classmethod(fake_from_env))
     monkeypatch.setattr(sparql_data, "hook_transport", lambda client, app: ("t", app))
     monkeypatch.setattr(sparql_data, "rdf_turtle", lambda transport: ("@prefix x: <urn:x:> .", transport[1]))
-    turtle, app = nf_adapter.fetch_turtle(url="https://nf.example.test", via="portal", app="lite")
+    turtle, app = nf_adapter.fetch_turtle(url="https://nf.example.test", via="portal", app="open-fdd")
     assert seen["env"]["NF_URL"] == "https://nf.example.test" and seen["env"]["NF_CLIENT_ID"] == "id-from-env"
-    assert seen["via"] is None and app == sparql_data.APP_DUCKDB
+    assert seen["via"] is None and app == sparql_data.APP_ID
 
 
 def test_check_ttl_exempts_only_literal_rule_refs(tmp_path):

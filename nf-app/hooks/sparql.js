@@ -23,7 +23,7 @@
 // sparqlEndpoint is the SPARQL 1.1 protocol call: POST body with Content-Type application/sparql-query,
 // answer application/sparql-results+json (SELECT/ASK) or text/turtle (CONSTRUCT/DESCRIBE).
 // NF StartHook only accepts a string map, so the page posts {query, format} on this same route and
-// handle() runs that text through sparqlEndpoint. Lite and Full share the route.
+// handle() runs that text through sparqlEndpoint. Both backends share the route.
 // Nothing site-specific here: sites, equips, points and tags all come from NF.
 const fs = require('fs');
 const path = require('path');

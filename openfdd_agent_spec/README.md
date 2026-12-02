@@ -17,7 +17,7 @@ Skills: [add-rcx-chart](skills/add-rcx-chart.md), [add-or-tune-fdd-rule](skills/
 
 ## Deployment backends
 
-Open-FDD is one product with two storage backends. DuckDB is recommended for single-building deployments (edge, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. Do not reintroduce Lite or Full as product names. The install id `open-fdd-duckdb` and the `lite/` tree stay so existing installs keep working.
+Open-FDD is one product: one NF app, `nf-app/` (app id `open-fdd`), with two storage backends. DuckDB is recommended for a single building (edge box, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. `engine: auto` picks Timescale only when the `timescale` option is set; otherwise it picks DuckDB. "Lite" and "Full" are not product or edition names: wherever "Lite" appeared it meant the DuckDB backend for single-site deployments. The separate `lite/` install (app id `open-fdd-duckdb`, earlier `open-fdd-lite`) was removed in 5.0.23. Upgrade a DuckDB site with `install nf-app/app.json --remove-old --yes`: the retired ids are listed under `replaces` in `nf-app/app.json`, and the Parquet history refills from NF history.
 
 ## How agents use it
 

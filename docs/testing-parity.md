@@ -34,8 +34,8 @@ nav_order: 6
 | Query parity | `rdf-parity.yml` on pull requests into `master` or `release/**`, on `workflow_dispatch`, and as a job of `parity-stress.yml`. |
 | Fixtures | `example_building.ttl`, the same graph plus a point with no `siteRef`, and `sql/fdd/roles-223p.ttl`. Queries are the panel set in `nf-app/static/sparql.js` plus role count, unit and `g36:ChilledWaterValve` binding queries. |
 | Engines | rdflib evaluates those queries. Node uses `nf-app/static/sparql.js` through the vendored Oxigraph build, the same load and `store.query` path as `nf-app/hooks/sparql.js`. Sorted bindings, IRIs, and literal datatypes must match. A plain literal and `xsd:string` count as one term. |
-| SHACL | Shifty's conforms flag and focus node on a small labeled/unlabeled fixture are the reference. The hook and the panel do not run SHACL. The test then checks that `nf-app` and `lite` `roles-223p.ttl` match `sql/fdd/roles-223p.ttl` byte for byte, and that the two `role-binding.json` copies match each other. |
-| App answers | The Full hook and the local Python helper `open_fdd.sparql_eval` use Oxigraph 0.5.13. rdflib in this job is the parity engine for the fixture queries, not the answer the app returns. |
+| SHACL | Shifty's conforms flag and focus node on a small labeled/unlabeled fixture are the reference. The hook and the panel do not run SHACL. The test then checks that `nf-app` `roles-223p.ttl` matches `sql/fdd/roles-223p.ttl` byte for byte, and that its `role-binding.json` matches the generated binding. |
+| App answers | The hook and the local Python helper `open_fdd.sparql_eval` use Oxigraph 0.5.13. rdflib in this job is the parity engine for the fixture queries, not the answer the app returns. |
 
 | Library | Pin |
 |---|---|

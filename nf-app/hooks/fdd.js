@@ -792,7 +792,7 @@ async function pickEngine(http, wanted, timescaleConfig, hasDuckdb, buildId) {
 }
 
 /**
- * Persisted sweep role-limit overrides (#1589; Full edition, Timescale engine only). Reads the active SV-LIMITS revisions
+ * Persisted sweep role-limit overrides (#1589; Timescale engine only). Reads the active SV-LIMITS revisions
  * of fdd.rule_config once per run and returns forEquip(site, equip): null when the shipped limits apply, else the five
  * sweep rules re-rendered from the pack's role_limit_templates with shipped < site < equipment, plus the provenance the
  * fdd.rule_result rows record (rule_hash of the rendered SQL, config_hash, config_revision, effective_parameters).

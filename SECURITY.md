@@ -11,7 +11,7 @@ https://github.com/bbartling/open-fdd/security/advisories/new
 A useful report should include:
 
 - a description of the vulnerability;
-- the affected component (`nf-app`, `lite`, a hook, the Caddy front door) and the Open-FDD version;
+- the affected component (`nf-app`, a hook, the Caddy front door) and the Open-FDD version;
 - complete reproduction steps;
 - proof of impact;
 - screenshots or logs with credentials, tokens, private hostnames, and OT details removed;

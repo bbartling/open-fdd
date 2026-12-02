@@ -9,7 +9,7 @@ Every class (``rdf:type`` object), predicate and Haystack tag (``ph:hasTag`` obj
 
 A standard term is ``defined`` / ``undefined`` against the loaded snapshot of its vocabulary, else ``unchecked``.
 Haystack IRIs are compared in the published 4.0.0 form, so an older unversioned ``.../def/phIoT/ahu`` matches the
-defs file's ``.../def/phIoT/4.0.0#ahu``. SPARQL runs on pyoxigraph (the same engine as the Full app).
+defs file's ``.../def/phIoT/4.0.0#ahu``. SPARQL runs on pyoxigraph (the same engine as the app).
 """
 from __future__ import annotations
 

@@ -701,7 +701,7 @@ def test_probe_without_a_usable_answer_falls_back_to_the_dsn_path(no_psql_no_dsn
     assert lvl == "FAIL" and "NF_TIMESCALE_PREFLIGHT_DSN" in text
 
 
-def test_schema_check_is_skipped_on_lite_or_a_non_timescale_engine(no_psql_no_dsn):
+def test_schema_check_is_skipped_on_a_non_timescale_engine(no_psql_no_dsn):
     nf = probe_box({"ok": True, "installed": 3, "required": 3})
     assert sync.schema_preflight(nf, {"options": [], "hooks": []}, "new-app", {})[0] == "SKIP"
     sqlite = nf.store["new-app"]
@@ -1102,7 +1102,7 @@ def test_push_without_timescale_or_a_new_app_has_no_schema_check(no_psql_no_dsn,
     assert sync.push_schema_gate(fake(), m, {}) == 0                                      # app not installed yet
     nf = probe_box({"ok": False, "installed": 4, "required": 5})
     nf.store["new-app"]["options"] = [o for o in nf.store["new-app"]["options"] if o["name"] not in ("engine", "timescale")]
-    assert sync.push_schema_gate(nf, m, {}) == 0                                          # Lite / no Timescale
+    assert sync.push_schema_gate(nf, m, {}) == 0                                          # DuckDB backend, no Timescale
 
 
 def test_cli_push_runs_the_gate_first(monkeypatch, tmp_path):

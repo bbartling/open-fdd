@@ -59,7 +59,7 @@ records what moved where, what was deliberately left behind, and what to watch f
 ## Watch for
 
 - Both installs ship a weather hook that writes the same global-variable labels. Run one install per NF.
-- `deploy/nf-caddy`'s `:80` redirect now follows `APP_ID` (default `open-fdd`); on a DuckDB box set `open-fdd-duckdb`.
+- `deploy/nf-caddy`'s `:80` redirect now follows `APP_ID` (default `open-fdd`).
 - Any pasted NF environment output (`nf version`, `docker logs`) can contain the cloud-backup URL with its write
   signature; see the [gotcha](nf-gotchas.html).
 - `scripts/nf/tools/` are validated by `py_compile` and `--help` only; they were not run against a live NF as part of

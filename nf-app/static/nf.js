@@ -1,5 +1,5 @@
 // GENERATED COPY of shared/static/nf.js by scripts/nf/sync_shared.py: edit the source, then re-run the script.
-// Shared NF access for the Open-FDD pages (both editions; source: shared/static/nf.js): same-origin /api/v1/* calls with
+// Shared NF access for the Open-FDD pages (source: shared/static/nf.js): same-origin /api/v1/* calls with
 // the console's login (LAN auth bypass, or the Clerk token through Normal Online).
 
 // Bearer source for the API, or null when NF needs none (LAN auth bypass).

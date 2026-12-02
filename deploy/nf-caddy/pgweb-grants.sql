@@ -1,4 +1,4 @@
--- Read-only DB role for the optional pgweb sidecar (Full edition only; run as installer/postgres).
+-- Read-only DB role for the optional pgweb sidecar (Timescale backend only; run as installer/postgres).
 -- Replace the password before running, and keep it out of git.
 -- Example:
 --   CREATE ROLE openfdd_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '...';

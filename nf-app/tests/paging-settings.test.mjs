@@ -1,4 +1,4 @@
-// 5.0.6 (#1550): one robust pager per runtime (hooks/lib/paging.js, static/nf.js pageAll, lite hook pageAll) and the
+// 5.0.6 (#1550): one robust pager per runtime (hooks/lib/paging.js, static/nf.js pageAll, weather hook pageAll) and the
 // hook settings NF actually stores (app options -> ctx.config scalars: lib/settings.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +14,6 @@ const tsLib = require("../hooks/lib/timescale.js");
 const fdd = require("../hooks/fdd.js");
 const weather = require("../hooks/weather.js");
 const history = require("../hooks/history.js");
-const liteWeather = require("../../lite/hooks/open_meteo_weather.js");
 
 // ---- fake NF servers ---------------------------------------------------------------------------------------------
 const rec = (uuid, extra = {}) => ({ uuid, name: uuid, layer: "model", pointType: "POINT", attrs: { markers: "point" }, ...extra });
@@ -211,8 +210,8 @@ test("fdd: a paging failure surfaces as the run's error (no silent partial model
   await assert.rejects(runFdd(ignoring).run(), /repeated records already read/);
 });
 
-// ---- 3. the static / Lite pagers (browser code, same algorithm) -------------------------------------------------
-const editions = { app: new URL("../static/nf.js", import.meta.url), lite: new URL("../../lite/static/nf.js", import.meta.url) };
+// ---- 3. the static pager (browser code, same algorithm) -------------------------------------------------
+const file = new URL("../static/nf.js", import.meta.url);
 function loadNf(file, serve) {
   const calls = [];
   const fetch = async (url, init = {}) => {
@@ -226,20 +225,20 @@ function loadNf(file, serve) {
   vm.runInContext(readFileSync(file, "utf8"), ctx, { filename: "nf.js" });
   return { queryAll: vm.runInContext("queryAll", ctx), pageAll: vm.runInContext("pageAll", ctx), calls };
 }
-for (const [ed, file] of Object.entries(editions)) {
-  test(`[${ed}] static queryAll: offset paging reads all 994 records (SITE at 900)`, async () => {
+{
+  test(`static queryAll: offset paging reads all 994 records (SITE at 900)`, async () => {
     const { queryAll, calls } = loadNf(file, offsetServer(MODEL_994));
     const all = await queryAll({ layer: "model" });
     assert.equal(all.length, 994);
     assert.equal(all.filter((r) => r.pointType === "SITE").length, 1);
     assert.deepEqual(calls.map((b) => b.pageOffset ?? 0), [0, 500]);
   });
-  test(`[${ed}] static queryAll: token paging, server page-size cap, empty result`, async () => {
+  test(`static queryAll: token paging, server page-size cap, empty result`, async () => {
     assert.equal((await loadNf(file, tokenServer(filler("t", 1234))).queryAll({})).length, 1234);
     assert.equal((await loadNf(file, offsetServer(MODEL_994, { maxSize: 100 })).queryAll({})).length, 994);
     assert.equal((await loadNf(file, offsetServer([])).queryAll({})).length, 0);
   });
-  test(`[${ed}] static pageAll: cap, ignored pageOffset and early end are loud`, async () => {
+  test(`static pageAll: cap, ignored pageOffset and early end are loud`, async () => {
     const { pageAll, queryAll } = loadNf(file, offsetServer(filler("c", 2500)));
     await assert.rejects(pageAll(async (p) => offsetServer(filler("c", 2500))(p), { maxRecords: 1000 }), /paging cap reached after 1000 records.*totalCount 2500/);
     await assert.rejects(loadNf(file, async () => ({ points: filler("i", 500), totalCount: "994" })).queryAll({}), /repeated records already read/);
@@ -248,14 +247,12 @@ for (const [ed, file] of Object.entries(editions)) {
   });
 }
 
-test("lite hook: the inline pager reads sites / layers by offset and is loud on a cap", async () => {
+test("weather hook: the inline pager reads sites / layers by offset and is loud on a cap", async () => {
   const all = filler("l", 1100);
-  assert.equal((await liteWeather.pageAll(async (p) => offsetServer(all)(p), { key: "points", what: "x" })).length, 1100);
-  await assert.rejects(liteWeather.pageAll(async (p) => offsetServer(all)(p), { key: "points", what: "x", maxRecords: 600 }), /paging cap reached/);
+  assert.equal((await weather.pageAll(async (p) => offsetServer(all)(p), { key: "points", what: "x" })).length, 1100);
+  await assert.rejects(weather.pageAll(async (p) => offsetServer(all)(p), { key: "points", what: "x", maxRecords: 600 }), /paging cap reached/);
   // siteFromModel finds a SITE at position 900 of a 994-record model
   const model = [...filler("a", 900), { ...SITE, attrs: { id: "s1", latitude: 43.07, longitude: -89.4 } }, ...filler("z", 93)];
-  const s = await liteWeather.siteFromModel(httpOf(offsetServer(model)));
-  assert.equal(s && s.id, "s1");
   const s2 = await weather.siteFromModel(httpOf(offsetServer(model)));
   assert.equal(s2 && s2.id, "s1");
 });
@@ -342,15 +339,15 @@ test("fdd: engine timescale with only a string option reaches the engine as an o
 });
 
 
-test("weather queryLayer: missing layer -> []; service failures and later-page failures propagate (Lite + full)", async () => {
+test("weather queryLayer: missing layer -> []; service failures and later-page failures propagate", async () => {
   const missing = { post: async () => { throw Object.assign(new Error("HTTP 404"), { status: 404 }); } };
   // siteFromModel uses queryLayer; a missing model+site layer yields null (not a throw)
-  assert.equal(await liteWeather.siteFromModel(missing), null);
+  assert.equal(await weather.siteFromModel(missing), null);
   assert.equal(await weather.siteFromModel(missing), null);
 
   // first-request 503 is a service failure, not "missing layer" / missing coords
   const first503 = { post: async () => { throw Object.assign(new Error("HTTP 503 down"), { status: 503 }); } };
-  await assert.rejects(liteWeather.siteFromModel(first503), /HTTP 503 down/);
+  await assert.rejects(weather.siteFromModel(first503), /HTTP 503 down/);
   await assert.rejects(weather.siteFromModel(first503), /HTTP 503 down/);
 
   // first page OK, second page throws: must NOT look like "no site"
@@ -362,7 +359,7 @@ test("weather queryLayer: missing layer -> []; service failures and later-page f
       throw Object.assign(new Error("HTTP 503 page 2"), { status: 503 });
     },
   };
-  await assert.rejects(liteWeather.siteFromModel(laterFail), /HTTP 503 page 2/);
+  await assert.rejects(weather.siteFromModel(laterFail), /HTTP 503 page 2/);
   await assert.rejects(weather.siteFromModel(laterFail), /HTTP 503 page 2/);
 
   // later-page 404 also propagates (not treated as empty layer)
@@ -374,7 +371,7 @@ test("weather queryLayer: missing layer -> []; service failures and later-page f
       throw Object.assign(new Error("HTTP 404 page 2"), { status: 404 });
     },
   };
-  await assert.rejects(liteWeather.siteFromModel(later404), /HTTP 404 page 2/);
+  await assert.rejects(weather.siteFromModel(later404), /HTTP 404 page 2/);
   await assert.rejects(weather.siteFromModel(later404), /HTTP 404 page 2/);
 });
 
@@ -382,14 +379,14 @@ test("weather: MODEL_LOOKUP_TIMEOUT_MS and RUN_DEADLINE_MS cover lookup + fetch 
   const { fileURLToPath } = require("node:url");
   const { dirname, join } = require("node:path");
   const here = dirname(fileURLToPath(import.meta.url));
-  for (const rel of ["../hooks/weather.js", "../../lite/hooks/open_meteo_weather.js"]) {
+  for (const rel of ["../hooks/weather.js"]) {
     const src = readFileSync(join(here, rel), "utf8");
     assert.match(src, /MODEL_LOOKUP_TIMEOUT_MS\s*=\s*45000/);
     assert.match(src, /SITES_TIMEOUT_MS\s*=\s*10000/);
     assert.match(src, /RUN_DEADLINE_MS\s*=\s*180000/);
     assert.match(src, /withDeadline\(siteFromModel\([^)]*\),\s*MODEL_LOOKUP_TIMEOUT_MS/);
   }
-  for (const rel of ["../app.json", "../../lite/app.json"]) {
+  for (const rel of ["../app.json"]) {
     const { hooks } = JSON.parse(readFileSync(join(here, rel), "utf8"));
     assert.equal(hooks.find((hook) => hook.id.endsWith("weather")).invokeTimeout, "190s");
   }

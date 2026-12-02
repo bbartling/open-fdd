@@ -1,9 +1,9 @@
 {
-  "replaces": ["open-fdd-edge", "bench-viz", "open-meteo-weather"],
+  "replaces": ["open-fdd-edge", "bench-viz", "open-meteo-weather", "open-fdd-duckdb", "open-fdd-lite"],
   "application": {
     "id": "open-fdd",
     "name": "Open-FDD",
-    "description": "Open-FDD (Timescale, multi-site): fault detection and diagnostics as a Normal Framework app (ADR-014). Recommended for campus or portfolio deployments; engine auto may use DuckDB when Timescale is not configured. Source of truth: open-fdd nf-app/",
+    "description": "Open-FDD: fault detection and diagnostics as a Normal Framework app (ADR-014). One install with two storage backends: DuckDB is recommended for a single building (edge box, Raspberry Pi, embedded), Timescale for multi-site, campus or portfolio deployments. Engine auto picks Timescale only when it is configured. Source of truth: open-fdd nf-app/",
     "runtime": "RUNTIME_NODE_JS",
     "auth": {
       "apiKey": {

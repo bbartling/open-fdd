@@ -12,7 +12,7 @@ services:
       - TLS_PORT=${TLS_PORT:-443}                     # only used by Caddyfile.tls
       - LAN_IP=${LAN_IP:-192.0.2.10}                  # this box's LAN address (always bound)
       - TS_IP=${TS_IP:-}                              # optional second bind address (Tailscale / extra NIC); empty = LAN_IP only
-      - APP_ID=${APP_ID:-open-fdd}                     # NF app the bare URL redirects to (open-fdd-duckdb on DuckDB boxes)
+      - APP_ID=${APP_ID:-open-fdd}                     # NF app the bare URL redirects to
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./routes.caddy:/etc/caddy/routes.caddy:ro

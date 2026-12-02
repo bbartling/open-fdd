@@ -264,6 +264,7 @@ test("point/points: a record without layer:\"model\" is accepted (success:true) 
 test("apps: the list entry has every field NF sends; an app that is not installed is an empty list, not a 404", async () => {
   await send(plain, "POST", "/api/v1/_mock/install/state", { files: ["/hooks/a.js"], options: [{ name: "version", value: { string: "5.0.0" } }], hooks: [{ id: "fdd", name: "fdd" }], contents: { "/hooks/a.js": Buffer.from("x").toString("base64") } });
   const list = await send(plain, "GET", "/api/v1/apps");
+  // the recorded real box ran the retired DuckDB app id (open-fdd-duckdb); the recording is unchanged
   const real_app = fx("apps__list").response.body.applications.find((a) => a.id === "open-fdd-duckdb");
   assert.deepEqual(shapeProblems(list.json.applications[0], real_app, { free: [], ignore: ["hooks", "options"], optional: ["configuration"] }), []);
   assert.equal(list.json.applications[0].status, real_app.status, "STATUS_INSTALLED");
@@ -283,7 +284,7 @@ test("hooks: invoking answers {pid (string), groups}; an unknown hook is an empt
 });
 
 test("hooks: runs list newest first with string pids, results {} unless include_results=true, events with timestamps", async () => {
-  const path_ = "/api/v1/apps/open-fdd-duckdb/hooks/sparql";
+  const path_ = "/api/v1/apps/open-fdd-duckdb/hooks/sparql";   // recorded app id, see above
   await send(real, "POST", path_, { query: "SELECT 1" });
   const second = await send(real, "POST", path_, { query: "SELECT 2" });
   const plainRuns = await send(real, "GET", `${path_}/runs?page_size=1`);

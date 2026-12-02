@@ -182,7 +182,7 @@ function ruleHash(pack, ruleId) {
   return byRule.get(ruleId);
 }
 
-// ---------------------------------------------------------------- timescale (FULL edition: rules run inside NF's TimescaleDB)
+// ---------------------------------------------------------------- timescale (Timescale backend: rules run inside NF's TimescaleDB)
 
 /**
  * Not fed with prebuilt rows: load() takes { equipId, siteId, roleToUuid, unitsByUuid, pointMeta, fractionRoles, booleanRoles,

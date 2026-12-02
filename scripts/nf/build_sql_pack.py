@@ -437,7 +437,7 @@ def sqlite_prepare_check(sql, contract):
 
 
 def role_limit_templates(pg_rules):
-    """Templates of the sweep rules with per-role limits (SV-RANGE, SV-SPIKE, SV-FLATLINE, SV-RATE) for persisted role-limit overrides (#1589; Full edition, Timescale engine):
+    """Templates of the sweep rules with per-role limits (SV-RANGE, SV-SPIKE, SV-FLATLINE, SV-RATE) for persisted role-limit overrides (#1589; Timescale engine):
     the rule and timeline SQL with the per-role limit fragment left as a sentinel, the numbers the fragment references,
     the canonical -> SQL role names, and the shipped limits + allowlists the hook merges overrides onto. Filled with the
     shipped limits each template must give the pack SQL byte for byte (checked here; the JS twin in role-limits.test.mjs)."""
@@ -461,7 +461,7 @@ def role_limit_templates(pg_rules):
 
 
 def rule_tuning_templates(catalog, pg_rules):
-    """Rule-level parameter templates for all rules (5.0.17; Full edition, Timescale engine).
+    """Rule-level parameter templates for all rules (5.0.17; Timescale engine).
     Keeps numeric {{PLACEHOLDER}} tokens unexpanded (and role-limit fragments as __OFDD_SV_*__ sentinels
     on sweep rules) so shared/rule-tuning.js can re-render any rule from persisted fdd.rule_config overrides.
     Verifies byte-identical reproduction of pack SQL and timeline_sql under default parameters."""
@@ -556,15 +556,15 @@ def build():
     catalog = json.loads((SQL_DIR / "tuning_catalog.json").read_text(encoding="utf-8"))["rules"]
     contract = parse_contract()
     helpers = (SQL_DIR / "postgres" / "postgres_helpers.sql").read_text(encoding="utf-8")
-    pg_rules, lite_rules, skipped, notes, column_fixes = {}, {}, {}, {}, {}
+    pg_rules, sqlite_rules, skipped, notes, column_fixes = {}, {}, {}, {}, {}
     for r in catalog:
         rid = r["rule_id"]
         pg = render(rid, POLL_SECONDS)
         cols = list(r["output_columns"])
-        lite, lite_cols = None, None
+        sqlite_sql, sqlite_cols = None, None
         try:
-            lite, n = to_sqlite(pg)
-            err, lite_cols = sqlite_prepare_check(lite, contract)
+            sqlite_sql, n = to_sqlite(pg)
+            err, sqlite_cols = sqlite_prepare_check(sqlite_sql, contract)
             if err:
                 raise Untranslatable("SQLite cannot prepare the translation: " + err)
             if n:
@@ -572,30 +572,30 @@ def build():
         except Untranslatable as exc:
             skipped[rid] = str(exc)
         # tuning_catalog.json's output_columns is sometimes incomplete; the SELECT list is the truth.
-        if lite_cols is not None and sorted(lite_cols) != sorted(cols):
-            column_fixes[rid] = {"catalog": cols, "actual": lite_cols}
-            cols = lite_cols
-        tl_pg, tl_lite, tl_reason = None, None, ""
+        if sqlite_cols is not None and sorted(sqlite_cols) != sorted(cols):
+            column_fixes[rid] = {"catalog": cols, "actual": sqlite_cols}
+            cols = sqlite_cols
+        tl_pg, tl_sqlite, tl_reason = None, None, ""
         try:
             tl_pg = build_timeline_pg(pg)
             if rid not in skipped:
                 try:
-                    tl_lite, _ = to_sqlite(tl_pg)
-                    err, tl_cols = sqlite_prepare_check(tl_lite, contract)
+                    tl_sqlite, _ = to_sqlite(tl_pg)
+                    err, tl_cols = sqlite_prepare_check(tl_sqlite, contract)
                     if err:
                         raise Untranslatable("SQLite cannot prepare the timeline: " + err)
                     want_tl_cols = ROLE_TIMELINE_COLUMNS if "series_id" in cols else TIMELINE_COLUMNS
                     if tl_cols is not None and tl_cols != want_tl_cols:
                         raise Untranslatable(f"timeline columns {tl_cols}")
                 except Untranslatable as exc:
-                    tl_lite, tl_reason = None, f"sqlite: {exc}"
+                    tl_sqlite, tl_reason = None, f"sqlite: {exc}"
         except NoTimeline as exc:
             tl_reason = str(exc)
         pg_rules[rid] = {"sql": pg, "output_columns": cols, "timeline_sql": tl_pg,
                          "timeline_reason": "" if tl_pg else tl_reason}
         if rid not in skipped:
-            lite_rules[rid] = {"sql": lite, "output_columns": cols, "timeline_sql": tl_lite,
-                               "timeline_reason": "" if tl_lite else tl_reason}
+            sqlite_rules[rid] = {"sql": sqlite_sql, "output_columns": cols, "timeline_sql": tl_sqlite,
+                               "timeline_reason": "" if tl_sqlite else tl_reason}
     head = {"poll_seconds": POLL_SECONDS}
     # #1645: the DuckDB engine runs these same Postgres rules; its fdd.* helpers are the macros in duckdb_helpers.sql.
     duckdb_helpers = (SQL_DIR / "duckdb" / "duckdb_helpers.sql").read_text(encoding="utf-8")
@@ -603,8 +603,8 @@ def build():
                "contract": contract, "rules": pg_rules,
                "role_limit_templates": role_limit_templates(pg_rules),
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}
-    lite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),
-                 "contract": contract, "rules": lite_rules, "skipped": skipped, "notes": notes}
+    sqlite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),
+                 "contract": contract, "rules": sqlite_rules, "skipped": skipped, "notes": notes}
     if column_fixes:
         print(f"note: tuning_catalog.json output_columns incomplete for {len(column_fixes)} rules "
               f"(using the SELECT list): {', '.join(sorted(column_fixes))}", file=sys.stderr)

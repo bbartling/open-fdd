@@ -600,7 +600,7 @@ function setUnits(sys) {
   }
 }
 
-// ---- registering this edition's tabs with the shell ---------------------------------------
+// ---- registering the app's own tabs with the shell ---------------------------------------
 ofddTabs.fdd = () => renderFdd();
 ofddTabs.overview = async () => {
   if (globalThis.ofddOccupancyEditor) await globalThis.ofddOccupancyEditor.render({ site: scope.site,
@@ -708,7 +708,7 @@ async function queryTimescaleHistoryBatch({ cleanIds, fromMs, toMs, bucket, olde
   return { ok: false, error: "history hook timed out waiting for result" };
 }
 /**
- * The oldest Timescale sample per point (the "All" range start on Full, #1612), in batches of TIMESCALE_HISTORY_BATCH.
+ * The oldest Timescale sample per point (the "All" range start on the Timescale backend, #1612), in batches of TIMESCALE_HISTORY_BATCH.
  * {ok, complete, oldest: {uuid: ISO | null}}; complete is false when a batch failed (the others still count).
  * @param {string[]} uuids
  */

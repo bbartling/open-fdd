@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Open-FDD on NF's TimescaleDB northbound database (FULL edition). CommonJS, npm package `pg`.
+ * Open-FDD on NF's TimescaleDB northbound database (Timescale backend). CommonJS, npm package `pg`.
  *
  *   const ts = require("./lib/timescale");
  *   const client = await ts.connect(config.timescale);   // { connectionString | host,port,database,user, passwordEnv }
@@ -489,7 +489,7 @@ const posNum = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v
  * { bucket, requested_bucket, coarsened, from, to, total, truncated, max_points, coverage, rows }.
  */
 /**
- * The oldest stored sample per point (for the "All" range on Full, #1612): one index-ordered LIMIT 1 lookup per uuid
+ * The oldest stored sample per point (for the "All" range on the Timescale backend, #1612): one index-ordered LIMIT 1 lookup per uuid
  * (at most maxUuids), inside a transaction with the history statement timeout. {ok, complete, oldest: {uuid: ISO | null}}.
  */
 async function oldestRoute(client, args = {}, limits = {}) {

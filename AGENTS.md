@@ -28,14 +28,13 @@ opening a new issue.
 
 ## Deployment backends
 
-Open-FDD is one product with two storage backends. DuckDB is recommended for single-building deployments (edge, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. Do not reintroduce Lite or Full as product names. The DuckDB install id is `open-fdd-duckdb` (`lite/app.json`); the Timescale-capable install id stays `open-fdd`. Upgrade from the retired id `open-fdd-lite` with `install lite/app.json --remove-old --yes`.
+Open-FDD is one product: one NF app, `nf-app/` (app id `open-fdd`), with two storage backends. DuckDB is recommended for a single building (edge box, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. `engine: auto` picks Timescale only when the `timescale` option is set; otherwise it picks DuckDB. "Lite" and "Full" are not product or edition names: wherever "Lite" appeared it meant the DuckDB backend for single-site deployments. The separate `lite/` install (app id `open-fdd-duckdb`, earlier `open-fdd-lite`) was removed in 5.0.23. Upgrade a DuckDB site with `install nf-app/app.json --remove-old --yes`: the retired ids are listed under `replaces` in `nf-app/app.json`, and the Parquet history refills from NF history.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `nf-app/` | Timescale-capable install (app id `open-fdd`): `app.json`, `static/` UI, `hooks/` (`fdd`, `weather`, `sparql`), `rules/` (SQL packs), `rcx-parity.json`, `dev/mock-nf.mjs`, `tests/` |
-| `lite/` | DuckDB install (app id `open-fdd-duckdb`, kept so existing installs keep working). Hourly FDD on Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) and the `sparql` hook (`oxigraph` `0.5.13`) |
+| `nf-app/` | The one NF app (app id `open-fdd`; DuckDB or Timescale backend): `app.json`, `static/` UI, `hooks/` (`fdd`, `weather`, `sparql`), `rules/` (SQL packs), `rcx-parity.json`, `dev/mock-nf.mjs`, `tests/` |
 | `sql/fdd/` | The FDD math (84 SQL rules in `sql/fdd/generated/fdd-catalog.json`, registry, role map). The catalog and pack are generated into `sql/fdd/generated/` and copied byte-for-byte into `nf-app/`. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
 | `sql/analytics/` | Read-only analytics SQL. Pandas twins: `open_fdd/analytics/sql_*.py` |
 | `roles/` | Point-role contract `roles/openfdd-roles.json` (`1.1.0-draft.1`). 223P names are the core; Haystack is the binding overlay. QUDT local names (`DEG_C`, `PA`, …) are the wire units |
@@ -80,7 +79,7 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
    (`CLERK_JS_VERSION`) from the Clerk host named in the portal's publishable key. Because that host is only known
    at runtime, the page CSP keeps `script-src 'self' https:` (and `connect-src 'self' https:`). Do not describe the
    app as "self-only" or "no CDN at runtime", and do not add any other remote script. Bump the Clerk pin only to a
-   release at least two weeks old, in both `nf-app/static/nf.js` and `lite/static/nf.js`.
+   release at least two weeks old, in `shared/static/nf.js`, then run `python3 scripts/nf/sync_shared.py` (it copies to `nf-app/static/nf.js`).
 5. **One FDD math.** Change rules in `sql/fdd`, then rebuild the catalog and packs (84 SQL rules). Node DuckDB
    (`@duckdb/node-api` 2.0.1-r.1, Parquet history) and Timescale run the Postgres pack. `auto` picks DuckDB unless
    Timescale is configured. A saved option named `sqlite` or `pglite` fails and names `duckdb`. Parity compares pandas
@@ -123,7 +122,7 @@ CI and the hook typecheck use Node 22. Do not move the app to another major.
 FDD parity is SQL == pandas == the SPARQL client (`parity.yml`, nightly `parity-stress.yml`). RDF parity is rdflib against `nf-app/hooks/sparql.js` (`rdf-parity.yml`). OntoEnv and Shifty run in Python CI (`ontology-223p.yml`); the plugin does not resolve `owl:imports` or run SHACL. Pins and schedules: [docs/testing-parity.md](docs/testing-parity.md).
 
 ```bash
-node --test nf-app/tests/*.test.mjs lite/tests/*.test.mjs
+node --test nf-app/tests/*.test.mjs
 (cd nf-app && npm ci && npm run typecheck)
 python3 scripts/nf/build_rule_catalog.py --check && python3 scripts/nf/build_sql_pack.py --check
 python3 scripts/nf/gen_rule_docs.py --check && python3 scripts/nf/gen_cookbook.py --check
@@ -137,8 +136,7 @@ Local development needs no NF box: `node nf-app/dev/mock-nf.mjs`, then open
 ## Deploy
 
 ```bash
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env push nf-app/app.json     # full
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env push lite/app.json       # DuckDB
+python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env push nf-app/app.json     # DuckDB or Timescale backend
 ```
 
 The env file (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`) lives outside git. The alternative is the
@@ -147,7 +145,7 @@ minutes, so reload with `?v=N` after a deploy.
 
 ## Never
 
-- Never deploy heavy things to a Pi or other small box: build, test and run engines on a PC; the Pi runs the DuckDB install only.
+- Never deploy heavy things to a Pi or other small box: build, test and run engines on a PC; a Pi runs the `open-fdd` install on the DuckDB backend only.
 - Never write BACnet (or any protocol) to field devices. Agents do not write a controller station (setpoints,
   schedules, programs). The app writes only its own result points and weather variables, and only a human deploy does that.
 - Agents do not map or poll every point on a live HVAC system. Read the NF model and the points the task names.

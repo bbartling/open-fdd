@@ -71,7 +71,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<nf-host>/                     
 curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://<nf-host>:8090/                              # refused if NF no longer listens on the LAN
 ```
 
-Cancelling the 401 on `/index.html` returns the front door's refusal, not the console. On the HTTPS profile, bare `/` redirects to the dashboard the same way plain-HTTP `:80` does. The same `routes.caddy` serves both installs; set `APP_ID=open-fdd-duckdb` on a DuckDB box so that redirect opens the DuckDB dashboard.
+Cancelling the 401 on `/index.html` returns the front door's refusal, not the console. On the HTTPS profile, bare `/` redirects to the dashboard the same way plain-HTTP `:80` does. The same `routes.caddy` serves both backends (one app, `open-fdd`); `APP_ID` defaults to `open-fdd`.
 
 - Run an app hook once (NF console, or `manage_hooks run` with the hook uuid in the NF MCP): it should succeed,
   because hooks use loopback.

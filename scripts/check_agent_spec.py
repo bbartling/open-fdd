@@ -18,7 +18,7 @@ TICK = re.compile(r"`([^`\n]+)`")
 RULE_ID = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
 CMD = re.compile(r"\b(?:python3|node|pytest)\s+([^\n;&|]+)")
 ROOT_PREFIXES = (
-    "nf-app/", "lite/", "sql/", "scripts/", "docs/", "open_fdd/", "openfdd_agent_spec/",
+    "nf-app/", "sql/", "scripts/", "docs/", "open_fdd/", "openfdd_agent_spec/",
     "tools/", "deploy/", "roles/", "contract/", "openapi/", "tests/", ".github/",
     ".agents/", ".claude/", "shared/", "static/", "hooks/",
 )
@@ -71,7 +71,7 @@ def _is_repo_path(token: str) -> bool:
 
 
 def _resolve(root: Path, token: str) -> bool:
-    bases = (root, root / "nf-app", root / "lite")
+    bases = (root, root / "nf-app")
     if any(c in token for c in "*?["):
         return any(any(base.glob(token)) for base in bases)
     return any((base / token).exists() for base in bases)

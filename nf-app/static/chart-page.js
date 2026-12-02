@@ -1,5 +1,5 @@
 // GENERATED COPY of shared/static/chart-page.js by scripts/nf/sync_shared.py: edit the source, then re-run the script.
-// chart.html (both editions; source: shared/static/chart-page.js): one catalog chart per window (charts.js), chosen by the query string.
+// chart.html (source: shared/static/chart-page.js): one catalog chart per window (charts.js), chosen by the query string.
 // Needs nf.js, model.js, theme.js and charts.js loaded first.
 
 /** @param {string} id @returns {AnyEl} */

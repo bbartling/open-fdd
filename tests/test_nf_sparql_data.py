@@ -146,8 +146,8 @@ def test_bucket_parsing():
     with pytest.raises(NFError):
         sd._bucket_sec("3 fortnights")
 
-def test_fetch_local_runs_the_query_here_like_lite(tmp_path):
-    """Lite path: Turtle (from the rdf hook or given), the query with rdflib, history through point_data."""
+def test_fetch_local_runs_the_query_here_like_the_hook(tmp_path):
+    """Local path: Turtle (from the rdf hook or given), the query with rdflib, history through point_data."""
     import json
     import shutil
     import subprocess

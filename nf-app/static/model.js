@@ -1,5 +1,5 @@
 // GENERATED COPY of shared/static/model.js by scripts/nf/sync_shared.py: edit the source, then re-run the script.
-// Haystack model for the Open-FDD pages (both editions; source: shared/static/model.js). Every tab renders from the object
+// Haystack model for the Open-FDD pages (source: shared/static/model.js). Every tab renders from the object
 // loadModel() returns — nothing site-specific lives in the UI code.
 //
 //   model layer   SITE / EQUIPMENT / DEVICE records (ids, siteRef, equipRef, markers)
@@ -338,7 +338,7 @@ function modelToTurtle(model, base, opts = {}) {
       ...(nfBase ? [`schema:url <${nfBase}>`] : [])]);
     if (tsdb) {
       entity("store_timescaledb", "ref:Database", tsdb.label || "TimescaleDB", [], [],
-        [`rdfs:comment ${ttlStr(tsdb.uri || "full profile: NF TimescaleDB northbound, keyed by ref:hasTimeseriesId")}`]);
+        [`rdfs:comment ${ttlStr(tsdb.uri || "Timescale backend: NF TimescaleDB northbound, keyed by ref:hasTimeseriesId")}`]);
     }
   }
   // Define the local properties we used (NF class, FDD rule of a result point).

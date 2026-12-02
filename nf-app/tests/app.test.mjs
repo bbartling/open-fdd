@@ -549,7 +549,7 @@ test("every card chart: x labels hide overlaps; the ECharts title is dropped whe
   assert.equal(t({ title: { text: "X", subtext: "why" }, xAxis: [{ type: "time" }, { type: "time", axisLabel: { show: false } }] }, true).title.subtext, "why");
 });
 
-test("Full Timescale history: StartHook gets a flat string-map body and the answer is read from the hook's JSON event line", async () => {
+test("Timescale history: StartHook gets a flat string-map body and the answer is read from the hook's JSON event line", async () => {
   const el = () => ({ textContent: "", hidden: true, attrs: {}, setAttribute() {}, classList: { toggle() {} } });
   const calls = [];
   const answer = { ok: true, bucket: "1 day", rows: [{ point_uuid: "p1", bucket: "2026-09-02T00:00:00.000Z", avg: 20.5 }] };
@@ -573,7 +573,7 @@ test("Full Timescale history: StartHook gets a flat string-map body and the answ
   assert.equal(res.rows[0].avg, 20.5);
 });
 
-test("Full Timescale history: more than 200 uuids are sent in batches of at most 200 and the rows merged (the hook refuses more)", async () => {
+test("Timescale history: more than 200 uuids are sent in batches of at most 200 and the rows merged (the hook refuses more)", async () => {
   const el = () => ({ textContent: "", hidden: true, attrs: {}, setAttribute() {}, classList: { toggle() {} } });
   const starts = [];
   let pid = 0;
