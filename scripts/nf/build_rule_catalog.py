@@ -6,8 +6,8 @@ Core tools read the sql/fdd/generated copy; the NF app ships the byte-identical 
 Inputs (all in git, no NF needed):
   sql/fdd/registry.yaml            rules: id, required/optional roles, equipment kinds, parameters
   sql/fdd/role_map.json            role -> Haystack-style name (discharge_air_temperature -> discharge-air-temp)
-  nf-app/rules/nf_classes.json     NF ontology class names (from /api/v1/equipment/classes)
-  nf-app/rules/role_overrides.json hand mapping for roles NF names differently
+  roles/openfdd-roles.json         role -> haystack binding (classes, markers, forbid, equip_markers, ...)
+  sql/fdd/equipment_kinds.json     rule equipment kind -> Haystack equip markers
   sql/fdd/input_contract.json     role scales and typed scratch relations
 
 For every role it records the NF classes that fill it and a Haystack marker set used when a
@@ -34,12 +34,12 @@ sys.path.insert(0, str(ROOT / "scripts/nf"))
 from input_contract import load_source  # noqa: E402
 
 
-def derived_markers(name: str) -> list[str]:
-    """discharge-air-temp -> [discharge, air, temp, sensor]; *-sp / *-cmd keep their kind."""
-    parts = name.split("-")
-    kind = parts[-1] if parts[-1] in ("sp", "cmd", "sensor", "status") else "sensor"
-    body = parts[:-1] if parts[-1] in ("sp", "cmd", "sensor", "status") else parts
-    return body + ["sensor" if kind == "status" else kind]
+#: Binding fields copied from a role's `haystack` section in roles/openfdd-roles.json.
+BINDING_KEYS = ("classes", "markers", "alt_markers", "custom_markers", "forbid", "equip_markers", "equip_forbid",
+                "binding_scope", "optional")
+
+#: Mapped roles that legitimately have no point binding: resolved from sql/fdd/run_proof.json, not from a point.
+UNBOUND_ROLES = frozenset({"operating_status"})
 
 
 def build() -> dict:
@@ -53,10 +53,8 @@ def build() -> dict:
         rule_id: [sql_role_by_name[name] for name in names]
         for rule_id, names in sweep_roles.items()
     }
-    classes = set(json.loads((ROOT / "nf-app/rules/nf_classes.json").read_text(encoding="utf-8"))["classes"])
-    overrides = json.loads((ROOT / "nf-app/rules/role_overrides.json").read_text(encoding="utf-8"))
-    overrides.pop("_doc", None)
-    kinds = overrides.pop("_equipment_kinds")
+    contract_roles = {r["role"]: r.get("haystack") for r in json.loads((ROOT / "roles/openfdd-roles.json").read_text(encoding="utf-8"))["roles"]}
+    kinds = json.loads((ROOT / "sql/fdd/equipment_kinds.json").read_text(encoding="utf-8"))
     kinds.pop("_doc", None)
     registry = yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
     operating_status = json.loads((ROOT / "sql/fdd/run_proof.json").read_text(encoding="utf-8"))
@@ -65,21 +63,21 @@ def build() -> dict:
     if bad_proof:
         raise SystemExit(f"sql/fdd/run_proof.json names roles absent from role_map.json: {bad_proof}")
 
-    bad = sorted({c for o in overrides.values() for c in o["classes"] if c not in classes})
-    if bad:
-        raise SystemExit(f"role_overrides.json names classes NF does not have: {bad}")
-    unnamed = sorted(r for r in set(overrides) - set(role_map) if "name" not in overrides[r])
-    if unnamed:
-        raise SystemExit(f"role_overrides.json roles not in role_map.json need a \"name\": {unnamed}")
+    no_binding = sorted(set(role_map) - set(contract_roles))
+    if no_binding:
+        raise SystemExit(f"roles/openfdd-roles.json lacks roles named in sql/fdd/role_map.json: {no_binding}")
+    unbound = sorted(r for r in role_map if r not in UNBOUND_ROLES
+                     and not ((contract_roles[r] or {}).get("markers") or (contract_roles[r] or {}).get("classes")))
+    if unbound:
+        raise SystemExit(f"roles/openfdd-roles.json gives these mapped roles no haystack markers or classes, so no point "
+                         f"could ever bind and their rules would never run: {unbound}")
 
     scales = {role: spec["scale"] for role, spec in load_source()["roles"].items()}
     roles = {}
-    for role, name in sorted({**role_map, **{r: o["name"] for r, o in overrides.items() if r not in role_map}}.items()):
-        if role in overrides:
-            roles[role] = {"name": name, **{k: v for k, v in overrides[role].items() if k != "name"}}
-        else:
-            found = [c for c in (name, f"{name}-sensor", f"{name}-cmd", f"{name}-status") if c in classes]
-            roles[role] = {"name": name, "classes": found, "markers": derived_markers(name)}
+    for role, name in sorted(role_map.items()):
+        hay = contract_roles[role] or {}
+        # An empty forbid list means "no forbid"; omit it as the shipped catalog always has (fdd.js treats both alike).
+        roles[role] = {"name": name, **{k: v for k, v in hay.items() if k in BINDING_KEYS and not (k == "forbid" and not v)}}
 
     no_scale = sorted(set(roles) - set(scales))
     extra = sorted(set(scales) - set(roles))
@@ -97,7 +95,7 @@ def build() -> dict:
         missing = sorted({x for x in req + opt if x not in roles})
         unknown_kinds = sorted(set(r.get("equipment_kinds") or []) - set(kinds))
         if unknown_kinds:
-            raise SystemExit(f"rule {r['rule_id']}: equipment kinds missing from _equipment_kinds: {unknown_kinds}")
+            raise SystemExit(f"rule {r['rule_id']}: equipment kinds missing from equipment_kinds.json: {unknown_kinds}")
         rules.append({
             "id": r["rule_id"],
             "description": r.get("description", ""),
@@ -115,7 +113,7 @@ def build() -> dict:
     return {
         "_generated_by": "scripts/nf/build_rule_catalog.py",
         "source": ["sql/fdd/registry.yaml", "sql/fdd/role_map.json", "sql/fdd/input_contract.json",
-                   "open_fdd/data/sensor_sweep_roles.json", "nf-app/rules/role_overrides.json", "sql/fdd/run_proof.json"],
+                   "open_fdd/data/sensor_sweep_roles.json", "roles/openfdd-roles.json", "sql/fdd/equipment_kinds.json", "sql/fdd/run_proof.json"],
         "equipment_kinds": kinds,
         "roles": roles,
         "sensor_sweep_roles": sensor_sweep_roles,

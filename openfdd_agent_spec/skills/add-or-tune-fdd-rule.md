@@ -5,8 +5,8 @@ description: Add or tune an FDD rule in sql/fdd and rebuild the catalog, SQL pac
 # Add or tune an FDD rule
 
 1. Edit the rule SQL in `sql/fdd/postgres/rules/` and its entry in `sql/fdd/registry.yaml` (roles, parameters with
-   SI units and defaults, `confirm_seconds`). New legacy role keys: `sql/fdd/role_map.json`; NF-class overrides:
-   `nf-app/rules/role_overrides.json`. Canonical names stay in `roles/openfdd-roles.json`. Thresholds are SI and the
+   SI units and defaults, `confirm_seconds`). New legacy role keys: `sql/fdd/role_map.json`; role bindings (NF classes, markers) come from the
+   `haystack` section of `roles/openfdd-roles.json`; equipment kinds are in `sql/fdd/equipment_kinds.json`. Thresholds are SI and the
    unit is shown; never convert in SQL. One user-facing timer: `confirm_min` or the single window length. Other delays
    are `internal_constants`. Shipped numbers are SI starters. Cite Guideline 36 from `docs/rules/defaults-g36.md`; do
    not copy a G36 table value in as the default unless the registry already says so.

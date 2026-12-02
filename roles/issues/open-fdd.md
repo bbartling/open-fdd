@@ -220,7 +220,7 @@ start/stop command. Set `rule_input: true` and `consumers.open-fdd: read` on tha
 
 ## Haystack binding changes
 
-Bindings in `nf-app/rules/role_overrides.json` (and so `fdd-catalog.json`) change for these 40 keys. The roles file is
+Bindings in `roles/openfdd-roles.json` (and so `fdd-catalog.json`) change for these 40 keys. The roles file is
 the source; the catalog builder reads it. Also copy `equip_forbid`: `discharge_air_temperature` forbids parent
 `airTerminalUnit` (that point binds `terminal_unit_discharge_air_temperature`); the supply-fan roles forbid parent
 `coolingTower`, and `supply_fan_operating_status` also forbids parent `boiler`; `electric_power` forbids parent `chiller` and the point marker `fan`.
@@ -325,7 +325,7 @@ the source; the catalog builder reads it. Also copy `equip_forbid`: `discharge_a
       `tuning_catalog.json`, `runtime_defaults.json`, `registry.yaml`, `oracle_catalog.json`, `port_manifest.json`
 - [ ] `sql/fdd/postgres/**/*.sql`: 79 files reference legacy keys
 - [ ] `sql/fdd/schema/core.sql` plus its `open_fdd/data/core.sql` copy (role migration, tuning x100)
-- [ ] `nf-app/rules/role_overrides.json`, `nf-app/rules/analytics/*.sql`
+- [ ] `nf-app/rules/analytics/*.sql`
 - [ ] Regenerate, never hand-edit: `nf-app/static/fdd-catalog.json`, `nf-app/rules/pack-postgres.json`,
       `nf-app/rules/pack-sqlite.json`, `open_fdd/data/fdd-catalog.json`, `docs/rules/*.md`
 - [ ] `scripts/nf/build_rule_catalog.py`, `build_sql_pack.py`, `docs_units.py`, `gen_cookbook.py`,

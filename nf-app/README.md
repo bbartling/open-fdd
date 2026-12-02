@@ -53,7 +53,7 @@ does not load any FDD / RCx / SPARQL code. The default range of every history vi
 ```bash
 node nf-app/dev/mock-nf.mjs                      # http://127.0.0.1:8765/api/v1/apps/static/open-fdd/
 node --test nf-app/tests/*.test.mjs              # unit + parity tests (no NF needed)
-python3 scripts/nf/build_rule_catalog.py         # after editing sql/fdd registry/role map or rules/role_overrides.json
+python3 scripts/nf/build_rule_catalog.py         # after editing sql/fdd registry/role map/equipment_kinds.json or roles/openfdd-roles.json
 python3 scripts/nf/build_sql_pack.py             # after editing sql/fdd rules (re-renders + re-translates both packs)
 node scripts/nf/measure_engines.mjs sqlite 1 7   # engine memory/time check
 ```
