@@ -781,7 +781,7 @@ test("occupied zone temperature range (5.0.22): saved with the calendar, it driv
   assert.equal(v2.parameters.rule_params.effective.zone_t_hi, 27);
   assert.equal((await call({ action: "reset", site: SITE, rule_id: "OCC-CALENDAR", expected_revision: 3 })).ok, true);
   const t3 = await hook.loadRoleLimitOverrides({ engine, pack, log: () => {} });
-  assert.equal(t3.forRule(SITE, EQ, "SCHED-1"), null, "calendar reset: the shipped 70-75 F band applies again");
+  assert.equal(t3.forRule(SITE, EQ, "SCHED-1"), null, "calendar reset: the shipped 69-75 F band applies again");
   const v3 = t3.forRule(SITE, EQ, "VAV-1");
   assert.equal(v3.parameters.zone_band, undefined); assert.equal(v3.parameters.rule_params.effective.zone_t_hi, 27);
   await db.query("DELETE FROM fdd.rule_config WHERE site_id = $1", [SITE]);

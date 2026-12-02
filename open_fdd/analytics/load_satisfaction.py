@@ -17,18 +17,27 @@ def _numeric(series: pd.Series) -> pd.Series:
     return pd.to_numeric(series, errors="coerce")
 
 
+#: the zone band upper limit (80 F, shared/zone-band.js); a larger value is a degF typo
+COMFORT_MAX_C = 26.666667
+
+
 def aggregate_load_satisfaction(
     frames: dict[str, pd.DataFrame],
     role_map: dict[str, Any] | None = None,
     *,
-    comfort_low: float = 70.0,
-    comfort_high: float = 75.0,
-    sat_band: float = 2.0,
+    comfort_low: float = 20.555556,
+    comfort_high: float = 23.888889,
+    sat_band: float = 1.111111,
 ) -> dict[str, Any]:
     """Compute building-wide zone and AHU SAT satisfaction; inject onto chillers.
 
+    SI only: comfort_low / comfort_high in degC (default 69-75 F), sat_band in delta degC (default 2 delta F).
     Mutates chiller frames in place. Absent evidence is never treated as satisfied.
     """
+    if max(comfort_low, comfort_high) > COMFORT_MAX_C:
+        raise ValueError(
+            f"comfort band {comfort_low}..{comfort_high} is above {COMFORT_MAX_C:.3f} degC (80 F): pass degC, not degF"
+        )
     rm = role_map or {}
     lo = float(min(comfort_low, comfort_high))
     hi = float(max(comfort_low, comfort_high))
