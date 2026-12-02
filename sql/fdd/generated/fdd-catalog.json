@@ -1300,6 +1300,13 @@
    ],
    "binding_scope": "derived",
    "scale": "boolean"
+  },
+  "zone_satisfied_fraction": {
+   "name": "zone_satisfied_fraction",
+   "classes": [],
+   "markers": [],
+   "binding_scope": "derived",
+   "scale": "PERCENT"
   }
  },
  "sensor_sweep_roles": {

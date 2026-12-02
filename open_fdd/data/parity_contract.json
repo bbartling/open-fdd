@@ -308,6 +308,10 @@
   {
    "name": "zone_load_satisfied_status",
    "type": "double"
+  },
+  {
+   "name": "zone_satisfied_fraction",
+   "type": "double"
   }
  ],
  "confirm_min": {

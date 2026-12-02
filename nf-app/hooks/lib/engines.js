@@ -229,6 +229,46 @@ async function createTimescale(pack, opts = {}) {
         [equipId, ts.map((d) => d.toISOString()), ts.map((d) => (at(d.getTime()) ? 1 : 0))]);
       return upd.rowCount;
     },
+    /**
+     * Write the site's zone_satisfied_fraction (at(ms) -> 0-1 | null) onto this equipment's session history rows, after load().
+     * Only called for equipment that has a rule asking for it. NULL stays NULL. Returns the number of rows updated.
+     */
+    async zoneFraction(equipId, at) {
+      const res = await client.query("SELECT DISTINCT timestamp_utc FROM pg_temp.history WHERE equipment_id = $1", [equipId]);
+      const rows = res.rows.map((r) => new Date(r.timestamp_utc)).map((d) => [d.toISOString(), at(d.getTime())]).filter(([, v]) => v != null);
+      if (!rows.length) return 0;
+      const upd = await client.query(
+        `UPDATE pg_temp.history h SET zone_satisfied_fraction = v.f
+         FROM unnest($2::timestamptz[], $3::float8[]) AS v(ts, f)
+         WHERE h.equipment_id = $1 AND h.timestamp_utc = v.ts`,
+        [equipId, rows.map((r) => r[0]), rows.map((r) => r[1])]);
+      return upd.rowCount;
+    },
+    /**
+     * sql/analytics/zone_satisfied_fraction.sql on this session: samples = [{ zone_key, ts_ms, value }] (degC, finite), grid = [ms].
+     * Returns [{ t_ms, n_valid, n_satisfied, zone_satisfied_fraction | null }] over the grid. The two relations are session temp tables.
+     */
+    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds }) {
+      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds });
+      await client.query("DROP TABLE IF EXISTS pg_temp.zsf_sample");
+      await client.query("DROP TABLE IF EXISTS pg_temp.zsf_grid");
+      await client.query("CREATE TEMP TABLE zsf_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)");
+      await client.query("CREATE TEMP TABLE zsf_grid (t_ms BIGINT)");
+      try {
+        for (let i = 0; i < samples.length; i += 20000) {
+          const part = samples.slice(i, i + 20000);
+          await client.query("INSERT INTO zsf_sample SELECT * FROM unnest($1::text[], $2::bigint[], $3::float8[])",
+            [part.map((x) => x.zone_key), part.map((x) => Math.round(x.ts_ms)), part.map((x) => x.value)]);
+        }
+        if (grid.length) await client.query("INSERT INTO zsf_grid SELECT unnest($1::bigint[])", [grid.map((t) => Math.round(t))]);
+        const res = await client.query(sql);
+        return res.rows.map((r) => ({ t_ms: Number(r.t_ms), n_valid: Number(r.n_valid), n_satisfied: Number(r.n_satisfied || 0),
+          zone_satisfied_fraction: r.zone_satisfied_fraction == null ? null : Number(r.zone_satisfied_fraction) }));
+      } finally {
+        await client.query("DROP TABLE IF EXISTS pg_temp.zsf_sample");
+        await client.query("DROP TABLE IF EXISTS pg_temp.zsf_grid");
+      }
+    },
     /** Mirror the bound points of one equipment into fdd.point (load() does this itself). */
     syncPoints: (args) => ts.syncPoints(client, { siteId: args.siteId || "", equipId: args.equipId, rows: ts.pointRows({ pack, ...args }) }),
     /** sql: optional { sql, timeline_sql } of this rule re-rendered with role-limit overrides (#1589); default the pack's. */
@@ -455,6 +495,30 @@ async function createDuckDb(pack, opts = {}) {
       const rule = pack.rules[ruleId] ? ruleOf(ruleId, sql) : null;
       if (!rule || !rule.timeline_sql) return [];
       return runSql(ruleId, rule.timeline_sql, "timeline");
+    },
+    /**
+     * sql/analytics/zone_satisfied_fraction.sql on this connection: samples = [{ zone_key, ts_ms, value }] (degC, finite),
+     * grid = [ms]. Returns [{ t_ms, n_valid, n_satisfied, zone_satisfied_fraction | null }] over the grid. The two relations
+     * are TEMP tables dropped afterwards. The hook calls it once per site per run.
+     */
+    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds }) {
+      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds });
+      await conn.run("CREATE OR REPLACE TEMP TABLE zsf_sample (zone_key VARCHAR, ts_ms BIGINT, value DOUBLE)");
+      await conn.run("CREATE OR REPLACE TEMP TABLE zsf_grid (t_ms BIGINT)");
+      try {
+        const fill = async (table, rows, put) => {
+          if (!rows.length) return;
+          const app = await conn.createAppender(table, "main", "temp");
+          try { for (const r of rows) { put(app, r); app.endRow(); } app.flushSync(); } finally { app.closeSync(); }
+        };
+        await fill("zsf_sample", samples, (a, x) => { a.appendVarchar(String(x.zone_key)); a.appendBigInt(BigInt(Math.round(x.ts_ms))); a.appendDouble(Number(x.value)); });
+        await fill("zsf_grid", grid, (a, t) => a.appendBigInt(BigInt(Math.round(t))));
+        return duckRows(await conn.runAndReadAll(sql)).map((r) => ({ t_ms: Number(r.t_ms), n_valid: Number(r.n_valid), n_satisfied: Number(r.n_satisfied || 0),
+          zone_satisfied_fraction: r.zone_satisfied_fraction == null ? null : Number(r.zone_satisfied_fraction) }));
+      } finally {
+        await conn.run("DROP TABLE IF EXISTS zsf_sample");
+        await conn.run("DROP TABLE IF EXISTS zsf_grid");
+      }
     },
     /** Raw point ids already stored under parquetDir. Absent when this connection has no Parquet directory. */
     ...(parquet ? {

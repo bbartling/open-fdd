@@ -160,6 +160,17 @@ function renderRuntimeSkipped(engine, { siteId = "local", equipmentIds = null, s
   });
 }
 
+/**
+ * sql_zone_fraction.render_zone_fraction_sql: sql/analytics/zone_satisfied_fraction.sql with the band (degC, inclusive) and
+ * the as-of limit filled in. It reads the session relations zsf_sample (zone_key, ts_ms, value) and zsf_grid (t_ms).
+ */
+function renderZoneFraction({ lo, hi, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS }) {
+  const l = Number(lo), h = Number(hi);
+  if (!Number.isFinite(l) || !Number.isFinite(h)) throw new Error("lo and hi must be finite");
+  if (l > h) throw new Error("lo must not be above hi");
+  return render("zone_satisfied_fraction", { lo: pyRepr(l), hi: pyRepr(h), max_gap_ms: gapMs(maxGapSeconds) });
+}
+
 /** sql_mech_cooling.render_mech_bins_sql (plan = { candidates, gates, oats }). */
 function renderMechBins(engine, plan, { siteId = "local", startMs = null, endMs = null, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS } = {}) {
   checkEngine(engine);
@@ -455,5 +466,5 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
 module.exports = {
   runtimeFromGrid, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
   TS_MS, MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS, ELAPSED_MAX_GAP_SECONDS, ECON_DIAG_DT_MIN_C, BAS_WEB_BAND_C,
-  pyRepr, inline, render, renderRuntime, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
+  pyRepr, inline, render, renderRuntime, renderZoneFraction, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
 };
