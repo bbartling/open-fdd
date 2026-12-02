@@ -66,6 +66,8 @@ COMMON_OPTIONS = [
 ENGINE_OPTIONS = [
     _opt("engine", "FDD engine: auto | duckdb | timescale. auto uses DuckDB unless Timescale is configured. sqlite and pglite were removed.", "auto"),
     _opt("windowHours", "Trailing window per FDD run, hours", "24"),
+    _opt("duckdbMemoryLimit", "DuckDB backend: memory cap of the engine, e.g. 96MB (Pi-safe) or 256MB, 1GB on a bigger box. Blank = 256MB", "96MB"),
+    _opt("duckdbThreads", "DuckDB backend: engine threads (1 on a Raspberry Pi). Blank = 2", "1"),
     _opt("timescale", 'Timescale connection as JSON {"host","port","database","user","password"} or a postgres:// URL (a secret)'),
 ]
 
@@ -74,6 +76,8 @@ def options_for(recipe: str | None = None) -> list[dict]:
     engine_default = "timescale" if recipe == "timescale" else "auto"
     engine = [dict(o) for o in ENGINE_OPTIONS]
     engine[0] = _opt(engine[0]["name"], engine[0]["description"], engine_default)
+    if recipe == "timescale":                           # DuckDB caps only: the Timescale build runs its SQL on the server
+        engine = [_opt(o["name"], o["description"], "") if o["name"].startswith("duckdb") else o for o in engine]
     return COMMON_OPTIONS + engine
 
 
@@ -113,6 +117,13 @@ def apply_recipe(tree: Path, recipe: str) -> None:
         meta.pop("optionalDependencies", None)
         meta.pop("devDependencies", None)
         pkg.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    if recipe == "timescale":
+        # The DuckDB hook caps (runtimeConfig.memoryLimit, sized for a 1 GB Pi) are dropped: the Timescale build runs the
+        # rules on the server and is for multi-site boxes, where a 128 MB hook limit would only get in the way.
+        for hp in sorted((tree / "hooks-update").glob("*.json")):
+            hook = json.loads(hp.read_text(encoding="utf-8"))
+            if hook.pop("runtimeConfig", None) is not None:
+                hp.write_text(json.dumps(hook, indent=2) + "\n", encoding="utf-8")
     native = json.loads((tree / "app.json").read_text(encoding="utf-8"))
     for opt in native.get("options", []):
         if opt.get("name") == "engine":

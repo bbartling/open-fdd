@@ -67,3 +67,41 @@ def test_zip_is_reproducible_and_rooted(tmp_path):
     with zipfile.ZipFile(z1) as z:
         names = z.namelist()
     assert "app.json" in names and "hooks-update/weather.json" in names and not any(n.startswith("open-fdd") for n in names)
+
+
+CAPS = {"weather": 64, "fdd": 128, "sparql": 96, "rdf": 64}
+
+
+def _hooks(tree):
+    return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (tree / "hooks-update").glob("*.json")}
+
+
+def test_duckdb_build_is_pi_safe(tmp_path):
+    tree, _ = dist.build(tmp_path, "duckdb")
+    hooks = _hooks(tree)
+    for hid, mb in CAPS.items():
+        assert hooks[hid]["runtimeConfig"]["memoryLimit"] == mb, hid
+    opts = {o["name"]: o["defaultValue"]["string"] for o in json.loads((tree / "app.json").read_text(encoding="utf-8"))["options"]}
+    assert opts["duckdbMemoryLimit"] == "96MB" and opts["duckdbThreads"] == "1"
+
+
+def test_timescale_build_drops_the_duckdb_caps(tmp_path):
+    tree, _ = dist.build(tmp_path, "timescale")
+    assert not any("runtimeConfig" in h for h in _hooks(tree).values())
+    opts = {o["name"]: o["defaultValue"]["string"] for o in json.loads((tree / "app.json").read_text(encoding="utf-8"))["options"]}
+    assert opts["engine"] == "timescale" and opts["duckdbMemoryLimit"] == "" and opts["duckdbThreads"] == ""
+
+
+def test_duckdb_option_names_match_what_the_hook_reads():
+    fdd = (ROOT / "nf-app" / "hooks" / "fdd.js").read_text(encoding="utf-8")
+    assert "config.duckdbMemoryLimit" in fdd and "config.duckdbThreads" in fdd
+
+
+def test_zip_names(tmp_path):
+    assert dist.main(["--out", str(tmp_path), "--zip"]) == 0
+    zips = sorted(p.name for p in tmp_path.glob("*.zip"))
+    assert len(zips) == 2
+    assert zips[0].startswith("open-fdd-") and zips[0].endswith("-duckdb.zip")
+    assert zips[1].startswith("open-fdd-") and zips[1].endswith("-timescale.zip")
+    v = zips[0][len("open-fdd-"):-len("-duckdb.zip")]
+    assert zips == [f"open-fdd-{v}-duckdb.zip", f"open-fdd-{v}-timescale.zip"] and re.fullmatch(r"\d+\.\d+\.\d+", v)
