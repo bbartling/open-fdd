@@ -1484,7 +1484,7 @@ Excess / wasted unoccupied fan runtime when the zone is already in the comfort b
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `comfort_high` | Zone comfort high | 23.8889 | 12.7778 | 32.2222 | °C |
-| `comfort_low` | Zone comfort low | 21.1111 | 10 | 26.6667 | °C |
+| `comfort_low` | Zone comfort low | 20.5556 | 10 | 26.6667 | °C |
 | `confirm_min` | Fault confirm delay | 30 | 0 | 60 | min |
 
 **Outputs**
@@ -1758,7 +1758,7 @@ Zone comfort band during occupied hours when occupancy is set; unoccupied setbac
 | `confirm_min` | Fault confirm delay | 15 | 0 | 60 | min |
 | `require_occupied` | Require occupied | 1 | 0 | 1 | 0/1 |
 | `zone_t_hi` | Zone high | 23.8889 | 22.2222 | 29.4444 | °C |
-| `zone_t_lo` | Zone low | 21.1111 | 12.7778 | 22.2222 | °C |
+| `zone_t_lo` | Zone low | 20.5556 | 12.7778 | 22.2222 | °C |
 
 **Outputs**
 

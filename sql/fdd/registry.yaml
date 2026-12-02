@@ -46,7 +46,7 @@ rules:
   parameters:
     zone_t_lo:
       label: Zone low
-      default: 21.111111111
+      default: 20.5555556
       min: 12.777777778
       max: 22.222222222
       step: 0.277777778
@@ -4560,7 +4560,7 @@ rules:
       sql_placeholder: CONFIRM_SECONDS
     comfort_low:
       label: Zone comfort low
-      default: 21.111111
+      default: 20.5555556
       min: 10.0
       max: 26.666667
       step: 0.277778

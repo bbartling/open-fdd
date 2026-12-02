@@ -1470,7 +1470,7 @@
    "unmapped_roles": [],
    "confirm_seconds": 900,
    "parameters": {
-    "zone_t_lo": 21.111111111,
+    "zone_t_lo": 20.5555556,
     "zone_t_hi": 23.888888889,
     "require_occupied": 1.0,
     "confirm_seconds": 900
@@ -3360,7 +3360,7 @@
    "confirm_seconds": 1800,
    "parameters": {
     "confirm_seconds": 1800.0,
-    "comfort_low": 21.111111,
+    "comfort_low": 20.5555556,
     "comfort_high": 23.888889
    },
    "operating_status": "exempt",

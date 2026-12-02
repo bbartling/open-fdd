@@ -1382,14 +1382,14 @@ def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Serie
 
 def _zone_comfort_band(p: dict | None, role_units: dict | None = None) -> tuple[float, float]:
     _ = role_units
-    lo = _f(p, "zone_lo", 21.111111)
+    lo = _f(p, "zone_lo", 20.555556)
     hi = _f(p, "zone_hi", 23.888889)
     return lo, hi
 
 
 def vav1(d, p, poll):
     """Comfort band during occupied hours when a schedule or occ column is set."""
-    lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 21.111111))
+    lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 20.555556))
     hi = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_hi", 23.888889))
     zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
     occupied, _src = vav1_occupied_mask(d, p)
@@ -1992,7 +1992,7 @@ def sched1(d, p, poll):
     base = unoccupied & as_bool(d["supply_fan_operating_status"])
     if "zone_air_temperature" not in d.columns or d["zone_air_temperature"].notna().sum() == 0:
         return base
-    lo = _f(p, "comfort_low", 21.111111)
+    lo = _f(p, "comfort_low", 20.555556)
     hi = _f(p, "comfort_high", 23.888889)
     zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
     in_band = zt.notna() & (zt >= lo) & (zt <= hi)
@@ -2546,11 +2546,11 @@ RULES: list[CookbookRule] = [
     # --- VAV zones ---
     CookbookRule("VAV-1", "Zone comfort band", "vav", ["vav", "zone_other", "heatpump", "baseboard"],
         ["zone_air_temperature"],
-        "Zone temp outside zone_lo–zone_hi (default 21.1–23.9 °C) during occupied hours when an "
+        "Zone temp outside zone_lo–zone_hi (default 20.6–23.9 °C) during occupied hours when an "
         "occupancy column or Overview calendar is set (require_occupied, default on). "
         "Unoccupied setback stays on VAV-2.",
         vav1, params=[
-            CookbookParam("zone_lo", "Zone low", "°C", 12.777778, 22.222222, 0.5, 21.111111),
+            CookbookParam("zone_lo", "Zone low", "°C", 12.777778, 22.222222, 0.5, 20.555556),
             CookbookParam("zone_hi", "Zone high", "°C", 22.222222, 29.444444, 0.5, 23.888889),
             CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),
             CONFIRM_PARAM()],
@@ -2737,10 +2737,10 @@ RULES: list[CookbookRule] = [
         ["occupancy_status", "supply_fan_operating_status"],
         "Fan running while occupancy is unoccupied (Overview calendar → occupancy_status). "
         "When zone_air_temperature is mapped, also require zone inside comfort_low…comfort_high "
-        "(defaults 21.1–23.9 °C; synced from Overview zone band).",
+        "(defaults 20.6–23.9 °C; synced from Overview zone band).",
         sched1,
         params=[
-            CookbookParam("comfort_low", "Comfort low", "°C", 10.0, 26.666667, 0.277778, 21.111111),
+            CookbookParam("comfort_low", "Comfort low", "°C", 10.0, 26.666667, 0.277778, 20.555556),
             CookbookParam("comfort_high", "Comfort high", "°C", 12.777778, 32.222222, 0.277778, 23.888889),
             CONFIRM_PARAM(),
         ],

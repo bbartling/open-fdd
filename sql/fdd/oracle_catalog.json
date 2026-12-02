@@ -4120,7 +4120,7 @@
     "optional_roles": [
       "zone_air_temperature"
     ],
-    "equation": "Fan running while occupancy is unoccupied (Overview calendar \u2192 occupancy_status). When zone_air_temperature is mapped, also require zone inside comfort_low\u2026comfort_high (defaults 21.1\u201323.9\u00b0C; synced from Overview zone band).",
+    "equation": "Fan running while occupancy is unoccupied (Overview calendar \u2192 occupancy_status). When zone_air_temperature is mapped, also require zone inside comfort_low\u2026comfort_high (defaults 20.6\u201323.9\u00b0C; synced from Overview zone band).",
     "summary": "Flags fan runtime during unoccupied hours from the Overview calendar.",
     "confirm_seconds": 1800,
     "sensor_sweep": false,
@@ -4133,7 +4133,7 @@
         "min": 15.555556,
         "max": 25.555556,
         "step": 0.277778,
-        "default": 21.111111,
+        "default": 20.555556,
         "direction": ""
       },
       {
