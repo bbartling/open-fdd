@@ -434,3 +434,15 @@ def test_a_point_with_no_samples_answers_an_empty_series():
     """{"u1": []} is a point with no samples in the window: valid, and distinct from a missing series entry."""
     got = sd.fetch(_one(series={"u1": []}), "SELECT ?uuid WHERE {}", T0, T1, bucket="raw")
     assert got is not None
+
+
+def test_app_aliases_map_to_open_fdd_with_a_deprecation_note(capsys):
+    import pytest
+    from open_fdd.nf import sparql_data as sd
+    for alias in ("full", "lite", "duckdb", "Lite"):
+        with pytest.warns(DeprecationWarning, match="deprecated"):
+            assert sd.normalize_app_id(alias) == "open-fdd"
+        assert "deprecated" in capsys.readouterr().err
+    for keep in ("open-fdd", "open-fdd-lite", "open-fdd-duckdb", "my-app"):
+        assert sd.normalize_app_id(keep) == keep
+    assert sd.normalize_app_id(None) == "open-fdd" and sd.normalize_app_id("") == "open-fdd"

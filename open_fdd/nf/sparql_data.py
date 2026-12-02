@@ -24,6 +24,8 @@ the catalog binding (NF class, then markers). No fault math lives here: ``run_ru
 from __future__ import annotations
 
 import re
+import sys
+import warnings
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping
@@ -33,6 +35,22 @@ from open_fdd.nf.client import NFClient, NFError, to_iso_z, parse_nf_ts
 APP_ID = "open-fdd"
 # Retired app ids: the DuckDB install was merged into ``open-fdd``. A box that has not upgraded still serves one of these.
 RETIRED_APP_IDS = ("open-fdd-duckdb", "open-fdd-lite")
+
+# Edition names the CLIs' ``--app`` took before 5.0.23 (``full`` | ``lite``, and ``duckdb``): all mean ``open-fdd`` now.
+# The retired ids ``open-fdd-duckdb`` / ``open-fdd-lite`` are real app ids on a box that has not upgraded and pass through.
+APP_ALIASES = ("full", "lite", "duckdb")
+
+
+def normalize_app_id(app: str | None) -> str:
+    """``--app`` value to an NF app id: ``full`` / ``lite`` / ``duckdb`` become ``open-fdd`` with a DeprecationWarning and a
+    stderr note; anything else (including the retired ids) is returned as given."""
+    app = (app or APP_ID).strip() or APP_ID
+    if app.lower() in APP_ALIASES:
+        msg = f"--app {app} is deprecated: Open-FDD is one NF app, id {APP_ID!r}; using {APP_ID!r}"
+        warnings.warn(msg, DeprecationWarning, stacklevel=2)
+        print(f"note: {msg}", file=sys.stderr)
+        return APP_ID
+    return app
 
 
 def installed_app(apps: set[str] | frozenset[str]) -> str:
