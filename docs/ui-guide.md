@@ -24,7 +24,7 @@ Both backends show every tab.
 
 | Tab | Shows | Charts |
 |---|---|---|
-| Overview | Site summary. Sensor and process points for one equipment: live cards, status chips, I/O table, point table, history. Fault and timeline points stay on Fault detection. Overview also shows the weekly occupancy editor with its occupied zone temperature range slider and the retro-commissioning panels below. | History is a time-series line (step for Bool). Retro-commissioning types are in the next table. |
+| Overview | Site summary. Sensor and process points for one equipment: live cards, status chips, point table, history. Fault and timeline points stay on Fault detection. Overview also shows the weekly occupancy editor with its occupied zone temperature range slider and the retro-commissioning panels below. | History is a time-series line (step for Bool). Retro-commissioning types are in the next table. |
 | Charts | One catalog chart at a time. | See the catalog table. |
 | Analytics | Scatter, air-handler timeseries, VAV plots and energy. History loads when the tab opens. | See the catalog table. |
 | Fault detection | Fault / pass / skipped / insufficient chips, one open rule (SI thresholds, inputs, tune drawer), and a More section (fault heat map, fault charts, rule-input table). | Open rule: time-series lines, red shade for a confirmed fault, grey shade for equipment off, 0/1 fault lane. Heat map of fault hours. |
@@ -40,7 +40,6 @@ Defined in `charts.js`.
 |---|---|---|
 | `temps` | Temperatures | line, time axis |
 | `heatmap` | Hour-of-day heatmap | heatmap |
-| `daily` | Daily min / mean / max | candlestick used as a range bar |
 | `runtime` | Equipment runtime | bar (hours on) |
 | `psy` | Outdoor air: temp vs humidity | scatter |
 | `other` | All signals | line per unit, step line for on/off |

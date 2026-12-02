@@ -1009,43 +1009,6 @@ const CHARTS = [
     },
   },
   {
-    id: "daily", title: "Daily min / mean / max", desc: "Each temperature's range per day",
-    ranges: [72, 168], range: 168,
-    applies: (c) => c.cards.some(isTemp),
-    async build(c, hours) {
-      const temps = c.cards.filter(isTemp);
-      // Hourly MIN / MAX / AVERAGE from NF, folded into local days here (NF's daily
-      // windows are UTC-aligned). 3 small requests instead of every raw sample.
-      const [lo, hi, avg] = await Promise.all(["MIN", "MAX", "AVERAGE"].map((method) =>
-        fetchChartDisplay(c, temps, hours, { method, windowSec: 3600, preserveWindow: true })));
-      const days = [...byDay(avg.get(temps[0].uuid) || [], c.siteTz).keys()];
-      return {
-        hint: "hourly MIN / MAX / AVERAGE from NF, grouped by site day",
-        option: {
-          legend,
-          tooltip: { trigger: "item", formatter: (x) => `${x.seriesName} · ${x.name}<br>min ${fmt(x.value[3])} · mean ${fmt((x.value[1] + x.value[2]) / 2)} · max ${fmt(x.value[4])}` },
-          grid: { left: 50, right: 20, top: 36, bottom: 56 },
-          xAxis: { type: "category", data: days, ...axisStyle },
-          yAxis: { type: "value", scale: true, name: temps[0] ? dispUnit(temps[0]) : "", ...axisStyle },
-          // Candlestick as a range bar: open/close = mean (thin), low/high = min/max.
-          series: temps.map((p, i) => {
-            const L = byDay(lo.get(p.uuid), c.siteTz), H = byDay(hi.get(p.uuid), c.siteTz), A = byDay(avg.get(p.uuid), c.siteTz);
-            const col = palette()[i % palette().length];
-            return {
-              name: p.name, type: "candlestick", barMaxWidth: 10,
-              itemStyle: { color: col, color0: col, borderColor: col, borderColor0: col },
-              data: days.map((d) => {
-                if (!A.has(d)) return ["-", "-", "-", "-"];
-                const a = A.get(d), m = a.reduce((x, y) => x + y, 0) / a.length;
-                return [m - 0.15, m + 0.15, Math.min(...(L.get(d) || a)), Math.max(...(H.get(d) || a))];
-              }),
-            };
-          }),
-        },
-      };
-    },
-  },
-  {
     id: "runtime", title: "Equipment runtime", desc: "Hours on per day for each on/off point (fan, heat, …)",
     ranges: [72, 168], range: 168,
     applies: (c) => c.status.length > 0,

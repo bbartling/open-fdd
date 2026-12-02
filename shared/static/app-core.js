@@ -192,7 +192,6 @@ async function applyScope() {
   renderSummary();
   renderCards();
   renderChips();
-  renderOverviewIo();
   renderTab(activeTab);
   startStream();
   setLive(true, `live · ${new Date().toLocaleTimeString()}`);
@@ -304,39 +303,6 @@ function renderChips() {
     return `<span class="chip ${on ? "on" : ""}" title="${esc(p.dis)}&#10;${esc(p.tags.join(" "))}">
       <span class="led"></span>${esc(p.name)}<span class="state">${on ? "on" : "off"}</span></span>`;
   }).join("") : `<span class="sub">No Bool points tagged on this equipment.</span>`;
-}
-
-function renderOverviewIo() {
-  const tbody = $("overviewIoRows");
-  const hint = $("overviewIoHint");
-  if (!tbody) return;
-  const eqId = overviewEquipId();
-  if (!eqId) {
-    if (hint) hint.textContent = "no equipment modeled on this site";
-    tbody.innerHTML = `<tr><td colspan="7" class="sub">No modeled equipment is available on this site.</td></tr>`;
-    return;
-  }
-  const inv = scopedEquipmentInventory(model, scope.site, eqId);
-  const siteTz = siteTimeZone();
-  const fmtTs = (ts) => {
-    if (!ts) return "–";
-    const ms = parseTs(ts);
-    return Number.isFinite(ms) ? new Date(ms).toLocaleString(undefined, { timeZone: siteTz }) : ts;
-  };
-  const label = inv.equip ? equipLabelOf(inv.equip) : eqId;
-  if (hint) {
-    const gapNote = inv.gaps.length ? ` · ${inv.gaps.length} point${inv.gaps.length === 1 ? "" : "s"} skipped (missing siteRef)` : "";
-    hint.textContent = `${label} · ${inv.ioPoints.length} I/O point${inv.ioPoints.length === 1 ? "" : "s"}${inv.fddPoints.length ? ` · ${inv.fddPoints.length} FDD output${inv.fddPoints.length === 1 ? "" : "s"} excluded` : ""}${gapNote}`;
-  }
-  tbody.innerHTML = inv.ioPoints.length ? inv.ioPoints.map((row) => `<tr>
-    <td>${esc(row.label)}<div class="sub mono">${esc(row.uuid)}</div></td>
-    <td>${esc(row.roleLabel)}</td>
-    <td class="num">${esc(row.formattedValue)}</td>
-    <td>${esc(row.unit || "–")}</td>
-    <td class="sub">${esc(fmtTs(row.updatedTs))}</td>
-    <td class="sub">${row.historyAvailable ? "trended" : "current-only"}</td>
-    <td><span class="io-badge ${esc(row.status)}">${esc(row.status)}</span></td>
-  </tr>`).join("") : `<tr><td colspan="7" class="sub">No modeled I/O points belong to ${esc(label)}.</td></tr>`;
 }
 
 // ---- Charts tab -----------------------------------------------------------------------
@@ -770,7 +736,7 @@ function showTab(name) {
   // (a tab may keep its own state after the name, e.g. #fdd?equip=…&rule=…)
   if (location.hash.split(/[?&]/)[0] !== `#${name}`) window.history.replaceState(null, "", `#${name}`);
   ({ cards: points, weather: variables, status: statusPts } = scopedSets());
-  if (name === "overview") { renderCards(); renderChips(); renderOverviewIo(); }
+  if (name === "overview") { renderCards(); renderChips(); }
   renderTab(name);
   const pointsEl = requested === "points" ? document.getElementById("overviewPoints") : null;
   if (pointsEl && typeof pointsEl.scrollIntoView === "function") pointsEl.scrollIntoView();   // an old #points link lands on the section
@@ -809,7 +775,6 @@ function onUpdate(u) {
   uiTimer = setTimeout(() => {
     if (activeTab === "overview") {
       changed.forEach((k) => updateCard(k, true));
-      renderOverviewIo();
     }
     changed.clear();
     renderChips();
@@ -844,7 +809,7 @@ async function refreshLive() {
     }
     statusPts = scopedSets().status;
     renderChips();
-    if (activeTab === "overview") { renderOverviewIo(); renderPoints(); }
+    if (activeTab === "overview") { renderPoints(); }
     if (activeTab === "bacnet") renderBacnet().catch((e) => ($("bacHint").textContent = `BACnet server: ${e.message}`));
     setLive(true, `${streamUp ? "live (push)" : "polling"} · ${new Date().toLocaleTimeString()}`);
     return true;
