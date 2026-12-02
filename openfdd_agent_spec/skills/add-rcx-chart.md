@@ -6,7 +6,7 @@ description: Add an RCx chart (view) to the Open-FDD NF app with the bottom faul
 
 1. Pick the view module: `nf-app/static/rcx-overview.js`, `rcx-presets.js`, `fdd-plots.js` or `energy.js`.
 2. Register it with `rcxView({ id, group, title, kinds, roles: { required, optional }, scope: "equip"|"site", render })`
-   (`static/rcx.js`). Use role names that exist in `nf-app/static/fdd-catalog.json`; no site, equip or point names.
+   (`static/rcx.js`). Use role names that exist in `sql/fdd/generated/fdd-catalog.json` (the app serves a copy as `static/fdd-catalog.json`); no site, equip or point names.
 3. Fetch history with the shared helpers (NF resamples: `point/data ... window=Ns`). Work in SI; convert for display
    with `ofddUnits.fromSI` / `deltaFromSI`.
 4. Faults: only through `rcxWithFaultLane(option, [{ name, data: [[ms, 0|1], ...] }])`. No markers, shading or extra series.

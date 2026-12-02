@@ -159,7 +159,7 @@ The `history` columns are bare `DOUBLE PRECISION`. Every column has one declared
 
 `occupancy_status` is boolean. `supply_fan_speed_command` is `PERCENT` and is a history column; it is not a `rule_input` in roles 1.1.0. Saved point roles and tuning still resolve through `legacy_keys`.
 
-The role scales live in `input_contract.json`; `role_scales.json` is a generated compatibility view, and `input_contract.sql` is generated from the same declarations. `scripts/nf/build_rule_catalog.py` copies each scale into `nf-app/static/fdd-catalog.json` as `roles.<role>.scale`.
+The role scales live in `input_contract.json`; `role_scales.json` is a generated compatibility view, and `input_contract.sql` is generated from the same declarations. `scripts/nf/build_rule_catalog.py` copies each scale into `sql/fdd/generated/fdd-catalog.json` as `roles.<role>.scale`.
 
 **Ingest rule** (`siPlan` in `nf-app/hooks/fdd.js`; `hooks/lib/timescale.js` applies exactly its decisions). Decided per role from the point's declared unit and kind:
 

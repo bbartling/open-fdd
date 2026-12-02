@@ -26,7 +26,8 @@ of the role's classes, or when it carries every marker of the role. Class wins b
   `hot-water-plant` or `steam-plant` (or `hot`+`water`+`plant`) is a boiler, a `chilled-water-plant` a chilled-water plant,
   a `condenser-water-plant` a cooling tower. A combined plant (`hot`+`chilled`+`water`+`plant`) has both kinds: both rule
   families apply, each to the points it finds. Weather points fill weather roles only.
-- The role-to-class and marker map is `nf-app/static/fdd-catalog.json`. The [rule catalog](rules/) and
+- The role-to-class and marker map is the `haystack` binding of each role in `roles/openfdd-roles.json`; the generated
+  `sql/fdd/generated/fdd-catalog.json` carries it to the rules. The [rule catalog](rules/) and
   [cookbooks](rules/sql-cookbook.html) list each rule's roles.
 - **Run proof** is the one role no point fills by class: it is resolved from the model. An equipment proves itself by its own fan,
   pump, chiller or compressor status, then command; otherwise by the equipment that feeds it, through `airRef` (a VAV to its AHU),
