@@ -7,7 +7,7 @@ description: Deploy Open-FDD (DuckDB or Timescale install) to an NF box with nf_
 Need NF 3.10 or newer and a console login. Keep the env file outside git (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`).
 
 1. Run the tests first: `node --test nf-app/tests/*.test.mjs`.
-2. Choose the backend. There is one app (`nf-app/app.json`, id `open-fdd`). **1 GB boxes (Raspberry Pi 3) run it on the DuckDB backend only.** It runs
+2. Choose the backend. There is one app (`nf-app/app.json`, id `open-fdd`). **1 GB boxes (Raspberry Pi 3) run it on the DuckDB backend only, with the optional app options `duckdbMemoryLimit` `96MB` and `duckdbThreads` `1`; there are no caps by default.** It runs
    server-side Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet on disk) or Timescale. `auto` uses Timescale only
    when the `timescale` option is set, otherwise DuckDB. If `@duckdb/node-api` cannot load, the run fails.
    `duckdb>=2.0.1` is the Python parity pin only. Both backends answer SPARQL with the `oxigraph` npm package.

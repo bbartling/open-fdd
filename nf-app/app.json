@@ -138,10 +138,7 @@
         "rrule": "DTSTART:20261101T000000Z\nRRULE:FREQ=MINUTELY;INTERVAL=20"
       },
       "mode": "MODE_SCHEDULED",
-      "invokeTimeout": "190s",
-      "runtimeConfig": {
-        "memoryLimit": 64
-      }
+      "invokeTimeout": "190s"
     },
     {
       "id": "fdd",
@@ -158,10 +155,7 @@
         "rrule": "DTSTART:20261101T000700Z\nRRULE:FREQ=HOURLY;INTERVAL=1"
       },
       "mode": "MODE_SCHEDULED",
-      "invokeTimeout": "300s",
-      "runtimeConfig": {
-        "memoryLimit": 128
-      }
+      "invokeTimeout": "300s"
     },
     {
       "id": "sparql",
@@ -171,10 +165,7 @@
         "noPoints": true
       },
       "mode": "MODE_ON_REQUEST",
-      "invokeTimeout": "60s",
-      "runtimeConfig": {
-        "memoryLimit": 96
-      }
+      "invokeTimeout": "60s"
     },
     {
       "id": "analytics",
@@ -234,10 +225,7 @@
         "noPoints": true
       },
       "mode": "MODE_ON_REQUEST",
-      "invokeTimeout": "60s",
-      "runtimeConfig": {
-        "memoryLimit": 64
-      }
+      "invokeTimeout": "60s"
     }
   ]
 }

@@ -69,27 +69,22 @@ def test_zip_is_reproducible_and_rooted(tmp_path):
     assert "app.json" in names and "hooks-update/weather.json" in names and not any(n.startswith("open-fdd") for n in names)
 
 
-CAPS = {"weather": 64, "fdd": 128, "sparql": 96, "rdf": 64}
-
-
 def _hooks(tree):
     return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (tree / "hooks-update").glob("*.json")}
 
 
-def test_duckdb_build_is_pi_safe(tmp_path):
-    tree, _ = dist.build(tmp_path, "duckdb")
-    hooks = _hooks(tree)
-    for hid, mb in CAPS.items():
-        assert hooks[hid]["runtimeConfig"]["memoryLimit"] == mb, hid
-    opts = {o["name"]: o["defaultValue"]["string"] for o in json.loads((tree / "app.json").read_text(encoding="utf-8"))["options"]}
-    assert opts["duckdbMemoryLimit"] == "96MB" and opts["duckdbThreads"] == "1"
+def _opts(tree):
+    return {o["name"]: o.get("defaultValue", {}).get("string") for o in json.loads((tree / "app.json").read_text(encoding="utf-8"))["options"]}
 
 
-def test_timescale_build_drops_the_duckdb_caps(tmp_path):
-    tree, _ = dist.build(tmp_path, "timescale")
-    assert not any("runtimeConfig" in h for h in _hooks(tree).values())
-    opts = {o["name"]: o["defaultValue"]["string"] for o in json.loads((tree / "app.json").read_text(encoding="utf-8"))["options"]}
-    assert opts["engine"] == "timescale" and opts["duckdbMemoryLimit"] == "" and opts["duckdbThreads"] == ""
+def test_no_memory_caps_by_default(tmp_path):
+    """Defaults suit an ordinary edge box or VM; the DuckDB caps are opt-in options for a small host such as a Pi 3."""
+    for recipe in ("duckdb", "timescale"):
+        tree, _ = dist.build(tmp_path, recipe)
+        assert not any("runtimeConfig" in h for h in _hooks(tree).values()), recipe
+        opts = _opts(tree)
+        assert not opts["duckdbMemoryLimit"] and not opts["duckdbThreads"], recipe
+    assert _opts(tree)["engine"] == "timescale"
 
 
 def test_duckdb_option_names_match_what_the_hook_reads():
