@@ -16,7 +16,7 @@ SPEC.loader.exec_module(sync)
 def checkout(tmp_path):
     for directory in ("openfdd_agent_spec/skills", ".agents/skills", ".claude/skills"):
         shutil.copytree(ROOT / directory, tmp_path / directory)
-    for relative in ("README.md", "VERSION", "nf-app/package.json", "nf-app/static/fdd-catalog.json"):
+    for relative in ("README.md", "VERSION", "nf-app/package.json", "sql/fdd/generated/fdd-catalog.json"):
         path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, path)

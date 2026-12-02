@@ -137,7 +137,7 @@ def test_templates_reproduce_the_renderer():
         assert render_rule.fill_template(t["sql"], rid, t["values"], t["sql_roles"], shipped) == render_rule.render(rid)
         over = o.effective_role_limits(site=CASES[1]["site"], equipment=CASES[1]["equipment"])
         assert render_rule.fill_template(t["sql"], rid, t["values"], t["sql_roles"], over) == render_rule.render(rid, role_limits=over)
-    pack = json.loads((ROOT / "nf-app" / "rules" / "pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
     assert set(pack["role_limit_templates"]["rules"]) == set(o.SWEEP_RULES)
     assert pack["role_limit_templates"]["rule_config_id"] == o.LIMITS_RULE_ID
 

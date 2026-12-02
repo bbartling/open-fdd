@@ -73,7 +73,7 @@ def test_validate_rejects_a_bad_version():
 
 
 def test_duckdb_helpers_in_the_pack_match_the_sql_file():
-    pack = json.loads((ROOT / "nf-app" / "rules" / "pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
     helpers = (ROOT / "sql" / "fdd" / "duckdb" / "duckdb_helpers.sql").read_text(encoding="utf-8")
     assert pack["duckdb_helpers_sql"] == helpers
 

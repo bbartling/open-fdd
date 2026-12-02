@@ -3,7 +3,7 @@
 // Equipment and point names are synthetic. Values are SI.
 //
 // Input names, units and value types come from the canonical role vocabulary (roles/openfdd-roles.json); rule
-// inputs and confirmation defaults come from the shipped rule catalog (nf-app/static/fdd-catalog.json), whose
+// inputs and confirmation defaults come from the shipped rule catalog (sql/fdd/generated/fdd-catalog.json), whose
 // legacy role keys are translated through the roles file's `legacy_keys`.
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
 const ROLES = readJson("roles/openfdd-roles.json");
-const CATALOG = readJson("nf-app/static/fdd-catalog.json");
+const CATALOG = readJson("sql/fdd/generated/fdd-catalog.json");
 
 /** role name -> {unit (QUDT local name or null), unit_display (Haystack symbol or null), value_type} */
 export const ROLE = new Map(ROLES.roles.map((r) => [r.role, {

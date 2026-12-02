@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build the NF-app SQL rule packs from the Open-FDD SQL pack (sql/fdd).
 
-Writes the pack the NF app ships:
+Writes the pack to sql/fdd/generated (core tools read it there) and a byte-identical copy the NF app ships:
 
-  nf-app/rules/pack-postgres.json   rendered Postgres SQL (Node DuckDB and Timescale)
+  sql/fdd/generated/pack-postgres.json   rendered Postgres SQL (Node DuckDB and Timescale)
+  nf-app/rules/pack-postgres.json   the NF app's copy
 
 Both files have the shape
 
@@ -45,7 +46,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SQL_DIR = ROOT / "sql" / "fdd"
-OUT_DIR = ROOT / "nf-app" / "rules"
+OUT_DIR = SQL_DIR / "generated"
+#: Byte-identical copies shipped by the NF app (the plugin reads its own tree).
+COPY_DIRS = (ROOT / "nf-app" / "rules",)
 POLL_SECONDS = 300
 
 sys.path.insert(0, str(SQL_DIR))
@@ -621,15 +624,16 @@ def main():
     stale = []
     for name, obj in packs.items():
         text = dump(obj)
-        path = OUT_DIR / name
-        if args.check:
-            current = path.read_bytes().decode("utf-8").replace("\r\n", "\n") if path.exists() else None
-            if current != text:
-                stale.append(name)
-        else:
-            OUT_DIR.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(text.encode("utf-8"))
-            print(f"wrote {path.relative_to(ROOT)} ({len(text) // 1024} KB, {len(obj['rules'])} rules)")
+        for folder in (OUT_DIR, *COPY_DIRS):
+            path = folder / name
+            if args.check:
+                current = path.read_bytes().decode("utf-8").replace("\r\n", "\n") if path.exists() else None
+                if current != text:
+                    stale.append(str(path.relative_to(ROOT)))
+            else:
+                folder.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(text.encode("utf-8"))
+                print(f"wrote {path.relative_to(ROOT)} ({len(text) // 1024} KB, {len(obj['rules'])} rules)")
     for nm, pk in packs.items():
         n = sum(1 for r in pk["rules"].values() if r["timeline_sql"])
         print(f"{nm}: timeline_sql on {n} of {len(pk['rules'])} rules")

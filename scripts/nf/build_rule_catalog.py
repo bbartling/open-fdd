@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Build the Open-FDD NF app's rule catalog (nf-app/static/fdd-catalog.json).
+"""Build the Open-FDD rule catalog (sql/fdd/generated/fdd-catalog.json, copied to nf-app/static/fdd-catalog.json).
+
+Core tools read the sql/fdd/generated copy; the NF app ships the byte-identical nf-app copy.
 
 Inputs (all in git, no NF needed):
   sql/fdd/registry.yaml            rules: id, required/optional roles, equipment kinds, parameters
@@ -25,7 +27,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "nf-app/static/fdd-catalog.json"
+OUT = ROOT / "sql/fdd/generated/fdd-catalog.json"
+#: Byte-identical copies shipped by the NF app (the plugin reads its own tree).
+COPIES = (ROOT / "nf-app/static/fdd-catalog.json",)
 sys.path.insert(0, str(ROOT / "scripts/nf"))
 from input_contract import load_source  # noqa: E402
 
@@ -126,13 +130,16 @@ def main() -> int:
     args = ap.parse_args()
     text = json.dumps(build(), indent=1, ensure_ascii=False) + "\n"
     if args.check:
-        current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
-        if current != text:
-            print(f"{OUT.relative_to(ROOT)} is out of date: run python3 scripts/nf/build_rule_catalog.py", file=sys.stderr)
+        stale = [p for p in (OUT, *COPIES) if (p.read_text(encoding="utf-8") if p.exists() else "") != text]
+        for p in stale:
+            print(f"{p.relative_to(ROOT)} is out of date: run python3 scripts/nf/build_rule_catalog.py", file=sys.stderr)
+        if stale:
             return 1
         print("fdd-catalog.json is up to date")
         return 0
-    OUT.write_text(text, encoding="utf-8", newline="\n")
+    for p in (OUT, *COPIES):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8", newline="\n")
     data = json.loads(text)
     print(f"wrote {OUT.relative_to(ROOT)}: {len(data['roles'])} roles, {len(data['rules'])} rules, "
           f"{sum(1 for r in data['roles'].values() if r['classes'])} roles with NF classes")

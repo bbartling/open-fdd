@@ -7,7 +7,7 @@
 Pages: sql-cookbook.md, pandas-cookbook.md, parity.md. (docs/rules/index.md, the rule catalog, is gen_rule_docs.py.)
 Per rule, the Inputs, Parameters and Outputs tables carry SI units, accepted declared units, expected range and parity status.
 Sources (all read, nothing hand-copied): see docs_units.py, plus
-  nf-app/static/fdd-catalog.json        rule ids, kinds, roles, defaults (built from sql/fdd/registry.yaml)
+  sql/fdd/generated/fdd-catalog.json        rule ids, kinds, roles, defaults (built from sql/fdd/registry.yaml)
   open_fdd/rules/cookbook_catalog.py    the pandas twin of each rule
 No SQL or pandas source is pasted: each entry links to its file. Needs pandas + numpy + pyyaml (imports open_fdd.rules).
 """
@@ -26,9 +26,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from docs_units import (INPUT_HEADER, PARAM_HEADER, Contract, cell, fmt, md_text, output_rows, param_rows,  # noqa: E402
                         parity_status, read_parity, read_pins, units_convention)
 
-CATALOG = ROOT / "nf-app" / "static" / "fdd-catalog.json"
+CATALOG = ROOT / "sql" / "fdd" / "generated" / "fdd-catalog.json"
 TUNING = ROOT / "sql" / "fdd" / "tuning_catalog.json"
-PACK = ROOT / "nf-app" / "rules" / "pack-postgres.json"
+PACK = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
 OUT_DIR = ROOT / "docs" / "rules"
 
 GH = "https://github.com/bbartling/open-fdd/blob/master"

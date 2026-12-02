@@ -25,7 +25,7 @@ login works but refresh does not: put a TLS front door (for example Caddy) in fr
 Fixture data: one site, two AHUs, three VAVs, three days of 5-minute SI samples from 2026-01-05T00:00Z, one stale
 point, four rules, and daily results with `FAULT`, `PASS`, `METRIC` and `NOT_ASSESSED` rows. Role names, units and
 value types come from [`../roles/openfdd-roles.json`](../roles/openfdd-roles.json); rule inputs and confirmation
-defaults come from the shipped rule catalog (`nf-app/static/fdd-catalog.json`) through the roles file's `legacy_keys`.
+defaults come from the shipped rule catalog (`sql/fdd/generated/fdd-catalog.json`) through the roles file's `legacy_keys`.
 
 Fixture users (dev-only, stored as scrypt hashes in `mock/fixtures.mjs`):
 
