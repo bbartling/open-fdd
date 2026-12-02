@@ -251,3 +251,46 @@ test("duckdb engine: zoneSatisfiedFraction gives the rows of the SQL (band edges
       [{ t_ms: T0, n_valid: 0, n_satisfied: 0, zone_satisfied_fraction: null }]);
   } finally { await eng.close(); await engines.releaseDuckDb(); }
 });
+
+// ---- the real SCHED-MOTOR-OFFHRS rule through runFdd (fake NF, fake engine; no DuckDB needed) ---------------------------------
+test("runFdd + SCHED-MOTOR-OFFHRS: the AHU's own zones as PERCENT in its history, an AHU with no served zones skipped with a reason", async () => {
+  const fs = require("node:fs");
+  const full = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../rules/pack-postgres.json", import.meta.url)), "utf8"));
+  const pack = { ...full, rules: { "SCHED-MOTOR-OFFHRS": full.rules["SCHED-MOTOR-OFFHRS"] } };
+  const NOW = Date.parse("2026-11-08T03:02:00Z");
+  const rec = (uuid, type, attrs) => ({ uuid, name: attrs.id || attrs.dis || uuid, pointType: type, layer: type === "POINT" ? "default" : "model", attrs });
+  const fan = (e) => rec(`u-fan-${e}`, "POINT", { siteRef: "site-a", equipRef: e, dis: `${e} fan status`, markers: "point,his,discharge,fan,run,sensor", class: "discharge-run-sensor" });
+  const equips = [rec("s", "SITE", { id: "site-a", markers: "site" }),
+    rec("a1", "EQUIPMENT", { id: "AHU-1", siteRef: "site-a", markers: "equip,ahu" }), rec("a2", "EQUIPMENT", { id: "AHU-2", siteRef: "site-a", markers: "equip,ahu" }),
+    rec("v1", "EQUIPMENT", { id: "VAV-1", siteRef: "site-a", markers: "equip,vav", airRef: "@AHU-1" })];
+  const points = [fan("AHU-1"), fan("AHU-2"), zoneT("VAV-1", "°C")];
+  const http = {
+    async post(p, body) {
+      if (p === "/api/v1/point/query") return { data: { points: body.layer === "model" ? equips : points } };
+      return { data: { success: true } };
+    },
+    async get(p) {
+      const uuids = [...p.matchAll(/uuids=([^&]+)/g)].map((m) => decodeURIComponent(m[1]));
+      const values = [];
+      for (let t = NOW - 24 * 3600e3; t < NOW; t += STEP * 1e3) values.push({ ts: new Date(t).toISOString(), double: uuids[0] === "u-VAV-1" ? 22 : 1 });
+      return { data: { data: uuids.map((uuid) => ({ uuid, values })) } };
+    },
+  };
+  const loaded = {};
+  const createEngine = async () => ({
+    kind: "duckdb",
+    async zoneSatisfiedFraction({ samples, grid }) { return grid.map((t) => ({ t_ms: t, n_valid: 1, n_satisfied: 1, zone_satisfied_fraction: 0.75 })); },
+    async load(input) { for (const id of new Set(input.history.map((r) => r.equipment_id))) loaded[id] = input.history.filter((r) => r.equipment_id === id); return input.history.length; },
+    async query() { return []; },
+    async close() {},
+  });
+  const logs = [];
+  const summary = await fdd.runFdd({ sdk: { http, logEvent: (m) => logs.push(m) }, config: { engine: "duckdb" }, pack, createEngine, now: NOW });
+  const mine = loaded["AHU-1"] || [];
+  assert.ok(mine.length, logs.join("\n"));
+  const vals = [...new Set(mine.map((r) => r.zone_satisfied_fraction))];
+  assert.deepEqual(vals, [75], "a 0-1 fraction goes to the history as PERCENT 0-100");
+  assert.equal(loaded["AHU-2"], undefined, "no zone feeds AHU-2: never given a value");
+  assert.match(logs.join("\n"), /AHU-2.*zone_satisfied_fraction unavailable: no VAV zone with a zone air temperature is fed by this AHU/s);
+  assert.equal(summary.zone_fraction["site-a"].available, true);
+});

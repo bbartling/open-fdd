@@ -212,6 +212,15 @@ def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
         if any(r in df.columns and df[r].notna().any() for r in proofs):
             return []
         return ["fan_or_pump_status_or_cmd"]
+    if rule.id == "SCHED-MOTOR-OFFHRS":
+        # the ranked run-proof list of sql/fdd/run_proof.json, the occupancy schedule and the hook's site zone fraction
+        def has_col(r):
+            return r in df.columns and df[r].notna().any()
+
+        missing = [r for r in ("occupancy_status", "zone_satisfied_fraction") if not has_col(r)]
+        if not any(has_col(r) for r in cb.SCHED_MOTOR_STATUS_ROLES + cb.SCHED_MOTOR_COMMAND_ROLES):
+            missing.append("motor_status_or_cmd")
+        return missing
     if rule.id == "FILTER-LOAD":
         # #1783: a filter DP, or fan power and airflow together (SQL assessment 'no_filter_inputs')
         def has(r):
