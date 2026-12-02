@@ -68,6 +68,7 @@ def build() -> dict:
     roles = {}
     for role, name in sorted(role_map.items()):
         hay = contract_roles[role]
+        # An empty forbid list means "no forbid"; omit it as the shipped catalog always has (fdd.js treats both alike).
         roles[role] = {"name": name, **{k: v for k, v in hay.items() if k in BINDING_KEYS and not (k == "forbid" and not v)}}
 
     no_scale = sorted(set(roles) - set(scales))
