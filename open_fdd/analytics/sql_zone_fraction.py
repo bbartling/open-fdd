@@ -1,0 +1,160 @@
+"""Zone satisfied fraction: ``sql/analytics/zone_satisfied_fraction.sql`` and its pandas twin.
+
+Per grid timestamp, the fraction (0-1) of a site's VAV zones whose ``zone_air_temperature`` (degC) is inside the zone
+band ``[lo, hi]`` (both edges inclusive). A zone counts only while its latest sample at or before the timestamp is no
+older than ``max_gap_seconds`` (as-of backward, 3600 s = MAX_GAP_HOURS, the run-proof convention of
+``sql/fdd/run_proof.json``). No valid zone at a timestamp gives ``None`` (unknown, never 0). It is the input
+``zone_satisfied_fraction`` of SCHED-MOTOR-OFFHRS, supplied by the FDD hook, not read from a point.
+
+The packaged copy ``open_fdd/data/zone_satisfied_fraction.sql`` is byte-identical to the repo file (a test checks it).
+:func:`zone_satisfied_fraction_sql` runs it in-process on SQLite or DuckDB; the hook runs the same text on Node DuckDB
+and on Timescale. :func:`zone_satisfied_fraction_pandas` is the reference.
+"""
+
+from __future__ import annotations
+
+import math
+from importlib import resources
+from typing import Any, Iterable
+
+import numpy as np
+import pandas as pd
+
+from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+from open_fdd.analytics.sql_anomaly import normalize_engine
+
+COLUMNS = ("t_ms", "n_valid", "n_satisfied", "zone_satisfied_fraction")
+
+
+def zone_fraction_sql_template() -> str:
+    """The packaged SQL template (with ``{placeholders}``)."""
+    return resources.files("open_fdd").joinpath("data/zone_satisfied_fraction.sql").read_text(encoding="utf-8")
+
+
+def _finite(name: str, value: float) -> float:
+    v = float(value)
+    if not math.isfinite(v):
+        raise ValueError(f"{name} must be finite")
+    return v
+
+
+def _check_band(lo: float, hi: float, max_gap_seconds: float) -> tuple[float, float, int]:
+    lo, hi = _finite("lo", lo), _finite("hi", hi)
+    if lo > hi:
+        raise ValueError("lo must not be above hi")
+    gap = _finite("max_gap_seconds", max_gap_seconds)
+    if gap <= 0:
+        raise ValueError("max_gap_seconds must be a positive number")
+    return lo, hi, int(round(gap * 1000.0))
+
+
+def render_zone_fraction_sql(lo: float, hi: float, max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS) -> str:
+    """The query with checked literals: comment lines dropped, ``{lo}`` / ``{hi}`` (Python repr floats) and ``{max_gap_ms}``."""
+    lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
+    body = "\n".join(ln for ln in zone_fraction_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    return body.format(lo=repr(lo), hi=repr(hi), max_gap_ms=gap_ms)
+
+
+def _clean(samples: Iterable[tuple] | pd.DataFrame) -> pd.DataFrame:
+    """(zone_key, ts_ms, value) rows with finite values only; non-finite readings are not samples."""
+    df = samples.copy() if isinstance(samples, pd.DataFrame) else pd.DataFrame(list(samples), columns=["zone_key", "ts_ms", "value"])
+    if df.empty:
+        return pd.DataFrame({"zone_key": pd.Series(dtype=str), "ts_ms": pd.Series(dtype="int64"), "value": pd.Series(dtype=float)})
+    df = df[["zone_key", "ts_ms", "value"]].copy()
+    df["zone_key"] = df["zone_key"].astype(str)
+    df["ts_ms"] = df["ts_ms"].astype("int64")
+    df["value"] = pd.to_numeric(df["value"], errors="coerce").astype(float)
+    return df[np.isfinite(df["value"].to_numpy())].reset_index(drop=True)
+
+
+def zone_satisfied_fraction_pandas(
+    samples: Iterable[tuple] | pd.DataFrame,
+    grid: Iterable[int],
+    lo: float,
+    hi: float,
+    max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
+) -> pd.DataFrame:
+    """The reference: columns :data:`COLUMNS`, one row per grid timestamp (sorted, duplicates kept once)."""
+    lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
+    t = np.array(sorted({int(x) for x in grid}), dtype="int64")
+    n_valid = np.zeros(len(t), dtype="int64")
+    n_sat = np.zeros(len(t), dtype="int64")
+    df = _clean(samples)
+    for _zone, g in df.groupby("zone_key", sort=True):
+        per = g.groupby("ts_ms", sort=True)["value"].mean()   # same instant: averaged
+        ts = per.index.to_numpy(dtype="int64")
+        vals = per.to_numpy(dtype=float)
+        idx = np.searchsorted(ts, t, side="right") - 1
+        ok = idx >= 0
+        age = np.where(ok, t - ts[np.clip(idx, 0, None)], 0)
+        valid = ok & (age <= gap_ms)
+        v = vals[np.clip(idx, 0, None)]
+        n_valid += valid
+        n_sat += valid & (v >= lo) & (v <= hi)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        frac = np.where(n_valid > 0, n_sat / np.maximum(n_valid, 1), np.nan)
+    out = pd.DataFrame({"t_ms": t, "n_valid": n_valid, "n_satisfied": n_sat, "zone_satisfied_fraction": frac})
+    out["zone_satisfied_fraction"] = pd.Series([float(f) if n else None for f, n in zip(frac, n_valid)], dtype=object, index=out.index)
+    return out
+
+
+def load_zone_relations(conn: Any, engine: str, samples: Iterable[tuple] | pd.DataFrame, grid: Iterable[int]) -> None:
+    """Create ``zsf_sample`` and ``zsf_grid`` (session temp tables) on a SQLite or DuckDB connection and fill them."""
+    engine = normalize_engine(engine)
+    df = _clean(samples)
+    t = sorted({int(x) for x in grid})
+    conn.execute("DROP TABLE IF EXISTS zsf_sample")
+    conn.execute("DROP TABLE IF EXISTS zsf_grid")
+    conn.execute("CREATE TEMP TABLE zsf_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)")
+    conn.execute("CREATE TEMP TABLE zsf_grid (t_ms BIGINT)")
+    rows = [(str(z), int(a), float(v)) for z, a, v in df.itertuples(index=False)]
+    if rows:
+        conn.executemany("INSERT INTO zsf_sample VALUES (?, ?, ?)", rows)
+    if t:
+        conn.executemany("INSERT INTO zsf_grid VALUES (?)", [(x,) for x in t])
+
+
+def run_zone_fraction_sql(conn: Any, engine: str, lo: float, hi: float, max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS) -> pd.DataFrame:
+    """Run the query on a connection that already has ``zsf_sample`` and ``zsf_grid`` (any engine, DB-API cursor)."""
+    engine = normalize_engine(engine)
+    sql = render_zone_fraction_sql(lo, hi, max_gap_seconds)
+    if engine == "postgres":
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            rows = cur.fetchall()
+    else:
+        rows = conn.execute(sql).fetchall()
+    out = pd.DataFrame(rows, columns=list(COLUMNS))
+    out["t_ms"] = out["t_ms"].astype("int64")
+    out["n_valid"] = out["n_valid"].astype("int64")
+    out["n_satisfied"] = out["n_satisfied"].fillna(0).astype("int64")
+    out["zone_satisfied_fraction"] = pd.Series([None if x is None or (isinstance(x, float) and math.isnan(x)) else float(x)
+                                                for x in out["zone_satisfied_fraction"]], dtype=object, index=out.index)
+    return out
+
+
+def zone_satisfied_fraction_sql(
+    samples: Iterable[tuple] | pd.DataFrame,
+    grid: Iterable[int],
+    lo: float,
+    hi: float,
+    max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
+    engine: str = "duckdb",
+) -> pd.DataFrame:
+    """The SQL on an in-process SQLite or DuckDB database; the same columns as the pandas twin."""
+    engine = normalize_engine(engine)
+    if engine == "sqlite":
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+    elif engine == "duckdb":
+        import duckdb
+
+        conn = duckdb.connect(":memory:")
+    else:
+        raise ValueError("zone_satisfied_fraction_sql runs in-process on sqlite or duckdb")
+    try:
+        load_zone_relations(conn, engine, samples, grid)
+        return run_zone_fraction_sql(conn, engine, lo, hi, max_gap_seconds)
+    finally:
+        conn.close()
