@@ -28,6 +28,10 @@ PAIRS = [
     ("sql/fdd/generated/fdd-catalog.json", "open_fdd/data/fdd-catalog.json"),
     ("sql/fdd/role_scales.json", "open_fdd/data/role_scales.json"),
     ("sql/fdd/role_map.json", "open_fdd/data/role_map.json"),
+    # the motor-family weekly run hours (#1857): the one family list and its SQL, used by open_fdd.analytics.motor_runtime
+    ("sql/analytics/motor_roles.json", "open_fdd/data/motor_roles.json"),
+    ("sql/analytics/motor_weekly_runtime.sql", "open_fdd/data/motor_weekly_runtime.sql"),
+    ("sql/analytics/motor_weekly_runtime_skipped.sql", "open_fdd/data/motor_weekly_runtime_skipped.sql"),
 ]
 
 
