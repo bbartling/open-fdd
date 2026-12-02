@@ -1,0 +1,54 @@
+{
+ "_doc": "Rule equipment_kinds (registry.yaml) -> Haystack equip markers. An equip has a kind if it carries any of the listed markers. A Haystack 4 conjunct (hot-water-plant) matches the literal tag or every part (hot, water, plant).",
+ "ahu": [
+  "ahu",
+  "rtu",
+  "mau",
+  "doas"
+ ],
+ "vav": [
+  "vav"
+ ],
+ "chiller": [
+  "chiller"
+ ],
+ "chwPlant": [
+  "chilledWaterPlant",
+  "chilledWater",
+  "chilled-water-plant"
+ ],
+ "cooling_tower": [
+  "coolingTower",
+  "condenserWaterPlant",
+  "condenser-water-plant"
+ ],
+ "boiler": [
+  "boiler",
+  "hotWaterPlant",
+  "hot-water-plant",
+  "steamPlant",
+  "steam-plant"
+ ],
+ "heatpump": [
+  "heatPump"
+ ],
+ "meter": [
+  "meter",
+  "elecMeter"
+ ],
+ "baseboard": [
+  "baseboard",
+  "radiantEquip"
+ ],
+ "zone_other": [
+  "fcu",
+  "unitVent",
+  "zone"
+ ],
+ "weather": [
+  "weatherStation"
+ ],
+ "general": [
+  "equip"
+ ]
+}
