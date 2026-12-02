@@ -24,6 +24,8 @@ The RCx analytics in [`sql/analytics/`](https://github.com/bbartling/open-fdd/tr
 | `meter_daily.sql` | Daily meter count, min, max, mean and observed span (max - min) per point (metering or fuel roles) |
 | `mv_change_point_daily.sql` | Days whose mean changed sharply from the previous day |
 | `zone_comfort.sql` | Share of occupied zone-temperature samples inside the comfort band, worst first |
+| `box_plot_stats.sql` | Box-plot statistics per series (n, min, quartiles, median, max, mean, Tukey whiskers, outlier count), with an optional fan-running filter from the run proof |
+| `box_plot_outliers.sql` | The samples outside the Tukey fences, at most 50 per series and 500 per call |
 | `reset_scatter.sql` | Each supply or leaving temperature sample paired with outdoor air (SAT, HW, CHW, CW reset scatters) |
 
 ## Input
@@ -74,6 +76,12 @@ plan = build_plan([("AHU-1", "AHU", {"compressor-status": "ahu1/comp", "outside-
 print([(b["bin_label"], b["on_ms"] / 3.6e6) for b in run_mech_bins_sql(conn, "sqlite", plan)])  # [('16-21', 22.75), ('21-27', 22.75)]
 print(round(run_bas_web_sql(conn, "sqlite", [("AHU-1", "ahu1/oat", "web/oat", 5_400_000)])[0]["bias"], 3))  # 0.8
 ```
+
+## Box plots and the fan-running filter
+
+`box_plot_stats.sql` and `box_plot_outliers.sql` give one row per equipment, role and point. Below 5 samples the statistics are NULL. Percentiles use linear interpolation (pandas `quantile`); whiskers are the most extreme samples inside the Tukey fences. The pandas twin is `open_fdd.analytics.box_plot`; render and run through `open_fdd.analytics.sql_box_plot`.
+
+By default a sample counts only while the equipment is proven running, by the run-proof contract (`sql/fdd/run_proof.json`): its own status or command point, else the feeding equipment's (VAV to AHU), aligned as-of backward within `MAX_GAP_HOURS`. The model resolves which equipment carries the proof (`proof_map_from_nodes`); the SQL reads it as an inline table. `filter_status` is `filtered`, `assumed_single_ahu`, `no_run_proof_unfiltered` (all samples kept) or `off`.
 
 ## Plain SQL
 
