@@ -15,7 +15,7 @@ COLUMNS = ["site", "equip", "rule", "status", "fault_hours", "fault_pct", "cover
 
 
 def _with_default_occupancy(params_by_rule: dict[str, dict] | None) -> dict[str, dict]:
-    """The hook's 50 h/week calendar when the caller did not pass one.
+    """The hook's 58 h/week calendar when the caller did not pass one.
 
     ``vav1`` reads it only when the frame has no occupancy column, so a bound ``occ_mode`` point still wins.
     A rule that requires the point (VAV-2) does not see this fallback.

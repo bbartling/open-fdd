@@ -130,6 +130,7 @@ tr.clickable:hover td { background: var(--panel2); }
 .occ-editor th, .occ-editor td { padding: 5px 12px; text-align: left; }
 .occ-editor input[type="time"] { max-width: 110px; }
 .occ-editor > strong { display: block; margin: 8px 0; }
+.occ-editor .occ-json { display: block; width: 100%; max-width: 620px; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 12px; }
 .occ-editor > button, .occ-editor > span { margin-right: 10px; }
 /* 5.0.22 occupied zone temperature range: two overlaid range inputs over an SVG rail (no inline styles, CSP-safe) */
 .zone-band { margin: 0 0 16px; }

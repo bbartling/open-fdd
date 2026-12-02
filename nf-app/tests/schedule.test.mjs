@@ -16,20 +16,24 @@ const near = (a, b, msg, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${msg}
 const schedA = () => S.pickSiteSchedule(fx.schedules.map(S.normalizeSchedule), fx.model, "site-a");
 
 // ---- default calendar ----------------------------------------------------------------------------
-test("default calendar: Mon-Fri 07:00-17:00 = 50 h/week, labelled as the default", () => {
+test("default calendar: Mon-Fri 07:00-17:00 + Sat/Sun 09:00-13:00 = 58 h/week, labelled as the default", () => {
   const d = S.defaultSchedule("America/Chicago");
   assert.equal(d.source, "default");
-  assert.equal(d.label, "schedule 50 h/week (default)");
-  assert.equal(d.hoursPerWeek, 50);
+  assert.equal(d.label, "schedule 58 h/week (default)");
+  assert.equal(d.hoursPerWeek, 58);
   const mon = wall(2026, 10, 12, 0, 0, "America/Chicago");
-  assert.equal(S.weeklyScheduleHours(d, mon, "America/Chicago"), 50);
+  assert.equal(S.weeklyScheduleHours(d, mon, "America/Chicago"), 58);
   assert.equal(S.weeklyScheduleInfo(d, mon).source, "default");
   const at = (h, mi, dow = 0) => wall(2026, 10, 12 + dow, h, mi, "America/Chicago");
   assert.equal(S.occupied(d, at(6, 59), "America/Chicago"), false);
   assert.equal(S.occupied(d, at(7, 0), "America/Chicago"), true);
   assert.equal(S.occupied(d, at(16, 59), "America/Chicago"), true);
+  assert.equal(S.occupied(d, at(8, 59, 5), "America/Chicago"), false, "Sat 08:59");
+  assert.equal(S.occupied(d, at(9, 0, 5), "America/Chicago"), true, "Sat 09:00");
+  assert.equal(S.occupied(d, at(12, 59, 6), "America/Chicago"), true, "Sun 12:59");
+  assert.equal(S.occupied(d, at(13, 0, 6), "America/Chicago"), false, "Sun 13:00");
   assert.equal(S.occupied(d, at(17, 0), "America/Chicago"), false, "end is exclusive");
-  assert.equal(S.occupied(d, at(10, 0, 5), "America/Chicago"), false, "Saturday");
+  assert.equal(S.occupied(d, at(14, 0, 5), "America/Chicago"), false, "Saturday afternoon");
   assert.equal(S.occupied(null, at(10, 0), "America/Chicago"), true, "no schedule = default");
 });
 
@@ -94,14 +98,14 @@ test("special_events holiday is unoccupied; the weekly hours of that week drop b
   assert.match(info.label, /^schedule 50 h\/week \(America\/Chicago, NF schedule "site-a occupancy"\)$/);
 });
 
-test("DST week keeps 07:00-17:00 wall clock: 50 h, not 49 or 51 (US fall-back week of 2026-10-26)", () => {
+test("DST week keeps 07:00-17:00 wall clock: NF schedule 50 h, default 58 h, not 49 or 51 (US fall-back week of 2026-10-26)", () => {
   for (const [tz, site] of [["America/Chicago", A], ["America/New_York", B]]) {
     const start = site.weekStarts[2], next = site.weekStarts[3];
     assert.equal(S.localWeekStartMs(start + 3 * 86400e3, tz), start, "week start = local Monday 00:00");
     assert.equal((next - start) / 3600e3, 169, "the elapsed week is 1 h longer, " + tz);
     const sched = S.normalizeSchedule(fx.schedules[0]);
     assert.equal(S.weeklyScheduleHours(sched, start, tz), 50);
-    assert.equal(S.weeklyScheduleHours(S.defaultSchedule(tz), start, tz), 50);
+    assert.equal(S.weeklyScheduleHours(S.defaultSchedule(tz), start, tz), 58);
     // the same answer for a UTC "Monday 00:00" and for the zone's own Monday 00:00
     assert.equal(S.weeklyScheduleHours(sched, Date.UTC(2026, 9, 26), tz), 50);
     // sample the real week: occupied sample-hours = 50 as well
@@ -115,10 +119,10 @@ test("DST week keeps 07:00-17:00 wall clock: 50 h, not 49 or 51 (US fall-back we
   assert.equal(S.occupied(d, Date.UTC(2026, 9, 30, 11, 59)), false);
   assert.equal(S.occupied(d, Date.UTC(2026, 10, 2, 13, 0)), true, "Mon 07:00 CST");
   assert.equal(S.occupied(d, Date.UTC(2026, 10, 2, 12, 59)), false, "06:59 CST");
-  // the 25 h Sunday of the change (weekend) stays unoccupied end to end
+  // the 25 h Sunday of the change: occupied 09:00-13:00 wall clock (4 h), the rest unoccupied
   const sunday = S.occupancySeries(d, wall(2026, 11, 1, 0, 0, "America/Chicago"), wall(2026, 11, 2, 0, 0, "America/Chicago"), 300, "America/Chicago");
   assert.equal(sunday.length, 25 * 12);
-  assert.ok(sunday.every(([, o]) => o === 0));
+  near(sunday.reduce((a, [, o]) => a + o, 0) * 300 / 3600, 4, "Sunday occupied hours");
 });
 
 test("localParts / localToMs round-trip around DST", () => {
@@ -177,7 +181,7 @@ test("occupancySeries aligns to the grid and carries source metadata", () => {
   assert.equal(JSON.stringify(series.slice(0, 2)), JSON.stringify([[A.startMs, 0], [A.startMs + 300e3, 0]]), "plain [[ms, 0|1]] when serialized");
   const def = S.occupancySeries(null, B.startMs, B.endMs, 300, "America/New_York");
   assert.equal(def.source, "default");
-  assert.equal(def.label, "schedule 50 h/week (default)");
+  assert.equal(def.label, "schedule 58 h/week (default)");
   assert.deepEqual(def.map(([, o]) => o), B.si.occ, "site-b's fixture occupancy is the default calendar");
   // coarse step: same instants every 15 min
   const coarse = S.occupancySeries(s, A.startMs, A.startMs + 86400e3, 900, "America/Chicago");
@@ -215,7 +219,7 @@ test("fixture: two sites, same Haystack AHU-1, distinct uuids / siteRef / tz / d
 test("fixture truth: planted events match their authored numbers", () => {
   const ta = TRUTH["site-a"], tb = TRUTH["site-b"];
   assert.deepEqual(ta.weeks.map((w) => w.scheduleHours), [50, 40, 50, 50]);
-  assert.deepEqual(tb.weeks.map((w) => w.scheduleHours), [50, 50, 50, 50]);
+  assert.deepEqual(tb.weeks.map((w) => w.scheduleHours), [58, 58, 58, 58]);   // the default calendar, Sat/Sun 09-13 included
   // after-hours: 70 min pulse (week 1) + 10 h holiday run (week 2); none in weeks 3-4; site-b none at all
   near(ta.weeks[0].afterHoursHours, 70 / 60, "pulse");
   near(ta.weeks[1].afterHoursHours, 10, "holiday run");

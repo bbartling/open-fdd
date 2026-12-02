@@ -619,16 +619,23 @@ const occupancyLib = require('../static/occupancy.js');
 const siteTz = require('./lib/site-timezone.js');
 
 /**
- * { source: 'schedule' | 'default', label, tz, tz_source, at(ms) -> occupied } for a site. NF schedules are read once
- * per run (cache.schedules) and never written. Timezone (#1587), the dashboard's order: the model site's tz / timezone,
+ * { source: 'calendar' | 'option' | 'schedule' | 'default', label, tz, tz_source, at(ms) -> occupied } for a site.
+ * Precedence: the site's saved calendar (Timescale fdd.rule_config) > the app option `schedule` (scheduleOption, a
+ * validated calendar; the DuckDB home of the same document) > the NF ScheduleManager > the default calendar
+ * (Mon-Fri 07-17, Sat/Sun 09-13). NF schedules are read once per run (cache.schedules) and never written. Timezone (#1587), the dashboard's order: the model site's tz / timezone,
  * then the app option `timezone`, then NF Sites, then the host zone (UTC on real NF), then UTC; `tz_source` says which.
  */
-async function siteOccupancy({ http, model, shared, siteId, cache, config, calendar = null }) {
+async function siteOccupancy({ http, model, shared, siteId, cache, config, calendar = null, scheduleOption = null }) {
   if (calendar && calendar.calendar) {
     // #1636: the saved calendar wins over the NF schedule; it carries its own wall-clock zone
     const sched = occupancyLib.calendarSchedule(calendar.calendar);
     return { source: 'calendar', label: `${sched.label} rev ${calendar.revision}`, tz: sched.tz, tz_source: 'occupancy calendar',
       tz_fallback: false, revision: calendar.revision, at: (ms) => scheduleLib.occupied(sched, ms, sched.tz) };
+  }
+  if (scheduleOption) {
+    const sched = occupancyLib.calendarSchedule(scheduleOption);
+    return { source: 'option', label: `${sched.label} (app option schedule)`, tz: sched.tz, tz_source: 'app option schedule',
+      tz_fallback: false, revision: null, at: (ms) => scheduleLib.occupied(sched, ms, sched.tz) };
   }
   if (!cache.schedules) cache.schedules = scheduleLib.loadSchedules(async (p) => { const r = await http.get(p); return r && r.data; });
   const schedules = await cache.schedules;
@@ -819,19 +826,25 @@ function runProofGateOn(rule, ruleTpl, tunedHere) {
   return shipped ? Number(shipped.default) >= 0.5 : true;
 }
 
-async function loadRoleLimitOverrides({ engine, pack, log }) {
+async function loadRoleLimitOverrides({ engine, pack, log, scheduleOption = null }) {
   const summary = { source: 'shipped', revisions: 0, equips: 0, rule_revisions: 0, errors: /** @type {string[]} */ ([]) };
   /** @type {{ summary: typeof summary, forEquip: (siteId: string, equipId: string) => any, forRule: (siteId: string, equipId: string, ruleId: string) => any, occupancyCalendar: (siteId: string) => ({ revision: number, calendar: any } | null) }} */
   const none = { summary, forEquip: () => null, forRule: () => null, occupancyCalendar: () => null };
+  // The app option `schedule` (the DuckDB home of the calendar document) can carry the zone band too; a site's saved
+  // calendar band (Timescale rule_config) wins over it. Only a usable band counts (the lenient read, like a saved one).
+  const ob = scheduleOption && scheduleOption.zone_band != null ? zoneBand.resolveBand(scheduleOption.zone_band) : null;
+  const optionBand = ob && ob.source === 'saved' ? { lo_c: ob.lo_c, hi_c: ob.hi_c, revision: null, source: 'app_option_schedule' } : null;
   const readFn = engine.ruleConfigOverrides || engine.roleLimitOverrides;
-  if (!readFn) return none;
-  let rows;
-  try { rows = await readFn(); } catch (e) {
-    summary.errors.push(`could not read tuning overrides: ${errText(e)}`);
-    log(`tuning: could not read fdd.rule_config (${errText(e)}); shipped rules used`);
-    return none;
+  if (!readFn && !optionBand) return none;
+  let rows = [];
+  if (readFn) {
+    try { rows = await readFn(); } catch (e) {
+      summary.errors.push(`could not read tuning overrides: ${errText(e)}`);
+      log(`tuning: could not read fdd.rule_config (${errText(e)}); shipped rules used`);
+      if (!optionBand) return none;
+    }
   }
-  if (!rows.length) return none;
+  if (!rows.length && !optionBand) return none;
   /** The site's active saved weekly occupancy calendar { revision, calendar }, or null (none, or reset). #1636 */
   const occupancyCalendar = (/** @type {string} */ siteId) => {
     const r = rows.find((x) => x.site_id === siteId && x.rule_id === occupancyLib.RULE_ID && x.scope_key === ruleTuning.SITE_SCOPE);
@@ -840,18 +853,21 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
   };
   /**
    * The site's saved occupied zone temperature range (5.0.22; the OCC-CALENDAR document's zone_band, degC), validated
-   * on read: { lo_c, hi_c, revision } or null (none saved, or an unusable value: the shipped 70-75 F default applies).
+   * on read: { lo_c, hi_c, revision, source } or null (none saved, or an unusable value: the shipped rule thresholds apply).
+   * Order: the site's saved calendar band, then the app option `schedule` band.
    */
   const siteZoneBand = (/** @type {string} */ siteId) => {
     const c = occupancyCalendar(siteId);
-    if (!c || !c.calendar || c.calendar.zone_band == null) return null;
-    const b = zoneBand.resolveBand(c.calendar.zone_band);
-    return b.source === 'saved' ? { lo_c: b.lo_c, hi_c: b.hi_c, revision: c.revision } : null;
+    if (c && c.calendar && c.calendar.zone_band != null) {
+      const b = zoneBand.resolveBand(c.calendar.zone_band);
+      if (b.source === 'saved') return { lo_c: b.lo_c, hi_c: b.hi_c, revision: c.revision, source: 'occupancy_calendar' };
+    }
+    return optionBand;
   };
   if (!pack.role_limit_templates) return { ...none, occupancyCalendar, zoneBand: siteZoneBand };   // a pack without tuning templates: calendar only
   const svRows = rows.filter((r) => !r.rule_id || r.rule_id === roleLimits.LIMITS_RULE_ID);
   const ruleRows = rows.filter((r) => r.rule_id && r.rule_id !== roleLimits.LIMITS_RULE_ID);
-  summary.source = 'fdd.rule_config';
+  summary.source = rows.length ? 'fdd.rule_config' : 'app option schedule';
   summary.revisions = svRows.length;
   summary.rule_revisions = ruleRows.length;
   const tpl = pack.role_limit_templates;
@@ -950,7 +966,7 @@ async function loadRoleLimitOverrides({ engine, pack, log }) {
               equipment_revision: !emptyRule(equipR) ? equipR.revision : null, effective: banded.effective,
               overrides: JSON.parse(ruleText) } } : {}),
             // the band that fed this run (degC), which parameters took it, and which explicit tuning won
-            ...(band ? { zone_band: { source: 'occupancy_calendar', rule_id: occupancyLib.RULE_ID, revision: band.revision,
+            ...(band ? { zone_band: { source: band.source || 'occupancy_calendar', rule_id: occupancyLib.RULE_ID, revision: band.revision,
               lo_c: band.lo_c, hi_c: band.hi_c, applied: banded.applied, skipped: banded.skipped, effective: banded.effective } } : {}),
             ...(svHere ? svHere.parameters : {}),
           };
@@ -1001,7 +1017,8 @@ function parquetDirOf(config) {
 /**
  * @typedef {{ engine?: string, windowHours?: number, equips?: string[], dryRun?: boolean,
  *   bacnet?: { enabled?: boolean, firstInstance?: number }, timescale?: object, writeRetryMs?: number,
- *   duckdbMemoryLimit?: string, duckdbThreads?: number | string, parquetDir?: string, parquetRetentionDays?: number }} FddConfig
+ *   duckdbMemoryLimit?: string, duckdbThreads?: number | string, parquetDir?: string, parquetRetentionDays?: number,
+ *   schedule?: object | string }} FddConfig
  * @param {{ sdk: any, config?: FddConfig, createEngine?: Function, pack?: any, now?: number,
  *   hasDuckdb?: Function, buildId?: string }} args
  */
@@ -1011,6 +1028,10 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   const config = /** @type {FddConfig} */ (settings.normalizeConfig(rawConfig));
   const http = sdk.http;
   const log = (m) => (sdk.logEvent ? sdk.logEvent(m) : console.log(m));
+  // the app option `schedule` (the calendar as JSON; the DuckDB home of OCC-CALENDAR): an invalid one is logged and ignored
+  /** @type {any} */
+  let scheduleOption = null;
+  try { scheduleOption = settings.parseSchedule(config.schedule, occupancyLib.normalizeCalendar); } catch (e) { log(`${errText(e)}; ignored`); }
   // A test that supplies createEngine is not probing the native package unless it also passes hasDuckdb.
   const probe = hasDuckdb || (createEngine ? () => ({ ok: true, reason: '' }) : undefined);
   let kind, engineNote;
@@ -1066,7 +1087,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         timescale: config.timescale, parquetDir, retentionDays }
     : config.timescale });
   try {
-    const tuning = await loadRoleLimitOverrides({ engine, pack, log });
+    const tuning = await loadRoleLimitOverrides({ engine, pack, log, scheduleOption });
     summary.role_limits = tuning.summary;
     for (const equipRec of model.equips) {
       const equipId = shared.idOf(equipRec);
@@ -1167,7 +1188,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           try {
             let calendar = null;
             try { calendar = tuning.occupancyCalendar(siteId); } catch (e) { log(`${siteId || 'site'}: occupancy calendar unreadable (${errText(e)}); NF schedule used`); }
-            occ = await siteOccupancy({ http, model, shared, siteId, cache: occCache, config, calendar });
+            occ = await siteOccupancy({ http, model, shared, siteId, cache: occCache, config, calendar, scheduleOption });
             if (!occCache.logged.has(siteId)) {
               occCache.logged.add(siteId);
               log(`${siteId || 'site'}: occupancy_status synthesized from ${occ.source} (${occ.label}, ${occ.tz}, zone from ${occ.tz_source})`);
@@ -1256,7 +1277,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         for (const r of runnable) {
           const tunedHere = tuning.forRule(siteId, equipId, r.rule.id);
           const zb = tunedHere && tunedHere.parameters && tunedHere.parameters.zone_band;
-          if (zb) log(`${equipId} ${r.rule.id}: occupied zone range ${zb.lo_c.toFixed(3)}..${zb.hi_c.toFixed(3)} degC from the site calendar (rev ${zb.revision}); applied: ${Object.entries(zb.applied).map(([k, v]) => `${k}=${Number(v).toFixed(3)}`).join(', ') || 'none (rule tuning wins)'}`);
+          if (zb) log(`${equipId} ${r.rule.id}: occupied zone range ${zb.lo_c.toFixed(3)}..${zb.hi_c.toFixed(3)} degC from the ${zb.source === "app_option_schedule" ? "schedule app option" : `site calendar (rev ${zb.revision})`}; applied: ${Object.entries(zb.applied).map(([k, v]) => `${k}=${Number(v).toFixed(3)}`).join(', ') || 'none (rule tuning wins)'}`);
           let rows;
           try {
             rows = await engine.query(r.rule.id, tunedHere ? { sql: tunedHere.sql, timeline_sql: tunedHere.timeline_sql } : undefined);
@@ -1646,4 +1667,4 @@ async function hook({ sdk, config, ...rest }) {
   }
   return summary;
 }
-module.exports = Object.assign(hook, { applyOatPolicy, runFdd, loadRoleLimitOverrides, modelProblemOf, loadModel, pickEngine, duckdbLoadable: engineBuild.duckdbLoadable, nameUuid, resultKey, resultUuid, sensorResultUuid, timelineUuid, timelineSamples, buildInput, buildSensorInput, siPlan, resultValue, equipmentResult, resultRecords, OFDD_RESULT_ATTRS, bacnetPlan, chunkBySize });
+module.exports = Object.assign(hook, { applyOatPolicy, siteOccupancy, runFdd, loadRoleLimitOverrides, modelProblemOf, loadModel, pickEngine, duckdbLoadable: engineBuild.duckdbLoadable, nameUuid, resultKey, resultUuid, sensorResultUuid, timelineUuid, timelineSamples, buildInput, buildSensorInput, siPlan, resultValue, equipmentResult, resultRecords, OFDD_RESULT_ATTRS, bacnetPlan, chunkBySize });

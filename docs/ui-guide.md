@@ -89,6 +89,17 @@ Registered with `rcxView` in `nf-app/static/`. A panel is omitted when the model
 
 kWh twins of the meter views use the same id with `-kwh`. Backends and export limits are on [DuckDB vs Timescale](editions.html).
 
+## Occupancy schedule
+
+The weekly runtime charts and VAV-1 / SCHED-1 use one weekly calendar, in the site time zone. The first source that is set wins:
+
+| # | Source | Notes |
+|---|---|---|
+| 1 | Calendar saved from the Overview | Timescale only, rule `OCC-CALENDAR`, per site |
+| 2 | `schedule` app option | The same document as JSON: `{"timezone", "days": {"mon": {"occupied", "start", "end"}, ...}, "zone_band": {"lo_c", "hi_c"}}`. One per app. A missing day or field takes the default; an invalid document is logged and ignored. On DuckDB the Overview editor is read only and prints the JSON to paste into the option in the NF console |
+| 3 | NF schedule bound to the site's occupancy point | Read only |
+| 4 | Default | Mon-Fri 07:00-17:00, Sat-Sun 09:00-13:00 (58 h/week) |
+
 ## Occupied zone temperature range
 
 The Overview shows a two-handle slider beside the weekly occupancy calendar. It sets the temperature band the site's occupied zones should hold.
@@ -96,15 +107,17 @@ The Overview shows a two-handle slider beside the weekly occupancy calendar. It 
 | | |
 |---|---|
 | Limits | 65-80 F (18.333-26.667 C). Values are clamped; never negative. |
-| Default | 70-75 F (21.111-23.889 C), used when nothing valid is saved. |
+| Default | 69-75 F (20.556-23.889 C), used when nothing valid is saved. |
 | Minimum gap | 2 F (1.111 K). The handles stop that far apart, and the server enforces the same gap. |
 | Units | Stored in degC. Shown in the unit system of the SI/imperial button; imperial is display only and never stored. |
-| Saved where | In the site's occupancy calendar document (`OCC-CALENDAR`, field `zone_band: {lo_c, hi_c}`), so it is per site, revisioned, and rolled back or reset with the calendar. The save needs the Timescale store, like the rest of the calendar. |
-| Rejected | A saved or posted band that is missing, non-numeric, NaN or inverted (low above high) is refused and nothing is stored. An unusable stored band reads as the 70-75 F default. |
+| Saved where | In the site's occupancy calendar document (`OCC-CALENDAR`, field `zone_band: {lo_c, hi_c}`), so it is per site, revisioned, and rolled back or reset with the calendar. The save needs the Timescale store, like the rest of the calendar. On DuckDB the band is the `zone_band` of the `schedule` app option. |
+| Rejected | A saved or posted band that is missing, non-numeric, NaN or inverted (low above high) is refused and nothing is stored. An unusable stored band reads as the 69-75 F default. |
 
-What it changes, on both the DuckDB and Timescale engines:
+It feeds, on both backends:
 
-- Zone comfort analytics: the `{lo}` / `{hi}` of `sql/analytics/zone_comfort.sql` and the comfort band on the zone comfort charts (a zone's own setpoint band still wins on the chart).
-- Zone comfort FDD rules: VAV-1 `ZONE_T_LO` / `ZONE_T_HI` and SCHED-1 `comfort_low` / `comfort_high`. A run records the band it used in the result's `parameters.zone_band` (the values applied, any rule value left alone, and the calendar revision).
+| Consumer | Parameters |
+|---|---|
+| Zone comfort analytics and charts | `{lo}` / `{hi}` of `sql/analytics/zone_comfort.sql`; a zone's own setpoint band still wins on the chart |
+| Zone comfort FDD rules | VAV-1 `ZONE_T_LO` / `ZONE_T_HI`, SCHED-1 `comfort_low` / `comfort_high`; the run records the band in `parameters.zone_band` |
 
-Precedence, lowest to highest: shipped default (70-75 F) < the site's saved band < site rule tuning < equipment rule tuning. An explicit per-rule tuning value always wins over the band; if only one end of a pair is tuned, the band supplies the other end only while the gap stays at least 2 F.
+Precedence, lowest to highest: shipped rule thresholds (70-75 F) < saved band (site calendar, else `schedule` option) < site rule tuning < equipment rule tuning. If only one end of a pair is tuned, the band supplies the other end while the gap stays at least 2 F.

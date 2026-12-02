@@ -213,9 +213,9 @@ test("weekly-fan view: runtime bars per equip, fault lane last when the SCHED-24
   assert.equal(sum(bars[0]), 10);                                // no NF schedule, no site tz: default Mon-Fri 07-17 (UTC) = 10 h of Monday
   // the schedule reference is a step line labelled as the default calendar
   const ref = o.series.find((s) => /^schedule /.test(s.name));
-  assert.equal(ref.name, "schedule 50 h/week (default)");
+  assert.equal(ref.name, "schedule 58 h/week (default)");
   assert.equal(ref.step, "end");
-  assert.deepEqual(arr(ref.data[0]), [T0, 50]);
+  assert.deepEqual(arr(ref.data[0]), [T0, 58]);
   assert.ok(o.series.some((s) => /Avg OAT/.test(s.name)));
   // lane = last grid / x axis / y axis / series
   assert.equal(o.series[o.series.length - 1].name, "SCHED-247");
@@ -516,33 +516,35 @@ test("plant motors keep their weekly charts (the daily ones are registered only)
 
 test("weekly chart: the reference line is the occupancy calendar's bare-minimum hours; weeks below it are shaded", async () => {
   const { ctx, model, byName } = setup();
-  ctx.series.set(byName("FAN-S").uuid, hourly(21 * 24, (i) => (i % 24 < 8 ? 1 : 0)));      // 8 h a day = 56 h a week
+  ctx.series.set(byName("FAN-S").uuid, hourly(21 * 24, (i) => (i % 24 < 9 ? 1 : 0)));      // 9 h a day = 63 h a week
   const v = view(ctx, "weekly-fan"), bound = ctx.rcxBind(v, model.equips, model, catalog);
   const run = async () => { const note = await v.render({}, ctx.rcxContext(v, bound, 21 * 24, model, catalog)); return { note, option: ctx.rendered[ctx.rendered.length - 1].option }; };
-  // no calendar saved, no NF schedule: the 4.x default line (50 h), 56 h weeks are above it
+  // no calendar saved, no NF schedule: the default line (58 h), 63 h weeks are above it
   let r = await run();
   let ref = r.option.series.find((s) => /^schedule-ref:/.test(s.id || ""));
   assert.ok(ref, "reference line present");
-  assert.equal(r.option.bareMinOccHoursPerWeek, 50);
+  assert.equal(r.option.bareMinOccHoursPerWeek, 58);
   assert.equal(r.option.belowWeeks.length, 0);
-  // the default calendar (Mon-Fri 06:00-18:00 = 60 h): full 56 h weeks fall below and are shaded
-  ctx.ofddOccCalendars = { s: ctx.ofddOccupancy.defaultCalendar("UTC") };
+  // a saved calendar of Mon-Fri 06:00-18:00 + the default weekends = 68 h: full 63 h weeks fall below and are shaded
+  const long = ctx.ofddOccupancy.defaultCalendar("UTC");
+  for (const d of ["mon", "tue", "wed", "thu", "fri"]) long.days[d] = { occupied: true, start: "06:00", end: "18:00" };
+  ctx.ofddOccCalendars = { s: long };
   r = await run();
   ref = r.option.series.find((s) => /^schedule-ref:/.test(s.id || ""));
-  assert.match(ref.name, /^occupancy calendar 60 h\/week \(UTC\)/);
-  assert.ok(arr(ref.data, (d) => d[1]).every((h) => h === 60), "flat 60 h line");
-  assert.equal(r.option.bareMinOccHoursPerWeek, 60);
-  assert.ok(r.option.belowWeeks.length >= 2, "full weeks under 60 h are highlighted");
+  assert.match(ref.name, /^occupancy calendar 68 h\/week \(UTC\)/);
+  assert.ok(arr(ref.data, (d) => d[1]).every((h) => h === 68), "flat 68 h line");
+  assert.equal(r.option.bareMinOccHoursPerWeek, 68);
+  assert.ok(r.option.belowWeeks.length >= 2, "full weeks under 68 h are highlighted");
   const area = r.option.series[0].markArea;
   assert.equal(area.data.length, r.option.belowWeeks.length);
   assert.match(r.note, /amber = \d+ weeks? below the line/);
   assert.match(r.note, /bare-minimum occupied hours\/week/);
-  // a saved Sunday night shift wraps past midnight into Monday: 60 + 8 = 68 h
-  const cal = ctx.ofddOccupancy.defaultCalendar("UTC");
+  // a saved Sunday night shift wraps past midnight into Monday: 68 - 4 + 8 = 72 h
+  const cal = JSON.parse(JSON.stringify(long));
   cal.days.sun = { occupied: true, start: "22:00", end: "06:00" };
   ctx.ofddOccCalendars = { s: cal };
   r = await run();
-  assert.equal(r.option.bareMinOccHoursPerWeek, 68);
+  assert.equal(r.option.bareMinOccHoursPerWeek, 72);
   const legend = r.option.series.map((s) => s.name).filter((n) => /Avg OAT/.test(n));
   assert.ok(legend.every((n) => n.length < 20), "short legend names");
 });

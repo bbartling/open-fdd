@@ -93,11 +93,11 @@ test("analyze_ahu_weekly_runtime: per (siteRef, equipUuid) ISO week equals TRUTH
   near(a.reduce((x, r) => x + r.after_hours, 0), TRUTH["site-a"].afterHoursFanHours, "site-a after-hours total");
   assert.ok(a[1].after_hours >= 10 && a[0].after_hours > 1 && a[0].after_hours < 1.5, "holiday week >= 10 h; the pulse is 70 min, not smeared to 2 h");
   assert.ok(a.every((r) => r.schedule_source === "schedule") && /NF schedule/.test(a[0].schedule_label));
-  // site-b: no bound schedule -> the 4.x default calendar, zero after-hours
-  assert.deepEqual(b.map((r) => r.schedule_hours), [50, 50, 50, 50]);
-  assert.ok(b.every((r) => r.after_hours === 0 && r.schedule_source === "default" && /50 h\/week \(default\)/.test(r.schedule_label)));
+  // site-b: no bound schedule -> the default calendar (Mon-Fri 07-17, Sat/Sun 09-13), zero after-hours
+  assert.deepEqual(b.map((r) => r.schedule_hours), [58, 58, 58, 58]);
+  assert.ok(b.every((r) => r.after_hours === 0 && r.schedule_source === "default" && /58 h\/week \(default\)/.test(r.schedule_label)));
   // bare-minimum occupied hours per week sit next to the weekly rows (5.0.20): the nominal week of each site's line
-  assert.deepEqual({ ...result.bare_min_occ_hours_per_week_by_site }, { "site-a": 50, "site-b": 50 });
+  assert.deepEqual({ ...result.bare_min_occ_hours_per_week_by_site }, { "site-a": 50, "site-b": 58 });
   assert.equal(result.bare_min_occ_hours_per_week, null, "two sites: per site only");
   // the answer is also one logged JSON line
   assert.equal(logs.length, 1);
@@ -392,13 +392,13 @@ test("the hook function takes args from the NF context, logs one JSON line, reje
 });
 
 test("analyze_ahu_weekly_runtime: a saved occupancy calendar (fdd.rule_config OCC-CALENDAR) sets the line and bare_min_occ_hours_per_week", async () => {
-  const cal = { timezone: "America/New_York", days: { sat: { occupied: true, start: "08:00", end: "12:00" } } };   // 60 + 4 = 64 h
+  const cal = { timezone: "America/New_York", days: { sat: { occupied: true, start: "08:00", end: "14:00" } } };   // 58 - 4 + 6 = 60 h
   const queries = [];
   const client = { async query(sql, args) { queries.push(sql); return { rows: [{ site_id: "site-b", rule_id: "OCC-CALENDAR", scope_key: "site", revision: "3", parameters: { version: 1, calendar: cal } }] }; } };
   const logs = [];
   const result = await analytics.handle({ sdk: { http: nfHttp(), logEvent: (m) => logs.push(m) }, args: { tool: "analyze_ahu_weekly_runtime", days: DAYS, site: "site-b" }, now: () => NOW, connect: async () => client });
   assert.equal(result.ok, true, result.error);
-  assert.equal(result.bare_min_occ_hours_per_week, 64);
-  assert.ok(result.rows.length && result.rows.every((r) => r.schedule_hours === 64 && r.schedule_source === "calendar"));
+  assert.equal(result.bare_min_occ_hours_per_week, 60);
+  assert.ok(result.rows.length && result.rows.every((r) => r.schedule_hours === 60 && r.schedule_source === "calendar"));
   assert.ok(queries.every((q) => /^SELECT /.test(q)), "the calendar read is a SELECT");
 });

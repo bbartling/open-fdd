@@ -14,7 +14,7 @@
 // affine map, so scatters are fitted on the display values (same R2, same decision).
 //
 // Conventions (same physical defaults as the old central UI, expressed in SI):
-//   comfort band      21.111-23.889 C (70-75 F) unless the zone has a setpoint: then
+//   comfort band      20.556-23.889 C (69-75 F) unless the zone has a setpoint: then
 //                     sp +/- 1.3889 delta C (2.5 delta F), or zone_heating_air_temperature_setpoint..zone_cooling_air_temperature_setpoint when both exist.
 //   degree days       daily mean outdoor-air temperature, base 18.333 C (65 F): CDD = max(0, mean-base),
 //                     HDD = max(0, base-mean), in C-days, summed per calendar month (UTC days; NF's
@@ -25,7 +25,7 @@
 
   const TEMP = "°C";                                // SI temperature unit
   const DEGREE_DAY_BASE_C = (65 - 32) * 5 / 9;  // 65 F = 18.333 C
-  const COMFORT_LO_C = (70 - 32) * 5 / 9, COMFORT_HI_C = (75 - 32) * 5 / 9;   // 21.111 / 23.889 C
+  const COMFORT_LO_C = (69 - 32) * 5 / 9, COMFORT_HI_C = (75 - 32) * 5 / 9;   // 20.556 / 23.889 C
   const COMFORT_SP_HALF_C = 2.5 * 5 / 9;           // setpoint +/- 2.5 delta F = 1.3889 delta C
   const OUTLIER_RED = "#dc2626";
 
@@ -36,12 +36,12 @@
   const tsOf = (v) => (typeof v === "number" ? v : Date.parse(String(v ?? "")));
 
   // ---- pure math ----------------------------------------------------------------------
-  /** Default comfort band [lo, hi] in degC (70-75 F). */
+  /** Default comfort band [lo, hi] in degC (69-75 F; shared/zone-band.js default). */
   const defaultBand = () => [COMFORT_LO_C, COMFORT_HI_C];
   /**
    * The comfort band [lo, hi] in degC for a zone with no setpoints: the occupied zone temperature range saved with the
    * site's occupancy calendar (5.0.22, shared/zone-band.js; globalThis.ofddOccCalendars[siteRef].zone_band), else the
-   * 70-75 F default. A band that does not validate (NaN, inverted, ...) falls back to the default, never to a bad edge.
+   * 69-75 F default. A band that does not validate (NaN, inverted, ...) falls back to the default, never to a bad edge.
    */
   function siteBand(eq) {
     const ZB = globalThis.ofddZoneBand;
@@ -636,9 +636,9 @@
   }
 
   // ---- the 18 presets -------------------------------------------------------------------
-  /** Per-sample comfort band (degC) for zone_air_temperature series `arr`: heating..cooling sp, else sp +/- 1.3889 delta C, else 21.111-23.889 C. */
+  /** Per-sample comfort band (degC) for zone_air_temperature series `arr`: heating..cooling sp, else sp +/- 1.3889 delta C, else 20.556-23.889 C. */
   function bandsFor(arr, data, step, w) {
-    const [dl, dh] = siteBand(w.eq), half = spHalfWidth();       // degC; data is SI (the saved site band, else 70-75 F)
+    const [dl, dh] = siteBand(w.eq), half = spHalfWidth();       // degC; data is SI (the saved site band, else 69-75 F)
     const sp = w.sp ? bucketMap(data.get(w.sp.uuid) || [], step) : null;
     const cl = w.c && w.h ? bucketMap(data.get(w.c.uuid) || [], step) : null;
     const ht = w.c && w.h ? bucketMap(data.get(w.h.uuid) || [], step) : null;
@@ -652,7 +652,7 @@
     return { lo, hi };
   }
 
-  /** The fallback band of the equips' sites as text in the display units, e.g. "21–24 °C" (saved site range, else 70-75 F). */
+  /** The fallback band of the equips' sites as text in the display units, e.g. "21–24 °C" (saved site range, else 69-75 F). */
   function bandNote(ctx, want) {
     const bands = new Map(want.map((w) => { const [l, h] = siteBand(w.eq); return [`${l}|${h}`, [l, h]]; }));
     const d = (c) => round(ctx.disp(c, TEMP).value, 0);

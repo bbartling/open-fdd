@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CALENDARS = [
     {"timezone": "America/Chicago", "days": {d: {"occupied": d not in ("sat", "sun"), "start": "06:00", "end": "18:00"}
                                              for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}},
+    # nothing set: every day takes the one default (Mon-Fri 07:00-17:00, Sat/Sun 09:00-13:00 = 58 h/week) on both sides
+    {"timezone": "America/Chicago"},
     # a shift that wraps past midnight, a short Saturday, a different zone
     {"timezone": "America/New_York", "days": {"mon": {"occupied": True, "start": "22:00", "end": "06:00"},
                                               "tue": {"occupied": True, "start": "07:30", "end": "16:45"},
@@ -39,7 +41,7 @@ def test_hook_and_pandas_agree_on_every_five_minutes_of_two_weeks_including_dst(
         pytest.skip("node is required for the hook side")
     # two weeks across the US fall-back (2026-11-01) so DST is inside the window
     index = pd.date_range("2026-10-26", "2026-11-09", freq="5min", tz="UTC", inclusive="left")
-    # missing days take the defaults on both sides (Mon-Fri 06:00-18:00), so the same document goes to both
+    # missing days take the defaults on both sides (Mon-Fri 07:00-17:00, Sat/Sun 09:00-13:00), so the same document goes to both
     pandas = occupied_mask(index, OccupancySchedule.from_dict(calendar)).astype(int).tolist()
     ts = [int(t.value // 1_000_000) for t in index]
     out = subprocess.run([node, "-e", JS, str(ROOT)], input=json.dumps({"calendar": calendar, "ts": ts}),

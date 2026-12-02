@@ -23,11 +23,13 @@ from open_fdd.analytics import zone_band as zb
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sql" / "fdd"))
 F2C = lambda f: (f - 32) * 5 / 9  # noqa: E731
+#: the shipped zone comfort rule thresholds (VAV-1 zone_t_lo/hi, SCHED-1 comfort_low/high) stay 70-75 F; only the band default is 69-75 F
+SHIPPED_RULE_LO_C, SHIPPED_RULE_HI_C = 21.111111, 23.888889
 
 
-def test_constants_are_si_limits_65_80_default_70_75_deadband_2f():
+def test_constants_are_si_limits_65_80_default_69_75_deadband_2f():
     assert zb.LIMIT_LO_C == pytest.approx(18.333333333) and zb.LIMIT_HI_C == pytest.approx(26.666666667)
-    assert zb.DEFAULT_LO_C == pytest.approx(21.111111111) and zb.DEFAULT_HI_C == pytest.approx(23.888888889)
+    assert zb.DEFAULT_LO_C == pytest.approx(20.555555556) and zb.DEFAULT_HI_C == pytest.approx(23.888888889)
     assert zb.MIN_DEADBAND_K == 10 / 9 == pytest.approx(F2C(72) - F2C(70))
 
 
@@ -109,7 +111,7 @@ def test_render_rule_vav1_and_sched1_use_the_saved_band_and_explicit_tuning_wins
     import render_rule as rr
 
     shipped = rr.render("VAV-1")
-    assert _band_in_sql(shipped) == pytest.approx((zb.DEFAULT_LO_C, zb.DEFAULT_HI_C), abs=1e-6)
+    assert _band_in_sql(shipped) == pytest.approx((SHIPPED_RULE_LO_C, SHIPPED_RULE_HI_C), abs=1e-6)
     assert rr.render("VAV-1", zone_band=None) == shipped
     assert rr.render("VAV-1", zone_band={"lo_c": 26, "hi_c": 20}) == shipped                              # unusable: ignored
     banded = rr.render("VAV-1", zone_band={"lo_c": 20, "hi_c": 25})
@@ -143,7 +145,7 @@ def test_pandas_runner_params_follow_the_band_under_explicit_tuning():
     for rid, lo_k, hi_k in (("VAV-1", "zone_lo", "zone_hi"), ("SCHED-1", "comfort_low", "comfort_high")):
         rule = cb.RULES_BY_ID[rid]
         base = _params_for_rule(rule, {})
-        assert base[lo_k] == pytest.approx(zb.DEFAULT_LO_C, abs=1e-5) and base[hi_k] == pytest.approx(zb.DEFAULT_HI_C, abs=1e-5)
+        assert base[lo_k] == pytest.approx(SHIPPED_RULE_LO_C, abs=1e-5) and base[hi_k] == pytest.approx(SHIPPED_RULE_HI_C, abs=1e-5)
         band = {"zone_band": {"lo_c": 20, "hi_c": 25}}
         p = _params_for_rule(rule, {"_site": band})
         assert (p[lo_k], p[hi_k]) == (20.0, 25.0), rid
@@ -165,7 +167,7 @@ def test_zone_comfort_analytics_recompute_with_the_band():
     try:
         base._load(conn, "duckdb", long)
         occ = base.OCC
-        default = sps.run_zone_comfort_sql(conn, "duckdb", occ)                               # no band: the 70-75 F default
+        default = sps.run_zone_comfort_sql(conn, "duckdb", occ)                               # no band: the 69-75 F default
         explicit = sps.run_zone_comfort_sql(conn, "duckdb", occ, lo_c=zb.DEFAULT_LO_C, hi_c=zb.DEFAULT_HI_C)
         assert [r["pct_in_band"] for r in default] == [r["pct_in_band"] for r in explicit]
         sql = sps.render_zone_comfort_sql("duckdb", occ, band={"lo_c": 20.0, "hi_c": 27.0})

@@ -41,26 +41,26 @@ function setup({ units = "si", saved = null } = {}) {
 const mount = async (s, redraws = []) => { await s.ctx.ofddOccupancyEditor.render({ site: "S1", timezone: "America/Chicago", onChange: () => { redraws.push(1); } }); return s.host.find("zoneBand"); };
 const drag = (el, v, commit = true) => { el.value = String(v); el.fire("input"); if (commit) el.fire("change"); };
 
-test("SI by default: two handles at 21.1 and 23.9 C, limits 18.3 - 26.7 C, 1.11 K minimum gap shown", async () => {
+test("SI by default: two handles at 20.6 and 23.9 C, limits 18.3 - 26.7 C, 1.11 K minimum gap shown", async () => {
   const s = setup(); const panel = await mount(s);
   assert.ok(panel, "the slider panel is on the Overview next to the calendar");
   const lo = s.host.find("zbLo"), hi = s.host.find("zbHi");
   assert.deepEqual([lo.type, hi.type], ["range", "range"]);
   assert.deepEqual([lo.min, lo.max, lo.step], ["18.3", "26.7", "0.1"]);
-  assert.deepEqual([lo.value, hi.value], ["21.1", "23.9"]);
-  assert.match(s.host.find("zbReadout").textContent, /Low 21\.1 °C · High 23\.9 °C · default/);
+  assert.deepEqual([lo.value, hi.value], ["20.6", "23.9"]);
+  assert.match(s.host.find("zbReadout").textContent, /Low 20\.6 °C · High 23\.9 °C · default/);
   assert.ok(JSON.stringify(panel, (k, v) => (k === "listeners" ? undefined : v)).includes("1.11 K"), "the deadband is shown with its unit");
   assert.ok(s.host.find("zbLo").attrs["aria-label"].includes("°C"));
 });
 
-test("imperial is display only: the same band reads 70 - 75 F with 65 - 80 F limits and a 2 F gap", async () => {
+test("imperial is display only: the same band reads 69 - 75 F with 65 - 80 F limits and a 2 F gap", async () => {
   const s = setup({ units: "imperial" }); const panel = await mount(s);
   const lo = s.host.find("zbLo"), hi = s.host.find("zbHi");
-  assert.deepEqual([lo.min, lo.max, lo.step, lo.value, hi.value], ["65", "80", "1", "70", "75"]);
-  assert.match(s.host.find("zbReadout").textContent, /Low 70 °F · High 75 °F · default/);
+  assert.deepEqual([lo.min, lo.max, lo.step, lo.value, hi.value], ["65", "80", "1", "69", "75"]);
+  assert.match(s.host.find("zbReadout").textContent, /Low 69 °F · High 75 °F · default/);
   assert.ok(JSON.stringify(panel, (k, v) => (k === "listeners" ? undefined : v)).includes("2 °F"));
   drag(hi, 78);                                                                       // a degF drag stores degC
-  assert.equal(s.ctx.ofddOccCalendars.S1.zone_band.lo_c.toFixed(4), F2C(70).toFixed(4));
+  assert.equal(s.ctx.ofddOccCalendars.S1.zone_band.lo_c.toFixed(4), F2C(69).toFixed(4));
   near(s.ctx.ofddOccCalendars.S1.zone_band.hi_c, F2C(78));
 });
 
@@ -109,16 +109,16 @@ test("charts redraw when a handle is released, Save stores the band (degC) in th
   assert.match(s.host.find("zbStatus").textContent, /Saved \(revision 5\)/);
 });
 
-test("a saved band loads, the default button restores 70-75 F, and a bad saved band falls back to the default", async () => {
+test("a saved band loads, the default button restores 69-75 F, and a bad saved band falls back to the default", async () => {
   const s = setup({ saved: { timezone: "America/Chicago", zone_band: { lo_c: 20, hi_c: 25 }, days: {} } });
   await mount(s);
   assert.deepEqual([s.host.find("zbLo").value, s.host.find("zbHi").value], ["20", "25"]);
   assert.match(s.host.find("zbReadout").textContent, /custom/);
   s.host.find("zbDefault").fire("click");
-  assert.deepEqual([s.host.find("zbLo").value, s.host.find("zbHi").value], ["21.1", "23.9"]);
+  assert.deepEqual([s.host.find("zbLo").value, s.host.find("zbHi").value], ["20.6", "23.9"]);
   const bad = setup({ saved: { timezone: "America/Chicago", zone_band: { lo_c: 26, hi_c: 20 }, days: {} } });
   await mount(bad);
-  assert.deepEqual([bad.host.find("zbLo").value, bad.host.find("zbHi").value], ["21.1", "23.9"]);
+  assert.deepEqual([bad.host.find("zbLo").value, bad.host.find("zbHi").value], ["20.6", "23.9"]);
   assert.match(bad.host.find("zbReadout").textContent, /default/);
 });
 
