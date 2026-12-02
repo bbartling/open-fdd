@@ -133,7 +133,7 @@ function normalizeConfig(raw) {
 /**
  * The app option `schedule` as a validated calendar document, or null when it is not set. A string is parsed as JSON; an
  * object (normalizeConfig already parsed it) passes through. `normalizeCalendar` is occupancy.js `normalizeCalendar`
- * (injected: this file is shared with the Lite hooks, which have no calendar). Validation is strict, so a bad time,
+ * (injected, so this module needs no static code). Validation is strict, so a bad time,
  * zone or zone band is refused with a plain message instead of being half used. Never logs more than the reason.
  * @param {any} value the option value
  * @param {(raw: any, opts?: any) => any} normalizeCalendar
