@@ -30,9 +30,9 @@ const sortRows = (rows) => [...rows].sort((x, y) =>
   String(x.sensor_role || "").localeCompare(String(y.sensor_role || "")));
 
 /** Returns a list of difference strings (empty = match). */
-function diffRows(pg, lite) {
+function diffRows(pg, sqlite) {
   const out = [];
-  const a = sortRows(pg), b = sortRows(lite);
+  const a = sortRows(pg), b = sortRows(sqlite);
   if (a.length !== b.length) return [`row count ${a.length} (pglite) vs ${b.length} (sqlite)`];
   a.forEach((ra, i) => {
     const rb = b[i];
@@ -43,8 +43,8 @@ function diffRows(pg, lite) {
   return out;
 }
 
-let input, pg, lite;
-const results = { pg: {}, lite: {}, errors: {}, tlPg: {}, tlLite: {} };
+let input, pg, sqlite;
+const results = { pg: {}, sqlite: {}, errors: {}, tlPg: {}, tlSqlite: {} };
 
 before(async () => {
   input = buildDataset(pgPack, { equipments: 2, days: 3, stepSeconds: 300 });
@@ -52,9 +52,9 @@ before(async () => {
   await pg.load(input);
   for (const rid of Object.keys(pgPack.rules)) {
     try { results.pg[rid] = await pg.query(rid); } catch (e) { results.errors[`duckdb ${rid}`] = e.message; }
-    results.lite[rid] = results.pg[rid];
+    results.sqlite[rid] = results.pg[rid];
     try { results.tlPg[rid] = await pg.timeline(rid); } catch (e) { results.errors[`duckdb timeline ${rid}`] = e.message; }
-    results.tlLite[rid] = results.tlPg[rid];
+    results.tlSqlite[rid] = results.tlPg[rid];
   }
 }, { timeout: 120000 });
 
@@ -78,11 +78,11 @@ test("engines match rule by rule (rows by equipment_id, numerics within 1e-6 rel
   const lines = [];
   for (const rid of Object.keys(pgPack.rules)) {
     await t.test(rid, () => {
-      const d = diffRows(results.pg[rid] || [], results.lite[rid] || []);
+      const d = diffRows(results.pg[rid] || [], results.sqlite[rid] || []);
       if (KNOWN_DIVERGENCE[rid]) { if (d.length) diverged++; return; }
       assert.deepEqual(d, [], `${rid} differs: ${d.slice(0, 5).join("; ")}`);
     });
-    const d = diffRows(results.pg[rid] || [], results.lite[rid] || []);
+    const d = diffRows(results.pg[rid] || [], results.sqlite[rid] || []);
     if (!d.length) matched++;
     if ((results.pg[rid] || []).some((r) => Number(r.fault_hours) > 0)) nonZero++;
   }
@@ -113,7 +113,7 @@ test("timeline_sql: PGlite == SQLite for every rule (rows, timestamps, confirmed
     if (!pgPack.rules[rid].timeline_sql) { assert.deepEqual(results.tlPg[rid], [], rid); continue; }
     rules++;
     await t.test(rid, () => {
-      const a = results.tlPg[rid], b = results.tlLite[rid];
+      const a = results.tlPg[rid], b = results.tlSqlite[rid];
       assert.equal(a.length, b.length, `${rid}: row count ${a.length} (pglite) vs ${b.length} (sqlite)`);
       assert.ok(a.length > 0, `${rid}: timeline is empty`);
       const perSeries = pgPack.rules[rid].output_columns.includes("series_id");
@@ -160,7 +160,7 @@ test("output columns match the pack's declared output_columns", () => {
 
 test("all five SV sweeps keep same-role points separate and return coverage per series", () => {
   const sweeps = ["SV-RATE", "SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-STALE"];
-  const rowsFor = (rule, equipment) => (results.lite[rule] || []).filter((r) => r.equipment_id === equipment);
+  const rowsFor = (rule, equipment) => (results.sqlite[rule] || []).filter((r) => r.equipment_id === equipment);
   for (const rid of sweeps) {
     const rows = rowsFor(rid, "AHU-1");
     assert.ok(rows.length > 1, `${rid} has multiple per-sensor rows`);
@@ -172,7 +172,7 @@ test("all five SV sweeps keep same-role points separate and return coverage per 
 });
 
 test("fault rules see a sick unit and a healthy unit differently", () => {
-  const byEq = (rid) => Object.fromEntries((results.lite[rid] || []).map((r) => [r.equipment_id, r]));
+  const byEq = (rid) => Object.fromEntries((results.sqlite[rid] || []).map((r) => [r.equipment_id, r]));
   // fan cmd on / status off and OA-T vs web disagreement are planted on AHU-2 only
   assert.ok(Number(byEq("CMD-1")["AHU-2"]?.fault_hours ?? 0) > Number(byEq("CMD-1")["AHU-1"]?.fault_hours ?? 0));
 });

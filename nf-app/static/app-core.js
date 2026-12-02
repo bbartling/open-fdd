@@ -1,11 +1,11 @@
 // GENERATED COPY of shared/static/app-core.js by scripts/nf/sync_shared.py: edit the source, then re-run the script.
-// Open-FDD dashboard shell, shared by both installs (source: shared/static/app-core.js, copied into nf-app/ and lite/ by
-// scripts/nf/sync_shared.py). It owns what DuckDB and Timescale installs have in common: the top bar (site picker, live pill, theme), the
+// Open-FDD dashboard shell, (source: shared/static/app-core.js, copied into nf-app/ by
+// scripts/nf/sync_shared.py). It owns: the top bar (site picker, live pill, theme), the
 // per-tab equip pickers, the tab router, Overview (with its Points section), Charts, BACnet Server and Model & RDF, and the
 // live loop. There is no "all devices" choice anywhere: a picker always names one device (or the Weather category).
 // Everything renders from `model` (model.js: Haystack SITE / EQUIPMENT / DEVICE records + point markers and refs), so the
-// same page works on any NF whose points are tagged. The edition's own app.js loads after this file, registers the tabs
-// only that install has (Timescale: FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
+// same page works on any NF whose points are tagged. The app's own app.js loads after this file, registers its other tabs
+// (FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
 //
 // Needs (classic scripts, in this order): nf.js, model.js, theme.js, charts.js, then this file, then app.js.
 
@@ -13,14 +13,14 @@ const LIVE_MS = 15000;            // polling while the push stream is down
 const RESYNC_MS = 5 * 60e3;       // full refresh while it is up (untagged points, BACnet tab)
 const CHART_REFRESH_MS = 5 * 60e3;
 
-// ---- edition hooks: the edition's app.js fills these before it calls main() ---------------------
-/** Tabs only one edition has: tab name -> render function (may return a promise). */
+// ---- registries: app.js fills these before it calls main() ---------------------
+/** Tabs registered by app.js: tab name -> render function (may return a promise). */
 const ofddTabs = /** @type {Record<string, () => any>} */ ({});
-/** Tabs that get an equip picker at the top (the top bar has only the site). Editions add their own. */
+/** Tabs that get an equip picker at the top (the top bar has only the site). app.js adds its own. */
 const ofddEquipScoped = new Set(["charts"]);   // Overview's one device picker sits in its Points section (#overviewPointsScope)
 /** Old tab links that now open another tab (#rcx and #points were folded into Overview in 5.0.20). */
 const TAB_ALIASES = /** @type {Record<string, string>} */ ({ tuning: "fdd", rcx: "overview", points: "overview" });
-/** Functions run once by wireControls() (the edition's own buttons and inputs). */
+/** Functions run once by wireControls() (app.js's own buttons and inputs). */
 const ofddWire = /** @type {Array<() => void>} */ ([]);
 /** Functions run after a theme switch, once the shared tabs have redrawn. */
 const ofddOnTheme = /** @type {Array<() => void>} */ ([]);
@@ -487,7 +487,7 @@ async function renderPointHistory() {
   if (read !== pointHistoryRead) return;
   const effectiveWindowSec = fetched.windowSec;
   const history = dispSeries(p, fetched.series.get(p.uuid) || []);
-  // Timescale install only: drop buckets recorded under an older output unit (rcx.js); DuckDB shows the history as is.
+  // With rcx.js loaded, drop buckets recorded under an older output unit; otherwise the history is shown as is.
   const data = typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
   ofddRender(mk("histChart"), chartOptionSiteTime({
     tooltip, grid: { left: 50, right: 20, top: 30, bottom: 50 },
@@ -752,7 +752,7 @@ function renderTab(name) {
   if (name === "charts") renderCharts().catch(errs);
   if (name === "bacnet") renderBacnet().catch((e) => ($("bacHint").textContent = `BACnet server: ${e.message}`));
   if (name === "model") renderModel();
-  if (ofddTabs[name]) {                      // a tab only this edition has
+  if (ofddTabs[name]) {                      // a tab registered by app.js
     try { const r = ofddTabs[name](); if (r && r.catch) r.catch(errs); } catch (e) { errs(e); }
   }
   // Charts created while their tab was hidden have zero size until resized.

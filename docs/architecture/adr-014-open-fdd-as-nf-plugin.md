@@ -41,19 +41,19 @@ Open-FDD ships as **one NF application** (`open-fdd`) instead of a separate stac
    (same origin, NF/portal auth), never a parallel Open-FDD API. Base: the Open-FDD Edge pages
    (tokens, `openfdd-ui-theme`, strict CSP, vendored ECharts); the FDD / RCx / analytics tabs of
    central's static UI are ported onto NF data.
-2. **Two profiles, one app:**
-   - **edge-lite** (small boxes, e.g. Raspberry Pi): no extra database. Hooks evaluate rules on
+2. **Two storage backends, one app:**
+   - **DuckDB** (small boxes, e.g. Raspberry Pi; a single building): no extra database. Hooks evaluate rules on
      NF's resampled history and write fault results back to NF as points.
-   - **full** (production edge, ≥ 4 GB RAM): NF's northbound TimescaleDB integration is the
+   - **Timescale** (multi-site, ≥ 4 GB RAM): NF's northbound TimescaleDB integration is the
      historian; a hook runs the SQL FDD pack against it and writes results to an `openfdd` schema
      in the same database plus fault points in NF.
-3. **FDD math stays SQL.** One rule pack serves both profiles (full: TimescaleDB; edge-lite: an
+3. **FDD math stays SQL.** One rule pack serves both backends (Timescale: TimescaleDB; DuckDB: an
    embedded PostgreSQL engine in the hook, evaluated against NF history, if the bench proves it
-   fits; otherwise edge-lite ships a declared subset). No second hand-written rule implementation.
+   fits; otherwise the DuckDB backend ships a declared subset). No second hand-written rule implementation.
 4. **Model = NF's Haystack model.** Rule inputs bind through `role_map.json` to Haystack
    classes/markers on NF points (`equipRef`, `class`, `markers`), not a separate `point_map`.
    The RDF export (Turtle, validated with Oxigraph) carries **external time-series references**
-   from each point to its NF history endpoint and, in full profile, its TimescaleDB rows.
+   from each point to its NF history endpoint and, on the Timescale backend, its TimescaleDB rows.
 5. **Front door:** Caddy in front of NF (plain HTTP or self-signed TLS), app pages open, console
    and writes behind auth; remote access through the Normal Online portal.
 6. **Deploy:** the existing manifest tool (`scripts/nf/hooks/nf_app_sync.py`) or the NF MCP pushes
@@ -64,10 +64,10 @@ Open-FDD ships as **one NF application** (`open-fdd`) instead of a separate stac
 
 ## Consequences
 
-- One writer remains: NF writes telemetry (Redis, and TimescaleDB in full profile); Open-FDD only
+- One writer remains: NF writes telemetry (Redis, and TimescaleDB on the Timescale backend); Open-FDD only
   writes FDD results. Open-FDD stops copying telemetry.
 - Auth, remote access, backups and licensing come from NF / Normal Online; Open-FDD JWT/RBAC retires.
-- Data depth: edge-lite is bound by NF's 7-day Redis retention; long trends need the full profile.
+- Data depth: the DuckDB backend is bound by NF's 7-day Redis retention; long trends need the Timescale backend.
 - Rust product code shrinks to what has no NF equivalent (none planned for slice 1).
 - CI moves from Rust gates to: rule-pack SQL tests, node tests for the app, RDF validation, a
   manifest/deploy dry run, and live bench smoke.

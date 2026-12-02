@@ -1,4 +1,4 @@
-// Overview occupancy calendar editor (Full edition). Uses the tuning hook's OCC-CALENDAR document, revision-checked,
+// Overview occupancy calendar editor (Timescale backend). Uses the tuning hook's OCC-CALENDAR document, revision-checked,
 // per site. No NF schedules or BACnet writes. A failed GET leaves editing disabled (never silently overwrite a saved
 // calendar). Draft changes immediately redraw the weekly reference line; Save persists the whole document atomically.
 (function (root) {

@@ -12,9 +12,8 @@
 Deploy (env file outside git — see [`../../.env.example`](../../.env.example)):
 
 ```bash
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env push nf-app/app.json   # full edition
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env push lite/app.json     # Open-FDD DuckDB
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env run  nf-app/app.json --hook fdd
+python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env push nf-app/app.json   # one app: DuckDB or Timescale backend
+python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env run  nf-app/app.json --hook fdd
 ```
 
 `push` records the installed revision twice — `static/version.json` (shown in the app header as

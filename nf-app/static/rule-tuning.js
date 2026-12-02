@@ -2,7 +2,7 @@
 'use strict';
 /**
  * Per-rule SQL parameter tuning (5.0.17), the JS twin of sql/fdd/render_rule.py lines 121-192.
- * One file, two runtimes: the fdd / tuning hooks (CommonJS) and the Full edition's FDD Tuners panel
+ * One file, two runtimes: the fdd / tuning hooks (CommonJS) and the FDD Tuners panel
  * (browser global `ofddRuleTuning`).
  *
  * SI only in storage (`fdd.rule_config`, `rule_id = "<RULE_ID>"`, `scope_key = "site" | "equip:<id>"`).

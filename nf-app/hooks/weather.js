@@ -61,12 +61,10 @@
  * Local objects are created WITHOUT a uuid: passing an existing point uuid to CreateLocalObject overwrites that point
  * (NF 3.10.9), so NF assigns one.
  *
- * ONE source for both editions (shared/hooks/open_meteo_weather.js, copied by scripts/nf/sync_shared.py to
- * nf-app/hooks/weather.js and lite/hooks/open_meteo_weather.js). Uses Node's built-in https module plus the
+ * ONE source (shared/hooks/open_meteo_weather.js, copied by scripts/nf/sync_shared.py to
+ * nf-app/hooks/weather.js). Uses Node's built-in https module plus the
  * dependency-free ./lib/paging.js and ./lib/settings.js (also shared): no npm install needed.
  */
-// Written per edition by scripts/nf/sync_shared.py ('full' / 'lite'); informational: both editions mirror to NF's BACnet server by default.
-const OFDD_EDITION = /** @type {string} */ ('full');
 const https = require('https');
 const { pageAll, listAll } = require('./lib/paging.js');
 const settings = require('./lib/settings.js');
@@ -569,9 +567,9 @@ async function runOnce({ globalVariables, sdk, config }) {
 }
 
 // The hook is the function; the helpers hang off it for offline tests
-// (load the file from the hooks folder of either edition in node and call magnusDewpointF(70, 50)).
+// (load the file from the hooks folder in node and call magnusDewpointF(70, 50)).
 module.exports = Object.assign(
   async (ctx) => withDeadline(runOnce(ctx), RUN_DEADLINE_MS, 'open-meteo weather hook run'),
-  { OFDD_EDITION, magnusDewpointF, openMeteoUrl, pickSite, siteFromModel, coordsFromAttrs, coordsFromConfig, avInstances, bacnetObjects, mirrorToBacnet, withDeadline, pageAll,
+  { magnusDewpointF, openMeteoUrl, pickSite, siteFromModel, coordsFromAttrs, coordsFromConfig, avInstances, bacnetObjects, mirrorToBacnet, withDeadline, pageAll,
     EXPORTERS, registerExporter, exporterPlan, parseExporters },
 );

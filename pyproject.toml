@@ -89,7 +89,7 @@ nf = [
     "open-fdd[oracle]",
 ]
 # Read the NF app's RDF/Turtle export. rdflib parses; pyoxigraph 0.5.13 evaluates SPARQL
-# (the same release as the vendored Oxigraph build in the Full app).
+# (the same release as the vendored Oxigraph build in the app).
 rdf = [
     "rdflib==7.6.0",
     "pyoxigraph==0.5.13",

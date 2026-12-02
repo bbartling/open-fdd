@@ -1,6 +1,6 @@
-# Open-FDD on NF's TimescaleDB (FULL edition)
+# Open-FDD on NF's TimescaleDB (Timescale backend)
 
-The Lite edition (Pi) reads NF's REST history and does not run the rule pack. The DuckDB build runs it in Node DuckDB. The FULL edition
+The DuckDB backend reads NF's REST history and runs the rule pack in Node DuckDB. The Timescale backend
 reads the history NF's **Timescale/Postgres northbound connector** already writes
 (docs.normal.dev/timescale: tables `instances`, `points`, `data`, one view per layer), runs the 77 Postgres
 rules **inside the database**, and keeps results and long-range history there with a size-based retention cap

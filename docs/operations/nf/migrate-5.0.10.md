@@ -5,7 +5,7 @@ parent: Operations
 
 # Upgrade to Open-FDD 5.0.10
 
-Full now creates one result point and one fault timeline for each sensor assessed by SV-STALE, SV-FLATLINE,
+The app now creates one result point and one fault timeline for each sensor assessed by SV-STALE, SV-FLATLINE,
 SV-RANGE, SV-SPIKE, or SV-RATE. Each point's identity uses the equipment, rule, and source point UUID.
 The expected number of sensor result points is the sum of bound sensors over eligible equipment and sweep
 rules. Timelines and equipment summaries are additional points.
@@ -28,4 +28,4 @@ Timescale schema v3 adds `sensor_ref` and `role` to `openfdd.fdd_results` and us
 Upgrade with `nf-app/timescale/install.sql` as the installer role before running the new hook with a
 runtime-only role. The migration preserves the existing rows and can be run again.
 
-Lite uses the same app version pin. Its dashboard and weather hook follow the existing upgrade procedure.
+The DuckDB backend uses the same app version pin. Its dashboard and weather hook follow the existing upgrade procedure.

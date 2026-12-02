@@ -138,7 +138,7 @@ test("custom range includes clipped edge buckets and sends exact endpoints", asy
   assert.deepEqual(Array.from(result.series.get("p1"), (x) => Array.from(x)), [[fromMs, 3]]);
 });
 
-test("fetchRange fills older uncovered range from Full Timescale fallback when registered", async () => {
+test("fetchRange fills older uncovered range from the Timescale fallback when registered", async () => {
   const c = context();
   const toMs = Date.parse("2026-11-10T00:00:00Z");
   const fromMs = toMs - 10 * 86400e3;
@@ -165,7 +165,7 @@ test("fetchRange fills older uncovered range from Full Timescale fallback when r
   assert.equal(out.series.get("p1").at(-1)[1], 72);
 });
 
-test("All on Full starts at the earlier of NF's and Timescale's oldest sample (#1612)", async () => {
+test("All on the Timescale backend starts at the earlier of NF's and Timescale's oldest sample (#1612)", async () => {
   const now = Date.parse("2026-11-14T00:00:00Z"), nfOldest = "2026-11-07T00:00:00Z", tsOldest = Date.parse("2026-11-02T00:00:00Z");
   const nf = (c) => {
     c.api = async (path) => {
@@ -174,11 +174,11 @@ test("All on Full starts at the earlier of NF's and Timescale's oldest sample (#
     };
   };
   const pts = [{ uuid: "num-1" }, { uuid: "num-2" }, { uuid: "txt-1", kind: "String" }];
-  // Lite / no Timescale: NF only
-  const lite = context(); nf(lite);
-  const a = await lite.get("resolveChartSelection")(pts, { preset: "all" }, { nowMs: now });
+  // no Timescale: NF only
+  const nfOnly = context(); nf(nfOnly);
+  const a = await nfOnly.get("resolveChartSelection")(pts, { preset: "all" }, { nowMs: now });
   assert.equal(a.resolvedBounds.fromMs, Date.parse(nfOldest));
-  // Full: the Timescale answer is earlier and wins; only numeric points are asked
+  // Timescale: the answer is earlier and wins; only numeric points are asked
   const full = context(); nf(full);
   const asked = [];
   full.ofddTimescaleOldest = async (uuids) => { asked.push(uuids); return { ok: true, complete: true, oldest: { "num-1": new Date(tsOldest).toISOString(), "num-2": null } }; };
@@ -200,7 +200,7 @@ test("All on Full starts at the earlier of NF's and Timescale's oldest sample (#
   const r = await w.get("resolveChartSelection")(pts, { preset: "1w" }, { nowMs: now });
   assert.equal(r.resolvedBounds.toMs - r.resolvedBounds.fromMs, 168 * 3600e3);
 });
-test("All on Full then draws the Timescale-only history before NF's oldest sample (#1612)", async () => {
+test("All on Timescale then draws the Timescale-only history before NF's oldest sample (#1612)", async () => {
   const now = Date.parse("2026-11-14T00:00:00Z"), nfStart = Date.parse("2026-11-07T00:00:00Z"), tsStart = Date.parse("2026-11-02T00:00:00Z");
   const c = context();
   c.api = async (path) => {
@@ -221,7 +221,7 @@ test("All on Full then draws the Timescale-only history before NF's oldest sampl
   assert.deepEqual([...r.series.get("num-1")[0]], [tsStart, 7]);
   assert.equal(r.timescaleFallback.used, true);
 });
-test("All on Full fetches a short Timescale-only interval too when Timescale set the start (#1612)", async () => {
+test("All on Timescale fetches a short Timescale-only interval too when Timescale set the start (#1612)", async () => {
   const now = Date.parse("2026-11-14T00:00:00Z"), nfStart = Date.parse("2026-11-13T12:00:00Z"), tsStart = nfStart - 30 * 60e3;
   const c = context();
   c.api = async (path) => {

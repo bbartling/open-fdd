@@ -70,6 +70,7 @@ class FakeNF:
         self.runs: dict[tuple[str, str], list[dict]] = {}
         self.starts: list[tuple[str, dict]] = []
         self.deleted_points: list[str] = []
+        self.patches: list[tuple[str, dict]] = []
         self.sites = []
         self.model: list[dict] = []
         self.probe_result = (0, {})
@@ -146,9 +147,16 @@ class FakeNF:
                     raise sync.ApiError("404", 404)
                 return {"data": base64.b64encode(data).decode()}
             if method == "PATCH" and not tail:
+                if body.get("updateMask") == ["options"]:
+                    app["options"] = [dict(o) for o in body["options"]]
                 if body.get("updateMask") == ["configuration"]:
-                    v = body["configuration"]["version"]["string"]
-                    app["options"] = [{"name": "version", "value": {"string": v}}]
+                    for k, val in body["configuration"].items():
+                        opt = next((o for o in app["options"] if o["name"] == k), None)
+                        if opt is None:
+                            app["options"].append({"name": k, "value": val})
+                        else:
+                            opt["value"] = val
+                self.patches.append((app_id, body))
                 return {}
             if tail == ["hooks"] and method == "POST":
                 app["hooks"] = [h for h in app["hooks"] if h["id"] != body["id"]] + [body]
@@ -701,7 +709,7 @@ def test_probe_without_a_usable_answer_falls_back_to_the_dsn_path(no_psql_no_dsn
     assert lvl == "FAIL" and "NF_TIMESCALE_PREFLIGHT_DSN" in text
 
 
-def test_schema_check_is_skipped_on_lite_or_a_non_timescale_engine(no_psql_no_dsn):
+def test_schema_check_is_skipped_on_a_non_timescale_engine(no_psql_no_dsn):
     nf = probe_box({"ok": True, "installed": 3, "required": 3})
     assert sync.schema_preflight(nf, {"options": [], "hooks": []}, "new-app", {})[0] == "SKIP"
     sqlite = nf.store["new-app"]
@@ -1102,7 +1110,7 @@ def test_push_without_timescale_or_a_new_app_has_no_schema_check(no_psql_no_dsn,
     assert sync.push_schema_gate(fake(), m, {}) == 0                                      # app not installed yet
     nf = probe_box({"ok": False, "installed": 4, "required": 5})
     nf.store["new-app"]["options"] = [o for o in nf.store["new-app"]["options"] if o["name"] not in ("engine", "timescale")]
-    assert sync.push_schema_gate(nf, m, {}) == 0                                          # Lite / no Timescale
+    assert sync.push_schema_gate(nf, m, {}) == 0                                          # DuckDB backend, no Timescale
 
 
 def test_cli_push_runs_the_gate_first(monkeypatch, tmp_path):
@@ -1165,3 +1173,56 @@ def test_doctor_reports_an_errored_run_without_end_time_as_failed_and_a_success_
     nf.runs[("new-app", "fdd")].insert(0, dict(ok_run("2026-11-09T14:55:00Z"), pid=4))
     sync.cmd_doctor(nf, m, now=T0)
     assert "[PASS] hook fdd: last run STATE_SUCCESS" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- predecessor options carried over (finding 2)
+
+def opt(name, value):
+    return {"name": name, "description": "d", "optionType": "TYPE_STRING", "defaultValue": {"string": ""}, "value": {"string": value}}
+
+
+def with_options(app_id, *options):
+    return {"id": app_id, "status": "STATUS_INSTALLED", "options": list(options), "hooks": [], "files": []}
+
+
+def test_install_carries_predecessor_options_to_a_fresh_app(tmp_path, capsys):
+    old = with_options("old-a", opt("version", "5.0.22"), opt("latitude", "41.5"), opt("timescale", "postgres://u:hunter2@h/db"),
+                       opt("timezone", ""))
+    m, nf, clk = make_manifest(tmp_path), fake([old]), Clock()
+    assert sync.cmd_install(nf, m, install_args("--remove-old"), clk, clk.sleep) == 0
+    out = capsys.readouterr().out
+    new = nf.store["new-app"]
+    assert sync.option_scalar(new, "latitude") == "41.5"
+    assert sync.option_scalar(new, "timescale") == "postgres://u:hunter2@h/db"
+    assert sync.option_scalar(new, "timezone") is None, "an empty option is not carried"
+    assert sync.option_value(new, "version") == "9.9.9", "the new app keeps its own version"
+    assert "carried over from old-a: latitude, timescale" in out and "hunter2" not in out and "41.5" not in out
+    i_carry = [i for i, (_, b) in enumerate(nf.patches) if b["updateMask"] == ["configuration"] and "latitude" in b["configuration"]]
+    assert i_carry and nf.log.index(("POST", "/api/v1/apps/new-app/hooks/fdd")) > 0
+    assert "old-a" in nf.store, "without --yes the predecessor is only listed"
+
+
+def test_install_uses_the_first_installed_predecessor_and_says_so(tmp_path, capsys):
+    a = with_options("old-a", opt("latitude", "1"))
+    b = with_options("old-b", opt("latitude", "2"), opt("timezone", "America/Chicago"))
+    m, nf, clk = make_manifest(tmp_path), fake([b, a]), Clock()
+    sync.cmd_install(nf, m, install_args(), clk, clk.sleep)
+    new = nf.store["new-app"]
+    assert sync.option_scalar(new, "latitude") == "1" and sync.option_scalar(new, "timezone") is None
+    assert "several predecessors" in capsys.readouterr().out
+
+
+def test_no_carry_when_the_app_is_already_installed(tmp_path):
+    old = with_options("old-a", opt("latitude", "41.5"))
+    cur = with_options("new-app", opt("version", "9.9.0"))
+    m, nf, clk = make_manifest(tmp_path), fake([old, cur]), Clock()
+    sync.cmd_install(nf, m, install_args(), clk, clk.sleep)
+    assert sync.option_scalar(nf.store["new-app"], "latitude") is None
+
+
+def test_carry_skips_options_the_new_app_already_set(tmp_path):
+    m = make_manifest(tmp_path)
+    nf = fake([with_options("old-a", opt("latitude", "1"), opt("longitude", "2")), with_options("new-app", opt("latitude", "9"))])
+    names = sync.carry_predecessor_options(nf, m, "new-app", {a["id"]: a for a in nf.apps()})
+    assert names == ["longitude"]
+    assert sync.option_scalar(nf.store["new-app"], "latitude") == "9"

@@ -1,5 +1,5 @@
-# Optional opt-in read-only pgweb sidecar (Full edition only; never used on Lite).
-# Off by default. Enable explicitly only on Full Timescale boxes over TLS:
+# Optional opt-in read-only pgweb sidecar (Timescale backend only; never used on the DuckDB backend).
+# Off by default. Enable explicitly only on Timescale boxes over TLS:
 #   docker compose -f docker-compose.yml -f docker-compose.pgweb.yml --profile pgweb up -d
 services:
   caddy:

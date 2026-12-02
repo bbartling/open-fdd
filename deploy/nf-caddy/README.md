@@ -13,18 +13,18 @@ sit behind a login; plain HTTP for a trusted LAN, self-signed HTTPS for producti
 
 | Request | Access |
 |---|---|
-| `GET`/`HEAD /api/v1/apps/static/*` (Timescale `open-fdd` and DuckDB `open-fdd-duckdb`, files only), `/favicon.ico`, `/favicon.png`, `/favicon.svg`, `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` | open |
+| `GET`/`HEAD /api/v1/apps/static/*` (`open-fdd`, files only), `/favicon.ico`, `/favicon.png`, `/favicon.svg`, `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` | open |
 | `GET`/`HEAD /api/v1/point/data`, `/api/v1/platform/info`, `/api/v1/bacnet/{configuration,local,ports,readproperty}` | open |
 | `GET`/`HEAD /api/v1/sites`, `/api/v1/sites/*`, `/api/v1/schedules`, `/api/v1/schedules/*` | open |
 | `POST /api/v1/point/query`, `/api/v1/auth/token` (reads; the token call still needs a client id/secret) | open |
-| `POST /api/v1/apps/{open-fdd,open-fdd-duckdb}/hooks/{schema,analytics}` and `GET` of those hooks' `/runs` | open (those two hooks only; they do not write) |
+| `POST /api/v1/apps/open-fdd/hooks/{schema,analytics}` and `GET` of those hooks' `/runs` | open (those two hooks only; they do not write) |
 | `GET /api/v1/point/updates/data` (live push stream) | open, `flush_interval -1`, Envoy's quiet-stream 504 becomes 204 (see "Live stream") |
 | `GET`/`HEAD /api/v1/apps` (the app list; options can hold a database URL) and `POST .../hooks/tuning` | **no login challenge.** Anonymous is 403 and the browser stays quiet. A presented password is checked (200 or 401) |
 | everything else: NF console `/`, single-app config, `fdd` / `history` / `weather` / `sparql` hooks, schedule and site writes, BACnet writes, `/pgweb` | **basic auth** (401 + `WWW-Authenticate`). Cancelling does not load the page |
-| `:80` `/` (plain-HTTP profile) or `:443` `/` (HTTPS profile) | 302 to `/api/v1/apps/static/<APP_ID>/` (`APP_ID` placeholder, default `open-fdd`; `open-fdd-duckdb` on a DuckDB box, see "The `/` redirect and app ids"). The redirect itself does not ask for a login. The console stays at `/index.html`. |
+| `:80` `/` (plain-HTTP profile) or `:443` `/` (HTTPS profile) | 302 to `/api/v1/apps/static/<APP_ID>/` (`APP_ID` placeholder, default `open-fdd`; see "The `/` redirect and app ids"). The redirect itself does not ask for a login. The console stays at `/index.html`. |
 
-Rules live in `routes.caddy`, shared by `Caddyfile` (plain HTTP, both installs) and `Caddyfile.tls` (HTTPS).
-Only `APP_ID` differs by box. `python3 deploy/nf-caddy/test_routes.py` checks the matrix (Caddy 2.11.9).
+Rules live in `routes.caddy`, shared by `Caddyfile` (plain HTTP, either backend) and `Caddyfile.tls` (HTTPS).
+`APP_ID` is the only per-box setting. `python3 deploy/nf-caddy/test_routes.py` checks the matrix (Caddy 2.11.9).
 
 ## Security posture (read this before exposing it)
 
@@ -33,8 +33,8 @@ Only `APP_ID` differs by box. `python3 deploy/nf-caddy/test_routes.py` checks th
   read it and everything else. **HTTPS (`Caddyfile.tls`) is the production profile**: use it for
   anything beyond a bench, and never publish the HTTP port to the internet or a shared network.
 - **The open read routes are an explicit public-read choice.** Anyone who can reach the LAN port can,
-  without a login, read: the Open-FDD pages (`GET /api/v1/apps/static/*` for `open-fdd` and
-  `open-fdd-duckdb`, plus the icon paths in the table), point history and values
+  without a login, read: the Open-FDD pages (`GET /api/v1/apps/static/*` for `open-fdd`,
+  plus the icon paths in the table), point history and values
   (`GET /api/v1/point/data`, `POST /api/v1/point/query`, the live stream
   `GET /api/v1/point/updates/data`), `GET /api/v1/platform/info`, the BACnet server's
   `GET /api/v1/bacnet/{configuration,local,ports,readproperty}`, site records
@@ -152,10 +152,9 @@ Never print the password or the hash. Do these on the box that runs NF and Caddy
 
 The bare URL redirects to `/api/v1/apps/static/{$APP_ID:open-fdd}/`: `:80` on the plain-HTTP profile, and
 `:443` `/` on the HTTPS profile (whose `:80` only redirects to HTTPS). `APP_ID` is a placeholder read from the
-environment when Caddy starts, with `open-fdd` as the default. Set `APP_ID=open-fdd` (full edition) or
-`APP_ID=open-fdd-duckdb` (DuckDB install) in `.env`. After an app rename or a backend swap: back up the `.env`, change
+environment when Caddy starts, with `open-fdd` as the default. Leave it at `open-fdd` for both backends (one app). After an app rename: back up the `.env`, change
 `APP_ID`, validate, restart Caddy. Never hard-code an app id in a Caddyfile copy. Syntax checked with
-`caddy adapt`: unset gives `.../open-fdd/`, `APP_ID=open-fdd-duckdb` gives `.../open-fdd-duckdb/`. The NF console
+`caddy adapt`: unset gives `.../open-fdd/`, `APP_ID=other` gives `.../other/`. The NF console
 stays at `/index.html` (basic auth).
 
 Optional `TS_IP` is a second bind address (for example a Tailscale IP). Leave it empty or omit it and Caddy
@@ -203,7 +202,7 @@ More (why not NF's built-in TLS, adding a route, verify checklist, clients, roll
 ## Optional read-only `pgweb` sidecar (Timescale install only)
 
 Boxes running the Timescale install with TimescaleDB can opt in to a read-only `pgweb` inspector behind TLS and Caddy basic auth. It is
-**off by default** and **excluded from the DuckDB install**.
+**off by default** and **excluded from the DuckDB backend**.
 
 - `pgweb` sits on a private bridge network (`pgweb_private`) with no published host ports, runs `--readonly --lock-session`,
   and connects with a fixed `PGWEB_DATABASE_URL` using a dedicated `SELECT`-only role (`pgweb-grants.sql`, which locks

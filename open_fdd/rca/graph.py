@@ -874,7 +874,7 @@ def load_graph_from_nf(
     url: str | None = None,
     env_file: str | None = None,
     via: str | None = None,
-    app: str = "full",
+    app: str = "open-fdd",
 ) -> TopologyGraph:
     """Optional read-only loader reading the Turtle model from a Normal Framework ``rdf`` hook."""
     import rdflib

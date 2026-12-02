@@ -6,14 +6,15 @@ Open-FDD NF app itself (#1618):
     from open_fdd.nf import NFClient
     from open_fdd.nf.sparql_data import fetch_auto, frames, run_rules
     client = NFClient.from_env()
-    answer = fetch_auto(client, open("ahu_points.rq").read(), start, end)     # Full: sparql-data hook; Lite: rdf + pyoxigraph
+    answer = fetch_auto(client, open("ahu_points.rq").read(), start, end)     # sparql-data hook; a box still on a retired app id: rdf + pyoxigraph
     print(run_rules(frames(answer)))                                           # the same open_fdd.rules functions
 
-* Full edition: the ``sparql-data`` hook runs the query (SELECT / ASK, read-only) and returns the matched points'
-  history (NF point/data or Timescale), paged over points (200 a page) and time (``next_from``) on one model
+* The ``sparql-data`` hook of the ``open-fdd`` app runs the query (SELECT / ASK, read-only) and returns the matched
+  points' history (NF point/data or Timescale), paged over points (200 a page) and time (``next_from``) on one model
   ``snapshot``.
-* Lite (or ``mode="local"``): the ``rdf`` hook hands over the model Turtle in pages; the query runs here with pyoxigraph
-  (SELECT / ASK only, no SERVICE) and history comes from NF ``/api/v1/point/data`` through the read-only client.
+* ``mode="local"`` (and a box that still runs a retired DuckDB app id, before it upgrades): the ``rdf`` hook hands over
+  the model Turtle in pages; the query runs here with pyoxigraph (SELECT / ASK only, no SERVICE) and history comes from
+  NF ``/api/v1/point/data`` through the read-only client.
 
 ``frames`` builds one SI DataFrame per equipment exactly like ``open_fdd.nf.model.equipment_frames`` (same SI plan,
 column names and attrs). A point's role comes from the query's ``?role`` column, else its ``ofddRole`` attribute, else
@@ -23,27 +24,43 @@ the catalog binding (NF class, then markers). No fault math lives here: ``run_ru
 from __future__ import annotations
 
 import re
+import sys
+import warnings
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping
 
 from open_fdd.nf.client import NFClient, NFError, to_iso_z, parse_nf_ts
 
-APP_FULL = "open-fdd"
-APP_DUCKDB = "open-fdd-duckdb"
-LEGACY_DUCKDB_APP_IDS = ("open-fdd-lite",)
-# Backward-compatible alias for callers that still import APP_LITE.
-APP_LITE = APP_DUCKDB
+APP_ID = "open-fdd"
+# Retired app ids: the DuckDB install was merged into ``open-fdd``. A box that has not upgraded still serves one of these.
+RETIRED_APP_IDS = ("open-fdd-duckdb", "open-fdd-lite")
+
+# Edition names the CLIs' ``--app`` took before 5.0.23 (``full`` | ``lite``, and ``duckdb``): all mean ``open-fdd`` now.
+# The retired ids ``open-fdd-duckdb`` / ``open-fdd-lite`` are real app ids on a box that has not upgraded and pass through.
+APP_ALIASES = ("full", "lite", "duckdb")
 
 
-def installed_duckdb_app(apps: set[str] | frozenset[str]) -> str:
-    """The DuckDB NF app id on this box (new id, or the legacy id until migrated)."""
-    if APP_DUCKDB in apps:
-        return APP_DUCKDB
-    for legacy in LEGACY_DUCKDB_APP_IDS:
-        if legacy in apps:
-            return legacy
-    return APP_DUCKDB
+def normalize_app_id(app: str | None) -> str:
+    """``--app`` value to an NF app id: ``full`` / ``lite`` / ``duckdb`` become ``open-fdd`` with a DeprecationWarning and a
+    stderr note; anything else (including the retired ids) is returned as given."""
+    app = (app or APP_ID).strip() or APP_ID
+    if app.lower() in APP_ALIASES:
+        msg = f"--app {app} is deprecated: Open-FDD is one NF app, id {APP_ID!r}; using {APP_ID!r}"
+        warnings.warn(msg, DeprecationWarning, stacklevel=2)
+        print(f"note: {msg}", file=sys.stderr)
+        return APP_ID
+    return app
+
+
+def installed_app(apps: set[str] | frozenset[str]) -> str:
+    """The Open-FDD NF app id on this box: ``open-fdd``, else a retired id until the box upgrades."""
+    if APP_ID in apps:
+        return APP_ID
+    for retired in RETIRED_APP_IDS:
+        if retired in apps:
+            return retired
+    return APP_ID
 HOOK_DATA = "sparql-data"
 HOOK_RDF = "rdf"
 POINT_LIMIT = 200
@@ -55,7 +72,7 @@ UUID_VARS = ("uuid", "tsId", "timeseriesId", "point", "p")
 Transport = Callable[[str, Mapping[str, Any]], dict]
 
 
-def hook_transport(client: NFClient, app_id: str = APP_FULL, timeout: float = 180.0) -> Transport:
+def hook_transport(client: NFClient, app_id: str = APP_ID, timeout: float = 180.0) -> Transport:
     """``transport(hook_id, args) -> answer`` through NF StartHook (flat string map) and the run's JSON answer line."""
     return lambda hook_id, args: client.call_hook(app_id, hook_id, args, timeout=timeout)
 
@@ -305,7 +322,7 @@ def _dedup(out: dict) -> None:
             out[key][u] = sorted(([t, v] for t, v in last.items()), key=lambda x: x[0])
 
 
-# ---------------------------------------------------------------------------- Lite / local SPARQL
+# ---------------------------------------------------------------------------- local SPARQL
 _FORM = re.compile(r"^\s*(?:(?:PREFIX\s+[^\s:]*:\s*<[^>]*>|BASE\s*<[^>]*>|#[^\n]*)\s*)*([A-Za-z]+)", re.I)
 
 
@@ -406,10 +423,10 @@ def _pick(vars_: list[str], rows: list[dict], keys: Mapping[str, str], uuid_var:
 
 
 def fetch_local(client: NFClient, query: str, start: datetime | str, end: datetime | str, *, window_sec: int = 300,
-                app_id: str = APP_LITE, turtle: str | None = None, base: str | None = None, uuid_var: str = "",
+                app_id: str = APP_ID, turtle: str | None = None, base: str | None = None, uuid_var: str = "",
                 transport: Transport | None = None) -> dict:
     """Same answer as ``fetch`` without a SPARQL engine on the box: Turtle from the ``rdf`` hook (or given), the query
-    here (pyoxigraph, same 0.5.13 answers as the Full hook), history through ``NFClient.point_data``
+    here (pyoxigraph, same 0.5.13 answers as the hook), history through ``NFClient.point_data``
     (``window_sec=0`` = raw). Read-only throughout. rdflib only parses the query for the SELECT / ASK policy."""
     from open_fdd.nf.model import load_model
     from open_fdd.sparql_eval import query_turtle
@@ -455,20 +472,19 @@ def fetch_local(client: NFClient, query: str, start: datetime | str, end: dateti
 
 def fetch_auto(client: NFClient, query: str, start: datetime | str, end: datetime | str, *, bucket: str = "5 minutes",
                mode: str = "auto", app_id: str | None = None, **kw: Any) -> dict:
-    """``mode`` hook | local | auto. auto: the Full app's ``sparql-data`` hook when the box has it, else Lite (local)."""
+    """``mode`` hook | local | auto. auto: the app's ``sparql-data`` hook, or the local path on a box that still runs a retired app id."""
     if mode not in ("auto", "hook", "local"):
         raise NFError("mode must be auto, hook or local")
     window = 0 if bucket == "raw" else _bucket_sec(bucket)
     if mode == "local":
-        return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_DUCKDB, **kw)
+        return fetch_local(client, query, start, end, window_sec=window, app_id=app_id or APP_ID, **kw)
     if mode == "hook":
-        return fetch(hook_transport(client, app_id or APP_FULL), query, start, end, bucket=bucket, **kw)
+        return fetch(hook_transport(client, app_id or APP_ID), query, start, end, bucket=bucket, **kw)
     apps = {a.get("id") for a in (client.get("/api/v1/apps").get("applications") or client.get("/api/v1/apps").get("apps") or [])}
-    full = app_id or (APP_FULL if APP_FULL in apps else None)
-    if full:
-        return fetch(hook_transport(client, full), query, start, end, bucket=bucket, **kw)
-    return fetch_local(client, query, start, end, window_sec=window,
-                       app_id=app_id or installed_duckdb_app(apps), **kw)
+    app = app_id or installed_app(apps)
+    if app in RETIRED_APP_IDS:
+        return fetch_local(client, query, start, end, window_sec=window, app_id=app, **kw)
+    return fetch(hook_transport(client, app), query, start, end, bucket=bucket, **kw)
 
 
 def _bucket_sec(bucket: str) -> int:

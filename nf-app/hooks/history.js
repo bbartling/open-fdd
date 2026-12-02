@@ -1,4 +1,4 @@
-// Long-range history from NF's TimescaleDB: on-request hook (FULL edition only).
+// Long-range history from NF's TimescaleDB: on-request hook (Timescale backend only).
 //
 //   POST /api/v1/apps/open-fdd/hooks/history
 //        {"args": {"uuids": ["<point uuid>", ...], "from": "2026-06-01T00:00:00Z", "to": "2026-11-01T00:00:00Z", "bucket": "1 day"}}
@@ -51,7 +51,7 @@ async function handle({ sdk, args = {}, config: rawConfig = {} }) {
       log(JSON.stringify(result));
       return result;
     }
-    throw new Error('history hook: Timescale connection settings not found (full edition only): ' + settings.TIMESCALE_WHERE);
+    throw new Error('history hook: Timescale connection settings not found (Timescale backend only): ' + settings.TIMESCALE_WHERE);
   }
   // A database or connection failure is ok:false with the error, never an empty answer; a bad request (arguments)
   // still throws. Database errors carry a string `code` (pg SQLSTATE, ECONNREFUSED, history_timeout ...).

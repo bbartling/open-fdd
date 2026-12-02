@@ -1,14 +1,11 @@
-// node --test nf-app/tests/nf-client.test.mjs — api() retry policy in static/nf.js and lite/static/nf.js.
+// node --test nf-app/tests/nf-client.test.mjs — api() retry policy in static/nf.js.
 // A lost or transient-error response to a non-idempotent call (StartHook!) must never be re-sent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const editions = {
-  app: new URL("../static/nf.js", import.meta.url),
-  lite: new URL("../../lite/static/nf.js", import.meta.url),
-};
+const file = new URL("../static/nf.js", import.meta.url);
 
 /** Load nf.js with a scripted fake fetch: `statuses` is the status sequence returned per call. */
 function load(file, statuses) {
@@ -27,8 +24,8 @@ function load(file, statuses) {
   return { api: vm.runInContext("api", ctx), calls };
 }
 
-for (const [ed, file] of Object.entries(editions)) {
-  test(`[${ed}] GET retries transient 403/429/502/503/504 and then succeeds`, async () => {
+{
+  test(`GET retries transient 403/429/502/503/504 and then succeeds`, async () => {
     for (const st of [403, 429, 502, 503, 504]) {
       const { api, calls } = load(file, [st, st, 200]);
       const r = await api("/api/v1/bacnet/local");
@@ -38,13 +35,13 @@ for (const [ed, file] of Object.entries(editions)) {
     }
   });
 
-  test(`[${ed}] GET gives up after 4 attempts`, async () => {
+  test(`GET gives up after 4 attempts`, async () => {
     const { api, calls } = load(file, [503]);
     await assert.rejects(api("/api/v1/bacnet/local?x=1"), /\/api\/v1\/bacnet\/local → HTTP 503/);
     assert.equal(calls.length, 4);
   });
 
-  test(`[${ed}] idempotent POSTs (point/query, auth/token) are retried`, async () => {
+  test(`idempotent POSTs (point/query, auth/token) are retried`, async () => {
     for (const path of ["/api/v1/point/query", "/api/v1/auth/token"]) {
       const { api, calls } = load(file, [503, 403, 200]);
       await api(path, { pageSize: 5 });
@@ -53,7 +50,7 @@ for (const [ed, file] of Object.entries(editions)) {
     }
   });
 
-  test(`[${ed}] StartHook and other POSTs are sent exactly once, whatever the status`, async () => {
+  test(`StartHook and other POSTs are sent exactly once, whatever the status`, async () => {
     for (const st of [403, 429, 502, 503, 504]) {
       const { api, calls } = load(file, [st, 200]);
       await assert.rejects(api("/api/v1/apps/open-fdd/hooks/fdd", {}), new RegExp(`HTTP ${st}`));
@@ -65,7 +62,7 @@ for (const [ed, file] of Object.entries(editions)) {
     assert.equal(calls.length, 1);
   });
 
-  test(`[${ed}] PATCH and DELETE are never retried`, async () => {
+  test(`PATCH and DELETE are never retried`, async () => {
     for (const method of ["PATCH", "DELETE"]) {
       const { api, calls } = load(file, [503, 200]);
       await assert.rejects(api("/api/v1/bacnet/local/OBJECT_ANALOG_VALUE/1", method === "PATCH" ? { a: 1 } : undefined, { method }), /HTTP 503/);
@@ -74,7 +71,7 @@ for (const [ed, file] of Object.entries(editions)) {
     }
   });
 
-  test(`[${ed}] clerk-js is pinned to an exact version`, () => {
+  test(`clerk-js is pinned to an exact version`, () => {
     const src = readFileSync(file, "utf8");
     const m = src.match(/CLERK_JS_VERSION = "(\d+\.\d+\.\d+)"/);
     assert.ok(m, "exact semver constant");

@@ -79,9 +79,6 @@
   async function engineHealth() {
     if (!document.getElementById("engineBuild") || typeof api !== "function") return;
     const app = (location.pathname.match(/\/apps\/static\/([^/]+)/) || [])[1] || "open-fdd";
-    // This install has no schema hook. Its only engine is DuckDB. Calling schema would 404.
-    const duckdbOnly = app === "open-fdd-duckdb" || app === "open-fdd-lite";
-    if (duckdbOnly) { applyBackendLabel("duckdb"); return; }
     try {
       if (typeof whenAuthReady === "function") await whenAuthReady();
       const started = await api(`/api/v1/apps/${app}/hooks/schema`, {}, { method: "POST" });

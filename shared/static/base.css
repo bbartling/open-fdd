@@ -1,4 +1,4 @@
-/* Open-FDD base styles, shared by both editions (source: shared/static/base.css; each edition adds style.css after it).
+/* Open-FDD base styles, (source: shared/static/base.css; style.css adds the app rules after it).
    Same tokens as Open-FDD 4.0.10: light "blueprint" on :root (default), dark on
    <html data-theme="dark">. No colors outside these tokens except the fixed code blocks. */
 

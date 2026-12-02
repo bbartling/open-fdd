@@ -1,5 +1,5 @@
 // GENERATED COPY of shared/static/model.js by scripts/nf/sync_shared.py: edit the source, then re-run the script.
-// Haystack model for the Open-FDD pages (both editions; source: shared/static/model.js). Every tab renders from the object
+// Haystack model for the Open-FDD pages (source: shared/static/model.js). Every tab renders from the object
 // loadModel() returns — nothing site-specific lives in the UI code.
 //
 //   model layer   SITE / EQUIPMENT / DEVICE records (ids, siteRef, equipRef, markers)
@@ -219,7 +219,7 @@ function rdfBaseOf() {
  * hard-coded host); with neither, the URL is omitted and the uuid is the only key. NF's class and
  * the FDD hook's ruleRef are exported as local:nfClass / local:ruleRef (defined as rdf:Property), and an
  * explicit `ofddRole` attr as local:ofddRole.
- * Timescale install: pass opts.timescale = { label, uri } to add a second reference per point,
+ * Timescale backend: pass opts.timescale = { label, uri } to add a second reference per point,
  * stored at local:store_timescaledb (same uuid; the TimescaleDB rows are keyed by it). DuckDB has no
  * TimescaleDB and never passes it.
  */
@@ -338,7 +338,7 @@ function modelToTurtle(model, base, opts = {}) {
       ...(nfBase ? [`schema:url <${nfBase}>`] : [])]);
     if (tsdb) {
       entity("store_timescaledb", "ref:Database", tsdb.label || "TimescaleDB", [], [],
-        [`rdfs:comment ${ttlStr(tsdb.uri || "full profile: NF TimescaleDB northbound, keyed by ref:hasTimeseriesId")}`]);
+        [`rdfs:comment ${ttlStr(tsdb.uri || "Timescale backend: NF TimescaleDB northbound, keyed by ref:hasTimeseriesId")}`]);
     }
   }
   // Define the local properties we used (NF class, FDD rule of a result point).

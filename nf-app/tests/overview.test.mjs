@@ -199,7 +199,7 @@ test("autoSelectOverviewEquip reason and band follow the SI display units when c
   assert.equal(auto.band, "12.0 °C to < 24.0 °C");
 });
 
-test("autoSelectOverviewEquip without units.js (Lite) shows imperial", () => {
+test("autoSelectOverviewEquip without units.js loaded shows imperial", () => {
   const { ctx } = loadSharedUi();
   delete ctx.ofddUnits;
   const now = Date.UTC(2026, 10, 13, 18, 0, 0);

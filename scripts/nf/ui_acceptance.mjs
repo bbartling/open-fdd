@@ -2,7 +2,7 @@
 // Headless UI acceptance for the Open-FDD NF pages against a LOCAL mock NF (no real NF, no network): the Overview RCx
 // dashboard (panels only for modeled equipment, no device picker on charts, the occupancy calendar), the old #rcx /
 // #points links, no "All devices" choice anywhere, the FDD tab (summary chips, one open rule, tuning drawer, URL state),
-// and a Lite smoke. Synthetic data only: nf-app/tests/fixtures/dashboard_model.mjs.
+// Synthetic data only: nf-app/tests/fixtures/dashboard_model.mjs.
 //
 //   OFDD_PLAYWRIGHT_DIR=<folder with node_modules/playwright-core> OFDD_BROWSER=<chrome or edge executable> \
 //     node scripts/nf/ui_acceptance.mjs --out <screenshot folder>
@@ -210,19 +210,6 @@ async function main() {
     await shot(p2, "overview-ahu-only.png");
     ahu.srv.close();
 
-    // Lite smoke
-    const lite = await serve({ plant: "full", staticDir: path.join(ROOT, "lite/static"), appId: "open-fdd-duckdb" });
-    const p3 = await ctx.newPage();
-    const liteErr = [];
-    p3.on("pageerror", (e) => liteErr.push(String(e)));
-    await p3.goto(`${lite.base}#points`);
-    await p3.waitForSelector("#pointRows tr", { timeout: 60000 });
-    check((await p3.evaluate(() => location.hash)).startsWith("#overview"), "Lite: #points opens Overview");
-    const liteTabs = await p3.$$eval("nav [data-tab], nav a[href^='#']", (as) => as.map((a) => a.dataset.tab || a.getAttribute("href").slice(1)));
-    check(!liteTabs.includes("points") && !liteTabs.includes("rcx"), `Lite nav (${liteTabs.join(", ")})`);
-    check(liteErr.length === 0, `Lite: no page errors (${liteErr.join(" | ")})`);
-    await shot(p3, "lite-overview.png");
-    lite.srv.close();
   } finally {
     await browser.close();
   }

@@ -493,14 +493,14 @@ test("rules in Timescale == the pglite engine on the same history", { skip, time
   try {
     await eng.load(input);
     for (const id of RULES) {
-      let lite, liteErr;
-      try { lite = await eng.query(id); } catch (e) { liteErr = e.message; }
+      let duck, duckErr;
+      try { duck = await eng.query(id); } catch (e) { duckErr = e.message; }
       const tsErr = ruleRun.errors[id];
-      if (liteErr || tsErr) {
-        if (liteErr && tsErr) bothError++; else problems.push(`${id}: error on one side only (timescale: ${tsErr}; pglite: ${liteErr})`);
+      if (duckErr || tsErr) {
+        if (duckErr && tsErr) bothError++; else problems.push(`${id}: error on one side only (timescale: ${tsErr}; pglite: ${duckErr})`);
         continue;
       }
-      const d = diffRows(ruleRun.results[id], lite);
+      const d = diffRows(ruleRun.results[id], duck);
       if (d.length) problems.push(`${id}: ${d.join("; ")}`); else matched++;
       if (ruleRun.results[id].some((r) => r.fault_pct > 0)) withFault++;
       // 5.0.3 fault timeline: the same timeline_sql on the real database == pglite (per-timestamp confirmed flags).

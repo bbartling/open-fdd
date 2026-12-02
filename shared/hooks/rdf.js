@@ -1,13 +1,13 @@
 'use strict';
-// The site model as Turtle: on-request hook (both editions; source shared/hooks/rdf.js).
+// The site model as Turtle: on-request hook (source shared/hooks/rdf.js).
 //
 //   POST /api/v1/apps/<app>/hooks/rdf                    {"offset": "0", "limit": "150000"}   (flat string map)
 //   GET  /api/v1/apps/<app>/hooks/rdf/runs?include_results=true&include_logs=true   -> the answer (one JSON event line)
 //
 // Answer: {ok, base, snapshot, total_chars, offset, next_offset | null, points, turtle}. Offsets count UTF-16 characters;
 // `limit` is UTF-8 bytes. Pass the first answer's `snapshot` on later pages: a changed model answers model_changed. The slice is of the same Turtle the Model & RDF tab builds (static/model.js modelToTurtle); page with
-// next_offset until it is null. Both editions answer SPARQL on the sparql hook (the oxigraph package in the Node
-// process). Full also has the sparql-data hook. A client may still query this Turtle itself (open_fdd.nf.sparql_data,
+// next_offset until it is null. Both backends answer SPARQL on the sparql hook (the oxigraph package in the Node
+// process). The Timescale backend also has the sparql-data hook. A client may still query this Turtle itself (open_fdd.nf.sparql_data,
 // rdflib) and read history through NF's /api/v1/point/data. Read-only: it only reads NF's point records. Nothing site-specific here.
 const fs = require('fs');
 const path = require('path');

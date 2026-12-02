@@ -1,4 +1,4 @@
-// FDD tab view model (Full): which rules the selected equipment has, their result status, the summary strip, the
+// FDD tab view model: which rules the selected equipment has, their result status, the summary strip, the
 // faults-first order, and the view state kept in the page URL. Pure functions (no DOM), so node tests run them in a vm
 // like the other static scripts; app.js renders what they return. Layout only: no rule math lives here.
 //

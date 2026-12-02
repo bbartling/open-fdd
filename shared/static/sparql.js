@@ -242,7 +242,7 @@ function sparqlToCsv(r) {
 }
 
 // ---- browser panel ------------------------------------------------------------------------
-// The panel does not load an engine. It POSTs the query to the sparql hook (both editions, same route)
+// The panel does not load an engine. It POSTs the query to the sparql hook (both backends, same route)
 // and reads the JSON answer from the run log. The hook turns that into the SPARQL protocol call
 // (application/sparql-query in, application/sparql-results+json out).
 function sparqlAppId() {

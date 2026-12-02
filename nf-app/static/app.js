@@ -1,6 +1,6 @@
-// Open-FDD Timescale install tabs on top of the shared dashboard shell. The shell (top bar, equip pickers, tab router, Overview,
+// Open-FDD tabs on top of the shared dashboard shell. The shell (top bar, equip pickers, tab router, Overview,
 // Charts, Points, BACnet Server, Model & RDF, live loop) is shared/static/app-core.js, loaded before this file; this file only
-// adds what the Timescale install has on top: FDD, RCx, Export, the display-units toggle and the Run FDD button.
+// adds: FDD, RCx, Export, the display-units toggle and the Run FDD button.
 // Everything renders from `model` (model.js), narrowed by the site picker and the equip picker inside each tab.
 
 const fddExpandedGroups = new Set();
@@ -600,7 +600,7 @@ function setUnits(sys) {
   }
 }
 
-// ---- registering this edition's tabs with the shell ---------------------------------------
+// ---- registering the app's own tabs with the shell ---------------------------------------
 ofddTabs.fdd = () => renderFdd();
 ofddTabs.overview = async () => {
   if (globalThis.ofddOccupancyEditor) await globalThis.ofddOccupancyEditor.render({ site: scope.site,
@@ -708,7 +708,7 @@ async function queryTimescaleHistoryBatch({ cleanIds, fromMs, toMs, bucket, olde
   return { ok: false, error: "history hook timed out waiting for result" };
 }
 /**
- * The oldest Timescale sample per point (the "All" range start on Full, #1612), in batches of TIMESCALE_HISTORY_BATCH.
+ * The oldest Timescale sample per point (the "All" range start on the Timescale backend, #1612), in batches of TIMESCALE_HISTORY_BATCH.
  * {ok, complete, oldest: {uuid: ISO | null}}; complete is false when a batch failed (the others still count).
  * @param {string[]} uuids
  */

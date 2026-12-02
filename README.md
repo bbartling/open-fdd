@@ -51,8 +51,9 @@ Open-FDD is one product with two storage backends.
 | | DuckDB | Timescale |
 |---|---|---|
 | Recommended for | One building: edge, Raspberry Pi, embedded | Several sites, a campus, or a portfolio |
-| Install | `lite/app.json` (app id `open-fdd-duckdb`) | `nf-app/app.json` (app id `open-fdd`) |
-| Deploy | `python3 scripts/nf/hooks/nf_app_sync.py --env <env> push lite/app.json` | `... push nf-app/app.json` |
+| Selected by | `engine: auto` when the `timescale` option is not set | the `timescale` option |
+| Install | one app, `nf-app/app.json` (app id `open-fdd`) | the same app |
+| Deploy | `python3 scripts/nf/hooks/nf_app_sync.py --env <env> push nf-app/app.json` | the same command |
 
 ## Quick start
 
@@ -63,13 +64,13 @@ node nf-app/dev/mock-nf.mjs
 # open http://127.0.0.1:8765/api/v1/apps/static/open-fdd/
 ```
 
-Install on an NF box (NF 3.10+): see the [install guide](https://bbartling.github.io/open-fdd/install.html) (editions, one-command install, upgrade, troubleshooting).
+Install on an NF box (NF 3.10+): see the [install guide](https://bbartling.github.io/open-fdd/install.html) (backends, one-command install, upgrade, troubleshooting).
 How API users read the results: [FDD data access](https://bbartling.github.io/open-fdd/fdd-data-access.html).
 
 Run the tests:
 
 ```bash
-node --test nf-app/tests/*.test.mjs lite/tests/*.test.mjs
+node --test nf-app/tests/*.test.mjs
 (cd nf-app && npm ci && npm run typecheck)
 python3 -m pytest tests -q
 ```
@@ -78,8 +79,7 @@ python3 -m pytest tests -q
 
 | Path | Contents |
 |---|---|
-| [`nf-app/`](https://github.com/bbartling/open-fdd/blob/master/nf-app/README.md) | Timescale-capable install: UI, hooks, rule packs, tests, mock NF |
-| [`lite/`](https://github.com/bbartling/open-fdd/blob/master/lite/README.md) | DuckDB install (app id `open-fdd-duckdb`) |
+| [`nf-app/`](https://github.com/bbartling/open-fdd/blob/master/nf-app/README.md) | The NF app (DuckDB or Timescale backend): UI, hooks, rule packs, tests, mock NF |
 | [`sql/fdd/`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/README.md) | Fault rules (SQL), registry, role scales, tuning catalog |
 | [`open_fdd/`](https://github.com/bbartling/open-fdd/tree/master/open_fdd) | PyPI package: pandas reference rules and NF agent tools |
 | [`scripts/nf/`](https://github.com/bbartling/open-fdd/tree/master/scripts/nf) | Build and deploy tooling |

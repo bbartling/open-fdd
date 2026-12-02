@@ -5,7 +5,7 @@ parent: Operations
 
 # Upgrade to Open-FDD 5.0.11
 
-Full splits point history requests into bounded batches. The Faults panel shows a message if history fails to load.
+The app splits point history requests into bounded batches. The Faults panel shows a message if history fails to load.
 It keeps separate scales for hours and percentages. Points history still omits any bucket that starts before the
 current output's unit boundary. The CI HTTP mock rejects oversized GET requests so the large-lane tests exercise
 the same class of failure observed at an NF front door.
@@ -15,9 +15,9 @@ Each sweep publishes sensor results only for roles it can assess. No sweep emits
 hours in Timescale and in the NF summary JSON. An assessed sensor with no faults keeps numeric zero. Old 5.0.10
 points for excluded roles may still exist. The upgrade preserves their NF history and stops publishing new values.
 
-## Check Timescale before installing Full
+## Check Timescale before installing
 
-Full with the Timescale engine requires Open-FDD schema version 3. Run the release's `nf-app/timescale/install.sql`
+The Timescale engine requires Open-FDD schema version 3. Run the release's `nf-app/timescale/install.sql`
 as the installer or owner role **before** running the app installer if the schema is behind. On a fresh database,
 run `adapter_nf.sql` first. The runtime role is for reads and result writes, while the installer role owns the schema
 and `openfdd.nf_samples` view.
@@ -43,5 +43,5 @@ in that URI or keyword DSN; this override supplies the CLI connection and its cr
 hook's settings. If post-install verification reports a terminal failure, the installer restores the previous app files,
 options, and hooks and restarts the app. If a hook is still running when the wait expires, the installer reports
 the pending run and preserves predecessor apps. It preserves existing app auth throughout the upgrade.
-The app rollback leaves database migrations in place. Lite and Full with an embedded engine skip the Timescale
+The app rollback leaves database migrations in place. The DuckDB backend skips the Timescale
 schema check.

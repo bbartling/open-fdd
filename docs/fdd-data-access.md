@@ -62,7 +62,7 @@ pages range reads where supported. A missing timestamp means no sample. It is no
 
 ## Open-FDD result points
 
-The hourly Full FDD hook writes one equipment summary per rule and, for sensor sweeps, one row per assessed sensor.
+The hourly FDD hook writes one equipment summary per rule and, for sensor sweeps, one row per assessed sensor.
 Result points use fault or metric markers and carry attributes such as those below.
 
 | Attribute | Meaning |
@@ -85,7 +85,7 @@ Run `doctor` from the release checkout against the installed app. Its read-only 
 newest computed result with raw history and the configured FDD schedule. It fails when results are over twice the
 schedule old while raw history is fresh. If raw history is also old, investigate the source or its polling first.
 The check reports `fddStatus: stale` reasons. Read the latest FDD hook run with `include_results=true` for
-per-equipment details. The Full Timescale edition's on-request `history` hook can report `newest_source_ts` for a
+per-equipment details. The on-request `history` hook (Timescale backend) can report `newest_source_ts` for a
 requested set of points, even when the selected range is empty.
 
 ### Query current fault status
@@ -103,7 +103,7 @@ The series records 1 when a fault is confirmed and 0 when assessed healthy. A mi
 ## Hook routes
 
 NF exposes app hooks under `/api/v1/apps/{app-id}/hooks/{hook-name}`. POST to a hook route to start a run. Read
-results from its `/runs?include_results=true` route. The browser/app uses the scheduled Full hooks for FDD and
+results from its `/runs?include_results=true` route. The browser/app uses the scheduled hooks for FDD and
 weather. The SPARQL hook is on request. A successful HTTP response means NF accepted the run. Inspect run status and
 results before treating it as complete.
 
@@ -125,4 +125,4 @@ flowchart LR
 | Open-FDD app | `fdd.point`, `fdd.rule_result`, `fdd.rule_config`, `openfdd.config` | Bound-point mirror, SI fault results, inline tuning revisions, scoped retention |
 | Open-FDD adapter | `openfdd.nf_samples`, `fdd.input_sample` | Read-only `security_invoker` views converting native units to SI |
 
-Full installations using Timescale store SI run results in `fdd.rule_result` (`sql/fdd/schema/core.sql`), while NF result points remain the primary API surface. Optional read-only SQL browsing (`pgweb` via `deploy/nf-caddy/docker-compose.pgweb.yml`) stays off by default on a private network behind Caddy TLS + auth using a `SELECT`-only role. See the [Timescale setup guide](https://github.com/bbartling/open-fdd/tree/master/nf-app/timescale).
+Installations on the Timescale backend store SI run results in `fdd.rule_result` (`sql/fdd/schema/core.sql`), while NF result points remain the primary API surface. Optional read-only SQL browsing (`pgweb` via `deploy/nf-caddy/docker-compose.pgweb.yml`) stays off by default on a private network behind Caddy TLS + auth using a `SELECT`-only role. See the [Timescale setup guide](https://github.com/bbartling/open-fdd/tree/master/nf-app/timescale).

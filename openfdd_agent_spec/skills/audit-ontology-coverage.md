@@ -26,7 +26,7 @@ Issue #1569. Tool list: `docs/pypi-agent-tools.md`. Nothing here assigns rules, 
    (`minted_in_standard_namespace`, `no_standard_parent`, `no_label`, `no_definition`, `undeclared_type`). This is
    report-only: the namespace and vocabulary edits belong to the #1569 ontology owner.
 
-**Optional, NF box** (`open-fdd[nf]`, read-only credentials as in `pypi-nf-agent`): `--from-nf [--app lite]` reads the
+**Optional, NF box** (`open-fdd[nf]`, read-only credentials as in `pypi-nf-agent`): `--from-nf [--app <app id>]` (default `open-fdd`) reads the
 app's `rdf` hook and saves `nf_model.ttl` in the report folder. That is a consumer of the NF export, not a second producer.
 
 Change the example graph only by editing `tests/fixtures/ontology_audit/two_sat_ahu_model.json` and regenerating with

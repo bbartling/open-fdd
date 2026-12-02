@@ -29,5 +29,5 @@ jobs:
           sudo tar -xzf /tmp/caddy.tar.gz -C /usr/local/bin caddy
           caddy version
 
-      - name: Route matrix (Full and Lite share routes.caddy)
+      - name: Route matrix (DuckDB and Timescale share routes.caddy)
         run: python3 deploy/nf-caddy/test_routes.py

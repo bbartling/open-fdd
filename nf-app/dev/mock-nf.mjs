@@ -2,7 +2,7 @@
 // Mock Normal Framework for developing / testing the Open-FDD app on any PC (no NF box needed).
 //
 //   node nf-app/dev/mock-nf.mjs [port]          → http://127.0.0.1:8765/api/v1/apps/static/open-fdd/
-//   MOCK_STATIC=lite/static node nf-app/dev/mock-nf.mjs 8766    → the same mock serving the Lite pages
+//   MOCK_STATIC=<dir> node nf-app/dev/mock-nf.mjs 8766           → the same mock serving another static folder
 //
 // Serves nf-app/static at the NF app URL and answers the NF API calls the app makes
 // (point/query, point/data with server-side resampling, schedules (read-only), platform/info, bacnet/*, hook runs)
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import * as real from "./nf-real.mjs";   // real NF 3.10.11 shapes and quirks, recorded in tests/fixtures/nf-real
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const STATIC = process.env.MOCK_STATIC ? path.resolve(process.env.MOCK_STATIC) : path.join(HERE, "..", "static");   // MOCK_STATIC=lite/static serves the Lite pages
+const STATIC = process.env.MOCK_STATIC ? path.resolve(process.env.MOCK_STATIC) : path.join(HERE, "..", "static");   // MOCK_STATIC=<dir> serves another static folder
 const APP_PREFIX = "/api/v1/apps/static/open-fdd/";
 const PORT = Number(process.argv[2]) || 8765;
 const catalog = JSON.parse(fs.readFileSync(path.join(HERE, "..", "static", "fdd-catalog.json"), "utf8"));

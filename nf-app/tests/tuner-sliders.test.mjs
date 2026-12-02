@@ -1,4 +1,4 @@
-// #1672: the per-rule tuner contract in the Full edition's inline Tuners. Every catalog control renders, grouped
+// #1672: the per-rule tuner contract in the inline Tuners. Every catalog control renders, grouped
 // (duration, thresholds, tolerances, other, then the gates); numeric controls are a slider on the SI step grid plus a
 // number box in display units; require_run_proof is the "Require motor status" checkbox after the numeric tuners.
 // Values snap to the catalog step, low/high pairs stay ordered, and invalid saves fail closed in the panel and the hook.

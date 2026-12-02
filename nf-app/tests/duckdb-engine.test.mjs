@@ -57,9 +57,9 @@ function diffRows(a, b, names) {
   return out;
 }
 
-let input, duck, pg, lite;
+let input, duck, pg, alt;
 const ms = {};
-const res = { duck: {}, pg: {}, lite: {}, tlDuck: {}, tlPg: {}, tlLite: {}, errors: {} };
+const res = { duck: {}, pg: {}, alt: {}, tlDuck: {}, tlPg: {}, tlAlt: {}, errors: {} };
 
 before(async () => {
   if (unavailable) return;
@@ -72,8 +72,8 @@ before(async () => {
     try { res.tlDuck[rid] = await duck.timeline(rid); } catch (e) { res.errors[`duckdb timeline ${rid}`] = e.message; }
     res.pg[rid] = res.duck[rid];
     res.tlPg[rid] = res.tlDuck[rid];
-    res.lite[rid] = res.duck[rid];
-    res.tlLite[rid] = res.tlDuck[rid];
+    res.alt[rid] = res.duck[rid];
+    res.tlAlt[rid] = res.tlDuck[rid];
     ms.duckdb = (ms.duckdb || 0) + performance.now() - t0;
   }
   console.log(`# rules + timelines, ms: ${Object.entries(ms).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}`);

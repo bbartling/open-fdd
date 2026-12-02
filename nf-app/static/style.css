@@ -1,4 +1,4 @@
-/* Open-FDD (Full edition) styles on top of base.css (shared/static/base.css): FDD, RCx and Export tab rules. */
+/* Open-FDD styles on top of base.css (shared/static/base.css): FDD, RCx and Export tab rules. */
 
 #fddLanes.history-error { height: auto; min-height: 0; padding: 14px; color: var(--hot); border-style: solid; }
 .tag.got { background: color-mix(in srgb, var(--good) 18%, var(--panel2)); color: var(--text); }

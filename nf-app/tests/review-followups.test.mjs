@@ -6,8 +6,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const paging = require("../hooks/lib/paging.js");
-const fullWeather = require("../hooks/weather.js");
-const liteWeather = require("../../lite/hooks/open_meteo_weather.js");
+const hook = require("../hooks/weather.js");
 
 const rec = (uuid) => ({ uuid, name: uuid });
 const list = (n, prefix = "p") => Array.from({ length: n }, (_, i) => rec(`${prefix}-${String(i).padStart(4, "0")}`));
@@ -31,8 +30,8 @@ test("pager: one page larger than maxRecords is refused", async () => {
   assert.equal((await paging.pageAll(serve, { pageSize: 500, maxRecords: 500 })).length, 500);
 });
 
-for (const [ed, hook] of [["full", fullWeather], ["lite", liteWeather]]) {
-  test(`[${ed}] weather mirror leaves a foreign analog value on a configured instance untouched`, async () => {
+{
+  test(`weather mirror leaves a foreign analog value on a configured instance untouched`, async () => {
     const named = (instance, name) => ({ objectId: { objectType: "OBJECT_ANALOG_VALUE", instance },
       props: [{ property: "PROP_OBJECT_NAME", value: { characterString: name } }] });
     const writes = [];
