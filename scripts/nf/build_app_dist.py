@@ -69,6 +69,7 @@ ENGINE_OPTIONS = [
     _opt("duckdbMemoryLimit", "DuckDB backend, optional: engine memory cap for a small host (e.g. 96MB on a 1 GB Raspberry Pi 3). Blank = engine default"),
     _opt("duckdbThreads", "DuckDB backend, optional: engine threads for a small host (e.g. 1 on a Raspberry Pi 3). Blank = engine default"),
     _opt("timescale", 'Timescale connection as JSON {"host","port","database","user","password"} or a postgres:// URL (a secret)'),
+    _opt("schedule", 'Weekly occupancy calendar as JSON {"timezone","days":{"mon":{"occupied","start","end"},...},"zone_band":{"lo_c","hi_c"}} (degC). Blank = NF schedule, then Mon-Fri 07-17 and Sat/Sun 09-13'),
 ]
 
 

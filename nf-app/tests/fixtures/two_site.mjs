@@ -5,7 +5,7 @@
 //
 // The dataset (28 days, 5-minute native cadence, local-Monday aligned per site):
 //   site-a  America/Chicago   SI-declared points (degC, %)   NF schedule bound through an occ point
-//   site-b  America/New_York  imperial-declared points (degF, %)   no bound schedule -> 4.x default 50 h/week
+//   site-b  America/New_York  imperial-declared points (degF, %)   no bound schedule -> the default calendar (Mon-Fri 07-17, Sat/Sun 09-13 = 58 h/week)
 //   Both have an air handler with Haystack id `AHU-1` (distinct NF uuids, distinct siteRef).
 //
 // What is planted (site-a unless said otherwise); every time is site-local wall clock:
@@ -22,7 +22,8 @@
 //   fault     Fri 2026-11-06 14:00-15:30 supply_fan_command = 100 % but supply_fan_operating_status = 0 (CMD-1 raw fault). With the 10 min confirm
 //             it is confirmed from the 14:05 row to the 15:25 row and reads ok from 15:30. At `fault.nowMs`
 //             (Fri 20:00) the rolling 24 h fault_pct is still ~5.9 % although the fault cleared 4.5 h earlier.
-//   site-b    runs exactly 07:00-17:00 Mon-Fri: zero after-hours, no holiday, no low-OAT cooling, no fault.
+//   site-b    runs exactly 07:00-17:00 Mon-Fri (the default calendar also counts Sat/Sun 09:00-13:00 occupied, fan off): zero
+//             after-hours, no holiday, no low-OAT cooling, no fault.
 //
 // Truth numbers are computed on the FINE native grid with the 4.x convention (interval i = [t[i], t[i+1]) belongs to
 // the week and to the occupancy of t[i]; an interval longer than 3600 s is a gap and counts for nothing; on = signal
@@ -100,7 +101,8 @@ export function buildTwoSite() {
     for (let ms = startMs; ms < endMs; ms += STEP_MS) {
       const p = parts(ms, def.tz), m = p.minute, weekday = p.dow < 5, block = m >= 420 && m < 1020;
       const holiday = def.holiday && p.ymd === HOLIDAY;
-      const occ = weekday && block && !holiday;
+      const defaultWeekend = !def.planted && !weekday && m >= 540 && m < 780;   // site-b: the default calendar's Sat/Sun 09:00-13:00
+      const occ = (weekday && block && !holiday) || defaultWeekend;
       const plan = weekday && block;
       const pulse = def.planted && p.ymd === PULSE_DAY && m >= 1320 && m < 1390;
       const fault = def.planted && p.ymd === FAULT_DAY && m >= 840 && m < 930;

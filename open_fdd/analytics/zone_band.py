@@ -4,10 +4,10 @@ One low / high pair, stored in degC with the site's weekly occupancy calendar (`
 document), read by the zone comfort analytics (``sql/analytics/zone_comfort.sql`` ``{lo}`` / ``{hi}``) and by the zone
 comfort FDD rules (VAV-1 ``zone_t_lo`` / ``zone_t_hi``, SCHED-1 ``comfort_low`` / ``comfort_high``; the pandas runner's VAV-1 spells its pair ``zone_lo`` / ``zone_hi``).
 
-Limits 65-80 degF (18.3333-26.6667 degC); default 70-75 degF (21.1111-23.8889 degC); minimum deadband 2 degF =
+Limits 65-80 degF (18.3333-26.6667 degC); default 69-75 degF (20.5556-23.8889 degC); minimum deadband 2 degF =
 10/9 K between the handles. ``validate_band`` is STRICT (a save / API call: raises on a missing, non-numeric, NaN or
 inverted band, clamps out-of-range values, widens a band narrower than the deadband). ``resolve_band`` is LENIENT (a
-stored value being read: the validated band, else the 70-75 degF default). Precedence into a rule: shipped default <
+stored value being read: the validated band, else the 69-75 degF default). Precedence into a rule: shipped default <
 site band < an explicit per-rule tuning override (``apply_to_params``).
 """
 
@@ -23,7 +23,7 @@ def _f2c(f: float) -> float:
 
 LIMIT_LO_C = _f2c(65.0)
 LIMIT_HI_C = _f2c(80.0)
-DEFAULT_LO_C = _f2c(70.0)
+DEFAULT_LO_C = _f2c(69.0)
 DEFAULT_HI_C = _f2c(75.0)
 MIN_DEADBAND_K = 10.0 / 9.0
 _EPS = 1e-9

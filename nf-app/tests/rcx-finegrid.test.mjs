@@ -106,7 +106,7 @@ test("site-a: the planted pulse is 70/60 h after hours in week 1, the holiday ad
 });
 
 // ---- schedule reference line ---------------------------------------------------------------------------
-test("schedule reference: stepped hours per ISO week (holiday week 40 h, DST week still 50 h); label says (default) for site-b", async () => {
+test("schedule reference: stepped hours per ISO week (holiday week 40 h, DST week still 50 h; site-b default calendar 58 h); label says (default) for site-b", async () => {
   const ctx = load();
   const a = await render(ctx, "weekly-fan", siteEquips("site-a"));
   const refA = a.option.series.find((s) => /^schedule /.test(s.name));
@@ -119,9 +119,9 @@ test("schedule reference: stepped hours per ISO week (holiday week 40 h, DST wee
   ctx.anchorMs = B.endMs;
   const b = await render(ctx, "weekly-fan", siteEquips("site-b"));
   const refB = b.option.series.find((s) => /^schedule /.test(s.name));
-  assert.equal(refB.name, "schedule 50 h/week (default)");
-  assert.deepEqual(arr(refB.data.slice(0, 4), (d) => arr(d)), B.weekStarts.map((ms) => [ms, 50]));   // week 3 spans the Nov 1 DST end: still 50 h
-  assert.match(b.note, /schedule 50 h\/week \(default\)/);
+  assert.equal(refB.name, "schedule 58 h/week (default)");
+  assert.deepEqual(arr(refB.data.slice(0, 4), (d) => arr(d)), B.weekStarts.map((ms) => [ms, 58]));   // week 3 spans the Nov 1 DST end: still 58 h
+  assert.match(b.note, /schedule 58 h\/week \(default\)/);
   // xAxis range covers the line's closing point
   assert.ok([].concat(b.option.xAxis)[0].max >= refB.data[4][0]);
 });
@@ -144,7 +144,7 @@ test("two sites with the same AHU-1 in one chart get separate stacks, legend nam
     "AHU-1 · site-a", "AHU-1 · site-a (after hours)", "AHU-1 · site-b", "AHU-1 · site-b (after hours)"]);
   assert.equal(new Set(names).size, names.length, "no two series share a legend name");
   assert.deepEqual(names.filter((n) => /^schedule /.test(n)).sort(), [
-    "schedule 50 h/week (America/Chicago, NF schedule \"site-a occupancy\") · site-a", "schedule 50 h/week (default) · site-b"]);
+    "schedule 50 h/week (America/Chicago, NF schedule \"site-a occupancy\") · site-a", "schedule 58 h/week (default) · site-b"]);
   const sa = option.series.find((s) => s.name === "AHU-1 · site-a (after hours)"), sb = option.series.find((s) => s.name === "AHU-1 · site-b (after hours)");
   near(dataAt(sa, A.weekStarts[1]), 10, "site-a holiday");
   near(dataAt(sb, B.weekStarts[1]), 0, "site-b has none");

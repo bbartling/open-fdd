@@ -76,15 +76,15 @@ def test_single_ahu_assumption_is_off_when_asked_and_does_not_guess_a_dangling_r
     assert feeder_proof_points(two) == {}
 
 
-def test_vav1_uses_the_50h_default_and_vav2_still_requires_a_point():
-    """Monday 07:30 America/Chicago is occupied; 06:30 is not (the Overview default would count 06:30)."""
+def test_vav1_uses_the_58h_default_and_vav2_still_requires_a_point():
+    """Monday 07:30 America/Chicago is occupied; 06:30 is not. The hook fallback and the Overview calendar are one default."""
     early = pd.DatetimeIndex([datetime(2026, 1, 5, 12, 30, tzinfo=timezone.utc)])  # 06:30 Chicago
     later = pd.DatetimeIndex([datetime(2026, 1, 5, 13, 30, tzinfo=timezone.utc)])  # 07:30 Chicago
     sched = OccupancySchedule.from_dict(default_hook_schedule())
-    assert occupied_hours_per_week(sched) == pytest.approx(50.0)
+    assert occupied_hours_per_week(sched) == pytest.approx(58.0)
     assert bool(occupied_mask(early, sched).iloc[0]) is False
     assert bool(occupied_mask(later, sched).iloc[0]) is True
-    assert bool(occupied_mask(early, OccupancySchedule()).iloc[0]) is True
+    assert bool(occupied_mask(early, OccupancySchedule()).iloc[0]) is False, "same default as the Overview calendar"
 
     idx = pd.date_range("2026-01-05 13:30", periods=24, freq="5min", tz="UTC")
     df = pd.DataFrame({"zone-air-temp": 22.0}, index=idx)

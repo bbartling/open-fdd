@@ -15,8 +15,8 @@ const S = require("../static/schedule.js");
 const dir = new URL("../static/", import.meta.url);
 const catalog = JSON.parse(readFileSync(new URL("fdd-catalog.json", dir), "utf8"));
 
-test("hours: default Mon-Fri 06:00-18:00 = 60; all unoccupied = 0; end <= start wraps past midnight", () => {
-  assert.equal(O.occupiedHoursPerWeek(O.defaultCalendar()), 60);
+test("hours: default Mon-Fri 07:00-17:00 + Sat/Sun 09:00-13:00 = 58; all unoccupied = 0; end <= start wraps past midnight", () => {
+  assert.equal(O.occupiedHoursPerWeek(O.defaultCalendar()), 58);
   const off = O.defaultCalendar();
   for (const d of O.DAYS) off.days[d].occupied = false;
   assert.equal(O.occupiedHoursPerWeek(off), 0);
@@ -25,15 +25,15 @@ test("hours: default Mon-Fri 06:00-18:00 = 60; all unoccupied = 0; end <= start 
   assert.equal(O.dayHours({ occupied: true, start: "07:15", end: "16:45" }), 9.5);
   const night = O.defaultCalendar();
   night.days.sun = { occupied: true, start: "22:00", end: "06:00" };
-  assert.equal(O.occupiedHoursPerWeek(night), 68);
+  assert.equal(O.occupiedHoursPerWeek(night), 62);   // Sunday 4 h -> 8 h
 });
 
 test("document: missing days / fields take the defaults; bad times, days and zones are errors", () => {
   const c = O.normalizeCalendar({ timezone: "Europe/Berlin", days: { sat: { occupied: true, start: "8:00", end: "12:00" } } });
   assert.equal(c.timezone, "Europe/Berlin");
   assert.deepEqual(c.days.sat, { occupied: true, start: "08:00", end: "12:00" });
-  assert.deepEqual(c.days.mon, { occupied: true, start: "06:00", end: "18:00" });
-  assert.deepEqual(c.days.sun, { occupied: false, start: "06:00", end: "18:00" });
+  assert.deepEqual(c.days.mon, { occupied: true, start: "07:00", end: "17:00" });
+  assert.deepEqual(c.days.sun, { occupied: true, start: "09:00", end: "13:00" });
   assert.throws(() => O.normalizeCalendar({ days: { mon: { start: "24:00" } } }), /mon\.start must be HH:MM/);
   assert.throws(() => O.normalizeCalendar({ days: { funday: {} } }), /unknown day funday/);
   assert.throws(() => O.normalizeCalendar({ timezone: "Mars/Olympus" }), /unknown timezone/);
@@ -46,19 +46,19 @@ test("the calendar as a schedule: wall clock in the site zone, Sunday night spil
   cal.days.sun = { occupied: true, start: "22:00", end: "06:00" };
   const s = O.calendarSchedule(cal);
   assert.equal(s.source, "calendar");
-  assert.equal(s.hoursPerWeek, 68);
+  assert.equal(s.hoursPerWeek, 62);
   const at = (iso) => S.occupied(s, Date.parse(iso), "America/Chicago");
   assert.equal(at("2026-11-16T11:59:00Z"), true, "Mon 05:59 CST: Sunday's shift");
-  assert.equal(at("2026-11-17T11:59:00Z"), false, "Tue 05:59 CST: closed");
-  assert.equal(at("2026-11-17T12:00:00Z"), true, "Tue 06:00 CST: open");
-  assert.equal(at("2026-11-18T00:00:00Z"), false, "Tue 18:00 CST: closed");
+  assert.equal(at("2026-11-17T12:59:00Z"), false, "Tue 06:59 CST: closed");
+  assert.equal(at("2026-11-17T13:00:00Z"), true, "Tue 07:00 CST: open");
+  assert.equal(at("2026-11-17T23:00:00Z"), false, "Tue 17:00 CST: closed");
 });
 
 test("weekly bucketing in the site zone: DST weeks keep the calendar's hours; a partial week is flagged", async () => {
   const tz = "America/Chicago", s = O.calendarSchedule(O.defaultCalendar(tz));
   for (const iso of ["2026-03-04T12:00:00Z", "2026-10-28T12:00:00Z", "2026-11-09T12:00:00Z"]) {       // spring-forward, fall-back, normal
     const k = S.localWeekStartMs(Date.parse(iso), tz);
-    assert.equal(S.weeklyScheduleInfo(s, k, tz).hours, 60, `${iso}: 60 h (wall clock)`);
+    assert.equal(S.weeklyScheduleInfo(s, k, tz).hours, 58, `${iso}: 58 h (wall clock)`);
   }
   // spring-forward week is 167 elapsed hours: Monday 00:00 CDT is the bucket start
   const k = S.localWeekStartMs(Date.parse("2026-03-04T12:00:00Z"), tz), next = S.localWeekStartMs(k + 8 * 86400e3, tz);
@@ -77,7 +77,7 @@ test("weekly bucketing in the site zone: DST weeks keep the calendar's hours; a 
   assert.equal(new Date(ks[0]).toISOString(), "2026-11-02T06:00:00.000Z", "Monday 00:00 CST");
   assert.equal(weeks.get(ks[0]).partial, true);
   assert.equal(weeks.get(ks[1]).partial, false);
-  assert.ok(Math.abs(weeks.get(ks[1]).inHours - 60) < 1e-6, "a full always-on week: 60 h in schedule");
+  assert.ok(Math.abs(weeks.get(ks[1]).inHours - 58) < 1e-6, "a full always-on week: 58 h in schedule");
 });
 
 test("Overview: the weekly runtime chart shows with an AHU / fan and is hidden without one", () => {

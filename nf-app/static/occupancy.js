@@ -1,10 +1,12 @@
 // Weekly occupancy calendar for Open-FDD (5.0.20): the site's occupied hours, edited on the Overview and saved per site
-// with the tuning settings (fdd.rule_config, rule_id OCC-CALENDAR, scope "site"). Classic script (browser global
+// with the tuning settings (fdd.rule_config, rule_id OCC-CALENDAR, scope "site") on Timescale, or in the app option `schedule`
+// (the same document as JSON) on DuckDB. Classic script (browser global
 // `ofddOccupancy`) and CommonJS from one file, like schedule.js. No dependencies.
 //
 // Document (SI-free, wall clock in the site zone):
 //   { timezone: "America/Chicago", days: { mon: { occupied: true, start: "06:00", end: "18:00" }, ..., sun: {...} } }
-// Defaults: Mon-Fri occupied 06:00-18:00, Sat/Sun unoccupied = 60 h/week (open_fdd.analytics.occupancy.OccupancySchedule).
+// Defaults (the one default everywhere): Mon-Fri occupied 07:00-17:00, Sat/Sun 09:00-13:00 = 58 h/week
+// (open_fdd.analytics.occupancy.OccupancySchedule).
 //
 // Bare-minimum occupied hours per week = sum over occupied days of (end - start); end <= start wraps past midnight:
 // (24 h - start) + end. Same arithmetic as open_fdd.analytics.occupancy.occupied_hours_per_week (Python), so the
@@ -28,10 +30,10 @@
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
   const validTz = (tz) => { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch (e) { return false; } };
 
-  /** The default calendar (a fresh object): Mon-Fri 06:00-18:00 occupied, Sat/Sun not. */
+  /** The default calendar (a fresh object): Mon-Fri 07:00-17:00 and Sat/Sun 09:00-13:00 occupied = 58 h/week. */
   function defaultCalendar(tz) {
     const days = {};
-    for (const d of DAYS) days[d] = { occupied: d !== "sat" && d !== "sun", start: "06:00", end: "18:00" };
+    for (const d of DAYS) days[d] = d === "sat" || d === "sun" ? { occupied: true, start: "09:00", end: "13:00" } : { occupied: true, start: "07:00", end: "17:00" };
     return { timezone: tz && validTz(tz) ? tz : DEFAULT_TZ, days };
   }
 
@@ -75,7 +77,7 @@
     });
     const out = { timezone: tz, days };
     // 5.0.22: the site's occupied zone temperature range rides in the same document (degC, shared/zone-band.js).
-    // Reading (default) drops an unusable band, so the site falls back to the 70-75 F default; a save (strict) rejects it.
+    // Reading (default) drops an unusable band, so the site falls back to the 69-75 F default; a save (strict) rejects it.
     if (raw.zone_band != null) {
       const ZB = zoneBandLib();
       if (opts.strict) out.zone_band = ZB.validateBand(raw.zone_band);
@@ -84,7 +86,7 @@
     return out;
   }
 
-  /** The calendar's zone band as { lo_c, hi_c, source: "saved" | "default" } (the 70-75 F default when none is saved). */
+  /** The calendar's zone band as { lo_c, hi_c, source: "saved" | "default" } (the 69-75 F default when none is saved). */
   function zoneBandOf(cal) { return zoneBandLib().resolveBand(cal && cal.zone_band); }
 
   /** Occupied hours of one day row (0 when unoccupied); end <= start wraps past midnight. */

@@ -64,9 +64,9 @@ test("comfort %, ranking and per-sample bands", () => {
   assert.deepEqual([s.n, s.inBand, s.below, s.above, s.pct], [4, 2, 1, 1, 50]);
   assert.equal(m.comfortStats([70, 80], [60, 60], [75, null]).n, 1);     // unknown band -> skipped
   assert.equal(m.comfortStats([], 70, 75).pct, null);
-  // SI thresholds: 70-75 F = 21.111-23.889 C; setpoint +/- 2.5 delta F = 1.3889 delta C
+  // SI thresholds: 69-75 F = 20.556-23.889 C; setpoint +/- 2.5 delta F = 1.3889 delta C
   const [lo, hi] = m.defaultBand();
-  near(lo, 21.1111, 1e-4); near(hi, 23.8889, 1e-4);
+  near(lo, 20.5556, 1e-4); near(hi, 23.8889, 1e-4);
   near(m.spHalfWidth(), 2.5 / 1.8, 1e-12);
   near(m.DEGREE_DAY_BASE_C, 18.3333, 1e-4);
   assert.equal(m.toF, undefined, "no per-unit F conversion helpers any more");
@@ -452,21 +452,21 @@ const zoneModel = (unit, withSp) => fixture({
 }, unit);
 const hours = (vals, conv) => vals.map((v, i) => [T0 + i * 3600e3, conv(v)]);
 
-test("zone comfort %: a degF zone and a degC zone with the same physical temperatures agree (70-75 F default band)", async () => {
-  const temps = [69, 72, 74, 76];                                   // 2 of 4 inside 21.11-23.89 C
+test("zone comfort %: a degF zone and a degC zone with the same physical temperatures agree (69-75 F default band)", async () => {
+  const temps = [68, 72, 74, 76];                                   // 2 of 4 inside 20.56-23.89 C
   const f = await renderPreset("zone_comfort_rank", zoneModel("°F"), new Map([["u-ZT", hours(temps, (x) => x)]]));
   const c = await renderPreset("zone_comfort_rank", zoneModel("°C"), new Map([["u-ZT", hours(temps, F2C)]]));
   assert.equal(f.rendered[0].option.series[0].data[0], 50);
   assert.equal(c.rendered[0].option.series[0].data[0], 50);
   assert.deepEqual(JSON.parse(JSON.stringify(f.rendered[1].option.series)), JSON.parse(JSON.stringify(c.rendered[1].option.series)));   // donut
-  assert.match(f.note, /±2\.5 Δ°F.*else 70–75 °F/);                // thresholds read back in the display system
+  assert.match(f.note, /±2\.5 Δ°F.*else 69–75 °F/);                // thresholds read back in the display system
   const si = await renderPreset("zone_comfort_rank", zoneModel("°F"), new Map([["u-ZT", hours(temps, (x) => x)]]), "si");
   assert.equal(si.rendered[0].option.series[0].data[0], 50);        // same decision in the SI display system
   assert.match(si.note, /±1\.4 Δ°C.*else 21–24 °C/);
 });
 
 test("zone comfort follows the site's saved occupied zone temperature range (5.0.22), SI storage, either point unit", async () => {
-  const temps = [69, 72, 74, 76, 79];                                // default 70-75 F: 72 and 74 are in = 40 %
+  const temps = [68, 72, 74, 76, 79];                                // default 69-75 F: 72 and 74 are in = 40 %
   const data = (conv) => new Map([["u-ZT", hours(temps, conv)]]);
   const pct = async (cal, unit = "°F", units = "imperial") => {
     const r = await renderPreset("zone_comfort_rank", zoneModel(unit), data(unit === "°F" ? (x) => x : F2C), units, cal);
