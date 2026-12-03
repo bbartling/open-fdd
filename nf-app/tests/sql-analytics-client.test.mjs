@@ -137,3 +137,21 @@ test("browser: the script defines ofddSqlAnalytics on the NF api, and leaves a h
   vm.runInContext(src, ctx2);
   assert.equal(ctx2.ofddSqlAnalytics, own);
 });
+
+test("motor families through the hook equal the in-process SQL: status over command, ambiguous families skipped", async () => {
+  const g = grid();
+  const weeks = [T0];
+  const specs = [
+    { key: "a", equip: "e0", role: "supply_fan_operating_status", motor: "fan", weeks },
+    { key: "b", equip: "e0", role: "supply_fan_command", motor: "ch", weeks },                    // status wins
+    { key: "c", equip: "e1", role: "pump_operating_status", motor: "fan", weeks },
+    { key: "d", equip: "e1", role: "pump_operating_status", motor: "ch", weeks },                  // two pump statuses: skipped
+    { key: "e", equip: "e1", role: "chiller_command", motor: "ch", weeks },
+  ];
+  const direct = await SA.motorFromGrid("duckdb", g, specs);
+  const remote = await viaHook.motor(g, specs);
+  assert.deepEqual(remote, direct);
+  assert.deepEqual(direct.rows.map((r) => [r.equip, r.family, r.signal]), [["e0", "supply_fan", "supply_fan_operating_status"], ["e1", "chiller", "chiller_command"]]);
+  assert.equal(direct.rows[0].hours, 12 * 9, "fan 06-18 on, nine days");
+  assert.deepEqual(direct.skipped, [{ equip: "e1", family: "pump", nPoints: 2, reason: "ambiguous_binding" }]);
+});

@@ -352,6 +352,39 @@ async function runtimeFromGrid(engine, g, specs) {
 }
 
 /**
+ * Weekly run hours for EVERY motor family of an aligned grid (the Overview motor chart). One spec per point:
+ * { key, equip: string (equipment id), role: 223P motor role, motor: colName, weeks?: [weekStartMs] | weekOf: fn }.
+ * The SQL (motor_weekly_runtime.sql + motor_roles.json) picks status over command per equipment and family and leaves
+ * an ambiguous family out; the companion skipped query names it. Weeks are per equipment (the first spec that has them).
+ * Returns { rows: [{ equip, family, signal, weekStartMs, hours, n, partial }], skipped: [{ equip, family, nPoints, reason }] }.
+ */
+async function motorFromGrid(engine, g, specs) {
+  const points = [], samples = [], weeks = [];
+  const t = g.t;
+  specs = require("../../static/sql-analytics-client.js").plainRuntimeSpecs(t, specs.map((s) => ({ ...s, oat: null, occ: null })));
+  const weeksOf = new Map();
+  specs.forEach((s, i) => {
+    const equip = String(s.equip), col = g.cols[s.motor] || [];
+    points.push({ point_key: `p${i}`, equipment_id: equip, role: String(s.role) });
+    for (let j = 0; j < t.length; j++) if (col[j] != null && Number.isFinite(Number(col[j]))) samples.push([`p${i}`, t[j], Number(col[j])]);
+    if (s.weeks && !weeksOf.has(equip)) weeksOf.set(equip, s.weeks);
+  });
+  for (const [equip, ks] of weeksOf) for (const k of ks) weeks.push([equip, k]);
+  const db = await openCore(engine, points, samples);
+  try {
+    const rows = await db.query(renderRuntime(dialectOf(engine), { weeks }));
+    const skipped = await db.query(renderRuntimeSkipped(dialectOf(engine)));
+    return {
+      rows: rows.map((r) => ({ equip: String(r.equipment_id), family: String(r.motor_family), signal: String(r.signal),
+        weekStartMs: Number(r.week_start_ms), hours: Number(r.run_hours), n: Number(r.n_samples), partial: !!Number(r.partial_week) })),
+      skipped: skipped.map((r) => ({ equip: String(r.equipment_id), family: String(r.family), nPoints: Number(r.n_points), reason: String(r.reason) })),
+    };
+  } finally {
+    await db.close();
+  }
+}
+
+/**
  * Mechanical-cooling hours per SI OAT bin from an aligned grid, one proof column per equip (a one-tier ladder).
  * specs: [{ key, proof: colName, oat: colName }] -> Map(key -> [hours per bin, MECH_OAT_BIN_LABELS order]).
  */
@@ -464,7 +497,7 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
 }
 
 module.exports = {
-  runtimeFromGrid, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
+  runtimeFromGrid, motorFromGrid, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
   TS_MS, MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS, ELAPSED_MAX_GAP_SECONDS, ECON_DIAG_DT_MIN_C, BAS_WEB_BAND_C,
   pyRepr, inline, render, renderRuntime, renderZoneFraction, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
 };

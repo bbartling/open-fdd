@@ -43,7 +43,7 @@ const FINE_SEC = 300;                   // the pack grid: native cadence of the 
 const FINE_MAX_SAMPLES = 9000;          // per series per request (NF caps at ~10000)
 const MAX_DAYS = 366;
 const MAX_RUNTIME_WEEKS = 52;           // weekly runtime: at most 52 weeks (sql/analytics/motor_roles.json max_weeks, also capped in the SQL)
-const SCRIPTS = ['units.js', 'model.js', 'fdd.js', 'schedule.js', 'zone-band.js', 'occupancy.js', 'charts.js', 'rcx.js', 'rcx-overview.js', 'rcx-presets.js', 'fdd-plots.js', 'energy.js'];
+const SCRIPTS = ['units.js', 'model.js', 'fdd.js', 'schedule.js', 'zone-band.js', 'occupancy.js', 'charts.js', 'rcx.js', 'motor-roles.js', 'rcx-overview.js', 'rcx-presets.js', 'fdd-plots.js', 'energy.js'];
 const READ_POSTS = new Set(['/api/v1/point/query', '/api/v1/auth/token']);
 const COOLING_ROLES = ['compressor_operating_status', 'chiller_operating_status', 'chiller_command'];
 
@@ -116,6 +116,7 @@ function loadSandbox(http, nowMs, tzSources) {
     // #1649: the analytics are SQL (sql/analytics/*.sql) run in-process on DuckDB, never JS math
     ofddSqlAnalytics: {
       runtime: (g, specs) => require('./lib/sql-analytics.js').runtimeFromGrid('duckdb', g, specs),
+      motor: (g, specs) => require('./lib/sql-analytics.js').motorFromGrid('duckdb', g, specs),
       mech: (g, specs) => require('./lib/sql-analytics.js').mechFromGrid('duckdb', g, specs),
       econ: (g) => require('./lib/sql-analytics.js').econFromGrid('duckdb', g),
       bas: (g) => require('./lib/sql-analytics.js').basFromGrid('duckdb', g),
@@ -398,14 +399,14 @@ async function explain_missing_rcx_view(sb, args) {
 }
 
 /**
- * sql_grid {kind: runtime | mech | econ | bas, grid, specs?}: the dashboard's SQL analytics on a grid the browser sends
+ * sql_grid {kind: runtime | motor | mech | econ | bas, grid, specs?}: the dashboard's SQL analytics on a grid the browser sends
  * (static/sql-analytics-client.js wire format). The answer is never capped: a truncated chart would be wrong.
  */
 async function sqlGrid(args) {
   const wire = require('../static/sql-analytics-client.js');
   const SA = require('./lib/sql-analytics.js');
   const kind = String(args.kind || '');
-  if (!['runtime', 'mech', 'econ', 'bas'].includes(kind)) throw new ToolError('sql_grid: args.kind must be runtime, mech, econ or bas');
+  if (!['runtime', 'motor', 'mech', 'econ', 'bas'].includes(kind)) throw new ToolError('sql_grid: args.kind must be runtime, motor, mech, econ or bas');
   const parse = (k) => {
     const raw = String(args[k] ?? '');
     if (raw.length > SQL_GRID_MAX_CHARS) throw new ToolError(`sql_grid: args.${k} is over ${SQL_GRID_MAX_CHARS} characters`);
@@ -413,8 +414,8 @@ async function sqlGrid(args) {
   };
   const asTool = (f) => { try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(errText(e)); } };
   const g = asTool(() => wire.decodeGrid(parse('grid')));
-  const specs = kind === 'runtime' || kind === 'mech' ? asTool(() => wire.checkSpecs(parse('specs'))) : null;
-  const run = { runtime: () => SA.runtimeFromGrid('duckdb', g, specs), mech: () => SA.mechFromGrid('duckdb', g, specs),
+  const specs = kind === 'runtime' || kind === 'motor' || kind === 'mech' ? asTool(() => wire.checkSpecs(parse('specs'))) : null;
+  const run = { runtime: () => SA.runtimeFromGrid('duckdb', g, specs), motor: () => SA.motorFromGrid('duckdb', g, specs), mech: () => SA.mechFromGrid('duckdb', g, specs),
     econ: () => SA.econFromGrid('duckdb', g), bas: () => SA.basFromGrid('duckdb', g) }[kind];
   return { kind, result: wire.encodeResult(kind, await run()) };
 }

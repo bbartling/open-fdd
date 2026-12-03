@@ -51,7 +51,8 @@
         "weekly-compressor",
         "weekly-chiller",
         "weekly-chiller-cmd",
-        "weekly-tower-fan"
+        "weekly-tower-fan",
+        "motor-weekly"
       ]
     },
     "overview-rcx-charts.js#mechCoolingOption": {

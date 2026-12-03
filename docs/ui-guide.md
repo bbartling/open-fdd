@@ -24,7 +24,7 @@ Both backends show every tab.
 
 | Tab | Shows | Charts |
 |---|---|---|
-| Overview | Site summary. Sensor and process points for one equipment: live cards, status chips, point table, history. Fault and timeline points stay on Fault detection. Overview also shows the weekly occupancy editor with its occupied zone temperature range slider and the retro-commissioning panels below. | History is a time-series line (step for Bool). Retro-commissioning types are in the next table. |
+| Overview | Site summary. Sensor and process points for one equipment: live cards, status chips, point table, history. Fault and timeline points stay on Fault detection. Overview also shows the weekly occupancy editor with its occupied zone temperature range slider and the retro-commissioning panels below. The Weekly run hours: every motor chart draws one line per equipment and motor family for up to 52 weeks, with a searchable legend under the plot and the occupancy calendar's bare-minimum hours as a dashed line. A motor family with two points of the same kind on one equipment is skipped and named in the chart note. | History is a time-series line (step for Bool). Retro-commissioning types are in the next table. |
 | Charts | One catalog chart at a time. | See the catalog table. |
 | Analytics | Scatter, air-handler timeseries, VAV plots and energy. History loads when the tab opens. | See the catalog table. |
 | Fault detection | Fault / pass / skipped / insufficient chips, one open rule (SI thresholds, inputs, tune drawer), and a More section (fault heat map, fault charts, rule-input table). | Open rule: time-series lines, red shade for a confirmed fault, grey shade for equipment off, 0/1 fault lane. Heat map of fault hours. |
@@ -50,6 +50,7 @@ Registered with `rcxView` in `nf-app/static/`. A panel is omitted when the model
 
 | Id | Title | Series | Where |
 |---|---|---|---|
+| `motor-weekly` | Weekly run hours: every motor | line | Overview |
 | `weekly-fan`, `weekly-fan-cmd` | Weekly runtime: AHU supply fans | bar | Overview |
 | `weekly-pump` | Weekly runtime: Pumps | bar | Overview |
 | `weekly-chw-pump`, `weekly-chw-pump-cmd` | Weekly runtime: Chilled-water pumps | bar | Overview |
