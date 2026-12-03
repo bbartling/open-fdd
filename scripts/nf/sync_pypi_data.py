@@ -34,6 +34,8 @@ PAIRS = [
     ("sql/analytics/motor_weekly_runtime_skipped.sql", "open_fdd/data/motor_weekly_runtime_skipped.sql"),
     # the site zone fraction of SCHED-MOTOR-OFFHRS: open_fdd.analytics.sql_zone_fraction
     ("sql/analytics/zone_satisfied_fraction.sql", "open_fdd/data/zone_satisfied_fraction.sql"),
+    # the Overview all-zones percentile band: open_fdd.analytics.sql_zone_band
+    ("sql/analytics/zone_percentile_band.sql", "open_fdd/data/zone_percentile_band.sql"),
 ]
 
 
