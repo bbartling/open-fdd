@@ -60,3 +60,17 @@ test("the picked list is capped and duplicates are ignored", () => {
   assert.equal(H.removePoint(list, "p3").length, 7);
   assert.equal(H.addPoint(H.removePoint(list, "p3"), "extra").error, "");
 });
+
+test("same-named points get the equipment label, then (n); suffixes are per series index", () => {
+  const ent = (uuid, equip, unit) => ({ uuid, name: "Zone temp", equip, unit, binary: false });
+  const named = H.uniqueNames([ent("a", "VAV-3", "°F"), ent("b", "VAV-4", "°F"), { uuid: "c", name: "Other", equip: "VAV-3", unit: "%" }]);
+  assert.deepEqual(named.map((x) => x.name), ["Zone temp · VAV-3", "Zone temp · VAV-4", "Other"]);
+  const same = H.uniqueNames([ent("a", "VAV-3", "°F"), ent("b", "VAV-3", "°F")]);
+  assert.deepEqual(same.map((x) => x.name), ["Zone temp · VAV-3", "Zone temp · VAV-3 (2)"]);
+  const noEquip = H.uniqueNames([ent("a", "", "°F"), ent("b", "", "°F")]);
+  assert.deepEqual(noEquip.map((x) => x.name), ["Zone temp", "Zone temp (2)"]);
+  const built = H.buildOption([ent("a", "V3", "°F"), ent("b", "V4", "%"), ent("c", "V5", "°F")], () => []);
+  assert.deepEqual(built.series.map((s) => s.name), ["Zone temp · V3", "Zone temp · V5", "Zone temp · V4"].map((n) => n));
+  assert.deepEqual(built.suffixes, [" °F", " °F", " %"]);
+  assert.equal(new Set(built.series.map((s) => s.name)).size, 3);
+});
