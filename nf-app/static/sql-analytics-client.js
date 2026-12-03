@@ -13,6 +13,7 @@
   function plainRuntimeSpecs(t, specs) {
     return specs.map((s) => {
       const out = { key: s.key, motor: s.motor, oat: s.oat || null, weeks: null, occupied: null };
+      if (s.equip != null) { out.equip = String(s.equip); out.role = String(s.role); }   // the motor chart: one spec per point
       if (Array.isArray(s.weeks)) out.weeks = s.weeks;
       else if (s.weekOf) {
         const starts = new Set();
@@ -110,6 +111,7 @@
     if (!Array.isArray(specs) || specs.length > LIMITS.cols) bad(`specs must be an array of at most ${LIMITS.cols}`);
     for (const s of specs) {
       if (!s || typeof s !== "object") bad("each spec is an object");
+      if (s.equip != null && (typeof s.equip !== "string" || typeof s.role !== "string")) bad("spec equip and role must be strings");
       for (const k of ["weeks", "occupancy_status"]) {
         const max = LIMITS.rows;
         const a = s[k];
@@ -137,7 +139,7 @@
   function makeClient(call) {
     const run = async (kind, g, specs) => {
       const args = { tool: "sql_grid", kind, grid: JSON.stringify(encodeGrid(g)) };
-      if (specs) args.specs = JSON.stringify(kind === "runtime" ? plainRuntimeSpecs(Array.from(g.t), specs) : specs);
+      if (specs) args.specs = JSON.stringify(kind === "runtime" || kind === "motor" ? plainRuntimeSpecs(Array.from(g.t), specs) : specs);
       const ans = await call(args);
       if (!ans || !ans.ok) throw new Error(`SQL analytics (${kind}) failed: ${(ans && ans.error) || "no answer"}`);
       return decodeResult(kind, ans.result);
@@ -145,6 +147,7 @@
     return {
       runtime: (g, specs) => run("runtime", g, specs),
       mech: (g, specs) => run("mech", g, specs),
+      motor: (g, specs) => run("motor", g, specs),
       econ: (g) => run("econ", g),
       bas: (g) => run("bas", g),
     };

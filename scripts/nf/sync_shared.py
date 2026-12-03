@@ -32,6 +32,7 @@ top of base.css), fdd*.js, rcx*.js, energy.js, export.js, units.js, ... The SPAR
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -56,7 +57,8 @@ SHARED: dict[str, list[str]] = {
 for _name in ("motor_weekly_runtime", "mech_cooling_oat_bins", "economizer_metrics", "economizer_points", "bas_vs_web_oat", "bas_vs_web_points", "zone_satisfied_fraction"):
     SHARED[f"sql/analytics/{_name}.sql"] = [f"nf-app/rules/analytics/{_name}.sql"]
 SHARED["sql/analytics/motor_weekly_runtime_skipped.sql"] = ["nf-app/rules/analytics/motor_weekly_runtime_skipped.sql"]
-SHARED["sql/analytics/motor_roles.json"] = ["nf-app/rules/analytics/motor_roles.json"]   # JSON: no banner (no comments)
+# JSON: no banner (no comments). The Overview motor chart reads the same file as a script global (static/motor-roles.js)
+SHARED["sql/analytics/motor_roles.json"] = ["nf-app/rules/analytics/motor_roles.json", "nf-app/static/motor-roles.js"]
 for _name in ("nf.js", "model.js", "theme-init.js", "tree.css", "version.js",
               "app-core.js", "charts.js", "theme.js", "chart-page.js", "tree.js", "base.css"):
     SHARED[f"shared/static/{_name}"] = [f"nf-app/static/{_name}"]
@@ -74,6 +76,9 @@ def banner(source: str, dest: str) -> str:
 def expected(source: str, dest: str) -> str:
     """The destination's text (LF line endings): banner line + the source."""
     body = (ROOT / source).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    if dest.endswith("motor-roles.js"):      # the families without the _doc note, as a browser global
+        doc = {k: v for k, v in json.loads(body).items() if k != "_doc"}
+        body = "globalThis.OFDD_MOTOR_ROLES = " + json.dumps(doc, indent=1) + ";\n"
     head = banner(source, dest)
     return (head + "\n" if head else "") + body
 

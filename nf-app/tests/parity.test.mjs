@@ -18,7 +18,7 @@ function loadApp() {
     pickWindow: () => 300, ofddChart: () => ({}), ofddRender: () => {}, document: {}, window: {},
   });
   ctx.globalThis = ctx;
-  for (const f of ["model.js", "fdd.js", "rcx.js", "fdd-plots.js", "rcx-overview.js", "rcx-presets.js", "energy.js"]) {
+  for (const f of ["model.js", "fdd.js", "rcx.js", "fdd-plots.js", "motor-roles.js", "rcx-overview.js", "rcx-presets.js", "energy.js"]) {
     vm.runInContext(fs.readFileSync(path.join(STATIC, f), "utf8"), ctx, { filename: f });
   }
   return { ids: new Set(Array.from(vm.runInContext("RCX_VIEWS", ctx), (v) => v.id)), has: (name) => vm.runInContext(`typeof ${name}`, ctx) === "function" };
