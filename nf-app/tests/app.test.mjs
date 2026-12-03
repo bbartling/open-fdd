@@ -423,7 +423,7 @@ test("161 fault lanes render an option using the real chunked All history path",
 
 test("point history honors the same mixed-output boundary as FDD plots", async () => {
   const elements = new Map();
-  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "", replaceChildren() {} }); return elements.get(id); };
+  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "", replaceChildren() {}, append() {} }); return elements.get(id); };
   let plotted = null, requestedWindow = null;
   const ctx = vm.createContext({
     console, document: { getElementById: element, createElement: () => ({ append() {}, setAttribute() {}, dataset: {} }) }, location: { pathname: "/apps/static/open-fdd/" },
@@ -447,11 +447,41 @@ test("point history honors the same mixed-output boundary as FDD plots", async (
   const current = { uuid: "legacy", dis: "legacy output", name: "legacy output", kind: "Number", tags: [], rec: { attrs: {
     unit: "h", fddOutput: "fault_hours", fddOutputSince: new Date(90 * 60e3).toISOString(),
   } } };
-  ctx.testModel = { points: [current] };
+  ctx.testModel = { points: [current], equips: [] };
   vm.runInContext('model = testModel; selectedPoints = ["legacy"]; histHours = 24', ctx);
   await vm.runInContext("renderPointHistory()", ctx);
   assert.equal(requestedWindow, 3600, "filter cutoff uses the same bucket width as the NF request");
   assert.deepEqual(Array.from(plotted, (x) => Array.from(x)), [[7200e3, 2], [10800e3, 0]], "older % buckets are not shown under current h units");
+});
+
+test("point history: same-named points on two equips get unique series names and per-series units; Clear chip renders with picks", async () => {
+  const elements = new Map();
+  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "", children: [], replaceChildren(...c) { this.children = c; }, append(c) { this.children.push(c); } }); return elements.get(id); };
+  let plotted = null;
+  const ctx = vm.createContext({
+    console, document: { getElementById: element, createElement: () => ({ append() {}, setAttribute() {}, dataset: {} }) }, location: { pathname: "/apps/static/open-fdd/" },
+    idOf: (r) => (r.attrs || {}).id || r.name, esc: (x) => String(x ?? ""), fmt: (v) => String(v),
+    GENERIC: new Set(), tooltip: {}, unitLabel: (u) => u, dispUnit: (p) => p.rec.attrs.unit, dispSeries: (_p, arr) => arr, pickWindow: () => 3600,
+    getChartRangeState: () => ({ preset: "24h" }), renderRangeControl: () => {}, chartTimeZone: (tz) => tz || "UTC", resolveSiteTimeZone: () => ({ zone: "UTC" }),
+    chartOptionSiteTime: (option) => option,
+    resolveChartSelection: async (_p, state) => ({ ...state, resolvedBounds: { fromMs: 0, toMs: 24 * 3600e3 } }),
+    fetchRange: async (points, _s, o) => ({ windowSec: o.windowSec, fromMs: 0, toMs: 24 * 3600e3, series: new Map(points.map((p) => [p.uuid, [[0, 1]]])) }),
+    ofddChart: () => ({}), ofddRender: (_c, option) => { plotted = option; },
+  });
+  for (const f of ["fdd-view.js", "history-axes.js", "app-core.js", "app.js"]) vm.runInContext(readFileSync(new URL(`../static/${f}`, import.meta.url), "utf8"), ctx, { filename: f });
+  const pt = (uuid, equipRef, unit) => ({ uuid, dis: "Zone temp", name: "Zone temp", kind: "Number", equipRef, siteRef: "", tags: [], rec: { attrs: { unit } } });
+  const eq = (id) => ({ name: id, attrs: { id, dis: id } });
+  ctx.testModel = { points: [pt("a", "V3", "degC"), pt("b", "V4", "degF")], equips: [eq("V3"), eq("V4")] };
+  vm.runInContext('model = testModel; selectedPoints = ["a", "b"]', ctx);
+  await vm.runInContext("renderPointHistory()", ctx);
+  assert.deepEqual(Array.from(plotted.series, (s) => s.name), ["Zone temp · V3", "Zone temp · V4"]);
+  const tip = plotted.tooltip.formatter([{ seriesName: "x", seriesIndex: 1, value: [0, 2], axisValue: 0 }]);
+  assert.match(tip, /: 2 degF$/, "the unit comes from the series index, not the name");
+  const chips = element("histChips").children;
+  assert.equal(chips.at(-1).dataset.clear, "1", "a Clear button follows the chips");
+  vm.runInContext("selectedPoints = []", ctx);
+  await vm.runInContext("renderPointHistory()", ctx);
+  assert.equal(element("histChips").children.length, 0, "no Clear button without picks");
 });
 
 test("RCx ignores superseded range resolutions and failures", async () => {

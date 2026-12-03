@@ -276,7 +276,8 @@ function rcxContext(view, equips, hours, model, catalog, range = null, siteTz = 
   };
   const maskCache = extra.maskCache || new Map();    // AHU fan point + window -> pending mask (VAVs share their AHU; the tab shares it across cards)
   const ahuMask = async (eq, windowSec = RCX_FINE_SEC) => {
-    const f = feedingAhu(eq) || ((eq.kinds || []).includes("ahu") ? { ahu: { rec: eq.rec, id: eq.id, name: eq.name }, assumed: false } : null);   // an AHU's run proof is its own fan
+    const own = { ahu: { rec: eq.rec, id: eq.id, name: eq.name }, assumed: false };
+    const f = (eq.kinds || []).includes("ahu") ? own : feedingAhu(eq);   // an AHU's run proof is its own fan, even when another AHU/DOAS feeds it
     const fan = f && f.ahu ? fanOf(f.ahu) : null;
     if (!fan) return null;
     const key = `${fan.p.uuid}|${windowSec}`;

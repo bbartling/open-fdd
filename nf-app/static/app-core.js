@@ -435,6 +435,12 @@ function renderHistChips(picked, message = "") {
     chip.append(x);
     return chip;
   }));
+  if (picked.length) {
+    const clear = document.createElement("button");
+    clear.type = "button"; clear.className = "chip-clear"; clear.dataset.clear = "1";
+    clear.textContent = "Clear";
+    host.append(clear);
+  }
   $("histMsg").textContent = message;
 }
 
@@ -481,10 +487,12 @@ async function renderPointHistory(message = "") {
     // With rcx.js loaded, drop buckets recorded under an older output unit; otherwise the history is shown as is.
     return typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
   };
-  const entries = picked.map((p) => ({ uuid: p.uuid, name: p.name || p.dis, unit: unitLabel(dispUnit(p)), binary: p.kind === "Bool" }));
+  const equipOf = (p) => {
+    const eq = model.equips.find((e) => idOf(e) === p.equipRef && (!p.siteRef || (e.attrs || {}).siteRef === p.siteRef));
+    return eq ? equipLabelOf(eq) : "";
+  };
+  const entries = picked.map((p) => ({ uuid: p.uuid, name: p.name || p.dis, equip: equipOf(p), unit: unitLabel(dispUnit(p)), binary: p.kind === "Bool" }));
   const built = globalThis.ofddHistAxes.buildOption(entries, dataOf);
-  const suffixOf = new Map();
-  built.axes.forEach((ax) => ax.entries.forEach((e) => suffixOf.set(e.name, globalThis.ofddHistAxes.unitSuffix(ax))));
   const option = chartOptionSiteTime({
     tooltip, grid: built.grid, legend: { type: "scroll", top: 0 },
     xAxis: { type: "time", min: fetched.fromMs, max: fetched.toMs },
@@ -499,7 +507,7 @@ async function renderPointHistory(message = "") {
     return [esc(stamp), ...rows.map((r) => {
       const v = Array.isArray(r.value) ? r.value[1] : r.value;
       const shown = typeof v === "number" ? fmt(v, 2) : esc(v);
-      return `${esc(r.seriesName)}: ${shown}${esc(suffixOf.get(r.seriesName) || "")}`;
+      return `${esc(r.seriesName)}: ${shown}${esc(built.suffixes[r.seriesIndex] || "")}`;
     })].join("<br>");
   } };
   ofddRender(mk("histChart"), option, "Point history");
@@ -930,7 +938,14 @@ function wireControls() {
     renderPointHistory(message).catch((e) => setLive(false, e.message));
   };
   $("histChips").onclick = (ev) => {
-    const x = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (ev.target).closest("button[data-remove]"));
+    const target = /** @type {HTMLElement} */ (ev.target);
+    if (target.closest("button[data-clear]")) {
+      selectedPoints = [];
+      renderPoints();
+      renderPointHistory().catch((e) => setLive(false, e.message));
+      return;
+    }
+    const x = /** @type {HTMLElement} */ (target.closest("button[data-remove]"));
     if (!x) return;
     selectedPoints = globalThis.ofddHistAxes.removePoint(selectedPoints, /** @type {string} */ (x.dataset.remove));
     renderPoints();

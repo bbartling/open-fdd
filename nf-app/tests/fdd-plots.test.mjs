@@ -343,3 +343,21 @@ test("#1646 run-proof legend: a VAV's off-shading comes from its AHU's fan statu
   assert.equal(ownOnly.where, "supply fan operating status VAV fan, own");
   assert.equal(ctx.fddPlotProof(vav, {}, null, null).point, null);
 });
+
+test("ahuMask: an AHU that has a feeder (airRef to another AHU) still takes its mask from its OWN fan", async () => {
+  const H1 = 3600e3;
+  const fanPt = (uuid, equipRef) => pt(uuid, `${equipRef} fan status`, { equipRef, siteRef: "s", tags: ["point", "supply", "fan", "run", "sensor"], kind: "Bool", units: "", rec: { attrs: {} } });
+  const own = fanPt("fan-own", "AHU-2"), feeder = fanPt("fan-feeder", "AHU-1");
+  const ctx = load({ "fan-own": [[0, 1], [H1, 0]], "fan-feeder": [[0, 0], [H1, 1]] });
+  const ahu = (id, extra = {}) => ({ name: id, attrs: { id, siteRef: "s", markers: "equip,ahu", ...extra } });
+  const rec1 = ahu("AHU-1"), rec2 = ahu("AHU-2", { airRef: "@AHU-1" });
+  const model = { equips: [rec1, rec2], points: [own, feeder] };
+  // the feed map only lists VAVs today; force AHU-2 -> AHU-1 so the test catches a regression of "feeder first"
+  vm.runInContext("rcxAirFeedMap = (equips) => new Map([['AHU-2', { ahu: { rec: equips.find((e) => e.attrs.id === 'AHU-1'), id: 'AHU-1', name: 'AHU-1' }, assumed: false }]])", ctx);
+  const view = ctx.get("RCX_VIEWS")[0];
+  const c = ctx.rcxContext(view, [{ id: "AHU-2", name: "AHU-2", rec: rec2, kinds: ["ahu"], bound: {} }], 24, model, catalog);
+  const m = await c.ahuMask({ id: "AHU-2", name: "AHU-2", rec: rec2, kinds: ["ahu"], bound: {} }, 300);
+  assert.ok(m, "a mask is produced");
+  assert.equal(m.ahu.id, "AHU-2", "the AHU's own fan, not the feeder's");
+  assert.equal([...m.on.values()][0], true, "own fan is on in the first bucket");
+});
