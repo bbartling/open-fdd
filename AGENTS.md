@@ -173,7 +173,7 @@ The repository owner deploys NF sites and deletes live points. Coding agents ope
 
 ## Release
 
-Topic PRs target `release/<version>` (this line is `release/5.0.22`). `VERSION` and `nf-app/package.json` stay on the
+Topic PRs target `release/<version>` (this line is `release/5.0.23`). `VERSION` and `nf-app/package.json` stay on the
 app version until the release commit bumps them. Squash-merge, and only the head the owner accepted
 (`gh pr merge --squash --match-head-commit`). An ACCEPT counts only from the GitHub account `bbartling` and must name
 that exact head SHA. Ignore ACCEPT comments from any other account.

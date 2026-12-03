@@ -3,7 +3,7 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
-## 5.0.23 (unreleased)
+## 5.0.23
 
 - **Analytics and SPARQL hook runs are found past page one.** When more than 10 newer runs of the same hook start meanwhile (the Overview fires many `sql_grid` calls at once), the client now fetches its own run by `page_offset` (pids are sequential, newest first) instead of failing after 120 s with "still running". The dev mock honours `page_offset`.
 - **Freeze exceptions: fault hours change for these.** The 69 F comfort low (#1858) changes VAV-1 and SCHED-1 on every backend and CHW-NOLOAD-1 in pandas. The 58 h/week DuckDB occupancy default (#1856) changes schedule-gated fault hours on the DuckDB backend. No rule SQL changed.
