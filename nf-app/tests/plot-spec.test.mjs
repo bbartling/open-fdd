@@ -76,7 +76,7 @@ test("the golden cases cover the briefed rules and presets", () => {
   assert.deepEqual(out["preset-ahu-cooling-valves-unbound-by-alias"].missing, [{ role: "cooling_valve_position_command", reason: "unbound" }]);
   assert.equal(out["preset-ahu-cooling-valves-unbound-by-alias"].preset_id, "ahu-cooling-valves");
   const dats = out["preset-ahu-dats-imperial-site"];
-  assert.ok(dats.series.filter((s) => s.axis === "temp").every((s) => s.unit_si === "°C" && s.quantity === "temperature"));
+  assert.ok(dats.series.every((s) => s.unit_si === "°C" && s.quantity === "temperature"));
 });
 
 test("color_key: FNV-1a of the uuid, stable, 0-11", () => {

@@ -15,7 +15,7 @@ const RCX_VIEWS = [];
 const RCX_MORE_GROUPS = new Set(["Scatter plots", "Metering", "Energy", "VAV"]);
 const RCX_MORE_IDS = new Set([
   "economizer-delta", "economizer-mat-residual", "economizer-temps",
-  "ahu_dats", "ahu_mats", "ahu_rats", "ahu_dampers", "fan_speeds", "duct_static_ts", "duct_static_box",
+  "ahu_dats", "ahu_dats_box", "ahu_mats", "ahu_rats", "ahu_dampers", "fan_speeds", "duct_static_ts", "duct_static_box",
 ]);
 /** @param {RcxViewDef} view @returns {"overview" | "more"} */
 function viewPlace(view) {

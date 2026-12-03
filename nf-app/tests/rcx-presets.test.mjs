@@ -35,7 +35,7 @@ function load(fetchData = new Map()) {
 
 // vav_flows (zone airflow timeseries) was removed on purpose; the VAV box plots (vav_damper_box, vav_reheat_valve_box, vav_reheat_dats) take its place
 // in the VAV group, and replace the old vav_positions timeseries.
-const IDS = ["zone_comfort_rank", "zone_temps", "ahu_dats", "ahu_mats", "ahu_rats", "ahu_dampers", "duct_static_box",
+const IDS = ["zone_comfort_rank", "zone_temps", "ahu_dats", "ahu_dats_box", "ahu_mats", "ahu_rats", "ahu_dampers", "duct_static_box",
   "duct_static_ts", "ahu_sat_reset_scatter", "hw_reset_scatter", "chw_reset_scatter", "cw_reset_scatter",
   "vav_damper_box", "vav_reheat_valve_box", "vav_reheat_dats", "vav_health", "fan_speeds", "meter_elec_cdd", "meter_gas_hdd", "chw_temps_ts", "cw_temps_ts"];
 
@@ -553,7 +553,7 @@ test("AHU box plots: one box per AHU, its own fan is the run proof, the checkbox
     ["u-A1-DAT", hourly(rep(55, 48))], ["u-A2-DAT", hourly(rep(60, 48))], ["u-A1-MAT", hourly(rep(50, 48))], ["u-A2-MAT", hourly(rep(52, 48))],
     ["u-A1-RAT", hourly(rep(72, 48))], ["u-A2-RAT", hourly(rep(73, 48))], ["u-A1-OAD", hourly(rep(0.4, 48))], ["u-A2-OAD", hourly(rep(30, 48))]]);
   const calls = [], f = boxFrame();
-  const { ctx, note } = await renderAhu("ahu_dats", data, { sqlAnalytics: boxStub(calls, { "AHU-1": { p25: 15, median: 20, p75: 25, whisker_lo: 10, whisker_hi: 30 } }) }, f);
+  const { ctx, note } = await renderAhu("ahu_dats_box", data, { sqlAnalytics: boxStub(calls, { "AHU-1": { p25: 15, median: 20, p75: 25, whisker_lo: 10, whisker_hi: 30 } }) }, f);
   assert.equal(calls.length, 1);
   const c = calls[0];
   assert.deepEqual(Array.from(c.o.series, (s) => [s.equip, s.role]), [["AHU-1", "discharge_air_temperature"], ["AHU-2", "discharge_air_temperature"]]);
@@ -562,7 +562,7 @@ test("AHU box plots: one box per AHU, its own fan is the run proof, the checkbox
   assert.deepEqual(Array.from(c.g.cols[c.o.proofs[0].col].slice(22, 26)), [1, 1, 0, 0]);
   assert.ok(Math.abs(c.g.cols.v0[0] - (55 - 32) * 5 / 9) < 1e-6, "SI (degC) goes to the hook; the browser does no statistics");
   const o = ctx.rendered[0].option;
-  assert.equal(ctx.rendered[0].name, "rcx_ahu_dats");
+  assert.equal(ctx.rendered[0].name, "rcx_ahu_dats_box");
   assert.deepEqual(Array.from(o.xAxis.data), ["AHU-1", "AHU-2"]);
   assert.deepEqual(Array.from(o.series[0].data[0].value), [50, 59, 68, 77, 86], "SI statistics shown as degF");
   assert.match(o.yAxis.name, /°F/);

@@ -103,7 +103,37 @@
     },
     {
       "id": "ahu_dats",
-      "title": "AHU — all DATs / SAT (box per AHU)",
+      "title": "AHU — all DATs / SAT (timeseries)",
+      "group": "Air handlers",
+      "scope": "site",
+      "equip_kinds": [
+        "ahu"
+      ],
+      "series": [
+        {
+          "role": "discharge_air_temperature",
+          "use": "primary",
+          "required": true,
+          "axis": "temp"
+        },
+        {
+          "role": "discharge_air_temperature_setpoint",
+          "use": "overlay",
+          "required": false,
+          "axis": "temp"
+        }
+      ],
+      "fault_rules": [
+        "AHU-SATDEV"
+      ],
+      "min_equips": 1,
+      "default_hours": 168,
+      "chart": "timeseries",
+      "aliases": []
+    },
+    {
+      "id": "ahu_dats_box",
+      "title": "AHU — DATs (box per AHU)",
       "group": "Air handlers",
       "scope": "site",
       "equip_kinds": [

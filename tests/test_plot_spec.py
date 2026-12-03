@@ -130,7 +130,7 @@ def test_briefed_cases():
     assert out["rule-fc1"]["fault_strips"][0]["source"] == "timeline"
     unbound = out["preset-ahu-cooling-valves-unbound-by-alias"]
     assert unbound["missing"] == [{"role": "cooling_valve_position_command", "reason": "unbound"}] and unbound["preset_id"] == "ahu-cooling-valves"
-    assert all(s["unit_si"] == "°C" for s in out["preset-ahu-dats-imperial-site"]["series"] if s["axis"] == "temp")
+    assert all(s["unit_si"] == "°C" for s in out["preset-ahu-dats-imperial-site"]["series"])
 
 
 def test_color_key_is_fnv1a_mod_12():
@@ -170,7 +170,7 @@ def test_rule_not_applicable_to_equip_kind_is_empty():
 
 def test_registry_is_consistent():
     reg = _json(DATA / "rcx_presets.json")["presets"]
-    assert len(reg) == 43
+    assert len(reg) == 44
     assert len({p["id"] for p in reg}) == len(reg)
     rules = {r["id"] for r in CATALOG["rules"]}
     for p in reg:

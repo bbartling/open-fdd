@@ -90,6 +90,7 @@
     "rcx-vibe-charts.js#multiEquipmentTimeseriesOption": {
       "views": [
         "zone_temps",
+        "ahu_dats",
         "fan_speeds",
         "duct_static_ts",
         "chw_temps_ts",
@@ -101,7 +102,7 @@
         "vav_damper_box",
         "vav_reheat_valve_box",
         "vav_reheat_dats",
-        "ahu_dats",
+        "ahu_dats_box",
         "ahu_mats",
         "ahu_rats",
         "ahu_dampers"
@@ -232,6 +233,7 @@
     "rcx-vibe-charts.js#outlierEquipmentIds": {
       "views": [
         "zone_temps",
+        "ahu_dats",
         "chw_temps_ts",
         "cw_temps_ts"
       ],
@@ -278,6 +280,9 @@
     "duct_static_ts": [
       "FC1",
       "AHU-DUCTHI"
+    ],
+    "ahu_dats": [
+      "AHU-SATDEV"
     ],
     "zone_temps": [
       "ZONE-COMFORT-PCT"

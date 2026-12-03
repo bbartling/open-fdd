@@ -919,7 +919,8 @@
     pick: (ctx, eq) => { const p = ctx.first(eq, role); return p ? { p, role } : null; },
     what: { none: `No ${what} is bound here.`, history: what },
   });
-  ahuBox("ahu_dats", "AHU — all DATs / SAT (box per AHU)", "Discharge air temperature", "discharge_air_temperature", "temp", "AHU discharge air temperature");
+  timeseriesPreset({ id: "ahu_dats", group: "Air handlers", title: "AHU — all DATs / SAT (timeseries)", kinds: AIR, role: "discharge_air_temperature", overlay: "discharge_air_temperature_setpoint", rules: ["AHU-SATDEV"] });
+  ahuBox("ahu_dats_box", "AHU — DATs (box per AHU)", "Discharge air temperature", "discharge_air_temperature", "temp", "AHU discharge air temperature");
   ahuBox("ahu_mats", "AHU — all MATs (box per AHU)", "Mixed air temperature", "mixed_air_temperature", "temp", "AHU mixed air temperature");
   ahuBox("ahu_rats", "AHU — all RATs (box per AHU)", "Return air temperature", "return_air_temperature", "temp", "AHU return air temperature");
   ahuBox("ahu_dampers", "AHU — OA dampers (box per AHU)", "Outdoor air damper position", "outdoor_air_intake_damper_position_command", "pct", "AHU outdoor air damper position");
