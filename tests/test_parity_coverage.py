@@ -49,9 +49,9 @@ def test_missing_test_file_and_lane_drift_fail():
 def test_node_leg_and_known_difference_drift_fail():
     def bad(m):
         m["analytics"]["zone_comfort"]["node_leg"] = "nonsense"
-        m["rules"]["FC6"]["known_difference"] = None
+        m["rules"]["VAV-1"]["known_difference"] = None
         m["rules"]["FC1"]["known_difference"] = "FC1"
     errs = _errors(bad)
     assert any("not a sql_grid kind" in e for e in errs)
-    assert any("FC6" in e and "does not mark" in e for e in errs)
+    assert any("VAV-1" in e and "does not mark" in e for e in errs)
     assert any("FC1 is not in" in e for e in errs)

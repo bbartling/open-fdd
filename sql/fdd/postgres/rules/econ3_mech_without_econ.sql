@@ -60,6 +60,21 @@ h AS (
    AND (wx_web_oa_dp.next_ref_ts IS NULL OR h.timestamp_utc < wx_web_oa_dp.next_ref_ts)
    AND EXTRACT(EPOCH FROM (h.timestamp_utc - wx_web_oa_dp.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}}
 ),
+started AS (
+  -- Startup holdoff (#1646, as ECON-4 #1758 and pandas operational_gate.apply_startup_delay): a sample counts only once
+  -- the fan has been on for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series
+  -- counts as a start.
+  SELECT
+    *,
+    CASE
+      WHEN MIN(COALESCE(fan_on, 0)) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) = 1
+       AND COUNT(*) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) > {{STARTUP_DELAY_ROWS_PRECEDING}}
+      THEN 1 ELSE 0
+    END AS startup_ok
+  FROM h
+),
 base AS (
   SELECT
     equipment_id,
@@ -67,6 +82,7 @@ base AS (
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 1) = 0 THEN 0
+      WHEN startup_ok = 0 THEN 0
       WHEN weather_service_air_temperature IS NULL OR weather_service_air_dew_point_temperature IS NULL OR oa_d IS NULL OR clg IS NULL THEN 0
       WHEN weather_service_air_temperature >= {{ECON3_DB_MIN}} AND weather_service_air_temperature < {{ECON3_DB_MAX}} AND weather_service_air_dew_point_temperature < {{ECON3_DP_MAX}}
        AND clg > {{CLG_OPEN_MIN}} AND oa_d < {{ECON3_DAMPER_HI}} THEN 1
@@ -74,7 +90,7 @@ base AS (
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
-  FROM h
+  FROM started
 ),
 elapsed_hold AS (
   -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:

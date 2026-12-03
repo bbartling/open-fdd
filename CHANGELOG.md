@@ -6,6 +6,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 ## 5.1.0
 
 - **Per-rule SQL benchmark.** `tests/parity/bench.py` times every rule of the pack on Python DuckDB, DuckDB over Parquet and PostgreSQL at several data sizes and reports the slowest rules and any rule whose time grows faster than its data (`sql-bench.yml`, weekly and on demand; a report, not a gate). The parity adapters record the time of each rule, and the Python DuckDB adapter loads a table in one typed `INSERT ... SELECT UNNEST(...)` instead of row by row: the same rows, about 25x faster (8 equipment x 7 days took 173 s to load before).
+- **ECON-3 and FC6 get the fan-start holdoff pandas applies (#1646).** ECON-3 now waits 600 s of continuous fan run (`STARTUP_DELAY_MIN` 10, an internal constant, as ECON-4), and the FC6 holdoff also counts the first samples of a series as a start. Both now equal their pandas twins on the edge datasets and leave the known-difference list. Fault hours change only where a series starts, or the fan starts, inside the fault band: SQL no longer counts the first 600 s.
 - **Release notes come from the CHANGELOG.** The tag workflow writes the GitHub release body from the version's section here plus the zip checksums and the compare link (`scripts/release_notes.py`), and fails when the section is missing or empty. CI checks that `VERSION` has a section.
 
 ## 5.0.23
