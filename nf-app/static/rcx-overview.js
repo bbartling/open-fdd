@@ -155,7 +155,7 @@
 
   /**
    * Per siteRef of the given equips: { siteRef, schedule, tz, weekOf, occ } with the schedule NF binds to
-   * the site's occupancy point (else the 4.x default 50 h/week calendar), loaded once. Empty Map when
+   * the site's occupancy point (else the default 58 h/week calendar), loaded once. Empty Map when
    * schedule.js is not loaded (the view then draws no schedule split).
    */
   async function siteSchedules(ctx, eqs) {
@@ -223,7 +223,7 @@
 
   /**
    * Schedule reference: hours per ISO week as a dashed step line (holiday weeks step down), one per site. This is the
-   * default min-run-hours (bare-minimum occupied hours per week): the site schedule's hours, else the 50 h/week calendar.
+   * default min-run-hours (bare-minimum occupied hours per week): the site schedule's hours, else the default 58 h/week calendar.
    * groups = [{ site (siteSchedules entry), ks: week starts }]; multi = label the line with its site.
    * Returns { refs: [{ site, label, end, weeks: Map(weekMs -> hours) }], series: [echarts line], defaultMin }.
    */
