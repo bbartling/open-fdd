@@ -69,7 +69,7 @@ class OccupancySchedule:
                 start=str(row.get("start", base.start)),
                 end=str(row.get("end", base.end)),
             )
-        # 5.0.22: an unusable stored band is dropped (None = the 70-75 F default), like the JS read path
+        # 5.0.22: an unusable stored band is dropped (None = the 69-75 F default), like the JS read path
         from open_fdd.analytics.zone_band import resolve_band
 
         band = resolve_band(data.get("zone_band")) if data.get("zone_band") is not None else None

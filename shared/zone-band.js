@@ -67,7 +67,7 @@
   }
 
   /**
-   * The band to use when READING a stored value (never throws): the validated band, else the 70-75 degF default.
+   * The band to use when READING a stored value (never throws): the validated band, else the 69-75 degF (20.556-23.889 degC) default.
    * `source` is "saved" or "default"; `reason` says why a stored value was not used.
    * @param {any} raw @returns {{ lo_c: number, hi_c: number, source: 'saved' | 'default', reason?: string }}
    */

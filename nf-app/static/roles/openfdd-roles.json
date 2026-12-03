@@ -5152,9 +5152,7 @@
     "quantity_kind": "quantitykind:DimensionlessRatio",
     "applies_to": [
      "s223:AirHandlingUnit",
-     "s223:Chiller",
-     "s223:Boiler",
-     "s223:Pump"
+     "s223:Chiller"
     ]
    },
    "unit": "unit:PERCENT",

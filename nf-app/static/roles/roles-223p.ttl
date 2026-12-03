@@ -1163,8 +1163,6 @@ ofdd:zone_satisfied_fraction a ofdd:PointRole ;
     ofdd:quantityKind quantitykind:DimensionlessRatio ;
     ofdd:appliesTo s223:AirHandlingUnit ;
     ofdd:appliesTo s223:Chiller ;
-    ofdd:appliesTo s223:Boiler ;
-    ofdd:appliesTo s223:Pump ;
     ofdd:unit unit:PERCENT ;
     ofdd:ruleInput true ;
     ofdd:writable "never" .

@@ -59,7 +59,7 @@ def test_packaged_sql_is_the_repo_file():
 
 def test_render_checks_inputs():
     sql = render_zone_fraction_sql(20.0, 24.0, 1800.0)
-    assert "{" not in sql and "--" not in sql and "t_ms - 1800000" in sql
+    assert "{" not in sql and "--" not in sql and "<= 1800000" in sql
     for bad in ({"lo": float("nan"), "hi": 24.0}, {"lo": 25.0, "hi": 24.0}, {"lo": 20.0, "hi": 24.0, "max_gap_seconds": 0}):
         with pytest.raises(ValueError):
             render_zone_fraction_sql(**bad)
@@ -112,6 +112,27 @@ def test_unbound_zone_is_not_a_zone(engine):
 def test_duplicate_instant_is_averaged(engine):
     got = _both([("z1", T0, 18.0), ("z1", T0, 26.0)], [T0], engine)   # mean 22 degC: inside
     assert got["zone_satisfied_fraction"].tolist() == [1.0] and got["n_valid"].tolist() == [1]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_duplicate_grid_timestamps_do_not_double_count(engine):
+    """A hand-fed zsf_grid with a repeated timestamp answers once for it: n_valid is not doubled."""
+    import sqlite3
+
+    if engine == "duckdb":
+        duckdb = pytest.importorskip("duckdb")
+        conn = duckdb.connect(":memory:")
+    else:
+        conn = sqlite3.connect(":memory:")
+    try:
+        samples = [("z1", T0, 22.0), ("z2", T0, 30.0)]
+        load_zone_relations(conn, engine, samples, [T0, T0 + MIN])
+        conn.execute(f"INSERT INTO zsf_grid VALUES ({T0})")   # the duplicate
+        got = run_zone_fraction_sql(conn, engine, LO, HI)
+    finally:
+        conn.close()
+    assert got["t_ms"].tolist() == [T0, T0 + MIN]
+    assert got["n_valid"].tolist() == [2, 2] and got["n_satisfied"].tolist() == [1, 1]
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -191,13 +191,15 @@ test("pre-pass: an AHU that serves zones but has no recent samples gets the miss
 });
 
 test("pre-pass grid is on epoch poll buckets even when the window start is not (Timescale time_bucket origin)", async () => {
-  assert.deepEqual(fdd.epochGrid(FROM + 7e3, FROM + 7e3 + 900e3, STEP), [FROM + 300e3, FROM + 600e3, FROM + 900e3]);
+  assert.deepEqual(fdd.epochGrid(FROM + 7e3, FROM + 7e3 + 900e3, STEP), [FROM, FROM + 300e3, FROM + 600e3, FROM + 900e3], "starts at the bucket at or before from");
   assert.deepEqual(fdd.epochGrid(FROM, FROM + 600e3, STEP), [FROM, FROM + 300e3], "an aligned start is kept");
   const model = await modelOf([equip("VAV-1"), equip("AHU-1", "equip,ahu")], [zoneT("VAV-1", "°C")]);
   const eng = fakeEngine(({ grid }) => asRows(grid, () => 0.5));
   const z = await fdd.siteZoneFraction(base({ http: fakeHistory(() => 22), engine: eng, model, from: FROM + 7e3, to: TO + 7e3 }));
   assert.ok(eng.calls[0].grid.every((t) => t % (STEP * 1e3) === 0), "every grid timestamp is a whole poll bucket from the epoch");
   assert.equal(z.pick(model.equips.find((e) => e.attrs.id === "VAV-1")).at(FROM + 300e3), 0.5);
+  // an off-bucket `from`: the first run-grid row (the window start itself) floors to a bucket that is in the grid, never null
+  assert.equal(z.pick(model.equips.find((e) => e.attrs.id === "VAV-1")).at(FROM + 7e3), 0.5, "the first run-grid row is not null");
   // the Timescale writer then finds the bucketed history timestamps
   const hist = [new Date(FROM + 300e3), new Date(FROM + 600e3)];
   const client = scriptedClient({ "SELECT DISTINCT timestamp_utc FROM pg_temp.history": { rows: hist.map((d) => ({ timestamp_utc: d })) },
@@ -259,7 +261,7 @@ function scriptedClient(script = {}) {
 
 test("timescale engine: zoneSatisfiedFraction loads the two session tables, runs the shared SQL, drops them", async () => {
   const sqlOut = SA.renderZoneFraction({ lo: LO, hi: HI, maxGapSeconds: 3600 });
-  const client = scriptedClient({ "FROM zsf_grid g": { rows: [
+  const client = scriptedClient({ "LEFT JOIN valid v": { rows: [
     { t_ms: "1000", n_valid: "2", n_satisfied: "1", zone_satisfied_fraction: "0.5" },
     { t_ms: "2000", n_valid: "0", n_satisfied: null, zone_satisfied_fraction: null }] } });
   const eng = await engines.createEngine({ kind: "timescale", pack: { rules: {}, contract: { history: [] } }, client });
