@@ -6,7 +6,7 @@ nav_order: 3
 
 # Using SQL rules outside Open-FDD
 
-The 78 rule SQL files are ordinary PostgreSQL 14+. They use no `time_bucket`, hypertables or continuous aggregates. Timescale is
+Every rule SQL file is ordinary PostgreSQL 14+ with no `time_bucket`, hypertables or continuous aggregates. Timescale is
 only the runtime that builds the wide `history` input, so any database that can build that table can run them. Pins and the DuckDB
 option are in the [SQL cookbook](sql-cookbook.html#engines).
 
@@ -14,7 +14,7 @@ The RCx analytics are portable SQL too: [Using the SQL analytics in your own dat
 
 ## Quick start (DuckDB, no server)
 
-Checked on `generate(seed=0, equips=2, days=3, profile="basic")`: FC1, FC2 and CMD-1 match the pandas reference within 1e-6 h.
+Checked on `generate(seed=0, equips=2, days=3, profile="basic")`: FC1 matches the pandas reference within 1e-6 h (a test runs both snippets).
 Run from a repo checkout (`pip install duckdb pandas numpy pyyaml`).
 
 ```python
@@ -33,7 +33,7 @@ con.register("hist_df", hist)
 con.execute("CREATE TABLE history AS SELECT * FROM hist_df")
 
 ref = reference(ds)
-rows = con.execute(pack["rules"]["FC1"]["sql"]).fetchall()   # (equipment_id, fault_hours, covered_hours, fault_pct)
+rows = con.execute(pack["rules"]["FC1"]["sql"]).fetchall()   # (equipment_id, fault_hours, covered_hours, active_hours, fault_pct)
 print(rows, {e: v["pandas"] for e, v in ref["FC1"].items()})
 ```
 
@@ -59,7 +59,7 @@ con.execute("COPY hist_df TO '/tmp/history.parquet' (FORMAT PARQUET)")
 con.execute("CREATE TABLE history AS SELECT * FROM read_parquet('/tmp/history.parquet')")
 
 ref = reference(ds)
-for eq, fh, _cov, _pct in con.execute(pack["rules"]["FC1"]["sql"]).fetchall():
+for eq, fh, *_rest in con.execute(pack["rules"]["FC1"]["sql"]).fetchall():
     assert abs(fh - ref["FC1"][eq]["pandas"]) < 1e-6  # deliberately shifting fh raises AssertionError
 ```
 
@@ -114,22 +114,20 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 | Table | Content |
 |---|---|
 | `history` | One row per `equipment_id` and `timestamp_utc` (UTC), one `DOUBLE PRECISION` column per role |
-| `weather` | As-of weather: `timestamp_utc`, `oa_t`, `web_oa_t`, `web_oa_dp` |
+| `weather` | As-of weather: `timestamp_utc`, `outdoor_air_intake_temperature`, `weather_service_air_temperature`, `weather_service_air_dew_point_temperature` |
 | `sensor_history` | Long form for the sensor sweeps: `equipment_id`, `series_id`, `sensor_role`, `unit`, `timestamp_utc`, `value` |
 | `utility_interval`, `utility_monthly` | Only for the `UTIL-*` rules |
 
-Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; commands and positions 0-1; statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
+Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/off commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
 (see the [units convention](sql-cookbook.html#units-convention)).
 
 ## If the numbers do not match pandas
 
-Most likely cause first.
-
 | # | Check | Fix |
 |---|---|---|
-| 1 | Imperial instead of SI, or 0-100 instead of 0-1 fractions | Convert to SI before loading |
+| 1 | Imperial instead of SI; percent roles not 0-100, boolean roles not 0/1 | Convert to SI before loading |
 | 2 | Naive timestamps or a non-UTC session zone | Store `timestamptz` in UTC; `SET TimeZone = 'UTC'` |
-| 3 | Contract column names (`duct_static`) vs Haystack names (`duct-static-pressure`) on the pandas side | Map with `sql/fdd/role_map.json` |
+| 3 | Role names (`discharge_air_static_pressure`) vs Haystack names (`duct-static-pressure`) on the pandas side | Map with `open_fdd/data/legacy_pandas_columns.json` |
 | 4 | `resample().mean()` instead of forward sample-and-hold | Hold each sample forward; a gap over 1 h is unknown |
 | 5 | pandas startup holdoff of 600 s; SQL `startup_delay_min` defaults to 0 | Set the same delay on both sides |
 | 6 | NULL handling vs `fillna(False)` | Keep unknown as unknown; compare on covered time |

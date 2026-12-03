@@ -39,14 +39,14 @@ of the role's classes, or when it carries every marker of the role. Class wins b
 
 223P is the role contract. Haystack tags are an optional overlay for binding and display.
 
-[`roles/openfdd-roles.json`](https://github.com/bbartling/open-fdd/blob/master/roles/openfdd-roles.json) (`openfdd-roles` 1.1.0-draft.1, 89 roles) is one 223P property pattern per role, named `role`, with a QUDT local name. Seventeen roles use an `ext:` term. The rules still read `legacy_keys` in `sql/fdd/input_contract.json`. A point binds by NF class, else by the role's markers. `ofddRole` (Turtle `local:ofddRole`) or a SPARQL `?role` overrides that. The RDF export and the SPARQL hooks share that Turtle graph ([RDF and SPARQL](#rdf-and-sparql)).
+[`roles/openfdd-roles.json`](https://github.com/bbartling/open-fdd/blob/master/roles/openfdd-roles.json) (`openfdd-roles` 1.1.0-draft.1, 90 roles) is one 223P property pattern per role, named `role`, with a QUDT local name. Eighteen roles use an `ext:` term; rule inputs use the role names. A point binds by NF class, else by the role's markers. `ofddRole` (Turtle `local:ofddRole`) or a SPARQL `?role` overrides that. The RDF export and the SPARQL hooks share that Turtle graph ([RDF and SPARQL](#rdf-and-sparql)).
 
 | Piece | Where it lives |
 |---|---|
 | Role name | `role` in `roles/openfdd-roles.json` |
 | QUDT unit | `unit` local name |
 | Haystack overlay | `haystack` classes and markers |
-| Rule column today | `legacy_keys`, then `input_contract.json` |
+| Rule input column | The role name, typed in `input_contract.json`: 78 columns (77 roles with `rule_input: true`, plus FC1's `supply_fan_speed_command`); 12 vocabulary roles have no history column |
 | Model export | Turtle, subject `urn:nf:<uuid>`; SPARQL over that graph |
 
 ## Units are SI-first
@@ -61,8 +61,8 @@ is display-only. Unknown or incompatible units are skipped, never guessed from t
 | Flow | L/s |
 | Power / energy | kW / kWh |
 | Relative humidity | %RH, 0-100 |
-| Commands, positions | fraction, 0-1 |
-| Status | 0/1 |
+| Positions, speeds | %, 0-100 |
+| Status, start/stop commands | 0/1 |
 
 Accepted input units, imperial display and per-rule units are in the [units convention](rules/sql-cookbook.html#units-convention). The
 conversion table is `open_fdd/data/units.json`, shared by the browser (`nf-app/static/units.js`) and Python (`open_fdd/nf/units.py`).
