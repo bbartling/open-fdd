@@ -3,6 +3,10 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.1.0
+
+- **Release notes come from the CHANGELOG.** The tag workflow writes the GitHub release body from the version's section here plus the zip checksums and the compare link (`scripts/release_notes.py`), and fails when the section is missing or empty. CI checks that `VERSION` has a section.
+
 ## 5.0.23
 
 - **Known limitation: the DuckDB fdd run can hit NF's 5-minute hook limit.** On one NF dev box the hourly run is aborted ("timeout exceeded") even uncapped and with a 2-hour window, so the stall is not data volume; it shows no wrong output, only no new results. Profiling and the fix come with the plugin move (#1834).
