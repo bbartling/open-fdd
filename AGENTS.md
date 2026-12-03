@@ -146,6 +146,9 @@ json/html for 5 minutes, so reload with `?v=N` after a deploy.
 
 ## Never
 
+- Never add a default memory or thread cap to an engine (DuckDB `memory_limit`/`threads`, Timescale/Postgres
+  `work_mem` or pool limits). By default the engines run uncapped. Caps are opt-in app options for a small host
+  (`duckdbMemoryLimit`, `duckdbThreads` on a 1 GB Raspberry Pi). `nf-app/tests/duckdb-engine.test.mjs` pins this.
 - Never deploy heavy things to a Pi or other small box: build, test and run engines on a PC; a Pi runs the `open-fdd` install on the DuckDB backend only.
 - Never write BACnet (or any protocol) to field devices. Agents do not write a controller station (setpoints,
   schedules, programs). The app writes only its own result points and weather variables, and only a human deploy does that.

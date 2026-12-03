@@ -316,16 +316,15 @@ async function createTimescale(pack, opts = {}) {
  * DuckDB try to autoinstall ICU from the network first. Without parquetDir, temp_directory is '' so the checker does
  * not spill. With parquetDir, spill goes only to <parquetDir>/tmp and is capped (max_temp_directory_size, default 1GB).
  *
- * Memory (1 GB edges): the instance is capped by DuckDB's memory_limit (default DUCKDB_DEFAULTS.memoryLimit) and
- * threads. With spilling off, a query over the cap fails with an out-of-memory error (the rule is reported as a rule
- * error). If the instance cannot be created, or @duckdb/node-api does not load, the run fails and does not
- * switch engines. Settings: app options duckdbMemoryLimit
- * ("256MB") and duckdbThreads (2), passed here as opts.config { memoryLimit, threads }; env OPENFDD_DUCKDB_MEMORY_LIMIT /
- * OPENFDD_DUCKDB_THREADS when unset.
+ * Memory: no cap by default. DuckDB's own defaults apply (memory_limit 80 % of RAM, threads = cores). On a small
+ * host (a 1 GB Raspberry Pi) set the app options duckdbMemoryLimit (e.g. "96MB") and duckdbThreads (e.g. 1), passed
+ * here as opts.config { memoryLimit, threads }; env OPENFDD_DUCKDB_MEMORY_LIMIT / OPENFDD_DUCKDB_THREADS when unset.
+ * With spilling off, a query over a set cap fails with an out-of-memory error (the rule is reported as a rule error).
+ * If the instance cannot be created, or @duckdb/node-api does not load, the run fails and does not switch engines.
  * The settings of the first engine of a process win until releaseDuckDb().
  */
 const DUCKDB_PACKAGE = "@duckdb/node-api";
-const DUCKDB_DEFAULTS = Object.freeze({ memoryLimit: "256MB", threads: 2 });
+const DUCKDB_DEFAULTS = Object.freeze({ memoryLimit: null, threads: null });   // no cap: DuckDB's own defaults
 const DUCK_TYPE = { double: "DOUBLE", text: "VARCHAR", timestamp: "TIMESTAMPTZ" };
 /** Fixed settings of every instance: no network, no disk (see above). */
 const DUCKDB_SAFETY = Object.freeze({ autoinstall_known_extensions: "false", autoload_known_extensions: "false", temp_directory: "" });
@@ -333,20 +332,25 @@ const DUCKDB_SAFETY = Object.freeze({ autoinstall_known_extensions: "false", aut
 const DUCKDB_EXTRA_KEYS = ["custom_extension_repository", "extension_directory"];
 let duck = null;   // { api, instance, options, ready: Promise } of this process
 
-/** Validated DuckDB options: memory_limit like "256MB" / "1GB", threads 1..64. Throws on anything else. */
+/** Validated DuckDB options: memory_limit like "256MB" / "1GB", threads 1..64, each only when set. Throws on anything else. */
 function duckDbOptions(cfg = {}) {
   const env = (typeof process !== "undefined" && process.env) || {};
-  const mem = String(cfg.memoryLimit ?? env.OPENFDD_DUCKDB_MEMORY_LIMIT ?? DUCKDB_DEFAULTS.memoryLimit).trim();
-  if (!/^\d+(\.\d+)?\s*(KB|MB|GB|KiB|MiB|GiB)$/i.test(mem)) throw new Error(`duckdb memoryLimit ${JSON.stringify(mem)}: use e.g. "256MB" or "1GB"`);
-  const threads = Number(cfg.threads ?? env.OPENFDD_DUCKDB_THREADS ?? DUCKDB_DEFAULTS.threads);
-  if (!Number.isInteger(threads) || threads < 1 || threads > 64) throw new Error(`duckdb threads ${JSON.stringify(cfg.threads)}: use an integer 1..64`);
+  /** @param {unknown} v */
+  const set = (v) => v !== undefined && v !== null && String(v).trim() !== "";
+  const memRaw = [cfg.memoryLimit, env.OPENFDD_DUCKDB_MEMORY_LIMIT, DUCKDB_DEFAULTS.memoryLimit].find(set);
+  const mem = set(memRaw) ? String(memRaw).trim() : null;
+  if (mem !== null && !/^\d+(\.\d+)?\s*(KB|MB|GB|KiB|MiB|GiB)$/i.test(mem)) throw new Error(`duckdb memoryLimit ${JSON.stringify(mem)}: use e.g. "256MB" or "1GB"`);
+  const thrRaw = [cfg.threads, env.OPENFDD_DUCKDB_THREADS, DUCKDB_DEFAULTS.threads].find(set);
+  const threads = set(thrRaw) ? Number(thrRaw) : null;
+  if (threads !== null && (!Number.isInteger(threads) || threads < 1 || threads > 64)) throw new Error(`duckdb threads ${JSON.stringify(cfg.threads)}: use an integer 1..64`);
   const extra = {};
   for (const [k, v] of Object.entries(cfg.extraSettings || {})) {
     if (!DUCKDB_EXTRA_KEYS.includes(k)) throw new Error(`duckdb setting ${JSON.stringify(k)} is not allowed`);
     extra[k] = String(v);
   }
   /** @type {Record<string, string>} */
-  const options = { memory_limit: mem.replace(/\s+/g, ""), threads: String(threads), ...extra, ...DUCKDB_SAFETY };
+  const options = { ...(mem !== null ? { memory_limit: mem.replace(/\s+/g, "") } : {}),
+    ...(threads !== null ? { threads: String(threads) } : {}), ...extra, ...DUCKDB_SAFETY };
   if (cfg.tempDirectory) {
     const cap = String(cfg.maxTempDirectory || "1GB").replace(/\s+/g, "");
     if (!/^\d+(\.\d+)?(KB|MB|GB|KiB|MiB|GiB)$/i.test(cap)) throw new Error(`duckdb maxTempDirectory ${JSON.stringify(cap)}: use e.g. "1GB"`);

@@ -158,3 +158,4 @@ Cloud backup itself works: it uploads about daily; contents are configuration, n
   [schema preflight and migration steps](migrate-5.0.11.html#check-timescale-before-installing) before
   uploading a release with a newer schema requirement (#1570).
 - **Live patching is last resort.** Capture with a read-only file GET first, patch one file, commit on a patch branch (HTML without `?v=` stamps), restart before verify, and do not rewrite push-manifest hashes until the deploying revision contains the fix. See repo-root `AGENTS.md`.
+- **NF aborts a hook run after 5 minutes** (`STATE_ABORTED`, "timeout exceeded"). Engines run uncapped by default: a 256MB / 2-thread DuckDB default made the hourly fdd run time out. Set `duckdbMemoryLimit` / `duckdbThreads` only on a small host, and never reintroduce a default cap.

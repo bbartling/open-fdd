@@ -135,8 +135,8 @@ WASM file in the app bundle. SPARQL uses the `oxigraph` npm package in the Node 
 
 | App option | Default | Meaning |
 |---|---|---|
-| `duckdbMemoryLimit` | `256MB` | DuckDB `memory_limit` |
-| `duckdbThreads` | `2` | DuckDB worker threads |
+| `duckdbMemoryLimit` | none (DuckDB default, 80 % of RAM) | DuckDB `memory_limit`; set e.g. `96MB` on a 1 GB Raspberry Pi |
+| `duckdbThreads` | none (all cores) | DuckDB worker threads; set `1` on a small host |
 | `parquetDir` | `openfdd-parquet` under the process cwd, or `OPENFDD_PARQUET_DIR` | Parquet root. Spill is `<parquetDir>/tmp`, capped at 1 GB |
 | `parquetRetentionDays` | `90` | Delete UTC date partitions older than this. `0` keeps every date |
 

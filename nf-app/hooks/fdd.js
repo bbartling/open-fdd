@@ -67,7 +67,7 @@
 //                 sqlite and pglite were removed: naming either fails the run and names duckdb. There is no fallback and no WASM engine.
 //                 On the DuckDB build, if @duckdb/node-api does not load, the run logs the error and does not run rules.
 //                 With the option timescale set, duckdb reads the saved tuning (fdd.rule_config) from it like the timescale engine.
-//   duckdbMemoryLimit  DuckDB memory cap, e.g. "256MB" (default) or "1GB"; duckdbThreads  DuckDB threads (default 2). Engine duckdb only
+//   duckdbMemoryLimit  DuckDB memory cap, e.g. "96MB" on a 1 GB Pi (default: none); duckdbThreads  DuckDB threads (default: all cores). Engine duckdb only
 //   timescale     the NF Timescale connection: JSON {"host","port","database","user","password"} or a postgres:// URL
 //   windowHours   trailing window per run (default 24)
 //   weather       false = web weather is OFF (#1552): weather points are ignored (they are stale leftovers), rules that read
