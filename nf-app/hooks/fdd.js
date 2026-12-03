@@ -669,11 +669,15 @@ const ZONE_EQUIP_KIND = 'vav';
 const FEEDER_EQUIP_KIND = 'ahu';       // an air-side feeder: AHU, RTU, MAU, DOAS (equipment_kinds.json); judged against the zones it feeds
 const ZONE_MAX_GAP_SECONDS = 3600;     // MAX_GAP_HOURS (sql/fdd/run_proof.json alignment, runtime_defaults.json)
 
-/** Grid timestamps (ms) of [from, to) on whole `step`-second buckets counted from the Unix epoch: the origin of loadHistory's time_bucket. */
+/**
+ * Grid timestamps (ms) of [from, to) on whole `step`-second buckets counted from the Unix epoch: the origin of loadHistory's
+ * time_bucket. It starts at the bucket at or BEFORE `from`, so a run-grid timestamp in [from, next bucket) floors to a bucket
+ * that is in the grid (the lookback fetch already covers the earlier samples).
+ */
 function epochGrid(from, to, step) {
   const stepMs = step * 1e3;
   const grid = [];
-  for (let t = Math.ceil(from / stepMs) * stepMs; t < to; t += stepMs) grid.push(t);
+  for (let t = Math.floor(from / stepMs) * stepMs; t < to; t += stepMs) grid.push(t);
   return grid;
 }
 

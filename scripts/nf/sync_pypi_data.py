@@ -32,6 +32,8 @@ PAIRS = [
     ("sql/analytics/motor_roles.json", "open_fdd/data/motor_roles.json"),
     ("sql/analytics/motor_weekly_runtime.sql", "open_fdd/data/motor_weekly_runtime.sql"),
     ("sql/analytics/motor_weekly_runtime_skipped.sql", "open_fdd/data/motor_weekly_runtime_skipped.sql"),
+    # the site zone fraction of SCHED-MOTOR-OFFHRS: open_fdd.analytics.sql_zone_fraction
+    ("sql/analytics/zone_satisfied_fraction.sql", "open_fdd/data/zone_satisfied_fraction.sql"),
 ]
 
 
