@@ -7,7 +7,7 @@ rules:
   run_proof_note: measures the equipment runtime itself
   sql_file: fan_runtime_hours.sql
   pandas_function: null
-  description: Fan running hours where supply_fan_command > 5% (normalized 0-1)
+  description: Fan running hours where supply_fan_command is above 0.5 (on)
   required_roles:
   - supply_fan_command
   output_columns:

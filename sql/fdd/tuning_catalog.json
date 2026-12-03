@@ -2175,7 +2175,7 @@
     {
       "confirm_seconds": 0,
       "delete_python_candidate": false,
-      "description": "Fan running hours where supply_fan_command > 5% (normalized 0-1)",
+      "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
       "output_columns": [
         "equipment_id",
         "fan_runtime_hours",

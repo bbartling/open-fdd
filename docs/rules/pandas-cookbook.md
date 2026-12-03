@@ -91,8 +91,8 @@ Duct static &gt; static SP + margin. Evaluates when fan is proven on OR duct sta
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_static_pressure` | `discharge_air_static_pressure` | — | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
-| — | `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | — | Pressure | Pa | kPa, inH2O, psi, bar | - | required |
+| `discharge_air_static_pressure` | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
+| `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | - | required |
 
 **Parameters**
 
@@ -124,8 +124,8 @@ Duct static &gt; static SP + margin. Evaluates when fan is proven on OR duct sta
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
 
 **Parameters**
 
@@ -157,8 +157,8 @@ Heating valve &gt; 10% AND cooling valve &gt; 10% at once.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -190,8 +190,8 @@ Fan command and proven status disagree.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -221,21 +221,21 @@ Coil valve open, opposite valve shut, air temperature change below min_dt.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | optional |
-| — | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | optional |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | optional |
-| — | `heating_coil_inlet_air_temperature` | `heating_coil_inlet_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
-| — | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
-| — | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | — | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `heating_coil_inlet_air_temperature` | `heating_coil_inlet_air_temperature` | `heating_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
+| `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -270,9 +270,9 @@ Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -304,9 +304,9 @@ Fan on, OA damper &lt; 5%, OAT &gt; 12.8 °C (should be economizing).
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
 
 **Parameters**
 
@@ -338,8 +338,8 @@ OAT &gt; 17.2 °C AND OA damper &gt; 42% (should be at minimum).
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -372,11 +372,11 @@ Web free-cooling opportunity: 15.6 °C ≤ dry-bulb &lt; 22.2 °C AND dewpoint &
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `weather_service_air_temperature` | `weather_service_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `weather_service_air_dew_point_temperature` | `weather_service_air_dew_point_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `weather_service_air_relative_humidity` | `weather_service_air_relative_humidity` | — | Relative humidity | %RH (0-100) | none | 0 to 100 | optional |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `weather_service_air_temperature` | `weather_service_air_temperature` | `weather_service_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `weather_service_air_dew_point_temperature` | `weather_service_air_dew_point_temperature` | `weather_service_air_dew_point_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `weather_service_air_relative_humidity` | `weather_service_air_relative_humidity` | `weather_service_air_relative_humidity` | `PERCENT_RH` | Relative humidity | %RH (0-100) | none | 0 to 100 | optional |
 
 **Parameters**
 
@@ -411,10 +411,10 @@ Fan on, \|RAT−OAT\| &gt; 1.2 Δ°C, estimated OA fraction &lt; 21%.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `return_air_temperature` | `return_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -446,10 +446,10 @@ Preheat leaving air &gt; 1.2°C above target while preheat active.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `preheat_heating_coil_outlet_air_temperature` | `preheat_heating_coil_outlet_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `preheat_heating_coil_outlet_air_temperature` | `preheat_heating_coil_outlet_air_temperature` | `preheat_heating_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -481,8 +481,8 @@ Web dry-bulb &lt; −3.9°C AND OA damper above winter min-OA ceiling (default 2
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `weather_service_air_temperature` | `weather_service_air_temperature` | — | Temperature | °C | °F, K | - | optional |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `weather_service_air_temperature` | `weather_service_air_temperature` | `weather_service_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
 
 **Parameters**
 
@@ -515,12 +515,12 @@ Economizer-OK web weather: dew point &lt; 15.6°C AND dry-bulb &lt; 22.2°C (abo
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `weather_service_air_temperature` | `weather_service_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `weather_service_air_dew_point_temperature` | `weather_service_air_dew_point_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `weather_service_air_relative_humidity` | `weather_service_air_relative_humidity` | — | Relative humidity | %RH (0-100) | none | 0 to 100 | optional |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | optional |
-| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `weather_service_air_temperature` | `weather_service_air_temperature` | `weather_service_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `weather_service_air_dew_point_temperature` | `weather_service_air_dew_point_temperature` | `weather_service_air_dew_point_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `weather_service_air_relative_humidity` | `weather_service_air_relative_humidity` | `weather_service_air_relative_humidity` | `PERCENT_RH` | Relative humidity | %RH (0-100) | none | 0 to 100 | optional |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `compressor_operating_status` | `compressor_operating_status` | `compressor_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -555,9 +555,9 @@ DSP &lt; DSPSP − εDSP AND supply_fan_speed_command ≥ 100% − εVFDSPD.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_static_pressure` | `discharge_air_static_pressure` | — | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
-| — | `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | — | Pressure | Pa | kPa, inH2O, psi, bar | - | required |
-| — | `supply_fan_speed_command` | `supply_fan_speed_command` | — | Command or position | % | % | 0 to 100 | required |
+| `discharge_air_static_pressure` | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
+| `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | - | required |
+| `supply_fan_speed_command` | `supply_fan_speed_command` | `supply_fan_speed_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -593,10 +593,10 @@ DSP &lt; DSPSP − εDSP AND supply_fan_speed_command ≥ 100% − εVFDSPD.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -633,10 +633,10 @@ OATavg + εOAT &lt; SATSP − ΔTSF − εSAT in OS#3.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -674,10 +674,10 @@ SATavg − εSAT − ΔTSF ≥ MATavg + εMAT in OS#3/OS#4.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -717,10 +717,10 @@ SATavg &gt; SATSP + εSAT AND CC ≥ full-cooling threshold in OS#3/OS#4.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -757,10 +757,10 @@ Cooling-coil ΔT ≥ √(εCCET² + εCCLT²) + ΔTSF while coil should be inact
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -799,10 +799,10 @@ Heating-coil ΔT ≥ √(εHCET² + εHCLT²) + ΔTSF while coil should be inact
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `heating_coil_inlet_air_temperature` | `heating_coil_inlet_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `heating_coil_inlet_air_temperature` | `heating_coil_inlet_air_temperature` | `heating_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -842,10 +842,10 @@ MATavg + εMAT &lt; min(RATavg − εRAT, OATavg − εOAT).
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `return_air_temperature` | `return_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -882,10 +882,10 @@ MATavg − εMAT &gt; max(RATavg + εRAT, OATavg + εOAT).
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `return_air_temperature` | `return_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -922,9 +922,9 @@ MATavg − εMAT &gt; max(RATavg + εRAT, OATavg + εOAT).
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -957,10 +957,10 @@ SATavg + εSAT ≤ MATavg − εMAT + ΔTSF while heating is commanded.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -998,10 +998,10 @@ SATavg + εSAT ≤ MATavg − εMAT + ΔTSF while heating is commanded.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `return_air_temperature` | `return_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `terminal_unit_discharge_air_total_volume_flow_rate` | `terminal_unit_discharge_air_total_volume_flow_rate` | — | Flow | L/s | m³/s, m³/h, cfm, gpm | - | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `terminal_unit_discharge_air_total_volume_flow_rate` | `terminal_unit_discharge_air_total_volume_flow_rate` | `terminal_unit_discharge_air_total_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | - | required |
 
 **Parameters**
 
@@ -1039,10 +1039,10 @@ SATavg &lt; SATSP − εSAT AND HC ≥ full-heating threshold.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -1078,10 +1078,10 @@ SATavg &lt; SATSP − εSAT AND HC ≥ full-heating threshold.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -1120,10 +1120,10 @@ OATavg − εOAT &gt; SATSP − ΔTSF + εSAT in OS#2.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -1161,11 +1161,11 @@ Fan on: filter DP or fan effort too high.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `filter_air_pressure_delta` | `filter_air_pressure_delta` | — | Pressure | Pa | kPa, inH2O, psi, bar | - | optional |
-| — | `supply_fan_electric_power` | `supply_fan_electric_power` | — | Power | kW | W, MW, Btu/h, ton, hp | - | optional |
-| — | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | — | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `filter_air_pressure_delta` | `filter_air_pressure_delta` | `filter_air_pressure_delta` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | - | optional |
+| `supply_fan_electric_power` | `supply_fan_electric_power` | `supply_fan_electric_power` | `KiloW` | Power | kW | W, MW, Btu/h, ton, hp | - | optional |
+| `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1201,10 +1201,10 @@ Proven DX/chiller mechanical cooling while web dry-bulb &lt; 15.6 °C. Uses comp
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `weather_service_air_temperature` | `weather_service_air_temperature` | — | Temperature | °C | °F, K | - | optional |
-| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chiller_operating_status` | `chiller_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `weather_service_air_temperature` | `weather_service_air_temperature` | `weather_service_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `compressor_operating_status` | `compressor_operating_status` | `compressor_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chiller_operating_status` | `chiller_operating_status` | `chiller_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1235,10 +1235,10 @@ Estimated OA fraction &lt; 15% with adequate OAT/RAT split.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `return_air_temperature` | `return_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -1271,10 +1271,10 @@ Fan on AND \|SAT SP − (11.1 + 0.25×(OAT−18.3))\| &gt; 1.7 Δ°C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1309,9 +1309,9 @@ Fan running while occupancy is unoccupied (Overview calendar → occupancy_statu
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `occupancy_status` | `occupancy_status` | — | Status | 0/1 | bool | 0 or 1 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | required |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
+| `occupancy_status` | `occupancy_status` | `occupancy_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 
 **Parameters**
 
@@ -1343,16 +1343,16 @@ Ranked proof (status/current &gt; command) is on for ≥ always_on_pct of the wi
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `pump_operating_status` | `pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chiller_operating_status` | `chiller_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `cooling_tower_fan_command` | `cooling_tower_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chilled_water_pump_command` | `chilled_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `discharge_air_static_pressure` | `discharge_air_static_pressure` | — | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | optional |
-| — | `chilled_water_pressure_delta` | `chilled_water_pressure_delta` | — | Pressure | Pa | kPa, inH2O, psi, bar | -6894.76 to 689476 | optional |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `pump_operating_status` | `pump_operating_status` | `pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chiller_operating_status` | `chiller_operating_status` | `chiller_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `compressor_operating_status` | `compressor_operating_status` | `compressor_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `cooling_tower_fan_command` | `cooling_tower_fan_command` | `cooling_tower_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chilled_water_pump_command` | `chilled_water_pump_command` | `chilled_water_pump_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `discharge_air_static_pressure` | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | optional |
+| `chilled_water_pressure_delta` | `chilled_water_pressure_delta` | `chilled_water_pressure_delta` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -6894.76 to 689476 | optional |
 
 **Parameters**
 
@@ -1389,17 +1389,17 @@ Unoccupied, zones satisfied, motor proven on.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `occupancy_status` | `occupancy_status` | — | Status | 0/1 | bool | 0 or 1 | required (the FDD hook synthesizes it from the occupancy schedule when no point is bound) |
-| — | `zone_satisfied_fraction` | `zone_satisfied_fraction` | — | Command or position | % | % | 0 to 100 | required (the FDD hook computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report) |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `pump_operating_status` | `pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `chiller_operating_status` | `chiller_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `chilled_water_pump_command` | `chilled_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `condenser_water_pump_command` | `condenser_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
-| — | `cooling_tower_fan_command` | `cooling_tower_fan_command` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `occupancy_status` | `occupancy_status` | `occupancy_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required (the FDD hook synthesizes it from the occupancy schedule when no point is bound) |
+| `zone_satisfied_fraction` | `zone_satisfied_fraction` | `zone_satisfied_fraction` | `PERCENT` | Command or position | % | % | 0 to 100 | required (the FDD hook computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report) |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `pump_operating_status` | `pump_operating_status` | `pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `chiller_operating_status` | `chiller_operating_status` | `chiller_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `compressor_operating_status` | `compressor_operating_status` | `compressor_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `chilled_water_pump_command` | `chilled_water_pump_command` | `chilled_water_pump_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `condenser_water_pump_command` | `condenser_water_pump_command` | `condenser_water_pump_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
+| `cooling_tower_fan_command` | `cooling_tower_fan_command` | `cooling_tower_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
 
 **Parameters**
 
@@ -1430,8 +1430,8 @@ Duct static high (&gt; 336 Pa) while VAV pressure requests are low.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_static_pressure` | `discharge_air_static_pressure` | — | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
-| — | `discharge_air_static_pressure_reset_request_count` | `discharge_air_static_pressure_reset_request_count` | — | Count | count | none | - | required |
+| `discharge_air_static_pressure` | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
+| `discharge_air_static_pressure_reset_request_count` | `discharge_air_static_pressure_reset_request_count` | `discharge_air_static_pressure_reset_request_count` | `NUM` | Count | count | none | - | required |
 
 **Parameters**
 
@@ -1464,12 +1464,12 @@ Cooling valve ≤ 5% AND (SAT &lt; discharge_air_temperature_setpoint − sat_er
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `discharge_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1502,11 +1502,11 @@ Round maximum held for at least clip_share percent of samples.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `zone_air_co2` | `zone_air_co2` | — | Concentration | ppm | none | - | optional |
-| — | `discharge_air_static_pressure` | `discharge_air_static_pressure` | — | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | optional |
-| — | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | — | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `zone_air_co2` | `zone_air_co2` | `zone_air_co2` | `PPM` | Concentration | ppm | none | - | optional |
+| `discharge_air_static_pressure` | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | optional |
+| `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1541,11 +1541,11 @@ Pair within copy_tol while moving.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `return_air_temperature` | `return_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
-| — | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | — | Temperature | °C | °F, K | - | optional |
+| `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
 
 **Parameters**
 
@@ -1578,11 +1578,11 @@ MAT outside OAT/RAT ± band, fan on.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `mixed_air_temperature` | `mixed_air_temperature` | — | Temperature | °C | °F, K | -28.89 to 43.33 | required |
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `return_air_temperature` | `return_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1618,8 +1618,8 @@ Zone temp outside zone_lo–zone_hi (default 20.6–23.9 °C) during occupied ho
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `occupancy_status` | `occupancy_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `occupancy_status` | `occupancy_status` | `occupancy_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1652,8 +1652,8 @@ Unoccupied AND zone temp &gt; setback_hi (default 20 °C) — heating setback no
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `occupancy_status` | `occupancy_status` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `occupancy_status` | `occupancy_status` | `occupancy_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -1684,8 +1684,8 @@ Air flowing AND OAT &gt; 25.6 °C AND reheat valve &gt; 52%.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -1719,7 +1719,7 @@ Air flowing AND damper &gt; 97.5% sustained across the window.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `damper_position` | `damper_position` | — | Command or position | % | % | 0 to 100 | required |
+| `damper_position` | `damper_position` | `damper_position` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -1753,8 +1753,8 @@ Airflow &gt; ~24 L/s while damper &lt; 10% (implausible flow).
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | — | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
-| — | `damper_position` | `damper_position` | — | Command or position | % | % | 0 to 100 | required |
+| `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
+| `damper_position` | `damper_position` | `damper_position` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -1785,9 +1785,9 @@ OAT &lt; 18.3 °C AND reheat valve &gt; 25% (optional cooling-available must be 
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_operating_mode_status` | `cooling_operating_mode_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_operating_mode_status` | `cooling_operating_mode_status` | `cooling_operating_mode_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1820,7 +1820,7 @@ Flow below min SP (when mapped), OR airflow stays flat (low rolling std) at a hi
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | — | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
+| `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
 
 **Parameters**
 
@@ -1855,8 +1855,8 @@ Air flowing AND \|VAV discharge − parent AHU SAT\| &gt; band. Needs package to
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `air_handling_unit_discharge_air_temperature` | `air_handling_unit_discharge_air_temperature` | — | Temperature | °C | °F, K | - | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `air_handling_unit_discharge_air_temperature` | `air_handling_unit_discharge_air_temperature` | `air_handling_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 
 **Parameters**
 
@@ -1889,9 +1889,9 @@ Air flowing AND reheat valve &gt; 30% AND box discharge temp rises &lt; 1.7 °C 
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | — | Temperature | °C | °F, K | - | required |
+| `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 
 **Parameters**
 
@@ -1928,12 +1928,12 @@ Fan on, cooling valve ≥80%, and heating shut, but discharge air is not below z
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1964,10 +1964,10 @@ Fan on and valid CO₂ exceeds 1000 ppm while damper command remains below 10%.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `zone_air_co2` | `zone_air_co2` | — | Concentration | ppm | none | - | required |
-| — | `damper_position_command` | `damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `zone_air_co2` | `zone_air_co2` | `zone_air_co2` | `PPM` | Concentration | ppm | none | - | required |
+| `damper_position_command` | `damper_position_command` | `damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1999,10 +1999,10 @@ Fan on and damper command ≥15%, but feedback is more than 15 percentage points
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `damper_position_command` | `damper_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `damper_position` | `damper_position` | — | Command or position | % | % | 0 to 100 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `damper_position_command` | `damper_position_command` | `damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `damper_position` | `damper_position` | `damper_position` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -2034,8 +2034,8 @@ Pass-through cooling setpoint minus heating setpoint is less than 1°C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `zone_cooling_air_temperature_setpoint` | `zone_cooling_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `zone_heating_air_temperature_setpoint` | `zone_heating_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
+| `zone_cooling_air_temperature_setpoint` | `zone_cooling_air_temperature_setpoint` | `zone_cooling_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `zone_heating_air_temperature_setpoint` | `zone_heating_air_temperature_setpoint` | `zone_heating_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
 
 **Parameters**
 
@@ -2066,11 +2066,11 @@ Fan on and heating valve ≥80%, but discharge air is less than 3 Δ°C above zo
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -2102,8 +2102,8 @@ At least four heating/cooling valve mode changes occur in the analysis window.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
@@ -2135,8 +2135,8 @@ Own zone setpoint is present while zone temperature is null for at least 90% of 
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `zone_air_temperature_setpoint` | `zone_air_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
+| `zone_air_temperature_setpoint` | `zone_air_temperature_setpoint` | `zone_air_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 
 **Parameters**
 
@@ -2167,12 +2167,12 @@ Fan on and both valves shut, but zone temperature exceeds discharge air by more 
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -2203,12 +2203,12 @@ Fan on and both valves shut, but discharge air exceeds zone temperature by more 
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `heating_valve_position_command` | `heating_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `cooling_valve_position_command` | `cooling_valve_position_command` | — | Command or position | % | % | 0 to 100 | required |
-| — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -2242,8 +2242,8 @@ Pump on AND (CHWR − CHWS) &lt; 2.2 Δ°C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | — | Temperature | °C | °F, K | -1.11 to 26.67 | required |
-| — | `return_chilled_water_temperature` | `return_chilled_water_temperature` | — | Temperature | °C | °F, K | -1.11 to 32.22 | required |
+| `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 26.67 | required |
+| `return_chilled_water_temperature` | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 32.22 | required |
 
 **Parameters**
 
@@ -2275,9 +2275,9 @@ Pump ≥ 87% AND CHW DP &lt; DP SP − 2.2.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `chilled_water_pressure_delta` | `chilled_water_pressure_delta` | — | Pressure | Pa | kPa, inH2O, psi, bar | -6894.76 to 689476 | required |
-| — | `chilled_water_pressure_delta_setpoint` | `chilled_water_pressure_delta_setpoint` | — | Pressure | Pa | kPa, inH2O, psi, bar | - | required |
-| — | `chilled_water_pump_command` | `chilled_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `chilled_water_pressure_delta` | `chilled_water_pressure_delta` | `chilled_water_pressure_delta` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -6894.76 to 689476 | required |
+| `chilled_water_pressure_delta_setpoint` | `chilled_water_pressure_delta_setpoint` | `chilled_water_pressure_delta_setpoint` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | - | required |
+| `chilled_water_pump_command` | `chilled_water_pump_command` | `chilled_water_pump_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -2310,9 +2310,9 @@ Pump on AND \|CHWS − CHWS SP\| &gt; 1.2 Δ°C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | — | Temperature | °C | °F, K | -1.11 to 26.67 | required |
-| — | `supply_chilled_water_temperature_setpoint` | `supply_chilled_water_temperature_setpoint` | — | Temperature | °C | °F, K | - | required |
-| — | `chilled_water_pump_command` | `chilled_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 26.67 | required |
+| `supply_chilled_water_temperature_setpoint` | `supply_chilled_water_temperature_setpoint` | `supply_chilled_water_temperature_setpoint` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `chilled_water_pump_command` | `chilled_water_pump_command` | `chilled_water_pump_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -2344,8 +2344,8 @@ Pump ≥ 87% AND CHW flow &gt; 69.4 L/s.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `chilled_water_volume_flow_rate` | `chilled_water_volume_flow_rate` | — | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 1500 | required |
-| — | `chilled_water_pump_command` | `chilled_water_pump_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `chilled_water_volume_flow_rate` | `chilled_water_volume_flow_rate` | `chilled_water_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 1500 | required |
+| `chilled_water_pump_command` | `chilled_water_pump_command` | `chilled_water_pump_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -2378,11 +2378,11 @@ Chiller/plant proven running while building load is satisfied: all mapped zones 
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `chiller_operating_status` | `chiller_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `zone_load_satisfied_status` | `zone_load_satisfied_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `air_handling_unit_load_satisfied_status` | `air_handling_unit_load_satisfied_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `chiller_operating_status` | `chiller_operating_status` | `chiller_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `compressor_operating_status` | `compressor_operating_status` | `compressor_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `zone_load_satisfied_status` | `zone_load_satisfied_status` | `zone_load_satisfied_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `air_handling_unit_load_satisfied_status` | `air_handling_unit_load_satisfied_status` | `air_handling_unit_load_satisfied_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -2416,10 +2416,10 @@ At full tower fan speed, leaving CW − web wet-bulb exceeds approach_max (defau
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | — | Temperature | °C | °F, K | 0 to 50 | required |
-| — | `cooling_tower_fan_command` | `cooling_tower_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `weather_service_air_wet_bulb_temperature` | `weather_service_air_wet_bulb_temperature` | — | Temperature | °C | °F, K | - | optional |
+| `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 0 to 50 | required |
+| `cooling_tower_fan_command` | `cooling_tower_fan_command` | `cooling_tower_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `weather_service_air_wet_bulb_temperature` | `weather_service_air_wet_bulb_temperature` | `weather_service_air_wet_bulb_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
 
 **Parameters**
 
@@ -2452,10 +2452,10 @@ Tower fans at full speed while leaving CW is well above web wet-bulb + design ap
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | — | Temperature | °C | °F, K | 0 to 50 | required |
-| — | `cooling_tower_fan_command` | `cooling_tower_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `weather_service_air_wet_bulb_temperature` | `weather_service_air_wet_bulb_temperature` | — | Temperature | °C | °F, K | - | optional |
+| `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 0 to 50 | required |
+| `cooling_tower_fan_command` | `cooling_tower_fan_command` | `cooling_tower_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `weather_service_air_wet_bulb_temperature` | `weather_service_air_wet_bulb_temperature` | `weather_service_air_wet_bulb_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
 
 **Parameters**
 
@@ -2489,7 +2489,7 @@ CW supply significantly colder than web wet-bulb + design approach (Stull WB) �
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | — | Temperature | °C | °F, K | 0 to 50 | required |
+| `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | `supply_condenser_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 0 to 50 | required |
 
 **Parameters**
 
@@ -2522,8 +2522,8 @@ CHW supply &lt; 7.2 °C while the reset request sum is at or below request_lo.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | — | Temperature | °C | °F, K | -1.11 to 26.67 | required |
-| — | `chilled_water_reset_request_count` | `chilled_water_reset_request_count` | — | Count | count | none | - | required |
+| `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 26.67 | required |
+| `chilled_water_reset_request_count` | `chilled_water_reset_request_count` | `chilled_water_reset_request_count` | `NUM` | Count | count | none | - | required |
 
 **Parameters**
 
@@ -2559,9 +2559,9 @@ Pump on, or supply above 43.3 °C, with web dry-bulb above 18.3 °C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `weather_service_air_temperature` | `weather_service_air_temperature` | — | Temperature | °C | °F, K | - | required |
-| — | `pump_operating_status` | `pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `supply_hot_water_temperature` | `supply_hot_water_temperature` | — | Temperature | °C | °F, K | 4.44 to 104.44 | optional |
+| `weather_service_air_temperature` | `weather_service_air_temperature` | `weather_service_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `pump_operating_status` | `pump_operating_status` | `pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_hot_water_temperature` | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 104.44 | optional |
 
 **Parameters**
 
@@ -2594,11 +2594,11 @@ Too many starts per hour, or short on-times.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `boiler_operating_status` | `boiler_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `compressor_operating_status` | `compressor_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chiller_operating_status` | `chiller_operating_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
-| — | `chiller_electric_current` | `chiller_electric_current` | — | Current | A | none (declare A) | - | optional |
-| — | `chiller_electric_power` | `chiller_electric_power` | — | Power | kW | W, MW, Btu/h, ton, hp | -1 to 10000 | optional |
+| `boiler_operating_status` | `boiler_operating_status` | `boiler_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `compressor_operating_status` | `compressor_operating_status` | `compressor_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chiller_operating_status` | `chiller_operating_status` | `chiller_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chiller_electric_current` | `chiller_electric_current` | `chiller_electric_current` | `A` | Current | A | none (declare A) | - | optional |
+| `chiller_electric_power` | `chiller_electric_power` | `chiller_electric_power` | `KiloW` | Power | kW | W, MW, Btu/h, ton, hp | -1 to 10000 | optional |
 
 **Parameters**
 
@@ -2632,8 +2632,8 @@ HW supply &gt; 71.1 °C while the reset request sum is at or below request_lo.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `supply_hot_water_temperature` | `supply_hot_water_temperature` | — | Temperature | °C | °F, K | 4.44 to 104.44 | required |
-| — | `hot_water_reset_request_count` | `hot_water_reset_request_count` | — | Count | count | none | - | required |
+| `supply_hot_water_temperature` | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 104.44 | required |
+| `hot_water_reset_request_count` | `hot_water_reset_request_count` | `hot_water_reset_request_count` | `NUM` | Count | count | none | - | required |
 
 **Parameters**
 
@@ -2669,9 +2669,9 @@ Fan on, zone &lt; 20.6 °C, discharge SAT &lt; 29.4 °C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `discharge_air_temperature` | `discharge_air_temperature` | — | Temperature | °C | °F, K | -1.11 to 65.56 | required |
-| — | `zone_air_temperature` | `zone_air_temperature` | — | Temperature | °C | °F, K | 4.44 to 37.78 | required |
-| — | `supply_fan_command` | `supply_fan_command` | — | Status | 0/1 | bool | 0 or 1 | required |
+| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
+| `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -2720,7 +2720,7 @@ Rolling 1h total variation of any 0–100% control output (dampers, valves, fan 
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `operating_mode_status` | `operating_mode_status` | — | Status | 0/1 | bool | 0 or 1 | optional |
+| `operating_mode_status` | `operating_mode_status` | `operating_mode_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -2931,8 +2931,8 @@ BAS OAT sensor differs from Open-Meteo dry bulb by more than 2.8 Δ°C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| — | `weather_service_air_temperature` | `weather_service_air_temperature` | — | Temperature | °C | °F, K | - | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `weather_service_air_temperature` | `weather_service_air_temperature` | `weather_service_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 
 **Parameters**
 
@@ -2965,7 +2965,7 @@ OAT sample-to-sample jump &gt; 8.9 Δ°C.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| — | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | — | Temperature | °C | °F, K | -51.11 to 54.44 | required |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
 
 **Parameters**
 

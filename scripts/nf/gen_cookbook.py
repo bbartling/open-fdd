@@ -59,7 +59,7 @@ Node DuckDB (`@duckdb/node-api` 2.0.1-r.1) stores history as Parquet and Timesca
 
 `sql/fdd/port_manifest.json` stores a `source_sha256` per rule file. CI does not compare those hashes.
 
-**Role** and **QUDT** come from [`roles/openfdd-roles.json`]({GH}/roles/openfdd-roles.json) (`openfdd-roles` {ver}). The SQL column is `legacy_keys`; Haystack is the pandas column. Damper and valve roles are `PERCENT` (0-100); this SQL still compares a 0-1 fraction. Parameter thresholds are SI.
+**Role** and **QUDT** come from [`roles/openfdd-roles.json`]({GH}/roles/openfdd-roles.json) (`openfdd-roles` {ver}). The SQL column is the 223P role name; Haystack is the pandas column. Damper, valve and fan-speed roles are `PERCENT` (0-100). Parameter thresholds are SI.
 
 In 5.0.22 a sensor with its own saved limit uses a separate `series_id` arm. `clg_full_min` is 0.9.
 """
