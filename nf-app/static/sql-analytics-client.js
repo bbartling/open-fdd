@@ -59,10 +59,11 @@
   // Supported request size: a year of the 300 s fine grid per series, at most 256 series and 2 M cells per request.
   // The hook decodes untrusted JSON: every dimension is checked BEFORE anything is allocated, and a request over
   // budget fails with a clear error (never a silent truncation of real history).
-  const LIMITS = { rows: 110000, cols: 256, cells: 2000000 };
+  // zoneband sends one column per zone, so it may carry more columns (a campus); the cell budget still bounds the work.
+  const LIMITS = { rows: 110000, cols: 256, zoneCols: 4096, cells: 2000000 };
   const isCount = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 
-  function decodeGrid(w) {
+  function decodeGrid(w, { maxCols = LIMITS.cols } = {}) {
     const bad = (m) => { throw new Error(`sql_grid: ${m}`); };
     if (!w || typeof w !== "object") bad("grid must be an object");
     let n;
@@ -75,7 +76,7 @@
       n = w.t.n;
     } else bad("t must be an array or {t0, step, n}");
     const entries = Object.entries(w.cols && typeof w.cols === "object" ? w.cols : {});
-    if (entries.length > LIMITS.cols) bad(`${entries.length} columns exceeds the supported ${LIMITS.cols}`);
+    if (entries.length > maxCols) bad(`${entries.length} columns exceeds the supported ${maxCols}`);
     if (entries.length * n > LIMITS.cells) bad(`${entries.length} x ${n} cells exceeds the supported ${LIMITS.cells}`);
     // validate every run (finite or null value, positive integer count, counts summing to n) before expanding any
     for (const [k, runs] of entries) {
@@ -148,6 +149,7 @@
       runtime: (g, specs) => run("runtime", g, specs),
       mech: (g, specs) => run("mech", g, specs),
       motor: (g, specs) => run("motor", g, specs),
+      zoneBand: (g, opts) => run("zoneband", g, [{ bucket_seconds: opts.bucketSeconds, min_zones: opts.minZones }]),
       econ: (g) => run("econ", g),
       bas: (g) => run("bas", g),
     };

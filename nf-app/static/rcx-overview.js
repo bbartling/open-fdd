@@ -425,43 +425,70 @@
    * The legend as DOM, outside the plot: a search box, All / None for the matching rows, one toggle button per series
    * (swatch + name). A click toggles the ECharts series through the (hidden) chart legend. `doc` is the document (null
    * without a DOM). Styles are classes in style.css; the swatch colour is set through the CSSOM (allowed by the CSP).
+   * opts.mode "highlight" (the all-zones chart, which reuses this legend): hovering a name highlights its line, a click pins
+   * the highlight, the search box narrows which series are drawn, Clear resets all three; there is no All / None.
    */
-  function mountMotorLegend(el, chart, items, doc) {
+  function mountMotorLegend(el, chart, items, doc, opts = {}) {
     if (!doc || !el || !el.parentNode) return null;
+    const hl = opts.mode === "highlight";
     const old = el.parentNode.querySelector ? el.parentNode.querySelector(".motor-legend") : null;
     if (old) old.remove();
     const mk = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const box = mk("div", "motor-legend"), bar = mk("div", "motor-legend-bar"), list = mk("div", "motor-legend-list");
     const search = mk("input", "motor-legend-search");
-    search.type = "search"; search.placeholder = `Search ${items.length} series`; search.setAttribute("aria-label", "Search the legend");
-    const all = mk("button", "motor-legend-btn", "All"), none = mk("button", "motor-legend-btn", "None");
+    search.type = "search"; search.placeholder = `Search ${items.length} ${hl ? "zones" : "series"}`; search.setAttribute("aria-label", "Search the legend");
+    const all = mk("button", "motor-legend-btn", hl ? "Clear" : "All"), none = mk("button", "motor-legend-btn", "None");
     all.type = none.type = "button";
-    all.title = "Show the matching series"; none.title = "Hide the matching series";
+    all.title = hl ? "Show every zone and drop the pinned highlights" : "Show the matching series"; none.title = "Hide the matching series";
     const on = new Map(items.map((it) => [it.name, true]));
+    const pinned = new Set();
+    const act = (a) => { if (chart && chart.dispatchAction) chart.dispatchAction(a); };
+    const light = (name, v) => act({ type: v ? "highlight" : "downplay", seriesName: name });
     const rows = items.map((it) => {
       const b = mk("button", "motor-legend-item on");
       b.type = "button"; b.dataset.name = it.name; b.title = it.title || it.name;
       const sw = mk("span", it.ref ? "motor-legend-swatch ref" : "motor-legend-swatch");
       if (sw.style) sw.style.background = it.color;
       b.append(sw, mk("span", "motor-legend-name", it.name));
-      b.addEventListener("click", () => set(it.name, !on.get(it.name)));
+      if (hl) {
+        b.addEventListener("click", () => {
+          const v = !pinned.has(it.name);
+          if (v) pinned.add(it.name); else pinned.delete(it.name);
+          b.classList.toggle("pin", v); b.setAttribute("aria-pressed", String(v)); light(it.name, v);
+        });
+        b.addEventListener("mouseenter", () => light(it.name, true));
+        b.addEventListener("mouseleave", () => { if (!pinned.has(it.name)) light(it.name, false); });
+      } else b.addEventListener("click", () => set(it.name, !on.get(it.name)));
       return { it, b };
     });
     function set(name, v) {
       on.set(name, v);
       const row = rows.find((r) => r.it.name === name);
-      if (row) { row.b.classList.toggle("on", v); row.b.setAttribute("aria-pressed", String(v)); }
-      if (chart && chart.dispatchAction) chart.dispatchAction({ type: v ? "legendSelect" : "legendUnSelect", name });
+      if (row) { row.b.classList.toggle("on", v); if (!hl) row.b.setAttribute("aria-pressed", String(v)); }
+      act({ type: v ? "legendSelect" : "legendUnSelect", name });
     }
     const shown = () => rows.filter((r) => !r.b.hidden);
     search.addEventListener("input", () => {
       const q = String(search.value || "").trim().toLowerCase();
-      for (const r of rows) r.b.hidden = !!q && !r.it.name.toLowerCase().includes(q);
+      for (const r of rows) {
+        const match = !q || r.it.name.toLowerCase().includes(q);
+        r.b.hidden = !match;
+        if (hl) set(r.it.name, match);          // the filter decides which zones are drawn
+      }
     });
-    all.addEventListener("click", () => shown().forEach((r) => set(r.it.name, true)));
-    none.addEventListener("click", () => shown().forEach((r) => set(r.it.name, false)));
-    rows.forEach((r) => { r.b.setAttribute("aria-pressed", "true"); list.append(r.b); });
-    bar.append(search, all, none);
+    if (hl) {
+      all.addEventListener("click", () => {
+        for (const n of pinned) light(n, false);
+        pinned.clear(); search.value = "";
+        for (const r of rows) { r.b.hidden = false; r.b.classList.remove("pin"); r.b.setAttribute("aria-pressed", "false"); set(r.it.name, true); }
+      });
+    } else {
+      all.addEventListener("click", () => shown().forEach((r) => set(r.it.name, true)));
+      none.addEventListener("click", () => shown().forEach((r) => set(r.it.name, false)));
+    }
+    rows.forEach((r) => { r.b.setAttribute("aria-pressed", String(!hl)); list.append(r.b); });
+    bar.append(search, all);
+    if (!hl) bar.append(none);
     box.append(bar, list);
     el.parentNode.insertBefore(box, el.nextSibling);
     return box;

@@ -677,6 +677,48 @@ test("motor-weekly legend: DOM outside the plot with search, toggle, All and Non
   assert.ok(list.children[1].classes.has("on"));
 });
 
+test("zone legend (highlight mode): hover highlights, click pins, search narrows the drawn zones, Clear resets (fake DOM)", () => {
+  const { ctx } = setup();
+  class El {
+    constructor(tag) { this.tag = tag; this.children = []; this.classes = new Set(); this.attrs = {}; this.listeners = {}; this.dataset = {}; this.style = {}; this.hidden = false; this.parentNode = null; }
+    set className(v) { this.classes = new Set(String(v).split(" ").filter(Boolean)); }
+    get classList() { const c = this.classes; return { toggle: (k, on) => (on ? c.add(k) : c.delete(k)), remove: (k) => c.delete(k) }; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener(t, f) { this.listeners[t] = f; }
+    append(...n) { for (const x of n) { x.parentNode = this; this.children.push(x); } }
+    insertBefore(n) { n.parentNode = this; this.children.push(n); }
+    get nextSibling() { return null; }
+    remove() {}
+  }
+  const doc = { createElement: (t) => new El(t) };
+  const parent = new El("div"), chart = new El("div");
+  parent.children.push(chart); chart.parentNode = parent;
+  const actions = [];
+  const items = [{ name: "VAV-1", color: "#111" }, { name: "VAV-2", color: "#222" }, { name: "RTU-1", color: "#333" }];
+  const box = ctx.rcxOverviewMath.mountMotorLegend(chart, { dispatchAction: (a) => actions.push(a) }, items, doc, { mode: "highlight" });
+  const [bar, list] = box.children, [search, clear] = bar.children;
+  assert.equal(bar.children.length, 2, "Clear only: no All / None in highlight mode");
+  assert.equal(search.placeholder, "Search 3 zones");
+  const [v1, v2] = list.children;
+  v1.listeners.mouseenter(); v1.listeners.mouseleave();
+  assert.deepEqual(actions.map((a) => [a.type, a.seriesName]), [["highlight", "VAV-1"], ["downplay", "VAV-1"]]);
+  actions.length = 0;
+  v2.listeners.click();                                                // pin
+  v2.listeners.mouseleave();                                           // a pinned zone stays highlighted
+  assert.deepEqual(actions.map((a) => [a.type, a.seriesName]), [["highlight", "VAV-2"]]);
+  assert.ok(v2.classes.has("pin"));
+  actions.length = 0;
+  search.value = "vav"; search.listeners.input();
+  assert.deepEqual(list.children.map((b) => b.hidden), [false, false, true]);
+  assert.deepEqual(actions.map((a) => [a.type, a.name]), [["legendSelect", "VAV-1"], ["legendSelect", "VAV-2"], ["legendUnSelect", "RTU-1"]], "the filter decides which zones are drawn");
+  actions.length = 0;
+  clear.listeners.click();
+  assert.equal(search.value, "");
+  assert.ok(list.children.every((b) => !b.hidden) && !v2.classes.has("pin"));
+  assert.deepEqual(actions.filter((a) => a.type === "legendUnSelect"), []);
+  assert.ok(actions.some((a) => a.type === "downplay" && a.seriesName === "VAV-2"), "the pinned highlight is dropped");
+});
+
 test("motor-weekly: a point goes under its most specific family; a tower fan command binds only on a cooling tower", async () => {
   const CT = rec("CT-1", "EQUIPMENT", { id: "CT-1", siteRef: "s", markers: "equip,coolingTower" });
   const CP = rec("CWP-1", "EQUIPMENT", { id: "CWP-1", siteRef: "s", markers: "equip,chiller" });

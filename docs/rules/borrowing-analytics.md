@@ -24,6 +24,7 @@ The RCx analytics in [`sql/analytics/`](https://github.com/bbartling/open-fdd/tr
 | `meter_daily.sql` | Daily meter count, min, max, mean and observed span (max - min) per point (metering or fuel roles) |
 | `mv_change_point_daily.sql` | Days whose mean changed sharply from the previous day |
 | `zone_comfort.sql` | Share of occupied zone-temperature samples inside the comfort band, worst first |
+| `zone_percentile_band.sql` | Per time bucket: zones reporting and the 10th, 50th and 90th percentile zone temperature (degC), NULL under 5 zones (the Overview all-zones chart) |
 | `box_plot_stats.sql` | Box-plot statistics per series (n, min, quartiles, median, max, mean, Tukey whiskers, outlier count), with an optional fan-running filter from the run proof |
 | `box_plot_outliers.sql` | The samples outside the Tukey fences, at most 50 per series and 500 per call |
 | `reset_scatter.sql` | Each supply or leaving temperature sample paired with outdoor air (SAT, HW, CHW, CW reset scatters) |

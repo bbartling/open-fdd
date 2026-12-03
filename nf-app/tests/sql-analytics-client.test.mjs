@@ -103,6 +103,13 @@ test("sql_grid validates every dimension BEFORE expanding anything (untrusted St
   // the largest supported request still decodes
   const big = wire.decodeGrid({ t: { t0: 0, step: 300e3, n: L.rows }, cols: { a: [[1, L.rows]] } });
   assert.equal(big.cols.a.length, L.rows);
+  // one column per zone: zoneband may carry more columns than the other kinds (a campus), still inside the cell budget
+  const wide = { t: [1, 2], cols: Object.fromEntries(Array.from({ length: L.cols + 1 }, (_, i) => [`z${i}`, [[20, 2]]])) };
+  assert.throws(() => wire.decodeGrid(wide), /columns exceeds the supported 256/);
+  assert.equal(Object.keys(wire.decodeGrid(wide, { maxCols: L.zoneCols }).cols).length, L.cols + 1);
+  const zb = await hook.handle({ sdk: { logEvent: () => {} }, args: { tool: "sql_grid", kind: "zoneband", grid: JSON.stringify(wide),
+    specs: JSON.stringify([{ bucket_seconds: 1, min_zones: 5 }]) } });
+  assert.equal(zb.ok, true, zb.error);
 });
 
 test("sql_grid refuses a bad kind or grid; the client turns that into an error", async () => {
@@ -154,4 +161,19 @@ test("motor families through the hook equal the in-process SQL: status over comm
   assert.deepEqual(direct.rows.map((r) => [r.equip, r.family, r.signal]), [["e0", "supply_fan", "supply_fan_operating_status"], ["e1", "chiller", "chiller_command"]]);
   assert.equal(direct.rows[0].hours, 12 * 9, "fan 06-18 on, nine days");
   assert.deepEqual(direct.skipped, [{ equip: "e1", family: "pump", nPoints: 2, reason: "ambiguous_binding" }]);
+});
+
+test("zone percentile band through the hook equals the in-process SQL: type-7 p10/p50/p90, no band under 5 zones", async () => {
+  const T = Array.from({ length: 6 }, (_, i) => T0 + i * 300000);
+  const g = { t: T, cols: {} };
+  for (let z = 0; z < 5; z++) g.cols[`z${z}`] = T.map((_, i) => (i === 5 ? null : 20 + z + (i % 2)));   // the last step: no zone reports
+  g.cols.z4[1] = null;                                                                                   // step 1: four zones only
+  const opts = { bucketSeconds: 300 };
+  const direct = await SA.zoneBandFromGrid("duckdb", g, opts);
+  const remote = await viaHook.zoneBand(g, opts);
+  assert.deepEqual(remote, direct);
+  assert.deepEqual(direct.map((r) => r.n), [5, 4, 5, 5, 5], "a step without samples has no row");
+  assert.equal(direct[1].p10, null);
+  assert.deepEqual([direct[0].p10, direct[0].p50, direct[0].p90].map((x) => +x.toFixed(9)), [20.4, 22, 23.6], "h = (n - 1) p over 20..24");
+  await assert.rejects(() => SA.zoneBandFromGrid("duckdb", g, { bucketSeconds: 0 }), /bucket_seconds/);
 });

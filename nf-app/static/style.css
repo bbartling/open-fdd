@@ -63,6 +63,7 @@ tr.clickable:hover td { background: var(--panel2); }
 .motor-legend-item.on { color: var(--text); background: var(--panel2); }
 .motor-legend-swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; opacity: 0.35; }
 .motor-legend-item.on .motor-legend-swatch { opacity: 1; }
+.motor-legend-item.pin { border-color: var(--text); }
 .motor-legend-swatch.ref { border-radius: 0; height: 0; width: 14px; background: none !important; border-top: 2px dashed var(--muted); }
 .rcx-thresh { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .rcx-thresh input { width: 70px; font: inherit; padding: 3px 6px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
