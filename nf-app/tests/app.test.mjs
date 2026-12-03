@@ -423,10 +423,10 @@ test("161 fault lanes render an option using the real chunked All history path",
 
 test("point history honors the same mixed-output boundary as FDD plots", async () => {
   const elements = new Map();
-  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "" }); return elements.get(id); };
+  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "", replaceChildren() {} }); return elements.get(id); };
   let plotted = null, requestedWindow = null;
   const ctx = vm.createContext({
-    console, document: { getElementById: element }, location: { pathname: "/apps/static/open-fdd/" },
+    console, document: { getElementById: element, createElement: () => ({ append() {}, setAttribute() {}, dataset: {} }) }, location: { pathname: "/apps/static/open-fdd/" },
     GENERIC: new Set(), tooltip: {}, unitLabel: (u) => u, dispUnit: (p) => p.rec.attrs.unit, dispSeries: (_p, arr) => arr,
     pickWindow: () => 3600,
     getChartRangeState: () => ({ preset: "24h" }), renderRangeControl: () => {}, chartTimeZone: (tz) => tz || "UTC", resolveSiteTimeZone: (s) => ({ zone: s?.attrs?.tz || s?.attrs?.timezone || "UTC" }),
@@ -443,12 +443,12 @@ test("point history honors the same mixed-output boundary as FDD plots", async (
     },
     ofddChart: () => ({}), ofddRender: (_chart, option) => { plotted = option.series[0].data; },
   });
-  for (const f of ["fdd-view.js", "app-core.js", "app.js"]) vm.runInContext(readFileSync(new URL(`../static/${f}`, import.meta.url), "utf8"), ctx, { filename: f });   // shared shell, then the Full tabs
+  for (const f of ["fdd-view.js", "history-axes.js", "app-core.js", "app.js"]) vm.runInContext(readFileSync(new URL(`../static/${f}`, import.meta.url), "utf8"), ctx, { filename: f });   // shared shell, then the Full tabs
   const current = { uuid: "legacy", dis: "legacy output", name: "legacy output", kind: "Number", tags: [], rec: { attrs: {
     unit: "h", fddOutput: "fault_hours", fddOutputSince: new Date(90 * 60e3).toISOString(),
   } } };
   ctx.testModel = { points: [current] };
-  vm.runInContext('model = testModel; selectedPoint = "legacy"; histHours = 24', ctx);
+  vm.runInContext('model = testModel; selectedPoints = ["legacy"]; histHours = 24', ctx);
   await vm.runInContext("renderPointHistory()", ctx);
   assert.equal(requestedWindow, 3600, "filter cutoff uses the same bucket width as the NF request");
   assert.deepEqual(Array.from(plotted, (x) => Array.from(x)), [[7200e3, 2], [10800e3, 0]], "older % buckets are not shown under current h units");

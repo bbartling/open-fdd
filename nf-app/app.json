@@ -57,6 +57,7 @@
     "/rules/pack-postgres.json": "rules/pack-postgres.json",
     "/static/app-core.js": "static/app-core.js",
     "/static/app.js": "static/app.js",
+    "/static/history-axes.js": "static/history-axes.js",
     "/static/lazy-cards.js": "static/lazy-cards.js",
     "/static/base.css": "static/base.css",
     "/static/chart-page.js": "static/chart-page.js",
