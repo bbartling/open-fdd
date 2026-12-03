@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import math
+import os
 import random
+import secrets
 from pathlib import Path
+from urllib.parse import urlparse, urlunparse
 
 import pytest
 
@@ -14,6 +17,7 @@ from open_fdd.analytics.sql_zone_band import (  # noqa: E402
     render_zone_band_sql,
     zone_band_pandas,
     zone_band_sql,
+    run_zone_band_sql,
     zone_band_sql_template,
 )
 
@@ -96,3 +100,27 @@ def test_random_sites_agree(engine, seed):
     samples = [(f"z{z}", T0 + rng.randint(0, 40) * MIN, round(rng.uniform(15, 30), 3))
                for z in range(zones) for _ in range(rng.randint(0, 30))]
     _both(samples, engine, bucket=rng.choice([60.0, 300.0, 900.0]), min_zones=rng.choice([1, 3, 5]))
+
+
+@pytest.mark.skipif(not (os.environ.get("POSTGRES_TEST_URL") and os.environ.get("OPENFDD_PG_TEST_DISPOSABLE") == "1"),
+                    reason="needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
+def test_postgres_matches_pandas():
+    psycopg = pytest.importorskip("psycopg")
+    base = os.environ["POSTGRES_TEST_URL"]
+    dbname = f"openfdd_zband_{secrets.token_hex(6)}"
+    rng = random.Random(7)
+    samples = [(f"z{z}", T0 + rng.randint(0, 40) * MIN, round(rng.uniform(15, 30), 3)) for z in range(9) for _ in range(25)]
+    want = zone_band_pandas(samples, 300.0, 5)
+    with psycopg.connect(base, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{dbname}"')
+    try:
+        url = urlunparse(urlparse(base)._replace(path=f"/{dbname}"))
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute("CREATE TEMP TABLE zb_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)")
+            with conn.cursor() as cur:
+                cur.executemany("INSERT INTO zb_sample VALUES (%s, %s, %s)", samples)
+            got = run_zone_band_sql(conn, "postgres", 300.0, 5)
+    finally:
+        with psycopg.connect(base, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')
+    _same(got, want)

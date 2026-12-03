@@ -169,18 +169,14 @@ def test_postgres_economizer_matches_pandas():
 
 # ---- per-sample points (#1649: the economizer charts) -------------------------------------------------------------
 
-def test_points_match_the_pandas_diagnostics_points():
-    from open_fdd.analytics.sql_economizer import economizer_points_sql_template, run_economizer_points_sql
+def _check_points(conn, engine):
+    from open_fdd.analytics.sql_economizer import run_economizer_points_sql
 
-    repo = (ROOT / "sql" / "analytics" / "economizer_points.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert economizer_points_sql_template().replace("\r\n", "\n") == repo
     frames, role_map = _frames()
     roles, points, samples, info = plan_from_frames(frames, role_map)
-    conn = sqlite3.connect(":memory:")
-    create_core(conn, "sqlite")
-    load_core(conn, "sqlite", points, samples)
-    got = run_economizer_points_sql(conn, "sqlite", roles)
-    conn.close()
+    create_core(conn, engine)
+    load_core(conn, engine, points, samples)
+    got = run_economizer_points_sql(conn, engine, roles)
     pts = economizer_free_cooling_diagnostics(frames, role_map, max_points_per_eq=10 ** 9)["points"]
     pts = pts[pts["oat_f"].notna() & pts["rat_f"].notna()]
     assert len(got) == len(pts) and len(got) > 500
@@ -203,3 +199,32 @@ def test_points_match_the_pandas_diagnostics_points():
             assert pd.isna(resid) or not g["identifiable"]
         else:
             assert abs(g["mat_resid"] - resid) < 1e-9
+
+
+def test_points_match_the_pandas_diagnostics_points():
+    from open_fdd.analytics.sql_economizer import economizer_points_sql_template
+
+    repo = (ROOT / "sql" / "analytics" / "economizer_points.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert economizer_points_sql_template().replace("\r\n", "\n") == repo
+    conn = sqlite3.connect(":memory:")
+    try:
+        _check_points(conn, "sqlite")
+    finally:
+        conn.close()
+
+
+@pytest.mark.skipif(not _postgres_configured(), reason="needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
+def test_postgres_points_match_the_pandas_diagnostics_points():
+    psycopg = pytest.importorskip("psycopg")
+    base = os.environ["POSTGRES_TEST_URL"]
+    dbname = f"openfdd_econpts_{secrets.token_hex(6)}"
+    with psycopg.connect(base, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{dbname}"')
+    try:
+        url = urlunparse(urlparse(base)._replace(path=f"/{dbname}"))
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute("SET TIME ZONE 'UTC'")
+            _check_points(conn, "postgres")
+    finally:
+        with psycopg.connect(base, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')
