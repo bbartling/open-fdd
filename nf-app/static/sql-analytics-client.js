@@ -161,8 +161,8 @@ ${args.specs || ""}`;
       p.catch(() => { if (memo.get(key) === p) memo.delete(key); });
       return p.then(decodeCopy(kind));
     };
-    // cache the raw JSON-shaped result; decode per caller so no two callers share one mutable Map
-    function decodeCopy(kind) { return (r) => decodeResult(kind, structuredClone(r)); }
+    // cache the raw JSON-shaped result; decode a fresh copy per caller (JSON round trip: the answer is JSON, and vm sandboxes lack structuredClone)
+    function decodeCopy(kind) { return (r) => decodeResult(kind, JSON.parse(JSON.stringify(r))); }
     return {
       runtime: (g, specs) => run("runtime", g, specs),
       mech: (g, specs) => run("mech", g, specs),
