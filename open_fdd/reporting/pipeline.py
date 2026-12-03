@@ -199,7 +199,7 @@ def build_engineering_findings(
         field_checklist=field_checklist,
         assumptions={
             "occupancy": "From dump / RCx comfort occupied calendar when present",
-            "comfort_band_f": "Typically 70–75°F occupied (see comfort rows)",
+            "comfort_band_f": "Typically 69–75°F (20.556–23.889 °C) occupied (see comfort rows)",
             "near_continuous_pct": 95.0,
             "evidence_score": "Explainable engineering score — not probability",
             "detection_vs_finding": "Rule hits are candidates until evidence review",
