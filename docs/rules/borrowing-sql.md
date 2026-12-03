@@ -118,7 +118,7 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 | `sensor_history` | Long form for the sensor sweeps: `equipment_id`, `series_id`, `sensor_role`, `unit`, `timestamp_utc`, `value` |
 | `utility_interval`, `utility_monthly` | Only for the `UTIL-*` rules |
 
-Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions, speeds and position commands 0-100 %; start/stop commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
+Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/off commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
 (see the [units convention](sql-cookbook.html#units-convention)).
 
 ## If the numbers do not match pandas

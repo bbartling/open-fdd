@@ -57,7 +57,7 @@ requirements explicit in the SQL.
 Use the role names in `roles/openfdd-roles.json`. Equipment kinds restrict where a rule runs. Required roles determine
 whether the rule can run. Optional roles refine proof or context. The input contract fixes each role's numeric scale
 and database type. Use °C for temperature, Pa for pressure, L/s for flow, kW for power, kWh for energy, %RH on a
-0–100 scale, positions and position commands on 0–100, and start/stop commands and status values 0/1. SI conversion occurs at ingest. Rules contain SI thresholds
+0–100 scale, positions on 0–100, and on/off commands and status values 0/1. SI conversion occurs at ingest. Rules contain SI thresholds
 and never convert values.
 
 ## Tuning
