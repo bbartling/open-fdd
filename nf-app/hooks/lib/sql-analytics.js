@@ -185,6 +185,45 @@ function renderZoneBand({ bucketSeconds, minZones = ZONE_BAND_MIN_ZONES }) {
   return render("zone_percentile_band", { bucket_ms: String(Math.round(b * 1000)), min_zones: String(m) });
 }
 
+/** open_fdd.analytics.box_plot.MAX_GAP_HOURS: a proof sample older than this before a box-plot sample does not prove the fan ran. */
+const BOX_MAX_GAP_HOURS = 1.0;
+/** open_fdd.analytics.box_plot.OUTLIERS_PER_SERIES / OUTLIERS_PER_CALL. */
+const BOX_OUTLIERS_PER_SERIES = 50, BOX_OUTLIERS_PER_CALL = 500;
+/** open_fdd.analytics.box_plot.MIN_SAMPLES: a series of fewer samples has no statistics. */
+const BOX_MIN_SAMPLES = 5;
+let boxProofContract = null;
+/** The run-proof contract (sql/fdd/run_proof.json, served as fdd-catalog.json operating_status): the threshold and the ranked proof roles. */
+function boxProof() {
+  if (!boxProofContract) {
+    const c = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "static", "fdd-catalog.json"), "utf8")).operating_status;
+    boxProofContract = { threshold: Number(c.threshold), roles: [...c.own.status, ...c.own.command].map((r, i) => [r, i]) };
+  }
+  return boxProofContract;
+}
+
+/**
+ * sql_box_plot.render_box_stats_sql / render_box_outliers_sql: sql/analytics/box_plot_stats.sql and box_plot_outliers.sql with the
+ * plotted roles, the run-proof map ([equipment_id, carrier_id, assumed]) and the filter switch filled in. The grid is the window.
+ */
+function renderBoxPlot(name, engine, { roles, proofMap, useFilter = true, perSeries = BOX_OUTLIERS_PER_SERIES, total = BOX_OUTLIERS_PER_CALL, siteId = "local" }) {
+  checkEngine(engine);
+  const c = boxProof();
+  const values = {
+    ts_ms: TS_MS[engine], site_id: quote(siteId),
+    role_filter: roles.length ? ` AND p.role IN (${roles.map(quote).join(", ")})` : " AND 1 = 0",
+    equipment_filter: "", window_filter: "", use_filter: useFilter ? "1" : "0",
+    proof_map: inline([["equipment_id", "TEXT"], ["carrier_id", "TEXT"], ["assumed", "INTEGER"]], proofMap.map(([e, k, a]) => [e, k, a ? 1 : 0])),
+    proof_roles: inline([["role", "TEXT"], ["rnk", "INTEGER"]], c.roles),
+    proof_threshold: pyRepr(c.threshold), max_gap_ms: String(Math.round(BOX_MAX_GAP_HOURS * 3600000)),
+  };
+  if (name === "box_plot_outliers") {
+    const ps = Math.trunc(Number(perSeries)), tot = Math.trunc(Number(total));
+    if (!(ps >= 1 && ps <= 100000 && tot >= 1 && tot <= 100000)) throw new Error("per_series and total must be 1..100000");
+    values.per_series = String(ps); values.total = String(tot);
+  }
+  return render(name, values);
+}
+
 /** sql_mech_cooling.render_mech_bins_sql (plan = { candidates, gates, oats }). */
 function renderMechBins(engine, plan, { siteId = "local", startMs = null, endMs = null, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS } = {}) {
   checkEngine(engine);
@@ -422,6 +461,64 @@ async function zoneBandFromGrid(engine, g, opts) {
   }
 }
 
+const box6 = (v) => (v == null ? null : Math.round(Number(v) * 1e6) / 1e6);
+
+/**
+ * Box-plot statistics of an aligned grid g = { t: [ms], cols } (the VAV box plots): one column per plotted series and one per
+ * run-proof signal. opts = { series: [{ key, equip, role, col }], proofs: [{ equip, col, assumed? }], useFilter?, perSeries?, total? }.
+ * A proof column holds the feeding equipment's fan signal (0-1 fraction or 0/1; run when above the contract threshold); equips that
+ * name the same column share one carrier. An equip with no proof entry is never filtered (filter_status no_run_proof_unfiltered).
+ * Returns { series: [{ key, equip, role, n, n_total, n_filtered_out, n_outliers, min, p25, median, p75, max, mean, whisker_lo,
+ * whisker_hi, filter_status }], outliers: [{ key, equip, role, ts_ms, value }] }; the statistics are null below 5 samples. The math
+ * is sql/analytics/box_plot_stats.sql and box_plot_outliers.sql (rounded to 6 decimals, like the pandas twin).
+ */
+async function boxPlotFromGrid(engine, g, opts) {
+  const series = (opts && opts.series) || [], proofs = (opts && opts.proofs) || [];
+  if (!Array.isArray(series) || !Array.isArray(proofs)) throw new Error("box plot: series and proofs must be arrays");
+  const have = (c) => Object.prototype.hasOwnProperty.call(g.cols, c);
+  for (const s of series) {
+    if (!s || typeof s.equip !== "string" || typeof s.role !== "string" || typeof s.col !== "string") throw new Error("box plot: each series needs string equip, role and col");
+    if (!have(s.col)) throw new Error(`box plot: series column ${s.col} is not in the grid`);
+  }
+  for (const p of proofs) {
+    if (!p || typeof p.equip !== "string" || typeof p.col !== "string") throw new Error("box plot: each proof needs string equip and col");
+    if (!have(p.col)) throw new Error(`box plot: proof column ${p.col} is not in the grid`);
+  }
+  const equipIds = new Map(), points = [], samples = [];
+  const eqId = (e) => { if (!equipIds.has(e)) equipIds.set(e, `e${equipIds.size}`); return equipIds.get(e); };
+  const addCol = (pointKey, equipmentId, role, col) => {
+    points.push({ point_key: pointKey, equipment_id: equipmentId, role });
+    const v = g.cols[col];
+    for (let j = 0; j < g.t.length; j++) if (v[j] != null && Number.isFinite(Number(v[j]))) samples.push([pointKey, g.t[j], Number(v[j])]);
+  };
+  series.forEach((s, i) => addCol(`s${i}`, eqId(s.equip), s.role, s.col));
+  const carriers = new Map(), proofMap = [], statusRole = boxProof().roles[0][0];
+  for (const p of proofs) {
+    if (!carriers.has(p.col)) { carriers.set(p.col, `c${carriers.size}`); addCol(`p${carriers.size - 1}`, carriers.get(p.col), statusRole, p.col); }
+    proofMap.push([eqId(p.equip), carriers.get(p.col), p.assumed ? 1 : 0]);
+  }
+  const o = { roles: [...new Set(series.map((s) => s.role))], proofMap, useFilter: opts.useFilter !== false,
+    perSeries: opts.perSeries == null ? BOX_OUTLIERS_PER_SERIES : opts.perSeries, total: opts.total == null ? BOX_OUTLIERS_PER_CALL : opts.total };
+  const statsSql = renderBoxPlot("box_plot_stats", engine, o), outSql = renderBoxPlot("box_plot_outliers", engine, o);
+  const db = await openCore(engine, points, samples);
+  try {
+    const stats = await db.query(statsSql), outs = await db.query(outSql);
+    const own = new Map(series.map((s, i) => [`s${i}`, s]));
+    const int = (v) => (v == null ? null : Number(v));
+    return {
+      series: stats.map((r) => {
+        const s = own.get(r.point_key);
+        return { key: s.key ?? s.col, equip: s.equip, role: s.role, n: Number(r.n), n_total: Number(r.n_total), n_filtered_out: Number(r.n_filtered_out), n_outliers: int(r.n_outliers),
+          min: box6(r.min), p25: box6(r.p25), median: box6(r.median), p75: box6(r.p75), max: box6(r.max), mean: box6(r.mean),
+          whisker_lo: box6(r.whisker_lo), whisker_hi: box6(r.whisker_hi), filter_status: String(r.filter_status) };
+      }),
+      outliers: outs.map((r) => { const s = own.get(r.point_key); return { key: s.key ?? s.col, equip: s.equip, role: s.role, ts_ms: Number(r.ts_ms), value: box6(r.value) }; }),
+    };
+  } finally {
+    await db.close();
+  }
+}
+
 /**
  * Mechanical-cooling hours per SI OAT bin from an aligned grid, one proof column per equip (a one-tier ladder).
  * specs: [{ key, proof: colName, oat: colName }] -> Map(key -> [hours per bin, MECH_OAT_BIN_LABELS order]).
@@ -535,7 +632,7 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
 }
 
 module.exports = {
-  runtimeFromGrid, motorFromGrid, zoneBandFromGrid, renderZoneBand, ZONE_BAND_MIN_ZONES, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
+  runtimeFromGrid, motorFromGrid, zoneBandFromGrid, renderZoneBand, boxPlotFromGrid, renderBoxPlot, BOX_MIN_SAMPLES, ZONE_BAND_MIN_ZONES, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
   TS_MS, MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS, ELAPSED_MAX_GAP_SECONDS, ECON_DIAG_DT_MIN_C, BAS_WEB_BAND_C,
   pyRepr, inline, render, renderRuntime, renderZoneFraction, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
 };

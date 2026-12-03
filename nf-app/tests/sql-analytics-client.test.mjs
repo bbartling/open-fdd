@@ -177,3 +177,53 @@ test("zone percentile band through the hook equals the in-process SQL: type-7 p1
   assert.deepEqual([direct[0].p10, direct[0].p50, direct[0].p90].map((x) => +x.toFixed(9)), [20.4, 22, 23.6], "h = (n - 1) p over 20..24");
   await assert.rejects(() => SA.zoneBandFromGrid("duckdb", g, { bucketSeconds: 0 }), /bucket_seconds/);
 });
+
+test("box plots through the hook equal the in-process SQL: fan-running filter, type-7 quartiles, Tukey whiskers, capped outliers", async () => {
+  const T = Array.from({ length: 40 }, (_, i) => T0 + i * 300000);
+  const g = { t: T, cols: {
+    p0: T.map((_, i) => (i < 20 ? 1 : 0)),                                          // the feeding fan runs for the first 20 samples
+    a: T.map((_, i) => (i === 3 ? 500 : i)),                                          // 0..39 with one wild sample at step 3
+    b: T.map((_, i) => (i < 4 ? null : 10)),                                          // no proof for this equip; 4 samples are missing
+    c: T.map((_, i) => 1 + (i % 4)),
+  } };
+  const series = [{ key: "a", equip: "vav-a", role: "damper_position", col: "a" }, { key: "b", equip: "vav-b", role: "damper_position", col: "b" },
+    { key: "c", equip: "vav-c", role: "heating_valve_position", col: "c" }];
+  const opts = { series, proofs: [{ equip: "vav-a", col: "p0" }, { equip: "vav-c", col: "p0", assumed: true }], useFilter: true, perSeries: 2, total: 10 };
+  const direct = await SA.boxPlotFromGrid("duckdb", g, opts);
+  const remote = await viaHook.boxPlot(g, opts);
+  assert.deepEqual(remote, direct);
+  const by = Object.fromEntries(direct.series.map((r) => [r.key, r]));
+  assert.deepEqual([by.a.filter_status, by.b.filter_status, by.c.filter_status], ["filtered", "no_run_proof_unfiltered", "assumed_single_ahu"]);
+  assert.deepEqual([by.a.n_total, by.a.n, by.a.n_filtered_out], [40, 20, 20], "the 20 samples after the fan stopped are dropped");
+  // kept a = 0, 1, 2, 500, 4..19: sorted 0 1 2 4 .. 19 500 (n = 20): h = 19 p -> p25 = 4.75 + .. ; the type-7 quartiles of the sorted values
+  const kept = [0, 1, 2, ...Array.from({ length: 16 }, (_, i) => i + 4), 500].sort((x, y) => x - y);
+  const q = (p) => { const h = (kept.length - 1) * p, lo = Math.floor(h); return kept[lo] + (h - lo) * ((kept[lo + 1] ?? kept[lo]) - kept[lo]); };
+  assert.deepEqual([by.a.p25, by.a.median, by.a.p75], [q(0.25), q(0.5), q(0.75)].map((x) => +x.toFixed(6)));
+  assert.equal(by.a.whisker_hi, 19);
+  assert.equal(by.a.n_outliers, 1);
+  assert.deepEqual(direct.outliers.map((o) => [o.key, o.equip, o.ts_ms, o.value]), [["a", "vav-a", T[3], 500]], "only the capped outlier rows");
+  assert.equal(by.b.n, 36);
+  assert.equal(by.b.p25, 10);
+  assert.equal(by.b.n_outliers, 0);
+  const off = await SA.boxPlotFromGrid("duckdb", g, { ...opts, useFilter: false });
+  assert.deepEqual(off.series.map((r) => [r.filter_status, r.n]), [["off", 40], ["off", 36], ["off", 40]]);
+  // fewer than 5 samples: no statistics, never a fake box
+  const few = await SA.boxPlotFromGrid("duckdb", { t: T.slice(0, 4), cols: { a: [1, 2, 3, 4] } }, { series: [{ key: "a", equip: "e", role: "damper_position", col: "a" }] });
+  assert.deepEqual([few.series[0].n, few.series[0].median, few.series[0].whisker_hi], [4, null, null]);
+  await assert.rejects(() => SA.boxPlotFromGrid("duckdb", g, { series: [{ key: "x", equip: "e", role: "r", col: "nope" }] }), /not in the grid/);
+});
+
+test("box plots: one column per series and proof signal is accepted past the 256-column cap, inside the cell budget", async () => {
+  const L = wire.LIMITS;
+  assert.ok(L.boxCols > L.cols && L.boxCols * 2 <= L.cells);
+  const cols = Object.fromEntries(Array.from({ length: L.cols + 1 }, (_, i) => [`s${i}`, Array(6).fill(20)]));
+  const g = { t: Array.from({ length: 6 }, (_, i) => T0 + i * 300000), cols };
+  assert.throws(() => wire.decodeGrid(wire.encodeGrid(g)), /columns exceeds the supported 256/);
+  const series = Object.keys(cols).map((c, i) => ({ key: c, equip: `v${i}`, role: "damper_position", col: c }));
+  const ans = await hook.handle({ sdk: { logEvent: () => {} }, args: { tool: "sql_grid", kind: "boxplot", grid: JSON.stringify(wire.encodeGrid(g)),
+    specs: JSON.stringify([{ series, proofs: [], use_filter: true }]) } });
+  assert.equal(ans.ok, true, ans.error);
+  assert.equal(ans.result.series.length, L.cols + 1);
+  const over = { t: [1, 2], cols: Object.fromEntries(Array.from({ length: L.boxCols + 1 }, (_, i) => [`s${i}`, [[1, 2]]])) };
+  assert.throws(() => wire.decodeGrid(over, { maxCols: L.boxCols }), /columns exceeds the supported 4096/);
+});

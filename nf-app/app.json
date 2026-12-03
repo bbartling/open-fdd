@@ -52,6 +52,8 @@
     "/rules/analytics/motor_weekly_runtime_skipped.sql": "rules/analytics/motor_weekly_runtime_skipped.sql",
     "/rules/analytics/zone_satisfied_fraction.sql": "rules/analytics/zone_satisfied_fraction.sql",
     "/rules/analytics/zone_percentile_band.sql": "rules/analytics/zone_percentile_band.sql",
+    "/rules/analytics/box_plot_stats.sql": "rules/analytics/box_plot_stats.sql",
+    "/rules/analytics/box_plot_outliers.sql": "rules/analytics/box_plot_outliers.sql",
     "/rules/pack-postgres.json": "rules/pack-postgres.json",
     "/static/app-core.js": "static/app-core.js",
     "/static/app.js": "static/app.js",
