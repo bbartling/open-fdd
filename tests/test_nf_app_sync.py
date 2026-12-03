@@ -144,10 +144,10 @@ def _app(engine="auto", timescale=None):
     return {"options": opts, "hooks": []}
 
 
-def test_timescale_schema_preflight_engine_selection_and_lite_skip(monkeypatch):
-    lite = json.loads((Path(__file__).resolve().parents[1] / "lite" / "app.json").read_text(encoding="utf-8"))
+def test_timescale_schema_preflight_engine_selection_and_manifest_skip(monkeypatch):
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "nf-app" / "app.json").read_text(encoding="utf-8"))
     assert sync.timescale_schema_check({})[0] == "SKIP"
-    assert sync.timescale_schema_check(lite)[0] == "SKIP"  # DuckDB hook, no Timescale option
+    assert sync.timescale_schema_check(manifest)[0] == "SKIP"  # engine auto, no Timescale option set
     for engine in ("sqlite", "pglite"):
         level, message = sync.timescale_schema_check(_app(engine, "postgresql://db/x"))
         assert level == "FAIL" and "removed" in message and "duckdb" in message

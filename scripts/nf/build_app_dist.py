@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Build the NF-native install tree of an edition: what NF's own "git URL" install and an IT hand-off zip need (#1567).
+"""Build the NF-native install tree of the open-fdd app: what NF's own "git URL" install and an IT hand-off zip need (#1567).
 
 NF's git install clones a repository into the app's sandbox and reads, from the ROOT of that repository: ``app.json`` (the
 CreateApplication request: id, name, runtime, auth, options), ``hooks-update/*.json`` (one UpdateHook body per hook),
-``static/``, ``package.json`` and the hook sources the entry points name. This repo keeps its two editions in ``nf-app/``
-and ``lite/`` with a manifest (``app.json``: application + file map + hooks) for ``nf_app_sync.py``, so a clone of the repo
+``static/``, ``package.json`` and the hook sources the entry points name. This repo keeps the app in ``nf-app/``
+with a manifest (``app.json``: application + file map + hooks) for ``nf_app_sync.py``, so a clone of the repo
 root is not an app. This script turns a manifest into the tree NF expects, from the same file map and hook definitions that
 ``nf_app_sync.py`` pushes (so the two install paths cannot disagree):
 
-    python scripts/nf/build_app_dist.py --edition lite --out build/dist            # build/dist/open-fdd-duckdb/
-    python scripts/nf/build_app_dist.py --edition both --out build/dist --zip      # + open-fdd-<edition>-<version>.zip each
+    python scripts/nf/build_app_dist.py --engine duckdb --out build/dist           # build/dist/open-fdd/
+    python scripts/nf/build_app_dist.py --out build/dist --zip                     # both backends + open-fdd-<version>-<backend>.zip each
     python scripts/nf/build_app_dist.py --check                                    # build both in a temp dir and verify (CI, pytest)
 
 Publish a tree as the root of its own git repository (or a branch of a mirror) for method A, or hand the zip to IT.
@@ -28,9 +28,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EDITIONS = {"full": ROOT / "nf-app" / "app.json", "lite": ROOT / "lite" / "app.json"}
+APP_JSON = ROOT / "nf-app" / "app.json"
 FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
-# The two runtime builds. The source tree is the DuckDB build; the Timescale recipe rewrites the badge.
+# The two storage backends (one app, id open-fdd). The source tree is the DuckDB build; the Timescale recipe rewrites the badge.
 RECIPES = ("duckdb", "timescale")
 BADGES = {"duckdb": "DuckDB backend", "timescale": "Timescale backend"}
 PINS = {"duckdb": ("@duckdb/node-api", "2.0.1-r.1"), "timescale": ("pg", "8.23.1")}
@@ -63,20 +63,21 @@ COMMON_OPTIONS = [
     _opt("longitude", "Site longitude override"),
     _opt("site", "NF site id, only needed when several sites have coordinates"),
 ]
-FULL_OPTIONS = [
+ENGINE_OPTIONS = [
     _opt("engine", "FDD engine: auto | duckdb | timescale. auto uses DuckDB unless Timescale is configured. sqlite and pglite were removed.", "auto"),
     _opt("windowHours", "Trailing window per FDD run, hours", "24"),
+    _opt("duckdbMemoryLimit", "DuckDB backend, optional: engine memory cap for a small host (e.g. 96MB on a 1 GB Raspberry Pi 3). Blank = engine default"),
+    _opt("duckdbThreads", "DuckDB backend, optional: engine threads for a small host (e.g. 1 on a Raspberry Pi 3). Blank = engine default"),
     _opt("timescale", 'Timescale connection as JSON {"host","port","database","user","password"} or a postgres:// URL (a secret)'),
+    _opt("schedule", 'Weekly occupancy calendar as JSON {"timezone","days":{"mon":{"occupied","start","end"},...},"zone_band":{"lo_c","hi_c"}} (degC). Blank = NF schedule, then Mon-Fri 07-17 and Sat/Sun 09-13'),
 ]
 
 
-def options_for(edition: str, recipe: str | None = None) -> list[dict]:
-    if edition != "full":
-        return list(COMMON_OPTIONS)
+def options_for(recipe: str | None = None) -> list[dict]:
     engine_default = "timescale" if recipe == "timescale" else "auto"
-    full = [dict(o) for o in FULL_OPTIONS]
-    full[0] = _opt(full[0]["name"], full[0]["description"], engine_default)
-    return COMMON_OPTIONS + full
+    engine = [dict(o) for o in ENGINE_OPTIONS]
+    engine[0] = _opt(engine[0]["name"], engine[0]["description"], engine_default)
+    return COMMON_OPTIONS + engine
 
 
 def engine_record(recipe: str) -> dict:
@@ -122,24 +123,21 @@ def apply_recipe(tree: Path, recipe: str) -> None:
     (tree / "app.json").write_text(json.dumps(native, indent=2) + "\n", encoding="utf-8")
 
 
-def build(edition: str, out: Path, recipe: str | None = None) -> tuple[Path, list[str]]:
-    """Write the install tree of `edition` to out/<application id>/ and return (tree dir, relative file list).
+def build(out: Path, recipe: str | None = None) -> tuple[Path, list[str]]:
+    """Write the install tree to out/<application id>/ and return (tree dir, relative file list).
 
-    The Timescale install (`edition=full`) has two recipes. `duckdb` (the default) is the single-site build; `timescale` is the Timescale build.
+    The app has two backend recipes. `duckdb` (the default) is the single-building build; `timescale` is the Timescale build.
     The Timescale tree is `out/<app-id>-timescale` so both can sit side by side. The app id inside stays `open-fdd`.
     """
     sync = _load_sync()
-    m = sync.manifest(EDITIONS[edition])
+    m = sync.manifest(APP_JSON)
     app = dict(m["application"])
     app_id = app["id"]
     if app.get("name") and sync.app_slug(app["name"]) != app_id:
-        raise SystemExit(f"{edition}: manifest id {app_id!r} != NF's id for name {app['name']!r}")
-    if edition == "full":
-        recipe = recipe or "duckdb"
-        if recipe not in RECIPES:
-            raise SystemExit(f"unknown engine recipe {recipe!r} (use duckdb or timescale)")
-    else:
-        recipe = None
+        raise SystemExit(f"manifest id {app_id!r} != NF's id for name {app['name']!r}")
+    recipe = recipe or "duckdb"
+    if recipe not in RECIPES:
+        raise SystemExit(f"unknown engine recipe {recipe!r} (use duckdb or timescale)")
     tree = out / (f"{app_id}-timescale" if recipe == "timescale" else app_id)
     if tree.exists():
         shutil.rmtree(tree)
@@ -157,15 +155,14 @@ def build(edition: str, out: Path, recipe: str | None = None) -> tuple[Path, lis
     info = sync.version_info(m["_dir"])
     version = info["version"]
     # app.json = the CreateApplication request (NF reads it from the repo root); no hooks / files keys, those are NF's own files
-    native = {**app, "options": options_for(edition, recipe)}
+    native = {**app, "options": options_for(recipe)}
     put("app.json", (json.dumps(native, indent=2) + "\n").encode())
     for h in m["hooks"]:
         put(f"hooks-update/{h['id']}.json", (json.dumps(h, indent=2) + "\n").encode())
     if "/package.json" not in m["files"]:                # NF runs npm install: give a dependency-free app a manifest
         put("package.json", (json.dumps({"name": app_id, "version": version, "private": True, "description": app.get("description", "")}, indent=2) + "\n").encode())
     put("static/version.json", (json.dumps({"version": version, "commit": info.get("commit", ""), "source": "dist"}) + "\n").encode())
-    if recipe:
-        apply_recipe(tree, recipe)
+    apply_recipe(tree, recipe)
     return tree, sorted(written)
 
 
@@ -180,7 +177,7 @@ def zip_tree(tree: Path, files: list[str], dest: Path) -> Path:
     return dest
 
 
-def problems(edition: str, tree: Path, files: list[str], recipe: str | None = None) -> list[str]:
+def problems(tree: Path, files: list[str], recipe: str | None = None) -> list[str]:
     """What is wrong with a built tree (empty list = good): the checks NF's installer would trip over."""
     bad: list[str] = []
     native = json.loads((tree / "app.json").read_text(encoding="utf-8"))
@@ -192,7 +189,7 @@ def problems(edition: str, tree: Path, files: list[str], recipe: str | None = No
     if native.get("id") and native.get("name") and "-".join(re.findall(r"[a-z0-9]+", native["name"].lower())) != native["id"]:
         bad.append("app.json id is not NF's slug of its name (NF ignores the id on create)")
     hooks = sorted(p.stem for p in (tree / "hooks-update").glob("*.json"))
-    manifest_hooks = sorted(h["id"] for h in json.loads(EDITIONS[edition].read_text(encoding="utf-8"))["hooks"])
+    manifest_hooks = sorted(h["id"] for h in json.loads(APP_JSON.read_text(encoding="utf-8"))["hooks"])
     if hooks != manifest_hooks:
         bad.append(f"hooks-update has {hooks}, the manifest declares {manifest_hooks}")
     for p in sorted((tree / "hooks-update").glob("*.json")):
@@ -203,41 +200,29 @@ def problems(edition: str, tree: Path, files: list[str], recipe: str | None = No
     for need in ("package.json", "static/index.html"):
         if need not in files:
             bad.append(f"missing {need}")
-    if edition == "full":
-        recipe = recipe or "duckdb"
-        html = (tree / "static" / "index.html").read_text(encoding="utf-8")
-        label = BADGES[recipe]
-        if label not in html:
-            bad.append(f"index.html does not show {label}")
-        badge = re.search(r'id="engineBuild"[^>]*>([^<]*)</span>', html)
-        if not badge or badge.group(1) != label:
-            bad.append(f"engine badge is {badge.group(1) if badge else 'missing'}, expected {label}")
-        elif re.search(r"\d", badge.group(1)):
-            bad.append("engine badge must not show a version number")
-        if f'name="ofdd-engine-build" content="{recipe}"' not in html:
-            bad.append(f"ofdd-engine-build meta is not {recipe}")
-        rec = json.loads((tree / "static" / "engine-build.json").read_text(encoding="utf-8"))
-        if rec.get("label") != label or rec.get("id") != recipe:
-            bad.append(f"engine-build.json is {rec}")
-        deps = json.loads((tree / "package.json").read_text(encoding="utf-8")).get("dependencies") or {}
-        if deps != RECIPE_DEPS[recipe]:
-            bad.append(f"package.json dependencies {deps} are not the {recipe} recipe")
-        if any(name in deps for name in ("sql.js", "@electric-sql/pglite")):
-            bad.append("sqlite or pglite is still an install dependency")
-        version = json.loads((tree / "static" / "version.json").read_text(encoding="utf-8"))
-        if version.get("engineLabel") != label or version.get("engineLibraryVersion") != PINS[recipe][1]:
-            bad.append(f"version.json engine fields are { {k: version.get(k) for k in ('engineLabel', 'engineLibraryVersion')} }")
-    else:
-        deps = json.loads((tree / "package.json").read_text(encoding="utf-8")).get("dependencies") or {}
-        if deps != RECIPE_DEPS["duckdb"]:
-            bad.append(f"DuckDB install dependencies {sorted(deps)} are not DuckDB plus oxigraph")
-        if any(name in deps for name in ("sql.js", "@electric-sql/pglite", "pg")):
-            bad.append("DuckDB install pulls a retired or Timescale dependency")
-        names = "\n".join(files)
-        if "hooks/fdd.js" not in names:
-            bad.append("DuckDB tree has no FDD hook")
-        if re.search(r"sql-wasm|pack-sqlite|duckdb-wasm|pglite", names, re.I):
-            bad.append("DuckDB tree ships a SQLite, PGlite, or WASM engine file")
+    recipe = recipe or "duckdb"
+    html = (tree / "static" / "index.html").read_text(encoding="utf-8")
+    label = BADGES[recipe]
+    if label not in html:
+        bad.append(f"index.html does not show {label}")
+    badge = re.search(r'id="engineBuild"[^>]*>([^<]*)</span>', html)
+    if not badge or badge.group(1) != label:
+        bad.append(f"engine badge is {badge.group(1) if badge else 'missing'}, expected {label}")
+    elif re.search(r"\d", badge.group(1)):
+        bad.append("engine badge must not show a version number")
+    if f'name="ofdd-engine-build" content="{recipe}"' not in html:
+        bad.append(f"ofdd-engine-build meta is not {recipe}")
+    rec = json.loads((tree / "static" / "engine-build.json").read_text(encoding="utf-8"))
+    if rec.get("label") != label or rec.get("id") != recipe:
+        bad.append(f"engine-build.json is {rec}")
+    deps = json.loads((tree / "package.json").read_text(encoding="utf-8")).get("dependencies") or {}
+    if deps != RECIPE_DEPS[recipe]:
+        bad.append(f"package.json dependencies {deps} are not the {recipe} recipe")
+    if any(name in deps for name in ("sql.js", "@electric-sql/pglite")):
+        bad.append("sqlite or pglite is still an install dependency")
+    version = json.loads((tree / "static" / "version.json").read_text(encoding="utf-8"))
+    if version.get("engineLabel") != label or version.get("engineLibraryVersion") != PINS[recipe][1]:
+        bad.append(f"version.json engine fields are { {k: version.get(k) for k in ('engineLabel', 'engineLibraryVersion')} }")
     for path in files:
         if "pack-sqlite" in path or "sql.js" in path or path.endswith(".wasm") or "vendor/oxigraph/" in path:
             bad.append(f"app bundle still ships {path}")
@@ -246,36 +231,26 @@ def problems(edition: str, tree: Path, files: list[str], recipe: str | None = No
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--edition", choices=["full", "lite", "both"], default="both")
-    ap.add_argument("--engine", choices=list(RECIPES), help="full edition only: duckdb or timescale (default: both recipes)")
+    ap.add_argument("--engine", choices=list(RECIPES), help="duckdb or timescale (default: both backends)")
     ap.add_argument("--out", type=Path, default=Path("build/dist"))
-    ap.add_argument("--zip", action="store_true", help="also write open-fdd-<recipe>-<version>.zip next to each full tree")
-    ap.add_argument("--check", action="store_true", help="build both editions and both engine recipes in a temp dir and verify; writes nothing else")
+    ap.add_argument("--zip", action="store_true", help="also write open-fdd-<version>-<backend>.zip next to each tree")
+    ap.add_argument("--check", action="store_true", help="build both backends in a temp dir and verify; writes nothing else")
     a = ap.parse_args(argv)
-    if a.edition == "lite" and a.engine:
-        raise SystemExit("lite has no engine recipe")
-    jobs: list[tuple[str, str | None]] = []
-    if a.check or a.edition in ("lite", "both"):
-        jobs.append(("lite", None))
-    if a.check or a.edition in ("full", "both"):
-        for recipe in ([a.engine] if a.engine else list(RECIPES)):
-            jobs.append(("full", recipe))
+    jobs = [a.engine] if a.engine else list(RECIPES)
     out = Path(tempfile.mkdtemp(prefix="ofdd-dist-")) if a.check else a.out
     rc = 0
     try:
-        for ed, recipe in jobs:
-            tree, files = build(ed, out, recipe)
-            bad = problems(ed, tree, files, recipe)
-            label = f"{ed}/{recipe}" if recipe else ed
+        for recipe in jobs:
+            tree, files = build(out, recipe)
+            bad = problems(tree, files, recipe)
             for b in bad:
-                print(f"{label}: {b}", file=sys.stderr)
+                print(f"{recipe}: {b}", file=sys.stderr)
             rc |= bool(bad)
-            print(f"{label}: {len(files)} files in {tree}" + (" (problems above)" if bad else ""))
+            print(f"{recipe}: {len(files)} files in {tree}" + (" (problems above)" if bad else ""))
             if a.zip and not a.check:
                 ver = json.loads((tree / "static" / "version.json").read_text())["version"]
-                name = f"{tree.name}-{ver}.zip" if not recipe else f"open-fdd-{recipe}-{ver}.zip"
-                z = zip_tree(tree, files, out / name)
-                print(f"{label}: {z} ({z.stat().st_size} bytes)")
+                z = zip_tree(tree, files, out / f"open-fdd-{ver}-{recipe}.zip")
+                print(f"{recipe}: {z} ({z.stat().st_size} bytes)")
     finally:
         if a.check:
             shutil.rmtree(out, ignore_errors=True)

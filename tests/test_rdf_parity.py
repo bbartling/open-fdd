@@ -179,10 +179,9 @@ def test_hook_does_not_run_shacl_and_shipped_roles_match_python():
     assert "shacl" not in panel and "shifty" not in panel
     ttl = _sha256(ROLES)
     binding = _sha256(ROOT / "nf-app" / "static" / "roles" / "role-binding.json")
-    for edition in ("nf-app", "lite"):
-        base = ROOT / edition / "static" / "roles"
-        assert _sha256(base / "roles-223p.ttl") == ttl
-        assert _sha256(base / "role-binding.json") == binding
+    base = ROOT / "nf-app" / "static" / "roles"
+    assert _sha256(base / "roles-223p.ttl") == ttl
+    assert _sha256(base / "role-binding.json") == binding
 
 
 def test_shifty_verdict_is_the_reference_on_a_small_fixture():

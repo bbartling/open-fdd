@@ -5,7 +5,8 @@
   "sql/fdd/role_map.json",
   "sql/fdd/input_contract.json",
   "open_fdd/data/sensor_sweep_roles.json",
-  "nf-app/rules/role_overrides.json",
+  "roles/openfdd-roles.json",
+  "sql/fdd/equipment_kinds.json",
   "sql/fdd/run_proof.json"
  ],
  "equipment_kinds": {
@@ -81,6 +82,7 @@
   },
   "air_handling_unit_load_satisfied_status": {
    "name": "air_handling_unit_load_satisfied_status",
+   "classes": [],
    "markers": [
     "ahu",
     "load",
@@ -90,18 +92,17 @@
     "satisfied"
    ],
    "binding_scope": "derived",
-   "classes": [],
    "scale": "boolean"
   },
   "boiler_operating_status": {
    "name": "boiler_operating_status",
+   "classes": [],
    "markers": [
     "boiler",
     "run",
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "chilled_water_pressure_delta": {
@@ -121,6 +122,7 @@
   },
   "chilled_water_pressure_delta_setpoint": {
    "name": "chilled_water_pressure_delta_setpoint",
+   "classes": [],
    "markers": [
     "chilled",
     "water",
@@ -133,11 +135,11 @@
     "min"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "PA"
   },
   "chilled_water_pump_command": {
    "name": "chilled_water_pump_command",
+   "classes": [],
    "markers": [
     "chilled",
     "water",
@@ -146,11 +148,11 @@
     "cmd"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "chilled_water_pump_operating_status": {
    "name": "chilled_water_pump_operating_status",
+   "classes": [],
    "markers": [
     "chilled",
     "water",
@@ -159,11 +161,11 @@
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "chilled_water_reset_request_count": {
    "name": "chilled_water_reset_request_count",
+   "classes": [],
    "markers": [
     "chilled",
     "water",
@@ -173,7 +175,6 @@
     "request"
    ],
    "binding_scope": "derived",
-   "classes": [],
    "scale": "NUM"
   },
   "chilled_water_volume_flow_rate": {
@@ -196,13 +197,13 @@
   },
   "chiller_command": {
    "name": "chiller_command",
+   "classes": [],
    "markers": [
     "chiller",
     "run",
     "cmd"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "chiller_electric_current": {
@@ -236,28 +237,29 @@
   },
   "chiller_operating_status": {
    "name": "chiller_operating_status",
+   "classes": [],
    "markers": [
     "chiller",
     "run",
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "compressor_operating_status": {
    "name": "compressor_operating_status",
+   "classes": [],
    "markers": [
     "compressor",
     "run",
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "condenser_water_pump_command": {
    "name": "condenser_water_pump_command",
+   "classes": [],
    "markers": [
     "condenser",
     "water",
@@ -266,11 +268,11 @@
     "cmd"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "cooling_coil_inlet_air_temperature": {
    "name": "cooling_coil_inlet_air_temperature",
+   "classes": [],
    "markers": [
     "cool",
     "entering",
@@ -283,11 +285,11 @@
     "water"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "cooling_coil_outlet_air_temperature": {
    "name": "cooling_coil_outlet_air_temperature",
+   "classes": [],
    "markers": [
     "cool",
     "leaving",
@@ -300,22 +302,22 @@
     "water"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "cooling_operating_mode_status": {
    "name": "cooling_operating_mode_status",
+   "classes": [],
    "markers": [
     "cool",
     "enable",
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "cooling_tower_fan_command": {
    "name": "cooling_tower_fan_command",
+   "classes": [],
    "markers": [
     "fan",
     "run",
@@ -325,7 +327,6 @@
     "coolingTower"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "cooling_valve_position_command": {
@@ -412,6 +413,7 @@
   },
   "discharge_air_static_pressure_reset_request_count": {
    "name": "discharge_air_static_pressure_reset_request_count",
+   "classes": [],
    "markers": [
     "pressure",
     "sensor"
@@ -420,7 +422,6 @@
     "request"
    ],
    "binding_scope": "derived",
-   "classes": [],
    "scale": "NUM"
   },
   "discharge_air_static_pressure_setpoint": {
@@ -487,33 +488,33 @@
     "flow",
     "sensor"
    ],
+   "optional": [
+    "discharge"
+   ],
    "forbid": [
     "max",
     "min",
     "total"
-   ],
-   "optional": [
-    "discharge"
    ],
    "binding_scope": "own",
    "scale": "L-PER-SEC"
   },
   "discharge_air_volume_flow_rate_minimum": {
    "name": "discharge_air_volume_flow_rate_minimum",
+   "classes": [],
    "markers": [
     "min",
     "air",
     "flow",
     "sp"
    ],
-   "forbid": [
-    "max"
-   ],
    "optional": [
     "discharge"
    ],
+   "forbid": [
+    "max"
+   ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "L-PER-SEC"
   },
   "discharge_air_volume_flow_rate_setpoint": {
@@ -527,13 +528,13 @@
     "flow",
     "sp"
    ],
+   "optional": [
+    "discharge"
+   ],
    "forbid": [
     "max",
     "min",
     "total"
-   ],
-   "optional": [
-    "discharge"
    ],
    "binding_scope": "own",
    "scale": "L-PER-SEC"
@@ -573,6 +574,7 @@
   },
   "filter_air_pressure_delta": {
    "name": "filter_air_pressure_delta",
+   "classes": [],
    "markers": [
     "filter",
     "air",
@@ -584,11 +586,11 @@
     "water"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "PA"
   },
   "heating_coil_inlet_air_temperature": {
    "name": "heating_coil_inlet_air_temperature",
+   "classes": [],
    "markers": [
     "heat",
     "entering",
@@ -601,11 +603,11 @@
     "water"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "heating_coil_outlet_air_temperature": {
    "name": "heating_coil_outlet_air_temperature",
+   "classes": [],
    "markers": [
     "heat",
     "leaving",
@@ -618,7 +620,6 @@
     "water"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "heating_valve_position_command": {
@@ -641,6 +642,7 @@
   },
   "hot_water_reset_request_count": {
    "name": "hot_water_reset_request_count",
+   "classes": [],
    "markers": [
     "hot",
     "water",
@@ -650,7 +652,6 @@
     "request"
    ],
    "binding_scope": "derived",
-   "classes": [],
    "scale": "NUM"
   },
   "mixed_air_relative_humidity": {
@@ -689,12 +690,12 @@
    "markers": [
     "occupied"
    ],
+   "optional": [
+    "sensor"
+   ],
    "forbid": [
     "sp",
     "cmd"
-   ],
-   "optional": [
-    "sensor"
    ],
    "binding_scope": "own",
    "scale": "boolean"
@@ -717,9 +718,9 @@
   },
   "operating_status": {
    "name": "operating_status",
-   "binding_scope": "derived",
    "classes": [],
    "markers": [],
+   "binding_scope": "derived",
    "scale": "boolean"
   },
   "outdoor_air_intake_damper_position_command": {
@@ -774,6 +775,7 @@
   },
   "preheat_heating_coil_outlet_air_temperature": {
    "name": "preheat_heating_coil_outlet_air_temperature",
+   "classes": [],
    "markers": [
     "leaving",
     "air",
@@ -784,18 +786,17 @@
     "preheat"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "pump_operating_status": {
    "name": "pump_operating_status",
+   "classes": [],
    "markers": [
     "pump",
     "run",
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "boolean"
   },
   "return_air_relative_humidity": {
@@ -828,6 +829,7 @@
   },
   "return_chilled_water_temperature": {
    "name": "return_chilled_water_temperature",
+   "classes": [],
    "markers": [
     "chilled",
     "water",
@@ -836,11 +838,11 @@
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "return_condenser_water_temperature": {
    "name": "return_condenser_water_temperature",
+   "classes": [],
    "markers": [
     "condenser",
     "water",
@@ -849,7 +851,6 @@
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "return_fan_command": {
@@ -868,6 +869,7 @@
   },
   "return_hot_water_temperature": {
    "name": "return_hot_water_temperature",
+   "classes": [],
    "markers": [
     "hot",
     "water",
@@ -876,11 +878,11 @@
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "supply_chilled_water_temperature": {
    "name": "supply_chilled_water_temperature",
+   "classes": [],
    "markers": [
     "chilled",
     "water",
@@ -889,11 +891,11 @@
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "supply_chilled_water_temperature_setpoint": {
    "name": "supply_chilled_water_temperature_setpoint",
+   "classes": [],
    "markers": [
     "chilled",
     "water",
@@ -906,11 +908,11 @@
     "min"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "supply_condenser_water_temperature": {
    "name": "supply_condenser_water_temperature",
+   "classes": [],
    "markers": [
     "condenser",
     "water",
@@ -919,7 +921,6 @@
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "supply_fan_command": {
@@ -933,13 +934,13 @@
     "run",
     "cmd"
    ],
+   "optional": [
+    "discharge"
+   ],
    "forbid": [
     "return",
     "exhaust",
     "pump"
-   ],
-   "optional": [
-    "discharge"
    ],
    "equip_forbid": [
     "coolingTower"
@@ -949,11 +950,15 @@
   },
   "supply_fan_electric_power": {
    "name": "supply_fan_electric_power",
+   "classes": [],
    "markers": [
     "fan",
     "elec",
     "power",
     "sensor"
+   ],
+   "optional": [
+    "discharge"
    ],
    "forbid": [
     "return",
@@ -961,15 +966,11 @@
     "pump",
     "chiller"
    ],
-   "optional": [
-    "discharge"
-   ],
    "equip_forbid": [
     "chiller",
     "coolingTower"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "KiloW"
   },
   "supply_fan_operating_status": {
@@ -983,17 +984,18 @@
     "run",
     "sensor"
    ],
+   "optional": [
+    "discharge"
+   ],
    "forbid": [
     "return",
     "exhaust",
     "pump"
    ],
-   "optional": [
-    "discharge"
-   ],
    "equip_forbid": [
     "coolingTower",
-    "boiler"
+    "boiler",
+    "chiller"
    ],
    "binding_scope": "own",
    "scale": "boolean"
@@ -1009,14 +1011,14 @@
     "speed",
     "cmd"
    ],
+   "optional": [
+    "discharge",
+    "fan"
+   ],
    "forbid": [
     "return",
     "exhaust",
     "pump"
-   ],
-   "optional": [
-    "discharge",
-    "fan"
    ],
    "equip_forbid": [
     "coolingTower"
@@ -1026,6 +1028,7 @@
   },
   "supply_hot_water_temperature": {
    "name": "supply_hot_water_temperature",
+   "classes": [],
    "markers": [
     "hot",
     "water",
@@ -1034,7 +1037,6 @@
     "sensor"
    ],
    "binding_scope": "own",
-   "classes": [],
    "scale": "DEG_C"
   },
   "terminal_unit_discharge_air_temperature": {
@@ -1056,6 +1058,7 @@
   },
   "terminal_unit_discharge_air_total_volume_flow_rate": {
    "name": "terminal_unit_discharge_air_total_volume_flow_rate",
+   "classes": [],
    "markers": [
     "total",
     "air",
@@ -1067,7 +1070,6 @@
     "min"
    ],
    "binding_scope": "aggregate",
-   "classes": [],
    "scale": "L-PER-SEC"
   },
   "terminal_unit_heating_valve_position_command": {
@@ -1112,6 +1114,7 @@
   },
   "weather_service_air_dew_point_temperature": {
    "name": "weather_service_air_dew_point_temperature",
+   "classes": [],
    "markers": [
     "weather",
     "outside",
@@ -1120,11 +1123,11 @@
     "sensor"
    ],
    "binding_scope": "weather",
-   "classes": [],
    "scale": "DEG_C"
   },
   "weather_service_air_relative_humidity": {
    "name": "weather_service_air_relative_humidity",
+   "classes": [],
    "markers": [
     "weather",
     "outside",
@@ -1133,11 +1136,11 @@
     "sensor"
    ],
    "binding_scope": "weather",
-   "classes": [],
    "scale": "PERCENT_RH"
   },
   "weather_service_air_temperature": {
    "name": "weather_service_air_temperature",
+   "classes": [],
    "markers": [
     "weather",
     "outside",
@@ -1146,11 +1149,11 @@
     "sensor"
    ],
    "binding_scope": "weather",
-   "classes": [],
    "scale": "DEG_C"
   },
   "weather_service_air_wet_bulb_temperature": {
    "name": "weather_service_air_wet_bulb_temperature",
+   "classes": [],
    "markers": [
     "weather",
     "outside",
@@ -1159,7 +1162,6 @@
     "sensor"
    ],
    "binding_scope": "weather",
-   "classes": [],
    "scale": "DEG_C"
   },
   "zone_air_co2": {
@@ -1218,6 +1220,9 @@
     "temp",
     "sp"
    ],
+   "optional": [
+    "effective"
+   ],
    "forbid": [
     "cooling",
     "heating",
@@ -1226,9 +1231,6 @@
     "standby",
     "max",
     "min"
-   ],
-   "optional": [
-    "effective"
    ],
    "binding_scope": "own",
    "scale": "DEG_C"
@@ -1245,6 +1247,9 @@
     "cooling",
     "sp"
    ],
+   "optional": [
+    "occ"
+   ],
    "forbid": [
     "heating",
     "unocc",
@@ -1252,9 +1257,6 @@
     "effective",
     "max",
     "min"
-   ],
-   "optional": [
-    "occ"
    ],
    "binding_scope": "own",
    "scale": "DEG_C"
@@ -1271,6 +1273,9 @@
     "heating",
     "sp"
    ],
+   "optional": [
+    "occ"
+   ],
    "forbid": [
     "cooling",
     "unocc",
@@ -1279,14 +1284,12 @@
     "max",
     "min"
    ],
-   "optional": [
-    "occ"
-   ],
    "binding_scope": "own",
    "scale": "DEG_C"
   },
   "zone_load_satisfied_status": {
    "name": "zone_load_satisfied_status",
+   "classes": [],
    "markers": [
     "zone",
     "load",
@@ -1296,8 +1299,14 @@
     "satisfied"
    ],
    "binding_scope": "derived",
-   "classes": [],
    "scale": "boolean"
+  },
+  "zone_satisfied_fraction": {
+   "name": "zone_satisfied_fraction",
+   "classes": [],
+   "markers": [],
+   "binding_scope": "derived",
+   "scale": "PERCENT"
   }
  },
  "sensor_sweep_roles": {
@@ -1434,7 +1443,7 @@
  "rules": [
   {
    "id": "FAN-RUNTIME-HOURS",
-   "description": "Fan running hours where supply_fan_command > 5% (normalized 0-1)",
+   "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
    "sql_file": "fan_runtime_hours.sql",
    "priority": "P0",
    "equipment_kinds": [],
@@ -1468,7 +1477,7 @@
    "unmapped_roles": [],
    "confirm_seconds": 900,
    "parameters": {
-    "zone_t_lo": 21.111111111,
+    "zone_t_lo": 20.5555556,
     "zone_t_hi": 23.888888889,
     "require_occupied": 1.0,
     "confirm_seconds": 900
@@ -3358,7 +3367,7 @@
    "confirm_seconds": 1800,
    "parameters": {
     "confirm_seconds": 1800.0,
-    "comfort_low": 21.111111,
+    "comfort_low": 20.5555556,
     "comfort_high": 23.888889
    },
    "operating_status": "exempt",
@@ -3392,6 +3401,38 @@
    },
    "operating_status": "exempt",
    "run_proof_note": "always-on detection: the proof is the signal and off samples must be seen"
+  },
+  {
+   "id": "SCHED-MOTOR-OFFHRS",
+   "description": "Motor on while unoccupied and zones satisfied.",
+   "sql_file": "sched_motor_offhrs.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "chiller"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "occupancy_status",
+    "zone_satisfied_fraction",
+    "supply_fan_operating_status",
+    "pump_operating_status",
+    "chilled_water_pump_operating_status",
+    "chiller_operating_status",
+    "compressor_operating_status",
+    "supply_fan_command",
+    "chilled_water_pump_command",
+    "condenser_water_pump_command",
+    "cooling_tower_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "confirm_seconds": 1800.0,
+    "zone_sat_fraction": 0.5
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "runtime outside the schedule: the proof is the signal"
   },
   {
    "id": "FCU-SENSOR-NULL",

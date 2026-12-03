@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = json.loads((ROOT / "tests/fixtures/hw_oat1_cases.json").read_text(encoding="utf-8"))
 CASES = FIXTURE["cases"]
 ROLE_MAP = json.loads((ROOT / "sql/fdd/role_map.json").read_text(encoding="utf-8"))
-PACK = json.loads((ROOT / "nf-app/rules/pack-postgres.json").read_text(encoding="utf-8"))
+PACK = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
 START = int(datetime(2026, 7, 1, tzinfo=timezone.utc).timestamp())
 STEP, N = 300, 49
 RULE = "HW-OAT-1"

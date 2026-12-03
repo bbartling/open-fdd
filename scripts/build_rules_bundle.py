@@ -11,7 +11,7 @@ Bundle layout (every text file LF, UTF-8):
     rules-manifest.json        per rule: id, title, equipment kinds, inputs (roles-file role, unit, required),
                                confirm_min, output columns, dialect notes, parity status; "files": sha256 + size of
                                every other entry
-    rules/postgres/<ID>.sql    rule SQL rendered at the shipped defaults (nf-app/rules/pack-postgres.json); PostgreSQL,
+    rules/postgres/<ID>.sql    rule SQL rendered at the shipped defaults (sql/fdd/generated/pack-postgres.json); PostgreSQL,
                                TimescaleDB and DuckDB run these files unchanged
     helpers/postgres.sql       fdd.* helper functions (sql/fdd/postgres/postgres_helpers.sql)
     helpers/duckdb.sql         the same helpers as DuckDB macros (sql/fdd/duckdb/duckdb_helpers.sql, #1645)
@@ -42,8 +42,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "nf"))
 import docs_units  # noqa: E402  (stdlib-only shared parity facts)
 
-PACK_PG = ROOT / "nf-app" / "rules" / "pack-postgres.json"
-CATALOG = ROOT / "nf-app" / "static" / "fdd-catalog.json"
+PACK_PG = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
+CATALOG = ROOT / "sql" / "fdd" / "generated" / "fdd-catalog.json"
 CONTRACT = ROOT / "sql" / "fdd" / "input_contract.json"
 CONTRACT_SQL = ROOT / "sql" / "fdd" / "input_contract.sql"
 ROLES = ROOT / "roles" / "openfdd-roles.json"

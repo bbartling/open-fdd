@@ -112,7 +112,7 @@ export function makeRun(pid, args, events, now = Date.now()) {
 /** Hook ids an installed Open-FDD app really has (from the manifests). Invoking any other id is a 404. */
 export function manifestHookIds(root) {
   const ids = new Set();
-  for (const rel of ["nf-app/app.json", "lite/app.json"]) {
+  for (const rel of ["nf-app/app.json"]) {
     try {
       const m = JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
       for (const h of m.hooks || []) ids.add(typeof h === "string" ? h : h.id);

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 JS = """
 const { buildDataset } = require(process.argv[1] + '/nf-app/tests/fixtures/synthetic_dataset.js');
-const pack = require(process.argv[1] + '/nf-app/rules/pack-postgres.json');
+const pack = require(process.argv[1] + '/sql/fdd/generated/pack-postgres.json');
 const opts = JSON.parse(process.argv[2]);
 process.stdout.write(JSON.stringify(buildDataset(pack, opts)));
 """

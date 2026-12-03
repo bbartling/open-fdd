@@ -155,7 +155,7 @@
 
   /**
    * Per siteRef of the given equips: { siteRef, schedule, tz, weekOf, occ } with the schedule NF binds to
-   * the site's occupancy point (else the 4.x default 50 h/week calendar), loaded once. Empty Map when
+   * the site's occupancy point (else the default 58 h/week calendar), loaded once. Empty Map when
    * schedule.js is not loaded (the view then draws no schedule split).
    */
   async function siteSchedules(ctx, eqs) {
@@ -221,6 +221,29 @@
     return def;
   }
 
+  /**
+   * Schedule reference: hours per ISO week as a dashed step line (holiday weeks step down), one per site. This is the
+   * default min-run-hours (bare-minimum occupied hours per week): the site schedule's hours, else the default 58 h/week calendar.
+   * groups = [{ site (siteSchedules entry), ks: week starts }]; multi = label the line with its site.
+   * Returns { refs: [{ site, label, end, weeks: Map(weekMs -> hours) }], series: [echarts line], defaultMin }.
+   */
+  function scheduleRefs(groups, multi) {
+    const S = sched(), refs = [], series = [];
+    let defaultMin = DEFAULT_MIN_RUN_HOURS;
+    if (!S) return { refs, series, defaultMin };
+    for (const { site, ks } of groups) {
+      if (!ks.length) continue;
+      const infos = ks.map((k) => S.weeklyScheduleInfo(site.schedule, k, site.tz));
+      const end = site.tz ? S.localWeekStartMs(ks[ks.length - 1] + 8 * 86400e3, site.tz) : ks[ks.length - 1] + WEEK_MS;
+      const label = infos[0].label + (multi ? ` · ${site.siteRef}` : "");
+      if (!refs.length) defaultMin = infos[0].hours;
+      refs.push({ site, label, end, weeks: new Map(ks.map((k, i) => [k, infos[i].hours])) });
+      series.push({ id: `schedule-ref:${site.siteRef}`, name: label, type: "line", step: "end", showSymbol: false, z: 5,
+        lineStyle: { width: 2, type: "dashed" }, data: [...ks.map((k, i) => [k, infos[i].hours]), [end, infos[infos.length - 1].hours]] });
+    }
+    return { refs, series, defaultMin };
+  }
+
   async function renderWeekly(el, ctx, motor, role) {
     const preferred = motor.signals.slice(0, motor.signals.indexOf(role));
     const eqs = ctx.equips.filter((eq) => !preferred.some((r) => ctx.first(eq, r)));
@@ -243,23 +266,10 @@
         { name: `${name} (after hours)`, type: "bar", stack: `eq${i}`, itemStyle: { ...color, decal: AFTER_HOURS_DECAL }, data: bars((w) => w.afterHours) },
       ];
     });
-    // Schedule reference: hours per ISO week as a step line (holiday weeks step down), one per site. This is the default
-    // min-run-hours (bare-minimum occupied hours per week): the site schedule's hours, else the 50 h/week calendar.
-    const S = sched(), refs = [];
-    let defaultMin = DEFAULT_MIN_RUN_HOURS;
-    if (S) {
-      for (const site of new Set(perEq.map((p) => p.site).filter(Boolean))) {
-        const ks = [...new Set(perEq.filter((p) => p.site === site).flatMap((p) => [...p.weeks.keys()]))].sort((a, b) => a - b);
-        if (!ks.length) continue;
-        const infos = ks.map((k) => S.weeklyScheduleInfo(site.schedule, k, site.tz));
-        const end = site.tz ? S.localWeekStartMs(ks[ks.length - 1] + 8 * 86400e3, site.tz) : ks[ks.length - 1] + WEEK_MS;
-        const label = infos[0].label + (sites.size > 1 ? ` · ${site.siteRef}` : "");
-        if (!refs.length) defaultMin = infos[0].hours;
-        refs.push({ site, label, end, weeks: new Map(ks.map((k, i) => [k, infos[i].hours])) });
-        series.push({ id: `schedule-ref:${site.siteRef}`, name: label, type: "line", step: "end", showSymbol: false, z: 5,
-          lineStyle: { width: 2, type: "dashed" }, data: [...ks.map((k, i) => [k, infos[i].hours]), [end, infos[infos.length - 1].hours]] });
-      }
-    }
+    const groups = [...new Set(perEq.map((p) => p.site).filter(Boolean))].map((site) => ({ site,
+      ks: [...new Set(perEq.filter((p) => p.site === site).flatMap((p) => [...p.weeks.keys()]))].sort((a, b) => a - b) }));
+    const { refs, series: refSeries, defaultMin } = scheduleRefs(groups, sites.size > 1);
+    series.push(...refSeries);
     const xEnd = Math.max(starts[starts.length - 1] + WEEK_MS, ...refs.map((r) => r.end));
     const bareMin = bareMinOf(perEq[0].site);
     if (motor.id === "fan" && ctx.kpi) {
@@ -320,6 +330,227 @@
         roles: { required: [role], optional: ["outdoor_air_intake_temperature", ...motor.signals.filter((r) => r !== role)] },
         render: (el, ctx) => renderWeekly(el, ctx, motor, role),
       });
+    });
+  }
+
+  // ================= weekly run hours of every motor =====================================
+  // One Overview chart for every motor family of the model (sql/analytics/motor_roles.json, as static/motor-roles.js):
+  // fans, pumps, compressors, chillers, boilers. The hours are the SQL analytic (motor_weekly_runtime.sql: status over
+  // command per equip and family, the 52-week cap, ambiguous families reported as skipped); this code only builds the
+  // grid, asks ctx.sqlAnalytics.motor and draws: one line per equip + family, a searchable legend outside the plot,
+  // the occupancy calendar's bare-minimum hours as the dashed reference line, skipped families in the note.
+  const MOTOR_DOC = globalThis.OFDD_MOTOR_ROLES || { max_weeks: 52, families: [] };
+  const MOTOR_ROLES = [...new Set(MOTOR_DOC.families.flatMap((f) => [...f.status, ...f.command]))];
+  const MOTOR_MAX_WEEKS = Number(MOTOR_DOC.max_weeks) || 52;
+  const MOTOR_REQUEST_CELLS = 2000000;           // the hook's grid budget per request (sql-analytics-client.js LIMITS.cells)
+  const familyLabel = (f) => String(f).replace(/_/g, " ");
+
+  /**
+   * The motor points of one equip with the role each is sent to the SQL under. A point can fill several roles (a chilled-water
+   * pump status also fills pump_operating_status): it goes under the best one (class match, then the most markers). A role
+   * only binds on equips that fit its equip_markers / equip_forbid (a tower fan command is not an AHU fan).
+   */
+  function motorPoints(eq, catalog) {
+    const m = new Set(markersOf(eq.rec));
+    const best = new Map();
+    for (const role of MOTOR_ROLES) {
+      const def = catalog && catalog.roles && catalog.roles[role];
+      if (!def || !(def.equip_markers || []).every((k) => hasKindMarker(m, k)) || (def.equip_forbid || []).some((k) => hasKindMarker(m, k))) continue;
+      for (const p of (eq.bound && eq.bound[role]) || []) {
+        const score = roleScore(p, role, def), cur = best.get(p.uuid);
+        if (!cur || score > cur.score || (score === cur.score && def.markers.length > cur.n)) best.set(p.uuid, { p, role, score, n: def.markers.length });
+      }
+    }
+    return [...best.values()];
+  }
+
+  /**
+   * Weekly run hours of every motor point of `eqs`: { series: [{ eq, family, signal, weeks: Map(weekMs -> hours) }],
+   * skipped: [{ eq, family, nPoints }], weekStarts, sites, trimmed }. The grid is the fine grid cut to the latest
+   * MOTOR_MAX_WEEKS weeks and sent in requests that stay under the hook's cell budget (one equip never splits).
+   */
+  async function motorWeeklyData(ctx, eqs) {
+    const cols = {}, pts = [];
+    eqs.forEach((eq, i) => {
+      for (const { p, role } of motorPoints(eq, ctx.catalog)) {
+        const col = `p${pts.length}`;
+        cols[col] = p;
+        pts.push({ i, role, col });
+      }
+    });
+    const empty = { series: [], skipped: [], weekStarts: [], sites: new Map(), trimmed: false };
+    if (!pts.length) return empty;
+    const [g0, sites] = await Promise.all([ctx.alignedFine(cols, { hours: ctx.hours }), siteSchedules(ctx, eqs)]);
+    if (!g0.t.length) return { ...empty, sites };
+    if (!ctx.sqlAnalytics || !ctx.sqlAnalytics.motor) throw new Error("SQL analytics engine unavailable (ctx.sqlAnalytics.motor)");
+    const cut = g0.t[g0.t.length - 1] - MOTOR_MAX_WEEKS * WEEK_MS;
+    const from = g0.t.findIndex((x) => x >= cut);
+    const g = from > 0 ? { ...g0, t: g0.t.slice(from), cols: Object.fromEntries(Object.entries(g0.cols).map(([k, v]) => [k, v.slice(from)])) } : g0;
+    // the site's own week boundaries (local Mondays), evaluated once per site on the grid
+    const weeksOf = new Map();
+    const weeksFor = (eq) => {
+      const ref = siteOf(eq);
+      if (!weeksOf.has(ref)) {
+        const site = sites.get(ref), weekOf = (site && site.weekOf) || weekStart, starts = new Set();
+        for (const x of g.t) { const k = weekOf(x); if (k != null && Number.isFinite(k)) starts.add(k); }
+        weeksOf.set(ref, [...starts].sort((a, b) => a - b));
+      }
+      return weeksOf.get(ref);
+    };
+    const budget = Math.max(1, Math.floor(MOTOR_REQUEST_CELLS / Math.max(1, g.t.length)));
+    const batches = [];
+    for (let i = 0; i < eqs.length; i++) {
+      const mine = pts.filter((p) => p.i === i);
+      if (!mine.length) continue;
+      let b = batches[batches.length - 1];
+      if (!b || b.length + mine.length > budget) batches.push(b = []);
+      b.push(...mine);
+    }
+    const series = new Map(), skipped = [];
+    for (const batch of batches) {
+      const sub = { t: g.t, cols: Object.fromEntries(batch.map((p) => [p.col, g.cols[p.col]])) };
+      const res = await ctx.sqlAnalytics.motor(sub, batch.map((p) => ({ key: p.col, equip: `e${p.i}`, role: p.role, motor: p.col, weeks: weeksFor(eqs[p.i]) })));
+      for (const r of res.rows) {
+        const key = `${r.equip}|${r.family}`;
+        if (!series.has(key)) series.set(key, { eq: eqs[Number(r.equip.slice(1))], family: r.family, signal: r.signal, weeks: new Map() });
+        series.get(key).weeks.set(r.weekStartMs, r.hours);
+      }
+      for (const r of res.skipped) skipped.push({ eq: eqs[Number(r.equip.slice(1))], family: r.family, nPoints: r.nPoints });
+    }
+    const weekStarts = [...new Set([...weeksOf.values()].flat())].sort((a, b) => a - b).slice(-MOTOR_MAX_WEEKS);
+    return { series: [...series.values()], skipped, weekStarts, sites, trimmed: g0.t.length !== g.t.length };
+  }
+
+  /**
+   * The legend as DOM, outside the plot: a search box, All / None for the matching rows, one toggle button per series
+   * (swatch + name). A click toggles the ECharts series through the (hidden) chart legend. `doc` is the document (null
+   * without a DOM). Styles are classes in style.css; the swatch colour is set through the CSSOM (allowed by the CSP).
+   * opts.mode "highlight" (the all-zones chart, which reuses this legend): hovering a name highlights its line, a click pins
+   * the highlight, the search box narrows which series are drawn, Clear resets all three; there is no All / None.
+   */
+  function mountMotorLegend(el, chart, items, doc, opts = {}) {
+    if (!doc || !el || !el.parentNode) return null;
+    const hl = opts.mode === "highlight";
+    const old = el.parentNode.querySelector ? el.parentNode.querySelector(".motor-legend") : null;
+    if (old) old.remove();
+    const mk = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const box = mk("div", "motor-legend"), bar = mk("div", "motor-legend-bar"), list = mk("div", "motor-legend-list");
+    const search = mk("input", "motor-legend-search");
+    search.type = "search"; search.placeholder = `Search ${items.length} ${hl ? "zones" : "series"}`; search.setAttribute("aria-label", "Search the legend");
+    const all = mk("button", "motor-legend-btn", hl ? "Clear" : "All"), none = mk("button", "motor-legend-btn", "None");
+    all.type = none.type = "button";
+    all.title = hl ? "Show every zone and drop the pinned highlights" : "Show the matching series"; none.title = "Hide the matching series";
+    const on = new Map(items.map((it) => [it.name, true]));
+    const pinned = new Set();
+    const act = (a) => { if (chart && chart.dispatchAction) chart.dispatchAction(a); };
+    const light = (name, v) => act({ type: v ? "highlight" : "downplay", seriesName: name });
+    const rows = items.map((it) => {
+      const b = mk("button", "motor-legend-item on");
+      b.type = "button"; b.dataset.name = it.name; b.title = it.title || it.name;
+      const sw = mk("span", it.ref ? "motor-legend-swatch ref" : "motor-legend-swatch");
+      if (sw.style) sw.style.background = it.color;
+      b.append(sw, mk("span", "motor-legend-name", it.name));
+      if (hl) {
+        b.addEventListener("click", () => {
+          const v = !pinned.has(it.name);
+          if (v) pinned.add(it.name); else pinned.delete(it.name);
+          b.classList.toggle("pin", v); b.setAttribute("aria-pressed", String(v)); light(it.name, v);
+        });
+        b.addEventListener("mouseenter", () => light(it.name, true));
+        b.addEventListener("mouseleave", () => { if (!pinned.has(it.name)) light(it.name, false); });
+      } else b.addEventListener("click", () => set(it.name, !on.get(it.name)));
+      return { it, b };
+    });
+    function set(name, v) {
+      on.set(name, v);
+      const row = rows.find((r) => r.it.name === name);
+      if (row) { row.b.classList.toggle("on", v); if (!hl) row.b.setAttribute("aria-pressed", String(v)); }
+      act({ type: v ? "legendSelect" : "legendUnSelect", name });
+    }
+    const shown = () => rows.filter((r) => !r.b.hidden);
+    search.addEventListener("input", () => {
+      const q = String(search.value || "").trim().toLowerCase();
+      for (const r of rows) {
+        const match = !q || r.it.name.toLowerCase().includes(q);
+        r.b.hidden = !match;
+        if (hl) set(r.it.name, match);          // the filter decides which zones are drawn
+      }
+    });
+    if (hl) {
+      all.addEventListener("click", () => {
+        for (const n of pinned) light(n, false);
+        pinned.clear(); search.value = "";
+        for (const r of rows) { r.b.hidden = false; r.b.classList.remove("pin"); r.b.setAttribute("aria-pressed", "false"); set(r.it.name, true); }
+      });
+    } else {
+      all.addEventListener("click", () => shown().forEach((r) => set(r.it.name, true)));
+      none.addEventListener("click", () => shown().forEach((r) => set(r.it.name, false)));
+    }
+    rows.forEach((r) => { r.b.setAttribute("aria-pressed", String(!hl)); list.append(r.b); });
+    bar.append(search, all);
+    if (!hl) bar.append(none);
+    box.append(bar, list);
+    el.parentNode.insertBefore(box, el.nextSibling);
+    return box;
+  }
+  M.mountMotorLegend = mountMotorLegend;
+
+  async function renderMotorWeekly(el, ctx) {
+    const d = await motorWeeklyData(ctx, ctx.equips);
+    const skippedText = d.skipped.length
+      ? `Skipped, two points of one kind on one equip (not summed): ${d.skipped.slice(0, 6).map((s) => `${eqName(s.eq)} · ${familyLabel(s.family)} (${s.nPoints} points)`).join(", ")}${d.skipped.length > 6 ? `, and ${d.skipped.length - 6} more` : ""}.`
+      : "";
+    if (!d.series.length) return ["no running time in this window.", skippedText].filter(Boolean).join(" ");
+    const multi = d.sites.size > 1;
+    const pal = typeof palette === "function" ? palette() : ["#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#0891b2"];
+    const ordered = [...d.series].sort((a, b) => eqName(a.eq).localeCompare(eqName(b.eq)) || a.family.localeCompare(b.family));
+    const used = new Map();
+    const lines = ordered.map((s, i) => {
+      let name = `${eqName(s.eq)} · ${familyLabel(s.family)}${multi ? ` · ${siteOf(s.eq)}` : ""}`;
+      const n = (used.get(name) || 0) + 1;
+      used.set(name, n);
+      if (n > 1) name += ` (${n})`;
+      const color = pal[i % pal.length];
+      // a week with no run time has no SQL row: it is drawn as 0 h; hours are kept unrounded (the tooltip formats them)
+      return { name, color, signal: s.signal, family: s.family, eq: s.eq,
+        total: [...s.weeks.values()].reduce((x, y) => x + y, 0),
+        data: d.weekStarts.map((k) => [k, s.weeks.get(k) || 0]) };
+    });
+    const groups = [...new Set(ordered.map((s) => d.sites.get(siteOf(s.eq))).filter(Boolean))].map((site) => ({ site, ks: d.weekStarts }));
+    const { refs, series: refSeries, defaultMin } = scheduleRefs(groups, multi);
+    const xMin = d.weekStarts[0], xMax = Math.max(d.weekStarts[d.weekStarts.length - 1] + WEEK_MS, ...refs.map((r) => r.end));
+    const tzs = [...new Set([...d.sites.values()].map((s) => s.tz || "UTC"))], tzLabel = tzs.length <= 1 ? tzs[0] || "UTC" : "site local";
+    const motorSeries = lines.map((l) => ({ name: l.name, type: "line", showSymbol: l.data.length <= 60, symbolSize: 4, connectNulls: false,
+      emphasis: { focus: "series" }, lineStyle: { width: 1.6, color: l.color }, itemStyle: { color: l.color }, data: l.data }));
+    const refNames = refSeries.map((r) => r.name);
+    const option = {
+      title: { text: "Weekly run hours: every motor", left: 8, top: 0 },
+      tooltip: { trigger: "item", formatter: (p) => (p.value ? esc(`${p.seriesName}: week ${M.isoWeekLabel(p.value[0] + 12 * 3600e3)}, ${+Number(p.value[1]).toFixed(1)} h`) : "") },
+      legend: { show: false, data: [...lines.map((l) => l.name), ...refNames] },       // the legend is the HTML one below the plot
+      grid: baseGrid({ top: 36, bottom: 44 }),
+      xAxis: { type: "time", min: xMin, max: xMax, name: `week of (${tzLabel})`, nameLocation: "middle", nameGap: 28 },
+      yAxis: { type: "value", name: "Run hours / week", min: 0 },
+      series: [...motorSeries, ...refSeries],
+    };
+    option.bareMinOccHoursPerWeek = bareMinOf(d.sites.get(siteOf(ordered[0].eq))) ?? defaultMin;
+    option.motorLegend = [...lines.map((l) => ({ name: l.name, color: l.color, title: `${l.name}: ${familyLabel(l.family)} from ${l.signal.replace(/_/g, " ")}, ${+l.total.toFixed(0)} h in range` })),
+      ...refSeries.map((r) => ({ name: r.name, color: "#888", ref: true, title: "bare-minimum occupied hours per week" }))];
+    option.motorSkipped = d.skipped.map((s) => ({ equip: eqName(s.eq), family: s.family, nPoints: s.nPoints }));
+    const chart = ctx.chart(el);
+    ofddRender(chart, option, "motors_weekly_runtime");
+    mountMotorLegend(el, chart, option.motorLegend, typeof document !== "undefined" ? document : null);
+    const head = [`${lines.length} motor${lines.length === 1 ? "" : "s"}, ${d.weekStarts.length} ISO week${d.weekStarts.length === 1 ? "" : "s"} (${tzLabel}), at most ${MOTOR_MAX_WEEKS}${d.trimmed ? " (older history not shown)" : ""}`,
+      "on = signal > 5%, status over command; a week with no run time is 0 h",
+      refs.length ? `dashed = bare-minimum occupied hours/week (${refs.map((r) => r.label).join(", ")})` : ""].filter(Boolean).join("; ");
+    return skippedText ? `${head}. ${skippedText}` : head;
+  }
+
+  if (MOTOR_ROLES.length) {
+    rcxView({
+      id: "motor-weekly", group: "Run hours", title: "Weekly run hours: every motor", wide: true,
+      kinds: [], scope: "site", hours: MOTOR_MAX_WEEKS * 168, fine: true,
+      roles: { required: [], anyOf: MOTOR_ROLES, optional: [] },
+      render: renderMotorWeekly,
     });
   }
 

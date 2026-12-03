@@ -1,5 +1,7 @@
-// Overview occupancy calendar editor (Full edition). Uses the tuning hook's OCC-CALENDAR document, revision-checked,
-// per site. No NF schedules or BACnet writes. A failed GET leaves editing disabled (never silently overwrite a saved
+// Overview occupancy calendar editor. On the Timescale backend it uses the tuning hook's OCC-CALENDAR document,
+// revision-checked, per site. On DuckDB without a Timescale option the calendar lives in the app option `schedule`
+// (the same document as JSON, one per app): the editor reads it and shows the JSON to paste back, read only (the page
+// has no safe way to write app options with the viewer's credentials). No NF schedules or BACnet writes. A failed GET leaves editing disabled (never silently overwrite a saved
 // calendar). Draft changes immediately redraw the weekly reference line; Save persists the whole document atomically.
 (function (root) {
   "use strict";
@@ -17,6 +19,20 @@
     for (const [k, v] of Object.entries(attrs)) e[k] = v;
     return e;
   };
+  const engineId = () => {
+    try { const b = document.getElementById("engineBuild"); return (b && b.dataset && b.dataset.ofddEngine) || ""; } catch (e) { return ""; }
+  };
+  const optValue = (o) => (o && o.value && typeof o.value === "object" ? Object.values(o.value)[0] : o && o.value);
+  /** The app's options from GET /api/v1/apps (read only): { timescale: bool, schedule: string } */
+  async function readAppOptions() {
+    const appId = ((typeof location === "undefined" ? "" : String(location.pathname || "")).match(/\/apps\/static\/([^/]+)\//) || [])[1];
+    if (typeof root.api !== "function" || !appId) throw new Error("app options unavailable");
+    const list = (await root.api("/api/v1/apps")).applications || [];
+    const app = list.find((a) => a.id === appId);
+    if (!app) throw new Error("app options unavailable");
+    const get = (n) => { const v = optValue((app.options || []).find((o) => o && o.name === n)); return v == null ? "" : String(v).trim(); };
+    return { timescale: get("timescale") !== "", schedule: get("schedule") };
+  }
   async function render({ site, timezone, onChange }) {
     const host = document.getElementById("overviewOccupancy");
     if (!host || !O()) return;
@@ -26,17 +42,31 @@
     if (!states.has(site)) {
       host.textContent = "Loading occupancy calendar…";
       try {
-        const answer = await root.ofddTuning.callHook({ action: "get", site, scope: "site", rule_id: O().RULE_ID });
-        if (!answer.ok) throw new Error(answer.error || "calendar unavailable");
-        const saved = answer.source === "saved";
-        // an unsaved default starts in the site's own zone; a saved calendar keeps the zone it was saved with
-        const calendar = saved ? O().normalizeCalendar(answer.calendar, { tz: timezone }) : O().defaultCalendar(timezone);
-        // a newer render (the user left and came back) owns the shared state: drop this older answer
-        if (gen !== generation || states.has(site)) return;
-        states.set(site, { calendar, saved: saved ? JSON.stringify(calendar) : "", revision: answer.active?.site?.revision || 0, error: "", saveError: "", busy: false, stored: saved, view: null });
-        // only a SAVED calendar drives the charts; until then they keep the site's NF schedule (or the 4.x default)
-        if (saved) root.ofddOccCalendars[site] = calendar;
-        else delete root.ofddOccCalendars[site];
+        // DuckDB build, no Timescale option: the calendar is the app option `schedule` (the tuning hook needs Timescale)
+        const opts = engineId() === "duckdb" ? await readAppOptions() : null;
+        if (opts && !opts.timescale) {
+          let calendar = O().defaultCalendar(timezone), optionError = "";
+          if (opts.schedule) {
+            try { calendar = O().normalizeCalendar(JSON.parse(opts.schedule), { tz: timezone, strict: true }); } catch (e) { optionError = `The \`schedule\` app option is not usable (${e.message || e}); the default applies`; }
+          }
+          const stored = !!opts.schedule && !optionError;
+          if (gen !== generation || states.has(site)) return;
+          states.set(site, { calendar, saved: stored ? JSON.stringify(calendar) : "", revision: 0, error: "", saveError: "", busy: false, stored, view: null, option: true, optionError });
+          if (stored) root.ofddOccCalendars[site] = calendar;
+          else delete root.ofddOccCalendars[site];
+        } else {
+          const answer = await root.ofddTuning.callHook({ action: "get", site, scope: "site", rule_id: O().RULE_ID });
+          if (!answer.ok) throw new Error(answer.error || "calendar unavailable");
+          const saved = answer.source === "saved";
+          // an unsaved default starts in the site's own zone; a saved calendar keeps the zone it was saved with
+          const calendar = saved ? O().normalizeCalendar(answer.calendar, { tz: timezone }) : O().defaultCalendar(timezone);
+          // a newer render (the user left and came back) owns the shared state: drop this older answer
+          if (gen !== generation || states.has(site)) return;
+          states.set(site, { calendar, saved: saved ? JSON.stringify(calendar) : "", revision: answer.active?.site?.revision || 0, error: "", saveError: "", busy: false, stored: saved, view: null });
+          // only a SAVED calendar drives the charts; until then they keep the site's NF schedule (or the default)
+          if (saved) root.ofddOccCalendars[site] = calendar;
+          else delete root.ofddOccCalendars[site];
+        }
       } catch (e) {
         if (gen !== generation) return;
         host.replaceChildren(node("h3", "Weekly occupancy calendar"), node("p", `Read only: ${e.message || e}`, { className: "hint", role: "status" }));
@@ -51,7 +81,7 @@
     const details = node("details", null, { className: "occ-editor" });
     const sum = node("summary", "Weekly occupancy calendar");
     const hours = node("strong", "", { id: "occHours" });
-    const note = node("p", "Times are local to the site. An end at or before start wraps past midnight. Edits update the weekly reference line live; Save stores this site’s calendar.", { className: "hint" });
+    const note = node("p", "Times are local to the site. An end at or before start wraps past midnight. Edits update the weekly reference line live; " + (st.option ? "copy the JSON below into the `schedule` app option to keep them." : "Save stores this site’s calendar."), { className: "hint" });
     const zoneLabel = node("label", "Site timezone ");
     const zone = node("input", null, { type: "text", value: st.calendar.timezone, id: "occTimezone", required: true });
     zoneLabel.append(zone);
@@ -75,7 +105,7 @@
     table.append(body);
     const status = node("span", "", { className: "hint", role: "status", id: "occStatus" });
     const save = node("button", "Save occupancy calendar", { type: "button", className: "btn", id: "occSave" });
-    const reset = node("button", "Use default (60 h/week)", { type: "button", className: "btn", id: "occDefault" });
+    const reset = node("button", `Use default (${+O().occupiedHoursPerWeek(O().defaultCalendar()).toFixed(2)} h/week)`, { type: "button", className: "btn", id: "occDefault" });
     const redraw = () => { if (onChange) Promise.resolve(onChange()).catch(() => {}); };
     // ---- occupied zone temperature range (5.0.22): a low / high slider saved with the calendar, stored in degC ----
     const sys = system(), spec = ZB().sliderSpec(sys);
@@ -149,11 +179,18 @@
       hours.textContent = `Bare-min occupied hours/week: ${h}`;
       const dirty = JSON.stringify(st.calendar) !== st.saved;
       save.textContent = st.stored ? "Save occupancy calendar" : "Save and use this calendar";
-      status.textContent = st.error || st.saveError || (st.busy ? "Saving…" : !st.stored && !st.touched
-        ? "Not saved yet: the weekly charts use the site's NF schedule, else the 4.x default (50 h/week), until you save"
-        : dirty ? "Unsaved changes (the charts preview them)" : `Saved (revision ${st.revision})`);
+      const defHours = +O().occupiedHoursPerWeek(O().defaultCalendar()).toFixed(2);
+      status.textContent = st.option
+        ? st.error || st.optionError || (st.touched
+          ? "Read only here: copy the JSON below into the `schedule` app option in the NF console to use it (the charts preview it)"
+          : st.stored ? "Using the `schedule` app option (change it in the NF console)"
+            : `No \`schedule\` app option set: the site's NF schedule, else the default (${defHours} h/week), applies`)
+        : st.error || st.saveError || (st.busy ? "Saving…" : !st.stored && !st.touched
+          ? `Not saved yet: the weekly charts use the site's NF schedule, else the default (${defHours} h/week), until you save`
+          : dirty ? "Unsaved changes (the charts preview them)" : `Saved (revision ${st.revision})`);
+      if (st.option) { optionJson.value = JSON.stringify(st.calendar, null, 2); save.hidden = true; zbSave.hidden = true; }
       // a failed Save keeps the draft and leaves Save enabled to retry; only an invalid draft disables it
-      save.disabled = st.busy || !!st.error || (!dirty && !st.saveError);
+      save.disabled = st.option || st.busy || !!st.error || (!dirty && !st.saveError);
       zbSave.disabled = save.disabled; zbDefault.disabled = st.busy; zbLo.disabled = st.busy; zbHi.disabled = st.busy;
       zbStatus.textContent = status.textContent;
       reset.disabled = st.busy;
@@ -186,7 +223,11 @@
     };
     save.addEventListener("click", doSave);
     zbSave.addEventListener("click", doSave);     // one document: the calendar and its zone range save together
+    // DuckDB: no Save button, the current draft as the JSON to paste into the `schedule` app option
+    const optionJson = node("textarea", null, { id: "occOptionJson", readOnly: true, rows: 12, className: "occ-json" });
+    optionJson.setAttribute("aria-label", "Calendar JSON for the schedule app option");
     details.append(sum, hours, note, zoneLabel, table, save, reset, status);
+    if (st.option) details.append(optionJson);
     st.view = () => { drawBand(); drawState(); };
     host.replaceChildren(zbPanel, details); drawBand(); drawState();
   }

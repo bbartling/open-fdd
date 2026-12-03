@@ -13,6 +13,7 @@
   function plainRuntimeSpecs(t, specs) {
     return specs.map((s) => {
       const out = { key: s.key, motor: s.motor, oat: s.oat || null, weeks: null, occupied: null };
+      if (s.equip != null) { out.equip = String(s.equip); out.role = String(s.role); }   // the motor chart: one spec per point
       if (Array.isArray(s.weeks)) out.weeks = s.weeks;
       else if (s.weekOf) {
         const starts = new Set();
@@ -58,10 +59,12 @@
   // Supported request size: a year of the 300 s fine grid per series, at most 256 series and 2 M cells per request.
   // The hook decodes untrusted JSON: every dimension is checked BEFORE anything is allocated, and a request over
   // budget fails with a clear error (never a silent truncation of real history).
-  const LIMITS = { rows: 110000, cols: 256, cells: 2000000 };
+  // zoneband sends one column per zone and boxplot one per series and proof signal, so they may carry more columns (a campus);
+  // the cell budget still bounds the work.
+  const LIMITS = { rows: 110000, cols: 256, zoneCols: 4096, boxCols: 4096, cells: 2000000 };
   const isCount = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 
-  function decodeGrid(w) {
+  function decodeGrid(w, { maxCols = LIMITS.cols } = {}) {
     const bad = (m) => { throw new Error(`sql_grid: ${m}`); };
     if (!w || typeof w !== "object") bad("grid must be an object");
     let n;
@@ -74,7 +77,7 @@
       n = w.t.n;
     } else bad("t must be an array or {t0, step, n}");
     const entries = Object.entries(w.cols && typeof w.cols === "object" ? w.cols : {});
-    if (entries.length > LIMITS.cols) bad(`${entries.length} columns exceeds the supported ${LIMITS.cols}`);
+    if (entries.length > maxCols) bad(`${entries.length} columns exceeds the supported ${maxCols}`);
     if (entries.length * n > LIMITS.cells) bad(`${entries.length} x ${n} cells exceeds the supported ${LIMITS.cells}`);
     // validate every run (finite or null value, positive integer count, counts summing to n) before expanding any
     for (const [k, runs] of entries) {
@@ -110,6 +113,7 @@
     if (!Array.isArray(specs) || specs.length > LIMITS.cols) bad(`specs must be an array of at most ${LIMITS.cols}`);
     for (const s of specs) {
       if (!s || typeof s !== "object") bad("each spec is an object");
+      if (s.equip != null && (typeof s.equip !== "string" || typeof s.role !== "string")) bad("spec equip and role must be strings");
       for (const k of ["weeks", "occupancy_status"]) {
         const max = LIMITS.rows;
         const a = s[k];
@@ -134,17 +138,37 @@
   }
 
   /** A client calling `call(args) -> hook answer`; the answer's `result` is decoded back to the in-process shapes. */
+  const MEMO_MAX = 32, MEMO_MAX_CHARS = 1000000;   // at most 32 answers, each keyed by a request of at most ~1 M characters
   function makeClient(call) {
-    const run = async (kind, g, specs) => {
+    // identical (kind, grid, specs) calls share one hook run; the promise is cached, a rejection is dropped
+    const memo = new Map();
+    const run = (kind, g, specs) => {
       const args = { tool: "sql_grid", kind, grid: JSON.stringify(encodeGrid(g)) };
-      if (specs) args.specs = JSON.stringify(kind === "runtime" ? plainRuntimeSpecs(Array.from(g.t), specs) : specs);
-      const ans = await call(args);
-      if (!ans || !ans.ok) throw new Error(`SQL analytics (${kind}) failed: ${(ans && ans.error) || "no answer"}`);
-      return decodeResult(kind, ans.result);
+      if (specs) args.specs = JSON.stringify(kind === "runtime" || kind === "motor" ? plainRuntimeSpecs(Array.from(g.t), specs) : specs);
+      const key = `${kind}
+${args.grid}
+${args.specs || ""}`;
+      const hit = memo.get(key);
+      if (hit) { memo.delete(key); memo.set(key, hit); return hit.then(decodeCopy(kind)); }
+      const p = (async () => {
+        const ans = await call(args);
+        if (!ans || !ans.ok) throw new Error(`SQL analytics (${kind}) failed: ${(ans && ans.error) || "no answer"}`);
+        return ans.result;
+      })();
+      if (key.length > MEMO_MAX_CHARS) return p.then(decodeCopy(kind));   // a very large request is not kept in memory
+      memo.set(key, p);
+      if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value);
+      p.catch(() => { if (memo.get(key) === p) memo.delete(key); });
+      return p.then(decodeCopy(kind));
     };
+    // cache the raw JSON-shaped result; decode a fresh copy per caller (JSON round trip: the answer is JSON, and vm sandboxes lack structuredClone)
+    function decodeCopy(kind) { return (r) => decodeResult(kind, JSON.parse(JSON.stringify(r))); }
     return {
       runtime: (g, specs) => run("runtime", g, specs),
       mech: (g, specs) => run("mech", g, specs),
+      motor: (g, specs) => run("motor", g, specs),
+      zoneBand: (g, opts) => run("zoneband", g, [{ bucket_seconds: opts.bucketSeconds, min_zones: opts.minZones }]),
+      boxPlot: (g, opts) => run("boxplot", g, [{ series: opts.series, proofs: opts.proofs || [], use_filter: opts.useFilter !== false, per_series: opts.perSeries, total: opts.total }]),
       econ: (g) => run("econ", g),
       bas: (g) => run("bas", g),
     };
@@ -156,11 +180,23 @@
     const base = `/api/v1/apps/${appId}/hooks/analytics`;
     return (async () => {
       const { pid } = await root.api(base, args);
+      const pidOf = (r) => String((r && r.pid) ?? (r && r.run && r.run.pid));   // NF sends pids as strings
+      const mine = (r) => pidOf(r) === String(pid);
+      const listRuns = async (q) => (await root.api(`${base}/runs?${q}&include_results=true&include_logs=true`)).runs || [];
       const deadline = Date.now() + 120e3;
+      let wait = 150;
       while (Date.now() < deadline) {
-        await new Promise((ok) => setTimeout(ok, 500));
-        const runs = (await root.api(`${base}/runs?page_size=10&include_results=true&include_logs=true`)).runs || [];
-        const run = runs.find((r) => r.pid === pid || (r.run && r.run.pid === pid));
+        await new Promise((ok) => setTimeout(ok, wait));
+        wait = Math.min(1000, Math.round(wait * 1.5));
+        const runs = await listRuns("page_size=10");
+        let run = runs.find(mine);
+        // Many newer runs (the Overview fires many sql_grid calls at once) push ours off page one. Run pids are
+        // per-hook sequential and the list is newest first, so jump to it by offset; else scan a window around it.
+        const ahead = runs.length ? Number(pidOf(runs[0])) - Number(pid) : NaN;
+        if (!run && ahead > 0 && Number.isFinite(ahead)) {
+          run = (await listRuns(`page_size=1&page_offset=${ahead}`)).find(mine)
+            || (await listRuns(`page_size=10&page_offset=${Math.max(0, ahead - 5)}`)).find(mine);
+        }
         if (!run) continue;
         const state = String(run.state || run.status || "").toUpperCase();
         if (/RUNNING|PENDING|ENQUEUED|SCHEDULED/.test(state)) continue;

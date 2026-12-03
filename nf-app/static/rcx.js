@@ -15,7 +15,7 @@ const RCX_VIEWS = [];
 const RCX_MORE_GROUPS = new Set(["Scatter plots", "Metering", "Energy", "VAV"]);
 const RCX_MORE_IDS = new Set([
   "economizer-delta", "economizer-mat-residual", "economizer-temps",
-  "ahu_dats", "ahu_mats", "ahu_rats", "ahu_dampers", "fan_speeds", "duct_static_ts", "duct_static_box",
+  "ahu_dats", "ahu_dats_box", "ahu_mats", "ahu_rats", "ahu_dampers", "fan_speeds", "duct_static_ts", "duct_static_box",
 ]);
 /** @param {RcxViewDef} view @returns {"overview" | "more"} */
 function viewPlace(view) {
@@ -150,7 +150,7 @@ function rcxDispSeries(arr, siUnit, delta = false) {
  *   ctx.weather         site weather points (tagged `weather`)
  *   ctx.ahuOn           true when the tab's "AHU on" filter is active
  *   ctx.feedingAhu(eq)  { ahu, assumed } the AHU that feeds a VAV (airRef; the site's only AHU = assumed), or null
- *   ctx.ahuMask(eq, windowSec)  async: { on: Map(bucket ms -> bool), ahu, assumed, role } or null (no fan signal)
+ *   ctx.ahuMask(eq, windowSec)  async (eq = a VAV, or an AHU for its own fan): { on: Map(bucket ms -> bool), ahu, assumed, role } or null (no fan signal)
  *   ctx.kpi(tile)       publish a summary tile { id, label, value, sub?, tone?, order? } for the tab's KPI row
  *   ctx.model, ctx.catalog, ctx.view
  */
@@ -276,7 +276,8 @@ function rcxContext(view, equips, hours, model, catalog, range = null, siteTz = 
   };
   const maskCache = extra.maskCache || new Map();    // AHU fan point + window -> pending mask (VAVs share their AHU; the tab shares it across cards)
   const ahuMask = async (eq, windowSec = RCX_FINE_SEC) => {
-    const f = feedingAhu(eq);
+    const own = { ahu: { rec: eq.rec, id: eq.id, name: eq.name }, assumed: false };
+    const f = (eq.kinds || []).includes("ahu") ? own : feedingAhu(eq);   // an AHU's run proof is its own fan, even when another AHU/DOAS feeds it
     const fan = f && f.ahu ? fanOf(f.ahu) : null;
     if (!fan) return null;
     const key = `${fan.p.uuid}|${windowSec}`;

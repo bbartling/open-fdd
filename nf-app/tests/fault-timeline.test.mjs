@@ -540,3 +540,41 @@ test("#1636: a saved occupancy calendar wins over the NF schedule (holiday ignor
     createEngine: async (o) => ({ ...(await createEngine(o)), ruleConfigOverrides: async () => [resetRow] }) });
   assert.ok(logs2.some((l) => /occupancy_status synthesized from schedule/.test(l)), logs2.join("\n"));
 });
+
+test("app option `schedule`: wins over the NF schedule on DuckDB, loses to a saved Timescale calendar, an invalid one is logged and ignored", async () => {
+  const now = wall(2026, 10, 23, 20, 0, "America/Chicago");
+  const { createEngine } = require("../hooks/lib/engines.js");
+  const days = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) =>
+    [d, { occupied: d !== "sat" && d !== "sun", start: "02:00", end: "22:00" }]));
+  const option = JSON.stringify({ timezone: "America/Chicago", days });
+  const run = async (config, rows = []) => {
+    const http = vavSetup(A, { nowMs: now }).http, logs = [];
+    const summary = await hook.runFdd({ sdk: { http, logEvent: (m) => logs.push(m) }, config: { engine: "duckdb", windowHours: 72, equips: ["VAV-9"], ...config }, now,
+      createEngine: async (o) => ({ ...(await createEngine(o)), ruleConfigOverrides: async () => rows }) });
+    return { summary, logs, http };
+  };
+  // the option: the calendar's hours (holiday ignored), source "option", no revision
+  const a = await run({ schedule: option });
+  assert.equal(a.summary.errors, 0, a.logs.join("\n"));
+  assert.ok(a.logs.some((l) => /occupancy_status synthesized from option \(occupancy calendar 100 h\/week \(America\/Chicago\) \(app option schedule\)/.test(l)), a.logs.join("\n"));
+  assert.deepEqual(a.summary.occupancy["site-a"], { source: "option", revision: null });
+  const w = written(a.http);
+  const samples = w.data.get(timelineRec(w, "site-a", "VAV-1", "VAV-9").uuid);
+  const cell = (h, m, d) => samples.find(([t]) => t === wall(2026, 10, d, h, m, "America/Chicago"));
+  assert.equal(cell(3, 0, 21)[1], 1, "03:00 is occupied in the option (the NF schedule said unoccupied)");
+  assert.equal(cell(12, 0, 22)[1], 1, "the NF schedule's holiday does not apply");
+  // a saved calendar (Timescale rule_config) beats the option
+  const row = { site_id: "site-a", rule_id: "OCC-CALENDAR", scope_key: "site", revision: 7, parameters: { version: 1, calendar: { timezone: "America/Chicago", days } } };
+  const b = await run({ schedule: JSON.stringify({ timezone: "America/Chicago", days: { mon: { occupied: false } } }) }, [row]);
+  assert.deepEqual(b.summary.occupancy["site-a"], { source: "calendar", revision: 7 });
+  // invalid JSON / invalid calendar: logged with the reason, the NF schedule is used, the run is unharmed
+  for (const bad of ["{not json", JSON.stringify({ days: { mon: { start: "25:00" } } }), "[1]"]) {
+    const c = await run({ schedule: bad });
+    assert.equal(c.summary.errors, 0, c.logs.join("\n"));
+    assert.ok(c.logs.some((l) => /app option "schedule" .*; ignored/.test(l)), c.logs.join("\n"));
+    assert.equal(c.summary.occupancy["site-a"].source, "schedule");
+  }
+  // blank = not set
+  const d = await run({ schedule: "  " });
+  assert.equal(d.summary.occupancy["site-a"].source, "schedule");
+});

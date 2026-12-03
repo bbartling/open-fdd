@@ -1,5 +1,5 @@
 // GENERATED COPY of shared/static/chart-page.js by scripts/nf/sync_shared.py: edit the source, then re-run the script.
-// chart.html (both editions; source: shared/static/chart-page.js): one catalog chart per window (charts.js), chosen by the query string.
+// chart.html (source: shared/static/chart-page.js): one catalog chart per window (charts.js), chosen by the query string.
 // Needs nf.js, model.js, theme.js and charts.js loaded first.
 
 /** @param {string} id @returns {AnyEl} */
@@ -46,7 +46,7 @@ async function draw() {
 }
 
 async function main() {
-  // The unit toggle (Timescale install only, units.js) lives in the dashboard; follow it when it changes.
+  // The unit toggle (units.js) lives in the dashboard; follow it when it changes.
   window.addEventListener("storage", (e) => { if (e.key === "openfdd-units") draw(); });
   await whenAuthReady();
   await loadSiteTimeZoneSources();

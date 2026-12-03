@@ -101,18 +101,27 @@ SCHED247_MIN_COMPLETENESS = 0.9
 SCHED247_MIN_WINDOW_SECONDS = 86400.0
 
 
-def _sched247_ranked_proof(d: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+# SCHED-MOTOR-OFFHRS: the run-proof list of sql/fdd/run_proof.json (own.status, then own.command), same ranking as SQL.
+SCHED_MOTOR_STATUS_ROLES = ("supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status",
+                            "chiller_operating_status", "compressor_operating_status")
+SCHED_MOTOR_COMMAND_ROLES = ("supply_fan_command", "chilled_water_pump_command", "condenser_water_pump_command",
+                             "cooling_tower_fan_command")
+
+
+def _sched247_ranked_proof(d: pd.DataFrame, status_roles=None, command_roles=None) -> tuple[pd.Series, pd.Series]:
     """Per sample: (on, known). The first non-null status wins over any command; neither is unknown (not OFF)."""
+    status_roles = SCHED247_STATUS_ROLES if status_roles is None else status_roles
+    command_roles = SCHED247_COMMAND_ROLES if command_roles is None else command_roles
     on = pd.Series(np.nan, index=d.index, dtype=float)
     source = pd.Series("", index=d.index, dtype=object)
-    for role in SCHED247_STATUS_ROLES:
+    for role in status_roles:
         if role not in d.columns:
             continue
         vals = pd.to_numeric(d[role], errors="coerce")
         fill = on.isna() & vals.notna()
         on = on.where(~fill, (vals > SCHED247_ON_THRESHOLD).astype(float))
         source = source.where(~fill, role)
-    for role in SCHED247_COMMAND_ROLES:
+    for role in command_roles:
         if role not in d.columns:
             continue
         vals = norm_cmd(d[role], representation="fraction")
@@ -120,6 +129,31 @@ def _sched247_ranked_proof(d: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
         on = on.where(~fill, (vals > SCHED247_COMMAND_ON).astype(float))
         source = source.where(~fill, f"{role} (cmd)")
     return on, source
+
+
+def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
+    """Motor proven ON outside occupancy while the site's zones are already satisfied (SCHED-MOTOR-OFFHRS).
+
+    Fault mask: ``occupancy_status`` unoccupied (<= 0.05, or an unoccupied label as in SCHED-1) AND
+    ``zone_satisfied_fraction`` (PERCENT 0-100, supplied by the FDD hook from the zone temperatures: per feeding AHU or
+    site wide) >= 100 * ``zone_sat_fraction`` AND the ranked run proof (status > 0.05, else command > 0.5) says ON.
+    A sample with any of the three unknown is not assessed: never a fault (SQL: not covered time either). An unrecognised
+    occupancy string counts as occupied (assessed), like the other SCHED rules; only the equipment's own proof roles count.
+    """
+    d.attrs.pop("sched_motor_assessed", None)
+    if "occupancy_status" not in d.columns or "zone_satisfied_fraction" not in d.columns:
+        return _false(d.index)
+    occ_raw = d["occupancy_status"]
+    occ_str = occ_raw.astype(str).str.strip().str.lower()
+    label_unocc = occ_str.isin({"unoccupied", "unocc", "off", "false", "night", "standby", "setback", "no"})
+    occ_num = pd.to_numeric(occ_raw, errors="coerce")
+    unoccupied = label_unocc | (occ_num.notna() & (occ_num <= 0.05))
+    frac = pd.to_numeric(d["zone_satisfied_fraction"], errors="coerce")
+    on, _source = _sched247_ranked_proof(d, SCHED_MOTOR_STATUS_ROLES, SCHED_MOTOR_COMMAND_ROLES)
+    assessed = occ_raw.notna() & frac.notna() & on.notna()
+    d.attrs["sched_motor_assessed"] = assessed   # the fault_pct denominator (SQL covered time): runner.py passes it as pct_mask
+    satisfied = frac >= 100.0 * _f(p, "zone_sat_fraction", 0.5) - 1e-9   # float guard, as in the SQL
+    return (assessed & unoccupied & satisfied & (on == 1.0)).fillna(False).astype(bool)
 
 
 def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
@@ -1382,14 +1416,14 @@ def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Serie
 
 def _zone_comfort_band(p: dict | None, role_units: dict | None = None) -> tuple[float, float]:
     _ = role_units
-    lo = _f(p, "zone_lo", 21.111111)
+    lo = _f(p, "zone_lo", 20.555556)
     hi = _f(p, "zone_hi", 23.888889)
     return lo, hi
 
 
 def vav1(d, p, poll):
     """Comfort band during occupied hours when a schedule or occ column is set."""
-    lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 21.111111))
+    lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 20.555556))
     hi = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_hi", 23.888889))
     zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
     occupied, _src = vav1_occupied_mask(d, p)
@@ -1992,7 +2026,7 @@ def sched1(d, p, poll):
     base = unoccupied & as_bool(d["supply_fan_operating_status"])
     if "zone_air_temperature" not in d.columns or d["zone_air_temperature"].notna().sum() == 0:
         return base
-    lo = _f(p, "comfort_low", 21.111111)
+    lo = _f(p, "comfort_low", 20.555556)
     hi = _f(p, "comfort_high", 23.888889)
     zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
     in_band = zt.notna() & (zt >= lo) & (zt <= hi)
@@ -2423,7 +2457,7 @@ RULES: list[CookbookRule] = [
         "comfort band OR all mapped AHU SAT within sat_band of setpoint. Default confirm 30 min.",
         __import__("open_fdd.rules.economizer_weather", fromlist=["chw_noload1_compute"]).chw_noload1_compute,
         params=[
-            CookbookParam("comfort_low", "Comfort low", "°C", 15.555556, 25.555556, 0.277778, 21.111111),
+            CookbookParam("comfort_low", "Comfort low", "°C", 15.555556, 25.555556, 0.277778, 20.555556),
             CookbookParam("comfort_high", "Comfort high", "°C", 20.0, 29.444444, 0.277778, 23.888889),
             CookbookParam("sat_band", "AHU SAT≈SP band", "Δ°C", 0.277778, 3.333333, 0.277778, 1.111111),
             CookbookParam("confirm_min", "Fault confirm delay", "min", 0.0, 60.0, 1.0, 30.0),
@@ -2546,11 +2580,11 @@ RULES: list[CookbookRule] = [
     # --- VAV zones ---
     CookbookRule("VAV-1", "Zone comfort band", "vav", ["vav", "zone_other", "heatpump", "baseboard"],
         ["zone_air_temperature"],
-        "Zone temp outside zone_lo–zone_hi (default 21.1–23.9 °C) during occupied hours when an "
+        "Zone temp outside zone_lo–zone_hi (default 20.6–23.9 °C) during occupied hours when an "
         "occupancy column or Overview calendar is set (require_occupied, default on). "
         "Unoccupied setback stays on VAV-2.",
         vav1, params=[
-            CookbookParam("zone_lo", "Zone low", "°C", 12.777778, 22.222222, 0.5, 21.111111),
+            CookbookParam("zone_lo", "Zone low", "°C", 12.777778, 22.222222, 0.5, 20.555556),
             CookbookParam("zone_hi", "Zone high", "°C", 22.222222, 29.444444, 0.5, 23.888889),
             CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),
             CONFIRM_PARAM()],
@@ -2737,10 +2771,10 @@ RULES: list[CookbookRule] = [
         ["occupancy_status", "supply_fan_operating_status"],
         "Fan running while occupancy is unoccupied (Overview calendar → occupancy_status). "
         "When zone_air_temperature is mapped, also require zone inside comfort_low…comfort_high "
-        "(defaults 21.1–23.9 °C; synced from Overview zone band).",
+        "(defaults 20.6–23.9 °C; synced from Overview zone band).",
         sched1,
         params=[
-            CookbookParam("comfort_low", "Comfort low", "°C", 10.0, 26.666667, 0.277778, 21.111111),
+            CookbookParam("comfort_low", "Comfort low", "°C", 10.0, 26.666667, 0.277778, 20.555556),
             CookbookParam("comfort_high", "Comfort high", "°C", 12.777778, 32.222222, 0.277778, 23.888889),
             CONFIRM_PARAM(),
         ],
@@ -2778,6 +2812,33 @@ RULES: list[CookbookRule] = [
             "chilled_water_pressure_delta",
         ],
         confirm_seconds=3600,
+    ),
+    CookbookRule(
+        "SCHED-MOTOR-OFFHRS",
+        "Motor on, zones satisfied",
+        "schedule",
+        ["ahu", "chiller"],
+        [],
+        "Unoccupied, zones satisfied, motor proven on.",
+        sched_motor_offhrs,
+        params=[
+            CookbookParam("zone_sat_fraction", "Zones satisfied fraction", "frac", 0.1, 1.0, 0.05, 0.5, direction="fewer"),
+            CONFIRM_PARAM(30.0),
+        ],
+        optional_roles=[
+            "occupancy_status",
+            "zone_satisfied_fraction",
+            "supply_fan_operating_status",
+            "pump_operating_status",
+            "chilled_water_pump_operating_status",
+            "chiller_operating_status",
+            "compressor_operating_status",
+            "supply_fan_command",
+            "chilled_water_pump_command",
+            "condenser_water_pump_command",
+            "cooling_tower_fan_command",
+        ],
+        confirm_seconds=1800,
     ),
     CookbookRule("RESET-1", "SAT reset not tracking outdoor air", "ahu", ["ahu"],
         ["discharge_air_temperature_setpoint", "outdoor_air_intake_temperature"],
@@ -2832,6 +2893,7 @@ RULE_SUMMARY_OVERRIDES: dict[str, str] = {
     "XS-CLIP": "Flags a sensor piled up at a round transmitter full scale.",
     "PID-HUNT-1": "Flags control outputs that oscillate enough to suggest loop hunting.",
     "SCHED-247": "Flags fans or pumps that stay on for nearly the entire analysis window (24/7 runtime).",
+    "SCHED-MOTOR-OFFHRS": "Motor on while unoccupied and zones satisfied.",
     "ECON-3": "Flags mechanical cooling during web free-cool weather when the OA damper is not fully integrated.",
     "ECON-6": "Flags an AHU economizing above min-OA when web outdoor air is below freezing (−3.9 °C).",
     "ECON-7": "Flags cooling demand during economizer-OK web weather (dew point < 15.6 °C, dry-bulb < 22.2 °C) while the OA damper is not economizing.",

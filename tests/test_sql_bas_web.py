@@ -146,27 +146,17 @@ def test_postgres_bas_web_matches_pandas():
 
 
 # ---- per-sample pairs (#1649: the NF chart points) ---------------------------------------------------------------
-@pytest.mark.parametrize("engine", ["sqlite", "duckdb"])
-def test_points_match_the_pandas_pairs(engine):
-    from open_fdd.analytics.sql_bas_web import bas_web_points_sql_template, run_bas_web_points_sql
+def _check_points(conn, engine):
+    from open_fdd.analytics.sql_bas_web import run_bas_web_points_sql
     from open_fdd.analytics.weather_resolver import bas_vs_web_pairs
 
-    repo = (ROOT / "sql" / "analytics" / "bas_vs_web_points.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert bas_web_points_sql_template().replace("\r\n", "\n") == repo
     web, bas_by_eq = _series()
     points, samples = _core(web, bas_by_eq)
     pairs = [(eq, f"{eq}/oat", "web", int(default_web_max_age_seconds(s, web) * 1000)) for eq, s in bas_by_eq.items()]
-    if engine == "duckdb":
-        conn = pytest.importorskip("duckdb").connect(":memory:")
-    else:
-        conn = sqlite3.connect(":memory:")
-    try:
-        create_core(conn, engine)
-        load_core(conn, engine, points, samples)
-        got = run_bas_web_points_sql(conn, engine, pairs)
-        stats = {r["equipment_id"]: r for r in run_bas_web_sql(conn, engine, pairs)}
-    finally:
-        conn.close()
+    create_core(conn, engine)
+    load_core(conn, engine, points, samples)
+    got = run_bas_web_points_sql(conn, engine, pairs)
+    stats = {r["equipment_id"]: r for r in run_bas_web_sql(conn, engine, pairs)}
     for eq, bas in bas_by_eq.items():
         want = bas_vs_web_pairs(bas, web)
         mine = [r for r in got if r["equipment_id"] == eq]
@@ -175,3 +165,36 @@ def test_points_match_the_pandas_pairs(engine):
         for k in ("bas", "web", "d"):
             assert [r[k] for r in mine] == pytest.approx(list(want[k]), abs=1e-9), (eq, k)
         assert sum(r["d"] for r in mine) / len(mine) == pytest.approx(stats[eq]["bias"], abs=1e-9)
+
+
+@pytest.mark.parametrize("engine", ["sqlite", "duckdb"])
+def test_points_match_the_pandas_pairs(engine):
+    from open_fdd.analytics.sql_bas_web import bas_web_points_sql_template
+
+    repo = (ROOT / "sql" / "analytics" / "bas_vs_web_points.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert bas_web_points_sql_template().replace("\r\n", "\n") == repo
+    if engine == "duckdb":
+        conn = pytest.importorskip("duckdb").connect(":memory:")
+    else:
+        conn = sqlite3.connect(":memory:")
+    try:
+        _check_points(conn, engine)
+    finally:
+        conn.close()
+
+
+@pytest.mark.skipif(not _postgres_configured(), reason="needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
+def test_postgres_points_match_the_pandas_pairs():
+    psycopg = pytest.importorskip("psycopg")
+    base = os.environ["POSTGRES_TEST_URL"]
+    dbname = f"openfdd_baspts_{secrets.token_hex(6)}"
+    with psycopg.connect(base, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{dbname}"')
+    try:
+        url = urlunparse(urlparse(base)._replace(path=f"/{dbname}"))
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute("SET TIME ZONE 'UTC'")
+            _check_points(conn, "postgres")
+    finally:
+        with psycopg.connect(base, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')

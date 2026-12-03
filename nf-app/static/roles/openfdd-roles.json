@@ -307,6 +307,12 @@
    "closest": "s223:Function hasOutput (s223:Binary-Logical)",
    "why": "A building-level aggregate computed by the rules; 223P has no term for it."
   },
+  "ext:SatisfiedFraction": {
+   "token": "satisfied_fraction",
+   "extension": true,
+   "closest": "s223:Function hasOutput (quantitykind:DimensionlessRatio)",
+   "why": "A site aggregate computed by the FDD hook (share of VAV zones inside the zone band); 223P has no term for it."
+  },
   "ext:Total": {
    "token": "total",
    "extension": true,
@@ -5135,6 +5141,44 @@
     "building_zone_load_satisfied"
    ],
    "aliases": []
+  },
+  {
+   "role": "zone_satisfied_fraction",
+   "grounding": "extension",
+   "s223": {
+    "property_class": "s223:QuantifiableObservableProperty",
+    "scope": "s223:Zone",
+    "qualifier": "ext:SatisfiedFraction",
+    "quantity_kind": "quantitykind:DimensionlessRatio",
+    "applies_to": [
+     "s223:AirHandlingUnit",
+     "s223:Chiller"
+    ]
+   },
+   "unit": "unit:PERCENT",
+   "value_type": "number",
+   "range": [
+    0,
+    100
+   ],
+   "derived": true,
+   "writable": "never",
+   "haystack": {
+    "kind": "Number",
+    "unit": "%",
+    "classes": [],
+    "markers": [],
+    "forbid": [],
+    "binding_scope": "derived",
+    "conformance": "standard"
+   },
+   "rule_input": true,
+   "consumers": {
+    "open-fdd": "read"
+   },
+   "legacy_keys": [],
+   "aliases": [],
+   "note": "Site aggregate, never bound to a point: the FDD hook computes it per timestamp as the share of the site's VAV zones whose zone_air_temperature is inside the zone band (sql/analytics/zone_satisfied_fraction.sql), as a percent 0-100 like every ratio role (the SQL rules divide by 100)."
   }
  ]
 }

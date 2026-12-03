@@ -30,5 +30,5 @@ local:u1 a phIoT:point ;
 local:store_nf a ref:Database ; rdfs:label "Normal Framework point history" .
 ```
 
-The URL base is the page origin at export time (or `opts.nfBase`). Full profile: pass
+The URL base is the page origin at export time (or `opts.nfBase`). On the Timescale backend: pass
 `opts.timescale = {label, uri}` to add a second reference per point stored at `local:store_timescaledb`.

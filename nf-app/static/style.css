@@ -1,4 +1,4 @@
-/* Open-FDD (Full edition) styles on top of base.css (shared/static/base.css): FDD, RCx and Export tab rules. */
+/* Open-FDD styles on top of base.css (shared/static/base.css): FDD, RCx and Export tab rules. */
 
 #fddLanes.history-error { height: auto; min-height: 0; padding: 14px; color: var(--hot); border-style: solid; }
 .tag.got { background: color-mix(in srgb, var(--good) 18%, var(--panel2)); color: var(--text); }
@@ -53,6 +53,18 @@ tr.clickable:hover td { background: var(--panel2); }
 @media (max-width: 640px) { .rcx-headline .rcx-grid { grid-template-columns: 1fr; } }
 .rcx-wide { grid-column: 1 / -1; }
 .rcx-wide .chart { height: 420px; }
+.motor-legend { margin-top: 6px; }
+.motor-legend-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.motor-legend-search { flex: 1; min-width: 0; max-width: 320px; font: inherit; padding: 3px 6px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+.motor-legend-btn { font: inherit; font-size: 12px; padding: 3px 8px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.motor-legend-list { display: flex; flex-wrap: wrap; gap: 4px 6px; max-height: 128px; overflow: auto; }
+.motor-legend-item { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; padding: 2px 8px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.motor-legend-item[hidden] { display: none; }
+.motor-legend-item.on { color: var(--text); background: var(--panel2); }
+.motor-legend-swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; opacity: 0.35; }
+.motor-legend-item.on .motor-legend-swatch { opacity: 1; }
+.motor-legend-item.pin { border-color: var(--text); }
+.motor-legend-swatch.ref { border-radius: 0; height: 0; width: 14px; background: none !important; border-top: 2px dashed var(--muted); }
 .rcx-thresh { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .rcx-thresh input { width: 70px; font: inherit; padding: 3px 6px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
 
@@ -130,6 +142,7 @@ tr.clickable:hover td { background: var(--panel2); }
 .occ-editor th, .occ-editor td { padding: 5px 12px; text-align: left; }
 .occ-editor input[type="time"] { max-width: 110px; }
 .occ-editor > strong { display: block; margin: 8px 0; }
+.occ-editor .occ-json { display: block; width: 100%; max-width: 620px; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 12px; }
 .occ-editor > button, .occ-editor > span { margin-right: 10px; }
 /* 5.0.22 occupied zone temperature range: two overlaid range inputs over an SVG rail (no inline styles, CSP-safe) */
 .zone-band { margin: 0 0 16px; }
@@ -147,3 +160,8 @@ tr.clickable:hover td { background: var(--panel2); }
 .zb-range::-moz-range-thumb { pointer-events: auto; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent); background: var(--panel); cursor: grab; }
 .zb-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zb-scale { display: flex; justify-content: space-between; max-width: 520px; font-size: 12px; opacity: 0.75; margin-bottom: 8px; }
+
+.chip-x { background: none; border: 0; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; }
+.chip-x:hover, .chip-x:focus-visible { color: var(--hot); }
+.chip-clear { background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 10px; }
+.chip-clear:hover, .chip-clear:focus-visible { color: var(--hot); }

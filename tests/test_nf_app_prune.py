@@ -242,7 +242,7 @@ def test_cli_wires_prune_points_with_dry_run_default():
 
 def test_real_manifests_scope_only_open_fdd_ids():
     root = Path(__file__).resolve().parents[1]
-    for rel in ("nf-app/app.json", "lite/app.json"):
+    for rel in ("nf-app/app.json",):
         m = json.loads((root / rel).read_text())
         ids = sync.own_app_ids(m)
         assert m["application"]["id"] in ids

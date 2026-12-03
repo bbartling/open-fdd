@@ -35,7 +35,6 @@ USER = "admin"
 PUBLIC = [
     ("GET", "/api/v1/apps/static/open-fdd/"),
     ("GET", "/api/v1/apps/static/open-fdd/index.html"),
-    ("GET", "/api/v1/apps/static/open-fdd-duckdb/nf.js"),
     ("HEAD", "/api/v1/apps/static/open-fdd/base.css"),
     ("GET", "/favicon.ico"),
     ("GET", "/favicon.png"),
@@ -56,13 +55,9 @@ PUBLIC = [
     ("POST", "/api/v1/point/query"),
     ("POST", "/api/v1/auth/token"),
     ("POST", "/api/v1/apps/open-fdd/hooks/schema"),
-    ("POST", "/api/v1/apps/open-fdd-duckdb/hooks/schema"),
     ("GET", "/api/v1/apps/open-fdd/hooks/schema/runs?page_size=5&include_results=true"),
-    ("GET", "/api/v1/apps/open-fdd-duckdb/hooks/schema/runs"),
     ("POST", "/api/v1/apps/open-fdd/hooks/analytics"),
-    ("POST", "/api/v1/apps/open-fdd-duckdb/hooks/analytics"),
     ("GET", "/api/v1/apps/open-fdd/hooks/analytics/runs?page_size=10"),
-    ("GET", "/api/v1/apps/open-fdd-duckdb/hooks/analytics/runs"),
 ]
 
 # Anonymous callers get 403 and no login challenge. A valid login is proxied.
@@ -70,7 +65,6 @@ QUIET = [
     ("GET", "/api/v1/apps"),
     ("HEAD", "/api/v1/apps"),
     ("POST", "/api/v1/apps/open-fdd/hooks/tuning"),
-    ("POST", "/api/v1/apps/open-fdd-duckdb/hooks/tuning"),
 ]
 
 # No login: 401 + WWW-Authenticate, upstream not called. Cancelling the dialog stops here.
@@ -79,16 +73,13 @@ PROTECTED = [
     ("GET", "/index.html"),
     ("GET", "/assets/index.js"),
     ("GET", "/api/v1/apps/open-fdd"),
-    ("GET", "/api/v1/apps/open-fdd-duckdb"),
     ("GET", "/api/v1/apps/open-fdd/hooks"),
     ("POST", "/api/v1/apps"),
     ("PATCH", "/api/v1/apps/open-fdd"),
     ("DELETE", "/api/v1/apps/open-fdd"),
     ("POST", "/api/v1/apps/open-fdd/hooks/fdd"),
-    ("POST", "/api/v1/apps/open-fdd-duckdb/hooks/fdd"),
     ("GET", "/api/v1/apps/open-fdd/hooks/fdd/runs"),
     ("POST", "/api/v1/apps/open-fdd/hooks/history"),
-    ("POST", "/api/v1/apps/open-fdd-duckdb/hooks/history"),
     ("POST", "/api/v1/apps/open-fdd/hooks/weather"),
     ("POST", "/api/v1/apps/open-fdd/hooks/sparql"),
     ("POST", "/api/v1/apps/open-fdd/hooks/schema/runs"),
@@ -251,12 +242,12 @@ def check_static_configs(caddy: str, tmp: Path) -> None:
         "TS_IP": "",
     })
     plain = adapt(caddy, tmp / "Caddyfile", {**env, "APP_ID": "open-fdd"})
-    lite = adapt(caddy, tmp / "Caddyfile", {**env, "APP_ID": "open-fdd-duckdb"})
+    custom = adapt(caddy, tmp / "Caddyfile", {**env, "APP_ID": "open-fdd-test"})
     tls = adapt(caddy, tmp / "Caddyfile.tls", {**env, "APP_ID": "open-fdd"})
     pg = adapt(caddy, tmp / "Caddyfile.tls.pgweb", {**env, "APP_ID": "open-fdd"})
     tls_two = adapt(
         caddy, tmp / "Caddyfile.tls",
-        {**env, "TS_IP": "127.0.0.2", "APP_ID": "open-fdd-duckdb"},
+        {**env, "TS_IP": "127.0.0.2", "APP_ID": "open-fdd-test"},
     )
 
     def listens(cfg: dict, port_suffix: str) -> list[str]:
@@ -301,24 +292,24 @@ def check_static_configs(caddy: str, tmp: Path) -> None:
             raise SystemExit("HTTPS / dashboard redirect missing from route policy")
         return out
 
-    full_redir, lite_redir = redir(plain), redir(lite)
-    if "/api/v1/apps/static/open-fdd/" not in full_redir:
-        raise SystemExit("Timescale :80 redirect does not open the open-fdd dashboard")
-    if "/api/v1/apps/static/open-fdd-duckdb/" not in lite_redir:
-        raise SystemExit("DuckDB :80 redirect does not open the open-fdd-duckdb dashboard")
-    if "basic_auth" in full_redir or "authentication" in full_redir:
+    default_redir, custom_redir = redir(plain), redir(custom)
+    if "/api/v1/apps/static/open-fdd/" not in default_redir:
+        raise SystemExit(":80 redirect does not open the open-fdd dashboard")
+    if "/api/v1/apps/static/open-fdd-test/" not in custom_redir:
+        raise SystemExit("APP_ID=open-fdd-test :80 redirect does not open that app")
+    if "basic_auth" in default_redir or "authentication" in default_redir:
         raise SystemExit("the :80 redirect listener must not ask for a login")
 
-    full_tls, lite_tls = tls_dashboard_redir(tls), tls_dashboard_redir(tls_two)
-    if "/api/v1/apps/static/open-fdd/" not in full_tls:
+    default_tls, custom_tls = tls_dashboard_redir(tls), tls_dashboard_redir(tls_two)
+    if "/api/v1/apps/static/open-fdd/" not in default_tls:
         raise SystemExit("HTTPS / does not open the open-fdd dashboard")
-    if "/api/v1/apps/static/open-fdd-duckdb/" not in lite_tls:
-        raise SystemExit("HTTPS / APP_ID=open-fdd-duckdb does not open the lite dashboard")
-    if "basic_auth" in full_tls or "authentication" in full_tls:
+    if "/api/v1/apps/static/open-fdd-test/" not in custom_tls:
+        raise SystemExit("HTTPS / APP_ID=open-fdd-test does not open that app")
+    if "basic_auth" in default_tls or "authentication" in default_tls:
         raise SystemExit("the HTTPS / redirect must not ask for a login")
 
     plain_routes = path_routes(routes_of(plain, ":18099"))
-    assert_same_policy(plain_routes, path_routes(routes_of(lite, ":18099")), "DuckDB")
+    assert_same_policy(plain_routes, path_routes(routes_of(custom, ":18099")), "custom APP_ID")
     tls_routes = path_routes(routes_of(tls, ":18443"))
     assert_same_policy(plain_routes, without_open_root(tls_routes), "HTTPS")
     pg_routes = path_routes(routes_of(pg, ":18443"))

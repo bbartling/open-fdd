@@ -2,8 +2,9 @@
 
 Dataset:  ``open_fdd.parity.generate`` (a bit-exact port of nf-app/tests/fixtures/synthetic_dataset.js; see
           test_generator_equivalence.py).
-SQL side: ``adapters.NodeEngineAdapter`` runs the pack (nf-app/rules/pack-postgres.json) on Node DuckDB through
-          ``sql_run.mjs``. Timescale is the other SQL engine when a server is configured.
+SQL side: ``adapters.DuckDBAdapter`` (``duckdb-py``, the default) runs the pack (sql/fdd/generated/pack-postgres.json)
+          on Python DuckDB, so core parity needs no Node. ``engines="duckdb"`` runs the NF plugin's Node DuckDB
+          (``NodeEngineAdapter`` through ``sql_run.mjs``) instead. Timescale is another SQL engine when configured.
 pandas:   ``open_fdd.parity.pandas_ref`` runs ``open_fdd.rules``; ``open_fdd.parity.compare`` applies the policy.
 Nothing here converts units: every value is SI. ``data`` dicts returned by ``run_sql`` carry the ``Dataset`` as
 ``data["dataset"]``.
@@ -15,6 +16,7 @@ import json
 import os
 import sys
 import time
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -25,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
 import open_fdd.parity.pandas_ref as _reference_mod  # noqa: E402
-from adapters import NodeEngineAdapter  # noqa: E402
+from adapters import ADAPTERS  # noqa: E402
 from open_fdd.parity import Policy, generate, reference  # noqa: E402
 from open_fdd.parity import compare as _compare  # noqa: E402
 from open_fdd.parity.policy import rule_matches as _rule_matches  # noqa: E402
@@ -43,7 +45,16 @@ HS_TO_SQL = {v: k for k, v in SQL_TO_HS.items()}
 ABS_TOL_H = Policy().abs_tol_h
 
 
-def run_sql(equips: int, days: int, out: Path, engines: str = "duckdb", rules: str = "",
+DEFAULT_ENGINE = "duckdb-py"
+DUCKDB_ENGINES = ("duckdb-py", "duckdb", "duckdb-parquet")  # engines that run the pack with rule_sql overrides
+
+
+def _json_default(v):
+    """Python DuckDB returns Decimal cells; the summary file only needs a readable number."""
+    return float(v) if isinstance(v, Decimal) else str(v)
+
+
+def run_sql(equips: int, days: int, out: Path, engines: str = DEFAULT_ENGINE, rules: str = "",
             duplicate_role: bool = False, rule_sql: dict | None = None, plant_sensors: bool = False,
             profile: str = "basic", seed: int = 0) -> dict:
     """Run the SQL pack on the engines over ``generate(seed, equips, days, profile)``.
@@ -56,10 +67,10 @@ def run_sql(equips: int, days: int, out: Path, engines: str = "duckdb", rules: s
     results, errors, timing, memory = {}, {}, {}, {}
     rule_ids = [r for r in rules.split(",") if r] or None
     for kind in engines.split(","):
-        ad = NodeEngineAdapter(kind)
+        ad = ADAPTERS[kind]()
         ad.load(ds)
         try:
-            results[kind] = ad.run(rule_ids, rule_sql=rule_sql if kind == "duckdb" else None)
+            results[kind] = ad.run(rule_ids, rule_sql=rule_sql if kind in DUCKDB_ENGINES else None)
             raw = ad.raw
         finally:
             ad.close()
@@ -77,7 +88,7 @@ def run_sql(equips: int, days: int, out: Path, engines: str = "duckdb", rules: s
                                     "rows": len(ds.history), "columns": len(cols)},
             "columns": ds.history_columns, "history": history, "weather": ds.weather, "units": ds.units,
             "results": results, "errors": errors, "timing": timing, "memory": memory, "wall_s": time.time() - t0}
-    out.write_text(json.dumps({k: v for k, v in data.items() if k not in ("dataset", "history", "weather")}), encoding="utf-8")
+    out.write_text(json.dumps({k: v for k, v in data.items() if k not in ("dataset", "history", "weather")}, default=_json_default), encoding="utf-8")
     return data
 
 
@@ -105,10 +116,11 @@ def pandas_fault_hours(rule_id: str, df: pd.DataFrame, weather) -> tuple[float |
 
 
 def compare(data: dict, only: set[str] | None = None, policy: Policy | None = None) -> dict:
-    """Compare pandas fault hours with SQL fault hours for every rule that has both (Node DuckDB results)."""
+    """Compare pandas fault hours with SQL fault hours for every rule that has both (first DuckDB engine in the results)."""
     twins, no_twin = _reference_mod.twin_rule_ids()
     ref = reference(data["dataset"], rules=only)
-    verdict = _compare(data["results"]["duckdb"], ref, policy or Policy())
+    engine = next(e for e in DUCKDB_ENGINES if e in data["results"])
+    verdict = _compare(data["results"][engine], ref, policy or Policy())
     return {"compared": verdict.per_rule, "no_twin": no_twin, "twins": twins, "verdict": verdict, "reference": ref}
 
 

@@ -18,7 +18,7 @@ TICK = re.compile(r"`([^`\n]+)`")
 RULE_ID = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
 CMD = re.compile(r"\b(?:python3|node|pytest)\s+([^\n;&|]+)")
 ROOT_PREFIXES = (
-    "nf-app/", "lite/", "sql/", "scripts/", "docs/", "open_fdd/", "openfdd_agent_spec/",
+    "nf-app/", "sql/", "scripts/", "docs/", "open_fdd/", "openfdd_agent_spec/",
     "tools/", "deploy/", "roles/", "contract/", "openapi/", "tests/", ".github/",
     ".agents/", ".claude/", "shared/", "static/", "hooks/",
 )
@@ -71,7 +71,7 @@ def _is_repo_path(token: str) -> bool:
 
 
 def _resolve(root: Path, token: str) -> bool:
-    bases = (root, root / "nf-app", root / "lite")
+    bases = (root, root / "nf-app")
     if any(c in token for c in "*?["):
         return any(any(base.glob(token)) for base in bases)
     return any((base / token).exists() for base in bases)
@@ -146,7 +146,7 @@ def _load_json(root: Path, rel: str) -> dict:
 def fact_errors(root: Path, text: str) -> list[str]:
     errors = []
     roles = _load_json(root, "roles/openfdd-roles.json")
-    catalog = _load_json(root, "nf-app/static/fdd-catalog.json")
+    catalog = _load_json(root, "sql/fdd/generated/fdd-catalog.json")
     pkg = _load_json(root, "nf-app/package.json")
     openapi = (root / "openapi/open-fdd-ui-api.yaml").read_text(encoding="utf-8")
     version_match = re.search(r"(?m)^  version:\s*(\S+)\s*$", openapi)
@@ -219,7 +219,7 @@ def check(root: Path) -> list[str]:
     if not files:
         return ["no agent spec files"]
     text = spec_text(root)
-    catalog = _load_json(root, "nf-app/static/fdd-catalog.json")
+    catalog = _load_json(root, "sql/fdd/generated/fdd-catalog.json")
     ids = {rule["id"] for rule in catalog["rules"]}
     errors = path_errors(text, root) + rule_id_errors(text, ids, root) + fact_errors(root, text)
     return errors

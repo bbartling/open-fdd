@@ -20,7 +20,7 @@ function load() {
   const ctx = vm.createContext({ console, URLSearchParams, TextDecoder, atob, btoa,
     localStorage: { getItem: () => ctx.units },             // ofddUnits.displaySystem()
     // #1649: the views run the SQL analytics; in a page they reach them through the analytics hook, here in-process
-    ofddSqlAnalytics: { runtime: (g, specs) => SA.runtimeFromGrid("duckdb", g, specs), mech: (g, specs) => SA.mechFromGrid("duckdb", g, specs), econ: (g) => SA.econFromGrid("duckdb", g), bas: (g) => SA.basFromGrid("duckdb", g) } });
+    ofddSqlAnalytics: { runtime: (g, specs) => SA.runtimeFromGrid("duckdb", g, specs), motor: (g, specs) => SA.motorFromGrid("duckdb", g, specs), mech: (g, specs) => SA.mechFromGrid("duckdb", g, specs), econ: (g) => SA.econFromGrid("duckdb", g), bas: (g) => SA.basFromGrid("duckdb", g) } });
   ctx.units = "imperial";
   ctx.pickWindow = () => 3600;                // one value per hour
   ctx.FAULT_LANE = { lineStyle: { color: "red" }, areaStyle: { color: "red" } };
@@ -29,7 +29,7 @@ function load() {
   ctx.ofddRender = (chart, option, name) => { chart.setOption?.(option); ctx.rendered.push({ option: chart.option || option, name }); };
   ctx.series = new Map();                      // uuid -> [[ms, v]] served by the fetchSeries stub
   ctx.fetchSeries = async (list) => new Map(list.map((p) => [p.uuid, ctx.series.get(p.uuid) || []]));
-  for (const f of ["units.js", "paging.js", "nf.js", "model.js", "fdd.js", "schedule.js", "occupancy.js", "charts.js", "rcx.js", "rcx-overview.js"]) {
+  for (const f of ["units.js", "paging.js", "nf.js", "model.js", "fdd.js", "schedule.js", "occupancy.js", "charts.js", "rcx.js", "motor-roles.js", "rcx-overview.js"]) {
     vm.runInContext(readFileSync(new URL(f, dir), "utf8"), ctx, { filename: f });
   }
   ctx.fetchSeries = async (list) => new Map(list.map((p) => [p.uuid, ctx.series.get(p.uuid) || []]));
@@ -85,7 +85,7 @@ test("every view uses real catalog roles and kinds, unique ids, valid scope/grou
     for (const r of [...v.roles.required, ...(v.roles.anyOf || []), ...v.roles.optional]) assert.ok(catalog.roles[r] || ctx.get("FDD_EXTRA_ROLES")[r], `${v.id}: role ${r}`);
     for (const k of v.kinds) assert.ok(catalog.equipment_kinds[k], `${v.id}: kind ${k}`);
     assert.ok(["equip", "site"].includes(v.scope));
-    assert.ok(["Air handlers", "Weather", "Plant"].includes(v.group), `${v.id}: group ${v.group}`);
+    assert.ok(["Air handlers", "Weather", "Plant", "Run hours"].includes(v.group), `${v.id}: group ${v.group}`);
     assert.ok(v.roles.required.length || (v.roles.anyOf || []).length, `${v.id} needs a required role (or an anyOf set)`);
   }
   for (const id of ["weekly-fan", "weekly-fan-cmd", "weekly-pump", "weekly-compressor", "mech-cooling-chiller-status",
@@ -213,9 +213,9 @@ test("weekly-fan view: runtime bars per equip, fault lane last when the SCHED-24
   assert.equal(sum(bars[0]), 10);                                // no NF schedule, no site tz: default Mon-Fri 07-17 (UTC) = 10 h of Monday
   // the schedule reference is a step line labelled as the default calendar
   const ref = o.series.find((s) => /^schedule /.test(s.name));
-  assert.equal(ref.name, "schedule 50 h/week (default)");
+  assert.equal(ref.name, "schedule 58 h/week (default)");
   assert.equal(ref.step, "end");
-  assert.deepEqual(arr(ref.data[0]), [T0, 50]);
+  assert.deepEqual(arr(ref.data[0]), [T0, 58]);
   assert.ok(o.series.some((s) => /Avg OAT/.test(s.name)));
   // lane = last grid / x axis / y axis / series
   assert.equal(o.series[o.series.length - 1].name, "SCHED-247");
@@ -516,33 +516,35 @@ test("plant motors keep their weekly charts (the daily ones are registered only)
 
 test("weekly chart: the reference line is the occupancy calendar's bare-minimum hours; weeks below it are shaded", async () => {
   const { ctx, model, byName } = setup();
-  ctx.series.set(byName("FAN-S").uuid, hourly(21 * 24, (i) => (i % 24 < 8 ? 1 : 0)));      // 8 h a day = 56 h a week
+  ctx.series.set(byName("FAN-S").uuid, hourly(21 * 24, (i) => (i % 24 < 9 ? 1 : 0)));      // 9 h a day = 63 h a week
   const v = view(ctx, "weekly-fan"), bound = ctx.rcxBind(v, model.equips, model, catalog);
   const run = async () => { const note = await v.render({}, ctx.rcxContext(v, bound, 21 * 24, model, catalog)); return { note, option: ctx.rendered[ctx.rendered.length - 1].option }; };
-  // no calendar saved, no NF schedule: the 4.x default line (50 h), 56 h weeks are above it
+  // no calendar saved, no NF schedule: the default line (58 h), 63 h weeks are above it
   let r = await run();
   let ref = r.option.series.find((s) => /^schedule-ref:/.test(s.id || ""));
   assert.ok(ref, "reference line present");
-  assert.equal(r.option.bareMinOccHoursPerWeek, 50);
+  assert.equal(r.option.bareMinOccHoursPerWeek, 58);
   assert.equal(r.option.belowWeeks.length, 0);
-  // the default calendar (Mon-Fri 06:00-18:00 = 60 h): full 56 h weeks fall below and are shaded
-  ctx.ofddOccCalendars = { s: ctx.ofddOccupancy.defaultCalendar("UTC") };
+  // a saved calendar of Mon-Fri 06:00-18:00 + the default weekends = 68 h: full 63 h weeks fall below and are shaded
+  const long = ctx.ofddOccupancy.defaultCalendar("UTC");
+  for (const d of ["mon", "tue", "wed", "thu", "fri"]) long.days[d] = { occupied: true, start: "06:00", end: "18:00" };
+  ctx.ofddOccCalendars = { s: long };
   r = await run();
   ref = r.option.series.find((s) => /^schedule-ref:/.test(s.id || ""));
-  assert.match(ref.name, /^occupancy calendar 60 h\/week \(UTC\)/);
-  assert.ok(arr(ref.data, (d) => d[1]).every((h) => h === 60), "flat 60 h line");
-  assert.equal(r.option.bareMinOccHoursPerWeek, 60);
-  assert.ok(r.option.belowWeeks.length >= 2, "full weeks under 60 h are highlighted");
+  assert.match(ref.name, /^occupancy calendar 68 h\/week \(UTC\)/);
+  assert.ok(arr(ref.data, (d) => d[1]).every((h) => h === 68), "flat 68 h line");
+  assert.equal(r.option.bareMinOccHoursPerWeek, 68);
+  assert.ok(r.option.belowWeeks.length >= 2, "full weeks under 68 h are highlighted");
   const area = r.option.series[0].markArea;
   assert.equal(area.data.length, r.option.belowWeeks.length);
   assert.match(r.note, /amber = \d+ weeks? below the line/);
   assert.match(r.note, /bare-minimum occupied hours\/week/);
-  // a saved Sunday night shift wraps past midnight into Monday: 60 + 8 = 68 h
-  const cal = ctx.ofddOccupancy.defaultCalendar("UTC");
+  // a saved Sunday night shift wraps past midnight into Monday: 68 - 4 + 8 = 72 h
+  const cal = JSON.parse(JSON.stringify(long));
   cal.days.sun = { occupied: true, start: "22:00", end: "06:00" };
   ctx.ofddOccCalendars = { s: cal };
   r = await run();
-  assert.equal(r.option.bareMinOccHoursPerWeek, 68);
+  assert.equal(r.option.bareMinOccHoursPerWeek, 72);
   const legend = r.option.series.map((s) => s.name).filter((n) => /Avg OAT/.test(n));
   assert.ok(legend.every((n) => n.length < 20), "short legend names");
 });
@@ -551,4 +553,180 @@ test("weekly runtime is the Overview's AHU chart: the daily AHU view is register
   const { ctx } = setup();
   assert.equal(view(ctx, "ahu-runtime-daily").tabHidden, true);
   assert.ok(!view(ctx, "weekly-fan").tabHidden);
+});
+
+// ---- Overview motor chart: weekly run hours of EVERY motor (view motor-weekly, SQL motor families) -------------------
+const motorModel = () => {
+  const BO = rec("BOILER-1", "EQUIPMENT", { id: "BOILER-1", siteRef: "s", markers: "equip,boiler" });
+  const CH = rec("CH-1", "EQUIPMENT", { id: "CH-1", siteRef: "s", markers: "equip,chiller" });
+  const on = (equipRef, name, markers) => rec(name, "POINT", { siteRef: "s", equipRef, markers: `point,his,${markers}`, kind: "Bool", unit: "" });
+  const points = [
+    ...POINTS.filter((p) => ["FAN-S", "FAN-C"].includes(p.name)),
+    on("BOILER-1", "PUMP-A", "pump,run,sensor"), on("BOILER-1", "PUMP-B", "pump,run,sensor"),   // two pump status points: ambiguous
+    on("CH-1", "CH-C", "chiller,run,cmd"),                                                         // command only
+  ];
+  const { ctx, model, byName } = setup(points);
+  model.equips = [AHU, BO, CH];
+  return { ctx, model, byName };
+};
+const motorRender = async (ctx, model, hours = 21 * 24) => {
+  const v = view(ctx, "motor-weekly"), bound = ctx.rcxBind(v, model.equips, model, catalog);
+  const note = await v.render({}, ctx.rcxContext(v, bound, hours, model, catalog));
+  return { note, option: ctx.rendered[ctx.rendered.length - 1].option, v };
+};
+
+test("motor-weekly: one line per equip + family from the SQL hours, status over command, skipped families in the note", async () => {
+  const { ctx, model, byName } = motorModel();
+  const v = view(ctx, "motor-weekly");
+  assert.deepEqual([v.group, v.scope, v.wide, v.fine, v.hours], ["Run hours", "site", true, true, 52 * 168]);
+  // every motor role of sql/analytics/motor_roles.json is a role of the view (one list, generated static/motor-roles.js)
+  const doc = JSON.parse(readFileSync(new URL("../../sql/analytics/motor_roles.json", import.meta.url), "utf8"));
+  assert.deepEqual([...v.roles.anyOf].sort(), [...new Set(doc.families.flatMap((f) => [...f.status, ...f.command]))].sort());
+  ctx.series.set(byName("FAN-S").uuid, hourly(21 * 24, (i) => (i % 24 < 9 ? 1 : 0)));          // 63 h a week
+  ctx.series.set(byName("FAN-C").uuid, hourly(21 * 24, () => 1));                                // a command that would say 168 h
+  ctx.series.set(byName("CH-C").uuid, hourly(21 * 24, (i) => (i % 24 < 12 ? 1 : 0)));          // 84 h a week
+  ctx.series.set(byName("PUMP-A").uuid, hourly(21 * 24, () => 1));
+  ctx.series.set(byName("PUMP-B").uuid, hourly(21 * 24, () => 1));
+  const { note, option } = await motorRender(ctx, model);
+  const lines = option.series.filter((s) => s.type === "line" && !/^schedule-ref:/.test(s.id || ""));
+  assert.deepEqual(arr(lines, (s) => s.name), ["AHU-1 · supply fan", "CH-1 · chiller"], "BOILER-1 · pump is ambiguous: no line");
+  const week = (s) => arr(s.data, (d) => d[1]);
+  assert.deepEqual(week(lines[0]), [63, 63, 63], "status wins over the always-on command");
+  assert.deepEqual(week(lines[1]), [84, 84, 84]);
+  assert.deepEqual(arr(lines[0].data, (d) => d[0]), [T0, T0 + WEEK, T0 + 2 * WEEK]);
+  assert.equal(option.yAxis.min, 0);
+  assert.equal(option.legend.show, false, "the legend is the HTML one outside the plot");
+  assert.deepEqual(arr(option.motorSkipped, (s) => [s.equip, s.family, s.nPoints]), [["BOILER-1", "pump", 2]]);
+  assert.match(note, /Skipped, two points of one kind on one equip \(not summed\): BOILER-1 · pump \(2 points\)/);
+  assert.match(note, /2 motors, 3 ISO weeks/);
+  assert.equal(option.series.filter((s) => s.type === "bar").length, 0, "no faults and no bars: lines only");
+});
+
+test("motor-weekly: the occupancy calendar bare-minimum hours are the dashed reference line; the legend lists every series", async () => {
+  const { ctx, model, byName } = motorModel();
+  ctx.series.set(byName("FAN-S").uuid, hourly(21 * 24, (i) => (i % 24 < 9 ? 1 : 0)));
+  let { option } = await motorRender(ctx, model);
+  let ref = option.series.find((s) => /^schedule-ref:/.test(s.id || ""));
+  assert.equal(ref.step, "end");
+  assert.equal(ref.lineStyle.type, "dashed");
+  assert.equal(option.bareMinOccHoursPerWeek, 58);
+  assert.ok(arr(ref.data, (d) => d[1]).every((h) => h === 58));
+  const cal = ctx.ofddOccupancy.defaultCalendar("UTC");
+  for (const d of ["mon", "tue", "wed", "thu", "fri"]) cal.days[d] = { occupied: true, start: "06:00", end: "18:00" };
+  ctx.ofddOccCalendars = { s: cal };
+  ({ option } = await motorRender(ctx, model));
+  ref = option.series.find((s) => /^schedule-ref:/.test(s.id || ""));
+  assert.equal(option.bareMinOccHoursPerWeek, 68);
+  assert.match(ref.name, /^occupancy calendar 68 h\/week/);
+  assert.deepEqual(arr(option.legend.data), arr(option.series, (s) => s.name), "hidden chart legend = every series, reference line last");
+  assert.deepEqual(arr(option.motorLegend, (l) => l.name), ["AHU-1 · supply fan", ref.name]);
+  assert.ok(option.motorLegend[1].ref && !option.motorLegend[0].ref);
+  assert.ok(option.motorLegend[0].color && option.series[0].lineStyle.color === option.motorLegend[0].color, "swatch = line colour");
+});
+
+test("motor-weekly: up to 52 weeks (older weeks cut), requests stay under the hook grid budget", async () => {
+  const { ctx, model, byName } = motorModel();
+  const N = 400 * 24;                                                    // 400 days hourly: more than a year
+  ctx.series.set(byName("FAN-S").uuid, hourly(N, (i) => (i % 24 < 9 ? 1 : 0)));
+  ctx.series.set(byName("CH-C").uuid, hourly(N, () => 1));
+  const calls = [];
+  const real = ctx.ofddSqlAnalytics.motor;
+  ctx.ofddSqlAnalytics.motor = async (g, specs) => { calls.push({ n: g.t.length, cols: Object.keys(g.cols).length }); return real(g, specs); };
+  const { option, note } = await motorRender(ctx, model, N);
+  const a = option.series.find((s) => s.name === "AHU-1 · supply fan");
+  assert.ok(a.data.length >= 52 && a.data.length <= 53, `${a.data.length} weeks`);
+  assert.ok(a.data.filter((d) => d[1] > 0).length <= 52, "the SQL keeps the latest 52 weeks");
+  assert.match(note, /at most 52 \(older history not shown\)/);
+  assert.ok(calls.length >= 1 && calls.every((c) => c.n * c.cols <= 2000000), "each request stays inside the hook grid budget");
+});
+
+test("motor-weekly legend: DOM outside the plot with search, toggle, All and None (fake DOM)", () => {
+  const { ctx } = setup();
+  class El {
+    constructor(tag) { this.tag = tag; this.children = []; this.classes = new Set(); this.attrs = {}; this.listeners = {}; this.dataset = {}; this.style = {}; this.hidden = false; this.parentNode = null; }
+    set className(v) { this.classes = new Set(String(v).split(" ").filter(Boolean)); }
+    get classList() { const c = this.classes; return { toggle: (k, on) => (on ? c.add(k) : c.delete(k)) }; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener(t, f) { this.listeners[t] = f; }
+    append(...n) { for (const x of n) { x.parentNode = this; this.children.push(x); } }
+    insertBefore(n) { n.parentNode = this; this.children.push(n); }
+    get nextSibling() { return null; }
+    remove() {}
+  }
+  const doc = { createElement: (t) => new El(t) };
+  const parent = new El("div"), chart = new El("div");
+  parent.children.push(chart); chart.parentNode = parent;
+  const actions = [];
+  const items = [{ name: "AHU-1 · supply fan", color: "#111" }, { name: "AHU-2 · supply fan", color: "#222" }, { name: "CH-1 · chiller", color: "#333" }, { name: "schedule 58 h/week", color: "#888", ref: true }];
+  const box = ctx.rcxOverviewMath.mountMotorLegend(chart, { dispatchAction: (a) => actions.push(a) }, items, doc);
+  assert.equal(parent.children[1], box, "the legend sits after the chart, outside the plot");
+  const [bar, list] = box.children, [search, all, none] = bar.children;
+  assert.equal(list.children.length, 4);
+  assert.equal(search.placeholder, "Search 4 series");
+  assert.equal(list.children[0].children[0].style.background, "#111");
+  assert.ok(list.children[3].children[0].classes.has("ref"));
+  search.value = "AHU"; search.listeners.input();
+  assert.deepEqual(list.children.map((b) => b.hidden), [false, false, true, true]);
+  none.listeners.click();                                              // hides the matching series only
+  assert.deepEqual(actions.map((a) => [a.type, a.name]), [["legendUnSelect", "AHU-1 · supply fan"], ["legendUnSelect", "AHU-2 · supply fan"]]);
+  assert.ok(!list.children[0].classes.has("on") && list.children[2].classes.has("on"));
+  list.children[0].listeners.click();                                  // one click toggles it back
+  assert.deepEqual([actions[2].type, actions[2].name], ["legendSelect", "AHU-1 · supply fan"]);
+  all.listeners.click();
+  assert.equal(actions.length, 5);
+  assert.ok(list.children[1].classes.has("on"));
+});
+
+test("zone legend (highlight mode): hover highlights, click pins, search narrows the drawn zones, Clear resets (fake DOM)", () => {
+  const { ctx } = setup();
+  class El {
+    constructor(tag) { this.tag = tag; this.children = []; this.classes = new Set(); this.attrs = {}; this.listeners = {}; this.dataset = {}; this.style = {}; this.hidden = false; this.parentNode = null; }
+    set className(v) { this.classes = new Set(String(v).split(" ").filter(Boolean)); }
+    get classList() { const c = this.classes; return { toggle: (k, on) => (on ? c.add(k) : c.delete(k)), remove: (k) => c.delete(k) }; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener(t, f) { this.listeners[t] = f; }
+    append(...n) { for (const x of n) { x.parentNode = this; this.children.push(x); } }
+    insertBefore(n) { n.parentNode = this; this.children.push(n); }
+    get nextSibling() { return null; }
+    remove() {}
+  }
+  const doc = { createElement: (t) => new El(t) };
+  const parent = new El("div"), chart = new El("div");
+  parent.children.push(chart); chart.parentNode = parent;
+  const actions = [];
+  const items = [{ name: "VAV-1", color: "#111" }, { name: "VAV-2", color: "#222" }, { name: "RTU-1", color: "#333" }];
+  const box = ctx.rcxOverviewMath.mountMotorLegend(chart, { dispatchAction: (a) => actions.push(a) }, items, doc, { mode: "highlight" });
+  const [bar, list] = box.children, [search, clear] = bar.children;
+  assert.equal(bar.children.length, 2, "Clear only: no All / None in highlight mode");
+  assert.equal(search.placeholder, "Search 3 zones");
+  const [v1, v2] = list.children;
+  v1.listeners.mouseenter(); v1.listeners.mouseleave();
+  assert.deepEqual(actions.map((a) => [a.type, a.seriesName]), [["highlight", "VAV-1"], ["downplay", "VAV-1"]]);
+  actions.length = 0;
+  v2.listeners.click();                                                // pin
+  v2.listeners.mouseleave();                                           // a pinned zone stays highlighted
+  assert.deepEqual(actions.map((a) => [a.type, a.seriesName]), [["highlight", "VAV-2"]]);
+  assert.ok(v2.classes.has("pin"));
+  actions.length = 0;
+  search.value = "vav"; search.listeners.input();
+  assert.deepEqual(list.children.map((b) => b.hidden), [false, false, true]);
+  assert.deepEqual(actions.map((a) => [a.type, a.name]), [["legendSelect", "VAV-1"], ["legendSelect", "VAV-2"], ["legendUnSelect", "RTU-1"]], "the filter decides which zones are drawn");
+  actions.length = 0;
+  clear.listeners.click();
+  assert.equal(search.value, "");
+  assert.ok(list.children.every((b) => !b.hidden) && !v2.classes.has("pin"));
+  assert.deepEqual(actions.filter((a) => a.type === "legendUnSelect"), []);
+  assert.ok(actions.some((a) => a.type === "downplay" && a.seriesName === "VAV-2"), "the pinned highlight is dropped");
+});
+
+test("motor-weekly: a point goes under its most specific family; a tower fan command binds only on a cooling tower", async () => {
+  const CT = rec("CT-1", "EQUIPMENT", { id: "CT-1", siteRef: "s", markers: "equip,coolingTower" });
+  const CP = rec("CWP-1", "EQUIPMENT", { id: "CWP-1", siteRef: "s", markers: "equip,chiller" });
+  const on = (equipRef, name, markers) => rec(name, "POINT", { siteRef: "s", equipRef, markers: `point,his,${markers}`, kind: "Bool", unit: "" });
+  const { ctx, model, byName } = setup([on("CT-1", "TF", "fan,run,cmd"), on("CWP-1", "PS", "chilled,water,pump,run,sensor"), ...POINTS.filter((p) => p.name === "FAN-C")]);
+  model.equips = [AHU, CT, CP];
+  for (const n of ["TF", "PS", "FAN-C"]) ctx.series.set(byName(n).uuid, hourly(21 * 24, () => 1));
+  const { option } = await motorRender(ctx, model);
+  assert.deepEqual(arr(option.series.filter((s) => s.type === "line" && !/^schedule-ref:/.test(s.id || "")), (s) => s.name),
+    ["AHU-1 · supply fan", "CT-1 · cooling tower fan", "CWP-1 · chilled water pump"]);
 });

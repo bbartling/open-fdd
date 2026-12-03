@@ -144,7 +144,7 @@ def test_color_key_is_fnv1a_mod_12():
 def test_never_binds_across_sites_and_rejects_mixed_sites():
     a = ps.build_preset_spec(MODEL, "ahu_mats", [_equip("site-a/AHU-1")], CASES["window"])
     b = ps.build_preset_spec(MODEL, "ahu_mats", [_equip("site-b/AHU-1")], CASES["window"])
-    assert len(a["series"]) == len(b["series"]) == 1
+    assert [s["role"] for s in a["series"]][0] == [s["role"] for s in b["series"]][0] == "mixed_air_temperature"   # then the fan gate series
     assert a["series"][0]["point_uuid"] != b["series"][0]["point_uuid"]
     with pytest.raises(ValueError, match="one site"):
         ps.build_preset_spec(MODEL, "ahu_mats", [_equip("site-a/AHU-1"), _equip("site-b/AHU-1")], CASES["window"])
@@ -170,7 +170,7 @@ def test_rule_not_applicable_to_equip_kind_is_empty():
 
 def test_registry_is_consistent():
     reg = _json(DATA / "rcx_presets.json")["presets"]
-    assert len(reg) == 42
+    assert len(reg) == 44
     assert len({p["id"] for p in reg}) == len(reg)
     rules = {r["id"] for r in CATALOG["rules"]}
     for p in reg:

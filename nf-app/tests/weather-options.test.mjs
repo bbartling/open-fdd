@@ -1,5 +1,5 @@
 // node --test nf-app/tests/weather-options.test.mjs
-// #1552: the shared weather hook (both editions): the `weather` off switch (no HTTP at all), the exporters list and the
+// #1552: the shared weather hook: the `weather` off switch (no HTTP at all), the exporters list and the
 // offline (fetch fails) case. Open-Meteo is stubbed through the https module the hook captured at load time.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { EventEmitter } from "node:events";
 const require = createRequire(import.meta.url);
 const https = require("https");
 const settings = require("../hooks/lib/settings.js");
-const EDITIONS = { full: require("../hooks/weather.js"), lite: require("../../lite/hooks/open_meteo_weather.js") };
+const hook = require("../hooks/weather.js");
 
 /** https.get stand-in: counts requests; `mode` ok | fail (network error) | http500. Returns a restore function. */
 function stubOpenMeteo(mode = "ok") {
@@ -51,8 +51,8 @@ const vars = { byLabel: (label) => ({ uuid: `u-${label}` }) };
 const run = (hook, nf, config) => hook({ globalVariables: vars, sdk: { http: nf.http, logEvent() {} }, config });
 const writes = (nf) => nf.calls.filter((c) => c === "POST /api/v1/point/data").length;
 
-for (const [edition, hook] of Object.entries(EDITIONS)) {
-  test(`[${edition}] weather:false makes no outbound HTTP and no NF call; returns {skipped, reason: "weather disabled"}`, async () => {
+{
+  test(`weather:false makes no outbound HTTP and no NF call; returns {skipped, reason: "weather disabled"}`, async () => {
     for (const config of [{ weather: false }, { weather: "false" }, { weatherEnabled: false }, { weather: "off" }, { weather: true, weatherEnabled: false }]) {
       const om = stubOpenMeteo(), nf = fakeNf();
       try {
@@ -64,7 +64,7 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     }
   });
 
-  test(`[${edition}] weather on (default, true, or blank) runs as before`, async () => {
+  test(`weather on (default, true, or blank) runs as before`, async () => {
     for (const config of [{}, { weather: true }, { weather: "" }, { weatherEnabled: "true" }]) {
       const om = stubOpenMeteo(), nf = fakeNf();
       try {
@@ -78,7 +78,7 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     }
   });
 
-  test(`[${edition}] offline: the fetch fails, the run fails, nothing is written or exported`, async () => {
+  test(`offline: the fetch fails, the run fails, nothing is written or exported`, async () => {
     for (const mode of ["fail", "http500"]) {
       const om = stubOpenMeteo(mode), nf = fakeNf();
       try {
@@ -89,7 +89,7 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     }
   });
 
-  test(`[${edition}] BACnet server absent: the default exporter is skipped with its reason; variables are still written`, async () => {
+  test(`BACnet server absent: the default exporter is skipped with its reason; variables are still written`, async () => {
     const om = stubOpenMeteo(), nf = fakeNf({ bacnet: false });
     try {
       const out = await run(hook, nf, {});
@@ -101,7 +101,7 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     } finally { om.restore(); }
   });
 
-  test(`[${edition}] an exporter asked for by name that is absent fails the run, after the variables were written`, async () => {
+  test(`an exporter asked for by name that is absent fails the run, after the variables were written`, async () => {
     for (const config of [{ exporters: "bacnet-av" }, { exporters: ["bacnet-av"] }, { exporters: '["bacnet-av"]' }, { bacnetMirror: true }]) {
       const om = stubOpenMeteo(), nf = fakeNf({ bacnet: false });
       try {
@@ -111,7 +111,7 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     }
   });
 
-  test(`[${edition}] exporters "none" / bacnetMirror:false = hook variables only, and BACnet is not even probed`, async () => {
+  test(`exporters "none" / bacnetMirror:false = hook variables only, and BACnet is not even probed`, async () => {
     for (const config of [{ exporters: "none" }, { exporters: "[]" }, { bacnetMirror: false }, { bacnet_mirror: "false" }]) {
       const om = stubOpenMeteo(), nf = fakeNf();
       try {
@@ -123,7 +123,7 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     }
   });
 
-  test(`[${edition}] an unknown exporter id is rejected before any network call`, async () => {
+  test(`an unknown exporter id is rejected before any network call`, async () => {
     const om = stubOpenMeteo(), nf = fakeNf();
     try {
       await assert.rejects(run(hook, nf, { exporters: "modbus-tcp" }), /unknown weather exporter\(s\) modbus-tcp; known: bacnet-av/);
@@ -132,7 +132,7 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     } finally { om.restore(); }
   });
 
-  test(`[${edition}] a registered exporter gets the values; a failing one fails the run after the others ran`, async () => {
+  test(`a registered exporter gets the values; a failing one fails the run after the others ran`, async () => {
     const got = [];
     hook.registerExporter({ id: "test-sink", async detect() { return { available: true }; }, async export(sdk, ctx) { got.push(ctx.values); return { sent: 3 }; } });
     hook.registerExporter({ id: "test-broken", async detect() { return { available: true }; }, async export() { throw new Error("sink down"); } });
@@ -147,6 +147,19 @@ for (const [edition, hook] of Object.entries(EDITIONS)) {
     } finally { om.restore(); delete hook.EXPORTERS["test-sink"]; delete hook.EXPORTERS["test-broken"]; }
   });
 }
+
+test("settings.zoneMinValidShare: default 0.5, 0..1 from a number, string or typed value, anything else fails naming the option", () => {
+  assert.equal(settings.zoneMinValidShare({}), 0.5);
+  assert.equal(settings.zoneMinValidShare(null), 0.5);
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: "" })), 0.5, "blank = not set");
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: "0.75" })), 0.75);
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: { double: 0.25 } })), 0.25);
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: 0 })), 0, "0 = any reporting zone");
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: "1" })), 1);
+  for (const bad of [-0.1, 1.01, "abc", "50%", true]) {
+    assert.throws(() => settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: bad })), /zoneMinValidShare.*0 to 1/);
+  }
+});
 
 test("settings.weatherEnabled: default on, either option false = off", () => {
   assert.equal(settings.weatherEnabled({}), true);

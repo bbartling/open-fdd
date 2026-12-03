@@ -21,16 +21,16 @@ test("the hook and the browser get the same file (generated copies of shared/zon
   assert.equal(body("../static/zone-band.js"), src);
 });
 
-test("constants: limits 65-80 F, default 70-75 F (stored in degC), deadband 2 F = 10/9 K", () => {
+test("constants: limits 65-80 F, default 69-75 F (stored in degC), deadband 2 F = 10/9 K", () => {
   near(Z.LIMIT_LO_C, 18.333333333); near(Z.LIMIT_HI_C, 26.666666667);
-  near(Z.DEFAULT_LO_C, 21.111111111); near(Z.DEFAULT_HI_C, 23.888888889);
+  near(Z.DEFAULT_LO_C, 20.555555556); near(Z.DEFAULT_HI_C, 23.888888889);
   assert.equal(Z.MIN_DEADBAND_K, 10 / 9);
   near(Z.MIN_DEADBAND_K, 1.111111111);
   near(F2C(72) - F2C(70), Z.MIN_DEADBAND_K);                           // 2 F as a temperature difference
   assert.deepEqual(Z.defaultBand(), band(Z.DEFAULT_LO_C, Z.DEFAULT_HI_C));
 });
 
-test("defaults: a missing or unusable saved band resolves to 70-75 F, a good one is 'saved'", () => {
+test("defaults: a missing or unusable saved band resolves to 69-75 F, a good one is 'saved'", () => {
   for (const raw of [undefined, null, {}, { lo_c: 22 }, { lo_c: "x", hi_c: 24 }, { lo_c: 25, hi_c: 22 }, "21-24", [21, 24], { lo_c: NaN, hi_c: 24 }]) {
     const r = Z.resolveBand(raw);
     assert.equal(r.source, "default", JSON.stringify(raw));
@@ -119,11 +119,11 @@ test("slider handles: low never above high - 2 F, high never below low + 2 F, bo
 test("SI is stored and shown by default; imperial is display only", () => {
   assert.equal(Z.unitLabel(), "°C"); assert.equal(Z.unitLabel("si"), "°C"); assert.equal(Z.unitLabel("imperial"), "°F");
   assert.equal(Z.toDisplay(22, undefined), 22); assert.equal(Z.toDisplay(22, "si"), 22);
-  near(Z.toDisplay(Z.DEFAULT_LO_C, "imperial"), 70); near(Z.toDisplay(Z.DEFAULT_HI_C, "imperial"), 75);
+  near(Z.toDisplay(Z.DEFAULT_LO_C, "imperial"), 69); near(Z.toDisplay(Z.DEFAULT_HI_C, "imperial"), 75);
   near(Z.fromDisplay(72, "imperial"), F2C(72)); assert.equal(Z.fromDisplay(22.5, "si"), 22.5);
   for (const c of [18.333333333333332, 21.1, 23.9, 26.666666666666668]) near(Z.fromDisplay(Z.toDisplay(c, "imperial"), "imperial"), c);
-  assert.equal(Z.describe(Z.defaultBand(), "si"), "21.1–23.9 °C");
-  assert.equal(Z.describe(Z.defaultBand(), "imperial"), "70–75 °F");
+  assert.equal(Z.describe(Z.defaultBand(), "si"), "20.6–23.9 °C");
+  assert.equal(Z.describe(Z.defaultBand(), "imperial"), "69–75 °F");
   const si = Z.sliderSpec("si"), ip = Z.sliderSpec("imperial");
   assert.deepEqual([si.unit, si.min, si.max, si.step], ["°C", 18.3, 26.7, 0.1]);
   assert.deepEqual([ip.unit, ip.min, ip.max, ip.step, ip.minGap], ["°F", 65, 80, 1, 2]);
@@ -175,5 +175,5 @@ test("the calendar document carries the band: round trip, lenient read, strict s
   const narrow = O.normalizeCalendarOverride({ version: 1, calendar: { zone_band: { lo_c: 22, hi_c: 22.2 } } }).calendar.zone_band;
   nearBand(narrow, 22, 22 + Z.MIN_DEADBAND_K);
   // the weekly schedule built from the calendar still works with the band present
-  assert.equal(O.calendarSchedule(cal).hoursPerWeek, 60);
+  assert.equal(O.calendarSchedule(cal).hoursPerWeek, 58);
 });

@@ -235,7 +235,7 @@ def table_after(entry: str, label: str) -> str | None:
 
 
 def check_cookbooks(pages: dict[str, dict], errors: list[str]) -> None:
-    catalog = json.loads((ROOT / "nf-app" / "static" / "fdd-catalog.json").read_text(encoding="utf-8"))
+    catalog = json.loads((ROOT / "sql" / "fdd" / "generated" / "fdd-catalog.json").read_text(encoding="utf-8"))
     ids = {r["id"] for r in catalog["rules"]}
     for rel in COOKBOOKS:
         page = pages.get(rel)

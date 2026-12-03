@@ -493,14 +493,14 @@ test("rules in Timescale == the pglite engine on the same history", { skip, time
   try {
     await eng.load(input);
     for (const id of RULES) {
-      let lite, liteErr;
-      try { lite = await eng.query(id); } catch (e) { liteErr = e.message; }
+      let duck, duckErr;
+      try { duck = await eng.query(id); } catch (e) { duckErr = e.message; }
       const tsErr = ruleRun.errors[id];
-      if (liteErr || tsErr) {
-        if (liteErr && tsErr) bothError++; else problems.push(`${id}: error on one side only (timescale: ${tsErr}; pglite: ${liteErr})`);
+      if (duckErr || tsErr) {
+        if (duckErr && tsErr) bothError++; else problems.push(`${id}: error on one side only (timescale: ${tsErr}; pglite: ${duckErr})`);
         continue;
       }
-      const d = diffRows(ruleRun.results[id], lite);
+      const d = diffRows(ruleRun.results[id], duck);
       if (d.length) problems.push(`${id}: ${d.join("; ")}`); else matched++;
       if (ruleRun.results[id].some((r) => r.fault_pct > 0)) withFault++;
       // 5.0.3 fault timeline: the same timeline_sql on the real database == pglite (per-timestamp confirmed flags).
@@ -749,7 +749,7 @@ test("occupied zone temperature range (5.0.22): saved with the calendar, it driv
   assert.equal(v1.configRevision, 3);
   assert.equal(tuned.forRule("other-site", EQ, "VAV-1"), null, "another site keeps the shipped band");
   const band = await run("VAV-1", 1, v1);
-  console.log(`ZONE-BAND-PROOF Timescale VAV-1 run: default 21.1-23.9 C fault_pct ${Number(def.row.fault_pct).toFixed(2)} -> saved band ${JSON.stringify(v1.parameters.zone_band.applied)} fault_pct ${Number(band.row.fault_pct).toFixed(2)} (DuckDB on the same history: ${Number(band.duck.fault_pct).toFixed(2)})`);
+  console.log(`ZONE-BAND-PROOF Timescale VAV-1 run: default 20.6-23.9 C fault_pct ${Number(def.row.fault_pct).toFixed(2)} -> saved band ${JSON.stringify(v1.parameters.zone_band.applied)} fault_pct ${Number(band.row.fault_pct).toFixed(2)} (DuckDB on the same history: ${Number(band.duck.fault_pct).toFixed(2)})`);
   assert.ok(Number(band.row.fault_pct) < Number(def.row.fault_pct) - 20, "the wider saved band cuts the fault share on Timescale");
   assert.equal(Number(band.row.fault_pct), Number(band.duck.fault_pct), "Timescale == DuckDB under the saved band");
   assert.equal(Number(def.row.fault_pct), Number(def.duck.fault_pct));
@@ -781,7 +781,7 @@ test("occupied zone temperature range (5.0.22): saved with the calendar, it driv
   assert.equal(v2.parameters.rule_params.effective.zone_t_hi, 27);
   assert.equal((await call({ action: "reset", site: SITE, rule_id: "OCC-CALENDAR", expected_revision: 3 })).ok, true);
   const t3 = await hook.loadRoleLimitOverrides({ engine, pack, log: () => {} });
-  assert.equal(t3.forRule(SITE, EQ, "SCHED-1"), null, "calendar reset: the shipped 70-75 F band applies again");
+  assert.equal(t3.forRule(SITE, EQ, "SCHED-1"), null, "calendar reset: the shipped 69-75 F band applies again");
   const v3 = t3.forRule(SITE, EQ, "VAV-1");
   assert.equal(v3.parameters.zone_band, undefined); assert.equal(v3.parameters.rule_params.effective.zone_t_hi, 27);
   await db.query("DELETE FROM fdd.rule_config WHERE site_id = $1", [SITE]);
@@ -1150,17 +1150,17 @@ test("occupancy calendar: save, get, reset and rollback round-trip per site on t
   const fresh = await call({ action: "get", site: SITE, rule_id: "OCC-CALENDAR" });
   assert.equal(fresh.ok, true, fresh.error);
   assert.equal(fresh.source, "default");
-  assert.equal(fresh.bare_min_occ_hours_per_week, 60);
-  const cal = { timezone: "America/New_York", days: { sat: { occupied: true, start: "08:00", end: "12:00" }, sun: { occupied: true, start: "22:00", end: "02:00" } } };
+  assert.equal(fresh.bare_min_occ_hours_per_week, 58);
+  const cal = { timezone: "America/New_York", days: { sat: { occupied: true, start: "08:00", end: "14:00" }, sun: { occupied: true, start: "22:00", end: "02:00" } } };
   const saved = await call({ action: "save", site: SITE, rule_id: "OCC-CALENDAR", expected_revision: 0, overrides: JSON.stringify({ version: 1, calendar: cal }) });
   assert.equal(saved.ok, true, saved.error);
   assert.equal(saved.revision, 1);
-  assert.equal(saved.bare_min_occ_hours_per_week, 68);
+  assert.equal(saved.bare_min_occ_hours_per_week, 60);
   const got = await call({ action: "get", site: SITE, rule_id: "OCC-CALENDAR" });
   assert.equal(got.source, "saved");
   assert.deepEqual(got.calendar.days.sun, { occupied: true, start: "22:00", end: "02:00" });
   assert.equal(got.calendar.timezone, "America/New_York");
-  assert.equal(got.calendar.days.mon.start, "06:00", "missing days keep the defaults");
+  assert.equal(got.calendar.days.mon.start, "07:00", "missing days keep the defaults");
   const bad = await call({ action: "save", site: SITE, rule_id: "OCC-CALENDAR", expected_revision: 1, overrides: JSON.stringify({ version: 1, calendar: { days: { mon: { start: "25:00" } } } }) });
   assert.equal(bad.ok, false);
   assert.match(bad.error, /mon\.start must be HH:MM/);
@@ -1169,10 +1169,10 @@ test("occupancy calendar: save, get, reset and rollback round-trip per site on t
   const reset = await call({ action: "reset", site: SITE, rule_id: "OCC-CALENDAR", expected_revision: 1 });
   assert.equal(reset.ok, true, reset.error);
   assert.equal(reset.source, "default");
-  assert.equal(reset.bare_min_occ_hours_per_week, 60);
+  assert.equal(reset.bare_min_occ_hours_per_week, 58);
   const back = await call({ action: "rollback", site: SITE, rule_id: "OCC-CALENDAR", revision: 1, expected_revision: 2 });
   assert.equal(back.ok, true, back.error);
-  assert.equal(back.bare_min_occ_hours_per_week, 68);
+  assert.equal(back.bare_min_occ_hours_per_week, 60);
   const analytics = require("../../hooks/analytics.js");
   const cals = await analytics.loadCalendars({}, async () => db);
   assert.deepEqual(cals[SITE].days.sun, { occupied: true, start: "22:00", end: "02:00" }, "the analytics hook reads the active calendar");

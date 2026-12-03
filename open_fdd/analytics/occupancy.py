@@ -14,7 +14,7 @@ DAY_LABELS = {
     "wed": "Wednesday",
     "thu": "Thursday",
     "fri": "Friday",
-    "discharge_air_temperature": "Saturday",
+    "sat": "Saturday",
     "sun": "Sunday",
 }
 
@@ -22,8 +22,8 @@ DAY_LABELS = {
 @dataclass
 class DaySchedule:
     occupied: bool = True
-    start: str = "06:00"  # HH:MM local
-    end: str = "18:00"
+    start: str = "07:00"  # HH:MM local
+    end: str = "17:00"
 
 
 @dataclass
@@ -32,13 +32,14 @@ class OccupancySchedule:
 
     days: dict[str, DaySchedule] = field(default_factory=dict)
     timezone: str = "America/Chicago"
-    #: the site's occupied zone temperature range {lo_c, hi_c} in degC (5.0.22, zone_band.py); None = the 70-75 F default
+    #: the site's occupied zone temperature range {lo_c, hi_c} in degC (5.0.22, zone_band.py); None = the 69-75 F default
     zone_band: dict[str, float] | None = None
 
     def __post_init__(self) -> None:
         if not self.days:
             self.days = {
-                d: DaySchedule(occupied=(d not in {"sat", "sun"}), start="06:00", end="18:00")
+                d: DaySchedule(occupied=True, start="09:00", end="13:00") if d in {"sat", "sun"}
+                else DaySchedule(occupied=True, start="07:00", end="17:00")
                 for d in DAYS
             }
 
@@ -62,12 +63,13 @@ class OccupancySchedule:
         raw_days = data.get("days") or {}
         for d in DAYS:
             row = raw_days.get(d) or {}
+            base = DaySchedule(occupied=True, start="09:00", end="13:00") if d in {"sat", "sun"} else DaySchedule()
             days[d] = DaySchedule(
-                occupied=bool(row.get("occupied", d not in {"sat", "sun"})),
-                start=str(row.get("start", "06:00")),
-                end=str(row.get("end", "18:00")),
+                occupied=bool(row.get("occupied", base.occupied)),
+                start=str(row.get("start", base.start)),
+                end=str(row.get("end", base.end)),
             )
-        # 5.0.22: an unusable stored band is dropped (None = the 70-75 F default), like the JS read path
+        # 5.0.22: an unusable stored band is dropped (None = the 69-75 F default), like the JS read path
         from open_fdd.analytics.zone_band import resolve_band
 
         band = resolve_band(data.get("zone_band")) if data.get("zone_band") is not None else None
@@ -120,16 +122,10 @@ def occupied_mask(index: pd.DatetimeIndex, schedule: OccupancySchedule) -> pd.Se
 def default_hook_schedule() -> dict[str, Any]:
     """The hook's fallback occupancy when a site has no saved calendar and no NF schedule.
 
-    Monday–Friday 07:00–17:00 in America/Chicago (50 h/week). Twin of ``nf-app/static/schedule.js``
-    ``defaultSchedule``. The Overview calendar default (06:00–18:00, 60 h/week) is a different document.
+    Monday–Friday 07:00–17:00 and Saturday/Sunday 09:00–13:00 in America/Chicago (58 h/week). Twin of
+    ``nf-app/static/schedule.js`` ``defaultSchedule`` and the Overview calendar default (``OccupancySchedule()``).
     """
-    return {
-        "timezone": "America/Chicago",
-        "days": {
-            d: {"occupied": d not in {"sat", "sun"}, "start": "07:00", "end": "17:00"}
-            for d in DAYS
-        },
-    }
+    return OccupancySchedule().to_dict()
 
 
 def occupied_hours_per_week(schedule: OccupancySchedule) -> float:

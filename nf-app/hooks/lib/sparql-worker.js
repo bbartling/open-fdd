@@ -1,5 +1,5 @@
 'use strict';
-// SPARQL evaluation in a worker thread (FULL edition, sparql-data hook). Oxigraph evaluates synchronously and cannot
+// SPARQL evaluation in a worker thread (sparql-data hook). Oxigraph evaluates synchronously and cannot
 // be interrupted from the thread that runs it; in a worker the hook can stop a runaway query by terminating the
 // worker (same idea as the browser panel's Worker). Message in: {turtle, query, cap, maxTriples}; out:
 // {ok: true, r: <sparqlExec answer>} | {ok: false, error}. Read-only: the store lives only inside this worker.

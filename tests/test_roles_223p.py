@@ -16,8 +16,7 @@ def test_role_file_is_generated_and_imports_223p():
     assert "owl:imports <http://data.ashrae.org/standard223/1.0/model/all>" in ttl
     names = (ROOT / "sql/fdd/input_names_223p.json").read_text(encoding="utf-8")
     assert '"version": "1.1.0-draft.1"' in names
-    for app in ("nf-app", "lite"):
-        vendor = ROOT / app / "static" / "roles"
-        assert (vendor / "openfdd-roles.json").is_file()
-        assert (vendor / "role-binding.json").is_file()
-        assert (vendor / "roles.sha256").read_text(encoding="utf-8").strip()
+    vendor = ROOT / "nf-app" / "static" / "roles"
+    assert (vendor / "openfdd-roles.json").is_file()
+    assert (vendor / "role-binding.json").is_file()
+    assert (vendor / "roles.sha256").read_text(encoding="utf-8").strip()

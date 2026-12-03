@@ -115,7 +115,7 @@ def build_cases():
     ms = lambda t: int(t.timestamp() * 1000)
     add('runtime-dst-week-gap-percent-command', 'motor_run_hours_weekly', {
         'equipment-1': frame('AHU', hours, {'supply_fan_operating_status': 1.0, 'supply_fan_command': 0.0, 'outdoor_air_intake_temperature': 12.0}),
-        'equipment-2': frame('BOILER', hours, {'hw-pump-cmd': [100.0 if i % 2 else 0.0 for i in range(len(hours))]}),
+        'equipment-2': frame('BOILER', hours, {'chilled_water_pump_command': [100.0 if i % 2 else 0.0 for i in range(len(hours))]}),
     }, options={'timezone': 'America/Chicago', 'week_starts': [ms(start), ms(end)],
                 'occupied_intervals': [[ms(start + pd.Timedelta(hours=8)), ms(start + pd.Timedelta(hours=17))]]})
 

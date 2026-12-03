@@ -192,6 +192,7 @@ test("FDD catalog covers every registry rule and only names NF classes", () => {
   for (const [role, def] of Object.entries(catalog.roles)) {
     for (const c of def.classes) assert.ok(nf.has(c), `${role}: ${c} is not an NF class`);
     if (role === catalog.operating_status.role) continue;   // resolved from the model (own proof, feeding equipment), never class- or marker-bound
+    if (role === "zone_satisfied_fraction") continue;   // a site aggregate the FDD hook computes (sql/analytics/zone_satisfied_fraction.sql), never bound to a point
     assert.ok(def.classes.length || def.markers.length, `${role} cannot match anything`);
   }
 });
@@ -422,10 +423,10 @@ test("161 fault lanes render an option using the real chunked All history path",
 
 test("point history honors the same mixed-output boundary as FDD plots", async () => {
   const elements = new Map();
-  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "" }); return elements.get(id); };
+  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "", replaceChildren() {}, append() {} }); return elements.get(id); };
   let plotted = null, requestedWindow = null;
   const ctx = vm.createContext({
-    console, document: { getElementById: element }, location: { pathname: "/apps/static/open-fdd/" },
+    console, document: { getElementById: element, createElement: () => ({ append() {}, setAttribute() {}, dataset: {} }) }, location: { pathname: "/apps/static/open-fdd/" },
     GENERIC: new Set(), tooltip: {}, unitLabel: (u) => u, dispUnit: (p) => p.rec.attrs.unit, dispSeries: (_p, arr) => arr,
     pickWindow: () => 3600,
     getChartRangeState: () => ({ preset: "24h" }), renderRangeControl: () => {}, chartTimeZone: (tz) => tz || "UTC", resolveSiteTimeZone: (s) => ({ zone: s?.attrs?.tz || s?.attrs?.timezone || "UTC" }),
@@ -442,15 +443,45 @@ test("point history honors the same mixed-output boundary as FDD plots", async (
     },
     ofddChart: () => ({}), ofddRender: (_chart, option) => { plotted = option.series[0].data; },
   });
-  for (const f of ["fdd-view.js", "app-core.js", "app.js"]) vm.runInContext(readFileSync(new URL(`../static/${f}`, import.meta.url), "utf8"), ctx, { filename: f });   // shared shell, then the Full tabs
+  for (const f of ["fdd-view.js", "history-axes.js", "app-core.js", "app.js"]) vm.runInContext(readFileSync(new URL(`../static/${f}`, import.meta.url), "utf8"), ctx, { filename: f });   // shared shell, then the Full tabs
   const current = { uuid: "legacy", dis: "legacy output", name: "legacy output", kind: "Number", tags: [], rec: { attrs: {
     unit: "h", fddOutput: "fault_hours", fddOutputSince: new Date(90 * 60e3).toISOString(),
   } } };
-  ctx.testModel = { points: [current] };
-  vm.runInContext('model = testModel; selectedPoint = "legacy"; histHours = 24', ctx);
+  ctx.testModel = { points: [current], equips: [] };
+  vm.runInContext('model = testModel; selectedPoints = ["legacy"]; histHours = 24', ctx);
   await vm.runInContext("renderPointHistory()", ctx);
   assert.equal(requestedWindow, 3600, "filter cutoff uses the same bucket width as the NF request");
   assert.deepEqual(Array.from(plotted, (x) => Array.from(x)), [[7200e3, 2], [10800e3, 0]], "older % buckets are not shown under current h units");
+});
+
+test("point history: same-named points on two equips get unique series names and per-series units; Clear chip renders with picks", async () => {
+  const elements = new Map();
+  const element = (id) => { if (!elements.has(id)) elements.set(id, { textContent: "", children: [], replaceChildren(...c) { this.children = c; }, append(c) { this.children.push(c); } }); return elements.get(id); };
+  let plotted = null;
+  const ctx = vm.createContext({
+    console, document: { getElementById: element, createElement: () => ({ append() {}, setAttribute() {}, dataset: {} }) }, location: { pathname: "/apps/static/open-fdd/" },
+    idOf: (r) => (r.attrs || {}).id || r.name, esc: (x) => String(x ?? ""), fmt: (v) => String(v),
+    GENERIC: new Set(), tooltip: {}, unitLabel: (u) => u, dispUnit: (p) => p.rec.attrs.unit, dispSeries: (_p, arr) => arr, pickWindow: () => 3600,
+    getChartRangeState: () => ({ preset: "24h" }), renderRangeControl: () => {}, chartTimeZone: (tz) => tz || "UTC", resolveSiteTimeZone: () => ({ zone: "UTC" }),
+    chartOptionSiteTime: (option) => option,
+    resolveChartSelection: async (_p, state) => ({ ...state, resolvedBounds: { fromMs: 0, toMs: 24 * 3600e3 } }),
+    fetchRange: async (points, _s, o) => ({ windowSec: o.windowSec, fromMs: 0, toMs: 24 * 3600e3, series: new Map(points.map((p) => [p.uuid, [[0, 1]]])) }),
+    ofddChart: () => ({}), ofddRender: (_c, option) => { plotted = option; },
+  });
+  for (const f of ["fdd-view.js", "history-axes.js", "app-core.js", "app.js"]) vm.runInContext(readFileSync(new URL(`../static/${f}`, import.meta.url), "utf8"), ctx, { filename: f });
+  const pt = (uuid, equipRef, unit) => ({ uuid, dis: "Zone temp", name: "Zone temp", kind: "Number", equipRef, siteRef: "", tags: [], rec: { attrs: { unit } } });
+  const eq = (id) => ({ name: id, attrs: { id, dis: id } });
+  ctx.testModel = { points: [pt("a", "V3", "degC"), pt("b", "V4", "degF")], equips: [eq("V3"), eq("V4")] };
+  vm.runInContext('model = testModel; selectedPoints = ["a", "b"]', ctx);
+  await vm.runInContext("renderPointHistory()", ctx);
+  assert.deepEqual(Array.from(plotted.series, (s) => s.name), ["Zone temp · V3", "Zone temp · V4"]);
+  const tip = plotted.tooltip.formatter([{ seriesName: "x", seriesIndex: 1, value: [0, 2], axisValue: 0 }]);
+  assert.match(tip, /: 2 degF$/, "the unit comes from the series index, not the name");
+  const chips = element("histChips").children;
+  assert.equal(chips.at(-1).dataset.clear, "1", "a Clear button follows the chips");
+  vm.runInContext("selectedPoints = []", ctx);
+  await vm.runInContext("renderPointHistory()", ctx);
+  assert.equal(element("histChips").children.length, 0, "no Clear button without picks");
 });
 
 test("RCx ignores superseded range resolutions and failures", async () => {
@@ -549,7 +580,7 @@ test("every card chart: x labels hide overlaps; the ECharts title is dropped whe
   assert.equal(t({ title: { text: "X", subtext: "why" }, xAxis: [{ type: "time" }, { type: "time", axisLabel: { show: false } }] }, true).title.subtext, "why");
 });
 
-test("Full Timescale history: StartHook gets a flat string-map body and the answer is read from the hook's JSON event line", async () => {
+test("Timescale history: StartHook gets a flat string-map body and the answer is read from the hook's JSON event line", async () => {
   const el = () => ({ textContent: "", hidden: true, attrs: {}, setAttribute() {}, classList: { toggle() {} } });
   const calls = [];
   const answer = { ok: true, bucket: "1 day", rows: [{ point_uuid: "p1", bucket: "2026-09-02T00:00:00.000Z", avg: 20.5 }] };
@@ -573,7 +604,7 @@ test("Full Timescale history: StartHook gets a flat string-map body and the answ
   assert.equal(res.rows[0].avg, 20.5);
 });
 
-test("Full Timescale history: more than 200 uuids are sent in batches of at most 200 and the rows merged (the hook refuses more)", async () => {
+test("Timescale history: more than 200 uuids are sent in batches of at most 200 and the rows merged (the hook refuses more)", async () => {
   const el = () => ({ textContent: "", hidden: true, attrs: {}, setAttribute() {}, classList: { toggle() {} } });
   const starts = [];
   let pid = 0;

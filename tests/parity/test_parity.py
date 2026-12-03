@@ -50,8 +50,8 @@ def test_dataset_is_si(data):
     # every declared unit is an SI unit (or the two deliberate probes: missing and °F, which the SQL gate masks)
     declared = set(data["units"].values())
     assert declared <= {"°C", "%", "Pa", "°F", None}, declared
-    pg = data["results"]["duckdb"]
-    assert len(pg) == 84
+    pg = data["results"][h.DEFAULT_ENGINE]
+    assert len(pg) == 85
 
 
 def test_dataset_follows_the_declared_scales(data):
@@ -75,14 +75,14 @@ def test_dataset_follows_the_declared_scales(data):
 
 
 def test_duckdb_returns_every_rule(data):
-    pg = data["results"]["duckdb"]
-    assert len(pg) == 84
+    pg = data["results"][h.DEFAULT_ENGINE]
+    assert len(pg) == 85
     assert all(isinstance(rows, list) for rows in pg.values())
 
 
 def test_sweep_rows_retain_series_identity_and_coverage(data):
     for rule in SWEEP_RULES:
-        rows = data["results"]["duckdb"][rule]
+        rows = data["results"][h.DEFAULT_ENGINE][rule]
         assert rows, rule
         assert all({"equipment_id", "series_id", "sensor_role", "fault_hours", "covered_hours"} <= set(row) for row in rows), rule
         identities = [h.sql_result_key(row) for row in rows]
@@ -104,7 +104,7 @@ def test_pandas_equals_sql_in_si(report):
 def test_rules_without_pandas_twin_are_listed(report):
     # SQL-only rules (no open_fdd.rules twin): listed by stress.py in the report, never silently skipped
     assert set(report["no_twin"]) == NO_TWIN
-    assert len(report["twins"]) + len(report["no_twin"]) == 84
+    assert len(report["twins"]) + len(report["no_twin"]) == 85
 
 
 # ---- SI-only contract (no imperial anywhere in the pack or the oracle) -------------------------------------------
@@ -187,7 +187,7 @@ def duplicate_sensor_data(tmp_path_factory):
 
 def test_duplicate_role_sensor_series_are_distinct(duplicate_sensor_data):
     """Two points with the same SAT role must survive SQL authorization as separate identities."""
-    pg = duplicate_sensor_data["results"]["duckdb"]
+    pg = duplicate_sensor_data["results"][h.DEFAULT_ENGINE]
     assert set(pg) == set(SWEEP_RULES)
     for rule in SWEEP_RULES:
         a = sorted(pg[rule], key=h.sql_result_key)

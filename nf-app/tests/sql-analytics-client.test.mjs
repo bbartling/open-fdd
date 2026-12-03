@@ -103,6 +103,13 @@ test("sql_grid validates every dimension BEFORE expanding anything (untrusted St
   // the largest supported request still decodes
   const big = wire.decodeGrid({ t: { t0: 0, step: 300e3, n: L.rows }, cols: { a: [[1, L.rows]] } });
   assert.equal(big.cols.a.length, L.rows);
+  // one column per zone: zoneband may carry more columns than the other kinds (a campus), still inside the cell budget
+  const wide = { t: [1, 2], cols: Object.fromEntries(Array.from({ length: L.cols + 1 }, (_, i) => [`z${i}`, [[20, 2]]])) };
+  assert.throws(() => wire.decodeGrid(wide), /columns exceeds the supported 256/);
+  assert.equal(Object.keys(wire.decodeGrid(wide, { maxCols: L.zoneCols }).cols).length, L.cols + 1);
+  const zb = await hook.handle({ sdk: { logEvent: () => {} }, args: { tool: "sql_grid", kind: "zoneband", grid: JSON.stringify(wide),
+    specs: JSON.stringify([{ bucket_seconds: 1, min_zones: 5 }]) } });
+  assert.equal(zb.ok, true, zb.error);
 });
 
 test("sql_grid refuses a bad kind or grid; the client turns that into an error", async () => {
@@ -136,4 +143,133 @@ test("browser: the script defines ofddSqlAnalytics on the NF api, and leaves a h
   const ctx2 = vm.createContext({ api: async () => ({}), ofddSqlAnalytics: own });
   vm.runInContext(src, ctx2);
   assert.equal(ctx2.ofddSqlAnalytics, own);
+});
+
+test("motor families through the hook equal the in-process SQL: status over command, ambiguous families skipped", async () => {
+  const g = grid();
+  const weeks = [T0];
+  const specs = [
+    { key: "a", equip: "e0", role: "supply_fan_operating_status", motor: "fan", weeks },
+    { key: "b", equip: "e0", role: "supply_fan_command", motor: "ch", weeks },                    // status wins
+    { key: "c", equip: "e1", role: "pump_operating_status", motor: "fan", weeks },
+    { key: "d", equip: "e1", role: "pump_operating_status", motor: "ch", weeks },                  // two pump statuses: skipped
+    { key: "e", equip: "e1", role: "chiller_command", motor: "ch", weeks },
+  ];
+  const direct = await SA.motorFromGrid("duckdb", g, specs);
+  const remote = await viaHook.motor(g, specs);
+  assert.deepEqual(remote, direct);
+  assert.deepEqual(direct.rows.map((r) => [r.equip, r.family, r.signal]), [["e0", "supply_fan", "supply_fan_operating_status"], ["e1", "chiller", "chiller_command"]]);
+  assert.equal(direct.rows[0].hours, 12 * 9, "fan 06-18 on, nine days");
+  assert.deepEqual(direct.skipped, [{ equip: "e1", family: "pump", nPoints: 2, reason: "ambiguous_binding" }]);
+});
+
+test("zone percentile band through the hook equals the in-process SQL: type-7 p10/p50/p90, no band under 5 zones", async () => {
+  const T = Array.from({ length: 6 }, (_, i) => T0 + i * 300000);
+  const g = { t: T, cols: {} };
+  for (let z = 0; z < 5; z++) g.cols[`z${z}`] = T.map((_, i) => (i === 5 ? null : 20 + z + (i % 2)));   // the last step: no zone reports
+  g.cols.z4[1] = null;                                                                                   // step 1: four zones only
+  const opts = { bucketSeconds: 300 };
+  const direct = await SA.zoneBandFromGrid("duckdb", g, opts);
+  const remote = await viaHook.zoneBand(g, opts);
+  assert.deepEqual(remote, direct);
+  assert.deepEqual(direct.map((r) => r.n), [5, 4, 5, 5, 5], "a step without samples has no row");
+  assert.equal(direct[1].p10, null);
+  assert.deepEqual([direct[0].p10, direct[0].p50, direct[0].p90].map((x) => +x.toFixed(9)), [20.4, 22, 23.6], "h = (n - 1) p over 20..24");
+  await assert.rejects(() => SA.zoneBandFromGrid("duckdb", g, { bucketSeconds: 0 }), /bucket_seconds/);
+});
+
+test("box plots through the hook equal the in-process SQL: fan-running filter, type-7 quartiles, Tukey whiskers, capped outliers", async () => {
+  const T = Array.from({ length: 40 }, (_, i) => T0 + i * 300000);
+  const g = { t: T, cols: {
+    p0: T.map((_, i) => (i < 20 ? 1 : 0)),                                          // the feeding fan runs for the first 20 samples
+    a: T.map((_, i) => (i === 3 ? 500 : i)),                                          // 0..39 with one wild sample at step 3
+    b: T.map((_, i) => (i < 4 ? null : 10)),                                          // no proof for this equip; 4 samples are missing
+    c: T.map((_, i) => 1 + (i % 4)),
+  } };
+  const series = [{ key: "a", equip: "vav-a", role: "damper_position", col: "a" }, { key: "b", equip: "vav-b", role: "damper_position", col: "b" },
+    { key: "c", equip: "vav-c", role: "heating_valve_position", col: "c" }];
+  const opts = { series, proofs: [{ equip: "vav-a", col: "p0" }, { equip: "vav-c", col: "p0", assumed: true }], useFilter: true, perSeries: 2, total: 10 };
+  const direct = await SA.boxPlotFromGrid("duckdb", g, opts);
+  const remote = await viaHook.boxPlot(g, opts);
+  assert.deepEqual(remote, direct);
+  const by = Object.fromEntries(direct.series.map((r) => [r.key, r]));
+  assert.deepEqual([by.a.filter_status, by.b.filter_status, by.c.filter_status], ["filtered", "no_run_proof_unfiltered", "assumed_single_ahu"]);
+  assert.deepEqual([by.a.n_total, by.a.n, by.a.n_filtered_out], [40, 20, 20], "the 20 samples after the fan stopped are dropped");
+  // kept a = 0, 1, 2, 500, 4..19: sorted 0 1 2 4 .. 19 500 (n = 20): h = 19 p -> p25 = 4.75 + .. ; the type-7 quartiles of the sorted values
+  const kept = [0, 1, 2, ...Array.from({ length: 16 }, (_, i) => i + 4), 500].sort((x, y) => x - y);
+  const q = (p) => { const h = (kept.length - 1) * p, lo = Math.floor(h); return kept[lo] + (h - lo) * ((kept[lo + 1] ?? kept[lo]) - kept[lo]); };
+  assert.deepEqual([by.a.p25, by.a.median, by.a.p75], [q(0.25), q(0.5), q(0.75)].map((x) => +x.toFixed(6)));
+  assert.equal(by.a.whisker_hi, 19);
+  assert.equal(by.a.n_outliers, 1);
+  assert.deepEqual(direct.outliers.map((o) => [o.key, o.equip, o.ts_ms, o.value]), [["a", "vav-a", T[3], 500]], "only the capped outlier rows");
+  assert.equal(by.b.n, 36);
+  assert.equal(by.b.p25, 10);
+  assert.equal(by.b.n_outliers, 0);
+  const off = await SA.boxPlotFromGrid("duckdb", g, { ...opts, useFilter: false });
+  assert.deepEqual(off.series.map((r) => [r.filter_status, r.n]), [["off", 40], ["off", 36], ["off", 40]]);
+  // fewer than 5 samples: no statistics, never a fake box
+  const few = await SA.boxPlotFromGrid("duckdb", { t: T.slice(0, 4), cols: { a: [1, 2, 3, 4] } }, { series: [{ key: "a", equip: "e", role: "damper_position", col: "a" }] });
+  assert.deepEqual([few.series[0].n, few.series[0].median, few.series[0].whisker_hi], [4, null, null]);
+  await assert.rejects(() => SA.boxPlotFromGrid("duckdb", g, { series: [{ key: "x", equip: "e", role: "r", col: "nope" }] }), /not in the grid/);
+});
+
+test("box plots: one column per series and proof signal is accepted past the 256-column cap, inside the cell budget", async () => {
+  const L = wire.LIMITS;
+  assert.ok(L.boxCols > L.cols && L.boxCols * 2 <= L.cells);
+  const cols = Object.fromEntries(Array.from({ length: L.cols + 1 }, (_, i) => [`s${i}`, Array(6).fill(20)]));
+  const g = { t: Array.from({ length: 6 }, (_, i) => T0 + i * 300000), cols };
+  assert.throws(() => wire.decodeGrid(wire.encodeGrid(g)), /columns exceeds the supported 256/);
+  const series = Object.keys(cols).map((c, i) => ({ key: c, equip: `v${i}`, role: "damper_position", col: c }));
+  const ans = await hook.handle({ sdk: { logEvent: () => {} }, args: { tool: "sql_grid", kind: "boxplot", grid: JSON.stringify(wire.encodeGrid(g)),
+    specs: JSON.stringify([{ series, proofs: [], use_filter: true }]) } });
+  assert.equal(ans.ok, true, ans.error);
+  assert.equal(ans.result.series.length, L.cols + 1);
+  const over = { t: [1, 2], cols: Object.fromEntries(Array.from({ length: L.boxCols + 1 }, (_, i) => [`s${i}`, [[1, 2]]])) };
+  assert.throws(() => wire.decodeGrid(over, { maxCols: L.boxCols }), /columns exceeds the supported 4096/);
+});
+
+// A fake NF runs API for hookCall: `runs` is newest first, pids are strings, page_size/page_offset page it like NF.
+function runsHarness(mkRuns, { ours = "5" } = {}) {
+  const src = readFileSync(new URL("../static/sql-analytics-client.js", import.meta.url), "utf8");
+  const urls = [];
+  const answer = JSON.stringify({ ok: true, result: { mine: true } });
+  const done = (pid) => ({ pid, state: "STATE_SUCCESS", results: { a: { events: [{ message: answer }] } } });
+  const ctx = vm.createContext({ setTimeout: (f) => setTimeout(f, 0), location: { pathname: "/apps/static/open-fdd/index.html" },
+    api: async (p, body) => {
+      if (body) return { pid: ours };
+      urls.push(p);
+      if (urls.length > 3) throw new Error("stop polling");   // lets a never-found run end the test
+      const q = new URL(p, "http://x").searchParams;
+      const all = mkRuns(done);
+      const off = Number(q.get("page_offset") || 0), size = Number(q.get("page_size"));
+      return { runs: all.slice(off, off + size), totalCount: String(all.length) };
+    } });
+  vm.runInContext(src, ctx);
+  return { call: () => ctx.ofddSqlAnalyticsWire.hookCall({ tool: "sql_grid" }), urls };
+}
+
+test("hookCall finds its run past page one by page_offset when 12 newer runs started meanwhile", async () => {
+  const h = runsHarness((done) => [...Array.from({ length: 12 }, (_, i) => ({ pid: String(17 - i), state: "STATE_RUNNING" })), done("5")]);
+  assert.deepEqual(JSON.parse(JSON.stringify(await h.call())), { ok: true, result: { mine: true } });
+  assert.ok(h.urls.some((u) => /page_size=1&page_offset=12&/.test(u)), h.urls.join("\n"));
+});
+
+test("hookCall falls back to a small window when a pid is missing from the list", async () => {
+  const pids = [17, 16, 15, 14, 13, 12, 11, 9, 8, 7, 6];   // pid 10 never listed, so ours (5) sits at index 11, not 12
+  const h = runsHarness((done) => [...pids.map((n) => ({ pid: String(n), state: "STATE_RUNNING" })), done("5")]);
+  assert.equal((await h.call()).ok, true);
+  assert.ok(h.urls.some((u) => /page_size=1&page_offset=12&/.test(u)) && h.urls.some((u) => /page_size=10&page_offset=7&/.test(u)), h.urls.join(" "));
+});
+
+test("hookCall: a run on page one costs one runs request, with no offset", async () => {
+  const h = runsHarness((done) => [{ pid: "6", state: "STATE_RUNNING" }, done("5")]);
+  assert.equal((await h.call()).ok, true);
+  assert.equal(h.urls.length, 1);
+  assert.ok(!h.urls[0].includes("page_offset"));
+});
+
+test("hookCall: non-numeric pids never ask for an offset", async () => {
+  const h = runsHarness((done) => [...Array.from({ length: 12 }, (_, i) => ({ pid: `x${i}`, state: "STATE_RUNNING" })), done("abc")], { ours: "abc" });
+  await assert.rejects(h.call(), /stop polling/);
+  assert.ok(h.urls.length > 1 && h.urls.every((u) => !u.includes("page_offset")), h.urls.join("\n"));
 });

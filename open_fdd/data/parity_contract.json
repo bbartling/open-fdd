@@ -308,6 +308,10 @@
   {
    "name": "zone_load_satisfied_status",
    "type": "double"
+  },
+  {
+   "name": "zone_satisfied_fraction",
+   "type": "double"
   }
  ],
  "confirm_min": {
@@ -369,6 +373,7 @@
   "RESET-1": 15.0,
   "SCHED-1": 30.0,
   "SCHED-247": 60.0,
+  "SCHED-MOTOR-OFFHRS": 30.0,
   "SHORT-CYCLE": 0.0,
   "SV-FLATLINE": 5.0,
   "SV-RANGE": 5.0,

@@ -11,9 +11,9 @@ site-neutral and use SI values at the rule boundary.
 
 ## Where inputs and results live
 
-Rules read per-run scratch tables (`history`, `weather`, ...) built from the input contract. In the Full edition the
+Rules read per-run scratch tables (`history`, `weather`, ...) built from the input contract. On the Timescale backend the
 scratch `history` is built from the view `fdd.input_sample(site_id, point_key, ts, value)` (SI values) joined to
-`fdd.point`, and results are upserted into `fdd.rule_result`; tuning revisions live in `fdd.rule_config` (the Full edition's Tuning tab
+`fdd.point`, and results are upserted into `fdd.rule_result`; tuning revisions live in `fdd.rule_config` (the Tuning tab
 stores per-site and per-equipment sensor-sweep limits there in SI, rule id `SV-LIMITS`). All
 three tables are in `sql/fdd/schema/core.sql`, which every application using Open-FDD shares byte for byte. An
 application provides only its own `fdd.input_sample` view with the signature declared under `sources` in
@@ -35,7 +35,7 @@ requirements explicit in the SQL.
 1. Edit or add `sql/fdd/postgres/rules/<rule>.sql`.
 2. Declare the rule, equipment kinds, required and optional roles, parameters, units, confirmation time, and output
    columns in `sql/fdd/registry.yaml` and `sql/fdd/tuning_catalog.json`.
-3. Add any new canonical role in `sql/fdd/role_map.json` and its scale/type in `sql/fdd/input_contract.json`.
+3. Add any new role in `roles/openfdd-roles.json` and `sql/fdd/role_map.json`, and its scale/type in `sql/fdd/input_contract.json`.
    Add the pandas twin (compute function + `CookbookRule`) in `open_fdd/rules/cookbook_catalog.py`; see
    [Write your own rule](rules/write-a-rule.html).
 4. Render the rule and build the catalog and both packs with these commands.
@@ -54,15 +54,15 @@ requirements explicit in the SQL.
 
 ## Roles and units
 
-Use the canonical role names in `role_map.json`. Equipment kinds restrict where a rule runs. Required roles determine
+Use the role names in `roles/openfdd-roles.json`. Equipment kinds restrict where a rule runs. Required roles determine
 whether the rule can run. Optional roles refine proof or context. The input contract fixes each role's numeric scale
 and database type. Use °C for temperature, Pa for pressure, L/s for flow, kW for power, kWh for energy, %RH on a
-0–100 scale, fractions on 0–1, and status values on 0–1. SI conversion occurs at ingest. Rules contain SI thresholds
+0–100 scale, positions on 0–100, and on/off commands and status values 0/1. SI conversion occurs at ingest. Rules contain SI thresholds
 and never convert values.
 
 ## Tuning
 
-In the Full edition, each rule view on the **FDD** tab embeds inline **Tuners** for per-rule parameters and sensor-sweep role limits (`SV-LIMITS`). Operators edit in display units (°F, Δ°F, inH2O, cfm, gpm) with reversible boundary conversion, preview the validated override, and save append-only SI revisions in `fdd.rule_config` scoped to `site` or `site:<site>:equip:<equip>`. Rollback restores only the selected rule's fields without disturbing sibling overrides. From the CLI, `python sql/fdd/render_rule.py SV-RANGE --params '{"confirm_min":10}'` renders standalone SQL.
+On the Timescale backend, each rule view on the **FDD** tab embeds inline **Tuners** for per-rule parameters and sensor-sweep role limits (`SV-LIMITS`). Operators edit in display units (°F, Δ°F, inH2O, cfm, gpm) with reversible boundary conversion, preview the validated override, and save append-only SI revisions in `fdd.rule_config` scoped to `site` or `site:<site>:equip:<equip>`. Rollback restores only the selected rule's fields without disturbing sibling overrides. From the CLI, `python sql/fdd/render_rule.py SV-RANGE --params '{"confirm_min":10}'` renders standalone SQL.
 
 ## Verification
 

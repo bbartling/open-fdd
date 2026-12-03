@@ -1,5 +1,5 @@
 /* GENERATED COPY of shared/static/base.css by scripts/nf/sync_shared.py: edit the source, then re-run the script. */
-/* Open-FDD base styles, shared by both editions (source: shared/static/base.css; each edition adds style.css after it).
+/* Open-FDD base styles, (source: shared/static/base.css; style.css adds the app rules after it).
    Same tokens as Open-FDD 4.0.10: light "blueprint" on :root (default), dark on
    <html data-theme="dark">. No colors outside these tokens except the fixed code blocks. */
 
@@ -228,8 +228,3 @@ tr.grouprow td { background: var(--panel2); color: var(--muted); font-size: 11px
 /* ---- Overview single-equip landing & I/O inventory ---- */
 .overview-auto-btn { padding: 4px 10px; font-size: 12px; }
 .overview-scope-reason { color: var(--muted); font-size: 12px; }
-.io-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; background: var(--panel2); border: 1px solid var(--line); }
-.io-badge.trended { border-color: var(--good); color: var(--good); }
-.io-badge.current-only { border-color: var(--accent); color: var(--accent); }
-.io-badge.stale { border-color: var(--warm); color: var(--warm); }
-.io-badge.missing { border-color: var(--hot); color: var(--hot); }

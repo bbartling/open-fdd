@@ -247,7 +247,7 @@ def render_zone_comfort_sql(engine: str, occupied: Iterable[tuple[int, int]], *,
 
     The ``{lo}`` / ``{hi}`` band is, in order: an explicit ``lo_c`` / ``hi_c`` pair, else the site's saved occupied zone
     temperature range ``band`` ({lo_c, hi_c}, the calendar's ``zone_band``; validated, clamped to 65-80 F with a 2 F
-    minimum gap), else the 70-75 F default (5.0.22, ``open_fdd.analytics.zone_band``)."""
+    minimum gap), else the 69-75 F default (20.556-23.889 C) (5.0.22, ``open_fdd.analytics.zone_band``)."""
     from open_fdd.analytics.sql_runtime import _inline
     from open_fdd.analytics.zone_band import resolve_band
 

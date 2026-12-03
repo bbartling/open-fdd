@@ -1,4 +1,4 @@
-// Chart catalog for the Open-FDD pages (both editions; source: shared/static/charts.js). Each chart says which points it needs (by tags), which
+// Chart catalog for the Open-FDD pages (source: shared/static/charts.js). Each chart says which points it needs (by tags), which
 // ranges it offers and how NF should resample them, so only one small request goes
 // out per chart and nothing is fetched for charts that aren't on screen.
 //
@@ -6,7 +6,7 @@
 // returns one value per window (7 days of one sensor: 916 KB raw vs 14 KB hourly).
 // Used by the Charts tab (app-core.js) and the standalone chart.html. Needs nf.js, model.js and
 // theme.js: options here are theme-free (colors come from the registered ECharts themes). units.js is optional
-// (Timescale install only): without it the display helpers show values and units as NF stores them.
+// (the page may omit it): without it the display helpers show values and units as NF stores them.
 
 const unitLabel = (u) => u || "";
 
@@ -20,7 +20,7 @@ const dispUnit = (p) => (typeof ofddUnits === "undefined" ? p.units || "" : ofdd
 /** [[ms, value], ...] of point `p` converted to the display system. */
 const dispSeries = (p, arr) => (typeof ofddUnits === "undefined" || !arr ? arr : arr.map(([t, v]) => [t, dispVal(p, v)]));
 /** An SI temperature (°C) as display text, e.g. "74.0 °F" (imperial) or "23.3 °C" (si). Without units.js
- *  (DuckDB install) the display system is imperial, as everywhere else in the UI. */
+ *  the display system is imperial, as everywhere else in the UI. */
 const dispTempC = (c, d = 1) => {
   if (c == null || !Number.isFinite(Number(c))) return "–";
   const r = typeof ofddUnits !== "undefined" ? ofddUnits.fromSI(Number(c), "°C", unitSystem())
@@ -782,7 +782,7 @@ async function resolveChartSelection(list, state, { siteTz = "UTC", nowMs = Date
   if (state?.preset === "all" && list.length) {
     const found = (await oldestSamples(list)).filter(Number.isFinite);
     if (found.length) { oldestMs = Math.min(...found); oldestSource = "nf"; }
-    // Timescale install: history that only Timescale still holds (older than NF's own retention) belongs to "All" too (#1612).
+    // Timescale backend: history that only Timescale still holds (older than NF's own retention) belongs to "All" too (#1612).
     const tsOldest = typeof globalThis.ofddTimescaleOldest === "function" ? globalThis.ofddTimescaleOldest : null;
     const numeric = list.filter((p) => p.kind !== "String" && p.kind !== "Enum").map((p) => p.uuid);
     if (tsOldest && numeric.length) {
@@ -1004,43 +1004,6 @@ const CHARTS = [
           },
           dataZoom: false,
           series: [{ type: "heatmap", data, itemStyle: { borderColor: themeName() === "dark" ? "#121a30" : "#ffffff", borderWidth: 2, borderRadius: 3 } }],
-        },
-      };
-    },
-  },
-  {
-    id: "daily", title: "Daily min / mean / max", desc: "Each temperature's range per day",
-    ranges: [72, 168], range: 168,
-    applies: (c) => c.cards.some(isTemp),
-    async build(c, hours) {
-      const temps = c.cards.filter(isTemp);
-      // Hourly MIN / MAX / AVERAGE from NF, folded into local days here (NF's daily
-      // windows are UTC-aligned). 3 small requests instead of every raw sample.
-      const [lo, hi, avg] = await Promise.all(["MIN", "MAX", "AVERAGE"].map((method) =>
-        fetchChartDisplay(c, temps, hours, { method, windowSec: 3600, preserveWindow: true })));
-      const days = [...byDay(avg.get(temps[0].uuid) || [], c.siteTz).keys()];
-      return {
-        hint: "hourly MIN / MAX / AVERAGE from NF, grouped by site day",
-        option: {
-          legend,
-          tooltip: { trigger: "item", formatter: (x) => `${x.seriesName} · ${x.name}<br>min ${fmt(x.value[3])} · mean ${fmt((x.value[1] + x.value[2]) / 2)} · max ${fmt(x.value[4])}` },
-          grid: { left: 50, right: 20, top: 36, bottom: 56 },
-          xAxis: { type: "category", data: days, ...axisStyle },
-          yAxis: { type: "value", scale: true, name: temps[0] ? dispUnit(temps[0]) : "", ...axisStyle },
-          // Candlestick as a range bar: open/close = mean (thin), low/high = min/max.
-          series: temps.map((p, i) => {
-            const L = byDay(lo.get(p.uuid), c.siteTz), H = byDay(hi.get(p.uuid), c.siteTz), A = byDay(avg.get(p.uuid), c.siteTz);
-            const col = palette()[i % palette().length];
-            return {
-              name: p.name, type: "candlestick", barMaxWidth: 10,
-              itemStyle: { color: col, color0: col, borderColor: col, borderColor0: col },
-              data: days.map((d) => {
-                if (!A.has(d)) return ["-", "-", "-", "-"];
-                const a = A.get(d), m = a.reduce((x, y) => x + y, 0) / a.length;
-                return [m - 0.15, m + 0.15, Math.min(...(L.get(d) || a)), Math.max(...(H.get(d) || a))];
-              }),
-            };
-          }),
         },
       };
     },

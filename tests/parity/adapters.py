@@ -34,7 +34,7 @@ from urllib.parse import urlparse, urlunparse
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-PACK_PG_PATH = ROOT / "nf-app" / "rules" / "pack-postgres.json"
+PACK_PG_PATH = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
 PG_HELPERS_PATH = ROOT / "sql" / "fdd" / "postgres" / "postgres_helpers.sql"
 DUCKDB_HELPERS_PATH = ROOT / "sql" / "fdd" / "duckdb" / "duckdb_helpers.sql"
 # The macros the DuckDB parity tests execute. The pack copies this file; DuckDBAdapter installs the pack copy.

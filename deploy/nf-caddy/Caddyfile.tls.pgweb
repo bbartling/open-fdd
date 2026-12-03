@@ -1,4 +1,4 @@
-# TLS front door with optional read-only pgweb sidecar (Full edition only; never used on Lite).
+# TLS front door with optional read-only pgweb sidecar (Timescale backend only; never used on the DuckDB backend).
 # Same bind and bare-URL redirect as Caddyfile.tls (LAN_IP, optional TS_IP, APP_ID in .env).
 {
 	auto_https off

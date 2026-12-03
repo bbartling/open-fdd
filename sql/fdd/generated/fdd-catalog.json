@@ -1,0 +1,3950 @@
+{
+ "_generated_by": "scripts/nf/build_rule_catalog.py",
+ "source": [
+  "sql/fdd/registry.yaml",
+  "sql/fdd/role_map.json",
+  "sql/fdd/input_contract.json",
+  "open_fdd/data/sensor_sweep_roles.json",
+  "roles/openfdd-roles.json",
+  "sql/fdd/equipment_kinds.json",
+  "sql/fdd/run_proof.json"
+ ],
+ "equipment_kinds": {
+  "ahu": [
+   "ahu",
+   "rtu",
+   "mau",
+   "doas"
+  ],
+  "vav": [
+   "vav"
+  ],
+  "chiller": [
+   "chiller"
+  ],
+  "chwPlant": [
+   "chilledWaterPlant",
+   "chilledWater",
+   "chilled-water-plant"
+  ],
+  "cooling_tower": [
+   "coolingTower",
+   "condenserWaterPlant",
+   "condenser-water-plant"
+  ],
+  "boiler": [
+   "boiler",
+   "hotWaterPlant",
+   "hot-water-plant",
+   "steamPlant",
+   "steam-plant"
+  ],
+  "heatpump": [
+   "heatPump"
+  ],
+  "meter": [
+   "meter",
+   "elecMeter"
+  ],
+  "baseboard": [
+   "baseboard",
+   "radiantEquip"
+  ],
+  "zone_other": [
+   "fcu",
+   "unitVent",
+   "zone"
+  ],
+  "weather": [
+   "weatherStation"
+  ],
+  "general": [
+   "equip"
+  ]
+ },
+ "roles": {
+  "air_handling_unit_discharge_air_temperature": {
+   "name": "air_handling_unit_discharge_air_temperature",
+   "classes": [
+    "discharge-air-temp-sensor"
+   ],
+   "markers": [
+    "discharge",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "equip_markers": [
+    "ahu"
+   ],
+   "binding_scope": "fed_by_air_handling_unit",
+   "scale": "DEG_C"
+  },
+  "air_handling_unit_load_satisfied_status": {
+   "name": "air_handling_unit_load_satisfied_status",
+   "classes": [],
+   "markers": [
+    "ahu",
+    "load",
+    "sensor"
+   ],
+   "custom_markers": [
+    "satisfied"
+   ],
+   "binding_scope": "derived",
+   "scale": "boolean"
+  },
+  "boiler_operating_status": {
+   "name": "boiler_operating_status",
+   "classes": [],
+   "markers": [
+    "boiler",
+    "run",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "chilled_water_pressure_delta": {
+   "name": "chilled_water_pressure_delta",
+   "classes": [
+    "chilled-water-delta-pressure"
+   ],
+   "markers": [
+    "chilled",
+    "water",
+    "delta",
+    "pressure",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PA"
+  },
+  "chilled_water_pressure_delta_setpoint": {
+   "name": "chilled_water_pressure_delta_setpoint",
+   "classes": [],
+   "markers": [
+    "chilled",
+    "water",
+    "delta",
+    "pressure",
+    "sp"
+   ],
+   "forbid": [
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "PA"
+  },
+  "chilled_water_pump_command": {
+   "name": "chilled_water_pump_command",
+   "classes": [],
+   "markers": [
+    "chilled",
+    "water",
+    "pump",
+    "run",
+    "cmd"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "chilled_water_pump_operating_status": {
+   "name": "chilled_water_pump_operating_status",
+   "classes": [],
+   "markers": [
+    "chilled",
+    "water",
+    "pump",
+    "run",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "chilled_water_reset_request_count": {
+   "name": "chilled_water_reset_request_count",
+   "classes": [],
+   "markers": [
+    "chilled",
+    "water",
+    "sensor"
+   ],
+   "custom_markers": [
+    "request"
+   ],
+   "binding_scope": "derived",
+   "scale": "NUM"
+  },
+  "chilled_water_volume_flow_rate": {
+   "name": "chilled_water_volume_flow_rate",
+   "classes": [
+    "chilled-water-delta-flow-sensor"
+   ],
+   "markers": [
+    "chilled",
+    "water",
+    "flow",
+    "sensor"
+   ],
+   "forbid": [
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "L-PER-SEC"
+  },
+  "chiller_command": {
+   "name": "chiller_command",
+   "classes": [],
+   "markers": [
+    "chiller",
+    "run",
+    "cmd"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "chiller_electric_current": {
+   "name": "chiller_electric_current",
+   "classes": [
+    "avg-ac-elec-current-magnitude-sensor"
+   ],
+   "markers": [
+    "elec",
+    "current",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "A"
+  },
+  "chiller_electric_power": {
+   "name": "chiller_electric_power",
+   "classes": [
+    "total-active-ac-elec-power-sensor"
+   ],
+   "markers": [
+    "elec",
+    "power",
+    "sensor"
+   ],
+   "equip_markers": [
+    "chiller"
+   ],
+   "binding_scope": "own",
+   "scale": "KiloW"
+  },
+  "chiller_operating_status": {
+   "name": "chiller_operating_status",
+   "classes": [],
+   "markers": [
+    "chiller",
+    "run",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "compressor_operating_status": {
+   "name": "compressor_operating_status",
+   "classes": [],
+   "markers": [
+    "compressor",
+    "run",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "condenser_water_pump_command": {
+   "name": "condenser_water_pump_command",
+   "classes": [],
+   "markers": [
+    "condenser",
+    "water",
+    "pump",
+    "run",
+    "cmd"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "cooling_coil_inlet_air_temperature": {
+   "name": "cooling_coil_inlet_air_temperature",
+   "classes": [],
+   "markers": [
+    "cool",
+    "entering",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "forbid": [
+    "preheat",
+    "water"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "cooling_coil_outlet_air_temperature": {
+   "name": "cooling_coil_outlet_air_temperature",
+   "classes": [],
+   "markers": [
+    "cool",
+    "leaving",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "forbid": [
+    "preheat",
+    "water"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "cooling_operating_mode_status": {
+   "name": "cooling_operating_mode_status",
+   "classes": [],
+   "markers": [
+    "cool",
+    "enable",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "cooling_tower_fan_command": {
+   "name": "cooling_tower_fan_command",
+   "classes": [],
+   "markers": [
+    "fan",
+    "run",
+    "cmd"
+   ],
+   "equip_markers": [
+    "coolingTower"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "cooling_valve_position_command": {
+   "name": "cooling_valve_position_command",
+   "classes": [
+    "chilled-water-cool-valve-cmd",
+    "discharge-chilled-water-cool-valve-cmd"
+   ],
+   "markers": [
+    "cool",
+    "valve",
+    "cmd"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
+  "damper_position": {
+   "name": "damper_position",
+   "classes": [
+    "damper-sensor",
+    "discharge-damper-sensor"
+   ],
+   "markers": [
+    "damper",
+    "sensor"
+   ],
+   "forbid": [
+    "outside",
+    "return",
+    "exhaust",
+    "economizer",
+    "bypass"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
+  "damper_position_command": {
+   "name": "damper_position_command",
+   "classes": [
+    "damper-cmd",
+    "discharge-damper-cmd"
+   ],
+   "markers": [
+    "damper",
+    "cmd"
+   ],
+   "forbid": [
+    "outside",
+    "return",
+    "exhaust",
+    "economizer",
+    "bypass"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
+  "discharge_air_relative_humidity": {
+   "name": "discharge_air_relative_humidity",
+   "classes": [
+    "discharge-air-humidity-sensor"
+   ],
+   "markers": [
+    "discharge",
+    "air",
+    "humidity",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT_RH"
+  },
+  "discharge_air_static_pressure": {
+   "name": "discharge_air_static_pressure",
+   "classes": [
+    "discharge-air-pressure-sensor"
+   ],
+   "markers": [
+    "discharge",
+    "air",
+    "pressure",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PA"
+  },
+  "discharge_air_static_pressure_reset_request_count": {
+   "name": "discharge_air_static_pressure_reset_request_count",
+   "classes": [],
+   "markers": [
+    "pressure",
+    "sensor"
+   ],
+   "custom_markers": [
+    "request"
+   ],
+   "binding_scope": "derived",
+   "scale": "NUM"
+  },
+  "discharge_air_static_pressure_setpoint": {
+   "name": "discharge_air_static_pressure_setpoint",
+   "classes": [
+    "discharge-air-pressure-sp"
+   ],
+   "markers": [
+    "discharge",
+    "air",
+    "pressure",
+    "sp"
+   ],
+   "forbid": [
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "PA"
+  },
+  "discharge_air_temperature": {
+   "name": "discharge_air_temperature",
+   "classes": [
+    "discharge-air-temp-sensor"
+   ],
+   "markers": [
+    "discharge",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "equip_forbid": [
+    "airTerminalUnit"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "discharge_air_temperature_setpoint": {
+   "name": "discharge_air_temperature_setpoint",
+   "classes": [
+    "discharge-air-temp-sp"
+   ],
+   "markers": [
+    "discharge",
+    "air",
+    "temp",
+    "sp"
+   ],
+   "forbid": [
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "discharge_air_volume_flow_rate": {
+   "name": "discharge_air_volume_flow_rate",
+   "classes": [
+    "discharge-air-flow-sensor",
+    "air-flow-sensor"
+   ],
+   "markers": [
+    "air",
+    "flow",
+    "sensor"
+   ],
+   "optional": [
+    "discharge"
+   ],
+   "forbid": [
+    "max",
+    "min",
+    "total"
+   ],
+   "binding_scope": "own",
+   "scale": "L-PER-SEC"
+  },
+  "discharge_air_volume_flow_rate_minimum": {
+   "name": "discharge_air_volume_flow_rate_minimum",
+   "classes": [],
+   "markers": [
+    "min",
+    "air",
+    "flow",
+    "sp"
+   ],
+   "optional": [
+    "discharge"
+   ],
+   "forbid": [
+    "max"
+   ],
+   "binding_scope": "own",
+   "scale": "L-PER-SEC"
+  },
+  "discharge_air_volume_flow_rate_setpoint": {
+   "name": "discharge_air_volume_flow_rate_setpoint",
+   "classes": [
+    "discharge-air-flow-sp",
+    "air-flow-sp"
+   ],
+   "markers": [
+    "air",
+    "flow",
+    "sp"
+   ],
+   "optional": [
+    "discharge"
+   ],
+   "forbid": [
+    "max",
+    "min",
+    "total"
+   ],
+   "binding_scope": "own",
+   "scale": "L-PER-SEC"
+  },
+  "electric_energy": {
+   "name": "electric_energy",
+   "classes": [
+    "total-net-ac-elec-active-energy-sensor"
+   ],
+   "markers": [
+    "elec",
+    "energy",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "KiloW-HR"
+  },
+  "electric_power": {
+   "name": "electric_power",
+   "classes": [
+    "total-active-ac-elec-power-sensor"
+   ],
+   "markers": [
+    "elec",
+    "power",
+    "sensor"
+   ],
+   "forbid": [
+    "chiller",
+    "fan"
+   ],
+   "equip_forbid": [
+    "chiller"
+   ],
+   "binding_scope": "own",
+   "scale": "KiloW"
+  },
+  "filter_air_pressure_delta": {
+   "name": "filter_air_pressure_delta",
+   "classes": [],
+   "markers": [
+    "filter",
+    "air",
+    "delta",
+    "pressure",
+    "sensor"
+   ],
+   "forbid": [
+    "water"
+   ],
+   "binding_scope": "own",
+   "scale": "PA"
+  },
+  "heating_coil_inlet_air_temperature": {
+   "name": "heating_coil_inlet_air_temperature",
+   "classes": [],
+   "markers": [
+    "heat",
+    "entering",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "forbid": [
+    "preheat",
+    "water"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "heating_coil_outlet_air_temperature": {
+   "name": "heating_coil_outlet_air_temperature",
+   "classes": [],
+   "markers": [
+    "heat",
+    "leaving",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "forbid": [
+    "preheat",
+    "water"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "heating_valve_position_command": {
+   "name": "heating_valve_position_command",
+   "classes": [
+    "hot-water-heat-valve-cmd",
+    "discharge-hot-water-heat-valve-cmd",
+    "discharge-steam-heat-valve-cmd"
+   ],
+   "markers": [
+    "heat",
+    "valve",
+    "cmd"
+   ],
+   "forbid": [
+    "reheat"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
+  "hot_water_reset_request_count": {
+   "name": "hot_water_reset_request_count",
+   "classes": [],
+   "markers": [
+    "hot",
+    "water",
+    "sensor"
+   ],
+   "custom_markers": [
+    "request"
+   ],
+   "binding_scope": "derived",
+   "scale": "NUM"
+  },
+  "mixed_air_relative_humidity": {
+   "name": "mixed_air_relative_humidity",
+   "classes": [
+    "mixed-air-humidity-sensor"
+   ],
+   "markers": [
+    "mixed",
+    "air",
+    "humidity",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT_RH"
+  },
+  "mixed_air_temperature": {
+   "name": "mixed_air_temperature",
+   "classes": [
+    "mixed-air-temp-sensor"
+   ],
+   "markers": [
+    "mixed",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "occupancy_status": {
+   "name": "occupancy_status",
+   "classes": [
+    "occupied-sensor"
+   ],
+   "markers": [
+    "occupied"
+   ],
+   "optional": [
+    "sensor"
+   ],
+   "forbid": [
+    "sp",
+    "cmd"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "operating_mode_status": {
+   "name": "operating_mode_status",
+   "classes": [
+    "enable-sensor"
+   ],
+   "markers": [
+    "enable",
+    "sensor"
+   ],
+   "forbid": [
+    "cool",
+    "heat"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "operating_status": {
+   "name": "operating_status",
+   "classes": [],
+   "markers": [],
+   "binding_scope": "derived",
+   "scale": "boolean"
+  },
+  "outdoor_air_intake_damper_position_command": {
+   "name": "outdoor_air_intake_damper_position_command",
+   "classes": [
+    "outside-damper-cmd"
+   ],
+   "markers": [
+    "outside",
+    "damper",
+    "cmd"
+   ],
+   "optional": [
+    "air"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
+  "outdoor_air_intake_relative_humidity": {
+   "name": "outdoor_air_intake_relative_humidity",
+   "classes": [
+    "outside-air-humidity-sensor"
+   ],
+   "markers": [
+    "outside",
+    "air",
+    "humidity",
+    "sensor"
+   ],
+   "forbid": [
+    "weather"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT_RH"
+  },
+  "outdoor_air_intake_temperature": {
+   "name": "outdoor_air_intake_temperature",
+   "classes": [
+    "outside-air-temp-sensor"
+   ],
+   "markers": [
+    "outside",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "forbid": [
+    "weather"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "preheat_heating_coil_outlet_air_temperature": {
+   "name": "preheat_heating_coil_outlet_air_temperature",
+   "classes": [],
+   "markers": [
+    "leaving",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "custom_markers": [
+    "preheat"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "pump_operating_status": {
+   "name": "pump_operating_status",
+   "classes": [],
+   "markers": [
+    "pump",
+    "run",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "return_air_relative_humidity": {
+   "name": "return_air_relative_humidity",
+   "classes": [
+    "return-air-humidity-sensor"
+   ],
+   "markers": [
+    "return",
+    "air",
+    "humidity",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT_RH"
+  },
+  "return_air_temperature": {
+   "name": "return_air_temperature",
+   "classes": [
+    "return-air-temp-sensor"
+   ],
+   "markers": [
+    "return",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "return_chilled_water_temperature": {
+   "name": "return_chilled_water_temperature",
+   "classes": [],
+   "markers": [
+    "chilled",
+    "water",
+    "entering",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "return_condenser_water_temperature": {
+   "name": "return_condenser_water_temperature",
+   "classes": [],
+   "markers": [
+    "condenser",
+    "water",
+    "entering",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "return_fan_command": {
+   "name": "return_fan_command",
+   "classes": [
+    "return-run-cmd"
+   ],
+   "markers": [
+    "return",
+    "fan",
+    "run",
+    "cmd"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "return_hot_water_temperature": {
+   "name": "return_hot_water_temperature",
+   "classes": [],
+   "markers": [
+    "hot",
+    "water",
+    "entering",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "supply_chilled_water_temperature": {
+   "name": "supply_chilled_water_temperature",
+   "classes": [],
+   "markers": [
+    "chilled",
+    "water",
+    "leaving",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "supply_chilled_water_temperature_setpoint": {
+   "name": "supply_chilled_water_temperature_setpoint",
+   "classes": [],
+   "markers": [
+    "chilled",
+    "water",
+    "leaving",
+    "temp",
+    "sp"
+   ],
+   "forbid": [
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "supply_condenser_water_temperature": {
+   "name": "supply_condenser_water_temperature",
+   "classes": [],
+   "markers": [
+    "condenser",
+    "water",
+    "leaving",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "supply_fan_command": {
+   "name": "supply_fan_command",
+   "classes": [
+    "discharge-run-cmd",
+    "run-cmd"
+   ],
+   "markers": [
+    "fan",
+    "run",
+    "cmd"
+   ],
+   "optional": [
+    "discharge"
+   ],
+   "forbid": [
+    "return",
+    "exhaust",
+    "pump"
+   ],
+   "equip_forbid": [
+    "coolingTower"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "supply_fan_electric_power": {
+   "name": "supply_fan_electric_power",
+   "classes": [],
+   "markers": [
+    "fan",
+    "elec",
+    "power",
+    "sensor"
+   ],
+   "optional": [
+    "discharge"
+   ],
+   "forbid": [
+    "return",
+    "exhaust",
+    "pump",
+    "chiller"
+   ],
+   "equip_forbid": [
+    "chiller",
+    "coolingTower"
+   ],
+   "binding_scope": "own",
+   "scale": "KiloW"
+  },
+  "supply_fan_operating_status": {
+   "name": "supply_fan_operating_status",
+   "classes": [
+    "discharge-run-sensor",
+    "run-sensor"
+   ],
+   "markers": [
+    "fan",
+    "run",
+    "sensor"
+   ],
+   "optional": [
+    "discharge"
+   ],
+   "forbid": [
+    "return",
+    "exhaust",
+    "pump"
+   ],
+   "equip_forbid": [
+    "coolingTower",
+    "boiler",
+    "chiller"
+   ],
+   "binding_scope": "own",
+   "scale": "boolean"
+  },
+  "supply_fan_speed_command": {
+   "name": "supply_fan_speed_command",
+   "classes": [
+    "discharge-vfd-speed-cmd",
+    "vfd-speed-cmd"
+   ],
+   "markers": [
+    "vfd",
+    "speed",
+    "cmd"
+   ],
+   "optional": [
+    "discharge",
+    "fan"
+   ],
+   "forbid": [
+    "return",
+    "exhaust",
+    "pump"
+   ],
+   "equip_forbid": [
+    "coolingTower"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
+  "supply_hot_water_temperature": {
+   "name": "supply_hot_water_temperature",
+   "classes": [],
+   "markers": [
+    "hot",
+    "water",
+    "leaving",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "terminal_unit_discharge_air_temperature": {
+   "name": "terminal_unit_discharge_air_temperature",
+   "classes": [
+    "discharge-air-temp-sensor"
+   ],
+   "markers": [
+    "discharge",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "equip_markers": [
+    "airTerminalUnit"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "terminal_unit_discharge_air_total_volume_flow_rate": {
+   "name": "terminal_unit_discharge_air_total_volume_flow_rate",
+   "classes": [],
+   "markers": [
+    "total",
+    "air",
+    "flow",
+    "sensor"
+   ],
+   "forbid": [
+    "max",
+    "min"
+   ],
+   "binding_scope": "aggregate",
+   "scale": "L-PER-SEC"
+  },
+  "terminal_unit_heating_valve_position_command": {
+   "name": "terminal_unit_heating_valve_position_command",
+   "classes": [
+    "reheat-cmd"
+   ],
+   "markers": [
+    "reheat",
+    "cmd"
+   ],
+   "equip_markers": [
+    "airTerminalUnit"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
+  "terminal_unit_inlet_air_temperature": {
+   "name": "terminal_unit_inlet_air_temperature",
+   "classes": [
+    "inlet-air-temp-sensor"
+   ],
+   "markers": [
+    "inlet",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "alt_markers": [
+    [
+     "entering",
+     "air",
+     "temp",
+     "sensor"
+    ]
+   ],
+   "equip_markers": [
+    "airTerminalUnit"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "weather_service_air_dew_point_temperature": {
+   "name": "weather_service_air_dew_point_temperature",
+   "classes": [],
+   "markers": [
+    "weather",
+    "outside",
+    "air",
+    "dewPoint",
+    "sensor"
+   ],
+   "binding_scope": "weather",
+   "scale": "DEG_C"
+  },
+  "weather_service_air_relative_humidity": {
+   "name": "weather_service_air_relative_humidity",
+   "classes": [],
+   "markers": [
+    "weather",
+    "outside",
+    "air",
+    "humidity",
+    "sensor"
+   ],
+   "binding_scope": "weather",
+   "scale": "PERCENT_RH"
+  },
+  "weather_service_air_temperature": {
+   "name": "weather_service_air_temperature",
+   "classes": [],
+   "markers": [
+    "weather",
+    "outside",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "weather",
+   "scale": "DEG_C"
+  },
+  "weather_service_air_wet_bulb_temperature": {
+   "name": "weather_service_air_wet_bulb_temperature",
+   "classes": [],
+   "markers": [
+    "weather",
+    "outside",
+    "air",
+    "wetBulb",
+    "sensor"
+   ],
+   "binding_scope": "weather",
+   "scale": "DEG_C"
+  },
+  "zone_air_co2": {
+   "name": "zone_air_co2",
+   "classes": [
+    "air-co2-concentration-sensor"
+   ],
+   "markers": [
+    "zone",
+    "air",
+    "co2",
+    "sensor"
+   ],
+   "optional": [
+    "concentration"
+   ],
+   "binding_scope": "own",
+   "scale": "PPM"
+  },
+  "zone_air_relative_humidity": {
+   "name": "zone_air_relative_humidity",
+   "classes": [
+    "zone-air-humidity-sensor"
+   ],
+   "markers": [
+    "zone",
+    "air",
+    "humidity",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT_RH"
+  },
+  "zone_air_temperature": {
+   "name": "zone_air_temperature",
+   "classes": [
+    "zone-air-temp-sensor"
+   ],
+   "markers": [
+    "zone",
+    "air",
+    "temp",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "zone_air_temperature_setpoint": {
+   "name": "zone_air_temperature_setpoint",
+   "classes": [
+    "zone-air-temp-effective-sp"
+   ],
+   "markers": [
+    "zone",
+    "air",
+    "temp",
+    "sp"
+   ],
+   "optional": [
+    "effective"
+   ],
+   "forbid": [
+    "cooling",
+    "heating",
+    "occ",
+    "unocc",
+    "standby",
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "zone_cooling_air_temperature_setpoint": {
+   "name": "zone_cooling_air_temperature_setpoint",
+   "classes": [
+    "zone-air-temp-occ-cooling-sp"
+   ],
+   "markers": [
+    "zone",
+    "air",
+    "temp",
+    "cooling",
+    "sp"
+   ],
+   "optional": [
+    "occ"
+   ],
+   "forbid": [
+    "heating",
+    "unocc",
+    "standby",
+    "effective",
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "zone_heating_air_temperature_setpoint": {
+   "name": "zone_heating_air_temperature_setpoint",
+   "classes": [
+    "zone-air-temp-occ-heating-sp"
+   ],
+   "markers": [
+    "zone",
+    "air",
+    "temp",
+    "heating",
+    "sp"
+   ],
+   "optional": [
+    "occ"
+   ],
+   "forbid": [
+    "cooling",
+    "unocc",
+    "standby",
+    "effective",
+    "max",
+    "min"
+   ],
+   "binding_scope": "own",
+   "scale": "DEG_C"
+  },
+  "zone_load_satisfied_status": {
+   "name": "zone_load_satisfied_status",
+   "classes": [],
+   "markers": [
+    "zone",
+    "load",
+    "sensor"
+   ],
+   "custom_markers": [
+    "satisfied"
+   ],
+   "binding_scope": "derived",
+   "scale": "boolean"
+  },
+  "zone_satisfied_fraction": {
+   "name": "zone_satisfied_fraction",
+   "classes": [],
+   "markers": [],
+   "binding_scope": "derived",
+   "scale": "PERCENT"
+  }
+ },
+ "sensor_sweep_roles": {
+  "SV-RANGE": [
+   "outdoor_air_intake_temperature",
+   "mixed_air_temperature",
+   "zone_air_temperature",
+   "return_air_temperature",
+   "discharge_air_temperature",
+   "supply_chilled_water_temperature",
+   "return_chilled_water_temperature",
+   "supply_hot_water_temperature",
+   "return_hot_water_temperature",
+   "outdoor_air_intake_relative_humidity",
+   "return_air_relative_humidity",
+   "zone_air_relative_humidity",
+   "mixed_air_relative_humidity",
+   "discharge_air_relative_humidity",
+   "discharge_air_static_pressure",
+   "chilled_water_volume_flow_rate",
+   "discharge_air_volume_flow_rate",
+   "chilled_water_pressure_delta",
+   "supply_condenser_water_temperature",
+   "return_condenser_water_temperature",
+   "chiller_electric_power"
+  ],
+  "SV-FLATLINE": [
+   "outdoor_air_intake_temperature",
+   "mixed_air_temperature",
+   "zone_air_temperature",
+   "return_air_temperature",
+   "discharge_air_temperature",
+   "supply_chilled_water_temperature",
+   "return_chilled_water_temperature",
+   "supply_hot_water_temperature",
+   "return_hot_water_temperature",
+   "outdoor_air_intake_relative_humidity",
+   "return_air_relative_humidity",
+   "zone_air_relative_humidity",
+   "mixed_air_relative_humidity",
+   "discharge_air_relative_humidity"
+  ],
+  "SV-SPIKE": [
+   "outdoor_air_intake_temperature",
+   "mixed_air_temperature",
+   "zone_air_temperature",
+   "return_air_temperature",
+   "discharge_air_temperature",
+   "supply_chilled_water_temperature",
+   "return_chilled_water_temperature",
+   "supply_hot_water_temperature",
+   "return_hot_water_temperature",
+   "outdoor_air_intake_relative_humidity",
+   "discharge_air_static_pressure",
+   "supply_condenser_water_temperature",
+   "return_condenser_water_temperature"
+  ],
+  "SV-STALE": [
+   "outdoor_air_intake_temperature",
+   "mixed_air_temperature",
+   "zone_air_temperature",
+   "return_air_temperature",
+   "discharge_air_temperature",
+   "supply_chilled_water_temperature",
+   "return_chilled_water_temperature",
+   "supply_hot_water_temperature",
+   "return_hot_water_temperature",
+   "outdoor_air_intake_relative_humidity",
+   "return_air_relative_humidity",
+   "zone_air_relative_humidity",
+   "mixed_air_relative_humidity",
+   "discharge_air_relative_humidity",
+   "discharge_air_static_pressure",
+   "discharge_air_volume_flow_rate"
+  ],
+  "SV-RATE": [
+   "outdoor_air_intake_temperature",
+   "mixed_air_temperature",
+   "zone_air_temperature",
+   "return_air_temperature",
+   "discharge_air_temperature"
+  ]
+ },
+ "operating_status": {
+  "version": 1,
+  "role": "operating_status",
+  "column": "operating_status",
+  "threshold": 0.05,
+  "skip_reason": "no_run_proof",
+  "own": {
+   "status": [
+    "supply_fan_operating_status",
+    "pump_operating_status",
+    "chilled_water_pump_operating_status",
+    "chiller_operating_status",
+    "compressor_operating_status"
+   ],
+   "command": [
+    "supply_fan_command",
+    "chilled_water_pump_command",
+    "condenser_water_pump_command",
+    "cooling_tower_fan_command"
+   ]
+  },
+  "feeders": {
+   "refs": [
+    "airRef",
+    "chilledWaterRef",
+    "hotWaterRef"
+   ],
+   "links": [
+    "isFedBy",
+    "feeds"
+   ],
+   "max_hops": 1
+  },
+  "rdf": {
+   "brick_ns": "https://brickschema.org/schema/Brick#",
+   "predicates": {
+    "airRef": "ph:airRef",
+    "chilledWaterRef": "ph:chilledWaterRef",
+    "hotWaterRef": "ph:hotWaterRef",
+    "isFedBy": "brick:isFedBy",
+    "feeds": "brick:feeds"
+   }
+  },
+  "alignment": {
+   "mode": "asof_backward",
+   "max_age": "MAX_GAP_HOURS",
+   "unknown": "no proof sample at or before the sample within max_age, or a NULL proof: cannot create a fault, never energized",
+   "note": "#1631: a sample's proof is the latest proof sample of the same equipment at or before it, no older than MAX_GAP_HOURS (runtime_defaults.json). An exact-timestamp join is the zero-age special case (fail-closed)."
+  }
+ },
+ "rules": [
+  {
+   "id": "FAN-RUNTIME-HOURS",
+   "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
+   "sql_file": "fan_runtime_hours.sql",
+   "priority": "P0",
+   "equipment_kinds": [],
+   "required_roles": [
+    "supply_fan_command"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {},
+   "operating_status": "exempt",
+   "run_proof_note": "measures the equipment runtime itself"
+  },
+  {
+   "id": "VAV-1",
+   "description": "Zone comfort band during occupied hours when occupancy is set; unoccupied setback is VAV-2; no occupancy model or schedule → NOT_ASSESSED_NO_OCCUPANCY",
+   "sql_file": "vav1_comfort_fault.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard"
+   ],
+   "required_roles": [
+    "zone_air_temperature"
+   ],
+   "optional_roles": [
+    "occupancy_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "zone_t_lo": 20.5555556,
+    "zone_t_hi": 23.888888889,
+    "require_occupied": 1.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "zone comfort band while occupied; independent of the air handler running"
+  },
+  {
+   "id": "VAV-2",
+   "description": "Night setback miss — unoccupied zone above heating setback",
+   "sql_file": "vav2_night_setback.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard"
+   ],
+   "required_roles": [
+    "zone_air_temperature",
+    "occupancy_status"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "setback_hi": 20.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "night setback runs while the air handler is off by design"
+  },
+  {
+   "id": "AVG-ZONE-TEMP",
+   "description": "Average zone temperature per equipment",
+   "sql_file": "avg_zone_temp.sql",
+   "priority": "P0",
+   "equipment_kinds": [],
+   "required_roles": [
+    "zone_air_temperature"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "zone_t_lo": 20.0,
+    "zone_t_hi": 24.444444444
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "zone statistic, not an equipment fault"
+  },
+  {
+   "id": "ZONE-COMFORT-PCT",
+   "description": "Percent of samples in comfort band",
+   "sql_file": "zone_comfort_pct.sql",
+   "priority": "P0",
+   "equipment_kinds": [],
+   "required_roles": [
+    "zone_air_temperature"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "zone_t_lo": 20.0,
+    "zone_t_hi": 24.444444444
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "zone comfort statistic, not an equipment fault"
+  },
+  {
+   "id": "FAULT-ELAPSED-HOURS",
+   "description": "Comfort fault sample count → hours",
+   "sql_file": "fault_elapsed_hours.sql",
+   "priority": "P0",
+   "equipment_kinds": [],
+   "required_roles": [
+    "zone_air_temperature"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "zone_t_lo": 20.0,
+    "zone_t_hi": 24.444444
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "aggregates fault flags of other rules"
+  },
+  {
+   "id": "OAT-METEO",
+   "description": "Equipment OAT vs weather-staged wx OAT",
+   "sql_file": "oat_meteo_fault.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_temperature"
+   ],
+   "optional_roles": [
+    "weather_service_air_temperature"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "oat_err": 2.777778,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "compares two outside-air sources; no running equipment is judged"
+  },
+  {
+   "id": "FC13-SAT-HIGH",
+   "description": "SAT above setpoint at full cooling",
+   "sql_file": "sat_high_fault.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "discharge_air_temperature_setpoint",
+    "cooling_valve_position_command",
+    "outdoor_air_intake_damper_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_sat": 0.638888889,
+    "econ_min_pos": 5.0,
+    "econ_full_open": 90.0,
+    "clg_full_min": 90.0,
+    "oa_damper_econ_low": 5.0,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "ECON-2",
+   "description": "Economizing when outdoor air unfavorable",
+   "sql_file": "economizer_fault.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_temperature",
+    "outdoor_air_intake_damper_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "econ2_oat_hi": 17.222222,
+    "econ2_damper": 42.0,
+    "confirm_seconds": 300
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC1",
+   "description": "Duct static below SP at full fan",
+   "sql_file": "fc1_duct_static_low.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_static_pressure",
+    "discharge_air_static_pressure_setpoint",
+    "supply_fan_speed_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_dsp": 29.8608,
+    "eps_vfd_spd": 13.0,
+    "confirm_seconds": 300
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC2",
+   "description": "Mixed air below envelope",
+   "sql_file": "fc2_mat_low.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "mixed_air_temperature",
+    "outdoor_air_intake_temperature",
+    "return_air_temperature",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_rat": 0.638888889,
+    "eps_oat": 0.638888889,
+    "eps_mat": 0.638888889,
+    "mix_tol": 0.638888889,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC3",
+   "description": "Mixed air above envelope",
+   "sql_file": "fc3_mat_high.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "mixed_air_temperature",
+    "outdoor_air_intake_temperature",
+    "return_air_temperature",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_rat": 0.638888889,
+    "eps_oat": 0.638888889,
+    "eps_mat": 0.638888889,
+    "mix_tol": 0.638888889,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC7",
+   "description": "SAT low while heating at full",
+   "sql_file": "fc7_sat_low_heating.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "discharge_air_temperature_setpoint",
+    "heating_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_command",
+    "supply_fan_operating_status",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_sat": 0.638888889,
+    "htg_full_min": 90.0,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC8",
+   "description": "SAT vs MAT while economizing",
+   "sql_file": "fc8_sat_mat_econ.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "mixed_air_temperature",
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "supply_tol": 0.638888889,
+    "eps_sat": 0.638888889,
+    "eps_mat": 0.638888889,
+    "mix_tol": 0.638888889,
+    "delta_supply_fan": 0.305555556,
+    "econ_min_pos": 5.0,
+    "clg_inactive_max": 10.0,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC9",
+   "description": "OAT high vs SAT SP while economizing",
+   "sql_file": "fc9_oa_sat_sp_econ.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_temperature",
+    "discharge_air_temperature_setpoint",
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_sat": 0.638888889,
+    "eps_oat": 0.638888889,
+    "mix_tol": 0.638888889,
+    "delta_supply_fan": 0.305555556,
+    "econ_min_pos": 5.0,
+    "clg_inactive_max": 10.0,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC10",
+   "description": "MAT-OAT delta while cooling and economizing",
+   "sql_file": "fc10_mat_oa_clg.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "mixed_air_temperature",
+    "outdoor_air_intake_temperature",
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_oat": 0.638888889,
+    "eps_mat": 0.638888889,
+    "econ_full_open": 90.0,
+    "mix_tol": 0.638888889,
+    "clg_on_min": 1.0,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC11",
+   "description": "OAT low vs SAT SP while cooling and economizing",
+   "sql_file": "fc11_oa_sat_sp_clg.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_temperature",
+    "discharge_air_temperature_setpoint",
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_sat": 0.638888889,
+    "eps_oat": 0.638888889,
+    "econ_full_open": 90.0,
+    "mix_tol": 0.638888889,
+    "delta_supply_fan": 0.305555556,
+    "clg_on_min": 1.0,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC12",
+   "description": "SAT above MAT while cooling",
+   "sql_file": "fc12_sat_mat_clg.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "mixed_air_temperature",
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "supply_tol": 0.638888889,
+    "eps_sat": 0.638888889,
+    "eps_mat": 0.638888889,
+    "econ_full_open": 90.0,
+    "mix_tol": 0.638888889,
+    "delta_supply_fan": 0.305555556,
+    "clg_on_min": 1.0,
+    "econ_min_pos": 5.0,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "ECON-1",
+   "description": "Economizer stuck closed when OAT favorable",
+   "sql_file": "econ1_stuck_closed.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "supply_fan_command",
+    "outdoor_air_intake_damper_position_command",
+    "outdoor_air_intake_temperature"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "econ1_oat_min": 12.777778,
+    "econ1_damper_max": 5.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "ECON-4",
+   "description": "Low estimated OA fraction",
+   "sql_file": "econ4_low_oa_frac.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "mixed_air_temperature",
+    "return_air_temperature",
+    "outdoor_air_intake_temperature",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "oa_min_pct": 21.0,
+    "oat_rat_delta_min": 1.222222,
+    "confirm_seconds": 600
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "SV-RANGE",
+   "description": "Sensor out of hard range",
+   "sql_file": "sv_range.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "chiller",
+    "boiler",
+    "weather",
+    "zone_other",
+    "heatpump",
+    "meter"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "outdoor_air_intake_temperature",
+    "mixed_air_temperature",
+    "zone_air_temperature",
+    "return_air_temperature",
+    "discharge_air_temperature",
+    "supply_chilled_water_temperature",
+    "return_chilled_water_temperature",
+    "supply_hot_water_temperature",
+    "return_hot_water_temperature",
+    "outdoor_air_intake_relative_humidity",
+    "return_air_relative_humidity",
+    "zone_air_relative_humidity",
+    "mixed_air_relative_humidity",
+    "discharge_air_relative_humidity",
+    "discharge_air_static_pressure",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "pump_operating_status",
+    "chilled_water_pump_command",
+    "chiller_operating_status",
+    "discharge_air_volume_flow_rate",
+    "electric_energy",
+    "electric_power",
+    "electric_energy",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 300.0,
+    "range_scale_temperature": 1.0,
+    "range_scale_humidity": 1.0,
+    "range_scale_pressure": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "SV-FLATLINE",
+   "description": "Sensor flatline (stuck)",
+   "sql_file": "sv_flatline.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "chiller",
+    "boiler",
+    "weather",
+    "zone_other",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "outdoor_air_intake_temperature",
+    "mixed_air_temperature",
+    "zone_air_temperature",
+    "return_air_temperature",
+    "discharge_air_temperature",
+    "supply_chilled_water_temperature",
+    "return_chilled_water_temperature",
+    "supply_hot_water_temperature",
+    "return_hot_water_temperature",
+    "outdoor_air_intake_relative_humidity",
+    "return_air_relative_humidity",
+    "zone_air_relative_humidity",
+    "mixed_air_relative_humidity",
+    "discharge_air_relative_humidity",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "pump_operating_status",
+    "chilled_water_pump_command",
+    "chiller_operating_status",
+    "discharge_air_volume_flow_rate",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "flatline_tol": 0.055556,
+    "flatline_hours": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "SV-SPIKE",
+   "description": "Sensor rate-of-change spike",
+   "sql_file": "sv_spike.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "chiller",
+    "boiler",
+    "weather",
+    "zone_other",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "outdoor_air_intake_temperature",
+    "mixed_air_temperature",
+    "zone_air_temperature",
+    "return_air_temperature",
+    "discharge_air_temperature",
+    "supply_chilled_water_temperature",
+    "return_chilled_water_temperature",
+    "supply_hot_water_temperature",
+    "return_hot_water_temperature",
+    "outdoor_air_intake_relative_humidity",
+    "discharge_air_static_pressure",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "pump_operating_status",
+    "chilled_water_pump_command",
+    "chiller_operating_status",
+    "discharge_air_volume_flow_rate",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "spike_scale_pressure": 1.0,
+    "spike_scale_humidity": 1.0,
+    "spike_scale_temperature": 1.0,
+    "confirm_seconds": 300.0,
+    "spike_scale": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "SV-STALE",
+   "description": "Stale data (no fresh samples for longer than the stale threshold)",
+   "sql_file": "sv_stale.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "chiller",
+    "boiler",
+    "weather",
+    "zone_other",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "outdoor_air_intake_temperature",
+    "mixed_air_temperature",
+    "zone_air_temperature",
+    "return_air_temperature",
+    "discharge_air_temperature",
+    "supply_chilled_water_temperature",
+    "return_chilled_water_temperature",
+    "supply_hot_water_temperature",
+    "return_hot_water_temperature",
+    "outdoor_air_intake_relative_humidity",
+    "return_air_relative_humidity",
+    "zone_air_relative_humidity",
+    "mixed_air_relative_humidity",
+    "discharge_air_relative_humidity",
+    "discharge_air_static_pressure",
+    "discharge_air_volume_flow_rate"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "stale_after_hours": 0.5
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "missing-data monitoring: a gap is a fault whether or not the motor runs (#1673)"
+  },
+  {
+   "id": "SV-RATE",
+   "description": "Context-aware sensor rate of change",
+   "sql_file": "sv_rate.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "chiller",
+    "boiler",
+    "weather",
+    "zone_other",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "outdoor_air_intake_temperature",
+    "mixed_air_temperature",
+    "zone_air_temperature",
+    "return_air_temperature",
+    "discharge_air_temperature",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "sensor_span": 100.0,
+    "confirm_seconds": 600.0,
+    "steady_fault_per_hour": 3.333333
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "PID-HUNT-1",
+   "description": "Suspected control-output hunting",
+   "sql_file": "pid_hunt_1.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "zone_other",
+    "chiller",
+    "boiler",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command",
+    "heating_valve_position_command",
+    "damper_position",
+    "operating_mode_status",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "window_hours": 1.0,
+    "change_deadband_pct": 1.0,
+    "minimum_span_pct": 20.0,
+    "total_variation_fault_pct": 500.0,
+    "minimum_equivalent_cycles": 2.5,
+    "minimum_reversals": 4.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC4",
+   "description": "PID hunting (operating-state oscillation)",
+   "sql_file": "fc4_os_hunting.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 3600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 3600.0,
+    "delta_os_max": 5.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC5",
+   "description": "SAT cold when heating commanded (GL36 D)",
+   "sql_file": "fc5_sat_cold_heating.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "mixed_air_temperature",
+    "heating_valve_position_command",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "eps_sat": 0.638888889,
+    "eps_mat": 0.638888889,
+    "confirm_seconds": 600.0,
+    "mix_tol": 0.638888889,
+    "htg_on_min": 1.0,
+    "delta_supply_fan": 0.305555556
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC6",
+   "description": "Estimated OA fraction mismatch",
+   "sql_file": "fc6_oa_frac_mismatch.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "mixed_air_temperature",
+    "return_air_temperature",
+    "outdoor_air_intake_temperature",
+    "supply_fan_command",
+    "terminal_unit_discharge_air_total_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "oat_rat_delta_min": 2.777777778,
+    "eps_airflow": 15.0,
+    "confirm_seconds": 600.0,
+    "min_flow_design": 2359.735
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC14",
+   "description": "CHW coil ΔT when inactive (GL36 L)",
+   "sql_file": "fc14_chw_coil_dt_inactive.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "cooling_coil_inlet_air_temperature",
+    "cooling_coil_outlet_air_temperature",
+    "mixed_air_temperature",
+    "discharge_air_temperature",
+    "outdoor_air_intake_damper_position_command",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "clg_on_min": 1.0,
+    "require_run_proof": 1.0,
+    "htg_on_min": 1.0,
+    "eps_cclt": 0.638888889,
+    "eps_ccet": 0.638888889,
+    "econ_min_pos": 5.0,
+    "delta_supply_fan": 0.305555556,
+    "clg_inactive_max": 1.0,
+    "confirm_seconds": 600.0,
+    "mix_tol": 0.638888889
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "FC15",
+   "description": "HW coil ΔT when inactive (GL36 M)",
+   "sql_file": "fc15_hw_coil_dt_inactive.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "heating_coil_inlet_air_temperature",
+    "heating_coil_outlet_air_temperature",
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "heating_valve_position_command",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "htg_on_min": 1.0,
+    "require_run_proof": 1.0,
+    "eps_hclt": 0.638888889,
+    "eps_hcet": 0.638888889,
+    "econ_min_pos": 5.0,
+    "econ_full_open": 90.0,
+    "delta_supply_fan": 0.305555556,
+    "clg_on_min": 1.0,
+    "clg_inactive_max": 1.0,
+    "confirm_seconds": 600.0,
+    "mix_tol": 0.638888889
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "AHU-SATDEV",
+   "description": "SAT deviation from setpoint",
+   "sql_file": "ahu_satdev.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "discharge_air_temperature_setpoint"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 600.0,
+    "sat_dev_err": 2.777778
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "AHU-DUCTHI",
+   "description": "Duct static pressure high",
+   "sql_file": "ahu_ducthi.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_static_pressure",
+    "discharge_air_static_pressure_setpoint",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "confirm_seconds": 300.0,
+    "duct_high_margin": 62.21,
+    "pressure_on_min": 49.768
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "evaluates when the fan is proven on OR the duct static itself shows pressure; a proof gate would hide high static with a failed status"
+  },
+  {
+   "id": "AHU-SIMUL",
+   "description": "Heating and cooling simultaneous",
+   "sql_file": "ahu_simul.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "heating_valve_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 300.0,
+    "valve_open_pct": 10.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "ECON-3",
+   "description": "Mech cooling without integrated economizer",
+   "sql_file": "econ3_mech_without_econ.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "weather_service_air_temperature",
+    "weather_service_air_dew_point_temperature",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 300.0,
+    "econ3_db_min": 15.555556,
+    "econ3_db_max": 22.222222,
+    "econ3_dp_max": 15.555556,
+    "econ3_damper_hi": 90.0,
+    "clg_open_min": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "ECON-5",
+   "description": "Preheat over-conditioning",
+   "sql_file": "econ5_preheat_over.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "preheat_heating_coil_outlet_air_temperature",
+    "discharge_air_temperature_setpoint",
+    "outdoor_air_intake_temperature",
+    "heating_valve_position_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 600.0,
+    "preheat_over": 1.222222,
+    "htg_open_min": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "ECON-6",
+   "description": "Economizing in freezing weather",
+   "sql_file": "econ6_econ_freezing.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_damper_position_command"
+   ],
+   "optional_roles": [
+    "weather_service_air_temperature",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 600.0,
+    "econ6_oat_max": -3.888889,
+    "econ6_damper_max": 25.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "ECON-7",
+   "description": "Economizer OK but not economizing",
+   "sql_file": "econ7_ok_not_economizing.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_damper_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "weather_service_air_temperature",
+    "weather_service_air_dew_point_temperature",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status",
+    "compressor_operating_status",
+    "chiller_operating_status",
+    "chiller_electric_current",
+    "chiller_electric_power"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 600.0,
+    "econ7_db_min": 1.666667,
+    "econ7_db_max": 22.222222,
+    "econ7_dp_max": 15.555556,
+    "econ7_damper_min": 50.0,
+    "clg_open_min": 5.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "MECH-OAT-1",
+   "description": "Mechanical cooling below 15.6 °C web OAT",
+   "sql_file": "mech_oat_1.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "chiller",
+    "heatpump"
+   ],
+   "required_roles": [
+    "weather_service_air_temperature"
+   ],
+   "optional_roles": [
+    "compressor_operating_status",
+    "chiller_operating_status",
+    "chiller_electric_current",
+    "chiller_electric_power"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "confirm_seconds": 600.0,
+    "mech_oat_max": 15.555556
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "needs cold-weather samples even when proof drops; carries its own mechanical-cooling proof"
+  },
+  {
+   "id": "CMD-1",
+   "description": "Fan cmd/status mismatch",
+   "sql_file": "cmd1_fan_mismatch.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "supply_fan_command",
+    "supply_fan_operating_status"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "confirm_seconds": 600.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "command versus status mismatch: the proof is the signal"
+  },
+  {
+   "id": "OA-1",
+   "description": "Low OA fraction",
+   "sql_file": "oa1_low_oa_frac.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "mixed_air_temperature",
+    "return_air_temperature",
+    "outdoor_air_intake_temperature",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "min_oa_frac": 15.0,
+    "oat_rat_guard": 1.222222
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "DMP-1",
+   "description": "OA damper leakage",
+   "sql_file": "dmp1_oa_damper_leak.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_damper_position_command",
+    "outdoor_air_intake_temperature",
+    "mixed_air_temperature"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "leak_delta": 1.111111
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VLV-1",
+   "description": "Cooling valve leakage",
+   "sql_file": "vlv1_clg_valve_leak.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "cooling_valve_position_command",
+    "discharge_air_temperature",
+    "discharge_air_temperature_setpoint",
+    "mixed_air_temperature"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "sat_err": 1.111111,
+    "mat_leak_delta": 1.111111
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-3",
+   "description": "Excessive reheat during warm weather",
+   "sql_file": "vav3_excessive_reheat.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_temperature",
+    "terminal_unit_heating_valve_position_command",
+    "discharge_air_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 300.0,
+    "reheat_oat": 25.555555556,
+    "reheat_pct": 52.0,
+    "flow_on_min": 11.798675
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-4",
+   "description": "Damper stuck at full open",
+   "sql_file": "vav4_damper_full_open.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "damper_position",
+    "discharge_air_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "full_open_pct": 97.5,
+    "flow_on_min": 11.798675,
+    "sustain_hours": 1.5
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-5",
+   "description": "Airflow sensor bias",
+   "sql_file": "vav5_airflow_bias.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "discharge_air_volume_flow_rate",
+    "damper_position"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "flow_bias": 23.59735,
+    "damper_closed_max": 10.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-6",
+   "description": "Reheat when cooling available",
+   "sql_file": "vav6_reheat_free_cool.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_temperature",
+    "terminal_unit_heating_valve_position_command"
+   ],
+   "optional_roles": [
+    "cooling_operating_mode_status",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "free_cool_oat": 18.333333333,
+    "reheat_pct": 25.0,
+    "confirm_seconds": 900.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-REHEAT",
+   "description": "Reheat valve stuck / no temp rise",
+   "sql_file": "vav_reheat.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "terminal_unit_heating_valve_position_command",
+    "terminal_unit_discharge_air_temperature",
+    "terminal_unit_inlet_air_temperature",
+    "discharge_air_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "reheat_cmd": 30.0,
+    "min_rise": 1.666666667,
+    "flow_on_min": 11.798675
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-AHU-LEAVE",
+   "description": "VAV leave vs parent AHU SAT (fedBy)",
+   "sql_file": "vav_ahu_leave.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "terminal_unit_discharge_air_temperature",
+    "air_handling_unit_discharge_air_temperature",
+    "discharge_air_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "delta": 4.444444444,
+    "flow_on_min": 11.798675
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-7",
+   "description": "Min airflow / fixed high flow",
+   "sql_file": "vav7_min_airflow.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "discharge_air_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "discharge_air_volume_flow_rate_minimum",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "high_min_flow_sp": 117.98675,
+    "flow_on_min": 11.798675,
+    "fixed_flow_hours": 1.0,
+    "fixed_flow_max_std": 7.079205,
+    "fixed_flow_min_mean": 94.3894
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "RESET-1",
+   "description": "SAT reset not tracking outdoor air",
+   "sql_file": "reset1_sat_oa_reset.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature_setpoint",
+    "outdoor_air_intake_temperature"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "reset_err": 1.666667,
+    "reset_sat_at_ref": 11.111111,
+    "reset_slope": 25.0,
+    "reset_oat_ref": 18.333333,
+    "confirm_seconds": 900.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "CHW-NOLOAD-1",
+   "description": "Chiller running with no building load",
+   "sql_file": "chw_noload_1.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "chwPlant"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "chiller_operating_status",
+    "chiller_command",
+    "chilled_water_pump_operating_status",
+    "chilled_water_pump_command",
+    "zone_load_satisfied_status",
+    "air_handling_unit_load_satisfied_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "confirm_seconds": 1800.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "no-load detection with its own mechanical-cooling proof and a 30 min confirmation that must see off samples"
+  },
+  {
+   "id": "CHW-1",
+   "description": "Low chilled-water ΔT",
+   "sql_file": "chw1_low_dt.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "supply_chilled_water_temperature",
+    "return_chilled_water_temperature"
+   ],
+   "optional_roles": [
+    "chilled_water_pump_command",
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chiller_electric_current",
+    "chiller_electric_current",
+    "chiller_electric_power",
+    "chilled_water_volume_flow_rate",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "min_dt": 2.222222
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "CHW-2",
+   "description": "DP below SP at max pump speed",
+   "sql_file": "chw2_dp_low.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "chilled_water_pressure_delta",
+    "chilled_water_pressure_delta_setpoint",
+    "chilled_water_pump_command"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chilled_water_volume_flow_rate",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 300.0,
+    "dp_margin": 15168.465
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "CHW-3",
+   "description": "Plant supply temp outside deadband",
+   "sql_file": "chw3_supply_band.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "supply_chilled_water_temperature",
+    "supply_chilled_water_temperature_setpoint",
+    "chilled_water_pump_command"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chilled_water_volume_flow_rate",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 300.0,
+    "sp_band": 1.222222
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "CHW-4",
+   "description": "Flow high at max pump",
+   "sql_file": "chw4_flow_high.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "chilled_water_volume_flow_rate",
+    "chilled_water_pump_command"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 300.0,
+    "flow_hi": 69.39922
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "CW-OPT-1",
+   "description": "Condenser water not optimized vs wet-bulb",
+   "sql_file": "cw_opt_1.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "cooling_tower",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "supply_condenser_water_temperature",
+    "weather_service_air_wet_bulb_temperature"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chilled_water_volume_flow_rate",
+    "chilled_water_pump_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "cw_approach": 3.888889,
+    "cw_slack": 1.111111
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "CW-APR-1",
+   "description": "High CW approach at full tower fan",
+   "sql_file": "cw_apr_1.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "cooling_tower",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "supply_condenser_water_temperature",
+    "weather_service_air_wet_bulb_temperature",
+    "cooling_tower_fan_command"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chilled_water_volume_flow_rate",
+    "chilled_water_pump_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "approach_max": 4.444444
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "CW-FAN-1",
+   "description": "Excess tower fan energy vs wet-bulb limit",
+   "sql_file": "cw_fan_1.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "cooling_tower",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "supply_condenser_water_temperature",
+    "weather_service_air_wet_bulb_temperature",
+    "cooling_tower_fan_command"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chilled_water_volume_flow_rate",
+    "chilled_water_pump_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "cw_approach": 3.888889,
+    "excess_beyond_approach": 2.777778
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "HP-1",
+   "description": "Discharge cold when heating",
+   "sql_file": "hp1_discharge_cold.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "heatpump"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "zone_air_temperature",
+    "supply_fan_command"
+   ],
+   "optional_roles": [
+    "compressor_operating_status",
+    "supply_fan_operating_status",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 600,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 600.0,
+    "min_sat": 29.444444,
+    "zone_cold": 20.555556
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "WX-1",
+   "description": "OA temperature spike",
+   "sql_file": "wx1_oa_spike.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "weather"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_temperature"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 300,
+   "parameters": {
+    "confirm_seconds": 300.0,
+    "spike_limit": 8.888889
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "weather-source sanity; no running equipment is judged"
+  },
+  {
+   "id": "TRIM-1",
+   "description": "Duct static trim advisory",
+   "sql_file": "trim1_duct_static.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_static_pressure"
+   ],
+   "optional_roles": [
+    "discharge_air_static_pressure_setpoint",
+    "discharge_air_static_pressure_reset_request_count",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 1800.0,
+    "duct_hi": 335.934,
+    "request_lo": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "TRIM-3",
+   "description": "HWST trim advisory",
+   "sql_file": "trim3_hwst.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "boiler"
+   ],
+   "required_roles": [
+    "supply_hot_water_temperature",
+    "hot_water_reset_request_count"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chilled_water_volume_flow_rate",
+    "chilled_water_pump_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 1800.0,
+    "hwst_hi": 71.111111,
+    "request_lo": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "TRIM-4",
+   "description": "CHW plant reset advisory",
+   "sql_file": "trim4_chw_reset.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "chiller",
+    "chwPlant"
+   ],
+   "required_roles": [
+    "supply_chilled_water_temperature",
+    "chilled_water_reset_request_count"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "chiller_operating_status",
+    "chilled_water_volume_flow_rate",
+    "chilled_water_pump_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 1800.0,
+    "chw_lo": 7.222222,
+    "request_lo": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "SCHED-1",
+   "description": "Excess / wasted unoccupied fan runtime when the zone is already in the comfort band (optimal-start / schedule misconfig signal). Without zone_air_temperature, falls back to unoccupied + fan_on (pandas sched1 base).",
+   "sql_file": "sched1_unoccupied_runtime.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "zone_other"
+   ],
+   "required_roles": [
+    "occupancy_status",
+    "supply_fan_operating_status"
+   ],
+   "optional_roles": [
+    "zone_air_temperature"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "confirm_seconds": 1800.0,
+    "comfort_low": 20.5555556,
+    "comfort_high": 23.888889
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "runtime outside the schedule: the proof is the signal"
+  },
+  {
+   "id": "SCHED-247",
+   "description": "Always-on fan or pump runtime",
+   "sql_file": "sched247_always_on.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "zone_other",
+    "chiller",
+    "boiler",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "pump_operating_status",
+    "chiller_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 3600,
+   "parameters": {
+    "confirm_seconds": 3600.0,
+    "always_on_pct": 95.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "always-on detection: the proof is the signal and off samples must be seen"
+  },
+  {
+   "id": "SCHED-MOTOR-OFFHRS",
+   "description": "Motor on while unoccupied and zones satisfied.",
+   "sql_file": "sched_motor_offhrs.sql",
+   "priority": "P0",
+   "equipment_kinds": [
+    "ahu",
+    "chiller"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "occupancy_status",
+    "zone_satisfied_fraction",
+    "supply_fan_operating_status",
+    "pump_operating_status",
+    "chilled_water_pump_operating_status",
+    "chiller_operating_status",
+    "compressor_operating_status",
+    "supply_fan_command",
+    "chilled_water_pump_command",
+    "condenser_water_pump_command",
+    "cooling_tower_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1800,
+   "parameters": {
+    "confirm_seconds": 1800.0,
+    "zone_sat_fraction": 0.5
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "runtime outside the schedule: the proof is the signal"
+  },
+  {
+   "id": "FCU-SENSOR-NULL",
+   "description": "Own zone setpoint present but zone temperature null for at least 90% of window",
+   "sql_file": "fcu_sensor_null.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "zone_air_temperature_setpoint"
+   ],
+   "optional_roles": [
+    "zone_air_temperature"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "null_fraction": 90.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-HTG-COIL",
+   "description": "Fan-on heating coil under-delivery",
+   "sql_file": "fcu_htg_coil.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "zone_air_temperature",
+    "heating_valve_position_command"
+   ],
+   "optional_roles": [
+    "cooling_valve_position_command",
+    "damper_position_command",
+    "damper_position",
+    "zone_air_co2",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "valve_open": 80.0,
+    "coil_delta": 3.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-CLG-COIL",
+   "description": "Fan-on cooling coil under-delivery",
+   "sql_file": "fcu_clg_coil.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "zone_air_temperature",
+    "cooling_valve_position_command",
+    "heating_valve_position_command"
+   ],
+   "optional_roles": [
+    "damper_position_command",
+    "damper_position",
+    "zone_air_co2",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "valve_open": 80.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-VALVE-PASS-HTG",
+   "description": "Heating valve passing with both commands shut",
+   "sql_file": "fcu_valve_pass_htg.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "zone_air_temperature",
+    "heating_valve_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "damper_position_command",
+    "damper_position",
+    "zone_air_co2",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "pass_delta": 3.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-VALVE-PASS-CLG",
+   "description": "Cooling valve passing with both commands shut",
+   "sql_file": "fcu_valve_pass_clg.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "discharge_air_temperature",
+    "zone_air_temperature",
+    "heating_valve_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [
+    "damper_position_command",
+    "damper_position",
+    "zone_air_co2",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "pass_delta": 3.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-DAMPER-POS",
+   "description": "Damper feedback more than 15 points below command",
+   "sql_file": "fcu_damper_pos.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "damper_position_command",
+    "damper_position"
+   ],
+   "optional_roles": [
+    "discharge_air_temperature",
+    "zone_air_temperature",
+    "heating_valve_position_command",
+    "cooling_valve_position_command",
+    "zone_air_co2",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "command_min": 15.0,
+    "position_error": 15.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-CO2-DAMPER",
+   "description": "High valid CO2 with low outdoor-air damper command",
+   "sql_file": "fcu_co2_damper.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "zone_air_co2",
+    "damper_position_command"
+   ],
+   "optional_roles": [
+    "discharge_air_temperature",
+    "zone_air_temperature",
+    "heating_valve_position_command",
+    "cooling_valve_position_command",
+    "damper_position",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "co2_high_ppm": 1000,
+    "damper_low": 10.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-DEADBAND",
+   "description": "Heating/cooling pass-through setpoint deadband below 1 C",
+   "sql_file": "fcu_deadband.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "zone_cooling_air_temperature_setpoint",
+    "zone_heating_air_temperature_setpoint"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "deadband": 1
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FCU-MODE-CYCLE",
+   "description": "Four or more heat/cool valve mode changes in window",
+   "sql_file": "fcu_mode_cycle.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "zone_other",
+    "general",
+    "ahu"
+   ],
+   "required_roles": [
+    "heating_valve_position_command",
+    "cooling_valve_position_command"
+   ],
+   "optional_roles": [],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "mode_valve_min": 10.0,
+    "mode_changes": 4
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up)"
+  },
+  {
+   "id": "FILTER-LOAD",
+   "description": "Filter pressure drop or fan effort too high",
+   "sql_file": "filter_load.sql",
+   "priority": "P2",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "filter_air_pressure_delta",
+    "supply_fan_electric_power",
+    "discharge_air_volume_flow_rate",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 1200,
+   "parameters": {
+    "confirm_seconds": 1200.0,
+    "dp_dirty": 248.84,
+    "flow_frac": 0.5,
+    "effort_ratio": 1.3,
+    "require_run_proof": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "UTIL-MONTHLY",
+   "description": "BAS monthly kWh vs utility monthly bills (% deviation)",
+   "sql_file": "util_monthly_fault.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "meter",
+    "ahu",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "electric_energy",
+    "electric_power"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "util_pct_err": 10.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "utility meter data, no running equipment"
+  },
+  {
+   "id": "UTIL-INTERVAL",
+   "description": "BAS 15m vs utility interval (MAE threshold)",
+   "sql_file": "util_interval_fault.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "meter",
+    "ahu",
+    "heatpump"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "electric_energy",
+    "electric_power"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "util_interval_mae": 5.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "utility meter data, no running equipment"
+  },
+  {
+   "id": "COIL-PERF",
+   "description": "Coil valve open but the air temperature changes less than min_dt",
+   "sql_file": "coil_perf.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "heating_valve_position_command",
+    "terminal_unit_heating_valve_position_command",
+    "cooling_valve_position_command",
+    "heating_coil_inlet_air_temperature",
+    "heating_coil_outlet_air_temperature",
+    "cooling_coil_inlet_air_temperature",
+    "cooling_coil_outlet_air_temperature",
+    "mixed_air_temperature",
+    "discharge_air_temperature",
+    "terminal_unit_inlet_air_temperature",
+    "terminal_unit_discharge_air_temperature",
+    "zone_air_temperature",
+    "discharge_air_volume_flow_rate",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "confirm_seconds": 900.0,
+    "valve_open": 80.0,
+    "valve_shut": 5.0,
+    "min_dt": 3.0,
+    "require_run_proof": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "HW-OAT-1",
+   "description": "Hot-water plant proven on above 18.3 °C web OAT",
+   "sql_file": "hw_oat_1.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "boiler"
+   ],
+   "required_roles": [
+    "weather_service_air_temperature"
+   ],
+   "optional_roles": [
+    "pump_operating_status",
+    "supply_hot_water_temperature"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "confirm_seconds": 900.0,
+    "hw_oat_min": 18.333333,
+    "hw_on_min": 43.333333
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "carries its own proven-on proof (hot-water pump status or supply temperature) and must see warm samples while that proof is off"
+  },
+  {
+   "id": "SHORT-CYCLE",
+   "description": "Too many starts per hour, or short on-times",
+   "sql_file": "short_cycle.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "boiler",
+    "chiller",
+    "heatpump",
+    "ahu"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "boiler_operating_status",
+    "compressor_operating_status",
+    "chiller_operating_status",
+    "chiller_electric_current",
+    "chiller_electric_power"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "max_starts_per_hour": 6.0,
+    "min_on_seconds": 600.0,
+    "min_short_cycles": 3.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "the run status is the signal: starts and on-times are counted from it"
+  },
+  {
+   "id": "XS-MIX",
+   "description": "Mixed-air temperature outside the outdoor / return mixing envelope (sensor or mapping)",
+   "sql_file": "xs_mix.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "mixed_air_temperature",
+    "outdoor_air_intake_temperature",
+    "return_air_temperature"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "confirm_seconds": 900.0,
+    "mix_band": 1.111111,
+    "require_run_proof": 1.0
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "XS-COPY",
+   "description": "Two temperature roles identical while changing (copied or wrongly bound signal)",
+   "sql_file": "xs_copy.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "zone_other"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "return_air_temperature",
+    "discharge_air_temperature",
+    "mixed_air_temperature",
+    "zone_air_temperature",
+    "terminal_unit_discharge_air_temperature"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 7200,
+   "parameters": {
+    "confirm_seconds": 7200.0,
+    "copy_tol": 0.02,
+    "change_min": 1.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "a copied or wrongly bound signal is a mapping fault whether or not the unit runs"
+  },
+  {
+   "id": "XS-CLIP",
+   "description": "Sensor value piled up at a round transmitter full scale (clipped)",
+   "sql_file": "xs_clip.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu",
+    "vav",
+    "zone_other"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "zone_air_co2",
+    "discharge_air_static_pressure",
+    "discharge_air_volume_flow_rate",
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 0,
+   "parameters": {
+    "confirm_seconds": 0.0,
+    "clip_share": 5.0,
+    "co2_round": 100.0,
+    "static_round": 25.0,
+    "flow_round": 50.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "CO2 is judged on every sample; fan-dependent roles count only their own fan-on samples"
+  }
+ ]
+}

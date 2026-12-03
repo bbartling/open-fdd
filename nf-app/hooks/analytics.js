@@ -42,7 +42,8 @@ const SQL_GRID_MAX_CHARS = 32 * 1024 * 1024;   // sql_grid: raw JSON per argumen
 const FINE_SEC = 300;                   // the pack grid: native cadence of the FDD timeline points
 const FINE_MAX_SAMPLES = 9000;          // per series per request (NF caps at ~10000)
 const MAX_DAYS = 366;
-const SCRIPTS = ['units.js', 'model.js', 'fdd.js', 'schedule.js', 'zone-band.js', 'occupancy.js', 'charts.js', 'rcx.js', 'rcx-overview.js', 'rcx-presets.js', 'fdd-plots.js', 'energy.js'];
+const MAX_RUNTIME_WEEKS = 52;           // weekly runtime: at most 52 weeks (sql/analytics/motor_roles.json max_weeks, also capped in the SQL)
+const SCRIPTS = ['units.js', 'model.js', 'fdd.js', 'schedule.js', 'zone-band.js', 'occupancy.js', 'charts.js', 'rcx.js', 'motor-roles.js', 'rcx-overview.js', 'rcx-presets.js', 'fdd-plots.js', 'energy.js'];
 const READ_POSTS = new Set(['/api/v1/point/query', '/api/v1/auth/token']);
 const COOLING_ROLES = ['compressor_operating_status', 'chiller_operating_status', 'chiller_command'];
 
@@ -115,6 +116,9 @@ function loadSandbox(http, nowMs, tzSources) {
     // #1649: the analytics are SQL (sql/analytics/*.sql) run in-process on DuckDB, never JS math
     ofddSqlAnalytics: {
       runtime: (g, specs) => require('./lib/sql-analytics.js').runtimeFromGrid('duckdb', g, specs),
+      motor: (g, specs) => require('./lib/sql-analytics.js').motorFromGrid('duckdb', g, specs),
+      zoneBand: (g, opts) => require('./lib/sql-analytics.js').zoneBandFromGrid('duckdb', g, opts),
+      boxPlot: (g, opts) => require('./lib/sql-analytics.js').boxPlotFromGrid('duckdb', g, opts),
       mech: (g, specs) => require('./lib/sql-analytics.js').mechFromGrid('duckdb', g, specs),
       econ: (g) => require('./lib/sql-analytics.js').econFromGrid('duckdb', g),
       bas: (g) => require('./lib/sql-analytics.js').basFromGrid('duckdb', g),
@@ -183,9 +187,9 @@ const round = (v, d = 4) => (typeof v === 'number' && Number.isFinite(v) ? Math.
 const iso = (ms) => new Date(ms).toISOString();
 const bySite = (recs) => { const m = new Map(); for (const r of recs) { const k = siteOfEquip(r); m.set(k, [...(m.get(k) || []), r]); } return m; };
 
-function daysOf(args, dflt) {
+function daysOf(args, dflt, maxDays = MAX_DAYS) {
   const d = args.days == null || args.days === '' ? dflt : Number(args.days);
-  if (!(d > 0) || d > MAX_DAYS) throw new ToolError(`days must be a number in (0, ${MAX_DAYS}]`);
+  if (!(d > 0) || d > maxDays) throw new ToolError(`days must be a number in (0, ${maxDays}]`);
   return d;
 }
 const viewOf = (g, pred) => Array.from(g('RCX_VIEWS')).find(pred);
@@ -202,7 +206,7 @@ const ctxFor = (g, view, bound, hours, model) => g('rcxContext')(view, bound, ho
 
 async function analyze_ahu_weekly_runtime(sb, args) {
   const { g, model, now } = sb;
-  const days = daysOf(args, 28), hours = days * 24;
+  const days = daysOf(args, 28, MAX_RUNTIME_WEEKS * 7), hours = days * 24;
   const equips = equipsInScope(g, model, scopeOf(args));
   const status = viewOf(g, (v) => v.id === 'weekly-fan'), cmd = viewOf(g, (v) => v.id === 'weekly-fan-cmd');
   const D = g('rcxOverviewMath').data, S = g('ofddSchedule');
@@ -397,23 +401,27 @@ async function explain_missing_rcx_view(sb, args) {
 }
 
 /**
- * sql_grid {kind: runtime | mech | econ | bas, grid, specs?}: the dashboard's SQL analytics on a grid the browser sends
+ * sql_grid {kind: runtime | motor | zoneband | boxplot | mech | econ | bas, grid, specs?}: the dashboard's SQL analytics on a grid the browser sends
  * (static/sql-analytics-client.js wire format). The answer is never capped: a truncated chart would be wrong.
  */
 async function sqlGrid(args) {
   const wire = require('../static/sql-analytics-client.js');
   const SA = require('./lib/sql-analytics.js');
   const kind = String(args.kind || '');
-  if (!['runtime', 'mech', 'econ', 'bas'].includes(kind)) throw new ToolError('sql_grid: args.kind must be runtime, mech, econ or bas');
+  if (!['runtime', 'motor', 'zoneband', 'boxplot', 'mech', 'econ', 'bas'].includes(kind)) throw new ToolError('sql_grid: args.kind must be runtime, motor, zoneband, boxplot, mech, econ or bas');
   const parse = (k) => {
     const raw = String(args[k] ?? '');
     if (raw.length > SQL_GRID_MAX_CHARS) throw new ToolError(`sql_grid: args.${k} is over ${SQL_GRID_MAX_CHARS} characters`);
     try { return JSON.parse(raw); } catch (_) { throw new ToolError(`sql_grid: args.${k} is not JSON`); }
   };
   const asTool = (f) => { try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(errText(e)); } };
-  const g = asTool(() => wire.decodeGrid(parse('grid')));
-  const specs = kind === 'runtime' || kind === 'mech' ? asTool(() => wire.checkSpecs(parse('specs'))) : null;
-  const run = { runtime: () => SA.runtimeFromGrid('duckdb', g, specs), mech: () => SA.mechFromGrid('duckdb', g, specs),
+  const g = asTool(() => wire.decodeGrid(parse('grid'), { maxCols: kind === 'zoneband' ? wire.LIMITS.zoneCols : kind === 'boxplot' ? wire.LIMITS.boxCols : wire.LIMITS.cols }));
+  const specs = kind === 'runtime' || kind === 'motor' || kind === 'zoneband' || kind === 'boxplot' || kind === 'mech' ? asTool(() => wire.checkSpecs(parse('specs'))) : null;
+  const run = { runtime: () => SA.runtimeFromGrid('duckdb', g, specs), motor: () => SA.motorFromGrid('duckdb', g, specs),
+    zoneband: () => SA.zoneBandFromGrid('duckdb', g, { bucketSeconds: specs[0] && specs[0].bucket_seconds, minZones: specs[0] && specs[0].min_zones }),
+    boxplot: () => SA.boxPlotFromGrid('duckdb', g, { series: specs[0] && specs[0].series, proofs: specs[0] && specs[0].proofs, useFilter: !specs[0] || specs[0].use_filter !== false,
+      perSeries: specs[0] && specs[0].per_series, total: specs[0] && specs[0].total }),
+    mech: () => SA.mechFromGrid('duckdb', g, specs),
     econ: () => SA.econFromGrid('duckdb', g), bas: () => SA.basFromGrid('duckdb', g) }[kind];
   return { kind, result: wire.encodeResult(kind, await run()) };
 }

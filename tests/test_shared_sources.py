@@ -1,4 +1,4 @@
-"""The code Full (nf-app/) and Lite (lite/) share has ONE source under shared/; the copies must match it."""
+"""The code shared by the hooks and the pages has ONE source under shared/; the nf-app/ copies must match it."""
 import importlib.util
 import re
 from pathlib import Path
@@ -18,30 +18,15 @@ def test_every_copy_matches_its_shared_source():
     assert sync_shared.main(["--check"]) == 0
 
 
-def test_a_shared_file_is_identical_in_both_app_trees():
-    def norm(path: str) -> str:
-        # the weather hook differs by exactly one line: the edition constant written by the generator
-        return re.sub(r"\('(full|lite)'\);", "('X');", _lf(ROOT / path))
-
-    twins = 0
-    for dests in sync_shared.SHARED.values():
-        full = [d for d in dests if d.startswith("nf-app/")]
-        lite = [d for d in dests if d.startswith("lite/")]
-        for f, l in zip(sorted(full), sorted(lite)):
-            if Path(f).name == Path(l).name or f.endswith("weather.js"):
-                assert norm(f) == norm(l), f"{f} differs from {l}"
-                twins += 1
-    assert twins >= 9
-    assert "('full');" in _lf(ROOT / "nf-app/hooks/weather.js")
-    assert "('lite');" in _lf(ROOT / "lite/hooks/open_meteo_weather.js")
+def test_the_weather_hook_copy_is_the_source_plus_a_banner():
+    assert "__OFDD_EDITION__" not in _lf(ROOT / "nf-app/hooks/weather.js")
 
 
-def test_both_manifests_ship_every_shared_runtime_file():
+def test_manifest_ships_every_shared_runtime_file():
     import json
-    for app in ("nf-app", "lite"):
-        files = set(json.loads((ROOT / app / "app.json").read_text(encoding="utf-8"))["files"].values())
-        for dests in sync_shared.SHARED.values():
-            for d in dests:
-                rel = d.split("/", 1)
-                if rel[0] == app and rel[1].startswith(("static/", "hooks/")):
-                    assert rel[1] in files, f"{app}/app.json does not list {rel[1]}"
+    files = set(json.loads((ROOT / "nf-app" / "app.json").read_text(encoding="utf-8"))["files"].values())
+    for dests in sync_shared.SHARED.values():
+        for d in dests:
+            rel = d.split("/", 1)
+            if rel[0] == "nf-app" and rel[1].startswith(("static/", "hooks/")):
+                assert rel[1] in files, f"nf-app/app.json does not list {rel[1]}"

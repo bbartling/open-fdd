@@ -26,7 +26,8 @@ of the role's classes, or when it carries every marker of the role. Class wins b
   `hot-water-plant` or `steam-plant` (or `hot`+`water`+`plant`) is a boiler, a `chilled-water-plant` a chilled-water plant,
   a `condenser-water-plant` a cooling tower. A combined plant (`hot`+`chilled`+`water`+`plant`) has both kinds: both rule
   families apply, each to the points it finds. Weather points fill weather roles only.
-- The role-to-class and marker map is `nf-app/static/fdd-catalog.json`. The [rule catalog](rules/) and
+- The role-to-class and marker map is the `haystack` binding of each role in `roles/openfdd-roles.json`; the generated
+  `sql/fdd/generated/fdd-catalog.json` carries it to the rules. The [rule catalog](rules/) and
   [cookbooks](rules/sql-cookbook.html) list each rule's roles.
 - **Run proof** is the one role no point fills by class: it is resolved from the model. An equipment proves itself by its own fan,
   pump, chiller or compressor status, then command; otherwise by the equipment that feeds it, through `airRef` (a VAV to its AHU),
@@ -38,14 +39,14 @@ of the role's classes, or when it carries every marker of the role. Class wins b
 
 223P is the role contract. Haystack tags are an optional overlay for binding and display.
 
-[`roles/openfdd-roles.json`](https://github.com/bbartling/open-fdd/blob/master/roles/openfdd-roles.json) (`openfdd-roles` 1.1.0-draft.1, 89 roles) is one 223P property pattern per role, named `role`, with a QUDT local name. Seventeen roles use an `ext:` term. The rules still read `legacy_keys` in `sql/fdd/input_contract.json`. A point binds by NF class, else by the role's markers. `ofddRole` (Turtle `local:ofddRole`) or a SPARQL `?role` overrides that. The RDF export and the SPARQL hooks share that Turtle graph ([RDF and SPARQL](#rdf-and-sparql)).
+[`roles/openfdd-roles.json`](https://github.com/bbartling/open-fdd/blob/master/roles/openfdd-roles.json) (`openfdd-roles` 1.1.0-draft.1, 90 roles) is one 223P property pattern per role, named `role`, with a QUDT local name. Eighteen roles use an `ext:` term; rule inputs use the role names. A point binds by NF class, else by the role's markers. `ofddRole` (Turtle `local:ofddRole`) or a SPARQL `?role` overrides that. The RDF export and the SPARQL hooks share that Turtle graph ([RDF and SPARQL](#rdf-and-sparql)).
 
 | Piece | Where it lives |
 |---|---|
 | Role name | `role` in `roles/openfdd-roles.json` |
 | QUDT unit | `unit` local name |
 | Haystack overlay | `haystack` classes and markers |
-| Rule column today | `legacy_keys`, then `input_contract.json` |
+| Rule input column | The role name, typed in `input_contract.json`: 78 columns (77 roles with `rule_input: true`, plus FC1's `supply_fan_speed_command`); 12 vocabulary roles have no history column |
 | Model export | Turtle, subject `urn:nf:<uuid>`; SPARQL over that graph |
 
 ## Units are SI-first
@@ -60,8 +61,8 @@ is display-only. Unknown or incompatible units are skipped, never guessed from t
 | Flow | L/s |
 | Power / energy | kW / kWh |
 | Relative humidity | %RH, 0-100 |
-| Commands, positions | fraction, 0-1 |
-| Status | 0/1 |
+| Positions, speeds | %, 0-100 |
+| Status, start/stop commands | 0/1 |
 
 Accepted input units, imperial display and per-rule units are in the [units convention](rules/sql-cookbook.html#units-convention). The
 conversion table is `open_fdd/data/units.json`, shared by the browser (`nf-app/static/units.js`) and Python (`open_fdd/nf/units.py`).
@@ -79,19 +80,19 @@ Sensor-validation rules also require the sensor's declared unit to match its SI 
 | Check a Turtle file | `pip install rdflib==7.6.0 pyoxigraph==0.5.13`, then `python tools/rdf-check/check_ttl.py model.ttl` |
 | Build Turtle from a fixture | `node tools/rdf-check/gen_ttl.js fixture.json fixture.ttl` (fixture has a `records` array) |
 | Query in the browser | SELECT, ASK, CONSTRUCT or DESCRIBE over the loaded model; results are capped and download as CSV |
-| Query from code (Full) | `POST /api/v1/apps/{app-id}/hooks/sparql`, then read `GET /api/v1/apps/{app-id}/hooks/sparql/runs?include_results=true` |
+| Query from code | `POST /api/v1/apps/{app-id}/hooks/sparql`, then read `GET /api/v1/apps/{app-id}/hooks/sparql/runs?include_results=true` |
 
 Updates and remote `SERVICE` queries are refused. Request and response shapes are in the [API reference](fdd-data-access.html).
 
-### SPARQL to trend data to pandas (both editions)
+### SPARQL to trend data to pandas (both backends)
 
 A client script can ask the site model which points it wants and get their history back in one step, then run the
 pandas reference rules on its own machine:
 
-| Install | Path |
+| Mode | Path |
 |---|---|
-| Timescale (`open-fdd`) | `sparql-data` hook: SELECT / ASK only, the matched points' history from NF `point/data` (raw or resampled) or Timescale (`source=timescale`), at most 200 points a page (`pointOffset`), at most 190 000 UTF-8 bytes an answer (cut on a timestamp, continue from `next_from`), every page pinned to one model `snapshot` |
-| DuckDB (`open-fdd-duckdb`) | `rdf` hook hands over the model Turtle in pages; the client runs the query with pyoxigraph (same SELECT / ASK policy and the same answers as the Timescale hook) and reads history through NF `point/data` |
+| `hook` (default) | `sparql-data` hook of `open-fdd`: SELECT / ASK only, the matched points' history from NF `point/data` (raw or resampled) or Timescale (`source=timescale`), at most 200 points a page (`pointOffset`), at most 190 000 UTF-8 bytes an answer (cut on a timestamp, continue from `next_from`), every page pinned to one model `snapshot` |
+| `local` | `rdf` hook hands over the model Turtle in pages; the client runs the query with pyoxigraph (same SELECT / ASK policy and the same answers as the hook) and reads history through NF `point/data`. `auto` also uses it for a box that still runs a retired DuckDB app id |
 
 ```bash
 open-fdd-nf sparql examples/sparql_data/ahu_points.rq --days 7 --rules FC1,FC3

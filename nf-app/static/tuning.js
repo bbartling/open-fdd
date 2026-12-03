@@ -1,4 +1,4 @@
-// Inline FDD Tuners & sweep tuning client (Full edition, #1589 & 5.0.17).
+// Inline FDD Tuners & sweep tuning client (Timescale backend, #1589 & 5.0.17).
 //
 // Values are STORED in SI (`fdd.rule_config`: rule_id `<RULE_ID>` and `SV-LIMITS`) and edited in display units:
 // degF / degC (absolute temperature, temperature difference and rate are separate conversions), inH2O / Pa / psi,

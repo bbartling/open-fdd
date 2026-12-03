@@ -49,8 +49,8 @@ def check(root: Path, write: bool = False) -> list[str]:
     readme = readme_path.read_text(encoding="utf-8")
     if len(re.findall(r"https://x\.ai/bot/[A-Za-z0-9]+", readme)) != 1:
         errors.append("README needs one shared bot/template link; badges should link to its section")
-    count = len(json.loads((root / "nf-app/static/fdd-catalog.json").read_text(encoding="utf-8"))["rules"])
-    pandas_count = len(RULES_BY_ID)
+    count = len(json.loads((root / "sql/fdd/generated/fdd-catalog.json").read_text(encoding="utf-8"))["rules"])
+    pandas_count = len({r.id for r in RULES_BY_ID.values()})   # distinct rules: the SV-SLEW alias is not another rule
     updated, url_count = re.subn(r"FDD%20Rule%20Cookbook-\d+%20SQL%20%2B%20\d+%20Pandas",
                                f"FDD%20Rule%20Cookbook-{count}%20SQL%20%2B%20{pandas_count}%20Pandas", readme)
     updated, alt_count = re.subn(r"FDD Rule Cookbook — \d+ SQL \+ \d+ pandas",

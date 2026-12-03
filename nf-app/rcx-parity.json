@@ -51,7 +51,8 @@
         "weekly-compressor",
         "weekly-chiller",
         "weekly-chiller-cmd",
-        "weekly-tower-fan"
+        "weekly-tower-fan",
+        "motor-weekly"
       ]
     },
     "overview-rcx-charts.js#mechCoolingOption": {
@@ -89,15 +90,22 @@
     "rcx-vibe-charts.js#multiEquipmentTimeseriesOption": {
       "views": [
         "zone_temps",
-        "vav_reheat_dats",
         "ahu_dats",
-        "ahu_mats",
-        "ahu_rats",
-        "ahu_dampers",
         "fan_speeds",
         "duct_static_ts",
         "chw_temps_ts",
         "cw_temps_ts"
+      ]
+    },
+    "rcx-presets.js#vavBoxOption": {
+      "views": [
+        "vav_damper_box",
+        "vav_reheat_valve_box",
+        "vav_reheat_dats",
+        "ahu_dats_box",
+        "ahu_mats",
+        "ahu_rats",
+        "ahu_dampers"
       ]
     },
     "rcx-vibe-charts.js#oatScatterOption": {
@@ -291,6 +299,7 @@
     "_rule_plot": "fddRulePlot draws the lane of whichever rule is plotted (all 77)"
   },
   "not_ported": {
+    "VAV damper and reheat valve position timeseries (view vav_positions)": "Removed on purpose in 5.0.23: replaced by the VAV box plots (views vav_damper_box and vav_reheat_valve_box), one box per VAV with the fan-running filter",
     "zone airflow timeseries (preset vav_flows)": "Removed on purpose in 5.0.15: it was unclear next to the VAV damper, reheat valve and reheat discharge temperature charts, which replace it in the VAV group",
     "utility bills / fuel prices (central /api/analytics/fuel inputs)": "NF holds no utility bills or tariffs; energy views use NF meter points and site area instead"
   }

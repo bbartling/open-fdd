@@ -1,6 +1,6 @@
 # Which NF URLs are open and which need a login. Imported by Caddyfile (plain HTTP,
 # DuckDB and Timescale installs) and Caddyfile.tls (HTTPS), so both front doors apply the same rules.
-# DuckDB installs set APP_ID=open-fdd-duckdb (legacy open-fdd-duckdb until migrated); matchers list both app ids.
+# One app, id open-fdd, on either storage backend (DuckDB or Timescale); the matchers name that app id.
 #
 #   open (no login)     the Open-FDD static app and the read-only calls the page makes
 #   no challenge        two calls the page makes that must not pop a browser login dialog
@@ -15,7 +15,7 @@
 # no-challenge routes answer 403 with no WWW-Authenticate when the request has no
 # Authorization header, and still require the login when a credential is presented.
 
-# App pages (open-fdd and open-fdd-duckdb, files only) plus the icons browsers request from the
+# App pages (open-fdd, files only) plus the icons browsers request from the
 # origin on every load. A 401 on those icons is enough to pop the dialog.
 @appStatic {
 	method GET HEAD
@@ -36,14 +36,14 @@
 @readPost {
 	method POST
 	path /api/v1/point/query /api/v1/auth/token
-	path /api/v1/apps/open-fdd/hooks/schema /api/v1/apps/open-fdd-duckdb/hooks/schema
-	path /api/v1/apps/open-fdd/hooks/analytics /api/v1/apps/open-fdd-duckdb/hooks/analytics
+	path /api/v1/apps/open-fdd/hooks/schema
+	path /api/v1/apps/open-fdd/hooks/analytics
 }
 # Results of those two hooks only (the page polls them). Not other hooks' run logs.
 @hookRuns {
 	method GET HEAD
-	path /api/v1/apps/open-fdd/hooks/schema/runs /api/v1/apps/open-fdd-duckdb/hooks/schema/runs
-	path /api/v1/apps/open-fdd/hooks/analytics/runs /api/v1/apps/open-fdd-duckdb/hooks/analytics/runs
+	path /api/v1/apps/open-fdd/hooks/schema/runs
+	path /api/v1/apps/open-fdd/hooks/analytics/runs
 }
 # Live values NF pushes (PointManager.ObserveDataUpdates, read-only, one long
 # chunked response). Flush every chunk at once instead of buffering it.
@@ -60,7 +60,7 @@
 }
 @tuningPost {
 	method POST
-	path /api/v1/apps/open-fdd/hooks/tuning /api/v1/apps/open-fdd-duckdb/hooks/tuning
+	path /api/v1/apps/open-fdd/hooks/tuning
 }
 
 # Access log: one JSON line per request, rolled by size, secrets redacted.

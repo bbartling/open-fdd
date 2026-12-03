@@ -37,7 +37,7 @@ def test_published_hashes_match_this_version():
 
 
 def test_contract_data_matches_the_pack():
-    pack = json.loads((ROOT / "nf-app/rules/pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
     cols = [c["name"] for c in pack["contract"]["history"] if c["name"] not in ("equipment_id", "timestamp_utc")]
     assert [c["name"] for c in generate(0, 1, 1).history_columns] == cols
 

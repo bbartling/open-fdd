@@ -7,7 +7,7 @@
 Pages: sql-cookbook.md, pandas-cookbook.md, parity.md. (docs/rules/index.md, the rule catalog, is gen_rule_docs.py.)
 Per rule, the Inputs, Parameters and Outputs tables carry SI units, accepted declared units, expected range and parity status.
 Sources (all read, nothing hand-copied): see docs_units.py, plus
-  nf-app/static/fdd-catalog.json        rule ids, kinds, roles, defaults (built from sql/fdd/registry.yaml)
+  sql/fdd/generated/fdd-catalog.json        rule ids, kinds, roles, defaults (built from sql/fdd/registry.yaml)
   open_fdd/rules/cookbook_catalog.py    the pandas twin of each rule
 No SQL or pandas source is pasted: each entry links to its file. Needs pandas + numpy + pyyaml (imports open_fdd.rules).
 """
@@ -26,9 +26,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from docs_units import (INPUT_HEADER, PARAM_HEADER, Contract, cell, fmt, md_text, output_rows, param_rows,  # noqa: E402
                         parity_status, read_parity, read_pins, units_convention)
 
-CATALOG = ROOT / "nf-app" / "static" / "fdd-catalog.json"
+CATALOG = ROOT / "sql" / "fdd" / "generated" / "fdd-catalog.json"
 TUNING = ROOT / "sql" / "fdd" / "tuning_catalog.json"
-PACK = ROOT / "nf-app" / "rules" / "pack-postgres.json"
+PACK = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
 OUT_DIR = ROOT / "docs" / "rules"
 
 GH = "https://github.com/bbartling/open-fdd/blob/master"
@@ -59,7 +59,7 @@ Node DuckDB (`@duckdb/node-api` 2.0.1-r.1) stores history as Parquet and Timesca
 
 `sql/fdd/port_manifest.json` stores a `source_sha256` per rule file. CI does not compare those hashes.
 
-**Role** and **QUDT** come from [`roles/openfdd-roles.json`]({GH}/roles/openfdd-roles.json) (`openfdd-roles` {ver}). The SQL column is `legacy_keys`; Haystack is the pandas column. Damper and valve roles are `PERCENT` (0-100); this SQL still compares a 0-1 fraction. Parameter thresholds are SI.
+**Role** and **QUDT** come from [`roles/openfdd-roles.json`]({GH}/roles/openfdd-roles.json) (`openfdd-roles` {ver}). The SQL column is the 223P role name; Haystack is the pandas column. Damper, valve and fan-speed roles are `PERCENT` (0-100). Parameter thresholds are SI.
 
 In 5.0.22 a sensor with its own saved limit uses a separate `series_id` arm. `clg_full_min` is 0.9.
 """
@@ -202,15 +202,31 @@ def parity_line(d: dict, rid: str) -> str:
     return text
 
 
-def inputs_table(d: dict, required: list[str], optional: list[str]) -> str:
+# Per-rule "Needed" wording where the registry list says "optional" for a mechanical reason: the hook only synthesizes
+# occupancy_status (and computes the site zone fraction) for a rule that lists the role as OPTIONAL, so it cannot be listed as
+# required, yet the rule assesses nothing without it (open_fdd/rules/runner.py _missing_roles).
+NEEDED_NOTE = {
+    "SCHED-MOTOR-OFFHRS": {
+        "occupancy_status": "required (the FDD hook synthesizes it from the occupancy schedule when no point is bound)",
+        "zone_satisfied_fraction": "required (the FDD hook computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report)",
+        **{r: "one motor proof required (status ranked before command)" for r in (
+            "supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status",
+            "compressor_operating_status", "supply_fan_command", "chilled_water_pump_command", "condenser_water_pump_command",
+            "cooling_tower_fan_command")},
+    },
+}
+
+
+def inputs_table(d: dict, required: list[str], optional: list[str], rid: str = "") -> str:
     rows = list(INPUT_HEADER)
     seen = set()
+    notes = NEEDED_NOTE.get(rid, {})
     for names, need in ((required, "required"), (optional, "optional")):
         for n in names:
             if n in seen:
                 continue
             seen.add(n)
-            rows.append(d["contract"].input_row(n, need))
+            rows.append(d["contract"].input_row(n, notes.get(n, need)))
     return "\n".join(rows)
 
 
@@ -265,7 +281,7 @@ unknown, not fault and not ok. `fault_hours` counts confirmed fault time. More i
             out.append(f"{md_text(r.get('description', ''))}\n")
             out.append(f"**Priority** {r.get('priority', '')} · **Equipment** {kinds} · **Confirm** {confirm_text(r)} · "
                        f"[SQL file]({GH}/sql/fdd/postgres/rules/{tun['sql_file']}) · {twin_txt}\n")
-            out.append("**Inputs**\n\n" + inputs_table(d, req, opt) + "\n")
+            out.append("**Inputs**\n\n" + inputs_table(d, req, opt, rid) + "\n")
             out.append("**Parameters**\n\n" + (params_block(prow, info) if prow else "_None._") + "\n")
             out.append("**Outputs**\n\n" + "\n".join(output_rows(cols)) + "\n")
             out.append(parity_line(d, rid) + "\n")
@@ -373,7 +389,7 @@ nav_order: 2
             opt = [x for x in rule.optional_roles if x not in req]
             prow, _has_delta = pandas_param_rows(rule)
             cols = d["pack"][rid].get("output_columns") or d["tuning"][rid].get("output_columns") or []
-            out.append("**Inputs**\n\n" + inputs_table(d, req, opt) + "\n")
+            out.append("**Inputs**\n\n" + inputs_table(d, req, opt, rid) + "\n")
             out.append("**Parameters**\n\n" + ("\n".join(PARAM_HEADER + prow) if prow else "_None._") + "\n")
             out.append("**Outputs**\n\n" + "\n".join(output_rows(cols)) + "\n")
             out.append(parity_line(d, rid) + "\n")
@@ -429,8 +445,8 @@ nav_order: 4
 <!-- GENERATED by scripts/nf/gen_cookbook.py from tests/parity/test_parity.py and open_fdd/data/parity_known_differences.json. Do not edit by hand. -->
 
 SQL is the production result; pandas is the reference. The strict suite ([tests/parity]({GH}/tests/parity/)) runs a seeded two-equipment,
-three-day SI dataset through Node DuckDB and pandas and pins the match and known-divergence sets. Timescale is the other
-SQL engine when a server is configured. A pass is evidence for that dataset, not proof for every input. Run it with
+three-day SI dataset through Node DuckDB and pandas and pins the match and known-divergence sets. Timescale is
+checked too when configured. A pass is evidence for that dataset, not proof for every input. Run it with
 `python -m pytest tests/parity -q`.
 
 | | Rules |
@@ -442,16 +458,17 @@ SQL engine when a server is configured. A pass is evidence for that dataset, not
 | SQL only (no twin) | **{len(no_twin)}** |
 
 **Units.** Parity is checked in SI. Imperial input is converted to SI at ingest, so SQL on imperial input equals SQL on SI input by
-construction; `to_imperial` / `from_imperial` in the [harness](parity-harness.html) round-trip the dataset to 1e-9. There is no separate
-per-rule imperial parity run.
+construction; `to_imperial` / `from_imperial` in the [harness](parity-harness.html) round-trip the dataset to 1e-9.
 
-**Third leg: the SPARQL client.** A client script outside the app can reach the same answers. The CI job
+**Fraction parameters.** `frac` rule parameters travel as PERCENT on the wire and the runner divides by 100 (`CookbookParam.__post_init__`), so tests pass 50.0 while SQL gets 0.5.
+
+**Rule 85.** SCHED-MOTOR-OFFHRS parity compares the rule on a pre-injected `zone_satisfied_fraction`; the hook's derivation of that fraction is tested in `nf-app/tests/zone-fraction.test.mjs`, not in the parity legs.
+
+**Third leg: the SPARQL client.** The CI job
 `pandas == SQL == SPARQL-client` serves the synthetic data as a synthetic NF and fetches it through the shipped `sparql-data` hook
-with `open_fdd.nf.sparql_data`. It then runs the oracle's own pandas rule functions on the client's SI frames. The job requires the
-frames to equal the oracle's frames, the results to equal the oracle's (status, fault hours and samples that pass the gate), and the
-same verdict against the SQL pack, held to the same pinned known differences. It also runs a motor-status case (fan ON, then OFF,
-then ON, plus a command-only variant): a fault injected while the fan is OFF never counts, and one injected while it is ON counts
-the same in all three legs. See the [harness](parity-harness.html).
+with `open_fdd.nf.sparql_data`. The job requires the client's SI frames and results (status, fault hours, gated samples) to equal the oracle's, and the
+same verdict against the SQL pack, held to the same pinned known differences. A motor-status case (fan ON, OFF, ON, plus a
+command-only variant) checks that a fault injected while the fan is OFF never counts and one injected while ON counts the same in all three legs.
 
 ## Per rule
 

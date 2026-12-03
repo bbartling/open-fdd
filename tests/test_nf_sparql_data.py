@@ -146,8 +146,8 @@ def test_bucket_parsing():
     with pytest.raises(NFError):
         sd._bucket_sec("3 fortnights")
 
-def test_fetch_local_runs_the_query_here_like_lite(tmp_path):
-    """Lite path: Turtle (from the rdf hook or given), the query with rdflib, history through point_data."""
+def test_fetch_local_runs_the_query_here_like_the_hook(tmp_path):
+    """Local path: Turtle (from the rdf hook or given), the query with rdflib, history through point_data."""
     import json
     import shutil
     import subprocess
@@ -434,3 +434,15 @@ def test_a_point_with_no_samples_answers_an_empty_series():
     """{"u1": []} is a point with no samples in the window: valid, and distinct from a missing series entry."""
     got = sd.fetch(_one(series={"u1": []}), "SELECT ?uuid WHERE {}", T0, T1, bucket="raw")
     assert got is not None
+
+
+def test_app_aliases_map_to_open_fdd_with_a_deprecation_note(capsys):
+    import pytest
+    from open_fdd.nf import sparql_data as sd
+    for alias in ("full", "lite", "duckdb", "Lite"):
+        with pytest.warns(DeprecationWarning, match="deprecated"):
+            assert sd.normalize_app_id(alias) == "open-fdd"
+        assert "deprecated" in capsys.readouterr().err
+    for keep in ("open-fdd", "open-fdd-lite", "open-fdd-duckdb", "my-app"):
+        assert sd.normalize_app_id(keep) == keep
+    assert sd.normalize_app_id(None) == "open-fdd" and sd.normalize_app_id("") == "open-fdd"

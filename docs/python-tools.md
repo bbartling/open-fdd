@@ -70,7 +70,7 @@ options. Source and installation extras are in the repository's pyproject.toml.
 `open-fdd-anomaly screen|report` and `open-fdd-ml detect` read a device folder. It needs no NF and no database.
 
 - `history_wide.csv`: a `timestamp_utc` column (ISO 8601, UTC) and one column per point, in SI. That means degC,
-  Pa, fractions 0-1 for commands and positions (0-100 % also works for commands), and 0/1 for status.
+  Pa, percent 0-100 for positions and speeds, and 0/1 for commands and status.
 - `column_map.json`: `{"equipType": "AHU", "points": {"discharge_air_temperature": "SAT", "supply_fan_operating_status": "SF_S"}}`.
   A role is a 223P name. A legacy key (`sat`) or a hyphenated column (`discharge-air-temp`) still maps.
   `open-fdd-ml make-folder --list-roles` prints the role names.
@@ -131,8 +131,12 @@ across off periods; read STL results on intermittently running equipment with th
 `activity.json`, the README and the scoreboard's `gate` / `assessed_rows` columns record the choice and the counts;
 `open-fdd-ml detect` writes the same receipt under `activity` in `summary.json`.
 
-Weekly motor run hours are SQL too: `sql/analytics/motor_weekly_runtime.sql` reads bound fan and pump roles (status
-before command) and matches `open_fdd.analytics.core.motor_run_hours_weekly` (`tests/test_sql_motor_runtime.py`). Use
+Weekly motor run hours are SQL too: `sql/analytics/motor_weekly_runtime.sql` covers every motor family of
+`sql/analytics/motor_roles.json` (fans, pumps, compressor, chiller, boiler: 223P on/off status and command roles; status
+wins over command per equipment and family; a family bound to two points is reported by
+`motor_weekly_runtime_skipped.sql`, not summed). It returns at most the latest 52 weeks, omits weeks with no ON time and
+matches `open_fdd.analytics.motor_runtime.weekly_motor_hours` (`tests/test_motor_families_runtime.py`) and, for plain fans
+and pumps, `open_fdd.analytics.core.motor_run_hours_weekly` (`tests/test_sql_motor_runtime.py`). Use
 `open_fdd.analytics.sql_runtime.run_runtime_sql(conn, engine)` on a core database, or `motor_run_hours_weekly_sql(frames,
 role_map)` on frames. Mechanical-cooling hours by outdoor-air bin are `sql/analytics/mech_cooling_oat_bins.sql`: the
 proof ladder (chiller / compressor status, command, stages, amps or kW; heat pumps only in cooling mode) is built from
@@ -171,8 +175,8 @@ feature roles (`discharge-air-temp`, `mixed-air-temp`, `return-air-temp`, `outsi
 The gray-box method needs one residual family. The AHU families are the mixed-air balance, the cooling-coil
 delta-T, and SAT error while the valve modulates. With no mixed-air temperature it uses the single-zone family
 instead (furnace, RTU, heat pump): supply minus zone (or return) temperature against the heating valve
-(`heat_rise`), or against the cooling valve or compressor status (`cool_drop`). A 0-100 % command is read as a
-fraction. A role that is mapped but has no data on active rows does not count, so an empty `zone-air-temp` falls back
+(`heat_rise`), or against the cooling valve or compressor status (`cool_drop`). The grey-box method reads a 0-100 %
+command as a 0-1 fraction. A role that is mapped but has no data on active rows does not count, so an empty `zone-air-temp` falls back
 to `return-air-temp`. For the trained methods `methods FOLDER` runs a dry `fit` on the folder, so `can_run` means
 `fit` succeeds on it (one-class SVM and COPOD need 50 active rows in one operating mode), and the reason is the
 detector's own error.

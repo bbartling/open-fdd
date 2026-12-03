@@ -45,7 +45,6 @@ S223_FIELDS = (
 
 VENDORS = (
     ROOT / "nf-app" / "static" / "roles",
-    ROOT / "lite" / "static" / "roles",
 )
 
 

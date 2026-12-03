@@ -1,6 +1,6 @@
 """Canonical SPARQL evaluation: pyoxigraph 0.5.13.
 
-The Full app's hook uses the vendored Oxigraph 0.5.13 build. Local mode and the
+The app's sparql hook uses the vendored Oxigraph 0.5.13 build. Local mode and the
 model doctor use this module so those answers match. rdflib 7.6.0 parses Turtle
 and checks query shape; it does not evaluate the queries that produce answers.
 

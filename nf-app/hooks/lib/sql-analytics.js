@@ -72,6 +72,38 @@ function render(name, values) {
   });
 }
 
+// ---------------------------------------------------------------- motor families (sql/analytics/motor_roles.json)
+
+const WEEK_MS = 604800000;
+let motorDoc = null;
+/** The motor families, copied to rules/analytics by scripts/nf/sync_shared.py. */
+function motorRoles() {
+  if (!motorDoc) motorDoc = JSON.parse(fs.readFileSync(path.join(TEMPLATE_DIR, "motor_roles.json"), "utf8"));
+  return motorDoc;
+}
+
+/** open_fdd.analytics.motor_runtime.motor_sql_parts: the IN lists and the role -> family CASE. */
+function motorSqlParts() {
+  const roles = [];                                   // [role, family, pref]; pref 1 is a status role, 2 a command role
+  for (const f of motorRoles().families) {
+    for (const [pref, key] of [[1, "status"], [2, "command"]]) for (const r of f[key]) roles.push([r, f.family, pref]);
+  }
+  return {
+    motor_roles: roles.map(([r]) => quote(r)).join(", "),
+    status_roles: roles.filter(([, , p]) => p === 1).map(([r]) => quote(r)).join(", "),
+    family_case: "CASE role " + roles.map(([r, f]) => `WHEN ${quote(r)} THEN ${quote(f)}`).join(" ") + " END",
+  };
+}
+
+/** open_fdd.analytics.motor_runtime.check_max_weeks: the 52-week cap (the limit is in motor_roles.json). */
+function checkMaxWeeks(weeks) {
+  const limit = Number(motorRoles().max_weeks);
+  if (weeks == null) return limit;
+  const n = Math.trunc(Number(weeks));
+  if (!Number.isFinite(n) || n < 1 || n > limit) throw new Error(`max_weeks must be between 1 and ${limit}`);
+  return n;
+}
+
 function windowFilter(startMs, endMs, col = "t") {
   if (startMs != null && endMs != null && Number(endMs) <= Number(startMs)) throw new Error("end_ms must be after start_ms");
   let f = "";
@@ -94,9 +126,10 @@ function gapMs(seconds = ELAPSED_MAX_GAP_SECONDS) {
 
 /** sql_runtime.render_runtime_sql. */
 function renderRuntime(engine, { siteId = "local", equipmentIds = null, startMs = null, endMs = null,
-  maxGapSeconds = ELAPSED_MAX_GAP_SECONDS, oats = [], weeks = [], occupied = null } = {}) {
+  maxGapSeconds = ELAPSED_MAX_GAP_SECONDS, oats = [], weeks = [], occupied = null, maxWeeks = null } = {}) {
   checkEngine(engine);
   const g = gapMs(maxGapSeconds);
+  const kept = checkMaxWeeks(maxWeeks);
   const eqs = equipmentIds || [];
   return render("motor_weekly_runtime", {
     site_id: quote(siteId),
@@ -108,7 +141,103 @@ function renderRuntime(engine, { siteId = "local", equipmentIds = null, startMs 
     weeks: inline([["equipment_id", "TEXT"], ["week_ms", "INTEGER"]], weeks),
     occ: inline([["equipment_id", "TEXT"], ["start_ms", "INTEGER"], ["end_ms", "INTEGER"]], occupied || []),
     use_occ: occupied == null ? "0" : "1",
+    max_weeks: String(kept),
+    cap_ms: String((kept - 1) * WEEK_MS + WEEK_MS / 2),
+    ...motorSqlParts(),
   });
+}
+
+/** sql_runtime.render_skipped_sql: the (equipment, family) pairs the runtime query leaves out as ambiguous. */
+function renderRuntimeSkipped(engine, { siteId = "local", equipmentIds = null, startMs = null, endMs = null } = {}) {
+  checkEngine(engine);
+  const eqs = equipmentIds || [];
+  return render("motor_weekly_runtime_skipped", {
+    site_id: quote(siteId),
+    equipment_filter: eqs.length ? "\n    AND p.equipment_id IN (" + eqs.map(quote).join(", ") + ")" : "",
+    window_filter: windowFilter(startMs, endMs),
+    ts_ms: TS_MS[engine],
+    ...motorSqlParts(),
+  });
+}
+
+/**
+ * sql_zone_fraction.render_zone_fraction_sql: sql/analytics/zone_satisfied_fraction.sql with the band (degC, inclusive) and
+ * the as-of limit filled in. It reads the session relations zsf_sample (zone_key, ts_ms, value) and zsf_grid (t_ms).
+ */
+function renderZoneFraction({ lo, hi, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS, nZones = null, minValidShare = ZONE_MIN_VALID_SHARE }) {
+  const l = Number(lo), h = Number(hi);
+  if (!Number.isFinite(l) || !Number.isFinite(h)) throw new Error("lo and hi must be finite");
+  if (l > h) throw new Error("lo must not be above hi");
+  return render("zone_satisfied_fraction", { lo: pyRepr(l), hi: pyRepr(h), max_gap_ms: gapMs(maxGapSeconds), min_valid: minValidZones(nZones, minValidShare) });
+}
+
+/** sql_zone_fraction.DEFAULT_MIN_VALID_SHARE: the share of a scope's zones that must report for a time step to count. */
+const ZONE_MIN_VALID_SHARE = 0.5;
+
+/**
+ * sql_zone_fraction.min_valid_zones: the fewest valid zones that may decide a time step, ceil(share * nZones) and at least 1
+ * (1e-9 guards float error). nZones is the number of zones the scope serves, not the number with samples; null or 0 gives 1.
+ */
+function minValidZones(nZones, minValidShare = ZONE_MIN_VALID_SHARE) {
+  const share = Number(minValidShare);
+  if (!Number.isFinite(share)) throw new Error("min_valid_share must be finite");
+  if (share < 0 || share > 1) throw new Error("min_valid_share must be between 0 and 1");
+  const n = nZones == null ? 0 : Math.trunc(Number(nZones));
+  if (!Number.isFinite(n) || n < 0) throw new Error("n_zones must not be negative");
+  return Math.max(1, Math.ceil(share * n - 1e-9));
+}
+
+/** open_fdd.analytics.sql_zone_band.ZONE_BAND_MIN_ZONES: percentiles across fewer zones mean nothing. */
+const ZONE_BAND_MIN_ZONES = 5;
+
+/**
+ * sql_zone_band.render_zone_band_sql: sql/analytics/zone_percentile_band.sql with the bucket width and the fewest zones of a
+ * band filled in. It reads the session relation zb_sample (zone_key, ts_ms, value; degC).
+ */
+function renderZoneBand({ bucketSeconds, minZones = ZONE_BAND_MIN_ZONES }) {
+  const b = Number(bucketSeconds), m = Math.trunc(Number(minZones));
+  if (!Number.isFinite(b) || b <= 0 || Math.round(b * 1000) <= 0) throw new Error("bucket_seconds must be a positive number");
+  if (!Number.isFinite(m) || m < 1) throw new Error("min_zones must be at least 1");
+  return render("zone_percentile_band", { bucket_ms: String(Math.round(b * 1000)), min_zones: String(m) });
+}
+
+/** open_fdd.analytics.box_plot.MAX_GAP_HOURS: a proof sample older than this before a box-plot sample does not prove the fan ran. */
+const BOX_MAX_GAP_HOURS = 1.0;
+/** open_fdd.analytics.box_plot.OUTLIERS_PER_SERIES / OUTLIERS_PER_CALL. */
+const BOX_OUTLIERS_PER_SERIES = 50, BOX_OUTLIERS_PER_CALL = 500;
+/** open_fdd.analytics.box_plot.MIN_SAMPLES: a series of fewer samples has no statistics. */
+const BOX_MIN_SAMPLES = 5;
+let boxProofContract = null;
+/** The run-proof contract (sql/fdd/run_proof.json, served as fdd-catalog.json operating_status): the threshold and the ranked proof roles. */
+function boxProof() {
+  if (!boxProofContract) {
+    const c = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "static", "fdd-catalog.json"), "utf8")).operating_status;
+    boxProofContract = { threshold: Number(c.threshold), roles: [...c.own.status, ...c.own.command].map((r, i) => [r, i]) };
+  }
+  return boxProofContract;
+}
+
+/**
+ * sql_box_plot.render_box_stats_sql / render_box_outliers_sql: sql/analytics/box_plot_stats.sql and box_plot_outliers.sql with the
+ * plotted roles, the run-proof map ([equipment_id, carrier_id, assumed]) and the filter switch filled in. The grid is the window.
+ */
+function renderBoxPlot(name, engine, { roles, proofMap, useFilter = true, perSeries = BOX_OUTLIERS_PER_SERIES, total = BOX_OUTLIERS_PER_CALL, siteId = "local" }) {
+  checkEngine(engine);
+  const c = boxProof();
+  const values = {
+    ts_ms: TS_MS[engine], site_id: quote(siteId),
+    role_filter: roles.length ? ` AND p.role IN (${roles.map(quote).join(", ")})` : " AND 1 = 0",
+    equipment_filter: "", window_filter: "", use_filter: useFilter ? "1" : "0",
+    proof_map: inline([["equipment_id", "TEXT"], ["carrier_id", "TEXT"], ["assumed", "INTEGER"]], proofMap.map(([e, k, a]) => [e, k, a ? 1 : 0])),
+    proof_roles: inline([["role", "TEXT"], ["rnk", "INTEGER"]], c.roles),
+    proof_threshold: pyRepr(c.threshold), max_gap_ms: String(Math.round(BOX_MAX_GAP_HOURS * 3600000)),
+  };
+  if (name === "box_plot_outliers") {
+    const ps = Math.trunc(Number(perSeries)), tot = Math.trunc(Number(total));
+    if (!(ps >= 1 && ps <= 100000 && tot >= 1 && tot <= 100000)) throw new Error("per_series and total must be 1..100000");
+    values.per_series = String(ps); values.total = String(tot);
+  }
+  return render(name, values);
 }
 
 /** sql_mech_cooling.render_mech_bins_sql (plan = { candidates, gates, oats }). */
@@ -292,6 +421,121 @@ async function runtimeFromGrid(engine, g, specs) {
 }
 
 /**
+ * Weekly run hours for EVERY motor family of an aligned grid (the Overview motor chart). One spec per point:
+ * { key, equip: string (equipment id), role: 223P motor role, motor: colName, weeks?: [weekStartMs] | weekOf: fn }.
+ * The SQL (motor_weekly_runtime.sql + motor_roles.json) picks status over command per equipment and family and leaves
+ * an ambiguous family out; the companion skipped query names it. Weeks are per equipment (the first spec that has them).
+ * Returns { rows: [{ equip, family, signal, weekStartMs, hours, n, partial }], skipped: [{ equip, family, nPoints, reason }] }.
+ */
+async function motorFromGrid(engine, g, specs) {
+  const points = [], samples = [], weeks = [];
+  const t = g.t;
+  specs = require("../../static/sql-analytics-client.js").plainRuntimeSpecs(t, specs.map((s) => ({ ...s, oat: null, occ: null })));
+  const weeksOf = new Map();
+  specs.forEach((s, i) => {
+    const equip = String(s.equip), col = g.cols[s.motor] || [];
+    points.push({ point_key: `p${i}`, equipment_id: equip, role: String(s.role) });
+    for (let j = 0; j < t.length; j++) if (col[j] != null && Number.isFinite(Number(col[j]))) samples.push([`p${i}`, t[j], Number(col[j])]);
+    if (s.weeks && !weeksOf.has(equip)) weeksOf.set(equip, s.weeks);
+  });
+  for (const [equip, ks] of weeksOf) for (const k of ks) weeks.push([equip, k]);
+  const db = await openCore(engine, points, samples);
+  try {
+    const rows = await db.query(renderRuntime(dialectOf(engine), { weeks }));
+    const skipped = await db.query(renderRuntimeSkipped(dialectOf(engine)));
+    return {
+      rows: rows.map((r) => ({ equip: String(r.equipment_id), family: String(r.motor_family), signal: String(r.signal),
+        weekStartMs: Number(r.week_start_ms), hours: Number(r.run_hours), n: Number(r.n_samples), partial: !!Number(r.partial_week) })),
+      skipped: skipped.map((r) => ({ equip: String(r.equipment_id), family: String(r.family), nPoints: Number(r.n_points), reason: String(r.reason) })),
+    };
+  } finally {
+    await db.close();
+  }
+}
+
+/**
+ * The zone temperature percentile band of an aligned grid g = { t: [ms], cols } (the Overview all-zones chart): one column
+ * per zone, degC. opts = { bucketSeconds, minZones? }. Returns [{ t, n, p10, p50, p90 }] per grid time that has a sample
+ * (the percentiles are null when fewer than minZones zones report). The math is sql/analytics/zone_percentile_band.sql.
+ */
+async function zoneBandFromGrid(engine, g, opts) {
+  const keys = Object.keys(g.cols), points = [], samples = [];
+  keys.forEach((k, i) => {
+    points.push({ point_key: `z${i}`, equipment_id: null, role: null });
+    const col = g.cols[k];
+    for (let j = 0; j < g.t.length; j++) if (col[j] != null && Number.isFinite(Number(col[j]))) samples.push([`z${i}`, g.t[j], Number(col[j])]);
+  });
+  const sql = renderZoneBand(opts);
+  const db = await openCore(engine, points, samples);
+  try {
+    await db.query("CREATE TEMP VIEW zb_sample AS SELECT point_key AS zone_key, CAST(EXTRACT(EPOCH FROM ts) * 1000 AS BIGINT) AS ts_ms, value FROM fdd.input_sample");
+    const rows = await db.query(sql);
+    const f = (v) => (v == null ? null : Number(v));
+    return rows.map((r) => ({ t: Number(r.t_ms), n: Number(r.n), p10: f(r.p10), p50: f(r.p50), p90: f(r.p90) }));
+  } finally {
+    await db.close();
+  }
+}
+
+const box6 = (v) => (v == null ? null : Math.round(Number(v) * 1e6) / 1e6);
+
+/**
+ * Box-plot statistics of an aligned grid g = { t: [ms], cols } (the VAV box plots): one column per plotted series and one per
+ * run-proof signal. opts = { series: [{ key, equip, role, col }], proofs: [{ equip, col, assumed? }], useFilter?, perSeries?, total? }.
+ * A proof column holds the feeding equipment's fan signal (0-1 fraction or 0/1; run when above the contract threshold); equips that
+ * name the same column share one carrier. An equip with no proof entry is never filtered (filter_status no_run_proof_unfiltered).
+ * Returns { series: [{ key, equip, role, n, n_total, n_filtered_out, n_outliers, min, p25, median, p75, max, mean, whisker_lo,
+ * whisker_hi, filter_status }], outliers: [{ key, equip, role, ts_ms, value }] }; the statistics are null below 5 samples. The math
+ * is sql/analytics/box_plot_stats.sql and box_plot_outliers.sql (rounded to 6 decimals, like the pandas twin).
+ */
+async function boxPlotFromGrid(engine, g, opts) {
+  const series = (opts && opts.series) || [], proofs = (opts && opts.proofs) || [];
+  if (!Array.isArray(series) || !Array.isArray(proofs)) throw new Error("box plot: series and proofs must be arrays");
+  const have = (c) => Object.prototype.hasOwnProperty.call(g.cols, c);
+  for (const s of series) {
+    if (!s || typeof s.equip !== "string" || typeof s.role !== "string" || typeof s.col !== "string") throw new Error("box plot: each series needs string equip, role and col");
+    if (!have(s.col)) throw new Error(`box plot: series column ${s.col} is not in the grid`);
+  }
+  for (const p of proofs) {
+    if (!p || typeof p.equip !== "string" || typeof p.col !== "string") throw new Error("box plot: each proof needs string equip and col");
+    if (!have(p.col)) throw new Error(`box plot: proof column ${p.col} is not in the grid`);
+  }
+  const equipIds = new Map(), points = [], samples = [];
+  const eqId = (e) => { if (!equipIds.has(e)) equipIds.set(e, `e${equipIds.size}`); return equipIds.get(e); };
+  const addCol = (pointKey, equipmentId, role, col) => {
+    points.push({ point_key: pointKey, equipment_id: equipmentId, role });
+    const v = g.cols[col];
+    for (let j = 0; j < g.t.length; j++) if (v[j] != null && Number.isFinite(Number(v[j]))) samples.push([pointKey, g.t[j], Number(v[j])]);
+  };
+  series.forEach((s, i) => addCol(`s${i}`, eqId(s.equip), s.role, s.col));
+  const carriers = new Map(), proofMap = [], statusRole = boxProof().roles[0][0];
+  for (const p of proofs) {
+    if (!carriers.has(p.col)) { carriers.set(p.col, `c${carriers.size}`); addCol(`p${carriers.size - 1}`, carriers.get(p.col), statusRole, p.col); }
+    proofMap.push([eqId(p.equip), carriers.get(p.col), p.assumed ? 1 : 0]);
+  }
+  const o = { roles: [...new Set(series.map((s) => s.role))], proofMap, useFilter: opts.useFilter !== false,
+    perSeries: opts.perSeries == null ? BOX_OUTLIERS_PER_SERIES : opts.perSeries, total: opts.total == null ? BOX_OUTLIERS_PER_CALL : opts.total };
+  const statsSql = renderBoxPlot("box_plot_stats", engine, o), outSql = renderBoxPlot("box_plot_outliers", engine, o);
+  const db = await openCore(engine, points, samples);
+  try {
+    const stats = await db.query(statsSql), outs = await db.query(outSql);
+    const own = new Map(series.map((s, i) => [`s${i}`, s]));
+    const int = (v) => (v == null ? null : Number(v));
+    return {
+      series: stats.map((r) => {
+        const s = own.get(r.point_key);
+        return { key: s.key ?? s.col, equip: s.equip, role: s.role, n: Number(r.n), n_total: Number(r.n_total), n_filtered_out: Number(r.n_filtered_out), n_outliers: int(r.n_outliers),
+          min: box6(r.min), p25: box6(r.p25), median: box6(r.median), p75: box6(r.p75), max: box6(r.max), mean: box6(r.mean),
+          whisker_lo: box6(r.whisker_lo), whisker_hi: box6(r.whisker_hi), filter_status: String(r.filter_status) };
+      }),
+      outliers: outs.map((r) => { const s = own.get(r.point_key); return { key: s.key ?? s.col, equip: s.equip, role: s.role, ts_ms: Number(r.ts_ms), value: box6(r.value) }; }),
+    };
+  } finally {
+    await db.close();
+  }
+}
+
+/**
  * Mechanical-cooling hours per SI OAT bin from an aligned grid, one proof column per equip (a one-tier ladder).
  * specs: [{ key, proof: colName, oat: colName }] -> Map(key -> [hours per bin, MECH_OAT_BIN_LABELS order]).
  */
@@ -404,7 +648,7 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
 }
 
 module.exports = {
-  runtimeFromGrid, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
+  runtimeFromGrid, motorFromGrid, zoneBandFromGrid, renderZoneBand, boxPlotFromGrid, renderBoxPlot, BOX_MIN_SAMPLES, ZONE_BAND_MIN_ZONES, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
   TS_MS, MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS, ELAPSED_MAX_GAP_SECONDS, ECON_DIAG_DT_MIN_C, BAS_WEB_BAND_C,
-  pyRepr, inline, render, renderRuntime, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
+  pyRepr, inline, render, renderRuntime, renderZoneFraction, minValidZones, ZONE_MIN_VALID_SHARE, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
 };

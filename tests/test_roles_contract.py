@@ -27,7 +27,7 @@ def _contract():
 
 
 def _catalog():
-    return json.loads((ROOT / "nf-app/static/fdd-catalog.json").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "sql/fdd/generated/fdd-catalog.json").read_text(encoding="utf-8"))
 
 
 def _roles():
@@ -38,7 +38,7 @@ def test_rule_inputs_are_the_canonical_roles():
     doc = _roles()
     assert doc["version"] == "1.1.0-draft.1"
     names = rule_input_names()
-    assert len(names) == 76
+    assert len(names) == 77
     assert "supply_fan_speed_command" not in names
     contract = _contract()["roles"]
     # FC1 reads speed. It stays out of the rule_input set and in the history contract.

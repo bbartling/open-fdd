@@ -212,6 +212,15 @@ def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
         if any(r in df.columns and df[r].notna().any() for r in proofs):
             return []
         return ["fan_or_pump_status_or_cmd"]
+    if rule.id == "SCHED-MOTOR-OFFHRS":
+        # the ranked run-proof list of sql/fdd/run_proof.json, the occupancy schedule and the hook's site zone fraction
+        def has_col(r):
+            return r in df.columns and df[r].notna().any()
+
+        missing = [r for r in ("occupancy_status", "zone_satisfied_fraction") if not has_col(r)]
+        if not any(has_col(r) for r in cb.SCHED_MOTOR_STATUS_ROLES + cb.SCHED_MOTOR_COMMAND_ROLES):
+            missing.append("motor_status_or_cmd")
+        return missing
     if rule.id == "FILTER-LOAD":
         # #1783: a filter DP, or fan power and airflow together (SQL assessment 'no_filter_inputs')
         def has(r):
@@ -776,7 +785,8 @@ def run_cookbook_rule(
             params_fingerprint=fp,
             # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
             # every sample when the gate is off, exactly the SQL active_hours (proof_active).
-            pct_mask=(proof_ok if proof_ok is not None
+            pct_mask=(d.attrs["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in d.attrs
+                      else proof_ok if proof_ok is not None
                       else pd.Series(True, index=d.index) if rule.id in run_proof_gated_ids() else None),
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
@@ -932,7 +942,7 @@ def run_batch(
             enrich_frames_with_ahu_feeds(equipment_frames, vav_to_ahu, role_map=rm)
 
     # Comfort band from CHW-NOLOAD / VAV-1 params when present
-    comfort_lo = 21.111111
+    comfort_lo = 20.555556
     comfort_hi = 23.888889
     sat_band = 1.111111
     pbr = params_by_rule or {}

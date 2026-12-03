@@ -44,7 +44,7 @@ On the wire the unit token is the QUDT local name (`unit:DEG_C`, `unit:PA`, `uni
 contract is `openapi/open-fdd-ui-api.yaml` version `1.0.0`.
 
 The SQL catalog still keys rules with legacy role ids (`sat`, `fan_cmd`). `legacy_keys` on each role is the migration
-map. New SQL uses a key that `nf-app/static/fdd-catalog.json` already lists. Roles whose `sql/fdd/input_contract.json`
+map. New SQL uses a key that `sql/fdd/generated/fdd-catalog.json` already lists. Roles whose `sql/fdd/input_contract.json`
 scale is `fraction` are 0–1 in the scratch tables. Do not convert them again inside a rule.
 
 Issue #1740 (feeds topology, extra zone and pump roles) is not in this tree. Do not add `fdd.feeds` or those roles here.
@@ -71,8 +71,8 @@ They are not the defaults unless the registry says so.
 
 ## Role binding
 
-Rules and charts need **roles** (for example `discharge_air_temperature`, `zone_air_temperature`). The canonical name is the 223P role. `nf-app/static/fdd-catalog.json` (generated)
-lists each role's NF classes and Haystack markers. `fdd.js` binds a point to a role when:
+Rules and charts need **roles** (for example `discharge_air_temperature`, `zone_air_temperature`). The canonical name is the 223P role. `roles/openfdd-roles.json` gives each role's NF classes and Haystack markers (its `haystack` binding), and the generated
+`sql/fdd/generated/fdd-catalog.json` carries them to `fdd.js`. `fdd.js` binds a point to a role when:
 
 1. its NF `class` is in the role's class list (best match), else
 2. it carries every marker of the role.

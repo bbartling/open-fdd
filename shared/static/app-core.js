@@ -1,10 +1,10 @@
-// Open-FDD dashboard shell, shared by both installs (source: shared/static/app-core.js, copied into nf-app/ and lite/ by
-// scripts/nf/sync_shared.py). It owns what DuckDB and Timescale installs have in common: the top bar (site picker, live pill, theme), the
+// Open-FDD dashboard shell, (source: shared/static/app-core.js, copied into nf-app/ by
+// scripts/nf/sync_shared.py). It owns: the top bar (site picker, live pill, theme), the
 // per-tab equip pickers, the tab router, Overview (with its Points section), Charts, BACnet Server and Model & RDF, and the
 // live loop. There is no "all devices" choice anywhere: a picker always names one device (or the Weather category).
 // Everything renders from `model` (model.js: Haystack SITE / EQUIPMENT / DEVICE records + point markers and refs), so the
-// same page works on any NF whose points are tagged. The edition's own app.js loads after this file, registers the tabs
-// only that install has (Timescale: FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
+// same page works on any NF whose points are tagged. The app's own app.js loads after this file, registers its other tabs
+// (FDD, RCx, Export, ...) through the ofdd* registries below, then calls main().
 //
 // Needs (classic scripts, in this order): nf.js, model.js, theme.js, charts.js, then this file, then app.js.
 
@@ -12,14 +12,14 @@ const LIVE_MS = 15000;            // polling while the push stream is down
 const RESYNC_MS = 5 * 60e3;       // full refresh while it is up (untagged points, BACnet tab)
 const CHART_REFRESH_MS = 5 * 60e3;
 
-// ---- edition hooks: the edition's app.js fills these before it calls main() ---------------------
-/** Tabs only one edition has: tab name -> render function (may return a promise). */
+// ---- registries: app.js fills these before it calls main() ---------------------
+/** Tabs registered by app.js: tab name -> render function (may return a promise). */
 const ofddTabs = /** @type {Record<string, () => any>} */ ({});
-/** Tabs that get an equip picker at the top (the top bar has only the site). Editions add their own. */
+/** Tabs that get an equip picker at the top (the top bar has only the site). app.js adds its own. */
 const ofddEquipScoped = new Set(["charts"]);   // Overview's one device picker sits in its Points section (#overviewPointsScope)
 /** Old tab links that now open another tab (#rcx and #points were folded into Overview in 5.0.20). */
 const TAB_ALIASES = /** @type {Record<string, string>} */ ({ tuning: "fdd", rcx: "overview", points: "overview" });
-/** Functions run once by wireControls() (the edition's own buttons and inputs). */
+/** Functions run once by wireControls() (app.js's own buttons and inputs). */
 const ofddWire = /** @type {Array<() => void>} */ ([]);
 /** Functions run after a theme switch, once the shared tabs have redrawn. */
 const ofddOnTheme = /** @type {Array<() => void>} */ ([]);
@@ -41,7 +41,7 @@ let sparkHist = new Map();  // uuid -> [[ms, value], ...] for the sparklines (+ 
 let sparkRangeRead = 0;
 let sparkCustomEnd = Infinity;
 const chartSel = { id: "", hours: 0, point: "" };  // Charts tab: the one chart on screen
-let selectedPoint = null; // Overview Points section
+let selectedPoints = []; // Overview History: picked point uuids (globalThis.ofddHistAxes.MAX_POINTS at most)
 let pointHistoryRead = 0;
 let activeTab = "overview";
 // Chart instances live in theme.js (one per element, rebuilt on a theme switch).
@@ -192,7 +192,6 @@ async function applyScope() {
   renderSummary();
   renderCards();
   renderChips();
-  renderOverviewIo();
   renderTab(activeTab);
   startStream();
   setLive(true, `live · ${new Date().toLocaleTimeString()}`);
@@ -306,39 +305,6 @@ function renderChips() {
   }).join("") : `<span class="sub">No Bool points tagged on this equipment.</span>`;
 }
 
-function renderOverviewIo() {
-  const tbody = $("overviewIoRows");
-  const hint = $("overviewIoHint");
-  if (!tbody) return;
-  const eqId = overviewEquipId();
-  if (!eqId) {
-    if (hint) hint.textContent = "no equipment modeled on this site";
-    tbody.innerHTML = `<tr><td colspan="7" class="sub">No modeled equipment is available on this site.</td></tr>`;
-    return;
-  }
-  const inv = scopedEquipmentInventory(model, scope.site, eqId);
-  const siteTz = siteTimeZone();
-  const fmtTs = (ts) => {
-    if (!ts) return "–";
-    const ms = parseTs(ts);
-    return Number.isFinite(ms) ? new Date(ms).toLocaleString(undefined, { timeZone: siteTz }) : ts;
-  };
-  const label = inv.equip ? equipLabelOf(inv.equip) : eqId;
-  if (hint) {
-    const gapNote = inv.gaps.length ? ` · ${inv.gaps.length} point${inv.gaps.length === 1 ? "" : "s"} skipped (missing siteRef)` : "";
-    hint.textContent = `${label} · ${inv.ioPoints.length} I/O point${inv.ioPoints.length === 1 ? "" : "s"}${inv.fddPoints.length ? ` · ${inv.fddPoints.length} FDD output${inv.fddPoints.length === 1 ? "" : "s"} excluded` : ""}${gapNote}`;
-  }
-  tbody.innerHTML = inv.ioPoints.length ? inv.ioPoints.map((row) => `<tr>
-    <td>${esc(row.label)}<div class="sub mono">${esc(row.uuid)}</div></td>
-    <td>${esc(row.roleLabel)}</td>
-    <td class="num">${esc(row.formattedValue)}</td>
-    <td>${esc(row.unit || "–")}</td>
-    <td class="sub">${esc(fmtTs(row.updatedTs))}</td>
-    <td class="sub">${row.historyAvailable ? "trended" : "current-only"}</td>
-    <td><span class="io-badge ${esc(row.status)}">${esc(row.status)}</span></td>
-  </tr>`).join("") : `<tr><td colspan="7" class="sub">No modeled I/O points belong to ${esc(label)}.</td></tr>`;
-}
-
 // ---- Charts tab -----------------------------------------------------------------------
 // A gallery of the catalog (charts.js) and ONE chart below it. Picking a chart fetches
 // just that chart's points, resampled by NF; "open in new window" = chart.html.
@@ -444,7 +410,7 @@ function renderPoints() {
     const head = g !== group
       ? `<tr class="grouprow"><td colspan="6">${esc(!has(p, "point") ? "Untagged objects" : weather ? WEATHER_LABEL : names[p.equipRef] || p.equipRef || "Site")}</td></tr>` : "";
     group = g;
-    return `${head}<tr class="pick ${selectedPoint === p.uuid ? "sel" : ""}" data-uuid="${p.uuid}">
+    return `${head}<tr class="pick ${selectedPoints.includes(p.uuid) ? "sel" : ""}" data-uuid="${p.uuid}">
       <td>${esc(p.dis)}<div class="sub">${esc(p.cls || p.name)}</div></td>
       <td><div class="tags">${tags || `<span class="sub">untagged</span>`}</div></td>
       <td class="num">${esc(fmtPoint(p))}</td>
@@ -455,50 +421,97 @@ function renderPoints() {
   }).join("") || `<tr><td colspan="6" class="sub">No points match.</td></tr>`;
 }
 
-async function renderPointHistory() {
+/** Chips of the picked points (an x removes one) and the cap message. */
+function renderHistChips(picked, message = "") {
+  const host = $("histChips");
+  host.replaceChildren(...picked.map((p) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.append(`${p.name || p.dis}${dispUnit(p) ? ` (${dispUnit(p)})` : ""} `);
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "chip-x"; x.dataset.remove = p.uuid;
+    x.setAttribute("aria-label", `Remove ${p.name || p.dis}`); x.textContent = "×";
+    chip.append(x);
+    return chip;
+  }));
+  if (picked.length) {
+    const clear = document.createElement("button");
+    clear.type = "button"; clear.className = "chip-clear"; clear.dataset.clear = "1";
+    clear.textContent = "Clear";
+    host.append(clear);
+  }
+  $("histMsg").textContent = message;
+}
+
+async function renderPointHistory(message = "") {
   const read = ++pointHistoryRead;
-  // A point picked on another device or site is out of scope now: drop it and its chart instead of showing it here.
-  const picked = selectedPoint ? model.points.find((x) => x.uuid === selectedPoint) : null;
+  // Points picked on another device or site are out of scope now: drop them instead of showing them here.
   const outOfScope = (x) => (!!x.siteRef && x.siteRef !== scope.site)
     || ((x.tags || []).includes("point") && !isWeatherPoint(x) && x.equipRef !== overviewEquipId());
-  if (selectedPoint && (!picked || outOfScope(picked))) {
-    selectedPoint = null;
-    const el = $("histChart"), inst = el && typeof echarts !== "undefined" ? echarts.getInstanceByDom(el) : null;
-    if (inst) inst.clear();
-    $("histHint").textContent = "";
+  const picked = selectedPoints.map((u) => model.points.find((x) => x.uuid === u)).filter((x) => x && !outOfScope(x));
+  if (picked.length !== selectedPoints.length) {
+    selectedPoints = picked.map((x) => x.uuid);
+    if (!picked.length) {
+      const el = $("histChart"), inst = el && typeof echarts !== "undefined" ? echarts.getInstanceByDom(el) : null;
+      if (inst) inst.clear();
+    }
   }
-  const p = model.points.find((x) => x.uuid === selectedPoint);
+  renderHistChips(picked, message);
   const state = getChartRangeState("points"), siteTz = siteTimeZone();
   renderRangeControl($("histRangeControl"), { key: "points", state, siteTz,
     onChange: () => renderPointHistory().catch(() => {}) });
-  if (!p) { $("histRangeStatus").textContent = "Select a point to load its history."; return; }
-  $("histHint").textContent = `${p.dis} · ${p.tags.filter((t) => !GENERIC.has(t)).join(" ")}`;
+  if (!picked.length) {
+    $("histHint").textContent = "click points above to add them";
+    $("histRangeStatus").textContent = "Select a point to load its history.";
+    return;
+  }
+  $("histHint").textContent = `${picked.length} point${picked.length === 1 ? "" : "s"} · one axis per unit`;
   $("histRangeStatus").textContent = "Loading history…";
   let range;
-  try { range = await resolveChartSelection([p], state, { siteTz }); }
+  try { range = await resolveChartSelection(picked, state, { siteTz }); }
   catch (e) { if (read === pointHistoryRead) $("histRangeStatus").textContent = `Could not load this range: ${e.message}`; throw e; }
   if (read !== pointHistoryRead) return;
   const spanHours = Math.max(1, (range.resolvedBounds.toMs - range.resolvedBounds.fromMs) / 3600e3);
   const windowSec = pickWindow(spanHours);
   let fetched;
-  try { fetched = await fetchRange([p], range, { windowSec, minWindowSec: windowSec, preserveWindow: true, siteTz }); }
+  // one existing history read for all points (chunks run in parallel); the shared range drives every series
+  try { fetched = await fetchRange(picked, range, { windowSec, minWindowSec: windowSec, preserveWindow: true, siteTz }); }
   catch (e) { if (read === pointHistoryRead) $("histRangeStatus").textContent = `Could not load this range: ${e.message}`; throw e; }
   if (read !== pointHistoryRead) return;
   const effectiveWindowSec = fetched.windowSec;
-  const history = dispSeries(p, fetched.series.get(p.uuid) || []);
-  // Timescale install only: drop buckets recorded under an older output unit (rcx.js); DuckDB shows the history as is.
-  const data = typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
-  ofddRender(mk("histChart"), chartOptionSiteTime({
-    tooltip, grid: { left: 50, right: 20, top: 30, bottom: 50 },
+  const byUuid = new Map(picked.map((p) => [p.uuid, p]));
+  const dataOf = (uuid) => {
+    const p = byUuid.get(uuid);
+    const history = dispSeries(p, fetched.series.get(uuid) || []);
+    // With rcx.js loaded, drop buckets recorded under an older output unit; otherwise the history is shown as is.
+    return typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
+  };
+  const equipOf = (p) => {
+    const eq = model.equips.find((e) => idOf(e) === p.equipRef && (!p.siteRef || (e.attrs || {}).siteRef === p.siteRef));
+    return eq ? equipLabelOf(eq) : "";
+  };
+  const entries = picked.map((p) => ({ uuid: p.uuid, name: p.name || p.dis, equip: equipOf(p), unit: unitLabel(dispUnit(p)), binary: p.kind === "Bool" }));
+  const built = globalThis.ofddHistAxes.buildOption(entries, dataOf);
+  const option = chartOptionSiteTime({
+    tooltip, grid: built.grid, legend: { type: "scroll", top: 0 },
     xAxis: { type: "time", min: fetched.fromMs, max: fetched.toMs },
-    yAxis: { type: "value", scale: true, name: p.kind === "Bool" ? "on / off" : unitLabel(dispUnit(p)) },
-    series: [{
-      name: p.name, type: "line", showSymbol: false, step: p.kind === "Bool" ? "end" : false,
-      lineStyle: { width: 1.6 }, areaStyle: { opacity: 0.08 },
-      data,
-    }],
-  }, siteTz), p.name);
-  $("histRangeStatus").textContent = data.length ? "" : "No history in this range.";
+    yAxis: built.yAxis, series: built.series,
+  }, siteTz);
+  // The site-time tooltip prints values without units: add each series' unit.
+  option.tooltip = { ...option.tooltip, formatter: (items) => {
+    const rows = Array.isArray(items) ? items : [items];
+    const first = rows[0] || {};
+    const stamp = new Intl.DateTimeFormat(undefined, { timeZone: chartTimeZone(siteTz), year: "numeric", month: "short",
+      day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(first.axisValue ?? first.value?.[0]);
+    return [esc(stamp), ...rows.map((r) => {
+      const v = Array.isArray(r.value) ? r.value[1] : r.value;
+      const shown = typeof v === "number" ? fmt(v, 2) : esc(v);
+      return `${esc(r.seriesName)}: ${shown}${esc(built.suffixes[r.seriesIndex] || "")}`;
+    })].join("<br>");
+  } };
+  ofddRender(mk("histChart"), option, "Point history");
+  const any = entries.some((e) => dataOf(e.uuid).length);
+  $("histRangeStatus").textContent = any ? "" : "No history in this range.";
 }
 
 // ---- BACnet Server tab --------------------------------------------------------------
@@ -529,9 +542,9 @@ async function renderBacnet() {
   }
   const same = (a, b) => typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 0.01;
   const linked = (id) => model.points.find((p) => p.bacnet === id);
-  const reads = await Promise.all(objs.map(async (o) => {
+  const reads = await OfddPaging.mapPool(objs, 8, async (o) => {
     try { return { wire: await readProp(dev, addr, o.objectId) }; } catch (e) { return { err: e.message }; }
-  }));
+  });
   $("bacRows").innerHTML = objs.map((o, i) => {
     const id = objId(o.objectId);
     const { wire, err } = reads[i];
@@ -751,7 +764,7 @@ function renderTab(name) {
   if (name === "charts") renderCharts().catch(errs);
   if (name === "bacnet") renderBacnet().catch((e) => ($("bacHint").textContent = `BACnet server: ${e.message}`));
   if (name === "model") renderModel();
-  if (ofddTabs[name]) {                      // a tab only this edition has
+  if (ofddTabs[name]) {                      // a tab registered by app.js
     try { const r = ofddTabs[name](); if (r && r.catch) r.catch(errs); } catch (e) { errs(e); }
   }
   // Charts created while their tab was hidden have zero size until resized.
@@ -770,7 +783,7 @@ function showTab(name) {
   // (a tab may keep its own state after the name, e.g. #fdd?equip=…&rule=…)
   if (location.hash.split(/[?&]/)[0] !== `#${name}`) window.history.replaceState(null, "", `#${name}`);
   ({ cards: points, weather: variables, status: statusPts } = scopedSets());
-  if (name === "overview") { renderCards(); renderChips(); renderOverviewIo(); }
+  if (name === "overview") { renderCards(); renderChips(); }
   renderTab(name);
   const pointsEl = requested === "points" ? document.getElementById("overviewPoints") : null;
   if (pointsEl && typeof pointsEl.scrollIntoView === "function") pointsEl.scrollIntoView();   // an old #points link lands on the section
@@ -809,7 +822,6 @@ function onUpdate(u) {
   uiTimer = setTimeout(() => {
     if (activeTab === "overview") {
       changed.forEach((k) => updateCard(k, true));
-      renderOverviewIo();
     }
     changed.clear();
     renderChips();
@@ -844,7 +856,7 @@ async function refreshLive() {
     }
     statusPts = scopedSets().status;
     renderChips();
-    if (activeTab === "overview") { renderOverviewIo(); renderPoints(); }
+    if (activeTab === "overview") { renderPoints(); }
     if (activeTab === "bacnet") renderBacnet().catch((e) => ($("bacHint").textContent = `BACnet server: ${e.message}`));
     setLive(true, `${streamUp ? "live (push)" : "polling"} · ${new Date().toLocaleTimeString()}`);
     return true;
@@ -917,7 +929,24 @@ function wireControls() {
   $("pointRows").onclick = (ev) => {
     const tr = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (ev.target).closest("tr[data-uuid]"));
     if (!tr) return;
-    selectedPoint = tr.dataset.uuid;
+    const uuid = /** @type {string} */ (tr.dataset.uuid);
+    let message = "";
+    if (selectedPoints.includes(uuid)) selectedPoints = globalThis.ofddHistAxes.removePoint(selectedPoints, uuid);
+    else { const r = globalThis.ofddHistAxes.addPoint(selectedPoints, uuid); selectedPoints = r.list; message = r.error; }
+    renderPoints();
+    renderPointHistory(message).catch((e) => setLive(false, e.message));
+  };
+  $("histChips").onclick = (ev) => {
+    const target = /** @type {HTMLElement} */ (ev.target);
+    if (target.closest("button[data-clear]")) {
+      selectedPoints = [];
+      renderPoints();
+      renderPointHistory().catch((e) => setLive(false, e.message));
+      return;
+    }
+    const x = /** @type {HTMLElement} */ (target.closest("button[data-remove]"));
+    if (!x) return;
+    selectedPoints = globalThis.ofddHistAxes.removePoint(selectedPoints, /** @type {string} */ (x.dataset.remove));
     renderPoints();
     renderPointHistory().catch((e) => setLive(false, e.message));
   };

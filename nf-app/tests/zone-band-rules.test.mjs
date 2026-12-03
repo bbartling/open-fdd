@@ -44,13 +44,13 @@ test("SCHED-1: comfort_low / comfort_high follow the band too", async () => {
   console.log(`ZONE-BAND-PROOF SCHED-1 run params: ${JSON.stringify(zb.applied)}`);
 });
 
-test("no saved band (or none usable) leaves the shipped 70-75 F rules alone", async () => {
+test("no saved band (or none usable) leaves the shipped rule thresholds (69-75 F) alone", async () => {
   for (const rows of [[], [calendarRow(undefined)], [calendarRow({ lo_c: 25, hi_c: 20 })], [calendarRow({ lo_c: "x", hi_c: 24 })], [calendarRow(null)], [calendarRow({ lo_c: NaN, hi_c: 24 })]]) {
     const t = await tuningOf(rows);
     assert.equal(t.forRule("S", "VAV-A", "VAV-1"), null, JSON.stringify(rows.map((r) => r.parameters.calendar && r.parameters.calendar.zone_band)));
     assert.equal(t.forRule("S", "AHU-A", "SCHED-1"), null);
   }
-  const shipped = sqlBand(pack.rules["VAV-1"].sql); near(shipped[0], Z.DEFAULT_LO_C, 1e-6); near(shipped[1], Z.DEFAULT_HI_C, 1e-6);
+  const shipped = sqlBand(pack.rules["VAV-1"].sql); near(shipped[0], 20.555556, 1e-6); near(shipped[0], Z.DEFAULT_LO_C, 1e-6); near(shipped[1], Z.DEFAULT_HI_C, 1e-6);   // shipped VAV-1 zone_t_lo == the band default (69 F)
 });
 
 test("an out-of-range or too-narrow stored band is clamped / widened before it reaches a rule", async () => {
@@ -115,7 +115,7 @@ test("DuckDB run, VAV-1: widening the saved band to 18-26 C cuts the fault share
   const t = await tuningOf([calendarRow({ lo_c: 18.5, hi_c: 26 })]);
   const banded = await run("VAV-1", 1, t.forRule("S", "Z", "VAV-1"));
   const manual = await run("VAV-1", 1, (await tuningOf([ruleRow("VAV-1", "site", { zone_t_lo: 18.5, zone_t_hi: 26 })])).forRule("S", "Z", "VAV-1"));
-  console.log(`ZONE-BAND-PROOF DuckDB VAV-1 fault_pct: default 21.1-23.9 C = ${def.fault_pct.toFixed(2)} %, saved band 18.5-26 C = ${banded.fault_pct.toFixed(2)} % (same as manual tuning ${manual.fault_pct.toFixed(2)} %)`);
+  console.log(`ZONE-BAND-PROOF DuckDB VAV-1 fault_pct: default 20.6-23.9 C = ${def.fault_pct.toFixed(2)} %, saved band 18.5-26 C = ${banded.fault_pct.toFixed(2)} % (same as manual tuning ${manual.fault_pct.toFixed(2)} %)`);
   assert.ok(banded.fault_pct < def.fault_pct - 20, "a wider band means fewer faults");
   assert.equal(banded.fault_pct, manual.fault_pct); assert.equal(banded.fault_hours, manual.fault_hours);
   // expected: samples below 18.5 or above 26 of the 16..30 ramp = (2.5 + 4) / 14 of the day, less the 15 min confirm window
@@ -127,6 +127,25 @@ test("DuckDB run, VAV-1: widening the saved band to 18-26 C cuts the fault share
 test("DuckDB run, SCHED-1 (unoccupied fan run with the zone already comfortable): the saved band decides what 'comfortable' is", async () => {
   const def = await run("SCHED-1", 0, null);
   const wide = await run("SCHED-1", 0, (await tuningOf([calendarRow({ lo_c: 18.5, hi_c: 26 })])).forRule("S", "Z", "SCHED-1"));
-  console.log(`ZONE-BAND-PROOF DuckDB SCHED-1 fault_pct: default 21.1-23.9 C = ${def.fault_pct.toFixed(2)} %, saved band 18.5-26 C = ${wide.fault_pct.toFixed(2)} %`);
+  console.log(`ZONE-BAND-PROOF DuckDB SCHED-1 fault_pct: default 20.6-23.9 C = ${def.fault_pct.toFixed(2)} %, saved band 18.5-26 C = ${wide.fault_pct.toFixed(2)} %`);
   assert.ok(wide.fault_pct > def.fault_pct + 15, "more of the day counts as comfortable with the wider band");
+});
+test("DuckDB (no rule_config): the schedule app option's zone band feeds the rules; a saved calendar band wins; a bad option band is ignored", async () => {
+  const noRows = { ruleConfigOverrides: undefined };   // the DuckDB engine has no rule_config
+  const opt = { timezone: "America/Chicago", days: {}, zone_band: { lo_c: 20, hi_c: 25 } };
+  const t = await fdd.loadRoleLimitOverrides({ engine: noRows, pack, log: () => {}, scheduleOption: opt });
+  const r = t.forRule("S", "VAV-A", "VAV-1");
+  assert.deepEqual(sqlBand(r.sql), [20, 25]);
+  const zb = r.parameters.zone_band;
+  assert.deepEqual([zb.source, zb.revision, zb.lo_c, zb.hi_c], ["app_option_schedule", null, 20, 25]);
+  assert.equal(t.summary.source, "app option schedule");
+  // a saved Timescale calendar band for the site wins over the option; another site still takes the option
+  const both = await fdd.loadRoleLimitOverrides({ engine: { ruleConfigOverrides: async () => [calendarRow({ lo_c: 19, hi_c: 26 })] }, pack, log: () => {}, scheduleOption: opt });
+  assert.deepEqual(sqlBand(both.forRule("S", "V", "VAV-1").sql), [19, 26]);
+  assert.deepEqual(sqlBand(both.forRule("OTHER", "V", "VAV-1").sql), [20, 25]);
+  // no option, or an option without a usable band: nothing changes (shipped rules)
+  for (const so of [null, { timezone: "America/Chicago", days: {} }, { zone_band: { lo_c: 25, hi_c: 20 } }]) {
+    const n = await fdd.loadRoleLimitOverrides({ engine: noRows, pack, log: () => {}, scheduleOption: so });
+    assert.equal(n.forRule("S", "VAV-A", "VAV-1"), null);
+  }
 });

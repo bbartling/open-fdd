@@ -182,7 +182,7 @@ function ruleHash(pack, ruleId) {
   return byRule.get(ruleId);
 }
 
-// ---------------------------------------------------------------- timescale (FULL edition: rules run inside NF's TimescaleDB)
+// ---------------------------------------------------------------- timescale (Timescale backend: rules run inside NF's TimescaleDB)
 
 /**
  * Not fed with prebuilt rows: load() takes { equipId, siteId, roleToUuid, unitsByUuid, pointMeta, fractionRoles, booleanRoles,
@@ -228,6 +228,46 @@ async function createTimescale(pack, opts = {}) {
          WHERE h.equipment_id = $1 AND h.timestamp_utc = v.ts`,
         [equipId, ts.map((d) => d.toISOString()), ts.map((d) => (at(d.getTime()) ? 1 : 0))]);
       return upd.rowCount;
+    },
+    /**
+     * Write the site's zone_satisfied_fraction (at(ms) -> 0-1 | null) onto this equipment's session history rows, after load().
+     * Only called for equipment that has a rule asking for it. NULL stays NULL. Returns the number of rows updated.
+     */
+    async zoneFraction(equipId, at) {
+      const res = await client.query("SELECT DISTINCT timestamp_utc FROM pg_temp.history WHERE equipment_id = $1", [equipId]);
+      const rows = res.rows.map((r) => new Date(r.timestamp_utc)).map((d) => [d.toISOString(), at(d.getTime())]).filter(([, v]) => v != null);
+      if (!rows.length) return 0;
+      const upd = await client.query(
+        `UPDATE pg_temp.history h SET zone_satisfied_fraction = v.f
+         FROM unnest($2::timestamptz[], $3::float8[]) AS v(ts, f)
+         WHERE h.equipment_id = $1 AND h.timestamp_utc = v.ts`,
+        [equipId, rows.map((r) => r[0]), rows.map((r) => r[1])]);
+      return upd.rowCount;
+    },
+    /**
+     * sql/analytics/zone_satisfied_fraction.sql on this session: samples = [{ zone_key, ts_ms, value }] (degC, finite), grid = [ms].
+     * Returns [{ t_ms, n_valid, n_satisfied, zone_satisfied_fraction | null }] over the grid. The two relations are session temp tables.
+     */
+    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds, nZones = null, minValidShare }) {
+      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds, nZones, minValidShare });
+      await client.query("DROP TABLE IF EXISTS pg_temp.zsf_sample");
+      await client.query("DROP TABLE IF EXISTS pg_temp.zsf_grid");
+      await client.query("CREATE TEMP TABLE zsf_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)");
+      await client.query("CREATE TEMP TABLE zsf_grid (t_ms BIGINT)");
+      try {
+        for (let i = 0; i < samples.length; i += 20000) {
+          const part = samples.slice(i, i + 20000);
+          await client.query("INSERT INTO zsf_sample SELECT * FROM unnest($1::text[], $2::bigint[], $3::float8[])",
+            [part.map((x) => x.zone_key), part.map((x) => Math.round(x.ts_ms)), part.map((x) => x.value)]);
+        }
+        if (grid.length) await client.query("INSERT INTO zsf_grid SELECT unnest($1::bigint[])", [grid.map((t) => Math.round(t))]);
+        const res = await client.query(sql);
+        return res.rows.map((r) => ({ t_ms: Number(r.t_ms), n_valid: Number(r.n_valid), n_satisfied: Number(r.n_satisfied || 0),
+          zone_satisfied_fraction: r.zone_satisfied_fraction == null ? null : Number(r.zone_satisfied_fraction) }));
+      } finally {
+        await client.query("DROP TABLE IF EXISTS pg_temp.zsf_sample");
+        await client.query("DROP TABLE IF EXISTS pg_temp.zsf_grid");
+      }
     },
     /** Mirror the bound points of one equipment into fdd.point (load() does this itself). */
     syncPoints: (args) => ts.syncPoints(client, { siteId: args.siteId || "", equipId: args.equipId, rows: ts.pointRows({ pack, ...args }) }),
@@ -276,16 +316,15 @@ async function createTimescale(pack, opts = {}) {
  * DuckDB try to autoinstall ICU from the network first. Without parquetDir, temp_directory is '' so the checker does
  * not spill. With parquetDir, spill goes only to <parquetDir>/tmp and is capped (max_temp_directory_size, default 1GB).
  *
- * Memory (1 GB edges): the instance is capped by DuckDB's memory_limit (default DUCKDB_DEFAULTS.memoryLimit) and
- * threads. With spilling off, a query over the cap fails with an out-of-memory error (the rule is reported as a rule
- * error). If the instance cannot be created, or @duckdb/node-api does not load, the run fails and does not
- * switch engines. Settings: app options duckdbMemoryLimit
- * ("256MB") and duckdbThreads (2), passed here as opts.config { memoryLimit, threads }; env OPENFDD_DUCKDB_MEMORY_LIMIT /
- * OPENFDD_DUCKDB_THREADS when unset.
+ * Memory: no cap by default. DuckDB's own defaults apply (memory_limit 80 % of RAM, threads = cores). On a small
+ * host (a 1 GB Raspberry Pi) set the app options duckdbMemoryLimit (e.g. "96MB") and duckdbThreads (e.g. 1), passed
+ * here as opts.config { memoryLimit, threads }; env OPENFDD_DUCKDB_MEMORY_LIMIT / OPENFDD_DUCKDB_THREADS when unset.
+ * With spilling off, a query over a set cap fails with an out-of-memory error (the rule is reported as a rule error).
+ * If the instance cannot be created, or @duckdb/node-api does not load, the run fails and does not switch engines.
  * The settings of the first engine of a process win until releaseDuckDb().
  */
 const DUCKDB_PACKAGE = "@duckdb/node-api";
-const DUCKDB_DEFAULTS = Object.freeze({ memoryLimit: "256MB", threads: 2 });
+const DUCKDB_DEFAULTS = Object.freeze({ memoryLimit: null, threads: null });   // no cap: DuckDB's own defaults
 const DUCK_TYPE = { double: "DOUBLE", text: "VARCHAR", timestamp: "TIMESTAMPTZ" };
 /** Fixed settings of every instance: no network, no disk (see above). */
 const DUCKDB_SAFETY = Object.freeze({ autoinstall_known_extensions: "false", autoload_known_extensions: "false", temp_directory: "" });
@@ -293,20 +332,25 @@ const DUCKDB_SAFETY = Object.freeze({ autoinstall_known_extensions: "false", aut
 const DUCKDB_EXTRA_KEYS = ["custom_extension_repository", "extension_directory"];
 let duck = null;   // { api, instance, options, ready: Promise } of this process
 
-/** Validated DuckDB options: memory_limit like "256MB" / "1GB", threads 1..64. Throws on anything else. */
+/** Validated DuckDB options: memory_limit like "256MB" / "1GB", threads 1..64, each only when set. Throws on anything else. */
 function duckDbOptions(cfg = {}) {
   const env = (typeof process !== "undefined" && process.env) || {};
-  const mem = String(cfg.memoryLimit ?? env.OPENFDD_DUCKDB_MEMORY_LIMIT ?? DUCKDB_DEFAULTS.memoryLimit).trim();
-  if (!/^\d+(\.\d+)?\s*(KB|MB|GB|KiB|MiB|GiB)$/i.test(mem)) throw new Error(`duckdb memoryLimit ${JSON.stringify(mem)}: use e.g. "256MB" or "1GB"`);
-  const threads = Number(cfg.threads ?? env.OPENFDD_DUCKDB_THREADS ?? DUCKDB_DEFAULTS.threads);
-  if (!Number.isInteger(threads) || threads < 1 || threads > 64) throw new Error(`duckdb threads ${JSON.stringify(cfg.threads)}: use an integer 1..64`);
+  /** @param {unknown} v */
+  const set = (v) => v !== undefined && v !== null && String(v).trim() !== "";
+  const memRaw = [cfg.memoryLimit, env.OPENFDD_DUCKDB_MEMORY_LIMIT, DUCKDB_DEFAULTS.memoryLimit].find(set);
+  const mem = set(memRaw) ? String(memRaw).trim() : null;
+  if (mem !== null && !/^\d+(\.\d+)?\s*(KB|MB|GB|KiB|MiB|GiB)$/i.test(mem)) throw new Error(`duckdb memoryLimit ${JSON.stringify(mem)}: use e.g. "256MB" or "1GB"`);
+  const thrRaw = [cfg.threads, env.OPENFDD_DUCKDB_THREADS, DUCKDB_DEFAULTS.threads].find(set);
+  const threads = set(thrRaw) ? Number(thrRaw) : null;
+  if (threads !== null && (!Number.isInteger(threads) || threads < 1 || threads > 64)) throw new Error(`duckdb threads ${JSON.stringify(cfg.threads)}: use an integer 1..64`);
   const extra = {};
   for (const [k, v] of Object.entries(cfg.extraSettings || {})) {
     if (!DUCKDB_EXTRA_KEYS.includes(k)) throw new Error(`duckdb setting ${JSON.stringify(k)} is not allowed`);
     extra[k] = String(v);
   }
   /** @type {Record<string, string>} */
-  const options = { memory_limit: mem.replace(/\s+/g, ""), threads: String(threads), ...extra, ...DUCKDB_SAFETY };
+  const options = { ...(mem !== null ? { memory_limit: mem.replace(/\s+/g, "") } : {}),
+    ...(threads !== null ? { threads: String(threads) } : {}), ...extra, ...DUCKDB_SAFETY };
   if (cfg.tempDirectory) {
     const cap = String(cfg.maxTempDirectory || "1GB").replace(/\s+/g, "");
     if (!/^\d+(\.\d+)?(KB|MB|GB|KiB|MiB|GiB)$/i.test(cap)) throw new Error(`duckdb maxTempDirectory ${JSON.stringify(cap)}: use e.g. "1GB"`);
@@ -455,6 +499,30 @@ async function createDuckDb(pack, opts = {}) {
       const rule = pack.rules[ruleId] ? ruleOf(ruleId, sql) : null;
       if (!rule || !rule.timeline_sql) return [];
       return runSql(ruleId, rule.timeline_sql, "timeline");
+    },
+    /**
+     * sql/analytics/zone_satisfied_fraction.sql on this connection: samples = [{ zone_key, ts_ms, value }] (degC, finite),
+     * grid = [ms]. Returns [{ t_ms, n_valid, n_satisfied, zone_satisfied_fraction | null }] over the grid. The two relations
+     * are TEMP tables dropped afterwards. The hook calls it once per site per run.
+     */
+    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds, nZones = null, minValidShare }) {
+      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds, nZones, minValidShare });
+      await conn.run("CREATE OR REPLACE TEMP TABLE zsf_sample (zone_key VARCHAR, ts_ms BIGINT, value DOUBLE)");
+      await conn.run("CREATE OR REPLACE TEMP TABLE zsf_grid (t_ms BIGINT)");
+      try {
+        const fill = async (table, rows, put) => {
+          if (!rows.length) return;
+          const app = await conn.createAppender(table, "main", "temp");
+          try { for (const r of rows) { put(app, r); app.endRow(); } app.flushSync(); } finally { app.closeSync(); }
+        };
+        await fill("zsf_sample", samples, (a, x) => { a.appendVarchar(String(x.zone_key)); a.appendBigInt(BigInt(Math.round(x.ts_ms))); a.appendDouble(Number(x.value)); });
+        await fill("zsf_grid", grid, (a, t) => a.appendBigInt(BigInt(Math.round(t))));
+        return duckRows(await conn.runAndReadAll(sql)).map((r) => ({ t_ms: Number(r.t_ms), n_valid: Number(r.n_valid), n_satisfied: Number(r.n_satisfied || 0),
+          zone_satisfied_fraction: r.zone_satisfied_fraction == null ? null : Number(r.zone_satisfied_fraction) }));
+      } finally {
+        await conn.run("DROP TABLE IF EXISTS zsf_sample");
+        await conn.run("DROP TABLE IF EXISTS zsf_grid");
+      }
     },
     /** Raw point ids already stored under parquetDir. Absent when this connection has no Parquet directory. */
     ...(parquet ? {

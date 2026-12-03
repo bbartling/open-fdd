@@ -1,6 +1,6 @@
-# Attach the NF-native install bundles (one zip per edition) to each GitHub release (#1567).
+# Attach the NF-native install bundles (one zip per storage backend) to each GitHub release (#1567).
 # The zip root is a git-installable app root: app.json (CreateApplication), hooks-update/*.json, hooks/, static/, package.json.
-# Built by scripts/nf/build_app_dist.py from the same manifests nf_app_sync.py pushes.
+# Built by scripts/nf/build_app_dist.py from the same manifest nf_app_sync.py pushes.
 name: NF app release bundles
 
 on:

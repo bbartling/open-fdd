@@ -11,14 +11,14 @@
  * occupancy calendar document (OCC-CALENDAR, fdd.rule_config) as `calendar.zone_band`, so it persists per site next to
  * the occupied hours. Imperial is display only (degF in, degF out; nothing imperial is ever stored).
  *
- * Limits (Ben, 5.0.22): 65 .. 80 degF = 18.3333 .. 26.6667 degC. Default 70 .. 75 degF = 21.1111 .. 23.8889 degC.
+ * Limits (Ben, 5.0.22): 65 .. 80 degF = 18.3333 .. 26.6667 degC. Default 69 .. 75 degF = 20.5556 .. 23.8889 degC.
  * Minimum deadband between the handles: 2 degF = 10/9 K = 1.1111 K. A band is always inside the limits, never
  * negative, and hi - lo >= MIN_DEADBAND_K.
  *
  * Two entry points, one rule set:
  *   validateBand(raw)  STRICT, for a save / API call: throws on a missing, non-numeric, NaN or inverted (lo > hi) band;
  *                      clamps an out-of-range value into the limits; widens a band narrower than the deadband.
- *   resolveBand(raw)   LENIENT, for reading a stored value: the validated band, else the 70-75 degF default.
+ *   resolveBand(raw)   LENIENT, for reading a stored value: the validated band, else the 69-75 degF default.
  *
  * Precedence into the FDD rules (applyToEffective): shipped default < the site band < an explicit per-rule tuning
  * override (site, then equipment). A parameter the operator tuned on the rule itself always wins over the band.
@@ -28,7 +28,7 @@
   const c2f = (c) => c * 9 / 5 + 32;
   const LIMIT_LO_C = f2c(65);          // 18.3333 degC
   const LIMIT_HI_C = f2c(80);          // 26.6667 degC
-  const DEFAULT_LO_C = f2c(70);        // 21.1111 degC
+  const DEFAULT_LO_C = f2c(69);        // 20.5556 degC
   const DEFAULT_HI_C = f2c(75);        // 23.8889 degC
   const MIN_DEADBAND_K = 10 / 9;       // 2 degF = 1.1111 K, hi - lo may never be smaller
   const EPS = 1e-9;
@@ -68,7 +68,7 @@
   }
 
   /**
-   * The band to use when READING a stored value (never throws): the validated band, else the 70-75 degF default.
+   * The band to use when READING a stored value (never throws): the validated band, else the 69-75 degF (20.556-23.889 degC) default.
    * `source` is "saved" or "default"; `reason` says why a stored value was not used.
    * @param {any} raw @returns {{ lo_c: number, hi_c: number, source: 'saved' | 'default', reason?: string }}
    */
@@ -106,7 +106,7 @@
     if (isImperial(system)) return { unit: '°F', min: 65, max: 80, step: 1, decimals: 0, minGap: 2, gapLabel: '2 °F' };
     return { unit: '°C', min: Math.floor(LIMIT_LO_C * 10) / 10, max: Math.ceil(LIMIT_HI_C * 10) / 10, step: 0.1, decimals: 1, minGap: MIN_DEADBAND_K, gapLabel: `${MIN_DEADBAND_K.toFixed(2)} K` };
   }
-  /** "21.1–23.9 °C" / "70–75 °F". */
+  /** "20.6–23.9 °C" / "69–75 °F". */
   function describe(band, system) {
     const s = sliderSpec(system), d = s.decimals;
     return `${toDisplay(band.lo_c, system).toFixed(d)}–${toDisplay(band.hi_c, system).toFixed(d)} ${s.unit}`;

@@ -5,7 +5,6 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const weather = require("../hooks/weather.js");
-const liteWeather = require("../../lite/hooks/open_meteo_weather.js");
 const history = require("../hooks/history.js");
 const fdd = require("../hooks/fdd.js");
 
@@ -19,15 +18,16 @@ const fakeHttp = (layers) => ({
 });
 const site = (attrs, extra = {}) => ({ pointType: "SITE", name: attrs.id, attrs, ...extra });
 
-for (const [name, mod] of [["full", weather], ["lite", liteWeather]]) {
-  test(`weather (${name}): pickSite failures that can fall back are flagged noCoords`, () => {
+{
+  const mod = weather;
+  test(`weather: pickSite failures that can fall back are flagged noCoords`, () => {
     const err = (fn) => { try { fn(); } catch (e) { return e; } };
     assert.equal(err(() => mod.pickSite([]))?.noCoords, true);
     assert.equal(err(() => mod.pickSite([{ id: "a", latitude: 0, longitude: 0 }], "a"))?.noCoords, true);
     assert.equal(err(() => mod.pickSite([{ id: "a", latitude: 1, longitude: 2 }, { id: "b", latitude: 3, longitude: 4 }]))?.noCoords, undefined);
   });
 
-  test(`weather (${name}): coordinates from the modeled SITE latitude/longitude`, async () => {
+  test(`weather: coordinates from the modeled SITE latitude/longitude`, async () => {
     const s = await mod.siteFromModel(fakeHttp({ model: [site({ id: "s1", latitude: "43.07", longitude: "-89.4" })] }));
     assert.equal(s.id, "s1");
     assert.equal(s.latitude, 43.07);
@@ -35,7 +35,7 @@ for (const [name, mod] of [["full", weather], ["lite", liteWeather]]) {
     assert.match(s.source, /model/);
   });
 
-  test(`weather (${name}): geoCoord "C(lat,lon)" and the site layer are read; nothing is invented`, async () => {
+  test(`weather: geoCoord "C(lat,lon)" and the site layer are read; nothing is invented`, async () => {
     const g = await mod.siteFromModel(fakeHttp({ model: [site({ id: "s1", geoCoord: "C(40.5,-75.25)" })], site: [] }));
     assert.deepEqual([g.latitude, g.longitude], [40.5, -75.25]);
     // model SITE has no coordinates; the site layer record does
@@ -47,7 +47,7 @@ for (const [name, mod] of [["full", weather], ["lite", liteWeather]]) {
     assert.equal(await mod.siteFromModel(fakeHttp({ model: [site({ id: "s1", latitude: "", longitude: "" })] })), null);
   });
 
-  test(`weather (${name}): several modeled sites need config site; config site picks one`, async () => {
+  test(`weather: several modeled sites need config site; config site picks one`, async () => {
     const layers = { model: [site({ id: "a", latitude: 1, longitude: 2 }), site({ id: "b", latitude: 3, longitude: 4 })] };
     await assert.rejects(mod.siteFromModel(fakeHttp(layers)), /set the app config value "site"/);
     assert.equal((await mod.siteFromModel(fakeHttp(layers), "b")).latitude, 3);

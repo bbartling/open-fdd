@@ -162,8 +162,3 @@ test("the SPARQL examples still return rows on the two-site model", () => {
   const fr = sparqlHook.runSparql(ttlOf(m, ctx), lib.sparqlExamples(ttlOf(m, ctx)).find((e) => e.id === "faults").query);
   assert.equal(fr.rows.length, 1);
 });
-
-test("lite/static/model.js has the identical modelToTurtle", () => {
-  const body = (f) => { const s = readFileSync(new URL(f, import.meta.url), "utf8").replace(/\r\n/g, "\n"); return s.slice(s.indexOf("function modelToTurtle(")); };
-  assert.equal(body("../../lite/static/model.js"), body("../static/model.js"));
-});

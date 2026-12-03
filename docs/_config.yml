@@ -55,7 +55,6 @@ exclude:
   - migration/*.md
   - architecture/**/*.md
   - architecture/*.md
-  - lite.md
   - install.md
   - security.md
   - python-tools.md

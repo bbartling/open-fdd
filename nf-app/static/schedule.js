@@ -33,8 +33,10 @@
   "use strict";
 
   const SOURCES = ["schedule", "point", "default"];
-  const DEFAULT_START_MIN = 7 * 60, DEFAULT_END_MIN = 17 * 60;
-  const DEFAULT_LABEL = "schedule 50 h/week (default)";
+  const DEFAULT_START_MIN = 7 * 60, DEFAULT_END_MIN = 17 * 60;          // Mon-Fri 07:00-17:00
+  const DEFAULT_WEEKEND_START_MIN = 9 * 60, DEFAULT_WEEKEND_END_MIN = 13 * 60;   // Sat / Sun 09:00-13:00
+  const DEFAULT_HOURS_PER_WEEK = 58;
+  const DEFAULT_LABEL = `schedule ${DEFAULT_HOURS_PER_WEEK} h/week (default)`;
 
   // ---- timezone helpers (Intl only; same code in Node and the browser) ----------------------
   const fmtCache = new Map();
@@ -160,12 +162,13 @@
     return s;
   }
 
-  /** The 4.x default calendar: Monday-Friday 07:00-17:00 = 50 h/week. */
+  /** The default calendar: Monday-Friday 07:00-17:00, Saturday and Sunday 09:00-13:00 = 58 h/week (same as occupancy.js). */
   function defaultSchedule(tz) {
     const day = [{ min: DEFAULT_START_MIN, occ: true }, { min: DEFAULT_END_MIN, occ: false }];
-    const weekly = [day, day, day, day, day, [], []];
+    const end = [{ min: DEFAULT_WEEKEND_START_MIN, occ: true }, { min: DEFAULT_WEEKEND_END_MIN, occ: false }];
+    const weekly = [day, day, day, day, day, end, end];
     return { uuid: "", name: "default", layer: "", source: "default", label: DEFAULT_LABEL, tz: tz || null, defaultOcc: false,
-      weekly, events: [], targets: [], outOfService: false, hoursPerWeek: 50 };
+      weekly, events: [], targets: [], outOfService: false, hoursPerWeek: DEFAULT_HOURS_PER_WEEK };
   }
 
   function labelOf(s) {

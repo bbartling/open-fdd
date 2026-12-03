@@ -7,7 +7,7 @@ rules:
   run_proof_note: measures the equipment runtime itself
   sql_file: fan_runtime_hours.sql
   pandas_function: null
-  description: Fan running hours where supply_fan_command > 5% (normalized 0-1)
+  description: Fan running hours where supply_fan_command is above 0.5 (on)
   required_roles:
   - supply_fan_command
   output_columns:
@@ -46,7 +46,7 @@ rules:
   parameters:
     zone_t_lo:
       label: Zone low
-      default: 21.111111111
+      default: 20.5555556
       min: 12.777777778
       max: 22.222222222
       step: 0.277777778
@@ -4560,7 +4560,7 @@ rules:
       sql_placeholder: CONFIRM_SECONDS
     comfort_low:
       label: Zone comfort low
-      default: 21.111111
+      default: 20.5555556
       min: 10.0
       max: 26.666667
       step: 0.277778
@@ -4632,6 +4632,58 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: ALWAYS_ON_PCT
+- rule_id: SCHED-MOTOR-OFFHRS
+  equipment_kinds:
+  - ahu
+  - chiller
+  operating_status: exempt
+  run_proof_note: 'runtime outside the schedule: the proof is the signal'
+  sql_file: sched_motor_offhrs.sql
+  pandas_function: sched_motor_offhrs
+  description: Motor on while unoccupied and zones satisfied.
+  required_roles: []
+  optional_roles:
+  - occupancy_status
+  - zone_satisfied_fraction
+  - supply_fan_operating_status
+  - pump_operating_status
+  - chilled_water_pump_operating_status
+  - chiller_operating_status
+  - compressor_operating_status
+  - supply_fan_command
+  - chilled_water_pump_command
+  - condenser_water_pump_command
+  - cooling_tower_fan_command
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P0
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 1800
+  parameters:
+    confirm_seconds:
+      label: Confirm time
+      default: 1800.0
+      min: 0.0
+      max: 3600.0
+      step: 300.0
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
+    zone_sat_fraction:
+      label: Zones satisfied fraction
+      default: 0.5
+      min: 0.1
+      max: 1.0
+      step: 0.05
+      unit: frac
+      kind: fraction
+      frontend_control: slider
+      sql_placeholder: ZONE_SAT_FRACTION
 - rule_id: FCU-SENSOR-NULL
   equipment_kinds:
   - zone_other

@@ -12,27 +12,30 @@ remote access (Normal Online) and config backups. Open-FDD adds a UI and hooks. 
 | `weather` hook | `nf-app/hooks/weather.js`, every 20 min | NF Node runtime; Open-Meteo to global variables |
 | `sparql` hook | `nf-app/hooks/sparql.js`, on request | NF Node runtime; Oxigraph over the model's Turtle |
 | `analytics` hook | `nf-app/hooks/analytics.js`, on request (`args.tool`) | NF Node runtime; read-only. Runs `sql/analytics/*.sql` in-process (`hooks/lib/sql-analytics.js`). Pandas twins are `open_fdd/analytics/sql_*.py`. CLI `open-fdd-nf analyze` |
-| Rule math | `sql/fdd/` (Postgres SQL) to `nf-app/rules/pack-*.json` | built by `scripts/nf/build_*.py` |
+| Rule math | `sql/fdd/` (Postgres SQL) to `sql/fdd/generated/pack-*.json` (copied to `nf-app/rules/`) | built by `scripts/nf/build_*.py` |
 | Manifest | `nf-app/app.json` (application, file map, hooks) | read by `nf_app_sync.py` / the NF MCP |
 
 The UI and the `fdd` hook share code: the hook loads `static/model.js`, `fdd.js`, `units.js` and the catalog, so they
-cannot disagree about binding or units. NF caches static files for 5 minutes.
+cannot disagree about binding or units. NF caches app js/css for 1 hour and json/html for 5 minutes.
+Engines run uncapped by default: no DuckDB `memory_limit`/`threads` and no Postgres memory or pool cap. A 256MB/2-thread
+DuckDB default made the hourly fdd run hit NF's 5-minute hook timeout. Caps are opt-in app options for a small host
+(`duckdbMemoryLimit`, `duckdbThreads`); never reintroduce a default.
 
 ## Deployment backends
 
-Open-FDD is one product with two storage backends. DuckDB is recommended for single-building deployments (edge, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. Do not reintroduce Lite or Full as product names. The two trees below are install layouts, not product names. The install id `open-fdd-duckdb` and the `lite/` tree stay so existing installs keep working.
+Open-FDD is one product: one NF app, `nf-app/` (app id `open-fdd`), with two storage backends. DuckDB is recommended for a single building (edge box, Raspberry Pi, embedded). Timescale is recommended for multi-site, campus or portfolio deployments. `engine: auto` picks Timescale only when the `timescale` option is set; otherwise it picks DuckDB. "Lite" and "Full" are not product or edition names: wherever "Lite" appeared it meant the DuckDB backend for single-site deployments. The separate `lite/` install (app id `open-fdd-duckdb`, earlier `open-fdd-lite`) was removed in 5.0.23. Upgrade a DuckDB site in steps: `doctor`, then `install nf-app/app.json --remove-old` (no `--yes`: installs, verifies, carries the options over, lists the old app), verify, optionally copy the old `openfdd-parquet` folder, then `remove-old --yes`. The retired ids are listed under `replaces` in `nf-app/app.json`; the new app refills Parquet only from NF history (about 7 days). See [docs/install.md](../docs/install.md).
 
-## Editions
+## The app and its backends
 
-- **Timescale-capable install** (`nf-app/`, app id `open-fdd`): UI tabs Overview, Charts, Analytics, Fault detection, Backend server, Export, Model/RDF
+- **The app** (`nf-app/`, app id `open-fdd`): UI tabs Overview, Charts, Analytics, Fault detection, Backend server, Export, Model/RDF
   (with SPARQL). Scheduled hooks: `fdd`, `weather`. On request: `sparql`, `sparql-data`, `analytics`, `schema`,
   `tuning`, `history`, `rdf`. The runtime database is server-side Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`,
   Parquet on disk) or Timescale. There is no DuckDB-WASM and no Python DuckDB runtime. `engine: "auto"` uses
   Timescale on the Timescale build or when that option is set, otherwise DuckDB. If `@duckdb/node-api` cannot load,
   the run fails. A config that names `sqlite` or `pglite` fails. The header badge is `DuckDB backend` or `Timescale backend`, from the resolved engine.
-  Both installs answer SPARQL with the `oxigraph` npm package in the Node process.
-- **DuckDB install** (`lite/`, app id `open-fdd-duckdb`): the same hourly `fdd` hook as the Timescale-capable install, on server-side Node DuckDB
-  (`@duckdb/node-api` `2.0.1-r.1`, no sql.js, no PGlite, no WASM engine), plus the shared `sparql` hook. Overview, Charts, Backend server, Model/RDF; `weather` hook with an optional BACnet mirror. For one building on an edge box or Pi.
+  Both backends answer SPARQL with the `oxigraph` npm package in the Node process.
+- **DuckDB backend** (the default, `engine: auto` without a `timescale` option): server-side Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet on disk, no sql.js, no PGlite, no WASM engine). For one building on an edge box or Pi.
+- **Timescale backend** (`timescale` option set): rules run in NF's TimescaleDB. Timescale-only features: persisted rule tuning and sweep limits, long-range history (the `tuning`, `history` and `schema` hooks). For several sites, a campus or a portfolio.
 
 ## Data flow
 
@@ -82,7 +85,7 @@ Tables the **Timescale install** creates, only when the optional Timescale engin
 | `openfdd.nf_samples` | view | n/a | NF's samples in native units (`history_buckets`, newest-sample lookup) |
 | `fdd.input_sample` | view | n/a | SI samples of the bound points (`value * si_scale + si_offset`); the loader reads it (`adapter_nf.sql`) |
 
-The DuckDB install creates no persistent tables. Node DuckDB keeps history as Parquet on disk and builds the window
+The DuckDB backend creates no persistent tables. Node DuckDB keeps history as Parquet on disk and builds the window
 as views. Each run's scratch relations come from the SQL input contract (`sql/fdd/input_contract.json`, version 3):
 `history`, `weather`, `sensor_history`, `utility_interval`, `utility_monthly`.
 

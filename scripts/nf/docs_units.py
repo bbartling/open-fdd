@@ -152,15 +152,19 @@ class Contract:
         vocab = _load(ROLES)
         self.roles_version = vocab["version"]
         self.by_legacy = {}
+        self.by_role = {}
         for entry in vocab["roles"]:
             unit = entry.get("unit") or ""
-            wire = unit.split(":", 1)[-1] if unit else "—"
+            wire = unit.split(":", 1)[-1] if unit else "boolean"
+            self.by_role[entry["role"]] = (entry["role"], wire)
             for key in entry.get("legacy_keys") or []:
                 self.by_legacy[key] = (entry["role"], wire)
 
     def vocabulary(self, sql_role: str) -> tuple[str, str]:
-        """(openfdd-roles.json role name, QUDT local name) for one SQL column, or em dashes."""
-        return self.by_legacy.get(sql_role, ("—", "—"))
+        """(openfdd-roles.json role name, QUDT local name) for one SQL column (223P name or legacy key), or em dashes.
+
+        A role with no unit is a 0/1 status or command and shows `boolean`."""
+        return self.by_role.get(sql_role) or self.by_legacy.get(sql_role, ("—", "—"))
 
     def scale(self, sql_role: str | None) -> str:
         return self.roles[sql_role]["scale"]
@@ -318,7 +322,7 @@ def units_convention(rules_text: bool = True) -> str:
     text = """- Rules compute in **SI only**. The engineer declares each point's unit in NF; ingest converts it to SI (`open_fdd/data/units.json`).
   Unknown or incompatible units are skipped, never guessed from the value.
 - Imperial is display-only. Differences (Δ°C) convert with a factor of 1.8 and no +32. A difference of 2 K is 2 Δ°C; the parameter tables print Δ°C.
-- Fractions are 0-1, relative humidity is 0-100 %RH, statuses are 0/1. The roles file records command and position roles as `PERCENT` (0-100); the SQL column is still the 0-1 fraction.
+- Positions and speeds are 0-100 %, relative humidity is 0-100 %RH, statuses and start/stop commands are 0/1. Only a share parameter is a 0-1 fraction.
 """ if rules_text else "The same SI rules as the [SQL cookbook](sql-cookbook.html#units-convention):\n"
     return "## Units convention\n\n" + text + "\n" + "\n".join(rows) + "\n"
 

@@ -1,13 +1,14 @@
-// node --test nf-app/tests (also imported by lite/tests/shell.test.mjs) — the shared dashboard shell
-// (shared/static/app-core.js + charts.js) as each edition ships it: the top bar, the equip pickers, the heat-map sensor
-// dropdown, the "All signals" chart and the Weather category. Every check runs against the Full AND the Lite copies.
+// node --test nf-app/tests — the shared dashboard shell
+// (shared/static/app-core.js + charts.js) as the app ships it: the top bar, the equip pickers, the heat-map sensor
+// dropdown, the "All signals" chart and the Weather category.
 import { test as baseTest } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-for (const [edition, dirUrl] of [["full", new URL("../static/", import.meta.url)], ["lite", new URL("../../lite/static/", import.meta.url)]]) {
-const test = (name, fn) => baseTest(`[${edition}] ${name}`, fn);
+{
+const dirUrl = new URL("../static/", import.meta.url);
+const test = baseTest;
 const text = (f) => readFileSync(new URL(f, dirUrl), "utf8");
 function load() {
   const ctx = vm.createContext({ console, URLSearchParams, TextDecoder, atob, btoa, Intl, Date, Math });
@@ -49,13 +50,12 @@ test("top bar: only the site (picker), the live pill, clock, units and theme; no
   assert.ok(!/equipPick/.test(text("app-core.js")), "no code still looks for the old top-bar equip picker");
 });
 
-test("each tab that needs an equip gets its own equip picker (the shell adds it), Full adds FDD / Export; Overview's is in Points", () => {
+test("each tab that needs an equip gets its own equip picker (the shell adds it), app.js adds FDD / Export; Overview's is in Points", () => {
   const core = text("app-core.js"), app = text("app.js");
   assert.match(core, /ofddEquipScoped = new Set\(\["charts"\]\)/);
   assert.match(core, /className = "equip-pick"/);
   assert.match(core, /name === "overview" && document\.getElementById\("overviewPointsScope"\)/);
-  if (edition === "full") assert.match(app, /for \(const tab of \["fdd", "export"\]\) ofddEquipScoped\.add\(tab\)/);
-  else assert.ok(!/renderFdd|renderRcx|ofddTabs|ofddExport/.test(app), "Lite carries no FDD / RCx / export code");
+  assert.match(app, /for \(const tab of \["fdd", "export"\]\) ofddEquipScoped\.add\(tab\)/);
 });
 
 test("equip choices come from the model, alphabetical, list Weather as its own entry and never offer all devices", () => {
@@ -88,20 +88,18 @@ test("weather points are their own category: never an equip's sensors, selectabl
   assert.match(text("app-core.js"), /const inScope = \(p\) => !has\(p, "point"\) \|\| isWeatherPoint\(p\) \|\| \(!!eq && p\.equipRef === eq\)/);
 });
 
-test("nav: no RCx or Points tab; Overview holds the Points section (its only device picker) and, on Full, the RCx dashboard", () => {
+test("nav: no RCx or Points tab; Overview holds the Points section (its only device picker) and the RCx dashboard", () => {
   const html = text("index.html");
   const nav = html.slice(html.indexOf('<nav class="tabs"'), html.indexOf("</nav>"));
   assert.ok(!/data-tab="(rcx|points)"/.test(nav), "the RCx and Points tabs are gone");
   assert.ok(!/id="tab-(rcx|points)"/.test(html));
   const ov = html.slice(html.indexOf('id="tab-overview"'), html.indexOf("<!-- Charts"));
-  for (const id of ["overviewPoints", "overviewPointsScope", "pointRows", "pointFilter", "histChart", "cards", "overviewIoRows"]) assert.match(ov, new RegExp(`id="${id}"`), id);
+  for (const id of ["overviewPoints", "overviewPointsScope", "pointRows", "pointFilter", "histChart", "cards"]) assert.match(ov, new RegExp(`id="${id}"`), id);
   assert.ok(!/id="nPoints"/.test(ov), "the Point data heading has no bare count");
-  if (edition === "full") {
-    for (const id of ["overviewRcx", "rcxBody", "rcxKpis", "rcxAhuOn", "rcxRangeControl"]) assert.match(ov, new RegExp(`id="${id}"`), id);
-    assert.match(ov, /id="overviewRcx" hidden/, "the dashboard is hidden until a panel draws");
-    assert.ok(ov.indexOf('id="overviewRcx"') < ov.indexOf('id="overviewPoints"'), "dashboard first, Points below");
-    assert.ok(!/rcxMissing/.test(html + text("app.js")), "unavailable views are hidden, not listed");
-  } else assert.ok(!/rcx/i.test(ov), "Lite has no RCx dashboard");
+  for (const id of ["overviewRcx", "rcxBody", "rcxKpis", "rcxAhuOn", "rcxRangeControl"]) assert.match(ov, new RegExp(`id="${id}"`), id);
+  assert.match(ov, /id="overviewRcx" hidden/, "the dashboard is hidden until a panel draws");
+  assert.ok(ov.indexOf('id="overviewRcx"') < ov.indexOf('id="overviewPoints"'), "dashboard first, Points below");
+  assert.ok(!/rcxMissing/.test(html + text("app.js")), "unavailable views are hidden, not listed");
   assert.equal((ov.match(/<select/g) || []).length, 0, "the device picker is added by the shell into the Points section only");
 });
 
@@ -183,7 +181,7 @@ test("the Weather vs outside air chart is gone from the Charts tab", () => {
   const ctx = load();
   const ids = Array.from(ctx.get("CHARTS"), (c) => c.id);
   assert.ok(!ids.includes("weather"));
-  assert.deepEqual(ids, ["temps", "heatmap", "daily", "runtime", "psy", "other"]);
+  assert.deepEqual(ids, ["temps", "heatmap", "runtime", "psy", "other"]);
   assert.ok(!/Weather vs outside air/.test(text("charts.js")));
 });
 
@@ -193,11 +191,8 @@ test("Model tab: the weather stations hang under a Weather category", () => {
   assert.ok(!/name: "weather stations"/.test(core), "the old group label is gone");
 });
 
-test("weather mirror: this edition's copy of the hook mirrors to the BACnet server by default", async () => {
-  const { createRequire } = await import("node:module");
-  const hook = createRequire(import.meta.url)(edition === "full" ? "../hooks/weather.js" : "../../lite/hooks/open_meteo_weather.js");
-  assert.equal(hook.OFDD_EDITION, edition);
-  const src = readFileSync(new URL(edition === "full" ? "../hooks/weather.js" : "../../lite/hooks/open_meteo_weather.js", import.meta.url), "utf8");
+test("weather mirror: the hook mirrors to the BACnet server by default", async () => {
+  const src = readFileSync(new URL("../hooks/weather.js", import.meta.url), "utf8");
   assert.match(src, /listed === undefined \? \[\{ id: 'bacnet-av', explicit: false \}\]/, "bacnet-av is the default exporter (when NF's BACnet server is present)");
 });
 
@@ -211,16 +206,7 @@ test("nav order and labels: Overview, Charts, then the rest of the canonical seq
   };
   const buttons = [...nav.matchAll(/<button data-tab="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
   const ids = buttons.map((m) => m[1]);
-  if (edition === "full") assert.deepEqual(ids, CANON);
-  else {
-    let at = 0;
-    for (const id of ids) {
-      while (at < CANON.length && CANON[at] !== id) at += 1;
-      assert.ok(at < CANON.length, `${id} is not in the canonical order`);
-      at += 1;
-    }
-    assert.deepEqual(ids, ["overview", "charts", "bacnet", "model"]);
-  }
+  assert.deepEqual(ids, CANON);
   for (const [, id, inner] of buttons) {
     assert.equal(inner.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(), LABELS[id]);
   }

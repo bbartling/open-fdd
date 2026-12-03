@@ -72,7 +72,7 @@ test("Overview plan is plant and every zone temperature; heavy plots are Analyti
   const model = modelOf(ctx);
   const overview = ctx.rcxPlan(model.equips, model, catalog, { tab: "rcx", single: false, place: "overview" });
   const ids = new Set(overview.ready.map((x) => x.view.id));
-  for (const id of ["economizer-delta", "ahu_dats", "ahu_mats", "fan_speeds", "duct_static_ts", "vav_positions", "vav_health", "hw_reset_scatter"]) {
+  for (const id of ["economizer-delta", "ahu_dats", "ahu_mats", "fan_speeds", "duct_static_ts", "vav_damper_box", "vav_health", "hw_reset_scatter"]) {
     assert.ok(!ids.has(id), `${id} is not on Overview`);
   }
   const zones = overview.ready.find((x) => x.view.id === "zone_temps");
@@ -80,7 +80,7 @@ test("Overview plan is plant and every zone temperature; heavy plots are Analyti
   const names = zones.equips.map((e) => e.name).sort();
   for (const id of ["VAV-1", "HP-1", "RTU-1", "FCU-1"]) assert.ok(names.includes(id), `${id} zone temp is included`);
   const more = new Set(ctx.rcxPlan(model.equips, model, catalog, { tab: "rcx", single: false, place: "more" }).ready.map((x) => x.view.id));
-  assert.ok(more.has("ahu_dats") && more.has("hw_reset_scatter") && more.has("vav_positions"));
+  assert.ok(more.has("ahu_dats") && more.has("hw_reset_scatter") && more.has("vav_damper_box"));
   assert.equal(ctx.rcxPlan(model.equips, model, catalog, { tab: "rcx", single: false }).ready.length,
     overview.ready.length + more.size, "omitting place still plans every view");
 });

@@ -1,9 +1,9 @@
 {
-  "replaces": ["open-fdd-edge", "bench-viz", "open-meteo-weather"],
+  "replaces": ["open-fdd-edge", "bench-viz", "open-meteo-weather", "open-fdd-duckdb", "open-fdd-lite"],
   "application": {
     "id": "open-fdd",
     "name": "Open-FDD",
-    "description": "Open-FDD (Timescale, multi-site): fault detection and diagnostics as a Normal Framework app (ADR-014). Recommended for campus or portfolio deployments; engine auto may use DuckDB when Timescale is not configured. Source of truth: open-fdd nf-app/",
+    "description": "Open-FDD: fault detection and diagnostics as a Normal Framework app (ADR-014). One install with two storage backends: DuckDB is recommended for a single building (edge box, Raspberry Pi, embedded), Timescale for multi-site, campus or portfolio deployments. Engine auto picks Timescale only when it is configured. Source of truth: open-fdd nf-app/",
     "runtime": "RUNTIME_NODE_JS",
     "auth": {
       "apiKey": {
@@ -47,10 +47,17 @@
     "/rules/analytics/economizer_metrics.sql": "rules/analytics/economizer_metrics.sql",
     "/rules/analytics/economizer_points.sql": "rules/analytics/economizer_points.sql",
     "/rules/analytics/mech_cooling_oat_bins.sql": "rules/analytics/mech_cooling_oat_bins.sql",
+    "/rules/analytics/motor_roles.json": "rules/analytics/motor_roles.json",
     "/rules/analytics/motor_weekly_runtime.sql": "rules/analytics/motor_weekly_runtime.sql",
+    "/rules/analytics/motor_weekly_runtime_skipped.sql": "rules/analytics/motor_weekly_runtime_skipped.sql",
+    "/rules/analytics/zone_satisfied_fraction.sql": "rules/analytics/zone_satisfied_fraction.sql",
+    "/rules/analytics/zone_percentile_band.sql": "rules/analytics/zone_percentile_band.sql",
+    "/rules/analytics/box_plot_stats.sql": "rules/analytics/box_plot_stats.sql",
+    "/rules/analytics/box_plot_outliers.sql": "rules/analytics/box_plot_outliers.sql",
     "/rules/pack-postgres.json": "rules/pack-postgres.json",
     "/static/app-core.js": "static/app-core.js",
     "/static/app.js": "static/app.js",
+    "/static/history-axes.js": "static/history-axes.js",
     "/static/lazy-cards.js": "static/lazy-cards.js",
     "/static/base.css": "static/base.css",
     "/static/chart-page.js": "static/chart-page.js",
@@ -68,6 +75,7 @@
     "/static/model.js": "static/model.js",
     "/static/nf.js": "static/nf.js",
     "/static/paging.js": "static/paging.js",
+    "/static/motor-roles.js": "static/motor-roles.js",
     "/static/rcx-overview.js": "static/rcx-overview.js",
     "/static/plot-spec-data.js": "static/plot-spec-data.js",
     "/static/plot-spec.js": "static/plot-spec.js",

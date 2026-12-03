@@ -2,7 +2,7 @@
 """Sync an NF Applications SDK app between open-fdd (source of truth) and an NF box.
 
 The app is described by a manifest next to the hook source, e.g.
-``nf-app/app.json`` or ``lite/app.json``: the application (id, runtime,
+``nf-app/app.json``: the application (id, runtime,
 auth scopes), a map of NF file path -> repo file, the hook definitions
 (UpdateHook bodies) and an optional top-level ``replaces`` list (ids of
 predecessor apps that ``install --remove-old`` may delete). Talks to the NF
@@ -18,8 +18,10 @@ read-only and cannot deploy).
     python3 $S --env $ENV install $M
     python3 $S --env $ENV install $M --remove-old          # also LIST the predecessor apps / orphan points
     python3 $S --env $ENV install $M --remove-old --yes    # ... and delete the predecessor apps
-    # DuckDB install id changed from open-fdd-lite to open-fdd-duckdb (5.0.22+):
-    python3 $S --env $ENV install lite/app.json --remove-old --yes
+    # the DuckDB-only app (retired ids open-fdd-duckdb, open-fdd-lite) was merged into open-fdd (5.0.23+); upgrade a DuckDB site in steps:
+    python3 $S --env $ENV doctor nf-app/app.json                          # 1. before (a 1 GB box runs both apps for a while)
+    python3 $S --env $ENV install nf-app/app.json --remove-old            # 2. install + verify, carry the options over, LIST the old app
+    python3 $S --env $ENV remove-old nf-app/app.json --yes                # 3. after checking: delete the old app (promptly: two weather writers)
     python3 $S --env $ENV uninstall $M [--yes]             # dry run unless --yes
     python3 $S --env $ENV doctor $M                        # read-only pass/fail checks
     python3 $S --env $ENV prune-points $M [--stale-days 30]  # LIST this app's orphan / long-stale points (dry run)
@@ -1220,6 +1222,46 @@ def remove_apps(c, ids: list[str], yes: bool, installed: dict[str, dict]) -> int
     return 0
 
 
+def carry_predecessor_options(c, m: dict, app_id: str, installed: dict[str, dict]) -> list[str]:
+    """Copy the options of the first installed predecessor (in `replaces` order) onto the new app `app_id`, except
+    `version` and the names the new app already has a value for. Same two-step PATCH as the version stamp (define
+    the option, then set its value). Returns the carried option names; values are never printed (`timescale` is a
+    secret). Best effort: a failure is reported and the install goes on (the options can be set in the NF console)."""
+    present = [i for i in replaced_ids(m) if i in installed]
+    if not present:
+        return []
+    src_id = present[0]
+    if len(present) > 1:
+        print(f"options: several predecessors are installed ({', '.join(present)}); carrying options over from {src_id} "
+              "(first in the manifest's replaces order)")
+    try:
+        src = c.app(src_id) or installed[src_id]
+        cur = c.app(app_id) or {}
+        have = {o.get("name") for o in cur.get("options", []) if option_scalar(cur, o.get("name")) is not None}
+        take = []
+        for o in src.get("options", []):
+            name = o.get("name")
+            if not name or name == "version" or name in have or "value" not in o or option_scalar(src, name) is None:
+                continue
+            take.append(o)
+        if not take:
+            print(f"options: nothing to carry over from {src_id}")
+            return []
+        keep = [o for o in cur.get("options", []) if o.get("name") not in {t["name"] for t in take}]
+        defs = [{**{k: v for k, v in t.items() if k in ("name", "description", "optionType", "defaultValue")},
+                 "value": t["value"]} for t in take]
+        c.call("PATCH", f"/api/v1/apps/{app_id}", {"id": app_id, "updateMask": ["options"], "options": keep + defs})
+        c.call("PATCH", f"/api/v1/apps/{app_id}", {"id": app_id, "updateMask": ["configuration"],
+               # Send the merged configuration so a replace-style PATCH keeps the values already set (version stamp).
+               "configuration": {**(cur.get("configuration") or {}), **{t["name"]: t["value"] for t in take}}})
+    except SystemExit as e:
+        print(f"options: could not carry the options over from {src_id} ({e}); set them in the NF console (app settings)")
+        return []
+    names = [t["name"] for t in take]
+    print(f"options: carried over from {src_id}: {', '.join(names)} (values not shown)")
+    return names
+
+
 def cmd_remove_old(c, m: dict, yes: bool) -> int:
     apps = {a["id"]: a for a in c.apps()}
     return remove_apps(c, replaced_ids(m), yes, apps)
@@ -1542,6 +1584,10 @@ def cmd_install(c, m: dict, a, clock=time.monotonic, sleep=time.sleep) -> int:
     if rc == EXIT_DRIFT:      # hand-edited files on the box: nothing was written, nothing to verify
         print(f"install: STOPPED (exit {rc}): hand-edited files on the box (see above); the box was not changed")
         return rc
+    if not prior:
+        # A fresh app next to an installed predecessor starts with the predecessor's settings (weather coordinates,
+        # timezone, Timescale connection), so the verification run below already has them.
+        carry_predecessor_options(c, m, app_id, apps)
     try:
         rc = verify_install(c, m, a.skip_verify_run, a.wait, clock, sleep) or rc
     except SystemExit as e:

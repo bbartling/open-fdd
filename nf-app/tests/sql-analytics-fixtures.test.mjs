@@ -30,7 +30,7 @@ const col = (frame, name) => frame.rows.filter((r) => r[name] != null).map((r) =
 test("fixture: runtime across a DST week, a data gap and a percent command", async () => {
   const c = CASES["runtime-dst-week-gap-percent-command"], o = c.options;
   const e1 = c.frames["equipment-1"], e2 = c.frames["equipment-2"];
-  const g = gridOf([["f1", col(e1, "supply_fan_operating_status")], ["o1", col(e1, "outdoor_air_intake_temperature")], ["p2", col(e2, "hw-pump-cmd")]]);
+  const g = gridOf([["f1", col(e1, "supply_fan_operating_status")], ["o1", col(e1, "outdoor_air_intake_temperature")], ["p2", col(e2, "chilled_water_pump_command")]]);
   const plain = { weeks: o.week_starts, occupied: o.occupied_intervals };
   const got = await SA.runtimeFromGrid("duckdb", g, [{ key: "equipment-1", motor: "f1", oat: "o1", ...plain },
     { key: "equipment-2", motor: "p2", oat: null, ...plain }]);

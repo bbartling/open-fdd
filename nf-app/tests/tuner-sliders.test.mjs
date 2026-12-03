@@ -1,4 +1,4 @@
-// #1672: the per-rule tuner contract in the Full edition's inline Tuners. Every catalog control renders, grouped
+// #1672: the per-rule tuner contract in the inline Tuners. Every catalog control renders, grouped
 // (duration, thresholds, tolerances, other, then the gates); numeric controls are a slider on the SI step grid plus a
 // number box in display units; require_run_proof is the "Require motor status" checkbox after the numeric tuners.
 // Values snap to the catalog step, low/high pairs stay ordered, and invalid saves fail closed in the panel and the hook.
@@ -46,10 +46,10 @@ async function open(ruleId) {
 const unitOf = (key) => panel().match(new RegExp(`data-param="${key}" data-unit="([^"]+)"`))[1];
 const saved = (client, ruleId) => (client.rows.find((r) => r.rule_id === ruleId && r.scope_key === SCOPE && r.active) || {}).parameters;
 
-test("82 rules have controls; FAN-RUNTIME-HOURS and AVG-ZONE-TEMP have none", () => {
+test("83 rules have controls; FAN-RUNTIME-HOURS and AVG-ZONE-TEMP have none", () => {
   const ids = pack.rule_tuning_templates ? Object.keys(pack.rules) : [];
   const withControls = ids.filter((id) => tpls[id] && Object.keys(tpls[id].controls).length);
-  assert.equal(withControls.length, 82);   // + COIL-PERF (#1724), SHORT-CYCLE (#1781), HW-OAT-1 (#1782), XS-MIX / XS-COPY / XS-CLIP (#1780), FILTER-LOAD (#1783)
+  assert.equal(withControls.length, 83);   // + SCHED-MOTOR-OFFHRS, + COIL-PERF (#1724), SHORT-CYCLE (#1781), HW-OAT-1 (#1782), XS-MIX / XS-COPY / XS-CLIP (#1780), FILTER-LOAD (#1783)
   assert.deepEqual(ids.filter((id) => !withControls.includes(id)).sort(), ["AVG-ZONE-TEMP", "FAN-RUNTIME-HOURS"]);
 });
 

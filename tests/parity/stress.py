@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import harness as h  # noqa: E402
-from adapters import ADAPTERS, NodeEngineAdapter  # noqa: E402
+from adapters import ADAPTERS  # noqa: E402
 from open_fdd.parity import Policy, compare, generate, known_differences, reference  # noqa: E402
 from open_fdd.parity.pandas_ref import twin_rule_ids  # noqa: E402
 
@@ -104,7 +104,7 @@ def main() -> int:
     ap.add_argument("--days", type=int, default=3)
     ap.add_argument("--profile", default="basic", choices=("basic", "edge"))
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--engines", default="duckdb")
+    ap.add_argument("--engines", default="duckdb-py")
     ap.add_argument("--no-pandas", action="store_true", help="SQL engines only (fast; for large --equips/--days)")
     ap.add_argument("--out", type=Path, default=None, help="write the JSON report here")
     ap.add_argument("--sparql", action="store_true",
@@ -148,7 +148,8 @@ def main() -> int:
     }
     ok = not errors
 
-    ref_sql_engine = "duckdb" if "duckdb" in results else engine_list[0]
+    duck_engine = next((e for e in h.DUCKDB_ENGINES if e in results), None)
+    ref_sql_engine = duck_engine or engine_list[0]
     engine_mismatches = {}
     for kind in engine_list:
         if kind == ref_sql_engine:
@@ -162,22 +163,22 @@ def main() -> int:
     if ts_raw is not None:
         ingest_mode = ts_raw.get("ingest", "native")
         if ingest_mode == "si":
-            ts_vs_pg = engine_mismatches.get("duckdb_vs_timescale", []) if "duckdb" in results else ["no duckdb run to compare"]
+            ts_vs_pg = engine_mismatches.get(f"{duck_engine}_vs_timescale", []) if duck_engine else ["no duckdb run to compare"]
             tie_only = []
         else:
             pg_same = None
-            if "duckdb" in results:
-                same = NodeEngineAdapter("duckdb")
+            if duck_engine:
+                same = ADAPTERS[duck_engine]()
                 same.load(ts_ad.loaded_dataset(ds))
                 try:
                     pg_same = same.run()
                 finally:
                     same.close()
             ts_vs_pg = (
-                engines_disagree({"duckdb": pg_same, "timescale": results["timescale"]}, "timescale", ref_engine="duckdb")
+                engines_disagree({duck_engine: pg_same, "timescale": results["timescale"]}, "timescale", ref_engine=duck_engine)
                 if pg_same is not None else ["no duckdb run to compare"]
             )
-            tie_only = engines_disagree(results, "timescale", ref_engine="duckdb") if "duckdb" in results else []
+            tie_only = engines_disagree(results, "timescale", ref_engine=duck_engine) if duck_engine else []
         checks = {
             "ingest": ingest_mode,
             "timescale_vs_duckdb_mismatches": ts_vs_pg,

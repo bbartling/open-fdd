@@ -5,6 +5,7 @@ declare var ofddUnits: any;                       // static/units.js (classic gl
 declare var ofddExport: any;
 declare var ofddTuning: any;
 declare var ofddRoleLimits: any;
+declare var OFDD_MOTOR_ROLES: { version: number, max_weeks: number, families: { family: string, kind: string, status: string[], command: string[] }[] } | undefined;   // static/motor-roles.js (sql/analytics/motor_roles.json)
 declare var OfddPaging: any;                      // static/paging.js (shared/paging.js): the one pager, also required by the hooks
 declare const fddRulePlot: any;
 interface Window { echarts: any; ofddUnits: any; Clerk: any; }

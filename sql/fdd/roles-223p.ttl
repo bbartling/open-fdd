@@ -1153,3 +1153,16 @@ ofdd:zone_load_satisfied_status a ofdd:PointRole ;
     ofdd:appliesTo s223:Chiller ;
     ofdd:ruleInput true ;
     ofdd:writable "never" .
+
+ofdd:zone_satisfied_fraction a ofdd:PointRole ;
+    rdfs:label "zone_satisfied_fraction" ;
+    ofdd:grounding "extension" ;
+    ofdd:propertyClass s223:QuantifiableObservableProperty ;
+    ofdd:scope s223:Zone ;
+    ofdd:qualifier ext:SatisfiedFraction ;
+    ofdd:quantityKind quantitykind:DimensionlessRatio ;
+    ofdd:appliesTo s223:AirHandlingUnit ;
+    ofdd:appliesTo s223:Chiller ;
+    ofdd:unit unit:PERCENT ;
+    ofdd:ruleInput true ;
+    ofdd:writable "never" .

@@ -17,7 +17,7 @@ from open_fdd.rules import run_rule
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "sched247_cases.json").read_text(encoding="utf-8"))
-PACK = json.loads((ROOT / "nf-app" / "rules" / "pack-postgres.json").read_text(encoding="utf-8"))
+PACK = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
 TOL = FIXTURE["tolerance_hours"]
 CASES = FIXTURE["cases"]
 PARAMS = {"always_on_pct": FIXTURE["params"]["ALWAYS_ON_PCT"], "confirm_seconds": FIXTURE["params"]["CONFIRM_SECONDS"]}

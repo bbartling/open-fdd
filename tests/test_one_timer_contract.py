@@ -32,7 +32,7 @@ def test_retired_keys_are_not_controls_and_are_listed_as_retired():
 
 def test_internal_constants_are_the_shipped_defaults():
     """The retired controls are pinned at the values the SQL already used, so the rendered rules do not change."""
-    pack = json.loads((ROOT / "nf-app/rules/pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
     for rule in CATALOG:
         if rule.get("internal_constants"):
             assert render(rule["rule_id"], 300) == pack["rules"][rule["rule_id"]]["sql"], rule["rule_id"]

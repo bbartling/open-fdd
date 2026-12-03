@@ -10,10 +10,10 @@ test("the DuckDB build page names DuckDB and does not ship a WASM engine", () =>
   assert.equal(build.id, "duckdb");
   assert.equal(build.library, "@duckdb/node-api");
   assert.match(html, /id="engineBuild"[^>]*>DuckDB backend</);
-  assert.doesNotMatch(html, /DuckDB build|Timescale build|Open-FDD Lite|>Full</);
+  assert.doesNotMatch(html, /DuckDB build|Timescale build|>Lite<|>Full</);
   const version = readFileSync(new URL("../../shared/static/version.js", import.meta.url), "utf8");
   assert.ok(version.indexOf("whenAuthReady") < version.indexOf("hooks/schema"), "schema runs after auth");
-  assert.match(version, /open-fdd-duckdb/);
+  assert.doesNotMatch(version, /open-fdd-duckdb|open-fdd-lite/, "one app id: no per-backend app branch");
   assert.match(version, /engine_label/);
   assert.doesNotMatch(html, /duckdb-wasm|sql-wasm|SQLite|PGlite/);
 });

@@ -1,0 +1,16 @@
+{
+  "_doc": "The motor families of the weekly run-hours query (sql/analytics/motor_weekly_runtime.sql), the ONE list for the SQL, its pandas twin (open_fdd/analytics/motor_runtime.py) and the NF analytics hook. Every role is a 223P role of roles/openfdd-roles.json: an on/off operating status or an on/off command. Analog speed, damper and valve position commands, operating-mode roles and the derived operating_status are not motors. Per equipment and family a status point with samples in the window wins over a command point; two points of one family and kind on one equipment are ambiguous and reported as skipped. Aligned with sql/fdd/run_proof.json (own.status, own.command), which is a subset. Copies: open_fdd/data/motor_roles.json (scripts/nf/sync_pypi_data.py) and nf-app/rules/analytics/motor_roles.json (scripts/nf/sync_shared.py).",
+  "version": 1,
+  "max_weeks": 52,
+  "families": [
+    {"family": "supply_fan", "kind": "fan", "status": ["supply_fan_operating_status"], "command": ["supply_fan_command"]},
+    {"family": "return_fan", "kind": "fan", "status": [], "command": ["return_fan_command"]},
+    {"family": "cooling_tower_fan", "kind": "fan", "status": [], "command": ["cooling_tower_fan_command"]},
+    {"family": "pump", "kind": "pump", "status": ["pump_operating_status"], "command": []},
+    {"family": "chilled_water_pump", "kind": "pump", "status": ["chilled_water_pump_operating_status"], "command": ["chilled_water_pump_command"]},
+    {"family": "condenser_water_pump", "kind": "pump", "status": [], "command": ["condenser_water_pump_command"]},
+    {"family": "compressor", "kind": "compressor", "status": ["compressor_operating_status"], "command": []},
+    {"family": "chiller", "kind": "chiller", "status": ["chiller_operating_status"], "command": ["chiller_command"]},
+    {"family": "boiler", "kind": "boiler", "status": ["boiler_operating_status"], "command": []}
+  ]
+}

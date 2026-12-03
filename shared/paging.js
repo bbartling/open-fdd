@@ -156,7 +156,29 @@ function listAll(http, base, key, opts = {}) {
   }, { ...opts, key, what: base.split('?')[0].replace(/^\/api\/v1\//, '') });
 }
 
-const api = { pageAll, queryPoints, listAll, PagingError, DEFAULT_PAGE_SIZE };
+/**
+ * Map `items` through async `fn` with at most `limit` calls in flight; results keep the input order.
+ * A rejection from `fn` rejects the whole call (callers that want per-item errors catch inside `fn`).
+ * @template T, R
+ * @param {T[]} items
+ * @param {number} limit
+ * @param {(item: T, index: number) => Promise<R>} fn
+ * @returns {Promise<R[]>}
+ */
+async function mapPool(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return out;
+}
+
+const api = { pageAll, queryPoints, listAll, mapPool, PagingError, DEFAULT_PAGE_SIZE };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.OfddPaging = api;
 })(typeof self !== 'undefined' ? self : globalThis);

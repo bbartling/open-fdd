@@ -136,9 +136,9 @@ def test_same_sql_in_postgres():
     out = subprocess.run(["psql", dsn, "-X", "-q", "-A", "-t", "-F", ",", "-v", "ON_ERROR_STOP=1"],
                          input=script, capture_output=True, text=True, check=True).stdout
     pg = {line.split(",")[0]: [int(x) for x in line.split(",")[1:]] for line in out.split() if line}
-    lite = {r["rule_id"]: [r[k] for k in ("tp", "fp", "fn", "tn", "not_assessed", "unlabeled", "unlabeled_faults")]
+    sql_motor = {r["rule_id"]: [r[k] for k in ("tp", "fp", "fn", "tn", "not_assessed", "unlabeled", "unlabeled_faults")]
             for r in score(RESULTS, LABELS)["rules"]}
-    assert pg == lite
+    assert pg == sql_motor
 
 
 def test_lbnl_export_feeds_scorecard(tmp_path):

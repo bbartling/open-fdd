@@ -1,5 +1,5 @@
 // node --test nf-app/tests/site-timezone.test.mjs
-// 5.0.13 (#1584): the site timezone chain (model tz -> app option -> NF Sites API -> browser -> UTC) in Full AND Lite,
+// 5.0.13 (#1584): the site timezone chain (model tz -> app option -> NF Sites API -> browser -> UTC),
 // against the mock's "real-nf" profile: no site tz, an empty /api/v1/sites, platform timezone Etc/UTC.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -10,8 +10,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const MOCK = fileURLToPath(new URL("../dev/mock-nf.mjs", import.meta.url));
-const SRC = { full: readFileSync(new URL("../static/charts.js", import.meta.url), "utf8"),
-  lite: readFileSync(new URL("../../lite/static/charts.js", import.meta.url), "utf8") };
+const SRC = readFileSync(new URL("../static/charts.js", import.meta.url), "utf8");
 const SCHEDULE = readFileSync(new URL("../static/schedule.js", import.meta.url), "utf8");
 const freePort = () => new Promise((ok, no) => { const s = net.createServer(); s.once("error", no); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
@@ -31,7 +30,7 @@ before(async () => {
 after(() => mocks.forEach((c) => c.kill()));
 
 /** charts.js in a vm context whose api() talks to the mock; the browser zone is faked. */
-function page(edition, base, browserZone = "UTC") {
+function page(base, browserZone = "UTC") {
   const DTF = function (l, o) { return l === undefined && o === undefined ? { resolvedOptions: () => ({ timeZone: browserZone }) } : new Intl.DateTimeFormat(l, o); };
   const location = { pathname: "/api/v1/apps/static/open-fdd/", href: "https://nf.example.test/api/v1/apps/static/open-fdd/", search: "" };
   const ctx = vm.createContext({
@@ -45,17 +44,17 @@ function page(edition, base, browserZone = "UTC") {
       return r.json();
     },
   });
-  if (edition === "full") vm.runInContext(SCHEDULE, ctx, { filename: "schedule.js" });
-  vm.runInContext(SRC[edition], ctx, { filename: "charts.js" });
+  vm.runInContext(SCHEDULE, ctx, { filename: "schedule.js" });
+  vm.runInContext(SRC, ctx, { filename: "charts.js" });
   ctx.get = (n) => vm.runInContext(n, ctx);
   ctx.siteRecord = async () => ((await ctx.api("/api/v1/point/query", { layer: "model", pageSize: 1000 })).points || []).find((p) => p.pointType === "SITE");
   ctx.control = () => ({ innerHTML: "", classList: { add() {} } });
   return ctx;
 }
 
-for (const edition of ["full", "lite"]) {
-  test(`${edition}: real-NF profile has no site tz, an empty Sites list and platform zone Etc/UTC`, async () => {
-    const p = page(edition, bare);
+{
+  test(`real-NF profile has no site tz, an empty Sites list and platform zone Etc/UTC`, async () => {
+    const p = page(bare);
     const site = await p.siteRecord();
     assert.ok(site && site.attrs, "model has a site");
     assert.equal(site.attrs.tz, undefined);
@@ -63,8 +62,8 @@ for (const edition of ["full", "lite"]) {
     assert.equal((await p.api("/api/v1/platform/info")).timezone, "Etc/UTC");
   });
 
-  test(`${edition}: nothing configured reads "UTC (fallback)" on the range control`, async () => {
-    const p = page(edition, bare);
+  test(`nothing configured reads "UTC (fallback)" on the range control`, async () => {
+    const p = page(bare);
     await p.get("loadSiteTimeZoneSources")();
     const info = p.get("resolveSiteTimeZone")(await p.siteRecord());
     assert.ok(info);
@@ -75,8 +74,8 @@ for (const edition of ["full", "lite"]) {
     assert.match(el.innerHTML, /<span class="sub">UTC \(fallback\)<\/span>/);
   });
 
-  test(`${edition}: a non-UTC browser zone is the next fallback and says so`, async () => {
-    const p = page(edition, bare, "America/Denver");
+  test(`a non-UTC browser zone is the next fallback and says so`, async () => {
+    const p = page(bare, "America/Denver");
     await p.get("loadSiteTimeZoneSources")();
     const info = p.get("resolveSiteTimeZone")(await p.siteRecord());
     assert.ok(info);
@@ -84,22 +83,22 @@ for (const edition of ["full", "lite"]) {
     assert.equal(info.label, "America/Denver (browser fallback)");
   });
 
-  test(`${edition}: the app option wins over the browser and shows America/Chicago on every range control`, async () => {
-    const p = page(edition, withOption, "America/Denver");
+  test(`the app option wins over the browser and shows America/Chicago on every range control`, async () => {
+    const p = page(withOption, "America/Denver");
     await p.get("loadSiteTimeZoneSources")();
     const info = p.get("resolveSiteTimeZone")(await p.siteRecord());
     assert.ok(info);
     assert.deepEqual({ zone: info.zone, source: info.source, fallback: info.fallback, label: info.label },
       { zone: "America/Chicago", source: "app option", fallback: false, label: "America/Chicago" });
-    for (const key of ["overview", "charts", "points", "rcx", "export", "lite.chart"]) {
+    for (const key of ["overview", "charts", "points", "rcx", "export", "chart"]) {
       const el = p.control();
       p.get("renderRangeControl")(el, { key, siteTz: info.zone });
       assert.match(el.innerHTML, /<span class="sub">America\/Chicago<\/span>/, key);
     }
   });
 
-  test(`${edition}: a custom range round-trips through the URL as the same epoch ms in the resolved zone`, async () => {
-    const p = page(edition, withOption);
+  test(`a custom range round-trips through the URL as the same epoch ms in the resolved zone`, async () => {
+    const p = page(withOption);
     await p.get("loadSiteTimeZoneSources")();
     const zone = p.get("resolveSiteTimeZone")(await p.siteRecord()).zone;
     const fromMs = p.get("dateTimeInputMs")("2026-03-08T01:30", zone), toMs = p.get("dateTimeInputMs")("2026-03-08T03:30", zone);
@@ -111,8 +110,8 @@ for (const edition of ["full", "lite"]) {
     assert.equal(p.get("dateTimeInputValue")(fromMs, zone), "2026-03-08T01:30");
   });
 
-  test(`${edition}: a model site tz beats the app option; a bad option is ignored`, () => {
-    const p = page(edition, bare);
+  test(`a model site tz beats the app option; a bad option is ignored`, () => {
+    const p = page(bare);
     p.get("setSiteTimeZoneSources")({ appOption: "America/Chicago" });
     assert.equal(p.get("resolveSiteTimeZone")({ attrs: { tz: "Europe/Berlin" } }).zone, "Europe/Berlin");
     assert.equal(p.get("resolveSiteTimeZone")({ attrs: { timezone: "Asia/Tokyo" } }).source, "model site");
@@ -120,8 +119,8 @@ for (const edition of ["full", "lite"]) {
     assert.equal(p.get("resolveSiteTimeZone")({ attrs: {} }, { browser: false }).label, "UTC (fallback)");
   });
 
-  test(`${edition}: NF Sites API timezone is used when the model and the option have none (matched by id or name)`, () => {
-    const p = page(edition, bare);
+  test(`NF Sites API timezone is used when the model and the option have none (matched by id or name)`, () => {
+    const p = page(bare);
     p.get("setSiteTimeZoneSources")({ sites: [{ id: "a", timezone: "America/New_York" }, { id: "b", name: "B", timezone: "America/Denver" }] });
     assert.equal(p.get("resolveSiteTimeZone")({ attrs: { id: "b" } }).zone, "America/Denver");
     assert.equal(p.get("resolveSiteTimeZone")({ attrs: { dis: "B" } }).source, "NF Sites API");
@@ -131,9 +130,9 @@ for (const edition of ["full", "lite"]) {
 
 // CodeRabbit follow-ups (5.0.16): a stalled optional zone read must not hold the page, and a lone Sites API record
 // is not lent to an unmatched site of a multi-site model.
-for (const edition of ["full", "lite"]) {
-  test(`${edition}: a stalled /api/v1/apps or /api/v1/sites read falls back instead of hanging`, async () => {
-    const p = page(edition, bare, "America/Denver");
+{
+  test(`a stalled /api/v1/apps or /api/v1/sites read falls back instead of hanging`, async () => {
+    const p = page(bare, "America/Denver");
     vm.runInContext("TZ_READ_TIMEOUT_MS", p);                       // defined
     p.setTimeout = setTimeout; p.clearTimeout = clearTimeout;
     p.api = () => new Promise(() => {});                           // never answers
@@ -144,8 +143,8 @@ for (const edition of ["full", "lite"]) {
     assert.equal(p.get("resolveSiteTimeZone")({ attrs: {} }).label, "America/Denver (browser fallback)");
   });
 
-  test(`${edition}: one Sites API record is not given to an unmatched site when the model has several sites`, () => {
-    const p = page(edition, bare);
+  test(`one Sites API record is not given to an unmatched site when the model has several sites`, () => {
+    const p = page(bare);
     p.get("setSiteTimeZoneSources")({ sites: [{ id: "x", timezone: "America/New_York" }] });
     p.get("noteModelSiteCount")(1);
     assert.equal(p.get("resolveSiteTimeZone")({ attrs: { id: "a" } }, { browser: false }).zone, "America/New_York");

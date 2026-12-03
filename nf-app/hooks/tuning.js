@@ -1,4 +1,4 @@
-// Open-FDD tuning hook (#1589 & 5.0.17): persisted SI overrides in fdd.rule_config (Full edition only).
+// Open-FDD tuning hook (#1589 & 5.0.17): persisted SI overrides in fdd.rule_config (Timescale backend only).
 //
 // On-request hook (StartHook args, a string map). Reads and writes fdd.rule_config rows in NF's TimescaleDB
 // (app option "timescale"); never touches NF points, BACnet or the model. Supports both sensor-sweep role limits

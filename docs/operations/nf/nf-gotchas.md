@@ -144,10 +144,9 @@ Cloud backup itself works: it uploads about daily; contents are configuration, n
 - **Offline coverage:** the browser mock serves synthetic data. Installer tests drive the production console client
   with the observed gRPC error response and hook tests supply NF-shaped argument maps, stored app option values,
   and offset pages beyond the first 500 records. The deploy agent verifies the installed app against real NF.
-- **Weather deadlines:** both editions budget 10 seconds for all Sites pages, 45 for the model fallback, 40 for
-  two weather fetch attempts, and 30 for three point writes. Lite can spend another 40 seconds on its local
-  mirror. The hook deadline is 180 seconds and NF allows 190 seconds for the invocation.
-- **13. UpdatePoints merges point attributes.** On a real NF 3.10.9-1 Full target, omitted result attributes
+- **Weather deadlines:** both backends budget 10 seconds for all Sites pages, 45 for the model fallback, 40 for
+  two weather fetch attempts, and 30 for three point writes. The BACnet mirror can spend another 40 seconds. The hook deadline is 180 seconds and NF allows 190 seconds for the invocation.
+- **13. UpdatePoints merges point attributes.** On a real NF 3.10.9-1 target, omitted result attributes
   survived a new run. Open-FDD writes its result attributes on each update and sends an empty string when a value
   does not apply. Readers treat empty and missing values alike. The mock models a shallow merge per point and layer.
   A disposable NF 3.10.9-1 lab stored empty strings and normalized null attribute values to empty strings (#1563).
@@ -156,6 +155,7 @@ Cloud backup itself works: it uploads about daily; contents are configuration, n
 - **Offset paging has no snapshot on NF 3.10.9-1.** A concurrent insert or delete can shift later pages. Send
   an explicit positive page size. An omitted size returns zero rows, and page tokens are ignored on that version.
 - **Timescale schema upgrades need the installer role.** Run the
-  [schema preflight and migration steps](migrate-5.0.11.html#check-timescale-before-installing-full) before
+  [schema preflight and migration steps](migrate-5.0.11.html#check-timescale-before-installing) before
   uploading a release with a newer schema requirement (#1570).
 - **Live patching is last resort.** Capture with a read-only file GET first, patch one file, commit on a patch branch (HTML without `?v=` stamps), restart before verify, and do not rewrite push-manifest hashes until the deploying revision contains the fix. See repo-root `AGENTS.md`.
+- **NF aborts a hook run after 5 minutes** (`STATE_ABORTED`, "timeout exceeded"). Engines run uncapped by default: a 256MB / 2-thread DuckDB default made the hourly fdd run time out. Set `duckdbMemoryLimit` / `duckdbThreads` only on a small host, and never reintroduce a default cap.

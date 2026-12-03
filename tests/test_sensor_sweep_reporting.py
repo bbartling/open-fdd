@@ -30,7 +30,7 @@ def test_sensor_sweep_reports_missing_samples_separately_from_range_faults():
 
 def test_sensor_sweep_packs_expose_the_same_hours_and_sensor_identity_contract():
     root = Path(__file__).resolve().parents[1]
-    pack = json.loads((root / "nf-app" / "rules" / "pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((root / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
     for suffix in ("STALE", "FLATLINE", "RANGE", "SPIKE", "RATE"):
         rule = pack["rules"][f"SV-{suffix}"]
         assert rule["output_columns"] == [
@@ -44,7 +44,7 @@ def test_assessable_sensor_roles_are_shared_by_sql_pandas_and_hook():
     role_map = json.loads((root / "sql/fdd/role_map.json").read_text(encoding="utf-8"))
     inverse = {name: role for role, name in role_map.items()}
     expected_sql = {rule: [inverse[name] for name in roles] for rule, roles in source.items()}
-    catalog = json.loads((root / "nf-app/static/fdd-catalog.json").read_text(encoding="utf-8"))
+    catalog = json.loads((root / "sql/fdd/generated/fdd-catalog.json").read_text(encoding="utf-8"))
     assert catalog["sensor_sweep_roles"] == expected_sql
 
     from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
@@ -53,7 +53,7 @@ def test_assessable_sensor_roles_are_shared_by_sql_pandas_and_hook():
     assert {rule for rule, roles in source.items() if "discharge_air_volume_flow_rate" in roles} == {"SV-RANGE", "SV-STALE"}
     assert {rule for rule, roles in source.items() if "discharge_air_static_pressure" in roles} == {"SV-RANGE", "SV-SPIKE", "SV-STALE"}
 
-    pack = json.loads((root / "nf-app/rules/pack-postgres.json").read_text(encoding="utf-8"))
+    pack = json.loads((root / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
     for rule in ("SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-STALE", "SV-RATE"):
         template = (root / "sql/fdd/postgres/rules" / f"{rule.lower().replace('-', '_')}.sql").read_text(encoding="utf-8")
         # SV-STALE (#1673) also filters sweep_series and the observed window; the gated sweeps also filter the sample

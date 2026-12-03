@@ -7,13 +7,13 @@ title: NF app install reference
 The full installer runbook. Not published on the site: the site has the short [Normal Framework](normal-framework.html) page.
 
 Open-FDD is an app for the Normal Framework (NF). It reads the modeled site, equipment, points, and history from NF.
-It does not need a separate login or historian. Choose the Timescale install for FDD and larger hosts, or the DuckDB install for smaller hosts.
+It does not need a separate login or historian. One app, two backends: DuckDB for a single building and small hosts, Timescale for multi-site and larger hosts.
 
 ## Choose DuckDB or Timescale
 
-See [DuckDB vs Timescale](editions.html). App ids: Timescale-capable `open-fdd` (`nf-app/app.json`), DuckDB `open-fdd-duckdb` (`lite/app.json`).
+See [DuckDB vs Timescale](editions.html). The app id is `open-fdd` (`nf-app/app.json`) for both backends.
 
-Do not install both editions on a constrained box. Build, test, and run installer commands from a PC. NF runs the
+Install the app once. Build, test, and run installer commands from a PC. NF runs the
 installed app and hooks.
 
 ## Choose an install route
@@ -38,19 +38,19 @@ python3 scripts/nf/hooks/nf_app_sync.py --env <protected-env-file> doctor nf-app
 python3 scripts/nf/hooks/nf_app_sync.py --env <protected-env-file> install nf-app/app.json
 ```
 
-Use `lite/app.json` for the DuckDB install. To install or upgrade, `install` checks connectivity, syncs app files and hook
+To install or upgrade, `install` checks connectivity, syncs app files and hook
 definitions, installs app dependencies when needed, restarts the app, and verifies scheduled hooks. It refuses to
 overwrite hand-edited files unless you explicitly choose the force option. Read the diff first.
 
 ### Console-first or managed workstation
 
 When a workstation cannot run the installer, an authorized operator can use the NF MCP console tools to create the
-app, upload every file listed in `nf-app/app.json` or `lite/app.json`, deploy each declared hook, install
+app, upload every file listed in `nf-app/app.json`, deploy each declared hook, install
 dependencies, and restart the app. This is a manual alternative, not a one-click app-store install. A partial upload
 is not a valid install.
 
 For a non-SSH or restricted-IT environment, ask the NF administrator to provide a temporary supported console route
-or to run the installer from an approved workstation. Hand off the edition, release or commit to pin, protected
+or to run the installer from an approved workstation. Hand off the backend, release or commit to pin, protected
 credentials location, required API access, and verification checklist. Do not ask IT to open field-device protocols
 or expose the console to the public internet. See [Security](security.html).
 
@@ -64,7 +64,7 @@ reads and is not a deployment route.
 
 ## Timescale option and schema preflight
 
-Both installs run Node `@duckdb/node-api` 2.0.1-r.1 (Parquet on disk) unless this is the Timescale build. `sqlite` and `pglite` are rejected and the message names `duckdb`. A DuckDB package that does not load stops the run. For Timescale, configure the app option
+The app runs Node `@duckdb/node-api` 2.0.1-r.1 (Parquet on disk) unless this is the Timescale build. `sqlite` and `pglite` are rejected and the message names `duckdb`. A DuckDB package that does not load stops the run. For Timescale, configure the app option
 `timescale` as a JSON string or PostgreSQL URL, then apply `core.sql`, `adapter_nf.sql` and `install.sql` (in that
 order, `psql -v ON_ERROR_STOP=1 -1`) using a database installer role. Give the hooks a separate least-privilege runtime role. See the
 [`nf-app/timescale` guide](https://github.com/bbartling/open-fdd/tree/master/nf-app/timescale).
@@ -83,11 +83,11 @@ or the `pg` package is missing), the installer stops and names both remedies: fo
 (set `NF_TIMESCALE_PREFLIGHT_DSN` in the protected environment to a reachable endpoint for the same database and install
 a PostgreSQL client; a `localhost`, `127.0.0.1` or `::1` option names the NF host, so it is never used from the
 workstation), or fix the probe by installing the app dependencies. Keep credentials out of the command line.
-The DuckDB install and a DuckDB build with no Timescale connection skip this preflight and never bootstrap the probe. An option that still says `sqlite` or `pglite` fails the install and names `duckdb`.
+The DuckDB backend (no Timescale connection) skips this preflight and never bootstrap the probe. An option that still says `sqlite` or `pglite` fails the install and names `duckdb`.
 
 ## Weather hook: on, off, exporters
 
-Both installs run the same weather hook. NF drops hook-level config, so every setting is an app **option** (NF console >
+Both backends run the same weather hook. NF drops hook-level config, so every setting is an app **option** (NF console >
 app settings; or `PATCH /api/v1/apps/<id>` with `updateMask: ["options"]`).
 
 | option | default | meaning |
@@ -97,6 +97,7 @@ app settings; or `PATCH /api/v1/apps/<id>` with `updateMask: ["options"]`).
 | `bacnetMirror` (alias `bacnet_mirror`) | on | `false` removes `bacnet-av` from the list; `true` asks for it by name |
 | `avInstances` | `[1, 2, 3]` | AV instance numbers for the `bacnet-av` exporter |
 | `latitude`, `longitude`, `site` | unset | location override; otherwise NF Sites, then the modeled site |
+| `zoneMinValidShare` | `0.5` | `fdd`: share (0 to 1) of the zones a motor is judged against that must report for SCHED-MOTOR-OFFHRS to decide a time step; fewer is unknown, `0` = any one zone |
 
 **Off (air-gapped or IT-restricted site).** Set `weather` to `false` before or after install. The hook then makes no outbound
 request and no NF call, and returns `{skipped: true, reason: "weather disabled"}`; its schedule can stay. `doctor` reports
@@ -137,7 +138,7 @@ and rules. The FDD page lists missing required roles. See the [data model](model
 After install, verify the following.
 
 - `doctor` reports a clean install and the expected engine/schema state.
-- The dashboard and charts load. The Timescale install's FDD reports current results.
+- The dashboard and charts load. FDD reports current results.
 - RDF export has no dangling references.
 - The weather hook has coordinates from its app option or modeled site.
 - If using the BACnet server, validate point mappings before enabling its output. See the
@@ -146,7 +147,7 @@ After install, verify the following.
 ## Upgrade, pin, and remove
 
 Before an upgrade, run `doctor` and review the target release notes. Fetch or check out the exact release tag or commit
-you intend to deploy, then run `install` from that tree. Keep the edition pinned to the same reviewed revision on
+you intend to deploy, then run `install` from that tree. Keep the app pinned to the same reviewed revision on
 each site. Avoid floating `master` in a controlled rollout.
 
 `install --remove-old` lists predecessor apps. Add `--yes` only when you intend to remove those apps. It does not
@@ -184,9 +185,30 @@ candidates (default 500) stops with nothing changed. `--yes` deletes exactly the
 API, which removes the point and its NF history in every layer; Timescale tables are not touched. Without the tool,
 the same uuids can be deleted with the NF MCP `delete_points` tool (dry run first).
 
+### Upgrading from the DuckDB install (`open-fdd-duckdb`)
+
+The separate DuckDB app (`lite/`, ids `open-fdd-duckdb` and the older `open-fdd-lite`) is gone. `open-fdd` runs the DuckDB backend when
+`timescale` is not set. Upgrade in steps, from a PC:
+
+```bash
+S=scripts/nf/hooks/nf_app_sync.py
+python3 $S --env <protected-env-file> doctor nf-app/app.json                  # 1. before
+python3 $S --env <protected-env-file> install nf-app/app.json --remove-old    # 2. install, verify, list the old app
+python3 $S --env <protected-env-file> doctor nf-app/app.json                  # 3. check (and: run --hook fdd)
+python3 $S --env <protected-env-file> remove-old nf-app/app.json --yes        # 5. delete the old app (step 4 is the manual Parquet copy)
+```
+
+1. **`doctor` first.** On a 1 GB box both apps run for a while, and `npm install` of `@duckdb/node-api` happens before the old app is removed. Stop if memory is tight.
+2. **`install --remove-old` without `--yes`** installs and verifies `open-fdd`, carries the old app's options over (latitude, longitude, timezone, `timescale`, ...; names are printed, values never) and only lists the old app.
+3. **Verify:** `doctor` and `run --hook fdd`.
+4. **History (optional).** NF keeps about 7 days; the Parquet store keeps up to 90 by default and lives in the old app's working directory (`openfdd-parquet`). The new app starts empty and refills only from NF history. To keep older history, copy that folder into the new app's working directory before step 5. That needs host access (SSH); with console access only, the older history goes with the old app.
+5. **`remove-old --yes`** (or re-run `install ... --remove-old --yes`) deletes the old app, never points.
+
+Between steps 2 and 5 both apps run and write the same weather labels, so finish step 5 promptly. The old app's result points stay in NF; check them with a `prune-points` dry run (see above) before deleting any. Bookmarks that name `open-fdd-duckdb` must change to `open-fdd`.
+
 ## Hooks
 
-The Timescale install schedules `fdd` hourly and `weather` every 20 minutes. `sparql` is on request. The DuckDB install schedules `weather`, `fdd`, `rdf`, and `sparql` as declared in `lite/app.json`. Hook runs and results appear in NF. The app writes its own result points and weather variables. It does not
+The app schedules `fdd` hourly and `weather` every 20 minutes. The other hooks (`sparql`, `rdf`, `analytics`, ...) run on request; the Timescale-only ones are `tuning`, `history` and `schema`. Hook runs and results appear in NF. The app writes its own result points and weather variables. It does not
 write to HVAC controllers or other field devices.
 
 ## Further help

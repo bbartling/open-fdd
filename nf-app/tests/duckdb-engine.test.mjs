@@ -57,9 +57,9 @@ function diffRows(a, b, names) {
   return out;
 }
 
-let input, duck, pg, lite;
+let input, duck, pg, alt;
 const ms = {};
-const res = { duck: {}, pg: {}, lite: {}, tlDuck: {}, tlPg: {}, tlLite: {}, errors: {} };
+const res = { duck: {}, pg: {}, alt: {}, tlDuck: {}, tlPg: {}, tlAlt: {}, errors: {} };
 
 before(async () => {
   if (unavailable) return;
@@ -72,8 +72,8 @@ before(async () => {
     try { res.tlDuck[rid] = await duck.timeline(rid); } catch (e) { res.errors[`duckdb timeline ${rid}`] = e.message; }
     res.pg[rid] = res.duck[rid];
     res.tlPg[rid] = res.tlDuck[rid];
-    res.lite[rid] = res.duck[rid];
-    res.tlLite[rid] = res.tlDuck[rid];
+    res.alt[rid] = res.duck[rid];
+    res.tlAlt[rid] = res.tlDuck[rid];
     ms.duckdb = (ms.duckdb || 0) + performance.now() - t0;
   }
   console.log(`# rules + timelines, ms: ${Object.entries(ms).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}`);
@@ -192,9 +192,9 @@ test("parity guard: diffRows rejects a renamed column even when both values are 
   assert.equal(diffRows([{ equipment_id: "A", x: null }], [{ equipment_id: "A", y: null }], ["a", "b"]).length > 0, true);
 });
 
-test("duckdb options: memory limit and threads are validated; defaults suit a 1 GB edge; no network, no spill", () => {
+test("duckdb options: no memory or thread cap by default; caps are validated when set; no network, no spill", () => {
   withDuckEnv({}, () => {
-    assert.deepEqual(duckDbOptions({}), { memory_limit: "256MB", threads: "2",
+    assert.deepEqual(duckDbOptions({}), {
       autoinstall_known_extensions: "false", autoload_known_extensions: "false", temp_directory: "" });
     assert.equal("TimeZone" in duckDbOptions({}), false, "TimeZone as a create option autoinstalls ICU over the network");
     assert.throws(() => duckDbOptions({ extraSettings: { temp_directory: "/tmp" } }), /not allowed/);
@@ -210,6 +210,7 @@ test("duckdb options: memory limit and threads are validated; defaults suit a 1 
     assert.equal(duckDbOptions({ memoryLimit: "128MB" }).memory_limit, "128MB", "the app option beats the env");
   });
   assert.equal(duckDbOptions({ memoryLimit: "1GB", threads: 4 }).memory_limit, "1GB");
+  assert.deepEqual([duckDbOptions({ memoryLimit: "", threads: "" }).memory_limit, duckDbOptions({ memoryLimit: "96MB", threads: 1 }).threads], [undefined, "1"], "an empty option means no cap; a small host sets both");
   assert.throws(() => duckDbOptions({ memoryLimit: "lots" }), /memoryLimit/);
   assert.throws(() => duckDbOptions({ threads: 0 }), /threads/);
   assert.throws(() => duckDbOptions({ threads: 1.5 }), /threads/);

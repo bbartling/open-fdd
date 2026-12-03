@@ -1,5 +1,5 @@
 // node --test nf-app/tests/rdf-base.test.mjs — #1773: one base IRI for one model, whatever host it was read through.
-// The UI (Model & RDF tab, SPARQL tab), the rdf hook (Full and Lite), the sparql hook and the sparql-data hook must give
+// The UI (Model & RDF tab, SPARQL tab), the rdf hook, the sparql hook and the sparql-data hook must give
 // the same subjects; before, the UI used location.host and the hooks sdk.http's baseURL.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,8 +8,7 @@ import { createRequire } from "node:module";
 import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
-const rdfFull = require("../hooks/rdf.js");
-const rdfLite = require("../../lite/hooks/rdf.js");
+const rdfHook = require("../hooks/rdf.js");
 const sparqlHook = require("../hooks/sparql.js");
 const sparqlData = require("../hooks/sparql_data.js");
 
@@ -59,7 +58,7 @@ const withLowerSite = () => [
 const subjects = (ttl) => [...ttl.matchAll(/^(local:\S+)$/gm)].map((m) => m[1]).sort();
 
 test("the UI calls rdfBaseOf(), never location.host, for the Turtle base", () => {
-  for (const f of ["shared/static/app-core.js", "nf-app/static/app-core.js", "lite/static/app-core.js", "nf-app/static/sparql.js"]) {
+  for (const f of ["shared/static/app-core.js", "nf-app/static/app-core.js", "nf-app/static/sparql.js"]) {
     const src = readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
     assert.ok(!/modelToTurtle\([^)]*location\.host/.test(src), `${f} builds the base from location.host`);
     assert.match(src, /modelToTurtle\(model, rdfBaseOf\(\)\)/, f);
@@ -80,16 +79,15 @@ test("adding a site whose uuid sorts lower leaves every existing subject unchang
   const was = subjects(before.turtle), now = subjects(after.turtle);
   for (const s of was) assert.ok(now.includes(s), `${s} was rewritten`);
   assert.ok(now.includes("local:00000000-0000-4000-8000-000000000001"), "the new site is a subject");
-  const hook = await rdfFull.handle({ sdk: sdkOn(HOSTS[0], withLowerSite()), args: { limit: "190000" } });
+  const hook = await rdfHook.handle({ sdk: sdkOn(HOSTS[0], withLowerSite()), args: { limit: "190000" } });
   assert.equal(hook.ok, true, JSON.stringify(hook));
   assert.equal(hook.turtle, after.turtle);
 });
 
-test("UI and rdf hook (Full and Lite): byte-identical Turtle whatever host or baseURL", async () => {
+test("UI and rdf hook: byte-identical Turtle whatever host or baseURL", async () => {
   const ui = HOSTS.map((h) => uiTurtle("nf-app", new URL(h).host));
-  const uiLite = HOSTS.map((h) => uiTurtle("lite", new URL(h).host));
-  for (const u of [...ui, ...uiLite]) assert.equal(u.turtle, ui[0].turtle);
-  for (const hook of [rdfFull, rdfLite]) {
+  for (const u of ui) assert.equal(u.turtle, ui[0].turtle);
+  for (const hook of [rdfHook]) {
     for (const h of HOSTS) {
       const r = await hook.handle({ sdk: sdkOn(h), args: { limit: "190000" } });
       assert.equal(r.ok, true, JSON.stringify(r));
@@ -103,7 +101,7 @@ test("UI and rdf hook (Full and Lite): byte-identical Turtle whatever host or ba
 });
 
 test("rdf hook: args.base still overrides", async () => {
-  const r = await rdfFull.handle({ sdk: sdkOn(HOSTS[0]), args: { base: "urn:custom:" } });
+  const r = await rdfHook.handle({ sdk: sdkOn(HOSTS[0]), args: { base: "urn:custom:" } });
   assert.equal(r.base, "urn:custom:");
   assert.match(r.turtle, /@prefix local: <urn:custom:> \./);
 });

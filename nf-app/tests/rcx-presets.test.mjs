@@ -33,10 +33,11 @@ function load(fetchData = new Map()) {
   return ctx;
 }
 
-// vav_flows (zone airflow timeseries) was removed on purpose; vav_positions and vav_reheat_dats take its place in the VAV group.
-const IDS = ["zone_comfort_rank", "zone_temps", "ahu_dats", "ahu_mats", "ahu_rats", "ahu_dampers", "duct_static_box",
+// vav_flows (zone airflow timeseries) was removed on purpose; the VAV box plots (vav_damper_box, vav_reheat_valve_box, vav_reheat_dats) take its place
+// in the VAV group, and replace the old vav_positions timeseries.
+const IDS = ["zone_comfort_rank", "zone_temps", "ahu_dats", "ahu_dats_box", "ahu_mats", "ahu_rats", "ahu_dampers", "duct_static_box",
   "duct_static_ts", "ahu_sat_reset_scatter", "hw_reset_scatter", "chw_reset_scatter", "cw_reset_scatter",
-  "vav_positions", "vav_reheat_dats", "vav_health", "fan_speeds", "meter_elec_cdd", "meter_gas_hdd", "chw_temps_ts", "cw_temps_ts"];
+  "vav_damper_box", "vav_reheat_valve_box", "vav_reheat_dats", "vav_health", "fan_speeds", "meter_elec_cdd", "meter_gas_hdd", "chw_temps_ts", "cw_temps_ts"];
 
 test("all preset ids are registered once, in a known group, with real catalog roles", () => {
   const ctx = load();
@@ -64,9 +65,9 @@ test("comfort %, ranking and per-sample bands", () => {
   assert.deepEqual([s.n, s.inBand, s.below, s.above, s.pct], [4, 2, 1, 1, 50]);
   assert.equal(m.comfortStats([70, 80], [60, 60], [75, null]).n, 1);     // unknown band -> skipped
   assert.equal(m.comfortStats([], 70, 75).pct, null);
-  // SI thresholds: 70-75 F = 21.111-23.889 C; setpoint +/- 2.5 delta F = 1.3889 delta C
+  // SI thresholds: 69-75 F = 20.556-23.889 C; setpoint +/- 2.5 delta F = 1.3889 delta C
   const [lo, hi] = m.defaultBand();
-  near(lo, 21.1111, 1e-4); near(hi, 23.8889, 1e-4);
+  near(lo, 20.5556, 1e-4); near(hi, 23.8889, 1e-4);
   near(m.spHalfWidth(), 2.5 / 1.8, 1e-12);
   near(m.DEGREE_DAY_BASE_C, 18.3333, 1e-4);
   assert.equal(m.toF, undefined, "no per-unit F conversion helpers any more");
@@ -241,13 +242,22 @@ test("stuck verdict: always open / always closed over >= 90 % of assessed sample
   assert.equal(m.vavVerdictLabel(rows, "d"), "Healthy");
 });
 
-test("zone band + rogue selection: p10/p90 across zones, worst above p90 and below p10, one list each", () => {
+// Stand-in for the analytics hook (sql/analytics/zone_percentile_band.sql, tested in tests/test_sql_zone_band.py and
+// sql-analytics-client.test.mjs): per grid time the type-7 percentiles across the zone columns, null below minZones.
+const q7 = (xs, p) => { const a = [...xs].sort((x, y) => x - y), h = (a.length - 1) * p, i = Math.floor(h); return a[i] + (h - i) * ((a[i + 1] ?? a[i]) - a[i]); };
+const zoneBandStub = async (g, { minZones }) => g.t.map((t, i) => {
+  const xs = Object.values(g.cols).map((c) => c[i]).filter((x) => x != null);
+  return { t, n: xs.length, ...(xs.length >= minZones ? { p10: q7(xs, 0.1), p50: q7(xs, 0.5), p90: q7(xs, 0.9) } : { p10: null, p50: null, p90: null }) };
+});
+const bandOf = (cols, min = 5) => { const len = Math.max(...cols.map((c) => c.length)), lo = [], hi = []; for (let i = 0; i < len; i++) { const xs = cols.map((c) => c[i]).filter((x) => x != null); lo.push(xs.length >= min ? q7(xs, 0.1) : null); hi.push(xs.length >= min ? q7(xs, 0.9) : null); } return { lo, hi }; };
+
+test("rogue selection against the SQL band: worst above p90 and below p10, one list each", () => {
   const m = load().get("rcxPresetMath");
   const N = 40, zones = Array.from({ length: 10 }, (_, z) => ({ id: `z${z}`, label: `Zone ${z}`,
     v: Array.from({ length: N }, (_, i) => 70 + (z % 3) * 0.4 + Math.sin(i / 5 + z) * 0.5) }));
   zones[3].v = zones[3].v.map((x) => x + 8);            // always much warmer than everybody
   zones[7].v = zones[7].v.map((x) => x - 8);           // always much colder
-  const band = m.zoneBand(zones.map((z) => z.v));
+  const band = bandOf(zones.map((z) => z.v));
   assert.equal(band.lo.length, N);
   assert.ok(band.lo.every((x, i) => x < band.hi[i]));
   const rogue = m.pickRogueZones(zones, band);
@@ -255,12 +265,12 @@ test("zone band + rogue selection: p10/p90 across zones, worst above p90 and bel
   assert.deepEqual(Array.from(rogue.below, (r) => r.id), ["z7"]);
   assert.ok(rogue.above[0].share >= 0.9 && rogue.below[0].share >= 0.9);
   // fewer than 5 zones: no band at all, nothing highlighted
-  const few = m.zoneBand(zones.slice(0, 4).map((z) => z.v));
+  const few = bandOf(zones.slice(0, 4).map((z) => z.v));
   assert.ok(few.lo.every((x) => x === null) && few.hi.every((x) => x === null));
   assert.deepEqual(Array.from(m.pickRogueZones(zones.slice(0, 4), few).above), []);
   // a normal fleet has no rogue zone
   const calm = Array.from({ length: 10 }, (_, z) => ({ id: `c${z}`, label: `C${z}`, v: Array.from({ length: N }, (_, i) => 70 + Math.sin(i / 3) * 0.2 + z * 0.01) }));
-  const calmRogue = m.pickRogueZones(calm, m.zoneBand(calm.map((z) => z.v)));
+  const calmRogue = m.pickRogueZones(calm, bandOf(calm.map((z) => z.v)));
   assert.equal(calmRogue.above.length + calmRogue.below.length, 0);
 });
 
@@ -284,6 +294,7 @@ const vavSite = (n, { airRef = true, ahus = ["AHU-1"] } = {}) => ({
 const vavFrame = () => { const kids = []; return { kids, el: { ownerDocument: { createElement: () => ({ style: {} }) }, appendChild: (c) => kids.push(c), style: {}, clientHeight: 300 } }; };
 async function renderVav(id, model, data, extra = {}, hours = 48) {
   const ctx = load(data);
+  if (extra.setup) extra.setup(ctx);
   const m = { ...model, points: model.points.map(ctx.toPoint) };
   const view = Array.from(ctx.get("RCX_VIEWS")).find((v) => v.id === id);
   const equips = ctx.rcxBind(view, model.equips.filter((e) => /VAV/.test(e.name)), m, catalog);
@@ -359,21 +370,32 @@ test("feed map: airRef (with or without @) wins; a dangling airRef is not guesse
   assert.equal(single.has("V4"), false);
 });
 
-test("zone_temps draws the percentile band with rogue zones coloured and the rest muted; one zone = plain line", async () => {
+test("zone_temps draws the SQL percentile band with rogue zones coloured and the rest muted; legend is HTML; one zone = plain line", async () => {
   const model = vavSite(10);
   const data = new Map();
   for (let z = 0; z < 10; z++) data.set(`u-V${z + 1}-ZT`, hourly(Array.from({ length: 48 }, (_, i) => 70 + (z % 3) * 0.3 + Math.sin(i / 4 + z) * 0.4 + (z === 3 ? 7 : 0) - (z === 6 ? 7 : 0))));
-  const r = await renderVav("zone_temps", model, data);
+  const asked = [], mounted = [];
+  const r = await renderVav("zone_temps", model, data, {
+    sqlAnalytics: { zoneBand: async (g, o) => { asked.push({ cols: Object.keys(g.cols).length, o }); return zoneBandStub(g, o); } },
+    setup: (c) => { c.document = {}; c.rcxOverviewMath = { mountMotorLegend: (el, chart, items, doc, opts) => mounted.push({ items, opts }) }; },
+  });
+  assert.equal(asked.length, 1, "one hook call: the band is not computed in the browser");
+  assert.deepEqual([asked[0].cols, asked[0].o.bucketSeconds, asked[0].o.minZones], [10, 3600, 5]);
   const o = r.rendered[0].option;
   assert.equal(r.rendered[0].name, "rcx_zone_temps_band");
   const names = Array.from(o.series, (s) => s.name);
-  assert.ok(names.includes("10th-90th percentile of all zones"));
+  assert.ok(names.includes("10th-90th percentile of all zones") && names.includes("median of all zones"));
   const hot = o.series.find((s) => /^VAV-4 \(above p90/.test(s.name)), cold = o.series.find((s) => /^VAV-7 \(below p10/.test(s.name));
   assert.ok(hot && cold, "rogue zones are named with their side");
   assert.notEqual(hot.lineStyle.color, cold.lineStyle.color, "above and below get distinct colours");
   const muted = o.series.find((s) => s.name === "VAV-1");
   assert.ok(muted.lineStyle.opacity < 1 && muted.lineStyle.width <= 1, "the others are muted");
-  assert.equal(o.legend.data.length, 3, "the legend lists the band and the two rogue zones only");
+  assert.ok(muted.emphasis && muted.emphasis.focus === "series", "a highlighted zone stands out");
+  assert.equal(o.legend.show, false, "the legend is outside the chart");
+  assert.equal(o.zoneLegend.length, 10, "the HTML legend lists every zone");
+  assert.deepEqual(Array.from(o.zoneLegend.slice(0, 2), (l) => l.name.split(" ")[0]), ["VAV-4", "VAV-7"], "rogue zones first");
+  assert.equal(mounted.length, 1);
+  assert.equal(mounted[0].opts.mode, "highlight");
   assert.equal(r.kpis.find((k) => k.id === "rogue-zones").value, "2");
   const one = await renderVav("zone_temps", vavSite(1), new Map([["u-V1-ZT", hourly(rep(70, 10))]]));
   assert.equal(one.rendered[0].name, "rcx_zone_temps");
@@ -391,20 +413,198 @@ test("single device vs all devices: fleet analytics only in the all-devices plan
     assert.ok(ids(all).includes(id), `${id} in the all-devices view`);
     assert.ok(!ids(single).includes(id), `${id} not on a single device`);
   }
-  for (const id of ["zone_temps", "vav_positions", "vav_reheat_dats"]) assert.ok(ids(single).includes(id), `${id} is the device's own chart`);
+  for (const id of ["zone_temps", "vav_damper_box", "vav_reheat_valve_box", "vav_reheat_dats"]) assert.ok(ids(single).includes(id), `${id} is the device's own chart`);
   assert.ok(!ids(all).includes("vav_flows") && !ids(single).includes("vav_flows"), "zone airflow timeseries is gone");
   const fleet = Array.from(ctx.get("RCX_VIEWS")).filter((v) => v.fleet).map((v) => v.id).sort();
   assert.deepEqual(fleet, ["vav_health", "zone_comfort_rank"]);
 });
 
-test("reheat discharge temps only for VAVs that have a reheat valve; positions view carries damper and reheat", async () => {
-  const model = vavSite(2);
-  model.points = model.points.filter((p) => p.name !== "V2-RH");                    // VAV-2 has no reheat valve
-  const data = new Map([["u-V1-DT", hourly(rep(90, 10))], ["u-V2-DT", hourly(rep(60, 10))], ["u-V1-DM", hourly(rep(40, 10))], ["u-V1-RH", hourly(rep(30, 10))]]);
-  const r = await renderVav("vav_reheat_dats", model, data);
-  assert.deepEqual(Array.from(r.rendered[0].option.series, (s) => s.name), ["VAV-1"], "VAV-2 has no reheat: not drawn");
-  const p = await renderVav("vav_positions", model, data);
-  assert.deepEqual(Array.from(p.rendered[0].option.series, (s) => s.name).sort(), ["VAV-1 · damper_position", "VAV-1 · reheat valve"]);
+/** The hook's answer for a box-plot call, from canned statistics: the browser never computes them. */
+function boxStub(calls, stats = {}) {
+  return {
+    boxPlot: async (g, o) => {
+      calls.push({ cols: Object.keys(g.cols), g, o });
+      const proofOf = new Map((o.proofs || []).map((p) => [p.equip, p]));
+      return {
+        series: o.series.map((s, i) => {
+          const pr = proofOf.get(s.equip), st = stats[s.equip] || { p25: 20 + i, median: 30 + i, p75: 40 + i, whisker_lo: 10 + i, whisker_hi: 60 + i };
+          return { key: s.key, equip: s.equip, role: s.role, n: 40, n_total: o.useFilter ? 48 : 40, n_filtered_out: 0, n_outliers: 1, min: 0, max: 100, mean: 30,
+            ...st, filter_status: !o.useFilter ? "off" : pr ? (pr.assumed ? "assumed_single_ahu" : "filtered") : "no_run_proof_unfiltered" };
+        }),
+        outliers: o.series.slice(0, 1).map((s) => ({ key: s.key, equip: s.equip, role: s.role, ts_ms: g.t[0], value: 99 })),
+      };
+    },
+  };
+}
+/** A frame whose children are real enough to carry the fan checkbox: records the change listeners. */
+function boxFrame() {
+  const make = () => { const n = { style: {}, children: [], listeners: {}, appendChild(c) { n.children.push(c); return c; }, addEventListener(t, f) { n.listeners[t] = f; } }; return n; };
+  const kids = [], el = { ownerDocument: { createElement: make }, appendChild: (c) => kids.push(c), style: {}, clientHeight: 300 };
+  const box = (n) => { for (const c of n.children || []) { if (c.type === "checkbox") return c; const f = box(c); if (f) return f; } return null; };
+  return { el, kids, checkbox: () => box(kids[0]) };
+}
+
+test("VAV box plots: one box per VAV from the hook's statistics, display units, fan checkbox re-runs the SQL with and without the filter", async () => {
+  const model = vavSite(3);
+  model.points = model.points.filter((p) => p.name !== "V3-RH");                      // VAV-3 has no reheat valve
+  const fan = hourly(Array.from({ length: 48 }, (_, i) => (i < 24 ? 1 : 0)));
+  const data = new Map([["u-AHU-1-FAN", fan], ["u-V1-DM", hourly(rep(0.5, 48))], ["u-V2-DM", hourly(rep(40, 48))], ["u-V3-DM", hourly(rep(80, 48))],
+    ["u-V1-RH", hourly(rep(30, 48))], ["u-V2-RH", hourly(rep(0, 48))], ["u-V1-DT", hourly(rep(90, 48))], ["u-V2-DT", hourly(rep(60, 48))], ["u-V3-DT", hourly(rep(70, 48))]]);
+  const calls = [], f = boxFrame();
+  const view = (ctx) => Array.from(ctx.get("RCX_VIEWS")).find((v) => v.id === "vav_damper_box");
+  const ctx = load(data);
+  const m = { ...model, points: model.points.map(ctx.toPoint) };
+  const equips = ctx.rcxBind(view(ctx), model.equips.filter((e) => /VAV/.test(e.name)), m, catalog);
+  const note = await view(ctx).render(f.el, ctx.rcxContext(view(ctx), equips, 48, m, catalog, null, "UTC", { sqlAnalytics: boxStub(calls) }));
+  assert.equal(calls.length, 1, "one hook call for three VAVs");
+  const c = calls[0];
+  assert.deepEqual(Array.from(c.o.series, (s) => [s.equip, s.role]), [["VAV-1", "damper_position"], ["VAV-2", "damper_position"], ["VAV-3", "damper_position"]]);
+  assert.equal(c.o.useFilter, true, "fan-running filter on by default");
+  assert.equal(c.o.proofs.length, 3);
+  assert.equal(new Set(c.o.proofs.map((p) => p.col)).size, 1, "the three VAVs share their AHU's fan column");
+  assert.deepEqual(Array.from(c.g.cols.v0.slice(0, 2)), [50, 50], "0-1 fractions are scaled to percent per sample; the browser does no statistics");
+  assert.deepEqual(Array.from(c.g.cols.v1.slice(0, 2)), [40, 40]);
+  assert.deepEqual(Array.from(c.g.cols[c.o.proofs[0].col].slice(22, 26)), [1, 1, 0, 0], "the fan on/off signal is the run proof");
+  assert.equal(f.checkbox().checked, true);
+  const o = ctx.rendered[0].option;
+  assert.equal(ctx.rendered[0].name, "rcx_vav_damper_box");
+  assert.deepEqual(Array.from(o.xAxis.data), ["VAV-1", "VAV-2", "VAV-3"]);
+  assert.deepEqual(Array.from(o.series[0].data[0].value), [10, 20, 30, 40, 60], "whisker lo, q1, median, q3, whisker hi straight from the SQL");
+  assert.equal(o.series[1].type, "scatter");
+  assert.deepEqual(Array.from(o.series[1].data[0].value), ["VAV-1", 99], "outliers are the SQL's samples");
+  assert.match(note, /3 box\(es\)/);
+  assert.match(note, /3 filtered by the feeding AHU's fan/);
+  assert.match(f.kids[0].children[0].children.map((x) => x.textContent || "").join(""), /Only while the fan runs/);
+  // unchecking re-runs the hook with the filter off and says so
+  f.checkbox().checked = false;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].o.useFilter, false);
+  assert.equal(ctx.rendered.length, 2);
+  assert.match(f.kids[0].children[1].textContent, /fan filter off/);
+  assert.match(f.kids[0].children[1].textContent, /3 all samples/);
+  f.checkbox().checked = true;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls[2].o.useFilter, true);
+
+  // reheat discharge temperatures: only VAVs with a reheat valve; SI to the hook, display units in the chart (imperial here)
+  const tcalls = [], d = boxFrame(), dctx = load(data);
+  const dv = Array.from(dctx.get("RCX_VIEWS")).find((v) => v.id === "vav_reheat_dats");
+  const dm = { ...model, points: model.points.map(dctx.toPoint) };
+  const deq = dctx.rcxBind(dv, model.equips.filter((e) => /VAV/.test(e.name)), dm, catalog);
+  await dv.render(d.el, dctx.rcxContext(dv, deq, 48, dm, catalog, null, "UTC", { sqlAnalytics: boxStub(tcalls, { "VAV-1": { p25: 15, median: 20, p75: 25, whisker_lo: 10, whisker_hi: 30 } }) }));
+  assert.deepEqual(Array.from(tcalls[0].o.series, (s) => s.equip), ["VAV-1", "VAV-2"], "VAV-3 has no reheat valve");
+  assert.equal(tcalls[0].o.series[0].role, "terminal_unit_discharge_air_temperature");
+  const dopt = dctx.rendered[0].option;
+  assert.deepEqual(Array.from(dopt.series[0].data[0].value), [50, 59, 68, 77, 86], "SI statistics shown as degF");
+  assert.match(dopt.yAxis.name, /°F/);
+
+  // a reheat valve box only for VAVs with one; nothing bound -> a plain message, no hook call
+  const rcalls = [], r = boxFrame(), rctx = load(data);
+  const rv = Array.from(rctx.get("RCX_VIEWS")).find((v) => v.id === "vav_reheat_valve_box");
+  const rm = { ...model, points: model.points.map(rctx.toPoint) };
+  const req = rctx.rcxBind(rv, model.equips.filter((e) => /VAV/.test(e.name)), rm, catalog);
+  await rv.render(r.el, rctx.rcxContext(rv, req, 48, rm, catalog, null, "UTC", { sqlAnalytics: boxStub(rcalls) }));
+  assert.deepEqual(Array.from(rcalls[0].o.series, (s) => s.equip), ["VAV-1", "VAV-2"]);
+});
+
+test("VAV box plots: no fan signal means no run proof (unfiltered, said in the note); fewer than 5 samples draws no box; the hook is required", async () => {
+  const model = vavSite(2, { airRef: false, ahus: ["AHU-1", "AHU-2"] });             // two AHUs and no airRef: the feed is unknown
+  const data = new Map([["u-V1-DM", hourly(rep(40, 48))], ["u-V2-DM", hourly(rep(60, 48))]]);
+  const calls = [];
+  const r = await renderVav("vav_damper_box", model, data, { sqlAnalytics: boxStub(calls, { "VAV-2": { p25: null, median: null, p75: null, whisker_lo: null, whisker_hi: null, n: 3 } }) });
+  assert.deepEqual(Array.from(calls[0].o.proofs), []);
+  assert.match(r.note, /2 no run proof, all samples kept/);
+  assert.match(r.note, /1 with fewer than 5 samples not drawn/);
+  assert.deepEqual(Array.from(r.rendered[0].option.xAxis.data), ["VAV-1"]);
+  await assert.rejects(() => renderVav("vav_damper_box", model, data, { sqlAnalytics: {} }), /ctx\.sqlAnalytics\.boxPlot/);
+});
+
+/** Two AHUs; AHU-1 has a fan status, AHU-2 has no fan signal. Returns the model and the bound AHU equips of one view. */
+const ahuSite = () => {
+  const pt = (name, equip, markers, extra = {}) => rec(name, "POINT", { siteRef: "s", equipRef: equip, markers, kind: "Number", ...extra });
+  const per = (a, k) => [
+    pt(`${k}-DAT`, a, "point,sensor,discharge,air,temp,his", { class: "discharge-air-temp-sensor", unit: "°F" }),
+    pt(`${k}-MAT`, a, "point,sensor,mixed,air,temp,his", { class: "mixed-air-temp-sensor", unit: "°F" }),
+    pt(`${k}-RAT`, a, "point,sensor,return,air,temp,his", { class: "return-air-temp-sensor", unit: "°F" }),
+    pt(`${k}-OAD`, a, "point,cmd,outside,damper,his", { class: "outside-damper-cmd", unit: "%" }),
+  ];
+  return {
+    sites: [rec("S", "SITE", { id: "s" })],
+    equips: ["AHU-1", "AHU-2"].map((a) => rec(a, "EQUIPMENT", { id: a, siteRef: "s", markers: "equip,ahu" })),
+    devices: [],
+    points: [pt("A1-FAN", "AHU-1", "point,sensor,fan,run,his", { kind: "Bool" }), ...per("AHU-1", "A1"), ...per("AHU-2", "A2")],
+  };
+};
+async function renderAhu(id, data, extra, f = boxFrame()) {
+  const model = ahuSite(), ctx = load(data);
+  const m = { ...model, points: model.points.map(ctx.toPoint) };
+  const view = Array.from(ctx.get("RCX_VIEWS")).find((v) => v.id === id);
+  const equips = ctx.rcxBind(view, model.equips, m, catalog);
+  const note = await view.render(f.el, ctx.rcxContext(view, equips, 48, m, catalog, null, "UTC", extra));
+  return { ctx, note, f, view };
+}
+
+test("AHU box plots: one box per AHU, its own fan is the run proof, the checkbox re-runs the SQL, temperatures show in display units, no fault lanes", async () => {
+  const fan = hourly(Array.from({ length: 48 }, (_, i) => (i < 24 ? 1 : 0)));
+  const data = new Map([["u-A1-FAN", fan],
+    ["u-A1-DAT", hourly(rep(55, 48))], ["u-A2-DAT", hourly(rep(60, 48))], ["u-A1-MAT", hourly(rep(50, 48))], ["u-A2-MAT", hourly(rep(52, 48))],
+    ["u-A1-RAT", hourly(rep(72, 48))], ["u-A2-RAT", hourly(rep(73, 48))], ["u-A1-OAD", hourly(rep(0.4, 48))], ["u-A2-OAD", hourly(rep(30, 48))]]);
+  const calls = [], f = boxFrame();
+  const { ctx, note } = await renderAhu("ahu_dats_box", data, { sqlAnalytics: boxStub(calls, { "AHU-1": { p25: 15, median: 20, p75: 25, whisker_lo: 10, whisker_hi: 30 } }) }, f);
+  assert.equal(calls.length, 1);
+  const c = calls[0];
+  assert.deepEqual(Array.from(c.o.series, (s) => [s.equip, s.role]), [["AHU-1", "discharge_air_temperature"], ["AHU-2", "discharge_air_temperature"]]);
+  assert.equal(c.o.useFilter, true, "fan-running filter on by default");
+  assert.deepEqual(Array.from(c.o.proofs, (p) => [p.equip, p.assumed]), [["AHU-1", false]], "AHU-1's own fan; AHU-2 has no fan signal, so no run proof");
+  assert.deepEqual(Array.from(c.g.cols[c.o.proofs[0].col].slice(22, 26)), [1, 1, 0, 0]);
+  assert.ok(Math.abs(c.g.cols.v0[0] - (55 - 32) * 5 / 9) < 1e-6, "SI (degC) goes to the hook; the browser does no statistics");
+  const o = ctx.rendered[0].option;
+  assert.equal(ctx.rendered[0].name, "rcx_ahu_dats_box");
+  assert.deepEqual(Array.from(o.xAxis.data), ["AHU-1", "AHU-2"]);
+  assert.deepEqual(Array.from(o.series[0].data[0].value), [50, 59, 68, 77, 86], "SI statistics shown as degF");
+  assert.match(o.yAxis.name, /°F/);
+  assert.equal(o.series.length, 2, "boxes and outliers only: no fault lane series");
+  assert.match(note, /1 filtered by the AHU's own fan/);
+  assert.match(note, /1 no run proof, all samples kept/);
+  f.checkbox().checked = false;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls[1].o.useFilter, false);
+  assert.match(f.kids[0].children[1].textContent, /fan filter off/);
+  f.checkbox().checked = true;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls[2].o.useFilter, true);
+
+  // damper positions go to the hook in percent (0-1 fractions scaled per sample) and show as percent
+  const dcalls = [];
+  const d = await renderAhu("ahu_dampers", data, { sqlAnalytics: boxStub(dcalls) });
+  assert.deepEqual(Array.from(dcalls[0].o.series, (s) => s.role), ["outdoor_air_intake_damper_position_command", "outdoor_air_intake_damper_position_command"]);
+  assert.deepEqual(Array.from(dcalls[0].g.cols.v0.slice(0, 2)), [40, 40]);
+  assert.deepEqual(Array.from(dcalls[0].g.cols.v1.slice(0, 2)), [30, 30]);
+  assert.match(d.ctx.rendered[0].option.yAxis.name, /% open/);
+  // mixed and return air temperatures are the same builder
+  for (const [id, role] of [["ahu_mats", "mixed_air_temperature"], ["ahu_rats", "return_air_temperature"]]) {
+    const k = [];
+    await renderAhu(id, data, { sqlAnalytics: boxStub(k) });
+    assert.equal(k[0].o.series[0].role, role);
+  }
+  await assert.rejects(() => renderAhu("ahu_mats", data, { sqlAnalytics: {} }), /ctx\.sqlAnalytics\.boxPlot/);
+});
+
+test("VAV box plots: a fleet over the column or cell budget goes to the hook in batches that are concatenated", async () => {
+  const model = vavSite(40);
+  const data = new Map();
+  for (let i = 1; i <= 40; i++) data.set(`u-V${i}-DM`, hourly(rep(50, 30000)));
+  const calls = [];
+  const r = await renderVav("vav_damper_box", model, data, { sqlAnalytics: boxStub(calls) }, 30000);
+  assert.ok(calls.length > 1, "30000 steps x 80 columns is over the 1.9 M cell budget");
+  for (const c of calls) assert.ok(Object.keys(c.g.cols).length * c.g.t.length <= 2000000);
+  assert.equal(calls.reduce((a, c) => a + c.o.series.length, 0), 40);
+  assert.equal(r.rendered[0].option.xAxis.data.length, 40, "every VAV has its box");
 });
 
 test("scatter plots: a hot-water / chilled-water scatter binds only where its role exists", () => {
@@ -452,21 +652,21 @@ const zoneModel = (unit, withSp) => fixture({
 }, unit);
 const hours = (vals, conv) => vals.map((v, i) => [T0 + i * 3600e3, conv(v)]);
 
-test("zone comfort %: a degF zone and a degC zone with the same physical temperatures agree (70-75 F default band)", async () => {
-  const temps = [69, 72, 74, 76];                                   // 2 of 4 inside 21.11-23.89 C
+test("zone comfort %: a degF zone and a degC zone with the same physical temperatures agree (69-75 F default band)", async () => {
+  const temps = [68, 72, 74, 76];                                   // 2 of 4 inside 20.56-23.89 C
   const f = await renderPreset("zone_comfort_rank", zoneModel("°F"), new Map([["u-ZT", hours(temps, (x) => x)]]));
   const c = await renderPreset("zone_comfort_rank", zoneModel("°C"), new Map([["u-ZT", hours(temps, F2C)]]));
   assert.equal(f.rendered[0].option.series[0].data[0], 50);
   assert.equal(c.rendered[0].option.series[0].data[0], 50);
   assert.deepEqual(JSON.parse(JSON.stringify(f.rendered[1].option.series)), JSON.parse(JSON.stringify(c.rendered[1].option.series)));   // donut
-  assert.match(f.note, /±2\.5 Δ°F.*else 70–75 °F/);                // thresholds read back in the display system
+  assert.match(f.note, /±2\.5 Δ°F.*else 69–75 °F/);                // thresholds read back in the display system
   const si = await renderPreset("zone_comfort_rank", zoneModel("°F"), new Map([["u-ZT", hours(temps, (x) => x)]]), "si");
   assert.equal(si.rendered[0].option.series[0].data[0], 50);        // same decision in the SI display system
   assert.match(si.note, /±1\.4 Δ°C.*else 21–24 °C/);
 });
 
 test("zone comfort follows the site's saved occupied zone temperature range (5.0.22), SI storage, either point unit", async () => {
-  const temps = [69, 72, 74, 76, 79];                                // default 70-75 F: 72 and 74 are in = 40 %
+  const temps = [68, 72, 74, 76, 79];                                // default 69-75 F: 72 and 74 are in = 40 %
   const data = (conv) => new Map([["u-ZT", hours(temps, conv)]]);
   const pct = async (cal, unit = "°F", units = "imperial") => {
     const r = await renderPreset("zone_comfort_rank", zoneModel(unit), data(unit === "°F" ? (x) => x : F2C), units, cal);

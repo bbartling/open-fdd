@@ -243,7 +243,7 @@ function sparqlToCsv(r) {
 }
 
 // ---- browser panel ------------------------------------------------------------------------
-// The panel does not load an engine. It POSTs the query to the sparql hook (both editions, same route)
+// The panel does not load an engine. It POSTs the query to the sparql hook (both backends, same route)
 // and reads the JSON answer from the run log. The hook turns that into the SPARQL protocol call
 // (application/sparql-query in, application/sparql-results+json out).
 function sparqlAppId() {
@@ -270,12 +270,22 @@ async function sparqlFetch(query, fetchImpl) {
   const { pid } = await started.json();
   const deadline = Date.now() + 60000;
   const auth = headers.Authorization ? { Authorization: headers.Authorization } : {};
+  const mine = (r) => String(r.pid) === String(pid);   // NF sends pids as strings
+  const listRuns = async (q) => {
+    const res = await go(`${base}/runs?${q}&include_results=true&include_logs=true`, { credentials: "same-origin", headers: auth });
+    if (!res.ok) throw new Error(`${base}/runs → HTTP ${res.status}`);
+    return ((await res.json()) || {}).runs || [];
+  };
   while (Date.now() < deadline) {
     await new Promise((ok) => setTimeout(ok, 400));
-    const runsRes = await go(`${base}/runs?page_size=10&include_results=true&include_logs=true`, { credentials: "same-origin", headers: auth });
-    if (!runsRes.ok) throw new Error(`${base}/runs → HTTP ${runsRes.status}`);
-    const runs = ((await runsRes.json()) || {}).runs || [];
-    const run = runs.find((r) => r.pid === pid);
+    const runs = await listRuns("page_size=10");
+    let run = runs.find(mine);
+    // Newer runs can push ours off page one: pids are per-hook sequential, newest first, so jump to it by offset.
+    const ahead = runs.length ? Number(runs[0].pid) - Number(pid) : NaN;
+    if (!run && ahead > 0 && Number.isFinite(ahead)) {
+      run = (await listRuns(`page_size=1&page_offset=${ahead}`)).find(mine)
+        || (await listRuns(`page_size=10&page_offset=${Math.max(0, ahead - 5)}`)).find(mine);
+    }
     if (!run) continue;
     const state = String(run.state || "").toUpperCase();
     if (/RUNNING|PENDING|ENQUEUED|SCHEDULED/.test(state)) continue;

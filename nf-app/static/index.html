@@ -10,8 +10,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!--
   Open-FDD as a Normal Framework app (ADR-014): light/dark theme in theme.js. Top bar = the site only; each tab that
-  needs an equip has its own picker (app-core.js adds it). app-core.js is the dashboard shell shared with the DuckDB install;
-  app.js adds the Timescale-only tabs (FDD with inline Tuners, RCx, Export).
+  needs an equip has its own picker (app-core.js adds it). app-core.js is the dashboard shell;
+  app.js adds the FDD (with inline Tuners), RCx and Export tabs.
   NF static plugin: served by Normal from the app's static/ folder at
   /api/v1/apps/static/<app-id>/ — same origin as the console, so the page
   calls /api/v1/* directly (LAN or portal tunnel, whichever you opened).
@@ -22,6 +22,7 @@
   Strict CSP: no inline scripts or styles; ECharts is a vendored ES module (echarts-global.js).
 -->
 <script src="theme-init.js"></script>
+<link rel="modulepreload" href="vendor/echarts.esm.min.js">
 <script type="module" src="echarts-global.js"></script>
 <script defer src="version.js"></script>
 <script defer src="paging.js"></script>
@@ -39,6 +40,7 @@
 <script defer src="rcx.js"></script>
 <script defer src="plot-spec-data.js"></script>
 <script defer src="fdd-plots.js"></script>
+<script defer src="motor-roles.js"></script>
 <script defer src="rcx-overview.js"></script>
 <script defer src="rcx-presets.js"></script>
 <script defer src="energy.js"></script>
@@ -49,6 +51,7 @@
 <script defer src="occupancy-editor.js"></script>
 <script defer src="fdd-view.js"></script>
 <script defer src="app-core.js"></script>
+<script defer src="history-axes.js"></script>
 <script defer src="lazy-cards.js"></script>
 <script defer src="app.js"></script>
 <script defer src="sparql.js"></script>
@@ -115,13 +118,6 @@
         <h2>Equipment status <span class="hint">binary points (kind Bool) on each equip</span></h2>
         <div class="chips" id="chips"></div>
       </section>
-      <section class="panel" id="overviewIoPanel">
-        <h2>Equipment I/O <span class="hint" id="overviewIoHint">all modeled points on the selected equipment</span></h2>
-        <div class="tablewrap"><table class="bac">
-          <thead><tr><th>Point</th><th>Role / type</th><th class="num">Latest value</th><th>Unit</th><th>Updated</th><th>History</th><th>Status</th></tr></thead>
-          <tbody id="overviewIoRows"></tbody>
-        </table></div>
-      </section>
       <section class="panel">
         <h2>Point data
           <input type="search" id="pointFilter" placeholder="markers, e.g. temp sensor (all must match)">
@@ -134,8 +130,9 @@
         </table></div>
       </section>
       <section class="panel">
-        <h2>History <span class="hint" id="histHint">click a point above</span>
+        <h2>History <span class="hint" id="histHint">click points above to add them (up to 8)</span>
         </h2>
+        <div class="chips" id="histChips"></div><p id="histMsg" class="hint" role="status"></p>
         <div id="histRangeControl"></div><p id="histRangeStatus" class="hint" role="status"></p>
         <div class="chart short" id="histChart"></div>
       </section>

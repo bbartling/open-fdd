@@ -3,7 +3,7 @@
 /**
  * Sensor-sweep role-limit overrides (#1589), the JS twin of open_fdd/rules/role_limit_overrides.py and of the sweep
  * fragment rendering in sql/fdd/render_rule.py. One file, two runtimes: the fdd / tuning hooks (CommonJS) and the
- * Full edition's tuning editor (browser global `ofddRoleLimits`). Full edition only (Lite has no editor).
+ * tuning editor (browser global `ofddRoleLimits`). Timescale backend only.
  *
  * SI only in storage. An override is { version: 1, roles: { "<role>": { lo?, hi?, spike_delta?, flat_tol?, stale_tol?,
  * rate_per_h? } } }, one revision of fdd.rule_config (rule_id "SV-LIMITS", scope_key "site" or "equip:<equipment id>").

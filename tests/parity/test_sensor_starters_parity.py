@@ -48,7 +48,7 @@ H = 1 / 3600.0
 RULES = ("SV-RANGE", "SV-SPIKE", "SV-FLATLINE", "SV-STALE", "SV-RATE")
 PANDAS_RULES = ("SV-RANGE", "SV-SPIKE", "SV-FLATLINE", "SV-STALE")
 SQL_TO_HS = role_map()
-PACK = json.loads((ROOT / "nf-app" / "rules" / "pack-postgres.json").read_text(encoding="utf-8"))
+PACK = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
 
 
 def _zat2(i: int) -> float:
