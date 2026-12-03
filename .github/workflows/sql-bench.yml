@@ -1,0 +1,58 @@
+# Per-rule SQL benchmark (tests/parity/bench.py): the shipped pack on DuckDB (in memory and over Parquet) and standalone
+# PostgreSQL at three data sizes. Not a gate: it reports the slowest rules and any rule whose time grows faster than its
+# data, as a job summary and an artifact. Weekly on master and on demand.
+name: SQL rule benchmark
+
+on:
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: "EQUIPSxDAYS list"
+        default: "4x7,16x7,16x28"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: per-rule SQL timing
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      pg:
+        image: postgres:17.12
+        env:
+          POSTGRES_PASSWORD: example
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[oracle,test,duckdb,postgres]"
+      - name: Benchmark
+        env:
+          OPENFDD_PG_TEST_DISPOSABLE: "1"
+          POSTGRES_TEST_URL: postgres://postgres:example@localhost:5432/postgres
+          SIZES: ${{ github.event.inputs.sizes || '4x7,16x7,16x28' }}
+        run: |
+          python tests/parity/bench.py --engines duckdb-py,duckdb-parquet,postgres --sizes "$SIZES" \
+            --out bench/bench.json --md bench/bench.md
+          cat bench/bench.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sql-bench
+          path: bench/
