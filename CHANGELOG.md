@@ -5,6 +5,8 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.0.23 (unreleased)
 
+- **DuckDB has no memory or thread cap by default.** The engine used to default to `memory_limit` 256MB and 2 threads, so a full fdd run could hit NF's 5-minute hook timeout on an ordinary host. Now DuckDB's own defaults apply; set the app options `duckdbMemoryLimit` (e.g. `96MB`) and `duckdbThreads` (e.g. `1`) only on a small host such as a 1 GB Raspberry Pi.
+
 - **Analytics and SPARQL hook runs are found past page one.** When more than 10 newer runs of the same hook start meanwhile (the Overview fires many `sql_grid` calls at once), the client now fetches its own run by `page_offset` (pids are sequential, newest first) instead of failing after 120 s with "still running". The dev mock honours `page_offset`.
 - **Freeze exceptions: fault hours change for these.** The 69 F comfort low (#1858) changes VAV-1 and SCHED-1 on every backend and CHW-NOLOAD-1 in pandas. The 58 h/week DuckDB occupancy default (#1856) changes schedule-gated fault hours on the DuckDB backend. No rule SQL changed.
 - **Rule 85 needs at least half of a scope's zones to report (#1869).** `zone_satisfied_fraction` is unknown (NULL) when fewer than `ceil(share * zones served)` zones have a valid reading at a time step. New app option `zoneMinValidShare`, default 0.5; 0 restores the old any-valid-zone behaviour. SQL, the pandas twin and the JS renderer match; the hook logs dropped time steps. An AHU whose own zones report is judged even when the site series is below the share.

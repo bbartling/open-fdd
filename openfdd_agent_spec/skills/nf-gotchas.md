@@ -35,3 +35,6 @@ When a new trap shows up, add it to `docs/operations/nf/nf-gotchas.md` in the sa
     before rendering. The HTTP mock enforces a request-size limit (#1571).
 15. **Timescale runtime roles cannot migrate installer-owned objects.** Check the schema before uploading app
     files and apply migrations as the installer role when needed (#1570).
+16. **NF aborts a hook run after 5 minutes** (`STATE_ABORTED`, "timeout exceeded", no top-level `endTime`). Never add a
+    default DuckDB memory or thread cap: 256MB and 2 threads made the fdd run time out. Caps are opt-in app options for a
+    small host only.

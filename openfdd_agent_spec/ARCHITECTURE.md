@@ -17,6 +17,9 @@ remote access (Normal Online) and config backups. Open-FDD adds a UI and hooks. 
 
 The UI and the `fdd` hook share code: the hook loads `static/model.js`, `fdd.js`, `units.js` and the catalog, so they
 cannot disagree about binding or units. NF caches app js/css for 1 hour and json/html for 5 minutes.
+Engines run uncapped by default: no DuckDB `memory_limit`/`threads` and no Postgres memory or pool cap. A 256MB/2-thread
+DuckDB default made the hourly fdd run hit NF's 5-minute hook timeout. Caps are opt-in app options for a small host
+(`duckdbMemoryLimit`, `duckdbThreads`); never reintroduce a default.
 
 ## Deployment backends
 
