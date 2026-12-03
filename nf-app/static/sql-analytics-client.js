@@ -138,7 +138,7 @@
   }
 
   /** A client calling `call(args) -> hook answer`; the answer's `result` is decoded back to the in-process shapes. */
-  const MEMO_MAX = 32;
+  const MEMO_MAX = 32, MEMO_MAX_CHARS = 1000000;   // at most 32 answers, each keyed by a request of at most ~1 M characters
   function makeClient(call) {
     // identical (kind, grid, specs) calls share one hook run; the promise is cached, a rejection is dropped
     const memo = new Map();
@@ -155,6 +155,7 @@ ${args.specs || ""}`;
         if (!ans || !ans.ok) throw new Error(`SQL analytics (${kind}) failed: ${(ans && ans.error) || "no answer"}`);
         return ans.result;
       })();
+      if (key.length > MEMO_MAX_CHARS) return p.then(decodeCopy(kind));   // a very large request is not kept in memory
       memo.set(key, p);
       if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value);
       p.catch(() => { if (memo.get(key) === p) memo.delete(key); });
