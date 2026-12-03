@@ -35,7 +35,7 @@ requirements explicit in the SQL.
 1. Edit or add `sql/fdd/postgres/rules/<rule>.sql`.
 2. Declare the rule, equipment kinds, required and optional roles, parameters, units, confirmation time, and output
    columns in `sql/fdd/registry.yaml` and `sql/fdd/tuning_catalog.json`.
-3. Add any new canonical role in `sql/fdd/role_map.json` and its scale/type in `sql/fdd/input_contract.json`.
+3. Add any new role in `roles/openfdd-roles.json` and `sql/fdd/role_map.json`, and its scale/type in `sql/fdd/input_contract.json`.
    Add the pandas twin (compute function + `CookbookRule`) in `open_fdd/rules/cookbook_catalog.py`; see
    [Write your own rule](rules/write-a-rule.html).
 4. Render the rule and build the catalog and both packs with these commands.
@@ -54,10 +54,10 @@ requirements explicit in the SQL.
 
 ## Roles and units
 
-Use the canonical role names in `role_map.json`. Equipment kinds restrict where a rule runs. Required roles determine
+Use the role names in `roles/openfdd-roles.json`. Equipment kinds restrict where a rule runs. Required roles determine
 whether the rule can run. Optional roles refine proof or context. The input contract fixes each role's numeric scale
 and database type. Use °C for temperature, Pa for pressure, L/s for flow, kW for power, kWh for energy, %RH on a
-0–100 scale, fractions on 0–1, and status values on 0–1. SI conversion occurs at ingest. Rules contain SI thresholds
+0–100 scale, positions on 0–100, and commands and status values 0/1. SI conversion occurs at ingest. Rules contain SI thresholds
 and never convert values.
 
 ## Tuning
