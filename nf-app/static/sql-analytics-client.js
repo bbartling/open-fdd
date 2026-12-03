@@ -138,14 +138,31 @@
   }
 
   /** A client calling `call(args) -> hook answer`; the answer's `result` is decoded back to the in-process shapes. */
+  const MEMO_MAX = 32, MEMO_MAX_CHARS = 1000000;   // at most 32 answers, each keyed by a request of at most ~1 M characters
   function makeClient(call) {
-    const run = async (kind, g, specs) => {
+    // identical (kind, grid, specs) calls share one hook run; the promise is cached, a rejection is dropped
+    const memo = new Map();
+    const run = (kind, g, specs) => {
       const args = { tool: "sql_grid", kind, grid: JSON.stringify(encodeGrid(g)) };
       if (specs) args.specs = JSON.stringify(kind === "runtime" || kind === "motor" ? plainRuntimeSpecs(Array.from(g.t), specs) : specs);
-      const ans = await call(args);
-      if (!ans || !ans.ok) throw new Error(`SQL analytics (${kind}) failed: ${(ans && ans.error) || "no answer"}`);
-      return decodeResult(kind, ans.result);
+      const key = `${kind}
+${args.grid}
+${args.specs || ""}`;
+      const hit = memo.get(key);
+      if (hit) { memo.delete(key); memo.set(key, hit); return hit.then(decodeCopy(kind)); }
+      const p = (async () => {
+        const ans = await call(args);
+        if (!ans || !ans.ok) throw new Error(`SQL analytics (${kind}) failed: ${(ans && ans.error) || "no answer"}`);
+        return ans.result;
+      })();
+      if (key.length > MEMO_MAX_CHARS) return p.then(decodeCopy(kind));   // a very large request is not kept in memory
+      memo.set(key, p);
+      if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value);
+      p.catch(() => { if (memo.get(key) === p) memo.delete(key); });
+      return p.then(decodeCopy(kind));
     };
+    // cache the raw JSON-shaped result; decode a fresh copy per caller (JSON round trip: the answer is JSON, and vm sandboxes lack structuredClone)
+    function decodeCopy(kind) { return (r) => decodeResult(kind, JSON.parse(JSON.stringify(r))); }
     return {
       runtime: (g, specs) => run("runtime", g, specs),
       mech: (g, specs) => run("mech", g, specs),
@@ -164,8 +181,10 @@
     return (async () => {
       const { pid } = await root.api(base, args);
       const deadline = Date.now() + 120e3;
+      let wait = 150;
       while (Date.now() < deadline) {
-        await new Promise((ok) => setTimeout(ok, 500));
+        await new Promise((ok) => setTimeout(ok, wait));
+        wait = Math.min(1000, Math.round(wait * 1.5));
         const runs = (await root.api(`${base}/runs?page_size=10&include_results=true&include_logs=true`)).runs || [];
         const run = runs.find((r) => r.pid === pid || (r.run && r.run.pid === pid));
         if (!run) continue;
