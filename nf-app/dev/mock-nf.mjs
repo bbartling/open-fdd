@@ -483,10 +483,11 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, async (req, res) 
       return json(res, 200, { pid: run.pid, groups: [""] });
     }
     if (hook[3] && req.method === "GET") {
-      // page_size runs, newest first; "results" stays {} unless include_results=true (events are in results).
-      const size = Number(url.searchParams.get("page_size")) || 10;
+      // page_size runs from page_offset, newest first; "results" stays {} unless include_results=true (events are in results).
+      const size = Number(url.searchParams.get("page_size") ?? url.searchParams.get("pageSize")) || 10;
+      const off = Math.max(0, Number(url.searchParams.get("page_offset") ?? url.searchParams.get("pageOffset")) || 0);
       const withResults = url.searchParams.get("include_results") === "true";
-      return json(res, 200, { runs: list.slice(0, size).map((r) => (withResults ? r : { ...r, results: {} })), totalCount: String(list.length) });
+      return json(res, 200, { runs: list.slice(off, off + size).map((r) => (withResults ? r : { ...r, results: {} })), totalCount: String(list.length) });
     }
   }
   // Anything else is not an NF route (see nf-real.mjs unknownRoute): the web console for a GET, 405 otherwise.

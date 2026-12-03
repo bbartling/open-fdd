@@ -180,13 +180,23 @@ ${args.specs || ""}`;
     const base = `/api/v1/apps/${appId}/hooks/analytics`;
     return (async () => {
       const { pid } = await root.api(base, args);
+      const pidOf = (r) => String((r && r.pid) ?? (r && r.run && r.run.pid));   // NF sends pids as strings
+      const mine = (r) => pidOf(r) === String(pid);
+      const listRuns = async (q) => (await root.api(`${base}/runs?${q}&include_results=true&include_logs=true`)).runs || [];
       const deadline = Date.now() + 120e3;
       let wait = 150;
       while (Date.now() < deadline) {
         await new Promise((ok) => setTimeout(ok, wait));
         wait = Math.min(1000, Math.round(wait * 1.5));
-        const runs = (await root.api(`${base}/runs?page_size=10&include_results=true&include_logs=true`)).runs || [];
-        const run = runs.find((r) => r.pid === pid || (r.run && r.run.pid === pid));
+        const runs = await listRuns("page_size=10");
+        let run = runs.find(mine);
+        // Many newer runs (the Overview fires many sql_grid calls at once) push ours off page one. Run pids are
+        // per-hook sequential and the list is newest first, so jump to it by offset; else scan a window around it.
+        const ahead = runs.length ? Number(pidOf(runs[0])) - Number(pid) : NaN;
+        if (!run && ahead > 0 && Number.isFinite(ahead)) {
+          run = (await listRuns(`page_size=1&page_offset=${ahead}`)).find(mine)
+            || (await listRuns(`page_size=10&page_offset=${Math.max(0, ahead - 5)}`)).find(mine);
+        }
         if (!run) continue;
         const state = String(run.state || run.status || "").toUpperCase();
         if (/RUNNING|PENDING|ENQUEUED|SCHEDULED/.test(state)) continue;
