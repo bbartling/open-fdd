@@ -14,7 +14,7 @@ The RCx analytics are portable SQL too: [Using the SQL analytics in your own dat
 
 ## Quick start (DuckDB, no server)
 
-Checked on `generate(seed=0, equips=2, days=3, profile="basic")`: FC1, FC2 and CMD-1 match the pandas reference within 1e-6 h.
+Checked on `generate(seed=0, equips=2, days=3, profile="basic")`: FC1 matches the pandas reference within 1e-6 h (a test runs both snippets).
 Run from a repo checkout (`pip install duckdb pandas numpy pyyaml`).
 
 ```python

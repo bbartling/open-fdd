@@ -46,7 +46,7 @@ of the role's classes, or when it carries every marker of the role. Class wins b
 | Role name | `role` in `roles/openfdd-roles.json` |
 | QUDT unit | `unit` local name |
 | Haystack overlay | `haystack` classes and markers |
-| Rule input column | The role name, typed in `input_contract.json` |
+| Rule input column | The role name, typed in `input_contract.json`: 78 columns (77 roles with `rule_input: true`, plus FC1's `supply_fan_speed_command`); 12 vocabulary roles have no history column |
 | Model export | Turtle, subject `urn:nf:<uuid>`; SPARQL over that graph |
 
 ## Units are SI-first

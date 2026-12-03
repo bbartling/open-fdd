@@ -1,7 +1,9 @@
 """Run the Python snippets of the borrowing docs, so a doc that drifts from the code fails here.
 
 The analytics quick start runs on in-memory SQLite and must print the numbers its comments claim. The SQL-rules
-snippets replay the seeded parity dataset on in-memory DuckDB (no network); skipped when DuckDB is missing.
+snippets replay the seeded parity dataset on in-memory DuckDB (no network); skipped when DuckDB is missing. They are
+checked for running and returning rows (the Parquet one asserts FC1 parity itself), not against their comments. The
+SQL test takes about 3 minutes (dataset generation).
 """
 
 from __future__ import annotations
