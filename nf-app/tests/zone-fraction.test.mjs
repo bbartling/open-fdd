@@ -190,6 +190,22 @@ test("pre-pass: an AHU that serves zones but has no recent samples gets the miss
   assert.match(pick("AHU-3").reason, /no VAV zone with a zone air temperature is fed by this AHU/);
 });
 
+test("pre-pass: an AHU whose own zones report is judged even when the site-wide series is below the min valid share", async () => {
+  const model = await modelOf([equip("VAV-1", "equip,vav", "site-a", { airRef: "AHU-1" }), equip("VAV-2", "equip,vav", "site-a", { airRef: "AHU-2" }),
+    equip("VAV-3", "equip,vav", "site-a", { airRef: "AHU-2" }), equip("VAV-4", "equip,vav", "site-a", { airRef: "AHU-2" }),
+    equip("AHU-1", "equip,ahu"), equip("AHU-2", "equip,ahu"), equip("CH-1", "equip,chiller")],
+    ["VAV-1", "VAV-2", "VAV-3", "VAV-4"].map((v) => zoneT(v, "°C")));
+  const http = fakeHistory((u) => (u === "u-VAV-1" ? 22 : null));   // only AHU-1's one zone reports: 1 of 4 site zones
+  const reporting = (samples) => new Set(samples.map((r) => r[0] ?? r.zone_key)).size;
+  const z = await fdd.siteZoneFraction(base({ http, model,
+    engine: fakeEngine(({ samples, grid, nZones }) => asRows(grid, () => (reporting(samples) * 2 >= nZones ? 1 : null))) }));
+  assert.equal(z.available, true);
+  const pick = (id) => z.pick(model.equips.find((e) => e.attrs.id === id));
+  assert.equal(pick("AHU-1").scope, "ahu", "AHU-1's own scope has 1 of 1 zones");
+  assert.ok(pick("AHU-2").reason, "AHU-2's zones never report");
+  assert.match(pick("CH-1").reason, /site/, "plant motors use the site series, which is unknown");
+});
+
 test("pre-pass grid is on epoch poll buckets even when the window start is not (Timescale time_bucket origin)", async () => {
   assert.deepEqual(fdd.epochGrid(FROM + 7e3, FROM + 7e3 + 900e3, STEP), [FROM, FROM + 300e3, FROM + 600e3, FROM + 900e3], "starts at the bucket at or before from");
   assert.deepEqual(fdd.epochGrid(FROM, FROM + 600e3, STEP), [FROM, FROM + 300e3], "an aligned start is kept");

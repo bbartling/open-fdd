@@ -704,7 +704,7 @@ function siteZoneBandFor(tuning, siteId) {
 function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to, step, cache, log, warned, assumeSingle = true, minValidShare = 0.5 }) {
   const key = `${siteId}\u0001${band.lo_c}|${band.hi_c}|${from}|${to}|${assumeSingle ? 1 : 0}|${minValidShare}`;
   if (!cache.has(key)) cache.set(key, (async () => {
-    const out = { available: false, reason: '', zones: 0, unbound: 0, skipped: 0, unfed: 0, ahus: 0, minValidShare,
+    const out = { available: false, reason: '', siteReason: '', zones: 0, unbound: 0, skipped: 0, unfed: 0, ahus: 0, minValidShare,
       /** @type {{ site: { served: number, needed: number, steps: number, dropped: number } | null, ahu: Record<string, { served: number, needed: number, steps: number, dropped: number }> }} */
       scopes: { site: null, ahu: {} },
       band: { lo_c: band.lo_c, hi_c: band.hi_c, source: band.source, revision: band.revision },
@@ -781,10 +781,12 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
       }
       out.ahus = ahuIds.length;
       for (const id of ahuIds) servedAhus.add(/** @type {string} */ (id));
-      if (!site) out.reason = out.scopes.site && out.scopes.site.dropped
+      out.siteReason = site ? '' : (out.scopes.site && out.scopes.site.dropped
         ? `zone_satisfied_fraction unavailable: fewer than ${out.scopes.site.needed} of the site's ${zones.length} VAV zones reported in every time step (zoneMinValidShare ${minValidShare})`
-        : `zone_satisfied_fraction unavailable: no sample of the site's ${zones.length} VAV zone temperatures in the window`;
-      else out.available = true;
+        : `zone_satisfied_fraction unavailable: no sample of the site's ${zones.length} VAV zone temperatures in the window`);
+      // available when any scope has a value: an AHU whose own zones report is judged even when the site-wide series is unknown
+      if (site || byAhu.size) out.available = true;
+      else out.reason = out.siteReason;
     } catch (e) {
       out.available = false;
       site = null;
@@ -792,7 +794,7 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
       out.reason = `zone_satisfied_fraction unavailable: ${errText(e)}`;
     }
     out.pick = (/** @type {any} */ equipRec) => {
-      if (!out.available || !site) return { reason: out.reason };
+      if (!out.available) return { reason: out.reason };
       if (shared.equipKinds(equipRec, shared.catalog).includes(FEEDER_EQUIP_KIND)) {   // an AHU / fan: the zones it feeds
         const own = byAhu.get(shared.idOf(equipRec));
         if (own) return { at: own.at, zones: own.zones, scope: 'ahu' };
@@ -801,6 +803,7 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
         if (servedAhus.has(shared.idOf(equipRec))) return { reason: 'zone_satisfied_fraction unavailable: no recent zone temperature samples for the VAV zones fed by this AHU in the window' };
         return { reason: 'zone_satisfied_fraction unavailable: no VAV zone with a zone air temperature is fed by this AHU (set airRef on its VAVs, or leave assumeSingleFeeder on for a single-AHU site)' };
       }
+      if (!site) return { reason: out.siteReason };
       return { at: site.at, zones: site.zones, scope: 'site' };   // plant motors: every zone of the site
     };
     return out;
