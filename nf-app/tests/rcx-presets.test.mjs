@@ -241,13 +241,22 @@ test("stuck verdict: always open / always closed over >= 90 % of assessed sample
   assert.equal(m.vavVerdictLabel(rows, "d"), "Healthy");
 });
 
-test("zone band + rogue selection: p10/p90 across zones, worst above p90 and below p10, one list each", () => {
+// Stand-in for the analytics hook (sql/analytics/zone_percentile_band.sql, tested in tests/test_sql_zone_band.py and
+// sql-analytics-client.test.mjs): per grid time the type-7 percentiles across the zone columns, null below minZones.
+const q7 = (xs, p) => { const a = [...xs].sort((x, y) => x - y), h = (a.length - 1) * p, i = Math.floor(h); return a[i] + (h - i) * ((a[i + 1] ?? a[i]) - a[i]); };
+const zoneBandStub = async (g, { minZones }) => g.t.map((t, i) => {
+  const xs = Object.values(g.cols).map((c) => c[i]).filter((x) => x != null);
+  return { t, n: xs.length, ...(xs.length >= minZones ? { p10: q7(xs, 0.1), p50: q7(xs, 0.5), p90: q7(xs, 0.9) } : { p10: null, p50: null, p90: null }) };
+});
+const bandOf = (cols, min = 5) => { const len = Math.max(...cols.map((c) => c.length)), lo = [], hi = []; for (let i = 0; i < len; i++) { const xs = cols.map((c) => c[i]).filter((x) => x != null); lo.push(xs.length >= min ? q7(xs, 0.1) : null); hi.push(xs.length >= min ? q7(xs, 0.9) : null); } return { lo, hi }; };
+
+test("rogue selection against the SQL band: worst above p90 and below p10, one list each", () => {
   const m = load().get("rcxPresetMath");
   const N = 40, zones = Array.from({ length: 10 }, (_, z) => ({ id: `z${z}`, label: `Zone ${z}`,
     v: Array.from({ length: N }, (_, i) => 70 + (z % 3) * 0.4 + Math.sin(i / 5 + z) * 0.5) }));
   zones[3].v = zones[3].v.map((x) => x + 8);            // always much warmer than everybody
   zones[7].v = zones[7].v.map((x) => x - 8);           // always much colder
-  const band = m.zoneBand(zones.map((z) => z.v));
+  const band = bandOf(zones.map((z) => z.v));
   assert.equal(band.lo.length, N);
   assert.ok(band.lo.every((x, i) => x < band.hi[i]));
   const rogue = m.pickRogueZones(zones, band);
@@ -255,12 +264,12 @@ test("zone band + rogue selection: p10/p90 across zones, worst above p90 and bel
   assert.deepEqual(Array.from(rogue.below, (r) => r.id), ["z7"]);
   assert.ok(rogue.above[0].share >= 0.9 && rogue.below[0].share >= 0.9);
   // fewer than 5 zones: no band at all, nothing highlighted
-  const few = m.zoneBand(zones.slice(0, 4).map((z) => z.v));
+  const few = bandOf(zones.slice(0, 4).map((z) => z.v));
   assert.ok(few.lo.every((x) => x === null) && few.hi.every((x) => x === null));
   assert.deepEqual(Array.from(m.pickRogueZones(zones.slice(0, 4), few).above), []);
   // a normal fleet has no rogue zone
   const calm = Array.from({ length: 10 }, (_, z) => ({ id: `c${z}`, label: `C${z}`, v: Array.from({ length: N }, (_, i) => 70 + Math.sin(i / 3) * 0.2 + z * 0.01) }));
-  const calmRogue = m.pickRogueZones(calm, m.zoneBand(calm.map((z) => z.v)));
+  const calmRogue = m.pickRogueZones(calm, bandOf(calm.map((z) => z.v)));
   assert.equal(calmRogue.above.length + calmRogue.below.length, 0);
 });
 
@@ -284,6 +293,7 @@ const vavSite = (n, { airRef = true, ahus = ["AHU-1"] } = {}) => ({
 const vavFrame = () => { const kids = []; return { kids, el: { ownerDocument: { createElement: () => ({ style: {} }) }, appendChild: (c) => kids.push(c), style: {}, clientHeight: 300 } }; };
 async function renderVav(id, model, data, extra = {}, hours = 48) {
   const ctx = load(data);
+  if (extra.setup) extra.setup(ctx);
   const m = { ...model, points: model.points.map(ctx.toPoint) };
   const view = Array.from(ctx.get("RCX_VIEWS")).find((v) => v.id === id);
   const equips = ctx.rcxBind(view, model.equips.filter((e) => /VAV/.test(e.name)), m, catalog);
@@ -359,21 +369,32 @@ test("feed map: airRef (with or without @) wins; a dangling airRef is not guesse
   assert.equal(single.has("V4"), false);
 });
 
-test("zone_temps draws the percentile band with rogue zones coloured and the rest muted; one zone = plain line", async () => {
+test("zone_temps draws the SQL percentile band with rogue zones coloured and the rest muted; legend is HTML; one zone = plain line", async () => {
   const model = vavSite(10);
   const data = new Map();
   for (let z = 0; z < 10; z++) data.set(`u-V${z + 1}-ZT`, hourly(Array.from({ length: 48 }, (_, i) => 70 + (z % 3) * 0.3 + Math.sin(i / 4 + z) * 0.4 + (z === 3 ? 7 : 0) - (z === 6 ? 7 : 0))));
-  const r = await renderVav("zone_temps", model, data);
+  const asked = [], mounted = [];
+  const r = await renderVav("zone_temps", model, data, {
+    sqlAnalytics: { zoneBand: async (g, o) => { asked.push({ cols: Object.keys(g.cols).length, o }); return zoneBandStub(g, o); } },
+    setup: (c) => { c.document = {}; c.rcxOverviewMath = { mountMotorLegend: (el, chart, items, doc, opts) => mounted.push({ items, opts }) }; },
+  });
+  assert.equal(asked.length, 1, "one hook call: the band is not computed in the browser");
+  assert.deepEqual([asked[0].cols, asked[0].o.bucketSeconds, asked[0].o.minZones], [10, 3600, 5]);
   const o = r.rendered[0].option;
   assert.equal(r.rendered[0].name, "rcx_zone_temps_band");
   const names = Array.from(o.series, (s) => s.name);
-  assert.ok(names.includes("10th-90th percentile of all zones"));
+  assert.ok(names.includes("10th-90th percentile of all zones") && names.includes("median of all zones"));
   const hot = o.series.find((s) => /^VAV-4 \(above p90/.test(s.name)), cold = o.series.find((s) => /^VAV-7 \(below p10/.test(s.name));
   assert.ok(hot && cold, "rogue zones are named with their side");
   assert.notEqual(hot.lineStyle.color, cold.lineStyle.color, "above and below get distinct colours");
   const muted = o.series.find((s) => s.name === "VAV-1");
   assert.ok(muted.lineStyle.opacity < 1 && muted.lineStyle.width <= 1, "the others are muted");
-  assert.equal(o.legend.data.length, 3, "the legend lists the band and the two rogue zones only");
+  assert.ok(muted.emphasis && muted.emphasis.focus === "series", "a highlighted zone stands out");
+  assert.equal(o.legend.show, false, "the legend is outside the chart");
+  assert.equal(o.zoneLegend.length, 10, "the HTML legend lists every zone");
+  assert.deepEqual(Array.from(o.zoneLegend.slice(0, 2), (l) => l.name.split(" ")[0]), ["VAV-4", "VAV-7"], "rogue zones first");
+  assert.equal(mounted.length, 1);
+  assert.equal(mounted[0].opts.mode, "highlight");
   assert.equal(r.kpis.find((k) => k.id === "rogue-zones").value, "2");
   const one = await renderVav("zone_temps", vavSite(1), new Map([["u-V1-ZT", hourly(rep(70, 10))]]));
   assert.equal(one.rendered[0].name, "rcx_zone_temps");

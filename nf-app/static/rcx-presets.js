@@ -232,8 +232,8 @@
   const ROGUE_CLOSED_PCT = 5;        // ... at or below this as "closed"
   const ROGUE_SHARE = 0.9;           // "always" = in that state for at least 90 % of the assessed samples
   const ROGUE_MIN_SAMPLES = 12;      // fewer assessed samples than this: no verdict
-  const ZONE_P_LO = 0.1, ZONE_P_HI = 0.9;   // zone temperature band: 10th / 90th percentile across the zones, per time step
-  const ZONE_BAND_MIN_ZONES = 5;     // percentiles across fewer zones mean nothing: plain lines, nothing highlighted
+  const ZONE_P_LO = 0.1, ZONE_P_HI = 0.9;   // zone temperature band: 10th / 90th percentile across the zones, per time step (sql/analytics/zone_percentile_band.sql)
+  const ZONE_BAND_MIN_ZONES = 5;     // percentiles across fewer zones mean nothing: plain lines, nothing highlighted (the SQL has the same limit)
   const ZONE_ROGUE_TOP = 3;          // highlight at most this many rogue zones above p90, and as many below p10
   const ZONE_ROGUE_MIN_SHARE = 0.25; // a zone is rogue when it sits outside the band on the same side for >= 25 % of its samples
   const ZONE_ROGUE_MIN_EXCESS_C = 0.5; // ... and "outside" means beyond the band edge by at least this many delta degC (~1 delta F): a zone that is only
@@ -282,21 +282,6 @@
 
   /** Verdict text of one device for the summary donut: its worst finding ("Damper always open") or "Healthy". */
   const vavVerdictLabel = (rows, id) => { const r = rows.find((x) => x.id === id); return r ? `${r.part} always ${r.state}` : "Healthy"; };
-
-  /**
-   * 10th / 90th percentile band across zones, per time step. cols = one number[] per zone on a shared grid (null = no
-   * sample). A step with fewer than ZONE_BAND_MIN_ZONES zones reporting has no band (null).
-   */
-  function zoneBand(cols, pLo = ZONE_P_LO, pHi = ZONE_P_HI) {
-    const len = Math.max(0, ...cols.map((c) => c.length));
-    const lo = [], hi = [];
-    for (let i = 0; i < len; i++) {
-      const xs = cols.map((c) => c[i]).filter(finite);
-      if (xs.length < ZONE_BAND_MIN_ZONES) { lo.push(null); hi.push(null); continue; }
-      lo.push(rcxStats.quantile(xs, pLo)); hi.push(rcxStats.quantile(xs, pHi));
-    }
-    return { lo, hi };
-  }
 
   /**
    * Rogue zones against the band: the worst above p90 and the worst below p10.
@@ -498,30 +483,37 @@
   const unitsOf = (ctx, pts) => [...new Set(pts.filter(Boolean).map((p) => ctx.unit(p)).filter(Boolean))].join(", ");
   const noData = (what) => `No ${what} history in this window.`;
 
-  /** Zone temperatures with the p10-p90 band; rogue zones in two colours, everything else muted. SI in, display units out. */
+  /**
+   * Zone temperatures with the p10-p90 band and the median (all three from the SQL, band = { p10, p50, p90 } per t); rogue
+   * zones in two colours, everything else muted. SI in, display units out. The legend is HTML beside the plot
+   * (option.zoneLegend, rogue zones first), so the chart's own legend is hidden.
+   */
   function zoneBandOption({ title, yTitle, t, zones, band, rogue, toDisp }) {
     const above = new Map(rogue.above.map((r) => [r.id, r])), below = new Map(rogue.below.map((r) => [r.id, r]));
     const disp = (vals) => toDisp(t.map((x, i) => [x, vals[i]])).map(([x, v]) => [x, v == null ? null : +v.toFixed(2)]);
     const series = [];
-    const loD = disp(band.lo), hiD = disp(band.hi);
+    const loD = disp(band.p10), hiD = disp(band.p90);
     const bandName = `${ZONE_P_LO * 100}th-${ZONE_P_HI * 100}th percentile of all zones`;
     series.push({ name: "band base", type: "line", stack: "band", symbol: "none", silent: true, lineStyle: { opacity: 0 }, data: loD });
     series.push({ name: bandName, type: "line", stack: "band", symbol: "none", silent: true, lineStyle: { opacity: 0 }, areaStyle: { opacity: 0.2 },
       data: loD.map(([x, lo], i) => [x, lo == null || hiD[i][1] == null ? null : +(hiD[i][1] - lo).toFixed(2)]) });
-    const legend = [bandName];
+    series.push({ name: "median of all zones", type: "line", symbol: "none", silent: true, z: 2, lineStyle: { width: 1.2, type: "dashed", color: MUTED_COLOR }, itemStyle: { color: MUTED_COLOR }, data: disp(band.p50) });
+    const legend = [];
     for (const z of [...zones].sort((a, b) => a.label.localeCompare(b.label))) {
       const a = above.get(z.id), b = below.get(z.id);
       const hot = a || b, color = a ? ROGUE_ABOVE_COLOR : b ? ROGUE_BELOW_COLOR : MUTED_COLOR;
       const name = a ? `${z.label} (above p90 ${Math.round(a.share * 100)} %)` : b ? `${z.label} (below p10 ${Math.round(b.share * 100)} %)` : z.label;
-      if (hot) legend.push(name);
+      legend.push({ name, color, rank: a ? 0 : b ? 1 : 2, title: hot ? `${name}: rogue zone` : name });
       series.push({ name, type: "line", showSymbol: false, connectNulls: false, z: hot ? 5 : 1,
+        emphasis: { focus: "series", lineStyle: { width: 3, opacity: 1 } },
         lineStyle: { width: hot ? 2.2 : 1, color, opacity: hot ? 1 : 0.45 }, itemStyle: { color }, data: disp(z.v) });
     }
     return {
       backgroundColor: "transparent", title: { text: title },
       tooltip: { trigger: "axis", valueFormatter: (v) => (finite(v) ? String(+v.toFixed(2)) : "") },
-      legend: { type: "scroll", top: 28, data: legend },
-      grid: { left: 56, right: 24, top: 72, bottom: 56 },
+      legend: { show: false, data: legend.map((l) => l.name) },       // the legend is the HTML one below the plot
+      zoneLegend: legend.sort((a, b) => a.rank - b.rank),              // rogue above p90, rogue below p10, then the rest (A-Z)
+      grid: { left: 56, right: 24, top: 44, bottom: 56 },
       xAxis: { type: "time" }, yAxis: { type: "value", name: yTitle || "", scale: true }, series,
     };
   }
@@ -710,12 +702,24 @@
         const ok = draw(el, ctx, multiEquipmentTimeseriesOption(rows, { title: "Zones — space temps", yTitle: unit }), "rcx_zone_temps");
         return ok ? `${zones.length} zone(s) · the percentile band needs at least ${ZONE_BAND_MIN_ZONES} zones${filt.note()}` : noData("zone temperature");
       }
-      const band = zoneBand(zones.map((z) => z.v));
-      const rogue = pickRogueZones(zones, band);
-      const ok = draw(el, ctx, zoneBandOption({ title: "Zones — all space temps, 10th–90th percentile band", yTitle: unit, t, zones, band, rogue, toDisp }), "rcx_zone_temps_band");
-      if (ok) ctx.kpi({ id: "rogue-zones", label: "Rogue zones", value: String(rogue.above.length + rogue.below.length), sub: `${rogue.above.length} above p90 · ${rogue.below.length} below p10${ctx.ahuOn ? " · while AHU on" : ""}`, order: 30, tone: rogue.above.length + rogue.below.length ? "warn" : "ok" });
-      return ok ? `${zones.length} zones · band = ${ZONE_P_LO * 100}th–${ZONE_P_HI * 100}th percentile across zones per time step · rogue = beyond the band by >= ${round(ctx.dispDelta(ZONE_ROGUE_MIN_EXCESS_C, TEMP).value, 1)} ${ctx.dispDelta(0, TEMP).unit} on the same side for >= ${ZONE_ROGUE_MIN_SHARE * 100} % of samples (worst ${ZONE_ROGUE_TOP} per side): `
-        + `${rogue.above.length ? `above: ${rogue.above.map((r) => r.label).join(", ")}` : "none above"}; ${rogue.below.length ? `below: ${rogue.below.map((r) => r.label).join(", ")}` : "none below"}${filt.note()}` : noData("zone temperature");
+      // the percentile band is SQL (sql/analytics/zone_percentile_band.sql, run by the analytics hook); the browser only draws
+      if (!ctx.sqlAnalytics || !ctx.sqlAnalytics.zoneBand) throw new Error("SQL analytics engine unavailable (ctx.sqlAnalytics.zoneBand)");
+      const cols = {};
+      zones.forEach((z, i) => { cols[`z${i}`] = z.v; });
+      const byT = new Map((await ctx.sqlAnalytics.zoneBand({ t, cols }, { bucketSeconds: step / 1e3, minZones: ZONE_BAND_MIN_ZONES })).map((r) => [r.t, r]));
+      const pick = (k) => t.map((x) => { const r = byT.get(x); return r && r[k] != null ? r[k] : null; });
+      const band = { p10: pick("p10"), p50: pick("p50"), p90: pick("p90") };
+      const rogue = pickRogueZones(zones, { lo: band.p10, hi: band.p90 });
+      const option = zoneBandOption({ title: "Zones — all space temps, 10th–90th percentile band", yTitle: unit, t, zones, band, rogue, toDisp });
+      if (el.style && !el.clientHeight) el.style.height = "380px";
+      const chart = ctx.chart(el);
+      ofddRender(chart, option, "rcx_zone_temps_band");
+      // HTML legend beside the plot (the motor-weekly pattern): hover / click highlights a zone, the search box narrows the drawn zones
+      const mount = globalThis.rcxOverviewMath && globalThis.rcxOverviewMath.mountMotorLegend;
+      if (mount && typeof document !== "undefined") mount(el, chart, option.zoneLegend, document, { mode: "highlight" });
+      ctx.kpi({ id: "rogue-zones", label: "Rogue zones", value: String(rogue.above.length + rogue.below.length), sub: `${rogue.above.length} above p90 · ${rogue.below.length} below p10${ctx.ahuOn ? " · while AHU on" : ""}`, order: 30, tone: rogue.above.length + rogue.below.length ? "warn" : "ok" });
+      return `${zones.length} zones · band = ${ZONE_P_LO * 100}th–${ZONE_P_HI * 100}th percentile across zones per time step · rogue = beyond the band by >= ${round(ctx.dispDelta(ZONE_ROGUE_MIN_EXCESS_C, TEMP).value, 1)} ${ctx.dispDelta(0, TEMP).unit} on the same side for >= ${ZONE_ROGUE_MIN_SHARE * 100} % of samples (worst ${ZONE_ROGUE_TOP} per side): `
+        + `${rogue.above.length ? `above: ${rogue.above.map((r) => r.label).join(", ")}` : "none above"}; ${rogue.below.length ? `below: ${rogue.below.map((r) => r.label).join(", ")}` : "none below"}${filt.note()}`;
     },
   });
 
@@ -900,7 +904,7 @@
 
   globalThis.rcxPresetMath = {
     DEGREE_DAY_BASE_C, COMFORT_LO_C, COMFORT_HI_C, COMFORT_SP_HALF_C, defaultBand, siteBand, spHalfWidth, comfortStats, rankComfort, resetFit, pairSeries, bucketMap,
-    vavHealthStats, vavVerdict, stuckStats, stuckVerdict, rogueVavRows, vavVerdictLabel, zoneBand, pickRogueZones, ahuFilter,
+    vavHealthStats, vavVerdict, stuckStats, stuckVerdict, rogueVavRows, vavVerdictLabel, pickRogueZones, ahuFilter,
     ROGUE: { OPEN_PCT: ROGUE_OPEN_PCT, CLOSED_PCT: ROGUE_CLOSED_PCT, SHARE: ROGUE_SHARE, MIN_SAMPLES: ROGUE_MIN_SAMPLES },
     ZONE_BAND: { P_LO: ZONE_P_LO, P_HI: ZONE_P_HI, MIN_ZONES: ZONE_BAND_MIN_ZONES, ROGUE_TOP: ZONE_ROGUE_TOP, ROGUE_MIN_SHARE: ZONE_ROGUE_MIN_SHARE, ROGUE_MIN_EXCESS_C: ZONE_ROGUE_MIN_EXCESS_C },
     dailyMeans, degreeDay, monthlyDegreeDays, isCumulative, dailyEnergy, monthlySum, meterRows, outlierEquipmentIds,

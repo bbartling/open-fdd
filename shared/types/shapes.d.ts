@@ -46,6 +46,8 @@ interface RcxViewDef {
 /** #1649: sql/analytics/*.sql on an aligned grid (hooks/lib/sql-analytics.js, static/sql-analytics-client.js). */
 interface OfddSqlAnalytics {
   runtime(g: { t: number[]; cols: Record<string, (number | null)[]> }, specs: any[]): Promise<Map<string, Map<number, any>>>;
+  /** Per grid time: zones reporting and the 10th / 50th / 90th percentile (null below minZones zones). */
+  zoneBand(g: { t: number[]; cols: Record<string, (number | null)[]> }, opts: { bucketSeconds: number; minZones?: number }): Promise<{ t: number; n: number; p10: number | null; p50: number | null; p90: number | null }[]>;
   mech(g: { t: number[]; cols: Record<string, (number | null)[]> }, specs: any[]): Promise<Map<string, number[]>>;
   econ(g: { t: number[]; cols: Record<string, (number | null)[]> }): Promise<{ rows: any[]; summary: any }>;
   bas(g: { t: number[]; cols: Record<string, (number | null)[]> }): Promise<{ rows: { t: number; bas: number; web: number; d: number }[]; band: number; stats: any }>;

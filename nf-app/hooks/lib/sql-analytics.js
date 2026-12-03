@@ -171,6 +171,20 @@ function renderZoneFraction({ lo, hi, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS })
   return render("zone_satisfied_fraction", { lo: pyRepr(l), hi: pyRepr(h), max_gap_ms: gapMs(maxGapSeconds) });
 }
 
+/** open_fdd.analytics.sql_zone_band.ZONE_BAND_MIN_ZONES: percentiles across fewer zones mean nothing. */
+const ZONE_BAND_MIN_ZONES = 5;
+
+/**
+ * sql_zone_band.render_zone_band_sql: sql/analytics/zone_percentile_band.sql with the bucket width and the fewest zones of a
+ * band filled in. It reads the session relation zb_sample (zone_key, ts_ms, value; degC).
+ */
+function renderZoneBand({ bucketSeconds, minZones = ZONE_BAND_MIN_ZONES }) {
+  const b = Number(bucketSeconds), m = Math.trunc(Number(minZones));
+  if (!Number.isFinite(b) || b <= 0 || Math.round(b * 1000) <= 0) throw new Error("bucket_seconds must be a positive number");
+  if (!Number.isFinite(m) || m < 1) throw new Error("min_zones must be at least 1");
+  return render("zone_percentile_band", { bucket_ms: String(Math.round(b * 1000)), min_zones: String(m) });
+}
+
 /** sql_mech_cooling.render_mech_bins_sql (plan = { candidates, gates, oats }). */
 function renderMechBins(engine, plan, { siteId = "local", startMs = null, endMs = null, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS } = {}) {
   checkEngine(engine);
@@ -385,6 +399,30 @@ async function motorFromGrid(engine, g, specs) {
 }
 
 /**
+ * The zone temperature percentile band of an aligned grid g = { t: [ms], cols } (the Overview all-zones chart): one column
+ * per zone, degC. opts = { bucketSeconds, minZones? }. Returns [{ t, n, p10, p50, p90 }] per grid time that has a sample
+ * (the percentiles are null when fewer than minZones zones report). The math is sql/analytics/zone_percentile_band.sql.
+ */
+async function zoneBandFromGrid(engine, g, opts) {
+  const keys = Object.keys(g.cols), points = [], samples = [];
+  keys.forEach((k, i) => {
+    points.push({ point_key: `z${i}`, equipment_id: null, role: null });
+    const col = g.cols[k];
+    for (let j = 0; j < g.t.length; j++) if (col[j] != null && Number.isFinite(Number(col[j]))) samples.push([`z${i}`, g.t[j], Number(col[j])]);
+  });
+  const sql = renderZoneBand(opts);
+  const db = await openCore(engine, points, samples);
+  try {
+    await db.query("CREATE TEMP VIEW zb_sample AS SELECT point_key AS zone_key, CAST(EXTRACT(EPOCH FROM ts) * 1000 AS BIGINT) AS ts_ms, value FROM fdd.input_sample");
+    const rows = await db.query(sql);
+    const f = (v) => (v == null ? null : Number(v));
+    return rows.map((r) => ({ t: Number(r.t_ms), n: Number(r.n), p10: f(r.p10), p50: f(r.p50), p90: f(r.p90) }));
+  } finally {
+    await db.close();
+  }
+}
+
+/**
  * Mechanical-cooling hours per SI OAT bin from an aligned grid, one proof column per equip (a one-tier ladder).
  * specs: [{ key, proof: colName, oat: colName }] -> Map(key -> [hours per bin, MECH_OAT_BIN_LABELS order]).
  */
@@ -497,7 +535,7 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
 }
 
 module.exports = {
-  runtimeFromGrid, motorFromGrid, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
+  runtimeFromGrid, motorFromGrid, zoneBandFromGrid, renderZoneBand, ZONE_BAND_MIN_ZONES, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
   TS_MS, MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS, ELAPSED_MAX_GAP_SECONDS, ECON_DIAG_DT_MIN_C, BAS_WEB_BAND_C,
   pyRepr, inline, render, renderRuntime, renderZoneFraction, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
 };

@@ -148,6 +148,7 @@
       runtime: (g, specs) => run("runtime", g, specs),
       mech: (g, specs) => run("mech", g, specs),
       motor: (g, specs) => run("motor", g, specs),
+      zoneBand: (g, opts) => run("zoneband", g, [{ bucket_seconds: opts.bucketSeconds, min_zones: opts.minZones }]),
       econ: (g) => run("econ", g),
       bas: (g) => run("bas", g),
     };

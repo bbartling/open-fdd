@@ -51,6 +51,7 @@
     "/rules/analytics/motor_weekly_runtime.sql": "rules/analytics/motor_weekly_runtime.sql",
     "/rules/analytics/motor_weekly_runtime_skipped.sql": "rules/analytics/motor_weekly_runtime_skipped.sql",
     "/rules/analytics/zone_satisfied_fraction.sql": "rules/analytics/zone_satisfied_fraction.sql",
+    "/rules/analytics/zone_percentile_band.sql": "rules/analytics/zone_percentile_band.sql",
     "/rules/pack-postgres.json": "rules/pack-postgres.json",
     "/static/app-core.js": "static/app-core.js",
     "/static/app.js": "static/app.js",
