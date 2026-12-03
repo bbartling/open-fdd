@@ -414,7 +414,7 @@ async function sqlGrid(args) {
     try { return JSON.parse(raw); } catch (_) { throw new ToolError(`sql_grid: args.${k} is not JSON`); }
   };
   const asTool = (f) => { try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(errText(e)); } };
-  const g = asTool(() => wire.decodeGrid(parse('grid')));
+  const g = asTool(() => wire.decodeGrid(parse('grid'), { maxCols: kind === 'zoneband' ? wire.LIMITS.zoneCols : wire.LIMITS.cols }));
   const specs = kind === 'runtime' || kind === 'motor' || kind === 'zoneband' || kind === 'mech' ? asTool(() => wire.checkSpecs(parse('specs'))) : null;
   const run = { runtime: () => SA.runtimeFromGrid('duckdb', g, specs), motor: () => SA.motorFromGrid('duckdb', g, specs),
     zoneband: () => SA.zoneBandFromGrid('duckdb', g, { bucketSeconds: specs[0] && specs[0].bucket_seconds, minZones: specs[0] && specs[0].min_zones }),

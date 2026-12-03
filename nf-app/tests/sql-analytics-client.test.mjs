@@ -103,6 +103,13 @@ test("sql_grid validates every dimension BEFORE expanding anything (untrusted St
   // the largest supported request still decodes
   const big = wire.decodeGrid({ t: { t0: 0, step: 300e3, n: L.rows }, cols: { a: [[1, L.rows]] } });
   assert.equal(big.cols.a.length, L.rows);
+  // one column per zone: zoneband may carry more columns than the other kinds (a campus), still inside the cell budget
+  const wide = { t: [1, 2], cols: Object.fromEntries(Array.from({ length: L.cols + 1 }, (_, i) => [`z${i}`, [[20, 2]]])) };
+  assert.throws(() => wire.decodeGrid(wide), /columns exceeds the supported 256/);
+  assert.equal(Object.keys(wire.decodeGrid(wide, { maxCols: L.zoneCols }).cols).length, L.cols + 1);
+  const zb = await hook.handle({ sdk: { logEvent: () => {} }, args: { tool: "sql_grid", kind: "zoneband", grid: JSON.stringify(wide),
+    specs: JSON.stringify([{ bucket_seconds: 1, min_zones: 5 }]) } });
+  assert.equal(zb.ok, true, zb.error);
 });
 
 test("sql_grid refuses a bad kind or grid; the client turns that into an error", async () => {
