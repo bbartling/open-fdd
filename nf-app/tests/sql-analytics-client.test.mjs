@@ -227,3 +227,49 @@ test("box plots: one column per series and proof signal is accepted past the 256
   const over = { t: [1, 2], cols: Object.fromEntries(Array.from({ length: L.boxCols + 1 }, (_, i) => [`s${i}`, [[1, 2]]])) };
   assert.throws(() => wire.decodeGrid(over, { maxCols: L.boxCols }), /columns exceeds the supported 4096/);
 });
+
+// A fake NF runs API for hookCall: `runs` is newest first, pids are strings, page_size/page_offset page it like NF.
+function runsHarness(mkRuns, { ours = "5" } = {}) {
+  const src = readFileSync(new URL("../static/sql-analytics-client.js", import.meta.url), "utf8");
+  const urls = [];
+  const answer = JSON.stringify({ ok: true, result: { mine: true } });
+  const done = (pid) => ({ pid, state: "STATE_SUCCESS", results: { a: { events: [{ message: answer }] } } });
+  const ctx = vm.createContext({ setTimeout: (f) => setTimeout(f, 0), location: { pathname: "/apps/static/open-fdd/index.html" },
+    api: async (p, body) => {
+      if (body) return { pid: ours };
+      urls.push(p);
+      if (urls.length > 3) throw new Error("stop polling");   // lets a never-found run end the test
+      const q = new URL(p, "http://x").searchParams;
+      const all = mkRuns(done);
+      const off = Number(q.get("page_offset") || 0), size = Number(q.get("page_size"));
+      return { runs: all.slice(off, off + size), totalCount: String(all.length) };
+    } });
+  vm.runInContext(src, ctx);
+  return { call: () => ctx.ofddSqlAnalyticsWire.hookCall({ tool: "sql_grid" }), urls };
+}
+
+test("hookCall finds its run past page one by page_offset when 12 newer runs started meanwhile", async () => {
+  const h = runsHarness((done) => [...Array.from({ length: 12 }, (_, i) => ({ pid: String(17 - i), state: "STATE_RUNNING" })), done("5")]);
+  assert.deepEqual(JSON.parse(JSON.stringify(await h.call())), { ok: true, result: { mine: true } });
+  assert.ok(h.urls.some((u) => /page_size=1&page_offset=12&/.test(u)), h.urls.join("\n"));
+});
+
+test("hookCall falls back to a small window when a pid is missing from the list", async () => {
+  const pids = [17, 16, 15, 14, 13, 12, 11, 9, 8, 7, 6];   // pid 10 never listed, so ours (5) sits at index 11, not 12
+  const h = runsHarness((done) => [...pids.map((n) => ({ pid: String(n), state: "STATE_RUNNING" })), done("5")]);
+  assert.equal((await h.call()).ok, true);
+  assert.ok(h.urls.some((u) => /page_size=1&page_offset=12&/.test(u)) && h.urls.some((u) => /page_size=10&page_offset=7&/.test(u)), h.urls.join(" "));
+});
+
+test("hookCall: a run on page one costs one runs request, with no offset", async () => {
+  const h = runsHarness((done) => [{ pid: "6", state: "STATE_RUNNING" }, done("5")]);
+  assert.equal((await h.call()).ok, true);
+  assert.equal(h.urls.length, 1);
+  assert.ok(!h.urls[0].includes("page_offset"));
+});
+
+test("hookCall: non-numeric pids never ask for an offset", async () => {
+  const h = runsHarness((done) => [...Array.from({ length: 12 }, (_, i) => ({ pid: `x${i}`, state: "STATE_RUNNING" })), done("abc")], { ours: "abc" });
+  await assert.rejects(h.call(), /stop polling/);
+  assert.ok(h.urls.length > 1 && h.urls.every((u) => !u.includes("page_offset")), h.urls.join("\n"));
+});
