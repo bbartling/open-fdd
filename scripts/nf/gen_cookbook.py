@@ -462,7 +462,7 @@ construction; `to_imperial` / `from_imperial` in the [harness](parity-harness.ht
 
 **Fraction parameters.** `frac` rule parameters travel as PERCENT on the wire and the runner divides by 100 (`CookbookParam.__post_init__`), so tests pass 50.0 while SQL gets 0.5.
 
-**Rule 85.** SCHED-MOTOR-OFFHRS parity compares the rule on a pre-injected `zone_satisfied_fraction`; the hook's derivation of that fraction (per-AHU and site-wide, minimum valid share) is tested in `nf-app/tests/zone-fraction.test.mjs`, not in the parity legs.
+**Rule 85.** SCHED-MOTOR-OFFHRS parity compares the rule on a pre-injected `zone_satisfied_fraction`; the hook's derivation of that fraction is tested in `nf-app/tests/zone-fraction.test.mjs`, not in the parity legs.
 
 **Third leg: the SPARQL client.** The CI job
 `pandas == SQL == SPARQL-client` serves the synthetic data as a synthetic NF and fetches it through the shipped `sparql-data` hook
