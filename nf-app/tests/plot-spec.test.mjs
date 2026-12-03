@@ -88,8 +88,8 @@ test("color_key: FNV-1a of the uuid, stable, 0-11", () => {
 test("never binds across sites (both sites have an AHU-1)", () => {
   const a = spec.buildPresetSpec(model, "ahu_mats", [equipOf("site-a/AHU-1")], cases.window, { catalog });
   const b = spec.buildPresetSpec(model, "ahu_mats", [equipOf("site-b/AHU-1")], cases.window, { catalog });
-  assert.equal(a.series.length, 1);
-  assert.equal(b.series.length, 1);
+  assert.equal(a.series[0].role, "mixed_air_temperature");   // then the fan gate series
+  assert.equal(b.series[0].role, "mixed_air_temperature");
   assert.notEqual(a.series[0].point_uuid, b.series[0].point_uuid);
   assert.throws(() => spec.buildPresetSpec(model, "ahu_mats", [equipOf("site-a/AHU-1"), equipOf("site-b/AHU-1")], cases.window, { catalog }), /one site/);
 });

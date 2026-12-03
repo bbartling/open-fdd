@@ -35,7 +35,7 @@ function load(fetchData = new Map()) {
 
 // vav_flows (zone airflow timeseries) was removed on purpose; the VAV box plots (vav_damper_box, vav_reheat_valve_box, vav_reheat_dats) take its place
 // in the VAV group, and replace the old vav_positions timeseries.
-const IDS = ["zone_comfort_rank", "zone_temps", "ahu_dats", "ahu_mats", "ahu_rats", "ahu_dampers", "duct_static_box",
+const IDS = ["zone_comfort_rank", "zone_temps", "ahu_dats", "ahu_dats_box", "ahu_mats", "ahu_rats", "ahu_dampers", "duct_static_box",
   "duct_static_ts", "ahu_sat_reset_scatter", "hw_reset_scatter", "chw_reset_scatter", "cw_reset_scatter",
   "vav_damper_box", "vav_reheat_valve_box", "vav_reheat_dats", "vav_health", "fan_speeds", "meter_elec_cdd", "meter_gas_hdd", "chw_temps_ts", "cw_temps_ts"];
 
@@ -520,6 +520,79 @@ test("VAV box plots: no fan signal means no run proof (unfiltered, said in the n
   assert.match(r.note, /1 with fewer than 5 samples not drawn/);
   assert.deepEqual(Array.from(r.rendered[0].option.xAxis.data), ["VAV-1"]);
   await assert.rejects(() => renderVav("vav_damper_box", model, data, { sqlAnalytics: {} }), /ctx\.sqlAnalytics\.boxPlot/);
+});
+
+/** Two AHUs; AHU-1 has a fan status, AHU-2 has no fan signal. Returns the model and the bound AHU equips of one view. */
+const ahuSite = () => {
+  const pt = (name, equip, markers, extra = {}) => rec(name, "POINT", { siteRef: "s", equipRef: equip, markers, kind: "Number", ...extra });
+  const per = (a, k) => [
+    pt(`${k}-DAT`, a, "point,sensor,discharge,air,temp,his", { class: "discharge-air-temp-sensor", unit: "°F" }),
+    pt(`${k}-MAT`, a, "point,sensor,mixed,air,temp,his", { class: "mixed-air-temp-sensor", unit: "°F" }),
+    pt(`${k}-RAT`, a, "point,sensor,return,air,temp,his", { class: "return-air-temp-sensor", unit: "°F" }),
+    pt(`${k}-OAD`, a, "point,cmd,outside,damper,his", { class: "outside-damper-cmd", unit: "%" }),
+  ];
+  return {
+    sites: [rec("S", "SITE", { id: "s" })],
+    equips: ["AHU-1", "AHU-2"].map((a) => rec(a, "EQUIPMENT", { id: a, siteRef: "s", markers: "equip,ahu" })),
+    devices: [],
+    points: [pt("A1-FAN", "AHU-1", "point,sensor,fan,run,his", { kind: "Bool" }), ...per("AHU-1", "A1"), ...per("AHU-2", "A2")],
+  };
+};
+async function renderAhu(id, data, extra, f = boxFrame()) {
+  const model = ahuSite(), ctx = load(data);
+  const m = { ...model, points: model.points.map(ctx.toPoint) };
+  const view = Array.from(ctx.get("RCX_VIEWS")).find((v) => v.id === id);
+  const equips = ctx.rcxBind(view, model.equips, m, catalog);
+  const note = await view.render(f.el, ctx.rcxContext(view, equips, 48, m, catalog, null, "UTC", extra));
+  return { ctx, note, f, view };
+}
+
+test("AHU box plots: one box per AHU, its own fan is the run proof, the checkbox re-runs the SQL, temperatures show in display units, no fault lanes", async () => {
+  const fan = hourly(Array.from({ length: 48 }, (_, i) => (i < 24 ? 1 : 0)));
+  const data = new Map([["u-A1-FAN", fan],
+    ["u-A1-DAT", hourly(rep(55, 48))], ["u-A2-DAT", hourly(rep(60, 48))], ["u-A1-MAT", hourly(rep(50, 48))], ["u-A2-MAT", hourly(rep(52, 48))],
+    ["u-A1-RAT", hourly(rep(72, 48))], ["u-A2-RAT", hourly(rep(73, 48))], ["u-A1-OAD", hourly(rep(0.4, 48))], ["u-A2-OAD", hourly(rep(30, 48))]]);
+  const calls = [], f = boxFrame();
+  const { ctx, note } = await renderAhu("ahu_dats_box", data, { sqlAnalytics: boxStub(calls, { "AHU-1": { p25: 15, median: 20, p75: 25, whisker_lo: 10, whisker_hi: 30 } }) }, f);
+  assert.equal(calls.length, 1);
+  const c = calls[0];
+  assert.deepEqual(Array.from(c.o.series, (s) => [s.equip, s.role]), [["AHU-1", "discharge_air_temperature"], ["AHU-2", "discharge_air_temperature"]]);
+  assert.equal(c.o.useFilter, true, "fan-running filter on by default");
+  assert.deepEqual(Array.from(c.o.proofs, (p) => [p.equip, p.assumed]), [["AHU-1", false]], "AHU-1's own fan; AHU-2 has no fan signal, so no run proof");
+  assert.deepEqual(Array.from(c.g.cols[c.o.proofs[0].col].slice(22, 26)), [1, 1, 0, 0]);
+  assert.ok(Math.abs(c.g.cols.v0[0] - (55 - 32) * 5 / 9) < 1e-6, "SI (degC) goes to the hook; the browser does no statistics");
+  const o = ctx.rendered[0].option;
+  assert.equal(ctx.rendered[0].name, "rcx_ahu_dats_box");
+  assert.deepEqual(Array.from(o.xAxis.data), ["AHU-1", "AHU-2"]);
+  assert.deepEqual(Array.from(o.series[0].data[0].value), [50, 59, 68, 77, 86], "SI statistics shown as degF");
+  assert.match(o.yAxis.name, /°F/);
+  assert.equal(o.series.length, 2, "boxes and outliers only: no fault lane series");
+  assert.match(note, /1 filtered by the AHU's own fan/);
+  assert.match(note, /1 no run proof, all samples kept/);
+  f.checkbox().checked = false;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls[1].o.useFilter, false);
+  assert.match(f.kids[0].children[1].textContent, /fan filter off/);
+  f.checkbox().checked = true;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls[2].o.useFilter, true);
+
+  // damper positions go to the hook in percent (0-1 fractions scaled per sample) and show as percent
+  const dcalls = [];
+  const d = await renderAhu("ahu_dampers", data, { sqlAnalytics: boxStub(dcalls) });
+  assert.deepEqual(Array.from(dcalls[0].o.series, (s) => s.role), ["outdoor_air_intake_damper_position_command", "outdoor_air_intake_damper_position_command"]);
+  assert.deepEqual(Array.from(dcalls[0].g.cols.v0.slice(0, 2)), [40, 40]);
+  assert.deepEqual(Array.from(dcalls[0].g.cols.v1.slice(0, 2)), [30, 30]);
+  assert.match(d.ctx.rendered[0].option.yAxis.name, /% open/);
+  // mixed and return air temperatures are the same builder
+  for (const [id, role] of [["ahu_mats", "mixed_air_temperature"], ["ahu_rats", "return_air_temperature"]]) {
+    const k = [];
+    await renderAhu(id, data, { sqlAnalytics: boxStub(k) });
+    assert.equal(k[0].o.series[0].role, role);
+  }
+  await assert.rejects(() => renderAhu("ahu_mats", data, { sqlAnalytics: {} }), /ctx\.sqlAnalytics\.boxPlot/);
 });
 
 test("VAV box plots: a fleet over the column or cell budget goes to the hook in batches that are concatenated", async () => {
