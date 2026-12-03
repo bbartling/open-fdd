@@ -15,6 +15,7 @@ nav_order: 6
 | PR tier | `parity.yml`: 2 equipment × 3 days, `basic` and `edge`. Standalone PostgreSQL image `postgres:17.12`. |
 | Nightly and pre-release | `parity-stress.yml`: cron `41 7 * * *`, and `workflow_dispatch` with input `ref`. 4×3 seeds 0–4 and 8×7 seed 0, `basic` and `edge`. |
 | Rule speed | `sql-bench.yml` (`tests/parity/bench.py`): weekly cron `17 7 * * 1` and `workflow_dispatch`. Time per rule on Python DuckDB, DuckDB over Parquet and PostgreSQL at 4×7, 16×7 and 16×28; flags a rule whose time grows faster than its data. Not a gate. |
+| Portability | `sql-portability.yml` (`scripts/check_sql_portability.py`, sqlglot `30.33.0`): every rule transpiles from PostgreSQL to DuckDB, SQLite, Spark, Databricks, Snowflake, BigQuery, Trino, ClickHouse and SQL Server. Pack helpers (`try_double`, `mask_sweep_val`) and NOT NULL window keys are listed in the script; anything else fails. |
 | Timescale | `nf-app-ci.yml` job `TimescaleDB integration`: image `timescale/timescaledb:2.32.1-pg17`, 8 equipment × 7 days. |
 | Tutorial only | `duckdb-tutorial.yml` runs when the tutorial, the parity package or `pack-postgres.json` changes. It is not the rule-pack stress run. |
 | Who calls the PR tier | `security.yml` calls `parity.yml` on every pull request, on push to `master` and `release/**`, weekly, and on `workflow_dispatch`. |

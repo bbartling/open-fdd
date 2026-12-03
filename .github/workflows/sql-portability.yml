@@ -1,0 +1,48 @@
+# SQL portability gate: every rule of the shipped pack must transpile from PostgreSQL to DuckDB, SQLite, Spark,
+# Databricks, Snowflake, BigQuery, Trino, ClickHouse and SQL Server (scripts/check_sql_portability.py, sqlglot pinned).
+# It proves the SQL translates, not that it runs; the execution legs are the parity workflows.
+name: SQL portability
+
+on:
+  push:
+    branches: [master, "release/**"]
+    paths:
+      - "sql/**"
+      - "scripts/check_sql_portability.py"
+      - "tests/test_sql_portability.py"
+      - ".github/workflows/sql-portability.yml"
+  pull_request:
+    paths:
+      - "sql/**"
+      - "scripts/check_sql_portability.py"
+      - "tests/test_sql_portability.py"
+      - ".github/workflows/sql-portability.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portability:
+    name: rules transpile to every target dialect
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install (sqlglot pinned, as in the script)
+        run: python -m pip install --quiet "sqlglot==30.33.0" pytest
+      - name: Check
+        run: |
+          python scripts/check_sql_portability.py --md portability.md --json portability.json
+          cat portability.md >> "$GITHUB_STEP_SUMMARY"
+          python -m pytest -q tests/test_sql_portability.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sql-portability
+          path: portability.*
