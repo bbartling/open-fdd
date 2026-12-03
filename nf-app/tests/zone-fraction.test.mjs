@@ -261,7 +261,7 @@ function scriptedClient(script = {}) {
 
 test("timescale engine: zoneSatisfiedFraction loads the two session tables, runs the shared SQL, drops them", async () => {
   const sqlOut = SA.renderZoneFraction({ lo: LO, hi: HI, maxGapSeconds: 3600 });
-  const client = scriptedClient({ "FROM zsf_grid g": { rows: [
+  const client = scriptedClient({ "LEFT JOIN valid v": { rows: [
     { t_ms: "1000", n_valid: "2", n_satisfied: "1", zone_satisfied_fraction: "0.5" },
     { t_ms: "2000", n_valid: "0", n_satisfied: null, zone_satisfied_fraction: null }] } });
   const eng = await engines.createEngine({ kind: "timescale", pack: { rules: {}, contract: { history: [] } }, client });
