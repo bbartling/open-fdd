@@ -17,7 +17,7 @@ Need NF 3.10 or newer and a console login. Keep the env file outside git (`NF_CO
 4. Verify: page loads at `/api/v1/apps/static/open-fdd/`, no console errors, live values, hooks ran.
 
 Rules: never run builds, npm installs or tests on a small box; never write BACnet to field devices without the
-owner's approval; static files are cached 5 minutes (use `?v=N`); `application.id` must equal the slug of `application.name`.
+owner's approval; NF caches js/css 1 hour and json/html 5 minutes (use `?v=N`); `application.id` must equal the slug of `application.name`.
 After NF login is enabled the manifest needs `auth.apiKey.scopes`. See `docs/install.md`.
 
 Installing, upgrading, removing an old version or debugging a 401: use the `install-upgrade-troubleshoot` skill (run `doctor` first).

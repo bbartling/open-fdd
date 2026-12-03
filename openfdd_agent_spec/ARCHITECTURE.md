@@ -16,7 +16,7 @@ remote access (Normal Online) and config backups. Open-FDD adds a UI and hooks. 
 | Manifest | `nf-app/app.json` (application, file map, hooks) | read by `nf_app_sync.py` / the NF MCP |
 
 The UI and the `fdd` hook share code: the hook loads `static/model.js`, `fdd.js`, `units.js` and the catalog, so they
-cannot disagree about binding or units. NF caches static files for 5 minutes.
+cannot disagree about binding or units. NF caches app js/css for 1 hour and json/html for 5 minutes.
 
 ## Deployment backends
 
