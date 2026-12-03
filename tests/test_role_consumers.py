@@ -7,6 +7,7 @@ that nothing uses any more fails the test, so the list cannot go stale.
 """
 from __future__ import annotations
 
+import ast
 import importlib
 import json
 import math
@@ -50,6 +51,17 @@ EXEMPTIONS: dict[str, str] = {
     "nat-gas-flow": f"pandas-only gas meter key in metering.py; {_5_1}",
     "gas-therm-rate": f"pandas-only gas meter key in metering.py; {_5_1}",
     "bas-outside-air-temp": f"pandas-style BAS outside-air key in sql_runtime OAT_ROLES; {_5_1}",
+    "equipment-enable": f"pandas/Haystack-style run-proof key in core.py; {_5_1}",
+    "motor-on": f"pandas/Haystack-style motor run key in charts.py and units.py; {_5_1}",
+    "zone-damper": f"pandas/Haystack-style damper fallback column in vav_health.py; {_5_1}",
+    "zone-humidity": f"pandas/Haystack-style zone humidity key in the display-unit map of units.py; {_5_1}",
+    "hw-pump-status": f"pandas/Haystack-style pump status key in the display-unit map of units.py; {_5_1}",
+    "control-output-pct": f"pandas-only control-output sweep key in the display-unit map of units.py; {_5_1}",
+    "compressor-stage": "run-proof label for the OR of the compressor-stage-N columns (core.py, sql_mech_cooling), not a point role",
+    "tower_status": "internal signal label for cooling-tower run state in core.py pump/tower discovery; stays a tag",
+    "outside-air-enthalpy": f"pandas/Haystack-style weather key in the SITE_ROLES of anomaly/activity.py; {_5_1}",
+    "outside-air-dewpoint-temp": f"pandas/Haystack-style weather key in the SITE_ROLES of anomaly/activity.py; {_5_1}",
+    "outside-air-wetbulb-temp": f"pandas/Haystack-style weather key in the SITE_ROLES of anomaly/activity.py; {_5_1}",
     "fan": "internal economizer SQL tag (ROLES in sql_economizer.py), not a point role; stays a tag",
     "oat": "internal economizer SQL tag (ROLES in sql_economizer.py), not a point role; stays a tag",
 }
@@ -71,6 +83,22 @@ UNIT_SI = {"DEG_C": "°C", "PA": "Pa", "L-PER-SEC": "L/s", "PERCENT": "%", "PERC
 
 ANALYTICS_MODULES = ("core", "metering", "point_stats", "box_plot", "sql_runtime", "sql_economizer", "sql_mech_cooling")
 CONST_NAME = re.compile(r"(ROLES|ROLE_ORDER|_STAGES|_MODE)$")
+# Role literals of modules that hold no role constant: every string that looks like a role, found with ast.
+LITERAL_MODULES = ("core", "charts", "units", "vav_health", "sql_mech_cooling", "topology_enrich", "load_satisfaction",
+                   "anomaly/activity", "box_plot")
+_ROLE_WORD = r"(?:temperature|status|command|position|setpoint|pressure|power|energy|fraction|current|humidity|rate)"
+PY_SNAKE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*_" + _ROLE_WORD + "$")
+PY_HYPHEN = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$")
+# Strings that match the shape above but are not point roles.
+NOT_ROLES: dict[str, str] = {
+    "enable_setpoint": "substring of a name filter in core.py",
+    "maximum_rate": "event field name in core.py",
+    "assessed_fraction": "output field name in anomaly/activity.py",
+    "filter_status": "output column name in box_plot.py",
+    "utf-8": "file encoding",
+    "web-oa": "name prefix test in anomaly/activity.py",
+}
+JS_QUANTITY_FILE = "nf-app/hooks/lib/engines.js"
 JS_FILES = ("nf-app/hooks/fdd.js", "nf-app/hooks/analytics.js", "nf-app/hooks/lib/sql-analytics.js")
 # A quoted snake_case token ending in a role-like word, or a JS constant whose name says ROLE.
 JS_LITERAL = re.compile(
@@ -111,6 +139,17 @@ def _python_roles() -> dict[str, set[str]]:
     return out
 
 
+def _literal_roles() -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for mod in LITERAL_MODULES:
+        rel = f"open_fdd/analytics/{mod}.py"
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+        names = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                 and (PY_SNAKE.match(n.value) or PY_HYPHEN.match(n.value)) and n.value not in NOT_ROLES}
+        out[rel] = names
+    return out
+
+
 def _json_roles() -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     motor = _json("sql/analytics/motor_roles.json")
@@ -132,11 +171,15 @@ def _js_roles() -> dict[str, set[str]]:
         for init in JS_ROLE_CONST.findall(text):
             names.update(JS_QUOTED.findall(init))
         out[rel] = names
+    text = (ROOT / JS_QUANTITY_FILE).read_text(encoding="utf-8")
+    block = re.search(r"const QUANTITY = \{(.*?)^\};", text, re.S | re.M)
+    assert block, "QUANTITY map not found in engines.js"
+    out[f"{JS_QUANTITY_FILE} QUANTITY"] = set(re.findall(r"([a-z][a-z0-9_]*):", block.group(1)))
     return out
 
 
 def _consumers() -> dict[str, set[str]]:
-    merged = {**_python_roles(), **_json_roles(), **_js_roles()}
+    merged = {**_python_roles(), **_literal_roles(), **_json_roles(), **_js_roles()}
     return {src: names for src, names in merged.items() if names}
 
 
@@ -150,13 +193,16 @@ def _is_contract_role(name: str) -> bool:
 
 def test_collection_is_not_vacuous():
     sources = _consumers()
-    assert len(sources) >= 15, sorted(sources)
+    assert len(sources) >= 25, sorted(sources)
     for must in ("sql/analytics/motor_roles.json", "sql/fdd/run_proof.json", "nf-app/hooks/fdd.js",
                  "nf-app/hooks/analytics.js", "open_fdd.analytics.point_stats.METER_ROLES",
-                 "open_fdd.analytics.box_plot.BOX_ROLES", "sql_mech_cooling._ladder(CHW_PLANT)"):
+                 "open_fdd.analytics.box_plot.BOX_ROLES", "sql_mech_cooling._ladder(CHW_PLANT)",
+                 "open_fdd/analytics/core.py", "open_fdd/analytics/charts.py", "open_fdd/analytics/units.py",
+                 "open_fdd/analytics/vav_health.py", "open_fdd/analytics/sql_mech_cooling.py",
+                 "open_fdd/analytics/anomaly/activity.py", "nf-app/hooks/lib/engines.js QUANTITY"):
         assert must in sources, must
     used = _used_names()
-    assert {"zone_air_temperature", "supply_fan_command", "chiller_command", "operating_status"} <= used
+    assert {"equipment-enable", "motor-on", "zone-damper", "zone_air_temperature", "supply_fan_command", "chiller_command", "operating_status"} <= used
 
 
 def test_every_consumed_role_is_a_contract_role_or_an_exemption():
@@ -241,3 +287,40 @@ def test_pid_hunting_limits_are_in_the_percent_unit_of_the_command_roles():
                "heating_valve_position_command", "outdoor_air_intake_damper_position_command"))
     # An 8 % standard deviation is 8 percentage points on a 0-100 role, so the variance limit is 64.
     assert math.isclose(point_stats.PID_VAR_LIMIT_COMMAND, 64.0)
+
+
+# units.py names a display unit per role; it must agree with the contract scale (the roles file), family by family.
+DISPLAY_UNIT_SCALES = {"°F": {"DEG_C"}, "%": {"PERCENT", "PERCENT_RH"}, "bool": {"boolean"}, "in. w.c.": {"PA"},
+                       "cfm": {"L-PER-SEC"}}
+# Known disagreements, each with a strict xfail below.
+UNITS_DISAGREEMENTS = {"supply_fan_command"}
+
+
+def _units_disagreements() -> set[str]:
+    from open_fdd.analytics.units import DEFAULT_ROLE_UNITS
+
+    contract = _json("sql/fdd/input_contract.json")["roles"]
+    out = set()
+    for role, unit in DEFAULT_ROLE_UNITS.items():
+        if role in contract and unit in DISPLAY_UNIT_SCALES and contract[role]["scale"] not in DISPLAY_UNIT_SCALES[unit]:
+            out.add(role)
+    return out
+
+
+def test_units_py_agrees_with_the_contract_scale_except_known_gaps():
+    assert _units_disagreements() == UNITS_DISAGREEMENTS
+
+
+@pytest.mark.xfail(strict=True, reason="5.1.0 (#1832): units.py labels supply_fan_command '%'; the contract says boolean. "
+                   "Changing it moves the fan out of the pct lane and out of the FC1 fan-percent plot, so it is not a label-only fix")
+def test_units_py_supply_fan_command_is_boolean():
+    from open_fdd.analytics.units import DEFAULT_ROLE_UNITS
+
+    assert DEFAULT_ROLE_UNITS["supply_fan_command"] == "bool"
+
+
+def test_box_plot_heating_valve_position_is_a_contract_only_feedback_role():
+    """BOX_ROLES reads history by role. heating_valve_position is a roles-file feedback role (PERCENT), not a rule
+    input, so it is not an input_contract column and needs no exemption."""
+    assert "heating_valve_position" in roles_by_name()
+    assert "heating_valve_position" not in _json("sql/fdd/input_contract.json")["roles"]
