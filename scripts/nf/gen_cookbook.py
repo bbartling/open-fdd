@@ -208,7 +208,7 @@ def parity_line(d: dict, rid: str) -> str:
 NEEDED_NOTE = {
     "SCHED-MOTOR-OFFHRS": {
         "occupancy_status": "required (the FDD hook synthesizes it from the occupancy schedule when no point is bound)",
-        "zone_satisfied_fraction": "required (the FDD hook computes it from the VAV zone temperatures)",
+        "zone_satisfied_fraction": "required (the FDD hook computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report)",
         **{r: "one motor proof required (status ranked before command)" for r in (
             "supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status",
             "compressor_operating_status", "supply_fan_command", "chilled_water_pump_command", "condenser_water_pump_command",

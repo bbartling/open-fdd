@@ -1550,7 +1550,7 @@ Motor on while unoccupied and zones satisfied.
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | — | `occupancy_status` | `occupancy_status` | — | Status | 0/1 | bool | 0 or 1 | required (the FDD hook synthesizes it from the occupancy schedule when no point is bound) |
-| — | `zone_satisfied_fraction` | `zone_satisfied_fraction` | — | Command or position | % | % | 0 to 100 | required (the FDD hook computes it from the VAV zone temperatures) |
+| — | `zone_satisfied_fraction` | `zone_satisfied_fraction` | — | Command or position | % | % | 0 to 100 | required (the FDD hook computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report) |
 | — | `supply_fan_operating_status` | `supply_fan_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
 | — | `pump_operating_status` | `pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
 | — | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | — | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |

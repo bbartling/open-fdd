@@ -3,7 +3,8 @@
 Per grid timestamp, the fraction (0-1) of a site's VAV zones whose ``zone_air_temperature`` (degC) is inside the zone
 band ``[lo, hi]`` (both edges inclusive). A zone counts only while its latest sample at or before the timestamp is no
 older than ``max_gap_seconds`` (as-of backward, 3600 s = MAX_GAP_HOURS, the run-proof convention of
-``sql/fdd/run_proof.json``). No valid zone at a timestamp gives ``None`` (unknown, never 0). It is the input
+``sql/fdd/run_proof.json``). Fewer valid zones at a timestamp than ``min_valid_zones(n_zones, min_valid_share)`` (default
+share 0.5 of the zones the scope serves, at least one) gives ``None`` (unknown, never 0 or 1); share 0 keeps any valid zone. It is the input
 ``zone_satisfied_fraction`` of SCHED-MOTOR-OFFHRS, supplied by the FDD hook, not read from a point.
 
 The packaged copy ``open_fdd/data/zone_satisfied_fraction.sql`` is byte-identical to the repo file (a test checks it).
@@ -24,6 +25,22 @@ from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.sql_anomaly import normalize_engine
 
 COLUMNS = ("t_ms", "n_valid", "n_satisfied", "zone_satisfied_fraction")
+DEFAULT_MIN_VALID_SHARE = 0.5
+
+
+def min_valid_zones(n_zones: int | None, min_valid_share: float = DEFAULT_MIN_VALID_SHARE) -> int:
+    """Fewest valid zones that may decide a time step: ``ceil(share * n_zones)``, at least 1 (1e-9 guards float error).
+
+    ``n_zones`` is the number of zones the scope serves (not the number with samples); ``None`` or 0 gives 1.
+    Mirrored by ``minValidZones`` in ``nf-app/hooks/lib/sql-analytics.js``.
+    """
+    share = _finite("min_valid_share", min_valid_share)
+    if share < 0 or share > 1:
+        raise ValueError("min_valid_share must be between 0 and 1")
+    n = 0 if n_zones is None else int(n_zones)
+    if n < 0:
+        raise ValueError("n_zones must not be negative")
+    return max(1, math.ceil(share * n - 1e-9))
 
 
 def zone_fraction_sql_template() -> str:
@@ -48,11 +65,13 @@ def _check_band(lo: float, hi: float, max_gap_seconds: float) -> tuple[float, fl
     return lo, hi, int(round(gap * 1000.0))
 
 
-def render_zone_fraction_sql(lo: float, hi: float, max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS) -> str:
-    """The query with checked literals: comment lines dropped, ``{lo}`` / ``{hi}`` (Python repr floats) and ``{max_gap_ms}``."""
+def render_zone_fraction_sql(lo: float, hi: float, max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
+                             n_zones: int | None = None, min_valid_share: float = DEFAULT_MIN_VALID_SHARE) -> str:
+    """The query with checked literals: comment lines dropped, ``{lo}`` / ``{hi}`` (Python repr floats), ``{max_gap_ms}``, ``{min_valid}``."""
     lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
+    min_valid = min_valid_zones(n_zones, min_valid_share)
     body = "\n".join(ln for ln in zone_fraction_sql_template().splitlines() if not ln.lstrip().startswith("--"))
-    return body.format(lo=repr(lo), hi=repr(hi), max_gap_ms=gap_ms)
+    return body.format(lo=repr(lo), hi=repr(hi), max_gap_ms=gap_ms, min_valid=min_valid)
 
 
 def _clean(samples: Iterable[tuple] | pd.DataFrame) -> pd.DataFrame:
@@ -73,9 +92,12 @@ def zone_satisfied_fraction_pandas(
     lo: float,
     hi: float,
     max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
+    n_zones: int | None = None,
+    min_valid_share: float = DEFAULT_MIN_VALID_SHARE,
 ) -> pd.DataFrame:
     """The reference: columns :data:`COLUMNS`, one row per grid timestamp (sorted, duplicates kept once)."""
     lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
+    min_valid = min_valid_zones(n_zones, min_valid_share)
     t = np.array(sorted({int(x) for x in grid}), dtype="int64")
     n_valid = np.zeros(len(t), dtype="int64")
     n_sat = np.zeros(len(t), dtype="int64")
@@ -92,9 +114,9 @@ def zone_satisfied_fraction_pandas(
         n_valid += valid
         n_sat += valid & (v >= lo) & (v <= hi)
     with np.errstate(invalid="ignore", divide="ignore"):
-        frac = np.where(n_valid > 0, n_sat / np.maximum(n_valid, 1), np.nan)
+        frac = np.where(n_valid >= min_valid, n_sat / np.maximum(n_valid, 1), np.nan)
     out = pd.DataFrame({"t_ms": t, "n_valid": n_valid, "n_satisfied": n_sat, "zone_satisfied_fraction": frac})
-    out["zone_satisfied_fraction"] = pd.Series([float(f) if n else None for f, n in zip(frac, n_valid)], dtype=object, index=out.index)
+    out["zone_satisfied_fraction"] = pd.Series([float(f) if n >= min_valid else None for f, n in zip(frac, n_valid)], dtype=object, index=out.index)
     return out
 
 
@@ -114,10 +136,11 @@ def load_zone_relations(conn: Any, engine: str, samples: Iterable[tuple] | pd.Da
         conn.executemany("INSERT INTO zsf_grid VALUES (?)", [(x,) for x in t])
 
 
-def run_zone_fraction_sql(conn: Any, engine: str, lo: float, hi: float, max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS) -> pd.DataFrame:
+def run_zone_fraction_sql(conn: Any, engine: str, lo: float, hi: float, max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
+                          n_zones: int | None = None, min_valid_share: float = DEFAULT_MIN_VALID_SHARE) -> pd.DataFrame:
     """Run the query on a connection that already has ``zsf_sample`` and ``zsf_grid`` (any engine, DB-API cursor)."""
     engine = normalize_engine(engine)
-    sql = render_zone_fraction_sql(lo, hi, max_gap_seconds)
+    sql = render_zone_fraction_sql(lo, hi, max_gap_seconds, n_zones, min_valid_share)
     if engine == "postgres":
         with conn.cursor() as cur:
             cur.execute(sql)
@@ -140,6 +163,8 @@ def zone_satisfied_fraction_sql(
     hi: float,
     max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
     engine: str = "duckdb",
+    n_zones: int | None = None,
+    min_valid_share: float = DEFAULT_MIN_VALID_SHARE,
 ) -> pd.DataFrame:
     """The SQL on an in-process SQLite or DuckDB database; the same columns as the pandas twin."""
     engine = normalize_engine(engine)
@@ -155,6 +180,6 @@ def zone_satisfied_fraction_sql(
         raise ValueError("zone_satisfied_fraction_sql runs in-process on sqlite or duckdb")
     try:
         load_zone_relations(conn, engine, samples, grid)
-        return run_zone_fraction_sql(conn, engine, lo, hi, max_gap_seconds)
+        return run_zone_fraction_sql(conn, engine, lo, hi, max_gap_seconds, n_zones, min_valid_share)
     finally:
         conn.close()

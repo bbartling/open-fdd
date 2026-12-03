@@ -25,6 +25,9 @@
  *                        The only place a DuckDB site stores it. Blank = not set (the NF schedule, then the default). See parseSchedule().
  *   assumeSingleFeeder  bool  default on: a VAV with no airRef uses the site's only AHU as run proof (same as RCx).
  *                        false: that VAV is no_run_proof until it has airRef
+ *   zoneMinValidShare   number 0..1, default 0.5: SCHED-MOTOR-OFFHRS decides a time step only when at least this share of the
+ *                        zones the scope serves report a fresh temperature (ceil(share * zones), at least 1); fewer = unknown.
+ *                        0 = any one reporting zone decides. Outside 0..1 the run fails and names the option.
  *
  * Options cannot hold nested objects, so `timescale` arrives as a STRING; this module turns the scalar form into
  * the object form the code wants. An object (a test, or a future NF that does store hook config) passes through.
@@ -33,7 +36,7 @@
 
 /** Options whose value is an object/array in the code but arrives as a JSON string in NF options. */
 const JSON_OPTIONS = ['timescale', 'history', 'bacnet', 'equips', 'schedule'];
-const NUMBER_OPTIONS = ['windowHours', 'latitude', 'longitude', 'writeRetryMs', 'parquetRetentionDays', 'duckdbThreads'];
+const NUMBER_OPTIONS = ['windowHours', 'latitude', 'longitude', 'writeRetryMs', 'parquetRetentionDays', 'duckdbThreads', 'zoneMinValidShare'];
 const BOOLEAN_OPTIONS = ['dryRun', 'bacnetMirror', 'bacnet_mirror', 'weather', 'weatherEnabled', 'assumeSingleFeeder'];
 
 /** NF typed values, e.g. { string: "x" } / { signed: 24 } / { boolean: true } (as GetApplications shows an option). */
@@ -182,6 +185,21 @@ function assumeSingleFeeder(config) {
 }
 
 /**
+ * App option zoneMinValidShare: the share (0-1) of a scope's zones that must report for a zone-fraction time step to count.
+ * Default 0.5; 0 keeps any valid zone. Throws an Error naming the option when it is set but not a number in 0..1.
+ * @param {any} config
+ * @returns {number}
+ */
+function zoneMinValidShare(config) {
+  const c = config || {};
+  if (!Object.prototype.hasOwnProperty.call(c, 'zoneMinValidShare') || blank(c.zoneMinValidShare)) return 0.5;
+  const v = unwrapTyped(c.zoneMinValidShare);
+  const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  if (!Number.isFinite(n) || n < 0 || n > 1) throw new Error('app option "zoneMinValidShare" must be a number from 0 to 1 (default 0.5; 0 = any reporting zone)');
+  return n;
+}
+
+/**
  * `text` with the connection's secrets removed (password, password inside a URL), for logs and error messages.
  * @param {any} text
  * @param {any} [conn] the timescale settings object, when known
@@ -209,4 +227,4 @@ function redact(text, conn) {
   return s;
 }
 
-module.exports = { parseSchedule, weatherEnabled, assumeSingleFeeder, normalizeConfig, parseTimescale, requireTimescale, redact, unwrapTyped, TIMESCALE_WHERE };
+module.exports = { parseSchedule, weatherEnabled, assumeSingleFeeder, zoneMinValidShare, normalizeConfig, parseTimescale, requireTimescale, redact, unwrapTyped, TIMESCALE_WHERE };

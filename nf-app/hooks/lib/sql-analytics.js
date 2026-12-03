@@ -164,11 +164,27 @@ function renderRuntimeSkipped(engine, { siteId = "local", equipmentIds = null, s
  * sql_zone_fraction.render_zone_fraction_sql: sql/analytics/zone_satisfied_fraction.sql with the band (degC, inclusive) and
  * the as-of limit filled in. It reads the session relations zsf_sample (zone_key, ts_ms, value) and zsf_grid (t_ms).
  */
-function renderZoneFraction({ lo, hi, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS }) {
+function renderZoneFraction({ lo, hi, maxGapSeconds = ELAPSED_MAX_GAP_SECONDS, nZones = null, minValidShare = ZONE_MIN_VALID_SHARE }) {
   const l = Number(lo), h = Number(hi);
   if (!Number.isFinite(l) || !Number.isFinite(h)) throw new Error("lo and hi must be finite");
   if (l > h) throw new Error("lo must not be above hi");
-  return render("zone_satisfied_fraction", { lo: pyRepr(l), hi: pyRepr(h), max_gap_ms: gapMs(maxGapSeconds) });
+  return render("zone_satisfied_fraction", { lo: pyRepr(l), hi: pyRepr(h), max_gap_ms: gapMs(maxGapSeconds), min_valid: minValidZones(nZones, minValidShare) });
+}
+
+/** sql_zone_fraction.DEFAULT_MIN_VALID_SHARE: the share of a scope's zones that must report for a time step to count. */
+const ZONE_MIN_VALID_SHARE = 0.5;
+
+/**
+ * sql_zone_fraction.min_valid_zones: the fewest valid zones that may decide a time step, ceil(share * nZones) and at least 1
+ * (1e-9 guards float error). nZones is the number of zones the scope serves, not the number with samples; null or 0 gives 1.
+ */
+function minValidZones(nZones, minValidShare = ZONE_MIN_VALID_SHARE) {
+  const share = Number(minValidShare);
+  if (!Number.isFinite(share)) throw new Error("min_valid_share must be finite");
+  if (share < 0 || share > 1) throw new Error("min_valid_share must be between 0 and 1");
+  const n = nZones == null ? 0 : Math.trunc(Number(nZones));
+  if (!Number.isFinite(n) || n < 0) throw new Error("n_zones must not be negative");
+  return Math.max(1, Math.ceil(share * n - 1e-9));
 }
 
 /** open_fdd.analytics.sql_zone_band.ZONE_BAND_MIN_ZONES: percentiles across fewer zones mean nothing. */
@@ -634,5 +650,5 @@ async function basFromGrid(engine, g, { bandC = BAS_WEB_BAND_C, maxAgeMs = null 
 module.exports = {
   runtimeFromGrid, motorFromGrid, zoneBandFromGrid, renderZoneBand, boxPlotFromGrid, renderBoxPlot, BOX_MIN_SAMPLES, ZONE_BAND_MIN_ZONES, renderRuntimeSkipped, motorRoles, mechFromGrid, econFromGrid, basFromGrid, webMaxAgeMs, renderBasWebPoints,
   TS_MS, MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS, ELAPSED_MAX_GAP_SECONDS, ECON_DIAG_DT_MIN_C, BAS_WEB_BAND_C,
-  pyRepr, inline, render, renderRuntime, renderZoneFraction, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
+  pyRepr, inline, render, renderRuntime, renderZoneFraction, minValidZones, ZONE_MIN_VALID_SHARE, renderMechBins, renderEconomizer, renderEconomizerPoints, renderBasWeb, openCore,
 };

@@ -63,7 +63,7 @@ function fakeEngine(answer) {
   const eng = { calls: [], async zoneSatisfiedFraction(args) { eng.calls.push(args); return answer ? answer(args) : []; } };
   return eng;
 }
-const asRows = (grid, f) => grid.map((t) => ({ t_ms: t, n_valid: 3, n_satisfied: 1, zone_satisfied_fraction: f(t) }));
+const asRows = (grid, f) => grid.map((t) => ({ t_ms: t, n_valid: f(t) == null ? 0 : 3, n_satisfied: 1, zone_satisfied_fraction: f(t) }));
 const band = { lo_c: LO, hi_c: HI, source: "default", revision: null };
 const base = (over) => ({ shared, siteId: "site-a", band, from: FROM, to: TO, step: STEP, log() {}, warned: new Set(), cache: new Map(), ...over });
 
@@ -234,16 +234,26 @@ test("duckdb store: a fraction that becomes unknown is an explicit null that rep
   } finally { await engines.releaseDuckDb(); rmSync(dir, { recursive: true, force: true }) }
 });
 
-test("the JS renderer gives the SQL the Python renderer gives", () => {
+const MIN_CASES = [[20, 0.5], [10, 0.3], [10, 0.7], [7, 0.1], [3, 0.5], [10, 0], [10, 1], [1, 0.5], [0, 0.5], [null, 0.5], [1000, 0.001]];
+
+test("the JS renderer gives the SQL the Python renderer gives (band, gap, n_zones, min valid share)", () => {
   const root = fileURLToPath(new URL("../..", import.meta.url));
   const py = process.env.OPENFDD_PYTHON || "python3";
   const want = JSON.parse(execFileSync(py, ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(root)})
-from open_fdd.analytics.sql_zone_fraction import render_zone_fraction_sql
-print(json.dumps([render_zone_fraction_sql(${LO}, ${HI}), render_zone_fraction_sql(19.5, 25.0, 1800.0)]))`], { encoding: "utf8" }));
-  assert.equal(SA.renderZoneFraction({ lo: LO, hi: HI }), want[0]);
-  assert.equal(SA.renderZoneFraction({ lo: 19.5, hi: 25, maxGapSeconds: 1800 }), want[1]);
+from open_fdd.analytics.sql_zone_fraction import render_zone_fraction_sql, min_valid_zones
+cases = json.loads(${JSON.stringify(JSON.stringify(MIN_CASES))})
+print(json.dumps({"sql": [render_zone_fraction_sql(${LO}, ${HI}), render_zone_fraction_sql(19.5, 25.0, 1800.0), render_zone_fraction_sql(${LO}, ${HI}, 3600.0, 20, 0.3)],
+  "min": [min_valid_zones(n, s) for n, s in cases], "all": [render_zone_fraction_sql(${LO}, ${HI}, 3600.0, n, s) for n, s in cases]}))`], { encoding: "utf8" }));
+  assert.equal(SA.renderZoneFraction({ lo: LO, hi: HI }), want.sql[0]);
+  assert.equal(SA.renderZoneFraction({ lo: 19.5, hi: 25, maxGapSeconds: 1800 }), want.sql[1]);
+  assert.equal(SA.renderZoneFraction({ lo: LO, hi: HI, nZones: 20, minValidShare: 0.3 }), want.sql[2]);
+  assert.deepEqual(MIN_CASES.map(([n, s]) => SA.minValidZones(n, s)), want.min, "ceil(share * n) with the float guard, at least 1, same as Python");
+  assert.deepEqual(MIN_CASES.map(([n, s]) => SA.renderZoneFraction({ lo: LO, hi: HI, nZones: n, minValidShare: s })), want.all);
+  assert.match(SA.renderZoneFraction({ lo: LO, hi: HI, nZones: 20 }), /COUNT\(v\.zone_key\) < 10 THEN NULL/, "default share 0.5");
+  assert.equal(SA.minValidZones(10, 0.3), 3, "0.3 * 10 is 3.0000000000000004: not 4");
   assert.throws(() => SA.renderZoneFraction({ lo: 25, hi: 20 }), /lo must not be above hi/);
   assert.throws(() => SA.renderZoneFraction({ lo: NaN, hi: 20 }), /finite/);
+  for (const bad of [-0.1, 1.1, NaN]) assert.throws(() => SA.minValidZones(10, bad), /min_valid_share/);
 });
 
 /** A scripted pg client: records statements, answers the ones the engine needs. */
@@ -305,7 +315,48 @@ test("duckdb engine: zoneSatisfiedFraction gives the rows of the SQL (band edges
       [[3, 2, 2 / 3], [3, 2, 2 / 3], [0, 0, null], [1, 1, 1]]);
     assert.deepEqual(await eng.zoneSatisfiedFraction({ samples: [], grid: [T0], lo: LO, hi: HI, maxGapSeconds: 3600 }),
       [{ t_ms: T0, n_valid: 0, n_satisfied: 0, zone_satisfied_fraction: null }]);
+    // min valid: 10 zones served, 1 reports = unknown at share 0.5 (needs 5), known at share 0 (the old behaviour)
+    const one = { samples: [{ zone_key: "z1", ts_ms: T0, value: 22 }], grid: [T0], lo: LO, hi: HI, maxGapSeconds: 3600, nZones: 10 };
+    assert.deepEqual((await eng.zoneSatisfiedFraction(one)).map((r) => [r.n_valid, r.zone_satisfied_fraction]), [[1, null]]);
+    assert.deepEqual((await eng.zoneSatisfiedFraction({ ...one, minValidShare: 0 })).map((r) => [r.n_valid, r.zone_satisfied_fraction]), [[1, 1]]);
+    const five = { ...one, samples: [1, 2, 3, 4, 5].map((i) => ({ zone_key: `z${i}`, ts_ms: T0, value: i === 1 ? 30 : 22 })) };
+    assert.deepEqual((await eng.zoneSatisfiedFraction(five)).map((r) => [r.n_valid, r.zone_satisfied_fraction]), [[5, 0.8]], "exactly ceil(0.5 * 10) decides");
+    assert.deepEqual((await eng.zoneSatisfiedFraction({ ...five, samples: five.samples.slice(0, 4) })).map((r) => r.zone_satisfied_fraction), [null], "one below");
   } finally { await eng.close(); await engines.releaseDuckDb(); }
+});
+
+/** Ten VAVs on one AHU; only VAV-1 has history. */
+async function tenZoneSite() {
+  const ids = Array.from({ length: 10 }, (_, i) => `VAV-${i + 1}`);
+  const model = await modelOf([...ids.map((id) => equip(id, "equip,vav", "site-a", { airRef: "AHU-1" })), equip("AHU-1", "equip,ahu")], ids.map((id) => zoneT(id, "°C")));
+  return { model, http: fakeHistory((u) => (u === "u-VAV-1" ? 22 : null)) };
+}
+
+test("pre-pass: 1 of 10 zones reporting is unknown (no value, a reason, drop counts); share 0 restores the old answer", { skip: unavailable || false }, async () => {
+  const pack = JSON.parse((await import("node:fs")).readFileSync(new URL("../rules/pack-postgres.json", import.meta.url), "utf8"));
+  const eng = await engines.createEngine({ kind: "duckdb", pack });
+  try {
+    const { model, http } = await tenZoneSite();
+    const z = await fdd.siteZoneFraction(base({ http, engine: eng, model }));
+    assert.equal(z.available, false);
+    assert.match(z.reason, /fewer than 5 of the site's 10 VAV zones reported/);
+    assert.deepEqual([z.scopes.site.served, z.scopes.site.needed, z.scopes.site.steps, z.scopes.site.dropped], [10, 5, 24, 24], "every step had a valid zone but too few");
+    assert.equal(z.pick(model.equips.find((e) => e.attrs.id === "AHU-1")).at, undefined, "the AHU is not given a 0 or 100");
+    const old = await fdd.siteZoneFraction(base({ http, engine: eng, model, minValidShare: 0 }));
+    assert.equal(old.available, true);
+    assert.equal(old.pick(model.equips.find((e) => e.attrs.id === "AHU-1")).at(FROM + 3600e3), 1, "one reporting zone, in band: the old 100%");
+    assert.equal(old.scopes.site.dropped, 0);
+  } finally { await eng.close(); await engines.releaseDuckDb(); }
+});
+
+test("pre-pass: the engine is told the zones served and the share; the share is part of the cache key", async () => {
+  const { model, http } = await tenZoneSite();
+  const eng = fakeEngine(({ grid }) => asRows(grid, () => 0.5));
+  const a = await fdd.siteZoneFraction(base({ http, engine: eng, model }));
+  assert.deepEqual(eng.calls.map((c) => [c.nZones, c.minValidShare]), [[10, 0.5], [10, 0.5]], "the site series, then AHU-1: both serve all 10");
+  const b = await fdd.siteZoneFraction(base({ http, engine: eng, model, minValidShare: 0.25 }));
+  assert.notEqual(a, b);
+  assert.equal(eng.calls[2].minValidShare, 0.25);
 });
 
 // ---- the real SCHED-MOTOR-OFFHRS rule through runFdd (fake NF, fake engine; no DuckDB needed) ---------------------------------
@@ -349,4 +400,55 @@ test("runFdd + SCHED-MOTOR-OFFHRS: the AHU's own zones as PERCENT in its history
   assert.equal(loaded["AHU-2"], undefined, "no zone feeds AHU-2: never given a value");
   assert.match(logs.join("\n"), /AHU-2.*zone_satisfied_fraction unavailable: no VAV zone with a zone air temperature is fed by this AHU/s);
   assert.equal(summary.zone_fraction["site-a"].available, true);
+});
+
+test("runFdd + SCHED-MOTOR-OFFHRS: 1 of 10 zones reporting is unknown, so the rule is not assessed (no fault, skipped with a reason); zoneMinValidShare 0 restores the old value", async () => {
+  const fs = require("node:fs");
+  const full = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../rules/pack-postgres.json", import.meta.url)), "utf8"));
+  const pack = { ...full, rules: { "SCHED-MOTOR-OFFHRS": full.rules["SCHED-MOTOR-OFFHRS"] } };
+  const NOW = Date.parse("2026-11-08T03:02:00Z");
+  const rec = (uuid, type, attrs) => ({ uuid, name: attrs.id || attrs.dis || uuid, pointType: type, layer: type === "POINT" ? "default" : "model", attrs });
+  const ids = Array.from({ length: 10 }, (_, i) => `VAV-${i + 1}`);
+  const equips = [rec("s", "SITE", { id: "site-a", markers: "site" }), rec("a1", "EQUIPMENT", { id: "AHU-1", siteRef: "site-a", markers: "equip,ahu" }),
+    ...ids.map((id) => rec(`v-${id}`, "EQUIPMENT", { id, siteRef: "site-a", markers: "equip,vav", airRef: "@AHU-1" }))];
+  const points = [rec("u-fan", "POINT", { siteRef: "site-a", equipRef: "AHU-1", dis: "AHU-1 fan status", markers: "point,his,discharge,fan,run,sensor", class: "discharge-run-sensor" }),
+    ...ids.map((id) => zoneT(id, "°C"))];
+  const http = {
+    async post(p, body) { return p === "/api/v1/point/query" ? { data: { points: body.layer === "model" ? equips : points } } : { data: { success: true } }; },
+    async get(p) {
+      const uuids = [...p.matchAll(/uuids=([^&]+)/g)].map((m) => decodeURIComponent(m[1]));
+      const values = [];
+      for (let t = NOW - 24 * 3600e3; t < NOW; t += STEP * 1e3) values.push({ ts: new Date(t).toISOString(), double: uuids[0] === "u-VAV-1" ? 22 : 1 });
+      return { data: { data: uuids.map((uuid) => ({ uuid, values: uuid.startsWith("u-VAV") && uuid !== "u-VAV-1" ? [] : values })) } };
+    },
+  };
+  const run = async (config) => {
+    const loaded = {}, asked = [];
+    const createEngine = async () => ({
+      kind: "duckdb",
+      // the SQL's rule, in JS: NULL below ceil(share * nZones) valid zones
+      async zoneSatisfiedFraction({ samples, grid, nZones, minValidShare }) {
+        asked.push([nZones, minValidShare]);
+        const n = new Set(samples.map((x) => x.zone_key)).size, need = SA.minValidZones(nZones, minValidShare);
+        return grid.map((t) => ({ t_ms: t, n_valid: n, n_satisfied: n, zone_satisfied_fraction: n < need || n === 0 ? null : 1 }));
+      },
+      async load(input) { for (const id of new Set(input.history.map((r) => r.equipment_id))) loaded[id] = input.history.filter((r) => r.equipment_id === id); return input.history.length; },
+      async query() { return []; },
+      async close() {},
+    });
+    const logs = [];
+    const summary = await fdd.runFdd({ sdk: { http, logEvent: (m) => logs.push(m) }, config: { engine: "duckdb", ...config }, pack, createEngine, now: NOW });
+    return { loaded, asked, logs, summary };
+  };
+  const dflt = await run({});
+  assert.equal(dflt.loaded["AHU-1"], undefined, "the AHU is not given a value decided by one zone");
+  assert.deepEqual(dflt.asked[0], [10, 0.5]);
+  assert.equal(dflt.summary.zone_fraction["site-a"].available, false);
+  assert.match(dflt.summary.zone_fraction["site-a"].reason, /fewer than 5 of the site's 10 VAV zones reported/);
+  const sc = dflt.summary.zone_fraction["site-a"].scopes.site;
+  assert.ok(sc.steps > 0 && sc.dropped > 0, "the run summary counts the steps dropped as insufficient");
+  const old = await run({ zoneMinValidShare: "0" });
+  assert.deepEqual([...new Set((old.loaded["AHU-1"] || []).map((r) => r.zone_satisfied_fraction))], [100], "share 0: one reporting zone decides, as before");
+  assert.match(old.logs.join("\n"), /min valid share 0: site 0\/\d+ time steps unknown, needs 1 of 10 zones/);
+  await assert.rejects(run({ zoneMinValidShare: 1.5 }), /zoneMinValidShare/);
 });

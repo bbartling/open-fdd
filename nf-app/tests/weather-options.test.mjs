@@ -148,6 +148,19 @@ const writes = (nf) => nf.calls.filter((c) => c === "POST /api/v1/point/data").l
   });
 }
 
+test("settings.zoneMinValidShare: default 0.5, 0..1 from a number, string or typed value, anything else fails naming the option", () => {
+  assert.equal(settings.zoneMinValidShare({}), 0.5);
+  assert.equal(settings.zoneMinValidShare(null), 0.5);
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: "" })), 0.5, "blank = not set");
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: "0.75" })), 0.75);
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: { double: 0.25 } })), 0.25);
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: 0 })), 0, "0 = any reporting zone");
+  assert.equal(settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: "1" })), 1);
+  for (const bad of [-0.1, 1.01, "abc", "50%", true]) {
+    assert.throws(() => settings.zoneMinValidShare(settings.normalizeConfig({ zoneMinValidShare: bad })), /zoneMinValidShare.*0 to 1/);
+  }
+});
+
 test("settings.weatherEnabled: default on, either option false = off", () => {
   assert.equal(settings.weatherEnabled({}), true);
   assert.equal(settings.weatherEnabled(null), true);

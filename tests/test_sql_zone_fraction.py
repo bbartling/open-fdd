@@ -17,6 +17,7 @@ import numpy as np  # noqa: E402
 
 from open_fdd.analytics.sql_zone_fraction import (  # noqa: E402
     load_zone_relations,
+    min_valid_zones,
     render_zone_fraction_sql,
     run_zone_fraction_sql,
     zone_fraction_sql_template,
@@ -43,11 +44,11 @@ def _same(a: pd.DataFrame, b: pd.DataFrame) -> None:
             assert math.isclose(float(x), float(y), abs_tol=1e-12)
 
 
-def _both(samples, grid, engine, lo=LO, hi=HI, gap=3600.0):
+def _both(samples, grid, engine, lo=LO, hi=HI, gap=3600.0, n_zones=None, share=0.5):
     if engine == "duckdb":
         pytest.importorskip("duckdb")
-    want = zone_satisfied_fraction_pandas(samples, grid, lo, hi, gap)
-    got = zone_satisfied_fraction_sql(samples, grid, lo, hi, gap, engine=engine)
+    want = zone_satisfied_fraction_pandas(samples, grid, lo, hi, gap, n_zones, share)
+    got = zone_satisfied_fraction_sql(samples, grid, lo, hi, gap, engine=engine, n_zones=n_zones, min_valid_share=share)
     _same(got, want)
     return got
 
@@ -63,6 +64,64 @@ def test_render_checks_inputs():
     for bad in ({"lo": float("nan"), "hi": 24.0}, {"lo": 25.0, "hi": 24.0}, {"lo": 20.0, "hi": 24.0, "max_gap_seconds": 0}):
         with pytest.raises(ValueError):
             render_zone_fraction_sql(**bad)
+
+
+def test_min_valid_zones_is_ceil_with_a_float_guard():
+    assert [min_valid_zones(n, 0.5) for n in (None, 0, 1, 2, 3, 10, 20)] == [1, 1, 1, 1, 2, 5, 10]
+    assert min_valid_zones(10, 0.3) == 3          # 0.3 * 10 = 3.0000000000000004: not 4
+    assert min_valid_zones(10, 0.7) == 7 and min_valid_zones(7, 0.1) == 1
+    assert min_valid_zones(10, 0.0) == 1 and min_valid_zones(10, 1.0) == 10
+    for bad in ((10, -0.1), (10, 1.1), (10, float("nan")), (-1, 0.5)):
+        with pytest.raises(ValueError):
+            min_valid_zones(*bad)
+    sql = render_zone_fraction_sql(LO, HI, 3600.0, 20, 0.5)
+    assert "{" not in sql and "COUNT(v.zone_key) < 10 THEN NULL" in sql
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("n_reporting,expect", [(4, None), (5, 0.8), (6, 0.8333333333333334)])
+def test_min_valid_boundary_at_exactly_ceil(engine, n_reporting, expect):
+    """10 zones served, share 0.5: 5 valid decide, 4 do not. Zone 0 is outside the band, the rest inside."""
+    samples = [(f"z{i}", T0, 30.0 if i == 0 else 22.0) for i in range(n_reporting)]
+    got = _both(samples, [T0], engine, n_zones=10, share=0.5)
+    assert got["n_valid"].tolist() == [n_reporting]
+    assert got["zone_satisfied_fraction"].tolist() == [None if expect is None else pytest.approx(expect)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_one_of_twenty_zones_is_unknown_not_zero_or_one(engine):
+    got = _both([("z0", T0, 22.0)], [T0], engine, n_zones=20, share=0.5)
+    assert got["n_valid"].tolist() == [1] and got["zone_satisfied_fraction"].tolist() == [None]
+    old = _both([("z0", T0, 22.0)], [T0], engine, n_zones=20, share=0.0)   # share 0: the old behaviour, any valid zone
+    assert old["zone_satisfied_fraction"].tolist() == [1.0]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_share_one_needs_every_served_zone(engine):
+    three = [(f"z{i}", T0, 22.0) for i in range(3)]
+    assert _both(three, [T0], engine, n_zones=3, share=1.0)["zone_satisfied_fraction"].tolist() == [1.0]
+    assert _both(three[:2], [T0], engine, n_zones=3, share=1.0)["zone_satisfied_fraction"].tolist() == [None]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_n_zones_not_matching_samples(engine):
+    """n_zones counts the zones served, with or without samples; a zone count below the sample count never raises the bar."""
+    two = [("z0", T0, 22.0), ("z1", T0, 30.0)]
+    assert _both(two, [T0], engine, n_zones=1, share=1.0)["zone_satisfied_fraction"].tolist() == [0.5]   # more samples than zones: fine
+    assert _both(two, [T0], engine, n_zones=None, share=1.0)["zone_satisfied_fraction"].tolist() == [0.5]   # unknown count: at least one
+    assert _both(two, [T0], engine, n_zones=0, share=0.5)["zone_satisfied_fraction"].tolist() == [0.5]
+    assert _both(two, [T0], engine, n_zones=8, share=0.5)["zone_satisfied_fraction"].tolist() == [None]   # 2 of 8 served: needs 4
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_min_valid_is_decided_per_time_step(engine):
+    """Zones drop out and come back: a step is known only while enough zones are fresh."""
+    samples = [(f"z{i}", T0, 22.0) for i in range(4)] + [(f"z{i}", T0 + 30 * MIN, 22.0) for i in range(2)]
+    grid = [T0, T0 + 30 * MIN, T0 + 70 * MIN, T0 + 90 * MIN]
+    got = _both(samples, grid, engine, n_zones=6, share=0.5)   # needs 3
+    # +30 min: 2 fresh updates, 2 older still inside 1 h = 4 valid; +70 min: z2, z3 expired (age 70 min), z0, z1 fresh (40 min) = 2; +90 min: z0, z1 at exactly 60 min are still valid = 2
+    assert got["n_valid"].tolist() == [4, 4, 2, 2]
+    assert got["zone_satisfied_fraction"].tolist() == [1.0, 1.0, None, None]
 
 
 @pytest.mark.parametrize("engine", ENGINES)
