@@ -1443,7 +1443,7 @@
  "rules": [
   {
    "id": "FAN-RUNTIME-HOURS",
-   "description": "Fan running hours where supply_fan_command > 5% (normalized 0-1)",
+   "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
    "sql_file": "fan_runtime_hours.sql",
    "priority": "P0",
    "equipment_kinds": [],
