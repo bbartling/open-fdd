@@ -5,7 +5,7 @@
   {
    "rule": "CHW-NOLOAD-1",
    "scope": "all",
-   "reason": "pandas proves equipment/cooling from typed roles (mechanical_proof_mask, equipment_type); SQL ORs chiller status / valve",
+   "reason": "Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type), SQL ORs chiller status and valve position. Align in 5.1.0 (#1832).",
    "expected": {
     "basic/0/8/7": {
      "hours": 4.5,
@@ -50,7 +50,7 @@
   {
    "rule": "FC14",
    "scope": "all",
-   "reason": "SQL and pandas gate 'equipment on' with different fan/pump proof order and thresholds",
+   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832).",
    "expected": {
     "basic/0/8/7": {
      "hours": 292.9167,
@@ -65,12 +65,12 @@
   {
    "rule": "FC6",
    "scope": "edge",
-   "reason": "Edge profile only. Basic datasets match: fan-on is supply_fan_operating_status, else the start/stop command. On edge, pandas applies its 600 s fan-running startup holdoff across jittered timestamps and the data gap; SQL's mode-delay window does not drop that same interval, so SQL fault hours are about 0.16 h higher."
+   "reason": "Edge profile only. Basic datasets match: fan-on is supply_fan_operating_status, else the start/stop command. On edge, pandas applies its 600 s fan-running startup holdoff across jittered timestamps and the data gap; SQL's mode-delay window does not drop that same interval, so SQL fault hours are about 0.16 h higher. Startup holdoff missing in SQL (#1646), planned for 5.1.0."
   },
   {
    "rule": "OAT-METEO",
    "scope": "all",
-   "reason": "weather source: SQL prefers equipment web_oa_* then as-of weather rows; pandas resolves its own web columns",
+   "reason": "Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. Single source planned for 5.1.0 (#1832).",
    "expected": {
     "basic/0/8/7": {
      "hours": 359.3333,
@@ -85,7 +85,7 @@
   {
    "rule": "SV-RATE",
    "scope": "all",
-   "reason": "documented in sql/fdd/KNOWN_DIFFERENCES.md: pandas uses profile/median/persistence logic, SQL two consecutive exceedances",
+   "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. Kept for 5.0.x; a shared definition is a 5.1.0 item (#1832).",
    "expected": {
     "basic/0/8/7": {
      "hours": 199.25,
@@ -100,7 +100,7 @@
   {
    "rule": "TRIM-1",
    "scope": "all",
-   "reason": "SQL and pandas gate 'equipment on' with different fan/pump proof order and thresholds",
+   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832).",
    "expected": {
     "basic/0/8/7": {
      "hours": 107.9167,
@@ -115,7 +115,7 @@
   {
    "rule": "VAV-REHEAT",
    "scope": "stress_only",
-   "reason": "pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL",
+   "reason": "pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL Startup holdoff missing in SQL (#1646), planned for 5.1.0.",
    "expected": {
     "basic/0/8/7": {
      "hours": 0.1667,
@@ -130,27 +130,27 @@
   {
    "rule": "VAV-1",
    "scope": "edge",
-   "reason": "Two input-handling differences: (1) NULL zone_air_temperature cells: SQL drops NULL rows (WHERE zone_air_temperature IS NOT NULL) and holds the previous sample's state across the null run, pandas scores a NULL as not faulted; (2) planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks it OUT_OF_RANGE and excludes it, SQL scores the value as given."
+   "reason": "Two input-handling differences: (1) NULL zone_air_temperature cells: SQL drops NULL rows (WHERE zone_air_temperature IS NOT NULL) and holds the previous sample's state across the null run, pandas scores a NULL as not faulted; (2) planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks it OUT_OF_RANGE and excludes it, SQL scores the value as given. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832)."
   },
   {
    "rule": "FCU-VALVE-PASS-CLG",
    "scope": "edge",
-   "reason": "Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults."
+   "reason": "Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832)."
   },
   {
    "rule": "VAV-7",
    "scope": "edge",
-   "reason": "Duplicate (equipment, timestamp) rows: SQL scores the rows as delivered, the reference de-duplicates first (the input contract is one row per timestamp). Verified: de-duplicating the rows before SQL makes SQL equal pandas."
+   "reason": "Duplicate (equipment, timestamp) rows: SQL scores the rows as delivered, the reference de-duplicates first (the input contract is one row per timestamp). Verified: de-duplicating the rows before SQL makes SQL equal pandas. Input contract (one row per timestamp), not a SQL bug; de-duplication in SQL is a 5.1.0 option (#1832)."
   },
   {
    "rule": "WX-1",
    "scope": "edge",
-   "reason": "Gap handling: SQL flags |outdoor_air_intake_temperature - previous sample| above the fixed limit whatever the time between samples, pandas scales the limit by the sample gap (limit x dt/poll), so a real change across a >2 h gap is a spike in SQL only."
+   "reason": "Gap handling: SQL flags |outdoor_air_intake_temperature - previous sample| above the fixed limit whatever the time between samples, pandas scales the limit by the sample gap (limit x dt/poll), so a real change across a >2 h gap is a spike in SQL only. Gap scaling in SQL is a 5.1.0 item (#1832)."
   },
   {
    "rule": "ECON-3",
    "scope": "edge",
-   "reason": "Jittered timestamps (#1642): the weather join itself now matches. pandas joins the raw weather readings as-of (runner.WEB_ASOF_BOUND_SECONDS = 1500 s), as SQL does, which took the edge 4x3 delta from 15.24 h to 0.34 h (MECH-OAT-1 went to 0 and is no longer listed). The remaining 0.34 h on edge AHU-1 is not yet attributed; basic (on-grid) datasets match exactly."
+   "reason": "ECON-3 startup holdoff (#1646, #1832): pandas gates the rule with a 600 s fan-running startup delay (operational_gate.RULE_GATES, apply_startup_delay: 2 consecutive fan-on samples before a sample counts), the SQL rule econ3_mech_without_econ.sql has no startup_ok window (unlike ECON-4, CHW-1, AHU-SATDEV). On edge 4x3 the series start and two fan starts of AHU-2 fall in the free-cooling fault band, so SQL confirms 4 samples (1217 s = 0.34 h) that pandas drops. The weather join matches since #1642 (pandas WEB_ASOF_BOUND_SECONDS = SQL as-of); AHU-1 and AHU-3 match exactly, and basic (on-grid) datasets match exactly. Fix planned for 5.1.0: add the startup window to the SQL rule."
   }
  ]
 }
