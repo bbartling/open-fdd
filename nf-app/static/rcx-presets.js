@@ -759,41 +759,155 @@
     },
   });
 
-  // Single-VAV (and all-VAV) charts: positions and reheat discharge temperatures. No zone-airflow timeseries.
-  rcxView({
-    id: "vav_positions", group: "VAV", title: "VAV — damper and reheat valve position (timeseries)",
-    kinds: ZONES, scope: "site", minEquips: 1, hours: 168,
-    roles: { required: [], anyOf: ["damper_position", "damper_position_command", "terminal_unit_heating_valve_position_command"], optional: [] },
-    render: async (el, ctx) => {
-      const want = ctx.equips.map((eq) => ({ eq, dm: firstOf(ctx, eq, ["damper_position", "damper_position_command"]), rh: ctx.first(eq, "terminal_unit_heating_valve_position_command") })).filter((w) => w.dm || w.rh);
-      if (!want.length) return noData("VAV damper or reheat valve");
-      const { data } = await load(ctx, want.flatMap((w) => [w.dm, w.rh]).filter(Boolean));
-      const rows = [];
-      for (const w of want) {
-        for (const [part, p] of [["damper_position", w.dm], ["reheat valve", w.rh]]) {
-          if (!p) continue;
-          for (const [t, v] of data.get(p.uuid) || []) if (finite(v)) rows.push({ equipment_id: labelOf(w.eq), series: part, ts: t, value: +(rcxStats.frac(v) * 100).toFixed(1) });
-        }
-      }
-      const ok = draw(el, ctx, multiEquipmentTimeseriesOption(rows, { title: "Damper and reheat valve position", yTitle: "% open" }), "rcx_vav_positions");
-      return ok ? `${want.length} VAV(s) · % open` : noData("VAV damper or reheat valve");
-    },
-  });
+  // ---- VAV box plots ----------------------------------------------------------------------
+  // One box per VAV: the box is p25-median-p75, the whiskers are the most extreme samples inside the Tukey fences (1.5 x IQR),
+  // the dots are the samples beyond them. The statistics are SQL (sql/analytics/box_plot_stats.sql and box_plot_outliers.sql,
+  // run by the analytics hook); the browser only sends the grid, draws, and maps temperatures to display units (an increasing
+  // map, so quartiles and fences commute with it). The "Only while the fan runs" filter is the SQL's fan-running filter: the
+  // feeding AHU's fan signal is the run proof of each VAV.
+  const BOX_FILTER_TEXT = {
+    filtered: "filtered by the feeding AHU's fan", assumed_single_ahu: "filtered by the site's only AHU (assumed: no airRef)",
+    no_run_proof_unfiltered: "no run proof, all samples kept", off: "all samples",
+  };
+  const BOX_MAX_CELLS = 1900000, BOX_MAX_COLS = 4000;     // under the wire limits (sql-analytics-client.js LIMITS.cells / boxCols)
+  let vavBoxFanOnly = true;                                // the checkbox choice sticks across the VAV box charts
 
+  /**
+   * ECharts option of the box plots: res = { series: [{ equip, n, n_total, p25, median, p75, whisker_lo, whisker_hi }], outliers:
+   * [{ equip, ts_ms, value }] } as the hook answers; labelOf(equipId) names a box; toDisp(v) maps SI to display. A series with no
+   * statistics (fewer than 5 samples) has no box. -> { option, boxes } or null when no box can be drawn.
+   */
+  function vavBoxOption(res, { title, yTitle, labelOf: nameOf, toDisp }) {
+    const d = (v) => (v == null ? null : +toDisp(v).toFixed(2));
+    const rows = res.series.filter((r) => r.median != null).map((r) => ({ r, label: nameOf(r.equip) })).sort((a, b) => a.label.localeCompare(b.label));
+    if (!rows.length) return null;
+    const cats = rows.map((x) => x.label), at = new Map(rows.map((x) => [x.r.equip, x.label]));
+    const dots = res.outliers.filter((o) => at.has(o.equip)).map((o) => ({ value: [at.get(o.equip), d(o.value)], ts: o.ts_ms }));
+    return {
+      boxes: rows.length,
+      option: {
+        backgroundColor: "transparent", title: { text: title },
+        tooltip: { trigger: "item", formatter: (p) => (p.seriesType === "scatter"
+          ? `${esc(p.value[0])}<br>outlier ${round(p.value[1], 2)} ${esc(yTitle)}`
+          : `${esc(p.name)} (${p.data.n} of ${p.data.nTotal} samples)<br>whisker ${round(p.value[1], 2)} · q1 ${round(p.value[2], 2)} · median ${round(p.value[3], 2)} · q3 ${round(p.value[4], 2)} · whisker ${round(p.value[5], 2)} ${esc(yTitle)}`) },
+        grid: { left: 56, right: 24, top: 56, bottom: cats.length > 8 ? 88 : 48 },
+        xAxis: { type: "category", data: cats, axisLabel: { rotate: cats.length > 8 ? 45 : 0, hideOverlap: true } },
+        yAxis: { type: "value", name: yTitle, scale: true },
+        series: [
+          { name: "box", type: "boxplot", data: rows.map(({ r }) => ({ value: [d(r.whisker_lo), d(r.p25), d(r.median), d(r.p75), d(r.whisker_hi)], n: r.n, nTotal: r.n_total })) },
+          { name: "outliers", type: "scatter", symbolSize: 5, itemStyle: { color: OUTLIER_RED }, data: dots },
+        ],
+      },
+    };
+  }
+
+  /** Card note of a box plot: the fan filter's outcome by series count, and the samples it dropped. */
+  function vavBoxNote(res, fanOnly, extra = "") {
+    const by = new Map();
+    for (const r of res.series) by.set(r.filter_status, (by.get(r.filter_status) || 0) + 1);
+    const text = [...by].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${BOX_FILTER_TEXT[k] || k}`).join("; ");
+    const total = res.series.reduce((a, r) => a + r.n_total, 0), used = res.series.reduce((a, r) => a + r.n, 0);
+    const few = res.series.filter((r) => r.median == null).length;
+    return `${res.series.length - few} box(es) · ${used} of ${total} samples${fanOnly ? "" : " (fan filter off)"} · ${text || "no samples"}`
+      + `${few ? ` · ${few} with fewer than 5 samples not drawn` : ""} · box = quartiles, whiskers = 1.5 x IQR, dots = outliers${extra}`;
+  }
+
+  /** The fan checkbox above a box chart; returns { chart, note } elements (the chart frame and the note line). */
+  function boxFrames(el, fanOnly, onChange) {
+    const [ctl, chart] = frames(el, 2, [30, 380]);
+    const doc = el.ownerDocument, add = (parent, child) => { if (parent.appendChild) parent.appendChild(child); return child; };
+    const label = add(ctl, doc.createElement("label")), input = add(label, doc.createElement("input")), text = add(label, doc.createElement("span"));
+    const note = add(ctl, doc.createElement("span"));
+    input.type = "checkbox"; input.checked = fanOnly; input.id = "rcxBoxFanOnly"; text.textContent = " Only while the fan runs"; note.className = "muted";
+    if (input.addEventListener) input.addEventListener("change", () => onChange(!!input.checked));
+    return { chart, note, input };
+  }
+
+  /**
+   * One VAV box-plot view. pick(ctx, eq) -> { p, role } | null is the point to box (and the catalog role the SQL sees);
+   * kind "pct" sends 0-100 positions (0-1 fractions are scaled per sample), "temp" sends SI and shows display units.
+   */
+  function vavBoxPreset({ id, title, boxTitle, roles, pick, kind, what, noteExtra = "" }) {
+    rcxView({
+      id, group: "VAV", title, kinds: ZONES, scope: "site", minEquips: 1, hours: 168, roles,
+      render: async (el, ctx) => {
+        const want = ctx.equips.map((eq) => ({ eq, ...(pick(ctx, eq) || {}) })).filter((w) => w.p);
+        if (!want.length) return what.none;
+        if (!ctx.sqlAnalytics || !ctx.sqlAnalytics.boxPlot) throw new Error("SQL analytics engine unavailable (ctx.sqlAnalytics.boxPlot)");
+        const { data, step, windowSec } = await load(ctx, want.map((w) => w.p));
+        const t = [...new Set(want.flatMap((w) => (data.get(w.p.uuid) || []).map(([x]) => Math.floor(x / step) * step)))].sort((a, b) => a - b);
+        if (!t.length) return noData(what.history);
+        const idx = new Map(t.map((x, i) => [x, i]));
+        const items = [];
+        for (const w of want) {
+          const v = t.map(() => null);
+          for (const [x, y] of data.get(w.p.uuid) || []) { const k = idx.get(Math.floor(x / step) * step); v[k] = kind === "pct" ? posPct(y) : finite(y) ? y : null; }
+          const m = await ctx.ahuMask(w.eq, windowSec);          // the feeding AHU's fan (cached per AHU for the tab); null = no run proof
+          items.push({ key: w.eq.id, equip: w.eq.id, role: w.role, v, ahu: m ? { id: m.ahu.id, assumed: m.assumed, on: t.map((x) => (m.on.has(x) ? (m.on.get(x) ? 1 : 0) : null)) } : null });
+        }
+        const siUnit = ctx.siUnit(want[0].p), unit = kind === "pct" ? "% open" : unitsOf(ctx, want.map((w) => w.p));
+        const toDisp = kind === "pct" ? (v) => v : (v) => ctx.disp(v, siUnit).value;
+        const names = new Map(want.map((w) => [w.eq.id, labelOf(w.eq)]));
+
+        // batches of at most BOX_MAX_CELLS cells: the statistics are per series, so batches concatenate
+        const query = async (fanOnly) => {
+          const out = { series: [], outliers: [] };
+          let batch = [];
+          const run = async () => {
+            if (!batch.length) return;
+            const cols = {}, series = [], proofs = [], ahuCol = new Map();
+            batch.forEach((it, i) => {
+              cols[`v${i}`] = it.v; series.push({ key: it.key, equip: it.equip, role: it.role, col: `v${i}` });
+              if (it.ahu) {
+                if (!ahuCol.has(it.ahu.id)) { ahuCol.set(it.ahu.id, `p${ahuCol.size}`); cols[ahuCol.get(it.ahu.id)] = it.ahu.on; }
+                proofs.push({ equip: it.equip, col: ahuCol.get(it.ahu.id), assumed: it.ahu.assumed });
+              }
+            });
+            const res = await ctx.sqlAnalytics.boxPlot({ t, cols }, { series, proofs, useFilter: fanOnly });
+            out.series.push(...res.series); out.outliers.push(...res.outliers);
+            batch = [];
+          };
+          const fits = () => (batch.length + 1) * 2 <= BOX_MAX_COLS && (batch.length + 1) * 2 * t.length <= BOX_MAX_CELLS;   // a series column and at most a proof column each
+          for (const it of items) { if (batch.length && !fits()) await run(); batch.push(it); }
+          await run();
+          return out;
+        };
+
+        let seq = 0;
+        const draw1 = async (fanOnly, target, noteEl) => {
+          const mine = ++seq;
+          const res = await query(fanOnly);
+          if (mine !== seq) return null;                        // a newer toggle superseded this answer
+          const built = vavBoxOption(res, { title: boxTitle, yTitle: unit, labelOf: (id) => names.get(id) || id, toDisp });
+          const note = built ? vavBoxNote(res, fanOnly, noteExtra) : noData(what.history);
+          if (noteEl) noteEl.textContent = note;
+          if (built) ofddRender(ctx.chart(target), built.option, `rcx_${id}`);
+          return note;
+        };
+        const f = boxFrames(el, vavBoxFanOnly, (on) => { vavBoxFanOnly = on; draw1(on, f.chart, f.note).catch((e) => { f.note.textContent = `Could not draw the box plot: ${e && e.message ? e.message : e}`; }); });
+        return await draw1(vavBoxFanOnly, f.chart, f.note);
+      },
+    });
+  }
+
+  vavBoxPreset({
+    id: "vav_damper_box", title: "VAV — damper position (box per VAV)", boxTitle: "Damper position", kind: "pct",
+    roles: { required: [], anyOf: ["damper_position", "damper_position_command"], optional: [] },
+    pick: (ctx, eq) => { for (const role of ["damper_position", "damper_position_command"]) { const p = ctx.first(eq, role); if (p) return { p, role }; } return null; },
+    what: { none: "No VAV damper position is bound here.", history: "VAV damper position" },
+  });
+  vavBoxPreset({
+    id: "vav_reheat_valve_box", title: "VAV — reheat valve position (box per VAV)", boxTitle: "Reheat valve position", kind: "pct",
+    roles: { required: ["terminal_unit_heating_valve_position_command"], optional: [] },
+    pick: (ctx, eq) => { const role = "terminal_unit_heating_valve_position_command", p = ctx.first(eq, role); return p ? { p, role } : null; },
+    what: { none: "No VAV reheat valve position is bound here.", history: "VAV reheat valve position" },
+  });
   // Reheat (discharge) temperatures: only VAVs that have a reheat valve are drawn.
-  rcxView({
-    id: "vav_reheat_dats", group: "VAV", title: "VAV — reheat discharge temps (timeseries)",
-    kinds: ZONES, scope: "site", minEquips: 1, hours: 168,
+  vavBoxPreset({
+    id: "vav_reheat_dats", title: "VAV — reheat discharge temps (box per VAV)", boxTitle: "Reheat discharge air temperature", kind: "temp",
     roles: { required: ["terminal_unit_discharge_air_temperature"], optional: ["terminal_unit_heating_valve_position_command"] },
-    render: async (el, ctx) => {
-      const want = ctx.equips.filter((eq) => ctx.first(eq, "terminal_unit_heating_valve_position_command")).map((eq) => ({ eq, y: ctx.first(eq, "terminal_unit_discharge_air_temperature") }));
-      if (!want.length) return "No VAV with a reheat valve and a discharge temperature here.";
-      const { data } = await load(ctx, want.map((w) => w.y));
-      const rows = want.flatMap((w) => ctx.dispSeries(data.get(w.y.uuid) || [], ctx.siUnit(w.y)).map(([t, v]) => ({ equipment_id: labelOf(w.eq), series: "primary", ts: t, value: v })));
-      const unit = unitsOf(ctx, want.map((w) => w.y));
-      const ok = draw(el, ctx, multiEquipmentTimeseriesOption(rows, { title: "Reheat discharge air temperature", yTitle: unit }), "rcx_vav_reheat_dats");
-      return ok ? `${want.length} VAV(s) with reheat${unit ? ` · ${unit}` : ""}` : noData("reheat discharge temperature");
-    },
+    pick: (ctx, eq) => { const role = "terminal_unit_discharge_air_temperature", p = ctx.first(eq, "terminal_unit_heating_valve_position_command") ? ctx.first(eq, role) : null; return p ? { p, role } : null; },
+    what: { none: "No VAV with a reheat valve and a discharge temperature here.", history: "reheat discharge temperature" },
   });
 
   // Air handlers
@@ -904,13 +1018,13 @@
 
   globalThis.rcxPresetMath = {
     DEGREE_DAY_BASE_C, COMFORT_LO_C, COMFORT_HI_C, COMFORT_SP_HALF_C, defaultBand, siteBand, spHalfWidth, comfortStats, rankComfort, resetFit, pairSeries, bucketMap,
-    vavHealthStats, vavVerdict, stuckStats, stuckVerdict, rogueVavRows, vavVerdictLabel, pickRogueZones, ahuFilter,
+    vavHealthStats, vavVerdict, stuckStats, stuckVerdict, rogueVavRows, vavVerdictLabel, pickRogueZones, ahuFilter, vavBoxNote,
     ROGUE: { OPEN_PCT: ROGUE_OPEN_PCT, CLOSED_PCT: ROGUE_CLOSED_PCT, SHARE: ROGUE_SHARE, MIN_SAMPLES: ROGUE_MIN_SAMPLES },
     ZONE_BAND: { P_LO: ZONE_P_LO, P_HI: ZONE_P_HI, MIN_ZONES: ZONE_BAND_MIN_ZONES, ROGUE_TOP: ZONE_ROGUE_TOP, ROGUE_MIN_SHARE: ZONE_ROGUE_MIN_SHARE, ROGUE_MIN_EXCESS_C: ZONE_ROGUE_MIN_EXCESS_C },
     dailyMeans, degreeDay, monthlyDegreeDays, isCumulative, dailyEnergy, monthlySum, meterRows, outlierEquipmentIds,
     options: {
       multiEquipmentTimeseriesOption, oatScatterOption, multiEquipmentBoxOption, rankingBarsOption, comfortDonutOption,
-      meteringChartsOption, vavHealthWorstBarsOption, vavHealthDonutOption, zoneBandOption, rogueBarsOption,
+      meteringChartsOption, vavHealthWorstBarsOption, vavHealthDonutOption, zoneBandOption, rogueBarsOption, vavBoxOption,
     },
   };
 })();

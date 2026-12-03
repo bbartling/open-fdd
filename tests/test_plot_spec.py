@@ -170,7 +170,7 @@ def test_rule_not_applicable_to_equip_kind_is_empty():
 
 def test_registry_is_consistent():
     reg = _json(DATA / "rcx_presets.json")["presets"]
-    assert len(reg) == 42
+    assert len(reg) == 43
     assert len({p["id"] for p in reg}) == len(reg)
     rules = {r["id"] for r in CATALOG["rules"]}
     for p in reg:

@@ -1472,8 +1472,8 @@
       "aliases": []
     },
     {
-      "id": "vav_positions",
-      "title": "VAV — damper and reheat valve position (timeseries)",
+      "id": "vav_damper_box",
+      "title": "VAV — damper position (box per VAV)",
       "group": "VAV",
       "scope": "site",
       "equip_kinds": [
@@ -1494,8 +1494,14 @@
           "axis": "percent"
         },
         {
-          "role": "terminal_unit_heating_valve_position_command",
-          "use": "primary",
+          "role": "supply_fan_operating_status",
+          "use": "gate",
+          "required": false,
+          "axis": "bool"
+        },
+        {
+          "role": "supply_fan_command",
+          "use": "gate",
           "required": false,
           "axis": "percent"
         }
@@ -1503,12 +1509,47 @@
       "fault_rules": [],
       "min_equips": 1,
       "default_hours": 168,
-      "chart": "timeseries",
+      "chart": "box",
+      "aliases": []
+    },
+    {
+      "id": "vav_reheat_valve_box",
+      "title": "VAV — reheat valve position (box per VAV)",
+      "group": "VAV",
+      "scope": "site",
+      "equip_kinds": [
+        "vav",
+        "zone_other"
+      ],
+      "series": [
+        {
+          "role": "terminal_unit_heating_valve_position_command",
+          "use": "primary",
+          "required": false,
+          "axis": "percent"
+        },
+        {
+          "role": "supply_fan_operating_status",
+          "use": "gate",
+          "required": false,
+          "axis": "bool"
+        },
+        {
+          "role": "supply_fan_command",
+          "use": "gate",
+          "required": false,
+          "axis": "percent"
+        }
+      ],
+      "fault_rules": [],
+      "min_equips": 1,
+      "default_hours": 168,
+      "chart": "box",
       "aliases": []
     },
     {
       "id": "vav_reheat_dats",
-      "title": "VAV — reheat discharge temps (timeseries)",
+      "title": "VAV — reheat discharge temps (box per VAV)",
       "group": "VAV",
       "scope": "site",
       "equip_kinds": [
@@ -1527,12 +1568,24 @@
           "use": "gate",
           "required": false,
           "axis": "percent"
+        },
+        {
+          "role": "supply_fan_operating_status",
+          "use": "gate",
+          "required": false,
+          "axis": "bool"
+        },
+        {
+          "role": "supply_fan_command",
+          "use": "gate",
+          "required": false,
+          "axis": "percent"
         }
       ],
       "fault_rules": [],
       "min_equips": 1,
       "default_hours": 168,
-      "chart": "timeseries",
+      "chart": "box",
       "aliases": []
     },
     {

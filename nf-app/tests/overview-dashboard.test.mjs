@@ -48,7 +48,7 @@ test("full model: Overview is plant and zone temps; scatter waits for Analytics"
   assert.deepEqual(p.get("weekly-fan").sort(), ["AHU-1", "AHU-2"], "both AHUs' run hours together");
   assert.deepEqual(p.get("mech-cooling-hours").sort(), ["AHU-2", "CH-1"], "DX unit and chiller binned together; AHU-1 has no cooling proof");
   assert.deepEqual(p.get("zone_temps").sort(), ["VAV-1", "VAV-2", "VAV-3"], "all zones together");
-  for (const id of ["hw_reset_scatter", "chw_reset_scatter", "ahu_dats", "vav_positions"]) assert.ok(!p.has(id), `${id} is not fetched on Overview`);
+  for (const id of ["hw_reset_scatter", "chw_reset_scatter", "ahu_dats", "vav_damper_box"]) assert.ok(!p.has(id), `${id} is not fetched on Overview`);
   const more = panels("full", "more");
   for (const id of ["hw_reset_scatter", "chw_reset_scatter", "ahu_dats"]) assert.ok(more.has(id), `${id} is on Analytics`);
 });

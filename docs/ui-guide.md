@@ -71,7 +71,7 @@ Registered with `rcxView` in `nf-app/static/`. A panel is omitted when the model
 | `zone_comfort_rank` | Zones — comfort ranking | bar and pie | Overview |
 | `zone_temps` | Zones — space temps, 10th–90th band and median (SQL `zone_percentile_band.sql`; searchable legend beside the plot highlights and filters zones) | line | Overview |
 | `vav_health` | VAV — health | bar and pie | Overview |
-| `vav_positions`, `vav_reheat_dats` | VAV damper, reheat valve, discharge temp | line | Overview |
+| `vav_damper_box`, `vav_reheat_valve_box`, `vav_reheat_dats` | VAV damper, reheat valve, discharge temp: one box per VAV, fan-running filter (SQL `box_plot_stats.sql`) | boxplot | Overview |
 | `meter_elec_cdd`, `meter_gas_hdd` | Monthly energy vs degree days | scatter and bar | Overview |
 | `energy-demand-heatmap` | Interval demand heatmap | heatmap | Overview, per meter |
 | `energy-interval-demand` | Interval demand | line | Overview |
