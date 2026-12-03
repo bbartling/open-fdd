@@ -50,6 +50,7 @@
 <script defer src="occupancy-editor.js"></script>
 <script defer src="fdd-view.js"></script>
 <script defer src="app-core.js"></script>
+<script defer src="history-axes.js"></script>
 <script defer src="lazy-cards.js"></script>
 <script defer src="app.js"></script>
 <script defer src="sparql.js"></script>
@@ -128,8 +129,9 @@
         </table></div>
       </section>
       <section class="panel">
-        <h2>History <span class="hint" id="histHint">click a point above</span>
+        <h2>History <span class="hint" id="histHint">click points above to add them (up to 8)</span>
         </h2>
+        <div class="chips" id="histChips"></div><p id="histMsg" class="hint" role="status"></p>
         <div id="histRangeControl"></div><p id="histRangeStatus" class="hint" role="status"></p>
         <div class="chart short" id="histChart"></div>
       </section>

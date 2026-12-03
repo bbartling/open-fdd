@@ -42,7 +42,7 @@ let sparkHist = new Map();  // uuid -> [[ms, value], ...] for the sparklines (+ 
 let sparkRangeRead = 0;
 let sparkCustomEnd = Infinity;
 const chartSel = { id: "", hours: 0, point: "" };  // Charts tab: the one chart on screen
-let selectedPoint = null; // Overview Points section
+let selectedPoints = []; // Overview History: picked point uuids (globalThis.ofddHistAxes.MAX_POINTS at most)
 let pointHistoryRead = 0;
 let activeTab = "overview";
 // Chart instances live in theme.js (one per element, rebuilt on a theme switch).
@@ -411,7 +411,7 @@ function renderPoints() {
     const head = g !== group
       ? `<tr class="grouprow"><td colspan="6">${esc(!has(p, "point") ? "Untagged objects" : weather ? WEATHER_LABEL : names[p.equipRef] || p.equipRef || "Site")}</td></tr>` : "";
     group = g;
-    return `${head}<tr class="pick ${selectedPoint === p.uuid ? "sel" : ""}" data-uuid="${p.uuid}">
+    return `${head}<tr class="pick ${selectedPoints.includes(p.uuid) ? "sel" : ""}" data-uuid="${p.uuid}">
       <td>${esc(p.dis)}<div class="sub">${esc(p.cls || p.name)}</div></td>
       <td><div class="tags">${tags || `<span class="sub">untagged</span>`}</div></td>
       <td class="num">${esc(fmtPoint(p))}</td>
@@ -422,50 +422,89 @@ function renderPoints() {
   }).join("") || `<tr><td colspan="6" class="sub">No points match.</td></tr>`;
 }
 
-async function renderPointHistory() {
+/** Chips of the picked points (an x removes one) and the cap message. */
+function renderHistChips(picked, message = "") {
+  const host = $("histChips");
+  host.replaceChildren(...picked.map((p) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.append(`${p.name || p.dis}${dispUnit(p) ? ` (${dispUnit(p)})` : ""} `);
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "chip-x"; x.dataset.remove = p.uuid;
+    x.setAttribute("aria-label", `Remove ${p.name || p.dis}`); x.textContent = "×";
+    chip.append(x);
+    return chip;
+  }));
+  $("histMsg").textContent = message;
+}
+
+async function renderPointHistory(message = "") {
   const read = ++pointHistoryRead;
-  // A point picked on another device or site is out of scope now: drop it and its chart instead of showing it here.
-  const picked = selectedPoint ? model.points.find((x) => x.uuid === selectedPoint) : null;
+  // Points picked on another device or site are out of scope now: drop them instead of showing them here.
   const outOfScope = (x) => (!!x.siteRef && x.siteRef !== scope.site)
     || ((x.tags || []).includes("point") && !isWeatherPoint(x) && x.equipRef !== overviewEquipId());
-  if (selectedPoint && (!picked || outOfScope(picked))) {
-    selectedPoint = null;
-    const el = $("histChart"), inst = el && typeof echarts !== "undefined" ? echarts.getInstanceByDom(el) : null;
-    if (inst) inst.clear();
-    $("histHint").textContent = "";
+  const picked = selectedPoints.map((u) => model.points.find((x) => x.uuid === u)).filter((x) => x && !outOfScope(x));
+  if (picked.length !== selectedPoints.length) {
+    selectedPoints = picked.map((x) => x.uuid);
+    if (!picked.length) {
+      const el = $("histChart"), inst = el && typeof echarts !== "undefined" ? echarts.getInstanceByDom(el) : null;
+      if (inst) inst.clear();
+    }
   }
-  const p = model.points.find((x) => x.uuid === selectedPoint);
+  renderHistChips(picked, message);
   const state = getChartRangeState("points"), siteTz = siteTimeZone();
   renderRangeControl($("histRangeControl"), { key: "points", state, siteTz,
     onChange: () => renderPointHistory().catch(() => {}) });
-  if (!p) { $("histRangeStatus").textContent = "Select a point to load its history."; return; }
-  $("histHint").textContent = `${p.dis} · ${p.tags.filter((t) => !GENERIC.has(t)).join(" ")}`;
+  if (!picked.length) {
+    $("histHint").textContent = "click points above to add them";
+    $("histRangeStatus").textContent = "Select a point to load its history.";
+    return;
+  }
+  $("histHint").textContent = `${picked.length} point${picked.length === 1 ? "" : "s"} · one axis per unit`;
   $("histRangeStatus").textContent = "Loading history…";
   let range;
-  try { range = await resolveChartSelection([p], state, { siteTz }); }
+  try { range = await resolveChartSelection(picked, state, { siteTz }); }
   catch (e) { if (read === pointHistoryRead) $("histRangeStatus").textContent = `Could not load this range: ${e.message}`; throw e; }
   if (read !== pointHistoryRead) return;
   const spanHours = Math.max(1, (range.resolvedBounds.toMs - range.resolvedBounds.fromMs) / 3600e3);
   const windowSec = pickWindow(spanHours);
   let fetched;
-  try { fetched = await fetchRange([p], range, { windowSec, minWindowSec: windowSec, preserveWindow: true, siteTz }); }
+  // one existing history read for all points (chunks run in parallel); the shared range drives every series
+  try { fetched = await fetchRange(picked, range, { windowSec, minWindowSec: windowSec, preserveWindow: true, siteTz }); }
   catch (e) { if (read === pointHistoryRead) $("histRangeStatus").textContent = `Could not load this range: ${e.message}`; throw e; }
   if (read !== pointHistoryRead) return;
   const effectiveWindowSec = fetched.windowSec;
-  const history = dispSeries(p, fetched.series.get(p.uuid) || []);
-  // With rcx.js loaded, drop buckets recorded under an older output unit; otherwise the history is shown as is.
-  const data = typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
-  ofddRender(mk("histChart"), chartOptionSiteTime({
-    tooltip, grid: { left: 50, right: 20, top: 30, bottom: 50 },
+  const byUuid = new Map(picked.map((p) => [p.uuid, p]));
+  const dataOf = (uuid) => {
+    const p = byUuid.get(uuid);
+    const history = dispSeries(p, fetched.series.get(uuid) || []);
+    // With rcx.js loaded, drop buckets recorded under an older output unit; otherwise the history is shown as is.
+    return typeof rcxCurrentOutputSeries === "function" ? rcxCurrentOutputSeries(p, history, effectiveWindowSec) : history;
+  };
+  const entries = picked.map((p) => ({ uuid: p.uuid, name: p.name || p.dis, unit: unitLabel(dispUnit(p)), binary: p.kind === "Bool" }));
+  const built = globalThis.ofddHistAxes.buildOption(entries, dataOf);
+  const suffixOf = new Map();
+  built.axes.forEach((ax) => ax.entries.forEach((e) => suffixOf.set(e.name, globalThis.ofddHistAxes.unitSuffix(ax))));
+  const option = chartOptionSiteTime({
+    tooltip, grid: built.grid, legend: { type: "scroll", top: 0 },
     xAxis: { type: "time", min: fetched.fromMs, max: fetched.toMs },
-    yAxis: { type: "value", scale: true, name: p.kind === "Bool" ? "on / off" : unitLabel(dispUnit(p)) },
-    series: [{
-      name: p.name, type: "line", showSymbol: false, step: p.kind === "Bool" ? "end" : false,
-      lineStyle: { width: 1.6 }, areaStyle: { opacity: 0.08 },
-      data,
-    }],
-  }, siteTz), p.name);
-  $("histRangeStatus").textContent = data.length ? "" : "No history in this range.";
+    yAxis: built.yAxis, series: built.series,
+  }, siteTz);
+  // The site-time tooltip prints values without units: add each series' unit.
+  option.tooltip = { ...option.tooltip, formatter: (items) => {
+    const rows = Array.isArray(items) ? items : [items];
+    const first = rows[0] || {};
+    const stamp = new Intl.DateTimeFormat(undefined, { timeZone: chartTimeZone(siteTz), year: "numeric", month: "short",
+      day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(first.axisValue ?? first.value?.[0]);
+    return [esc(stamp), ...rows.map((r) => {
+      const v = Array.isArray(r.value) ? r.value[1] : r.value;
+      const shown = typeof v === "number" ? fmt(v, 2) : esc(v);
+      return `${esc(r.seriesName)}: ${shown}${esc(suffixOf.get(r.seriesName) || "")}`;
+    })].join("<br>");
+  } };
+  ofddRender(mk("histChart"), option, "Point history");
+  const any = entries.some((e) => dataOf(e.uuid).length);
+  $("histRangeStatus").textContent = any ? "" : "No history in this range.";
 }
 
 // ---- BACnet Server tab --------------------------------------------------------------
@@ -883,7 +922,17 @@ function wireControls() {
   $("pointRows").onclick = (ev) => {
     const tr = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (ev.target).closest("tr[data-uuid]"));
     if (!tr) return;
-    selectedPoint = tr.dataset.uuid;
+    const uuid = /** @type {string} */ (tr.dataset.uuid);
+    let message = "";
+    if (selectedPoints.includes(uuid)) selectedPoints = globalThis.ofddHistAxes.removePoint(selectedPoints, uuid);
+    else { const r = globalThis.ofddHistAxes.addPoint(selectedPoints, uuid); selectedPoints = r.list; message = r.error; }
+    renderPoints();
+    renderPointHistory(message).catch((e) => setLive(false, e.message));
+  };
+  $("histChips").onclick = (ev) => {
+    const x = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (ev.target).closest("button[data-remove]"));
+    if (!x) return;
+    selectedPoints = globalThis.ofddHistAxes.removePoint(selectedPoints, /** @type {string} */ (x.dataset.remove));
     renderPoints();
     renderPointHistory().catch((e) => setLive(false, e.message));
   };
