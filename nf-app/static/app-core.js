@@ -535,9 +535,9 @@ async function renderBacnet() {
   }
   const same = (a, b) => typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 0.01;
   const linked = (id) => model.points.find((p) => p.bacnet === id);
-  const reads = await Promise.all(objs.map(async (o) => {
+  const reads = await OfddPaging.mapPool(objs, 8, async (o) => {
     try { return { wire: await readProp(dev, addr, o.objectId) }; } catch (e) { return { err: e.message }; }
-  }));
+  });
   $("bacRows").innerHTML = objs.map((o, i) => {
     const id = objId(o.objectId);
     const { wire, err } = reads[i];
