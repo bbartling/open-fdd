@@ -1,0 +1,102 @@
+{
+  "_doc": "Hand-kept manifest: the 223P roles (roles/openfdd-roles.json) each sql/analytics/*.sql file reads. One entry per .sql file; the key is the file stem. `roles` are contract roles. `non_contract` are the documented pandas/Haystack-style names that are not contract roles yet (the EXEMPTIONS of tests/test_role_consumers.py). An empty `roles` list means the caller passes the roles. tests/test_analytics_roles_manifest.py checks the lists against the Python wrappers (point_stats, box_plot, sql_economizer, sql_mech_cooling, sql_runtime, motor_roles.json); scripts/nf/gen_rule_docs.py renders them into docs/rules/index.md.",
+  "version": 1,
+  "files": {
+    "anomaly_series_coverage": {
+      "roles": ["discharge_air_temperature", "mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature", "weather_service_air_temperature", "zone_air_temperature", "discharge_air_static_pressure"],
+      "notes": "ANOMALY_ROLES of point_stats.py (the default role filter)."
+    },
+    "anomaly_zscore": {
+      "roles": ["discharge_air_temperature", "mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature", "weather_service_air_temperature", "zone_air_temperature", "discharge_air_static_pressure"],
+      "notes": "Same ANOMALY_ROLES screen as anomaly_series_coverage."
+    },
+    "bas_vs_web_oat": {
+      "roles": ["outdoor_air_intake_temperature", "weather_service_air_temperature"],
+      "notes": "BAS outdoor-air point paired with the site web outdoor-air point."
+    },
+    "bas_vs_web_points": {
+      "roles": ["outdoor_air_intake_temperature", "weather_service_air_temperature"],
+      "notes": "The paired samples behind bas_vs_web_oat."
+    },
+    "box_plot_outliers": {
+      "roles": ["zone_air_temperature", "discharge_air_temperature", "heating_valve_position", "damper_position",
+                "supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status", "compressor_operating_status",
+                "supply_fan_command", "chilled_water_pump_command", "condenser_water_pump_command", "cooling_tower_fan_command"],
+      "notes": "BOX_ROLES of box_plot.py (plotted) plus the run-proof status and command roles of sql/fdd/run_proof.json (the fan-running filter)."
+    },
+    "box_plot_stats": {
+      "roles": ["zone_air_temperature", "discharge_air_temperature", "heating_valve_position", "damper_position",
+                "supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status", "compressor_operating_status",
+                "supply_fan_command", "chilled_water_pump_command", "condenser_water_pump_command", "cooling_tower_fan_command"],
+      "notes": "Same roles as box_plot_outliers. The plotted roles can also be any role the caller passes."
+    },
+    "diurnal_hourly": {
+      "roles": ["outdoor_air_intake_temperature", "weather_service_air_temperature", "discharge_air_temperature", "mixed_air_temperature", "return_air_temperature", "zone_air_temperature", "supply_fan_command", "cooling_valve_position_command", "heating_valve_position_command"],
+      "notes": "DIURNAL_ROLES of point_stats.py (the default role filter)."
+    },
+    "economizer_metrics": {
+      "roles": ["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_temperature", "weather_service_air_temperature", "return_air_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command"],
+      "non_contract": ["bas-outside-air-temp"],
+      "notes": "The SQL tags are not roles. fan = supply_fan_operating_status and supply_fan_command (OR-ed); oat = outdoor_air_intake_temperature (BAS, or the pandas bas-outside-air-temp) before weather_service_air_temperature (web), unless prefer_web_oat; damper_position = outdoor_air_intake_damper_position_command. return_air_temperature and mixed_air_temperature are read as is."
+    },
+    "economizer_points": {
+      "roles": ["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_temperature", "weather_service_air_temperature", "return_air_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command"],
+      "non_contract": ["bas-outside-air-temp"],
+      "notes": "Same fan, oat and damper_position tag mapping as economizer_metrics."
+    },
+    "mech_cooling_oat_bins": {
+      "roles": ["chiller_operating_status", "compressor_operating_status", "chiller_command", "chiller_electric_current", "chiller_electric_power", "weather_service_air_temperature", "outdoor_air_intake_temperature"],
+      "non_contract": ["compressor-cmd", "dx-cool-cmd", "compressor-stage-1", "compressor-stage-2", "cool-stage", "dx-stage", "dx-cooling", "unit-cooling-status", "heat-pump-cooling-status", "compressor-power", "compressor-current", "vrf-outdoor-compressor-status", "bas-outside-air-temp"],
+      "notes": "The proof ladder of sql_mech_cooling._ladder per equipment type (chiller plant, AHU, RTU, heat pump, VRF) plus the outdoor-air point (OAT_ROLES, web before BAS). chiller_command is read by the NF hook only (COOLING_ROLES in nf-app/hooks/analytics.js); the Python ladder has no command contract role."
+    },
+    "meter_daily": {
+      "roles": ["electric_energy", "electric_power", "chiller_electric_power"],
+      "non_contract": ["power_kw", "gas_therm", "gas_ccf", "fuel_gal", "steam_mlb", "water_gal"],
+      "notes": "METER_ROLES of point_stats.py; the fuel view passes FUEL_ROLES (a subset) to the same query."
+    },
+    "motor_weekly_runtime": {
+      "roles": ["supply_fan_operating_status", "supply_fan_command", "return_fan_command", "cooling_tower_fan_command", "pump_operating_status", "chilled_water_pump_operating_status", "chilled_water_pump_command", "condenser_water_pump_command", "compressor_operating_status", "chiller_operating_status", "chiller_command", "boiler_operating_status", "weather_service_air_temperature", "outdoor_air_intake_temperature"],
+      "non_contract": ["bas-outside-air-temp"],
+      "notes": "Every status and command role of sql/analytics/motor_roles.json, plus the outdoor-air point for the mean outdoor temperature of ON intervals (OAT_ROLES of sql_runtime.py)."
+    },
+    "motor_weekly_runtime_skipped": {
+      "roles": ["supply_fan_operating_status", "supply_fan_command", "return_fan_command", "cooling_tower_fan_command", "pump_operating_status", "chilled_water_pump_operating_status", "chilled_water_pump_command", "condenser_water_pump_command", "compressor_operating_status", "chiller_operating_status", "chiller_command", "boiler_operating_status"],
+      "notes": "The motor_roles.json roles; lists the ambiguous families motor_weekly_runtime leaves out."
+    },
+    "mv_change_point_daily": {
+      "roles": ["electric_energy", "electric_power", "outdoor_air_intake_temperature", "weather_service_air_temperature", "discharge_air_temperature", "zone_air_temperature"],
+      "non_contract": ["gas_therm", "power_kw", "steam_mlb"],
+      "notes": "MV_ROLES of point_stats.py."
+    },
+    "pid_hunting_proxy": {
+      "roles": ["cooling_valve_position_command", "heating_valve_position_command", "outdoor_air_intake_damper_position_command", "supply_fan_command", "discharge_air_static_pressure", "discharge_air_temperature", "zone_air_temperature"],
+      "notes": "PID_ROLES of point_stats.py."
+    },
+    "reset_scatter": {
+      "roles": ["discharge_air_temperature", "supply_hot_water_temperature", "supply_chilled_water_temperature", "supply_condenser_water_temperature", "weather_service_air_temperature", "weather_service_air_wet_bulb_temperature", "outdoor_air_intake_temperature"],
+      "notes": "y: the supply or leaving temperature of the SAT, HW, CHW and CW scatter presets of rcx_plots.py. x: web dry bulb, web wet bulb (CW), or the BAS outdoor-air temperature."
+    },
+    "role_timeseries": {
+      "roles": [],
+      "notes": "Any role: the caller passes the roles."
+    },
+    "sensor_stats": {
+      "roles": [],
+      "notes": "Any role: every bound point with samples in the window."
+    },
+    "setpoints_latest": {
+      "roles": ["chilled_water_pressure_delta_setpoint", "discharge_air_static_pressure_setpoint", "discharge_air_temperature_setpoint", "discharge_air_volume_flow_rate_setpoint", "supply_chilled_water_temperature_setpoint", "zone_air_temperature_setpoint", "zone_cooling_air_temperature_setpoint", "zone_heating_air_temperature_setpoint"],
+      "notes": "The default filter is every role ending in _setpoint (the contract roles listed here)."
+    },
+    "zone_comfort": {
+      "roles": ["zone_air_temperature"]
+    },
+    "zone_percentile_band": {
+      "roles": ["zone_air_temperature"]
+    },
+    "zone_satisfied_fraction": {
+      "roles": ["zone_air_temperature"],
+      "notes": "The VAV zones' zone_air_temperature; the output zone_satisfied_fraction is derived, not a point."
+    }
+  }
+}
