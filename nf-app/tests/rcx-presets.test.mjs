@@ -33,10 +33,11 @@ function load(fetchData = new Map()) {
   return ctx;
 }
 
-// vav_flows (zone airflow timeseries) was removed on purpose; vav_positions and vav_reheat_dats take its place in the VAV group.
+// vav_flows (zone airflow timeseries) was removed on purpose; the VAV box plots (vav_damper_box, vav_reheat_valve_box, vav_reheat_dats) take its place
+// in the VAV group, and replace the old vav_positions timeseries.
 const IDS = ["zone_comfort_rank", "zone_temps", "ahu_dats", "ahu_mats", "ahu_rats", "ahu_dampers", "duct_static_box",
   "duct_static_ts", "ahu_sat_reset_scatter", "hw_reset_scatter", "chw_reset_scatter", "cw_reset_scatter",
-  "vav_positions", "vav_reheat_dats", "vav_health", "fan_speeds", "meter_elec_cdd", "meter_gas_hdd", "chw_temps_ts", "cw_temps_ts"];
+  "vav_damper_box", "vav_reheat_valve_box", "vav_reheat_dats", "vav_health", "fan_speeds", "meter_elec_cdd", "meter_gas_hdd", "chw_temps_ts", "cw_temps_ts"];
 
 test("all preset ids are registered once, in a known group, with real catalog roles", () => {
   const ctx = load();
@@ -412,20 +413,125 @@ test("single device vs all devices: fleet analytics only in the all-devices plan
     assert.ok(ids(all).includes(id), `${id} in the all-devices view`);
     assert.ok(!ids(single).includes(id), `${id} not on a single device`);
   }
-  for (const id of ["zone_temps", "vav_positions", "vav_reheat_dats"]) assert.ok(ids(single).includes(id), `${id} is the device's own chart`);
+  for (const id of ["zone_temps", "vav_damper_box", "vav_reheat_valve_box", "vav_reheat_dats"]) assert.ok(ids(single).includes(id), `${id} is the device's own chart`);
   assert.ok(!ids(all).includes("vav_flows") && !ids(single).includes("vav_flows"), "zone airflow timeseries is gone");
   const fleet = Array.from(ctx.get("RCX_VIEWS")).filter((v) => v.fleet).map((v) => v.id).sort();
   assert.deepEqual(fleet, ["vav_health", "zone_comfort_rank"]);
 });
 
-test("reheat discharge temps only for VAVs that have a reheat valve; positions view carries damper and reheat", async () => {
-  const model = vavSite(2);
-  model.points = model.points.filter((p) => p.name !== "V2-RH");                    // VAV-2 has no reheat valve
-  const data = new Map([["u-V1-DT", hourly(rep(90, 10))], ["u-V2-DT", hourly(rep(60, 10))], ["u-V1-DM", hourly(rep(40, 10))], ["u-V1-RH", hourly(rep(30, 10))]]);
-  const r = await renderVav("vav_reheat_dats", model, data);
-  assert.deepEqual(Array.from(r.rendered[0].option.series, (s) => s.name), ["VAV-1"], "VAV-2 has no reheat: not drawn");
-  const p = await renderVav("vav_positions", model, data);
-  assert.deepEqual(Array.from(p.rendered[0].option.series, (s) => s.name).sort(), ["VAV-1 · damper_position", "VAV-1 · reheat valve"]);
+/** The hook's answer for a box-plot call, from canned statistics: the browser never computes them. */
+function boxStub(calls, stats = {}) {
+  return {
+    boxPlot: async (g, o) => {
+      calls.push({ cols: Object.keys(g.cols), g, o });
+      const proofOf = new Map((o.proofs || []).map((p) => [p.equip, p]));
+      return {
+        series: o.series.map((s, i) => {
+          const pr = proofOf.get(s.equip), st = stats[s.equip] || { p25: 20 + i, median: 30 + i, p75: 40 + i, whisker_lo: 10 + i, whisker_hi: 60 + i };
+          return { key: s.key, equip: s.equip, role: s.role, n: 40, n_total: o.useFilter ? 48 : 40, n_filtered_out: 0, n_outliers: 1, min: 0, max: 100, mean: 30,
+            ...st, filter_status: !o.useFilter ? "off" : pr ? (pr.assumed ? "assumed_single_ahu" : "filtered") : "no_run_proof_unfiltered" };
+        }),
+        outliers: o.series.slice(0, 1).map((s) => ({ key: s.key, equip: s.equip, role: s.role, ts_ms: g.t[0], value: 99 })),
+      };
+    },
+  };
+}
+/** A frame whose children are real enough to carry the fan checkbox: records the change listeners. */
+function boxFrame() {
+  const make = () => { const n = { style: {}, children: [], listeners: {}, appendChild(c) { n.children.push(c); return c; }, addEventListener(t, f) { n.listeners[t] = f; } }; return n; };
+  const kids = [], el = { ownerDocument: { createElement: make }, appendChild: (c) => kids.push(c), style: {}, clientHeight: 300 };
+  const box = (n) => { for (const c of n.children || []) { if (c.type === "checkbox") return c; const f = box(c); if (f) return f; } return null; };
+  return { el, kids, checkbox: () => box(kids[0]) };
+}
+
+test("VAV box plots: one box per VAV from the hook's statistics, display units, fan checkbox re-runs the SQL with and without the filter", async () => {
+  const model = vavSite(3);
+  model.points = model.points.filter((p) => p.name !== "V3-RH");                      // VAV-3 has no reheat valve
+  const fan = hourly(Array.from({ length: 48 }, (_, i) => (i < 24 ? 1 : 0)));
+  const data = new Map([["u-AHU-1-FAN", fan], ["u-V1-DM", hourly(rep(0.5, 48))], ["u-V2-DM", hourly(rep(40, 48))], ["u-V3-DM", hourly(rep(80, 48))],
+    ["u-V1-RH", hourly(rep(30, 48))], ["u-V2-RH", hourly(rep(0, 48))], ["u-V1-DT", hourly(rep(90, 48))], ["u-V2-DT", hourly(rep(60, 48))], ["u-V3-DT", hourly(rep(70, 48))]]);
+  const calls = [], f = boxFrame();
+  const view = (ctx) => Array.from(ctx.get("RCX_VIEWS")).find((v) => v.id === "vav_damper_box");
+  const ctx = load(data);
+  const m = { ...model, points: model.points.map(ctx.toPoint) };
+  const equips = ctx.rcxBind(view(ctx), model.equips.filter((e) => /VAV/.test(e.name)), m, catalog);
+  const note = await view(ctx).render(f.el, ctx.rcxContext(view(ctx), equips, 48, m, catalog, null, "UTC", { sqlAnalytics: boxStub(calls) }));
+  assert.equal(calls.length, 1, "one hook call for three VAVs");
+  const c = calls[0];
+  assert.deepEqual(Array.from(c.o.series, (s) => [s.equip, s.role]), [["VAV-1", "damper_position"], ["VAV-2", "damper_position"], ["VAV-3", "damper_position"]]);
+  assert.equal(c.o.useFilter, true, "fan-running filter on by default");
+  assert.equal(c.o.proofs.length, 3);
+  assert.equal(new Set(c.o.proofs.map((p) => p.col)).size, 1, "the three VAVs share their AHU's fan column");
+  assert.deepEqual(Array.from(c.g.cols.v0.slice(0, 2)), [50, 50], "0-1 fractions are scaled to percent per sample; the browser does no statistics");
+  assert.deepEqual(Array.from(c.g.cols.v1.slice(0, 2)), [40, 40]);
+  assert.deepEqual(Array.from(c.g.cols[c.o.proofs[0].col].slice(22, 26)), [1, 1, 0, 0], "the fan on/off signal is the run proof");
+  assert.equal(f.checkbox().checked, true);
+  const o = ctx.rendered[0].option;
+  assert.equal(ctx.rendered[0].name, "rcx_vav_damper_box");
+  assert.deepEqual(Array.from(o.xAxis.data), ["VAV-1", "VAV-2", "VAV-3"]);
+  assert.deepEqual(Array.from(o.series[0].data[0].value), [10, 20, 30, 40, 60], "whisker lo, q1, median, q3, whisker hi straight from the SQL");
+  assert.equal(o.series[1].type, "scatter");
+  assert.deepEqual(Array.from(o.series[1].data[0].value), ["VAV-1", 99], "outliers are the SQL's samples");
+  assert.match(note, /3 box\(es\)/);
+  assert.match(note, /3 filtered by the feeding AHU's fan/);
+  assert.match(f.kids[0].children[0].children.map((x) => x.textContent || "").join(""), /Only while the fan runs/);
+  // unchecking re-runs the hook with the filter off and says so
+  f.checkbox().checked = false;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].o.useFilter, false);
+  assert.equal(ctx.rendered.length, 2);
+  assert.match(f.kids[0].children[1].textContent, /fan filter off/);
+  assert.match(f.kids[0].children[1].textContent, /3 all samples/);
+  f.checkbox().checked = true;
+  f.checkbox().listeners.change();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls[2].o.useFilter, true);
+
+  // reheat discharge temperatures: only VAVs with a reheat valve; SI to the hook, display units in the chart (imperial here)
+  const tcalls = [], d = boxFrame(), dctx = load(data);
+  const dv = Array.from(dctx.get("RCX_VIEWS")).find((v) => v.id === "vav_reheat_dats");
+  const dm = { ...model, points: model.points.map(dctx.toPoint) };
+  const deq = dctx.rcxBind(dv, model.equips.filter((e) => /VAV/.test(e.name)), dm, catalog);
+  await dv.render(d.el, dctx.rcxContext(dv, deq, 48, dm, catalog, null, "UTC", { sqlAnalytics: boxStub(tcalls, { "VAV-1": { p25: 15, median: 20, p75: 25, whisker_lo: 10, whisker_hi: 30 } }) }));
+  assert.deepEqual(Array.from(tcalls[0].o.series, (s) => s.equip), ["VAV-1", "VAV-2"], "VAV-3 has no reheat valve");
+  assert.equal(tcalls[0].o.series[0].role, "terminal_unit_discharge_air_temperature");
+  const dopt = dctx.rendered[0].option;
+  assert.deepEqual(Array.from(dopt.series[0].data[0].value), [50, 59, 68, 77, 86], "SI statistics shown as degF");
+  assert.match(dopt.yAxis.name, /°F/);
+
+  // a reheat valve box only for VAVs with one; nothing bound -> a plain message, no hook call
+  const rcalls = [], r = boxFrame(), rctx = load(data);
+  const rv = Array.from(rctx.get("RCX_VIEWS")).find((v) => v.id === "vav_reheat_valve_box");
+  const rm = { ...model, points: model.points.map(rctx.toPoint) };
+  const req = rctx.rcxBind(rv, model.equips.filter((e) => /VAV/.test(e.name)), rm, catalog);
+  await rv.render(r.el, rctx.rcxContext(rv, req, 48, rm, catalog, null, "UTC", { sqlAnalytics: boxStub(rcalls) }));
+  assert.deepEqual(Array.from(rcalls[0].o.series, (s) => s.equip), ["VAV-1", "VAV-2"]);
+});
+
+test("VAV box plots: no fan signal means no run proof (unfiltered, said in the note); fewer than 5 samples draws no box; the hook is required", async () => {
+  const model = vavSite(2, { airRef: false, ahus: ["AHU-1", "AHU-2"] });             // two AHUs and no airRef: the feed is unknown
+  const data = new Map([["u-V1-DM", hourly(rep(40, 48))], ["u-V2-DM", hourly(rep(60, 48))]]);
+  const calls = [];
+  const r = await renderVav("vav_damper_box", model, data, { sqlAnalytics: boxStub(calls, { "VAV-2": { p25: null, median: null, p75: null, whisker_lo: null, whisker_hi: null, n: 3 } }) });
+  assert.deepEqual(Array.from(calls[0].o.proofs), []);
+  assert.match(r.note, /2 no run proof, all samples kept/);
+  assert.match(r.note, /1 with fewer than 5 samples not drawn/);
+  assert.deepEqual(Array.from(r.rendered[0].option.xAxis.data), ["VAV-1"]);
+  await assert.rejects(() => renderVav("vav_damper_box", model, data, { sqlAnalytics: {} }), /ctx\.sqlAnalytics\.boxPlot/);
+});
+
+test("VAV box plots: a fleet over the column or cell budget goes to the hook in batches that are concatenated", async () => {
+  const model = vavSite(40);
+  const data = new Map();
+  for (let i = 1; i <= 40; i++) data.set(`u-V${i}-DM`, hourly(rep(50, 30000)));
+  const calls = [];
+  const r = await renderVav("vav_damper_box", model, data, { sqlAnalytics: boxStub(calls) }, 30000);
+  assert.ok(calls.length > 1, "30000 steps x 80 columns is over the 1.9 M cell budget");
+  for (const c of calls) assert.ok(Object.keys(c.g.cols).length * c.g.t.length <= 2000000);
+  assert.equal(calls.reduce((a, c) => a + c.o.series.length, 0), 40);
+  assert.equal(r.rendered[0].option.xAxis.data.length, 40, "every VAV has its box");
 });
 
 test("scatter plots: a hot-water / chilled-water scatter binds only where its role exists", () => {

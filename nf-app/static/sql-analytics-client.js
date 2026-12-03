@@ -59,8 +59,9 @@
   // Supported request size: a year of the 300 s fine grid per series, at most 256 series and 2 M cells per request.
   // The hook decodes untrusted JSON: every dimension is checked BEFORE anything is allocated, and a request over
   // budget fails with a clear error (never a silent truncation of real history).
-  // zoneband sends one column per zone, so it may carry more columns (a campus); the cell budget still bounds the work.
-  const LIMITS = { rows: 110000, cols: 256, zoneCols: 4096, cells: 2000000 };
+  // zoneband sends one column per zone and boxplot one per series and proof signal, so they may carry more columns (a campus);
+  // the cell budget still bounds the work.
+  const LIMITS = { rows: 110000, cols: 256, zoneCols: 4096, boxCols: 4096, cells: 2000000 };
   const isCount = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 
   function decodeGrid(w, { maxCols = LIMITS.cols } = {}) {
@@ -150,6 +151,7 @@
       mech: (g, specs) => run("mech", g, specs),
       motor: (g, specs) => run("motor", g, specs),
       zoneBand: (g, opts) => run("zoneband", g, [{ bucket_seconds: opts.bucketSeconds, min_zones: opts.minZones }]),
+      boxPlot: (g, opts) => run("boxplot", g, [{ series: opts.series, proofs: opts.proofs || [], use_filter: opts.useFilter !== false, per_series: opts.perSeries, total: opts.total }]),
       econ: (g) => run("econ", g),
       bas: (g) => run("bas", g),
     };
