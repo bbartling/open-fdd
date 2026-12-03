@@ -81,3 +81,38 @@ test("renderers refuse bad input like the Python ones", () => {
   assert.throws(() => SA.renderBasWeb("sqlite", [["A", "b", "w", -1]]), /max_age_ms/);
   assert.throws(() => SA.renderMechBins("sqlite", { candidates: [["A", 1, 0, "k", "maybe", null]], gates: [], oats: [] }), /proof kind/);
 });
+
+// The zone percentile band and the box plot (#1854): the same text from both renderers.
+test("zone band renders byte-identical to Python", () => {
+  const args = [[300, undefined], [900, 3], [0.5, 1]];
+  const want = pyRender(`
+from open_fdd.analytics.sql_zone_band import render_zone_band_sql
+print(json.dumps([render_zone_band_sql(300.0), render_zone_band_sql(900.0, 3), render_zone_band_sql(0.5, 1)]))`);
+  assert.deepEqual(args.map(([b, m]) => SA.renderZoneBand({ bucketSeconds: b, minZones: m })), want);
+  assert.throws(() => SA.renderZoneBand({ bucketSeconds: 0 }), /positive/);
+  assert.throws(() => SA.renderZoneBand({ bucketSeconds: 60, minZones: 0 }), /at least 1/);
+});
+
+for (const engine of ["sqlite", "postgres"]) {   // as above: the JS duckdb text is the postgres one (epoch cast), not Python's epoch_ms
+  test(`${engine}: box plot stats and outliers render byte-identical to Python`, () => {
+    const proofMap = [["VAV-1", "AHU-1", 0], ["VAV-2", "AHU-1", 1], ["o'brien", "AHU-2", 0]];
+    const roles = ["discharge_air_temperature", "supply_fan_speed_command"];
+    const want = pyRender(`
+from open_fdd.analytics.sql_box_plot import render_box_stats_sql, render_box_outliers_sql
+eng = ${JSON.stringify(engine)}
+pm = ${JSON.stringify(proofMap)}
+rl = ${JSON.stringify(roles)}
+print(json.dumps({
+  "stats": render_box_stats_sql(eng, roles=rl, proof_map=pm),
+  "stats_nofilter": render_box_stats_sql(eng, roles=rl, proof_map=pm, use_filter=False, site_id="s'1"),
+  "stats_noroles": render_box_stats_sql(eng, roles=[], proof_map=[]),
+  "out": render_box_outliers_sql(eng, roles=rl, proof_map=pm),
+  "out_caps": render_box_outliers_sql(eng, roles=rl, proof_map=pm, per_series=7, total=70, use_filter=False),
+}))`);
+    assert.equal(SA.renderBoxPlot("box_plot_stats", engine, { roles, proofMap }), want.stats);
+    assert.equal(SA.renderBoxPlot("box_plot_stats", engine, { roles, proofMap, useFilter: false, siteId: "s'1" }), want.stats_nofilter);
+    assert.equal(SA.renderBoxPlot("box_plot_stats", engine, { roles: [], proofMap: [] }), want.stats_noroles);
+    assert.equal(SA.renderBoxPlot("box_plot_outliers", engine, { roles, proofMap }), want.out);
+    assert.equal(SA.renderBoxPlot("box_plot_outliers", engine, { roles, proofMap, perSeries: 7, total: 70, useFilter: false }), want.out_caps);
+  });
+}

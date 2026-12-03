@@ -1,13 +1,16 @@
 """Weekly run hours for every motor family (#1649): the families, the SQL, and the pandas twin on one core model.
 
-``sql/analytics/motor_roles.json`` is the one family list. The SQL (SQLite and DuckDB in-process) and
+``sql/analytics/motor_roles.json`` is the one family list. The SQL (SQLite and DuckDB in-process, PostgreSQL when POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1 are set) and
 ``open_fdd.analytics.motor_runtime.weekly_motor_hours`` must return the same rows on the same points and samples.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import secrets
 from pathlib import Path
+from urllib.parse import urlparse, urlunparse
 
 import pytest
 
@@ -188,3 +191,27 @@ def test_a_partial_week_and_omitted_idle_weeks(engine):
     assert T0 + WEEK not in by                                                       # no ON time: omitted
     assert by[T0 + 2 * WEEK]["run_hours"] == pytest.approx(168.0) and by[T0 + 2 * WEEK]["partial_week"] is False
     assert by[T0]["run_hours"] == pytest.approx(48.0) and by[T0]["partial_week"] is True
+
+
+@pytest.mark.skipif(not (os.environ.get("POSTGRES_TEST_URL") and os.environ.get("OPENFDD_PG_TEST_DISPOSABLE") == "1"),
+                    reason="needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
+def test_postgres_matches_the_pandas_twin():
+    psycopg = pytest.importorskip("psycopg")
+    points, samples = _model()
+    want, want_skipped = weekly_motor_hours(points, samples)
+    base = os.environ["POSTGRES_TEST_URL"]
+    dbname = f"openfdd_motorfam_{secrets.token_hex(6)}"
+    with psycopg.connect(base, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{dbname}"')
+    try:
+        url = urlunparse(urlparse(base)._replace(path=f"/{dbname}"))
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute("SET TIME ZONE 'UTC'")
+            create_core(conn, "postgres")
+            load_core(conn, "postgres", points, samples)
+            rows, skipped = run_runtime_sql(conn, "postgres"), run_skipped_sql(conn, "postgres")
+    finally:
+        with psycopg.connect(base, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')
+    _cmp(rows, want)
+    assert skipped == want_skipped and len(rows) > 0
