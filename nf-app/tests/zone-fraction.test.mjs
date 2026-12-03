@@ -468,3 +468,57 @@ test("runFdd + SCHED-MOTOR-OFFHRS: 1 of 10 zones reporting is unknown, so the ru
   assert.match(old.logs.join("\n"), /min valid share 0: site 0\/\d+ time steps unknown, needs 1 of 10 zones/);
   await assert.rejects(run({ zoneMinValidShare: 1.5 }), /zoneMinValidShare/);
 });
+
+test("runFdd + SCHED-MOTOR-OFFHRS on a chiller: it gets the site-wide zone fraction (not an AHU's), and the site reason when the site series is below the min valid share", async () => {
+  const fs = require("node:fs");
+  const full = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../rules/pack-postgres.json", import.meta.url)), "utf8"));
+  const pack = { ...full, rules: { "SCHED-MOTOR-OFFHRS": full.rules["SCHED-MOTOR-OFFHRS"] } };
+  const NOW = Date.parse("2026-11-08T03:02:00Z");
+  const rec = (uuid, type, attrs) => ({ uuid, name: attrs.id || attrs.dis || uuid, pointType: type, layer: type === "POINT" ? "default" : "model", attrs });
+  const status = (uuid, e, markers) => rec(uuid, "POINT", { siteRef: "site-a", equipRef: e, dis: `${e} status`, markers });
+  const vavs = ["VAV-1", "VAV-2", "VAV-3", "VAV-4"];
+  const equips = [rec("s", "SITE", { id: "site-a", markers: "site" }),
+    rec("a1", "EQUIPMENT", { id: "AHU-1", siteRef: "site-a", markers: "equip,ahu" }), rec("a2", "EQUIPMENT", { id: "AHU-2", siteRef: "site-a", markers: "equip,ahu" }),
+    rec("c1", "EQUIPMENT", { id: "CH-1", siteRef: "site-a", markers: "equip,chiller" }),
+    ...vavs.map((id, i) => rec(`v-${id}`, "EQUIPMENT", { id, siteRef: "site-a", markers: "equip,vav", airRef: i < 2 ? "@AHU-1" : "@AHU-2" }))];
+  const points = [status("u-fan-AHU-1", "AHU-1", "point,his,discharge,fan,run,sensor"), status("u-fan-AHU-2", "AHU-2", "point,his,discharge,fan,run,sensor"),
+    status("u-ch-run", "CH-1", "point,his,chiller,run,sensor"), ...vavs.map((id) => zoneT(id, "°C"))];
+  const http = {
+    async post(p, body) { return p === "/api/v1/point/query" ? { data: { points: body.layer === "model" ? equips : points } } : { data: { success: true } }; },
+    async get(p) {
+      const uuids = [...p.matchAll(/uuids=([^&]+)/g)].map((m) => decodeURIComponent(m[1]));
+      const values = [];
+      for (let t = NOW - 24 * 3600e3; t < NOW; t += STEP * 1e3) values.push({ ts: new Date(t).toISOString(), double: uuids[0].startsWith("u-VAV") ? 22 : 1 });
+      return { data: { data: uuids.map((uuid) => ({ uuid, values })) } };
+    },
+  };
+  // 4 VAV zones: 2 fed by AHU-1, 2 by AHU-2. The engine double answers by the zones served: the site scope (4) and an AHU scope (2).
+  const run = async (siteValue) => {
+    const loaded = {}, asked = [];
+    const createEngine = async () => ({
+      kind: "duckdb",
+      async zoneSatisfiedFraction({ grid, nZones }) {
+        asked.push(nZones);
+        // the site series is null (2 zones valid, below the needed count) or 0.75; every AHU scope is 0.25
+        const v = nZones === 4 ? siteValue : 0.25;
+        return grid.map((t) => ({ t_ms: t, n_valid: 2, n_satisfied: 1, zone_satisfied_fraction: v }));
+      },
+      async load(input) { for (const id of new Set(input.history.map((r) => r.equipment_id))) loaded[id] = input.history.filter((r) => r.equipment_id === id); return input.history.length; },
+      async query() { return []; },
+      async close() {},
+    });
+    const logs = [];
+    const summary = await fdd.runFdd({ sdk: { http, logEvent: (m) => logs.push(m) }, config: { engine: "duckdb" }, pack, createEngine, now: NOW });
+    return { loaded, asked, logs: logs.join("\n"), summary };
+  };
+  const ok = await run(0.75);
+  assert.ok(ok.asked.includes(4) && ok.asked.includes(2), "a site scope (4 zones) and one scope per feeding AHU (2 zones)");
+  assert.deepEqual([...new Set((ok.loaded["CH-1"] || []).map((r) => r.zone_satisfied_fraction))], [75], ok.logs + "\nthe chiller is judged on the site-wide series, PERCENT 0-100");
+  assert.deepEqual([...new Set((ok.loaded["AHU-1"] || []).map((r) => r.zone_satisfied_fraction))], [25], "an AHU keeps its own zones' series");
+
+  const low = await run(null);
+  assert.equal(low.loaded["CH-1"], undefined, "no site series: the chiller is never given a value");
+  assert.deepEqual([...new Set((low.loaded["AHU-1"] || []).map((r) => r.zone_satisfied_fraction))], [25], "an AHU whose own zones report is still judged");
+  assert.equal(low.summary.zone_fraction["site-a"].available, true);
+  assert.match(low.logs, /CH-1.*zone_satisfied_fraction unavailable: fewer than 2 of the site's 4 VAV zones reported in every time step \(zoneMinValidShare 0\.5\)/s);
+});
