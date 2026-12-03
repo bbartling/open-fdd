@@ -273,7 +273,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "ECON-3"
+   "known_difference": null
   },
   "ECON-4": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-4]",
@@ -549,7 +549,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "FC6"
+   "known_difference": null
   },
   "FC7": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC7]",
