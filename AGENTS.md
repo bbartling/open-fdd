@@ -141,8 +141,8 @@ python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env push nf-
 ```
 
 The env file (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`) lives outside git. The alternative is the
-NF MCP server (`manage_app`, `deploy_hook`); see [docs/install.md](docs/install.md). Static files are cached for 5
-minutes, so reload with `?v=N` after a deploy.
+NF MCP server (`manage_app`, `deploy_hook`); see [docs/install.md](docs/install.md). NF caches app js/css for 1 hour and
+json/html for 5 minutes, so reload with `?v=N` after a deploy.
 
 ## Never
 

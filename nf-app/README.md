@@ -70,7 +70,7 @@ python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env run
 ```
 
 NF derives an app's id from its **name**, so `application.id` must equal the slug of `application.name` (CI
-checks it). Static files are cached 5 minutes; `nf_app_sync.py` stamps js/css URLs with a content hash on push.
+checks it). NF caches js/css 1 hour and json/html 5 minutes; `nf_app_sync.py` stamps js/css URLs with a content hash on push.
 
 ## Vendored libraries
 

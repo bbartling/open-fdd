@@ -16,7 +16,7 @@ Full list with workarounds: `docs/operations/nf/nf-gotchas.md`. The ones that bi
 7. **BACnet server types**: no CharacterString/Date/DateTime objects; a multi-state PV is typed Enumerated (strict
    clients cannot read it). Put text in Haystack tags.
 8. **Imported points do not poll until a period is set**; point markers are not derived from `class`.
-9. Static app files are cached 5 minutes: reload with `?v=N`.
+9. NF caches app js/css for 1 hour (`max-age=3600, must-revalidate`) and json/html for 5 minutes: reload with `?v=N`.
 
 When a new trap shows up, add it to `docs/operations/nf/nf-gotchas.md` in the same PR.
 
