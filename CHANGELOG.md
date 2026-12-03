@@ -5,6 +5,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.0.23 (unreleased)
 
+- **Known limitation: the DuckDB fdd run can hit NF's 5-minute hook limit.** On one NF dev box the hourly run is aborted ("timeout exceeded") even uncapped and with a 2-hour window, so the stall is not data volume; it shows no wrong output, only no new results. Profiling and the fix come with the plugin move (#1834).
 - **DuckDB has no memory or thread cap by default.** The engine used to default to `memory_limit` 256MB and 2 threads, so a full fdd run could hit NF's 5-minute hook timeout on an ordinary host. Now DuckDB's own defaults apply; set the app options `duckdbMemoryLimit` (e.g. `96MB`) and `duckdbThreads` (e.g. `1`) only on a small host such as a 1 GB Raspberry Pi.
 
 - **Analytics and SPARQL hook runs are found past page one.** When more than 10 newer runs of the same hook start meanwhile (the Overview fires many `sql_grid` calls at once), the client now fetches its own run by `page_offset` (pids are sequential, newest first) instead of failing after 120 s with "still running". The dev mock honours `page_offset`.
