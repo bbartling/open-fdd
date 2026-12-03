@@ -29,6 +29,10 @@ on:
       - "nf-app/rules/**"
       - "open_fdd/rules/**"
       - "tests/parity/test_parity.py"
+      - "tests/parity/coverage.json"
+      - "scripts/check_parity_coverage.py"
+      - "sql/analytics/**"
+      - ".github/workflows/parity.yml"
       - ".github/workflows/docs-pages.yml"
   pull_request:
     branches: [master, main, "release/**"]
@@ -55,6 +59,10 @@ on:
       - "nf-app/rules/**"
       - "open_fdd/rules/**"
       - "tests/parity/test_parity.py"
+      - "tests/parity/coverage.json"
+      - "scripts/check_parity_coverage.py"
+      - "sql/analytics/**"
+      - ".github/workflows/parity.yml"
       - ".github/workflows/docs-pages.yml"
   workflow_dispatch:
 
@@ -100,6 +108,7 @@ jobs:
           python3 scripts/nf/gen_cookbook.py --check
           python3 scripts/check_skills_sync.py
           python3 scripts/check_agent_spec.py
+          python3 scripts/check_parity_coverage.py
           python3 -m pytest -q tests/test_skills_sync.py tests/test_agent_spec.py
 
       - name: Jekyll build

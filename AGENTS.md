@@ -128,6 +128,7 @@ python3 scripts/nf/build_rule_catalog.py --check && python3 scripts/nf/build_sql
 python3 scripts/nf/gen_rule_docs.py --check && python3 scripts/nf/gen_cookbook.py --check
 python3 scripts/check_links.py && python3 scripts/check_pages.py
 python3 scripts/check_skills_sync.py && python3 scripts/check_agent_spec.py
+python3 scripts/check_parity_coverage.py
 ```
 
 Local development needs no NF box: `node nf-app/dev/mock-nf.mjs`, then open

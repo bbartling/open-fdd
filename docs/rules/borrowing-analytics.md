@@ -6,7 +6,7 @@ nav_order: 3.5
 
 # Using the SQL analytics in your own database
 
-The RCx analytics in [`sql/analytics/`](https://github.com/bbartling/open-fdd/tree/master/sql/analytics) run on PostgreSQL / TimescaleDB, DuckDB and SQLite 3.28+. Tests check each one against its pandas twin on all three. MIT licensed.
+The RCx analytics in [`sql/analytics/`](https://github.com/bbartling/open-fdd/tree/master/sql/analytics) run on PostgreSQL / TimescaleDB, DuckDB and SQLite 3.28+. Tests check each one against its pandas twin on all three; CI runs PostgreSQL. MIT licensed.
 
 | File | Answers |
 |---|---|
