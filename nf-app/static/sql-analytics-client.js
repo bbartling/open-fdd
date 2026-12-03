@@ -162,7 +162,7 @@ ${args.specs || ""}`;
       return p.then(decodeCopy(kind));
     };
     // cache the raw JSON-shaped result; decode per caller so no two callers share one mutable Map
-    function decodeCopy(kind) { return (r) => decodeResult(kind, r); }
+    function decodeCopy(kind) { return (r) => decodeResult(kind, structuredClone(r)); }
     return {
       runtime: (g, specs) => run("runtime", g, specs),
       mech: (g, specs) => run("mech", g, specs),

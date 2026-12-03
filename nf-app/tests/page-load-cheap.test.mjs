@@ -71,3 +71,15 @@ test("mapPool keeps order and never exceeds the limit", async () => {
   assert.ok(peak <= 8 && peak > 1, `peak ${peak}`);
   assert.deepEqual(await paging.mapPool([], 8, async (x) => x), []);
 });
+
+test("memo: each caller gets its own copy (mutating one answer leaves the next hit unchanged)", async () => {
+  const c = wire.makeClient(async () => ({ ok: true, result: { series: [{ key: "a", n: 1 }], outliers: [] } }));
+  const a = await c.boxPlot(grid(), { series: [], proofs: [] });
+  a.series.push({ key: "junk" }); a.series[0].n = 99; a.outliers = null;
+  const b = await c.boxPlot(grid(), { series: [], proofs: [] });
+  assert.deepEqual(b, { series: [{ key: "a", n: 1 }], outliers: [] });
+});
+
+test("mapPool: a rejection from one item rejects the call", async () => {
+  await assert.rejects(paging.mapPool([1, 2, 3], 2, async (x) => { if (x === 2) throw new Error("boom"); return x; }), /boom/);
+});
