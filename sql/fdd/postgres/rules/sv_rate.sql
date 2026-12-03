@@ -62,6 +62,13 @@ proof_asof AS (
   FROM proof_carried
   WHERE stream_kind = 1
 ),
+-- The sweep mask is computed once per (role, unit) pair: the per-row helper was the sweep's main cost. The
+-- BOOL_OR / GROUP BY keeps the planner from pushing the helper back down to every sensor_history row.
+sweep_mask AS (
+  SELECT sensor_role, unit, BOOL_OR(fdd.sweep_assessable_sql_role(sensor_role, unit)) AS assessable
+  FROM (SELECT DISTINCT sensor_role, unit FROM sensor_history WHERE sensor_role IN ({{ASSESSABLE_ROLES}})) pairs
+  GROUP BY sensor_role, unit
+),
 sensor_rows AS (
   SELECT s.equipment_id, s.series_id, s.sensor_role, s.timestamp_utc,
     CASE WHEN hs.observed_end_epoch IS NULL OR MAX(EXTRACT(EPOCH FROM s.timestamp_utc)) OVER (PARTITION BY s.equipment_id) > hs.observed_end_epoch
@@ -71,8 +78,10 @@ sensor_rows AS (
     COALESCE(pa.energized, CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 ELSE 0 END) AS energized,
     COALESCE(hs.coverage_pct, 100.0) AS coverage_pct,
     EXTRACT(EPOCH FROM s.timestamp_utc) AS epoch_seconds,
-    fdd.mask_sweep_val(s.sensor_role, s.unit, s.value) AS value
+    CASE WHEN m.assessable THEN CAST(s.value AS DOUBLE PRECISION) ELSE NULL END AS value
   FROM sensor_history s
+  LEFT JOIN sweep_mask m
+    ON m.sensor_role IS NOT DISTINCT FROM s.sensor_role AND m.unit IS NOT DISTINCT FROM s.unit
   LEFT JOIN equipment_summary hs
     ON hs.equipment_id = s.equipment_id
   LEFT JOIN proof_asof pa

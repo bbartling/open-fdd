@@ -43,11 +43,20 @@ expected AS (
   LEFT JOIN declared d ON d.equipment_id = o.equipment_id AND d.series_id = o.series_id
   WHERE d.series_id IS NULL
 ),
+-- The sweep mask is computed once per (role, unit) pair: the per-row helper was the sweep's main cost. The
+-- BOOL_OR / GROUP BY keeps the planner from pushing the helper back down to every sensor_history row.
+sweep_mask AS (
+  SELECT sensor_role, unit, BOOL_OR(fdd.sweep_assessable_sql_role(sensor_role, unit)) AS assessable
+  FROM (SELECT DISTINCT sensor_role, unit FROM sensor_history) pairs
+  GROUP BY sensor_role, unit
+),
 points AS (
   SELECT e.equipment_id, e.series_id, e.sensor_role, EXTRACT(EPOCH FROM s.timestamp_utc) AS epoch_seconds
   FROM expected e
   JOIN sensor_history s ON s.equipment_id = e.equipment_id AND s.series_id = e.series_id
-  WHERE fdd.mask_sweep_val(s.sensor_role, s.unit, s.value) IS NOT NULL
+  LEFT JOIN sweep_mask m
+    ON m.sensor_role IS NOT DISTINCT FROM s.sensor_role AND m.unit IS NOT DISTINCT FROM s.unit
+  WHERE s.value IS NOT NULL AND m.assessable
     AND EXTRACT(EPOCH FROM s.timestamp_utc) >= e.start_epoch
     AND EXTRACT(EPOCH FROM s.timestamp_utc) <= e.end_epoch
   UNION ALL
