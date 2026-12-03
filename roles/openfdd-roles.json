@@ -2,7 +2,7 @@
  "$schema": "./openfdd-roles.schema.json",
  "vocabulary": "openfdd-roles",
  "version": "1.1.0-draft.1",
- "openfdd_release": "5.0.23",
+ "openfdd_release": "5.0.22",
  "status": "draft",
  "description": "Canonical point-role vocabulary shared by Open-FDD, open-hvac-edge and nf-hvac-functional-test. Every role is an ASHRAE 223P property pattern with a QUDT unit and one Haystack 4 binding. See README.md.",
  "sources": [
