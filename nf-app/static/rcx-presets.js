@@ -802,10 +802,11 @@
   }
 
   /** Card note of a box plot: the fan filter's outcome by series count, and the samples it dropped. */
-  function vavBoxNote(res, fanOnly, extra = "") {
+  function vavBoxNote(res, fanOnly, extra = "", own = false) {
     const by = new Map();
     for (const r of res.series) by.set(r.filter_status, (by.get(r.filter_status) || 0) + 1);
-    const text = [...by].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${BOX_FILTER_TEXT[k] || k}`).join("; ");
+    const words = (k) => (own && k === "filtered" ? "filtered by the AHU's own fan" : BOX_FILTER_TEXT[k] || k);   // an AHU is its own run proof
+    const text = [...by].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${words(k)}`).join("; ");
     const total = res.series.reduce((a, r) => a + r.n_total, 0), used = res.series.reduce((a, r) => a + r.n, 0);
     const few = res.series.filter((r) => r.median == null).length;
     return `${res.series.length - few} box(es) · ${used} of ${total} samples${fanOnly ? "" : " (fan filter off)"} · ${text || "no samples"}`
@@ -824,12 +825,12 @@
   }
 
   /**
-   * One VAV box-plot view. pick(ctx, eq) -> { p, role } | null is the point to box (and the catalog role the SQL sees);
+   * One box-plot view per device (VAVs, or AHUs with own: true, where the AHU's own fan is the run proof). pick(ctx, eq) -> { p, role } | null is the point to box (and the catalog role the SQL sees);
    * kind "pct" sends 0-100 positions (0-1 fractions are scaled per sample), "temp" sends SI and shows display units.
    */
-  function vavBoxPreset({ id, title, boxTitle, roles, pick, kind, what, noteExtra = "" }) {
+  function boxPreset({ id, group = "VAV", title, boxTitle, roles, pick, kind, what, noteExtra = "", kinds = ZONES, own = false }) {
     rcxView({
-      id, group: "VAV", title, kinds: ZONES, scope: "site", minEquips: 1, hours: 168, roles,
+      id, group, title, kinds, scope: "site", minEquips: 1, hours: 168, roles,
       render: async (el, ctx) => {
         const want = ctx.equips.map((eq) => ({ eq, ...(pick(ctx, eq) || {}) })).filter((w) => w.p);
         if (!want.length) return what.none;
@@ -842,7 +843,7 @@
         for (const w of want) {
           const v = t.map(() => null);
           for (const [x, y] of data.get(w.p.uuid) || []) { const k = idx.get(Math.floor(x / step) * step); v[k] = kind === "pct" ? posPct(y) : finite(y) ? y : null; }
-          const m = await ctx.ahuMask(w.eq, windowSec);          // the feeding AHU's fan (cached per AHU for the tab); null = no run proof
+          const m = await ctx.ahuMask(w.eq, windowSec);          // the feeding AHU's fan, or an AHU's own (cached per AHU for the tab); null = no run proof
           items.push({ key: w.eq.id, equip: w.eq.id, role: w.role, v, ahu: m ? { id: m.ahu.id, assumed: m.assumed, on: t.map((x) => (m.on.has(x) ? (m.on.get(x) ? 1 : 0) : null)) } : null });
         }
         const siUnit = ctx.siUnit(want[0].p), unit = kind === "pct" ? "% open" : unitsOf(ctx, want.map((w) => w.p));
@@ -879,7 +880,7 @@
           const res = await query(fanOnly);
           if (mine !== seq) return null;                        // a newer toggle superseded this answer
           const built = vavBoxOption(res, { title: boxTitle, yTitle: unit, labelOf: (id) => names.get(id) || id, toDisp });
-          const note = built ? vavBoxNote(res, fanOnly, noteExtra) : noData(what.history);
+          const note = built ? vavBoxNote(res, fanOnly, noteExtra, own) : noData(what.history);
           if (noteEl) noteEl.textContent = note;
           if (built) ofddRender(ctx.chart(target), built.option, `rcx_${id}`);
           return note;
@@ -890,20 +891,20 @@
     });
   }
 
-  vavBoxPreset({
+  boxPreset({
     id: "vav_damper_box", title: "VAV — damper position (box per VAV)", boxTitle: "Damper position", kind: "pct",
     roles: { required: [], anyOf: ["damper_position", "damper_position_command"], optional: [] },
     pick: (ctx, eq) => { for (const role of ["damper_position", "damper_position_command"]) { const p = ctx.first(eq, role); if (p) return { p, role }; } return null; },
     what: { none: "No VAV damper position is bound here.", history: "VAV damper position" },
   });
-  vavBoxPreset({
+  boxPreset({
     id: "vav_reheat_valve_box", title: "VAV — reheat valve position (box per VAV)", boxTitle: "Reheat valve position", kind: "pct",
     roles: { required: ["terminal_unit_heating_valve_position_command"], optional: [] },
     pick: (ctx, eq) => { const role = "terminal_unit_heating_valve_position_command", p = ctx.first(eq, role); return p ? { p, role } : null; },
     what: { none: "No VAV reheat valve position is bound here.", history: "VAV reheat valve position" },
   });
   // Reheat (discharge) temperatures: only VAVs that have a reheat valve are drawn.
-  vavBoxPreset({
+  boxPreset({
     id: "vav_reheat_dats", title: "VAV — reheat discharge temps (box per VAV)", boxTitle: "Reheat discharge air temperature", kind: "temp",
     roles: { required: ["terminal_unit_discharge_air_temperature"], optional: ["terminal_unit_heating_valve_position_command"] },
     pick: (ctx, eq) => { const role = "terminal_unit_discharge_air_temperature", p = ctx.first(eq, "terminal_unit_heating_valve_position_command") ? ctx.first(eq, role) : null; return p ? { p, role } : null; },
@@ -911,10 +912,17 @@
   });
 
   // Air handlers
-  timeseriesPreset({ id: "ahu_dats", group: "Air handlers", title: "AHU — all DATs / SAT (timeseries)", kinds: AIR, role: "discharge_air_temperature", overlay: "discharge_air_temperature_setpoint", rules: ["AHU-SATDEV"] });
-  timeseriesPreset({ id: "ahu_mats", group: "Air handlers", title: "AHU — all MATs (timeseries)", kinds: AIR, role: "mixed_air_temperature" });
-  timeseriesPreset({ id: "ahu_rats", group: "Air handlers", title: "AHU — all RATs (timeseries)", kinds: AIR, role: "return_air_temperature" });
-  timeseriesPreset({ id: "ahu_dampers", group: "Air handlers", title: "AHU — OA dampers (timeseries)", kinds: AIR, role: "outdoor_air_intake_damper_position_command" });
+  // One box per AHU with the same fan-running checkbox; the AHU's own fan is the run proof (no fault lanes: a box has no time axis).
+  const ahuBox = (id, title, boxTitle, role, kind, what) => boxPreset({
+    id, group: "Air handlers", title, boxTitle, kinds: AIR, own: true, kind,
+    roles: { required: [role], optional: ["supply_fan_operating_status", "supply_fan_command"] },
+    pick: (ctx, eq) => { const p = ctx.first(eq, role); return p ? { p, role } : null; },
+    what: { none: `No ${what} is bound here.`, history: what },
+  });
+  ahuBox("ahu_dats", "AHU — all DATs / SAT (box per AHU)", "Discharge air temperature", "discharge_air_temperature", "temp", "AHU discharge air temperature");
+  ahuBox("ahu_mats", "AHU — all MATs (box per AHU)", "Mixed air temperature", "mixed_air_temperature", "temp", "AHU mixed air temperature");
+  ahuBox("ahu_rats", "AHU — all RATs (box per AHU)", "Return air temperature", "return_air_temperature", "temp", "AHU return air temperature");
+  ahuBox("ahu_dampers", "AHU — OA dampers (box per AHU)", "Outdoor air damper position", "outdoor_air_intake_damper_position_command", "pct", "AHU outdoor air damper position");
   timeseriesPreset({ id: "fan_speeds", group: "Air handlers", title: "AHU — fan speeds / cmds (timeseries)", kinds: AIR, role: "supply_fan_command" });
   timeseriesPreset({ id: "duct_static_ts", group: "Air handlers", title: "AHU — duct static + setpoint (timeseries)", kinds: AIR, role: "discharge_air_static_pressure", overlay: "discharge_air_static_pressure_setpoint", rules: ["FC1", "AHU-DUCTHI"] });
 

@@ -76,7 +76,7 @@ test("the golden cases cover the briefed rules and presets", () => {
   assert.deepEqual(out["preset-ahu-cooling-valves-unbound-by-alias"].missing, [{ role: "cooling_valve_position_command", reason: "unbound" }]);
   assert.equal(out["preset-ahu-cooling-valves-unbound-by-alias"].preset_id, "ahu-cooling-valves");
   const dats = out["preset-ahu-dats-imperial-site"];
-  assert.ok(dats.series.every((s) => s.unit_si === "°C" && s.quantity === "temperature"));
+  assert.ok(dats.series.filter((s) => s.axis === "temp").every((s) => s.unit_si === "°C" && s.quantity === "temperature"));
 });
 
 test("color_key: FNV-1a of the uuid, stable, 0-11", () => {
@@ -88,8 +88,8 @@ test("color_key: FNV-1a of the uuid, stable, 0-11", () => {
 test("never binds across sites (both sites have an AHU-1)", () => {
   const a = spec.buildPresetSpec(model, "ahu_mats", [equipOf("site-a/AHU-1")], cases.window, { catalog });
   const b = spec.buildPresetSpec(model, "ahu_mats", [equipOf("site-b/AHU-1")], cases.window, { catalog });
-  assert.equal(a.series.length, 1);
-  assert.equal(b.series.length, 1);
+  assert.equal(a.series[0].role, "mixed_air_temperature");   // then the fan gate series
+  assert.equal(b.series[0].role, "mixed_air_temperature");
   assert.notEqual(a.series[0].point_uuid, b.series[0].point_uuid);
   assert.throws(() => spec.buildPresetSpec(model, "ahu_mats", [equipOf("site-a/AHU-1"), equipOf("site-b/AHU-1")], cases.window, { catalog }), /one site/);
 });

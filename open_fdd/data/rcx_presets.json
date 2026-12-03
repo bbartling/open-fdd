@@ -103,7 +103,7 @@
     },
     {
       "id": "ahu_dats",
-      "title": "AHU — all DATs / SAT (timeseries)",
+      "title": "AHU — all DATs / SAT (box per AHU)",
       "group": "Air handlers",
       "scope": "site",
       "equip_kinds": [
@@ -117,23 +117,27 @@
           "axis": "temp"
         },
         {
-          "role": "discharge_air_temperature_setpoint",
-          "use": "overlay",
+          "role": "supply_fan_operating_status",
+          "use": "gate",
           "required": false,
-          "axis": "temp"
+          "axis": "bool"
+        },
+        {
+          "role": "supply_fan_command",
+          "use": "gate",
+          "required": false,
+          "axis": "percent"
         }
       ],
-      "fault_rules": [
-        "AHU-SATDEV"
-      ],
+      "fault_rules": [],
       "min_equips": 1,
       "default_hours": 168,
-      "chart": "timeseries",
+      "chart": "box",
       "aliases": []
     },
     {
       "id": "ahu_mats",
-      "title": "AHU — all MATs (timeseries)",
+      "title": "AHU — all MATs (box per AHU)",
       "group": "Air handlers",
       "scope": "site",
       "equip_kinds": [
@@ -145,17 +149,29 @@
           "use": "primary",
           "required": true,
           "axis": "temp"
+        },
+        {
+          "role": "supply_fan_operating_status",
+          "use": "gate",
+          "required": false,
+          "axis": "bool"
+        },
+        {
+          "role": "supply_fan_command",
+          "use": "gate",
+          "required": false,
+          "axis": "percent"
         }
       ],
       "fault_rules": [],
       "min_equips": 1,
       "default_hours": 168,
-      "chart": "timeseries",
+      "chart": "box",
       "aliases": []
     },
     {
       "id": "ahu_rats",
-      "title": "AHU — all RATs (timeseries)",
+      "title": "AHU — all RATs (box per AHU)",
       "group": "Air handlers",
       "scope": "site",
       "equip_kinds": [
@@ -167,17 +183,29 @@
           "use": "primary",
           "required": true,
           "axis": "temp"
+        },
+        {
+          "role": "supply_fan_operating_status",
+          "use": "gate",
+          "required": false,
+          "axis": "bool"
+        },
+        {
+          "role": "supply_fan_command",
+          "use": "gate",
+          "required": false,
+          "axis": "percent"
         }
       ],
       "fault_rules": [],
       "min_equips": 1,
       "default_hours": 168,
-      "chart": "timeseries",
+      "chart": "box",
       "aliases": []
     },
     {
       "id": "ahu_dampers",
-      "title": "AHU — OA dampers (timeseries)",
+      "title": "AHU — OA dampers (box per AHU)",
       "group": "Air handlers",
       "scope": "site",
       "equip_kinds": [
@@ -189,12 +217,24 @@
           "use": "primary",
           "required": true,
           "axis": "percent"
+        },
+        {
+          "role": "supply_fan_operating_status",
+          "use": "gate",
+          "required": false,
+          "axis": "bool"
+        },
+        {
+          "role": "supply_fan_command",
+          "use": "gate",
+          "required": false,
+          "axis": "percent"
         }
       ],
       "fault_rules": [],
       "min_equips": 1,
       "default_hours": 168,
-      "chart": "timeseries",
+      "chart": "box",
       "aliases": []
     },
     {

@@ -65,7 +65,8 @@ Registered with `rcxView` in `nf-app/static/`. A panel is omitted when the model
 | `economizer-delta` | Economizer: free-cooling delta scatter | scatter | Overview |
 | `economizer-mat-residual` | Economizer: MAT residual | line, fault lane | Overview |
 | `economizer-temps` | Economizer: temperatures and OA damper | line, fault lane | Overview |
-| `ahu_dats`, `ahu_mats`, `ahu_rats`, `ahu_dampers`, `fan_speeds`, `duct_static_ts` | AHU timeseries (DAT, MAT, RAT, damper, fan, duct static) | line | Overview |
+| `fan_speeds`, `duct_static_ts` | AHU timeseries (fan, duct static) | line | Overview |
+| `ahu_dats`, `ahu_mats`, `ahu_rats`, `ahu_dampers` | AHU DAT, MAT, RAT and OA damper: one box per AHU, its own fan is the run proof (SQL `box_plot_stats.sql`) | boxplot | Overview |
 | `duct_static_box` | AHU — duct static, fan on | boxplot | Overview |
 | `chw_temps_ts`, `cw_temps_ts` | CHW and condenser-water temperatures | line | Overview |
 | `zone_comfort_rank` | Zones — comfort ranking | bar and pie | Overview |
