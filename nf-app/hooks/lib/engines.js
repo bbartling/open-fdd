@@ -248,8 +248,8 @@ async function createTimescale(pack, opts = {}) {
      * sql/analytics/zone_satisfied_fraction.sql on this session: samples = [{ zone_key, ts_ms, value }] (degC, finite), grid = [ms].
      * Returns [{ t_ms, n_valid, n_satisfied, zone_satisfied_fraction | null }] over the grid. The two relations are session temp tables.
      */
-    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds }) {
-      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds });
+    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds, nZones = null, minValidShare }) {
+      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds, nZones, minValidShare });
       await client.query("DROP TABLE IF EXISTS pg_temp.zsf_sample");
       await client.query("DROP TABLE IF EXISTS pg_temp.zsf_grid");
       await client.query("CREATE TEMP TABLE zsf_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)");
@@ -501,8 +501,8 @@ async function createDuckDb(pack, opts = {}) {
      * grid = [ms]. Returns [{ t_ms, n_valid, n_satisfied, zone_satisfied_fraction | null }] over the grid. The two relations
      * are TEMP tables dropped afterwards. The hook calls it once per site per run.
      */
-    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds }) {
-      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds });
+    async zoneSatisfiedFraction({ samples, grid, lo, hi, maxGapSeconds, nZones = null, minValidShare }) {
+      const sql = require("./sql-analytics").renderZoneFraction({ lo, hi, maxGapSeconds, nZones, minValidShare });
       await conn.run("CREATE OR REPLACE TEMP TABLE zsf_sample (zone_key VARCHAR, ts_ms BIGINT, value DOUBLE)");
       await conn.run("CREATE OR REPLACE TEMP TABLE zsf_grid (t_ms BIGINT)");
       try {

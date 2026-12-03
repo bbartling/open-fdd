@@ -97,6 +97,7 @@ app settings; or `PATCH /api/v1/apps/<id>` with `updateMask: ["options"]`).
 | `bacnetMirror` (alias `bacnet_mirror`) | on | `false` removes `bacnet-av` from the list; `true` asks for it by name |
 | `avInstances` | `[1, 2, 3]` | AV instance numbers for the `bacnet-av` exporter |
 | `latitude`, `longitude`, `site` | unset | location override; otherwise NF Sites, then the modeled site |
+| `zoneMinValidShare` | `0.5` | `fdd`: share (0 to 1) of the zones a motor is judged against that must report for SCHED-MOTOR-OFFHRS to decide a time step; fewer is unknown, `0` = any one zone |
 
 **Off (air-gapped or IT-restricted site).** Set `weather` to `false` before or after install. The hook then makes no outbound
 request and no NF call, and returns `{skipped: true, reason: "weather disabled"}`; its schedule can stay. `doctor` reports

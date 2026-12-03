@@ -93,6 +93,7 @@ const settings = require('./lib/settings.js');
 const roleLimits = require('./lib/role-limits.js');
 const ruleTuning = require('./lib/rule-tuning.js');
 const zoneBand = require('./lib/zone-band.js');
+const SA = require('./lib/sql-analytics.js');
 const engineBuild = require('./lib/engine-build.js');
 // ---- shared code with the UI ------------------------------------------------------
 /** model.js + fdd.js run unchanged in a sandbox: one binding implementation for UI and hook. */
@@ -700,10 +701,12 @@ function siteZoneBandFor(tuning, siteId) {
  * Result: { available, reason, zones, unbound, skipped, unfed, band, pick(equipRec) -> { at, zones, scope } | { reason } }.
  * A motor with no served zone is never given a value: pick() returns the reason and the rule is skipped with it.
  */
-function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to, step, cache, log, warned, assumeSingle = true }) {
-  const key = `${siteId}\u0001${band.lo_c}|${band.hi_c}|${from}|${to}|${assumeSingle ? 1 : 0}`;
+function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to, step, cache, log, warned, assumeSingle = true, minValidShare = 0.5 }) {
+  const key = `${siteId}\u0001${band.lo_c}|${band.hi_c}|${from}|${to}|${assumeSingle ? 1 : 0}|${minValidShare}`;
   if (!cache.has(key)) cache.set(key, (async () => {
-    const out = { available: false, reason: '', zones: 0, unbound: 0, skipped: 0, unfed: 0, ahus: 0,
+    const out = { available: false, reason: '', siteReason: '', zones: 0, unbound: 0, skipped: 0, unfed: 0, ahus: 0, minValidShare,
+      /** @type {{ site: { served: number, needed: number, steps: number, dropped: number } | null, ahu: Record<string, { served: number, needed: number, steps: number, dropped: number }> }} */
+      scopes: { site: null, ahu: {} },
       band: { lo_c: band.lo_c, hi_c: band.hi_c, source: band.source, revision: band.revision },
       pick: /** @type {(rec: any) => { reason?: string, at?: (ms: number) => number | null, zones?: number, scope?: string }} */ ((_rec) => ({ reason: out.reason })) };
     /** @type {Map<string, { at: (ms: number) => number | null, zones: number }>} */
@@ -751,21 +754,39 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
         return rows;
       };
       const grid = epochGrid(from, to, step);   // the epoch buckets loadHistory's time_bucket (Timescale) and NF's resample (DuckDB) use
+      // One scope = the zones it serves (list.length, also those with no sample) and the share of them that must report:
+      // a time step with fewer valid zones is unknown (null), never a 0 or 100 decided by one zone. Steps with no valid zone
+      // at all are not "dropped" (nothing reported); dropped counts steps where some zones reported but too few.
       const answer = async (/** @type {typeof zones} */ list) => {
-        const rows = await engine.zoneSatisfiedFraction({ samples: samplesOf(list), grid, lo: band.lo_c, hi: band.hi_c, maxGapSeconds: ZONE_MAX_GAP_SECONDS });
+        const rows = await engine.zoneSatisfiedFraction({ samples: samplesOf(list), grid, lo: band.lo_c, hi: band.hi_c, maxGapSeconds: ZONE_MAX_GAP_SECONDS, nZones: list.length, minValidShare });
         const byTs = new Map();
-        for (const r of rows || []) if (r.zone_satisfied_fraction != null && Number.isFinite(Number(r.zone_satisfied_fraction))) byTs.set(Number(r.t_ms), Number(r.zone_satisfied_fraction));
+        let dropped = 0;
+        for (const r of rows || []) {
+          if (r.zone_satisfied_fraction != null && Number.isFinite(Number(r.zone_satisfied_fraction))) byTs.set(Number(r.t_ms), Number(r.zone_satisfied_fraction));
+          else if (Number(r.n_valid) > 0) dropped++;
+        }
+        const stat = { served: list.length, needed: SA.minValidZones(list.length, minValidShare), steps: (rows || []).length, dropped };
         // a timestamp of the run grid (which starts at `from`) reads the epoch bucket at or before it: as-of backward, never a later value
         const stepMs = step * 1e3;
-        return byTs.size ? { zones: list.length, at: (/** @type {number} */ ms) => { const k = Math.floor(ms / stepMs) * stepMs; return byTs.has(k) ? byTs.get(k) : null; } } : null;
+        return { stat, scope: byTs.size ? { zones: list.length, at: (/** @type {number} */ ms) => { const k = Math.floor(ms / stepMs) * stepMs; return byTs.has(k) ? byTs.get(k) : null; } } : null };
       };
-      site = await answer(zones);
+      const siteAns = await answer(zones);
+      site = siteAns.scope;
+      out.scopes.site = siteAns.stat;
       const ahuIds = [...new Set(zones.map((z) => z.ahu).filter((x) => x != null))];
-      for (const id of ahuIds) { const one = await answer(zones.filter((z) => z.ahu === id)); if (one) byAhu.set(/** @type {string} */ (id), one); }
+      for (const id of ahuIds) {
+        const one = await answer(zones.filter((z) => z.ahu === id));
+        out.scopes.ahu[/** @type {string} */ (id)] = one.stat;
+        if (one.scope) byAhu.set(/** @type {string} */ (id), one.scope);
+      }
       out.ahus = ahuIds.length;
       for (const id of ahuIds) servedAhus.add(/** @type {string} */ (id));
-      if (!site) out.reason = `zone_satisfied_fraction unavailable: no sample of the site's ${zones.length} VAV zone temperatures in the window`;
-      else out.available = true;
+      out.siteReason = site ? '' : (out.scopes.site && out.scopes.site.dropped
+        ? `zone_satisfied_fraction unavailable: fewer than ${out.scopes.site.needed} of the site's ${zones.length} VAV zones reported in every time step (zoneMinValidShare ${minValidShare})`
+        : `zone_satisfied_fraction unavailable: no sample of the site's ${zones.length} VAV zone temperatures in the window`);
+      // available when any scope has a value: an AHU whose own zones report is judged even when the site-wide series is unknown
+      if (site || byAhu.size) out.available = true;
+      else out.reason = out.siteReason;
     } catch (e) {
       out.available = false;
       site = null;
@@ -773,18 +794,33 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
       out.reason = `zone_satisfied_fraction unavailable: ${errText(e)}`;
     }
     out.pick = (/** @type {any} */ equipRec) => {
-      if (!out.available || !site) return { reason: out.reason };
+      if (!out.available) return { reason: out.reason };
       if (shared.equipKinds(equipRec, shared.catalog).includes(FEEDER_EQUIP_KIND)) {   // an AHU / fan: the zones it feeds
         const own = byAhu.get(shared.idOf(equipRec));
         if (own) return { at: own.at, zones: own.zones, scope: 'ahu' };
+        const st = out.scopes.ahu[shared.idOf(equipRec)];
+        if (st && st.dropped) return { reason: `zone_satisfied_fraction unavailable: fewer than ${st.needed} of the ${st.served} VAV zones fed by this AHU reported in every time step (zoneMinValidShare ${minValidShare})` };
         if (servedAhus.has(shared.idOf(equipRec))) return { reason: 'zone_satisfied_fraction unavailable: no recent zone temperature samples for the VAV zones fed by this AHU in the window' };
         return { reason: 'zone_satisfied_fraction unavailable: no VAV zone with a zone air temperature is fed by this AHU (set airRef on its VAVs, or leave assumeSingleFeeder on for a single-AHU site)' };
       }
+      if (!site) return { reason: out.siteReason };
       return { at: site.at, zones: site.zones, scope: 'site' };   // plant motors: every zone of the site
     };
     return out;
   })());
   return cache.get(key);
+}
+
+/** The per-scope drop counts of a zone fraction for the run log (counts only: no point names). */
+function zoneScopesText(/** @type {any} */ z) {
+  const one = (/** @type {any} */ st) => `${st.dropped}/${st.steps} time steps unknown, needs ${st.needed} of ${st.served} zones`;
+  const parts = [];
+  if (z.scopes && z.scopes.site) parts.push(`site ${one(z.scopes.site)}`);
+  const ahus = Object.entries((z.scopes && z.scopes.ahu) || {});
+  const hit = ahus.filter(([, st]) => /** @type {any} */ (st).dropped > 0);
+  for (const [id, st] of hit) parts.push(`AHU ${id} ${one(st)}`);
+  if (ahus.length > hit.length) parts.push(`${ahus.length - hit.length} AHU scopes complete`);
+  return `min valid share ${z.minValidShare}: ${parts.join('; ')}`;
 }
 
 function staleRecord(rec, reason, runIso) {
@@ -1159,6 +1195,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   const makeEngine = createEngine || require('./lib/engines.js').createEngine;
   // NF hands the app options over as ctx.config: strings for numbers and JSON (lib/settings.js converts them)
   const config = /** @type {FddConfig} */ (settings.normalizeConfig(rawConfig));
+  settings.zoneMinValidShare(config);   // a bad option fails the run up front, naming it (not once per equipment)
   const http = sdk.http;
   const log = (m) => (sdk.logEvent ? sdk.logEvent(m) : console.log(m));
   // the app option `schedule` (the calendar as JSON; the DuckDB home of OCC-CALENDAR): an invalid one is logged and ignored
@@ -1203,7 +1240,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
     timezones: /** @type {Record<string, {zone: string, source: string, fallback: boolean}>} */ ({}),
     occupancy: /** @type {Record<string, {source: string, revision: number | null}>} */ ({}),
     // site zone fraction pre-pass (rules that ask for zone_satisfied_fraction): per site, the VAV zones used and the band in effect
-    zone_fraction: /** @type {Record<string, {available: boolean, reason: string, zones: number, unbound: number, skipped: number, unfed: number, ahus: number, band: {lo_c: number, hi_c: number, source: string, revision: number | null}}>} */ ({}),
+    zone_fraction: /** @type {Record<string, {available: boolean, reason: string, zones: number, unbound: number, skipped: number, unfed: number, ahus: number, band: {lo_c: number, hi_c: number, source: string, revision: number | null}, min_valid_share: number, scopes: any}>} */ ({}),
     // loud-failure bookkeeping (#1550): what was eligible, what was skipped and why, how fresh the input was
     eligible: 0, skipped: [], stale_reasons: {}, failure: null, roles_skipped_by_unit: {}, no_run_proof: 0,
     assumed_feeders: 0, airref_hint: '',
@@ -1274,11 +1311,11 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         if (zsfRules.length) {
           const band = siteZoneBandFor(tuning, siteId);
           const z = await siteZoneFraction({ http, engine, model, shared, siteId, band, from, to, step, cache: zoneCache, log, warned: warnedUnits,
-            assumeSingle: settings.assumeSingleFeeder(config) });
+            assumeSingle: settings.assumeSingleFeeder(config), minValidShare: settings.zoneMinValidShare(config) });
           if (!zoneLogged.has(siteId)) {
             zoneLogged.add(siteId);
-            summary.zone_fraction[siteId || ''] = { available: z.available, reason: z.reason, zones: z.zones, unbound: z.unbound, skipped: z.skipped, unfed: z.unfed, ahus: z.ahus, band: z.band };
-            log(`${siteId || 'site'}: zone_satisfied_fraction ${z.available ? `from ${z.zones} VAV zones (${z.unbound} unbound, ${z.skipped} unusable unit, ${z.unfed} with no feeding AHU; ${z.ahus} AHUs), zone band ${z.band.lo_c.toFixed(3)}..${z.band.hi_c.toFixed(3)} degC from ${z.band.source}` : z.reason}`);
+            summary.zone_fraction[siteId || ''] = { available: z.available, reason: z.reason, zones: z.zones, unbound: z.unbound, skipped: z.skipped, unfed: z.unfed, ahus: z.ahus, band: z.band, min_valid_share: z.minValidShare, scopes: z.scopes };
+            log(`${siteId || 'site'}: zone_satisfied_fraction ${z.available ? `from ${z.zones} VAV zones (${z.unbound} unbound, ${z.skipped} unusable unit, ${z.unfed} with no feeding AHU; ${z.ahus} AHUs), zone band ${z.band.lo_c.toFixed(3)}..${z.band.hi_c.toFixed(3)} degC from ${z.band.source}; ${zoneScopesText(z)}` : z.reason}`);
           }
           const mine = z.pick(equipRec);
           // the role is PERCENT 0-100 in the input contract (every ratio role is); the pre-pass answers in 0-1
