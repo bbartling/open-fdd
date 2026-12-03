@@ -194,7 +194,9 @@ status checks `Gitleaks`, `npm audit (nf-app)`, `pandas == SQL parity / pandas o
 `pandas == SQL parity / pandas == SQL == SPARQL-client`, and lists no bypass actors. `release/*` is not in that ruleset.
 
 The owner pushes the app tag `vX.Y.Z`. That tag runs `.github/workflows/nf-app-release.yml`, which builds the NF
-install zips with `scripts/nf/build_app_dist.py`. PyPI publishes only from an `open-fdd-vX.Y.Z` tag
+install zips with `scripts/nf/build_app_dist.py` and writes the release notes from the CHANGELOG section for that
+version plus the zip checksums (`scripts/release_notes.py`; the tag fails without a section). Open that section with the
+upgrade steps and any fault-hour change. PyPI publishes only from an `open-fdd-vX.Y.Z` tag
 (`.github/workflows/publish-open-fdd.yml`). The Python package version in `pyproject.toml` is its own line.
 
 ## Access model (SSH is optional)

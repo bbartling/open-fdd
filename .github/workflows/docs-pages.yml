@@ -18,6 +18,9 @@ on:
       - "scripts/check_skills_sync.py"
       - "tests/test_skills_sync.py"
       - "VERSION"
+      - "CHANGELOG.md"
+      - "scripts/release_notes.py"
+      - "tests/test_release_notes.py"
       - "nf-app/package.json"
       - "sql/fdd/generated/fdd-catalog.json"
       - "scripts/nf/gen_rule_docs.py"
@@ -48,6 +51,9 @@ on:
       - "scripts/check_skills_sync.py"
       - "tests/test_skills_sync.py"
       - "VERSION"
+      - "CHANGELOG.md"
+      - "scripts/release_notes.py"
+      - "tests/test_release_notes.py"
       - "nf-app/package.json"
       - "sql/fdd/generated/fdd-catalog.json"
       - "scripts/nf/gen_rule_docs.py"
@@ -109,7 +115,8 @@ jobs:
           python3 scripts/check_skills_sync.py
           python3 scripts/check_agent_spec.py
           python3 scripts/check_parity_coverage.py
-          python3 -m pytest -q tests/test_skills_sync.py tests/test_agent_spec.py
+          python3 scripts/release_notes.py --check
+          python3 -m pytest -q tests/test_skills_sync.py tests/test_agent_spec.py tests/test_release_notes.py
 
       - name: Jekyll build
         run: bundle exec jekyll build --trace --strict_front_matter
