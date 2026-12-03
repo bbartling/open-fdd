@@ -8,9 +8,14 @@
 --     air handler, site-wide for plant motors) and writes it as PERCENT 0-100 like every ratio role. ZONE_SAT_FRACTION is a
 --     fraction (0.5 = half of the zones).
 --   * Motor proof is the ranked run-proof list of sql/fdd/run_proof.json: the first non-NULL status (on when > 0.05) wins over
---     the commands (on when > 0.5). A sample with no proof is UNKNOWN, never a proven OFF.
---   * A sample is assessed only when occupancy_status, zone_satisfied_fraction and the proof are all known; an unassessed
---     sample is not fault time, not covered time, and it breaks confirmation.
+--     the commands (on when > 0.5). A sample with no proof is UNKNOWN, never a proven OFF. Only the equipment's OWN proof
+--     roles count here; feeder proof (run_proof tier 2) is not used.
+--   * Occupancy: a NULL occupancy_status is unknown. Any non-NULL value that is not a recognised unoccupied label or a number
+--     <= 0.05 (including an unrecognised string) is treated as OCCUPIED, so it is assessed and never a fault; this matches
+--     the other SCHED rules.
+--   * A sample is assessed only when occupancy_status, zone_satisfied_fraction and the proof are all known (NULL); an
+--     unassessed sample is not fault time, not covered time, and it breaks confirmation.
+--   * The threshold compare carries a 1e-9 tolerance on the percent value so 30.0 >= 100 * 0.3 holds despite float rounding.
 -- Elapsed hours: the SCHED-1 tail (forward hold, a gap longer than MAX_GAP_HOURS is unknown, CONFIRM_SECONDS streaks).
 WITH base AS (
   SELECT
@@ -47,7 +52,7 @@ rated AS (
     CAST(CASE WHEN on_bit IS NULL OR unocc IS NULL OR zone_satisfied_fraction IS NULL THEN 0 ELSE 1 END AS INT) AS assessed,
     CAST(CASE
       WHEN on_bit IS NULL OR unocc IS NULL OR zone_satisfied_fraction IS NULL THEN 0
-      WHEN on_bit = 1 AND unocc = 1 AND zone_satisfied_fraction >= 100.0 * {{ZONE_SAT_FRACTION}} THEN 1
+      WHEN on_bit = 1 AND unocc = 1 AND zone_satisfied_fraction >= 100.0 * {{ZONE_SAT_FRACTION}} - 1e-9 THEN 1
       ELSE 0
     END AS INT) AS raw_fault
   FROM base

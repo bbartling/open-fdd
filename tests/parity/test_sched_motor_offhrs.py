@@ -25,7 +25,7 @@ N = 37  # three hours at five minutes
 PROOF = ("supply_fan_operating_status", "supply_fan_command")
 
 
-def _case(name, *, occ=0.0, frac=80.0, status=1.0, cmd=None, drop=(), nulls=None, null_frac_until=0):
+def _case(name, *, occ=0.0, frac=80.0, status=1.0, cmd=None, drop=(), nulls=None, null_frac_until=0, sat=0.5):
     rows = []
     for i in range(N):
         if i in drop:
@@ -35,7 +35,7 @@ def _case(name, *, occ=0.0, frac=80.0, status=1.0, cmd=None, drop=(), nulls=None
         for k in (nulls or ()):
             r[k] = None
         rows.append(r)
-    return {"equipment_id": name, "rows": rows}
+    return {"equipment_id": name, "rows": rows, "sat": sat}   # sat: ZONE_SAT_FRACTION (0-1)
 
 
 CASES = [
@@ -45,6 +45,8 @@ CASES = [
     _case("occupied_just_above", occ=0.06),
     _case("frac_edge_inclusive", frac=50.0),
     _case("frac_just_below", frac=49.99),
+    _case("frac_3_of_10_zones_at_0_30", frac=30.0, sat=0.30),   # 3 of 10 zones = 30.0 percent: must fault
+    _case("frac_float_edge_0_28", frac=28.0, sat=0.28),         # 100.0 * 0.28 = 28.000000000000004: the 1e-9 guard keeps it a fault
     _case("zero_zones_unknown_fraction", frac=None),        # no valid zone: NULL, not assessed
     _case("motor_off", status=0.0),
     _case("status_outranks_command", status=0.0, cmd=1.0),
@@ -78,9 +80,17 @@ def duck():
               None if r["occupancy_status"] is None else str(r["occupancy_status"]), r["zone_satisfied_fraction"],
               r["supply_fan_operating_status"], r["supply_fan_command"]) for r in case["rows"]],
         )
-    cur = con.execute(PACK["rules"]["SCHED-MOTOR-OFFHRS"]["sql"])
-    names = [d[0] for d in cur.description]
-    rows = {r[0]: dict(zip(names, r)) for r in cur.fetchall()}
+    import sys
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule
+
+    rows = {}
+    for sat in sorted({c["sat"] for c in CASES}):   # one rendering per ZONE_SAT_FRACTION value
+        sql = PACK["rules"]["SCHED-MOTOR-OFFHRS"]["sql"] if sat == 0.5 else render_rule.render("SCHED-MOTOR-OFFHRS", 300, overrides={"zone_sat_fraction": sat})
+        cur = con.execute(sql)
+        names = [d[0] for d in cur.description]
+        mine = {c["equipment_id"] for c in CASES if c["sat"] == sat}
+        rows.update({r[0]: dict(zip(names, r)) for r in cur.fetchall() if r[0] in mine})
     con.close()
     return rows
 
@@ -91,7 +101,7 @@ def _pandas(case):
     df = df.astype(float)
     df.attrs["equipment_id"] = case["equipment_id"]
     df.attrs["equipment_type"] = "ahu"
-    return run_rule("SCHED-MOTOR-OFFHRS", df, params={"zone_sat_fraction": 50.0, "confirm_min": 30.0})
+    return run_rule("SCHED-MOTOR-OFFHRS", df, params={"zone_sat_fraction": case["sat"] * 100.0, "confirm_min": 30.0})
 
 
 def _fault_seconds(res, case):
@@ -138,7 +148,7 @@ def test_expected_values(duck):
     for name in ("occupied", "occupied_just_above", "frac_just_below", "motor_off", "status_outranks_command", "command_only_off"):
         assert h(name, "fault_hours") == 0.0, name
         assert h(name, "covered_hours") == pytest.approx(3.0), name
-    for name in ("occupied_edge", "frac_edge_inclusive", "command_only_on"):
+    for name in ("occupied_edge", "frac_edge_inclusive", "command_only_on", "frac_3_of_10_zones_at_0_30", "frac_float_edge_0_28"):
         assert h(name, "fault_hours") == pytest.approx(155 / 60), name
     for name in ("zero_zones_unknown_fraction", "no_proof_at_all", "unknown_occupancy"):
         assert h(name, "fault_hours") == 0.0 and h(name, "covered_hours") == 0.0, name
