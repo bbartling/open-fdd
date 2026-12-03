@@ -152,7 +152,12 @@ json/html for 5 minutes, so reload with `?v=N` after a deploy.
 - Agents do not map or poll every point on a live HVAC system. Read the NF model and the points the task names.
 - Never commit secrets: NF passwords, API keys, tokens, `auth.caddy`, certificates, private hostnames.
 - Never pass an existing point uuid to `POST /api/v1/bacnet/local` (it overwrites that point).
-- Never reintroduce Rust, GHCR images, a second historian or a second auth system; NF owns those.
+- Never reintroduce the 4.x Rust central stack, GHCR images, a second historian or a second auth system; NF owns those.
+- No compiled code in the core rules path: rules are portable SQL plus the pandas twin. A compiled accelerator (for example a
+  Rust/pgrx Postgres extension) is a Future item (#1835): optional, only for a measured bottleneck, and it must pass the same
+  pandas == SQL parity.
+- Both backends run the same SQL pack. No engine-specific rule code: a rule that needs a DuckDB or Timescale fork is
+  rewritten in the portable SQL both engines run.
 - Never edit generated files by hand (`sql/fdd/generated/*`, `fdd-catalog.json`, `rules/pack-*.json`, `docs/rules/index.md`, `docs/rules/sql-cookbook.md`, `docs/rules/pandas-cookbook.md`, `docs/rules/parity.md`).
 
 ## Live patching a box (last resort)
