@@ -55,7 +55,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="dmp-1"></a>[DMP-1](sql-cookbook.html#dmp-1) | match |  |
 | <a id="econ-1"></a>[ECON-1](sql-cookbook.html#econ-1) | match |  |
 | <a id="econ-2"></a>[ECON-2](sql-cookbook.html#econ-2) | match |  |
-| <a id="econ-3"></a>[ECON-3](sql-cookbook.html#econ-3) | match | match; differs only on edge data: ECON-3 startup holdoff (#1646, #1832): pandas gates the rule with a 600 s fan-running startup delay (operational_gate.RULE_GATES, apply_startup_delay: 2 consecutive fan-on samples before a sample counts), the SQL rule econ3_mech_without_econ.sql has no startup_ok window (unlike ECON-4, CHW-1, AHU-SATDEV). On edge 4x3 the series start and two fan starts of AHU-2 fall in the free-cooling fault band, so SQL confirms 4 samples (1217 s = 0.34 h) that pandas drops. The weather join matches since #1642 (pandas WEB_ASOF_BOUND_SECONDS = SQL as-of); AHU-1 and AHU-3 match exactly, and basic (on-grid) datasets match exactly. Fix planned for 5.1.0: add the startup window to the SQL rule. |
+| <a id="econ-3"></a>[ECON-3](sql-cookbook.html#econ-3) | match |  |
 | <a id="econ-4"></a>[ECON-4](sql-cookbook.html#econ-4) | match |  |
 | <a id="econ-5"></a>[ECON-5](sql-cookbook.html#econ-5) | match |  |
 | <a id="econ-6"></a>[ECON-6](sql-cookbook.html#econ-6) | match |  |
@@ -73,7 +73,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fc3"></a>[FC3](sql-cookbook.html#fc3) | match |  |
 | <a id="fc4"></a>[FC4](sql-cookbook.html#fc4) | match |  |
 | <a id="fc5"></a>[FC5](sql-cookbook.html#fc5) | match |  |
-| <a id="fc6"></a>[FC6](sql-cookbook.html#fc6) | match | match; differs only on edge data: Edge profile only. Basic datasets match: fan-on is supply_fan_operating_status, else the start/stop command. On edge, pandas applies its 600 s fan-running startup holdoff across jittered timestamps and the data gap; SQL's mode-delay window does not drop that same interval, so SQL fault hours are about 0.16 h higher. Startup holdoff missing in SQL (#1646), planned for 5.1.0. |
+| <a id="fc6"></a>[FC6](sql-cookbook.html#fc6) | match |  |
 | <a id="fc7"></a>[FC7](sql-cookbook.html#fc7) | match |  |
 | <a id="fc8"></a>[FC8](sql-cookbook.html#fc8) | match |  |
 | <a id="fc9"></a>[FC9](sql-cookbook.html#fc9) | match |  |
@@ -136,9 +136,7 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 | [CHW-NOLOAD-1](#chw-noload-1) | all | 13.1667 h &plusmn; 0.01 | 4.5 h &plusmn; 0.01 |
 | [CW-APR-1](#cw-apr-1) | all | 0.5 h &plusmn; 0.01 | 2.9167 h &plusmn; 0.01 |
 | [CW-FAN-1](#cw-fan-1) | all | 0.3333 h &plusmn; 0.01 | 2.5 h &plusmn; 0.01 |
-| [ECON-3](#econ-3) | edge | - | - |
 | [FC14](#fc14) | all | 62.5 h &plusmn; 0.01 | 292.917 h &plusmn; 0.01 |
-| [FC6](#fc6) | edge | - | - |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
 | [OAT-METEO](#oat-meteo) | all | 77 h &plusmn; 0.01 | 359.333 h &plusmn; 0.01 |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |

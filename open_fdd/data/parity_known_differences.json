@@ -63,11 +63,6 @@
    }
   },
   {
-   "rule": "FC6",
-   "scope": "edge",
-   "reason": "Edge profile only. Basic datasets match: fan-on is supply_fan_operating_status, else the start/stop command. On edge, pandas applies its 600 s fan-running startup holdoff across jittered timestamps and the data gap; SQL's mode-delay window does not drop that same interval, so SQL fault hours are about 0.16 h higher. Startup holdoff missing in SQL (#1646), planned for 5.1.0."
-  },
-  {
    "rule": "OAT-METEO",
    "scope": "all",
    "reason": "Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. Single source planned for 5.1.0 (#1832).",
@@ -146,11 +141,6 @@
    "rule": "WX-1",
    "scope": "edge",
    "reason": "Gap handling: SQL flags |outdoor_air_intake_temperature - previous sample| above the fixed limit whatever the time between samples, pandas scales the limit by the sample gap (limit x dt/poll), so a real change across a >2 h gap is a spike in SQL only. Gap scaling in SQL is a 5.1.0 item (#1832)."
-  },
-  {
-   "rule": "ECON-3",
-   "scope": "edge",
-   "reason": "ECON-3 startup holdoff (#1646, #1832): pandas gates the rule with a 600 s fan-running startup delay (operational_gate.RULE_GATES, apply_startup_delay: 2 consecutive fan-on samples before a sample counts), the SQL rule econ3_mech_without_econ.sql has no startup_ok window (unlike ECON-4, CHW-1, AHU-SATDEV). On edge 4x3 the series start and two fan starts of AHU-2 fall in the free-cooling fault band, so SQL confirms 4 samples (1217 s = 0.34 h) that pandas drops. The weather join matches since #1642 (pandas WEB_ASOF_BOUND_SECONDS = SQL as-of); AHU-1 and AHU-3 match exactly, and basic (on-grid) datasets match exactly. Fix planned for 5.1.0: add the startup window to the SQL rule."
   }
  ]
 }

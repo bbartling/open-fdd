@@ -49,10 +49,16 @@ base AS (
   SELECT h.*,
     CASE
       WHEN COALESCE(fan_on, 1) = 0 THEN 0
+      -- Startup holdoff (#1646, pandas operational_gate.apply_startup_delay): the fan has been on for MODE_DELAY_ROWS
+      -- samples in a row, this one included, and the first samples of the series count as a start.
       WHEN SUM(CASE WHEN COALESCE(fan_on, 1) = 0 THEN 1 ELSE 0 END) OVER (
         PARTITION BY equipment_id ORDER BY timestamp_utc
         ROWS BETWEEN {{MODE_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
-      ) = 0 THEN 1
+      ) = 0
+       AND COUNT(*) OVER (
+        PARTITION BY equipment_id ORDER BY timestamp_utc
+        ROWS BETWEEN {{MODE_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
+      ) > {{MODE_DELAY_ROWS_PRECEDING}} THEN 1
       ELSE 0
     END AS mode_stable
   FROM h
