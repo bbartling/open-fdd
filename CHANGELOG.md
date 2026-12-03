@@ -9,6 +9,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 - **Occupancy schedule and comfort band on both backends.** One default calendar everywhere: Mon-Fri 07:00-17:00 and Sat-Sun 09:00-13:00 (58 h/week; it replaces the 60 h/week Overview default and the 50 h/week hook fallback). New app option `schedule` holds the same `OCC-CALENDAR` JSON on DuckDB; precedence is the saved Timescale calendar, then `schedule`, then the NF schedule, then the default. The Overview editor is read only on DuckDB and prints the JSON to paste.
 - **Comfort band 69-75 F (20.5556-23.8889 degC).** The site band default and the shipped thresholds of VAV-1 `zone_t_lo`, SCHED-1 `comfort_low` and CHW-NOLOAD-1 `comfort_low` (pandas) move from 70 F to 69 F. `aggregate_load_satisfaction` now defaults to SI and rejects a band above 80 F.
+- **SCHED-MOTOR-OFFHRS (rule 85): a motor running unoccupied while its zones are already satisfied.** The `zone_satisfied_fraction` role (PERCENT 0-100) is computed by a pre-pass in the `fdd` hook from the VAV zone temperatures and the site zone band, per feeding AHU for AHUs and site-wide for chillers. Applies to `ahu` and `chiller` only, on the equipment's own run proof. DuckDB re-reads the full window for equipment that needs the fraction.
 
 ## 5.0.22
 
