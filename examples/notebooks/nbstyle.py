@@ -10,7 +10,7 @@ INK = "#2b2b2b"
 MUTED = "#8a8f98"
 PALETTE = ["#4c78a8", "#59a14f", "#b07aa1", "#9c755f", "#76b7b2", "#edc948", "#7f7f7f", "#af7aa1"]
 THRESH = "#6b4fa0"    # dashed tuner thresholds
-DPI = 80
+DPI = 72
 
 # verdict -> (background, text colour) for the styled tables
 VERDICT_COLOURS = {

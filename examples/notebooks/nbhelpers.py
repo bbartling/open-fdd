@@ -466,7 +466,7 @@ def _zoom(rule_id, equip, data, groups, links, pd_lane, sql_lane, main, window):
             if col in cs:
                 p = C.tuning[rule_id]["parameters"][k]
                 ax.axhline(p["default"], color=st_.THRESH, ls="--", lw=1.0)
-                ax.annotate(f"{p.get('label', k)}: {C.du.fmt(p['default'])} {C.du.param_unit(p)[0]}", xy=(1, p["default"]),
+                ax.annotate(f"{p.get('label', k)}: {float(p['default']):.3g} {C.du.param_unit(p)[0]}", xy=(1, p["default"]),
                             xycoords=("axes fraction", "data"), xytext=(-4, 3), textcoords="offset points", ha="right", va="bottom",
                             fontsize=7, color=st_.THRESH)
         ax.set_ylabel(f"[{u}]")
