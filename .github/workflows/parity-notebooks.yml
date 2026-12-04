@@ -1,0 +1,60 @@
+# Parity notebooks: pandas vs SQL on the same synthetic data, with plots (examples/notebooks). Built from the code on
+# master and published, executed, to the orphan branch `notebooks` (GitHub renders .ipynb natively there):
+#   https://github.com/bbartling/open-fdd/blob/notebooks/fault_rules_sql_vs_pandas.ipynb
+# Only on push to master and on demand, so topic PRs stay thin. The `notebooks` branch is rewritten as one commit each run.
+name: Parity notebooks
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: parity-notebooks
+  cancel-in-progress: true
+
+jobs:
+  notebooks:
+    name: build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[oracle,test,duckdb]" matplotlib==3.10.7 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+
+      - name: Build and execute the notebooks
+        run: python scripts/gen_parity_notebooks.py --out build/notebooks
+
+      - name: Publish to the notebooks branch
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse --short HEAD)"
+          cd build/notebooks
+          cp ../../examples/notebooks/README.md .
+          git init -q -b notebooks
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add *.ipynb README.md
+          git commit -q -m "Parity notebooks from ${sha}"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin notebooks
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
