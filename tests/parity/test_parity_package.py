@@ -308,3 +308,23 @@ def test_stress_cli_runs_on_both_profiles(profile, tmp_path):
     if profile == "basic":
         assert proc.returncode == 0, proc.stdout[-800:]
         assert "-> OK" in proc.stdout
+
+def test_every_pandas_status_is_classified():
+    """Each status the pandas rules can emit is either assessed or not; an unknown one raises (Cursor review, #1899)."""
+    import re
+    from pathlib import Path
+
+    import pytest
+
+    from open_fdd.parity.policy import pandas_assessed
+
+    root = Path(__file__).resolve().parents[2] / "open_fdd"
+    pattern = re.compile(r'"((?:FAULT|PASS|NOT_ASSESSED|SKIPPED|INSUFFICIENT|ERROR)[A-Z_]*)"')
+    found = {m for f in [*root.joinpath("rules").rglob("*.py"), *root.joinpath("parity").rglob("*.py")]
+             for m in pattern.findall(f.read_text(encoding="utf-8"))}
+    assert {"FAULT", "PASS", "SKIPPED_NO_RUN_PROOF", "NOT_ASSESSED", "ERROR"} <= found
+    for status in sorted(found):
+        assert pandas_assessed(status) == status.startswith(("FAULT", "PASS")), status
+    assert pandas_assessed(None) is False and pandas_assessed("") is False
+    with pytest.raises(ValueError, match="unknown pandas status"):
+        pandas_assessed("MAYBE")
