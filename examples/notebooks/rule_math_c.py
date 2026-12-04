@@ -5,9 +5,9 @@ from rule_math_b import MATH, R  # noqa: F401
 R("VAV-1",
   "The zone temperature should stay inside the comfort band while the zone is occupied. Unoccupied setback is checked by VAV-2.",
   r"""c(t)=O(t)\ \land\ \big(T_z(t)<T_{lo}\ \lor\ T_z(t)>T_{hi}\big)""",
-  [("T_z", "zone air temperature, degC"), ("O", "occupied: the occupancy point or calendar says occupied (not an unoccupied label or a value of 0.05 or less)"),
+  [("T_z", "zone air temperature, degC"), ("O", "occupied: true unless the occupancy point says unoccupied (an unoccupied label such as unoccupied, off, night or setback, or a numeric value of 0.05 or less); an unknown or unbound occupancy counts as occupied"),
    ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")],
-  note="With no occupancy model or schedule the rule reports not assessed.")
+  note="With `require_occupied` set to 0 the occupancy test is skipped and every sample is scored.")
 
 R("VAV-2",
   "At night the zone should drop to its heating setback. A zone that stays warm while unoccupied wastes heating energy or reveals a stuck damper or reheat valve.",
@@ -17,14 +17,14 @@ R("VAV-2",
 R("VAV-3",
   "Reheating the supply air on a hot day is wasted energy: it points to an overcooled supply, a bad zone setpoint or a leaking reheat valve.",
   r"""c(t)=\dot V(t)>q_{on}\ \land\ T_{oa}(t)>T_{hot}\ \land\ h(t)>h_{max}""",
-  [("\\dot V", "box airflow, L/s"), ("T_{oa}", "outdoor air temperature, degC"), ("h", "reheat valve command, %"), ("q_{on}", "air-flowing limit", "flow_on_min"),
+  [("\\dot V", "box airflow, L/s"), ("T_{oa}", "outdoor air temperature, degC"), ("h", "reheat valve command, %"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
    ("T_{hot}", "warm-weather outdoor limit", "reheat_oat"), ("h_{max}", "reheat valve limit", "reheat_pct")])
 
 R("VAV-4",
   "A damper that never leaves the fully open position cannot control the zone. Stuck-open dampers over-ventilate or waste fan energy and are reported only after the damper has stayed open for a long time.",
-  r"""c(t)=\dot V(t)>q_{on}\ \land\ \min_{\tau\in(t-H,\,t]}\ d(\tau)>d_{open}""",
-  [("d", "VAV damper position, %"), ("\\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (11.8 L/s)"), ("d_{open}", "fully open threshold, % (97.5)"), ("H", "sustain time before the condition counts", "sustain_hours")],
-  note="The damper must have been above the threshold for the whole sustain time H (default 1.5 h) before a sample is flagged; the usual confirmation delay (15 min) then applies on top.")
+  r"""c(t)=\dot V(t)>q_{on}\ \land\ d(t)>d_{open}\quad\text{held without interruption for}\ H""",
+  [("d", "VAV damper position, %"), ("\\dot V", "box airflow, L/s (an unbound airflow counts as 0)"), ("q_{on}", "air-flowing limit", "flow_on_min"), ("d_{open}", "fully open threshold", "full_open_pct"),
+   ("H", "sustain time before the condition counts", "sustain_hours")])
 
 R("VAV-5",
   "A closed damper should pass almost no air. Flow well above that while the damper is nearly shut means the airflow sensor reads high (biased) or the damper position feedback is wrong.",
@@ -47,12 +47,12 @@ R("VAV-7",
 R("VAV-AHU-LEAVE",
   "A VAV box's discharge air should be near the air handler's supply temperature unless it reheats. A large difference points to a broken reheat, a bad sensor or a box that is out of control. Needs the VAV-to-AHU feed relationship.",
   r"""c(t)=\dot V(t)>q_{on}\ \land\ \big\lvert T_{box}(t)-T_{ahu}(t)\big\rvert>\Delta""",
-  [("T_{box}", "VAV discharge air temperature, degC"), ("T_{ahu}", "parent air handler discharge air temperature (from the fedBy relationship), degC"), ("\\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit", "flow_on_min"), ("\\Delta", "allowed difference", "delta")])
+  [("T_{box}", "VAV discharge air temperature, degC"), ("T_{ahu}", "parent air handler discharge air temperature (from the fedBy relationship), degC"), ("\\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"), ("\\Delta", "allowed difference", "delta")])
 
 R("VAV-REHEAT",
   "With the reheat valve open and air flowing, the box discharge should be warmer than the air arriving from the duct. No temperature rise means a stuck or failed reheat valve or coil.",
   r"""c(t)=\dot V(t)>q_{on}\ \land\ h(t)>h_{cmd}\ \land\ T_{dis}(t)-T_{in}(t)<\Delta T_{min}""",
-  [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), ("\\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit", "flow_on_min"),
+  [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), ("\\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
    ("h_{cmd}", "reheat command that should heat", "reheat_cmd"), ("\\Delta T_{min}", "minimum temperature rise", "min_rise")])
 
 # ---------------------------------------------------------------- FCU
@@ -128,7 +128,8 @@ R("UTIL-MONTHLY",
 R("AVG-ZONE-TEMP",
   "A summary, not a fault: the average, minimum and maximum zone temperature per equipment over the window.",
   r"""\bar T_z=\frac{1}{n}\sum_{i=1}^{n}T_{z,i},\qquad T_{z,\min}=\min_i T_{z,i},\qquad T_{z,\max}=\max_i T_{z,i}""",
-  [("T_{z,i}", "zone air temperature samples that are not null, degC")], kind="metric")
+  [("T_{z,i}", "zone air temperature samples that are not null, degC")],
+  note="The tuning catalog lists `zone_t_lo` and `zone_t_hi` for this rule; the SQL does not use them.", kind="metric")
 
 R("FAN-RUNTIME-HOURS",
   "A summary, not a fault: how many hours the supply fan was commanded on. Each sample holds the time until the next one; a gap longer than one hour counts as unknown.",
@@ -136,13 +137,13 @@ R("FAN-RUNTIME-HOURS",
   [("u_i", "supply fan command at sample i, 0-1"), ("\\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)")], kind="metric")
 
 R("FAULT-ELAPSED-HOURS",
-  "A summary: hours the zone temperature was outside the comfort band. It is the hour roll-up that the other zone comfort rules and charts use.",
-  r"""H=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[T_{z,i}<T_{lo}\ \lor\ T_{z,i}>T_{hi}\big],\qquad \text{fault\_pct}=100\,\frac{H}{H_{covered}}""",
+  "A summary: hours the zone temperature was outside the comfort band, and their share of the covered time. It looks at the zone temperature only, not at other rules.",
+  r"""H=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[T_{z,i}<T_{lo}\ \lor\ T_{z,i}>T_{hi}\big],\qquad \mathrm{fault\_pct}=100\,\frac{H}{H_{covered}}""",
   [("T_{z,i}", "zone air temperature, degC"), ("\\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)"), ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")], kind="metric")
 
 R("ZONE-COMFORT-PCT",
   "A summary: the share of time the zone temperature stayed in the comfort band.",
-  r"""\text{comfort\_pct}=100\,\frac{\sum_i \Delta t_i\cdot\mathbb{1}\big[T_{lo}\le T_{z,i}\le T_{hi}\big]}{\sum_i \Delta t_i}""",
+  r"""\mathrm{comfort\_pct}=100\,\frac{\sum_i \Delta t_i\cdot\mathbb{1}\big[T_{lo}\le T_{z,i}\le T_{hi}\big]}{\sum_i \Delta t_i}""",
   [("T_{z,i}", "zone air temperature, degC"), ("\\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)"), ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")], kind="metric")
 
 # ---------------------------------------------------------------- trim, valve leakage
@@ -160,16 +161,16 @@ R("VLV-1",
 # ---------------------------------------------------------------- sensor validation
 R("SV-RANGE",
   "Every sensor has a physical range. A reading outside it (or a non-finite number such as the infinity a BACnet device sends on failure) is a failed sensor, wrong units or a wiring problem. One result per sensor; the equipment total is the worst sensor.",
-  r"""c_s(t)=x_s(t)\notin\big[L_{lo}(s),\,L_{hi}(s)\big]\ \lor\ x_s(t)\ \text{not finite}""",
-  [("x_s", "reading of sensor s, in its SI unit"), ("L_{lo}, L_{hi}", "hard limits of the sensor role (for example outdoor air -51 to 54 degC); they come from `open_fdd/data/sensor_sweep_limits.json`"),
-   ("k_{type}", "optional range scale per quantity (temperature, pressure, humidity), default 1", "range_scale_temperature")],
-  note="Only energized samples count when the run-proof gate is on.")
+  r"""c_s(t)=x_s(t)\notin\big[k\,L_{lo}(s),\,k\,L_{hi}(s)\big]\ \lor\ x_s(t)\ \text{not finite}""",
+  [("x_s", "reading of sensor s, in its SI unit; 21 roles are checked (air and water temperatures, relative humidities, duct static and chilled-water differential pressure, airflow, water flow, chiller power)"),
+   ("L_{lo}, L_{hi}", "hard limits of the sensor role (for example outdoor air -51 to 54 degC), from `open_fdd/data/sensor_sweep_limits.json`"),
+   ("k", "range scale for temperature roles (pressure and humidity roles have their own scale; flow and power limits are fixed)", "range_scale_temperature")])
 
 R("SV-FLATLINE",
   "A sensor whose value does not change at all for an hour is frozen: a failed transmitter, a stale gateway or a point stuck at the last value.",
   r"""c_s(t)=\max_{\tau\in[t-H,\,t]}x_s(\tau)-\min_{\tau\in[t-H,\,t]}x_s(\tau)\le\theta_s""",
-  [("x_s", "reading of sensor s"), ("H", "flatline window", "flatline_hours"), ("\\theta_s", "flatline tolerance of the sensor role (default 0.056 K for temperatures; other roles use their own)", "flatline_tol")],
-  note="A sample is only flagged when the series has been unchanged for the full window and the equipment is energized.")
+  [("x_s", "reading of sensor s; 14 roles are checked (air and water temperatures and relative humidities)"), ("H", "flatline window", "flatline_hours"),
+   ("\\theta_s", "flatline tolerance: this parameter for temperatures, a fixed 0.1 % for relative humidity", "flatline_tol")])
 
 R("SV-SPIKE",
   "A sample-to-sample jump larger than any physical change is a glitch: a loose wire, a bad conversion or a reconnecting device.",
@@ -178,10 +179,11 @@ R("SV-SPIKE",
   note="A longer gap between the two samples is not tested (the data is unknown, see SV-STALE).")
 
 R("SV-RATE",
-  "A sensor that keeps changing faster than the process can follow is suspect even when no single jump is large. The limit depends on the sensor role and on whether the equipment is steady or in startup.",
-  r"""c_s(t)=\frac{\lvert x_s(t)-x_s(t^-)\rvert}{t-t^-}>r_s\ \ \text{at}\ t\ \text{and at}\ t^-""",
-  [("x_s", "reading of sensor s"), ("r_s", "steady-state rate limit, per hour (default 3.33 K per hour for temperature, scaled by the sensor span)", "steady_fault_per_hour"), ("t-t^-", "time between samples, h (at most 1 h)")],
-  note="The rate must be exceeded on two consecutive intervals. Limits for startup and shutdown transients are looser (see `open_fdd/rules/sensor_rate_profiles.py`).")
+  "A sensor that keeps changing faster than the process can follow is suspect even when no single jump is large.",
+  r"""c_s(t)=\frac{\lvert x_s(t)-x_s(t^-)\rvert}{t-t^-}>r\,\frac{S}{100}\ \ \text{at}\ t\ \text{and at}\ t^-""",
+  [("x_s", "reading of sensor s; 5 air-temperature roles are checked (outdoor, mixed, return, discharge and zone air), degC"), ("t-t^-", "time between samples, h (a gap over 1 h is not tested)"),
+   ("r", "rate limit", "steady_fault_per_hour"), ("S", "sensor span scale", "sensor_span")],
+  note="The rate must be exceeded on two consecutive intervals.")
 
 R("SV-STALE",
   "Data that stops arriving is the most basic fault: the dashboard looks fine but shows old values. A bound series with no valid sample for too long is reported, whether or not the equipment runs.",
@@ -194,12 +196,12 @@ R("XS-CLIP",
   r"""c_s(t)=x_s(t)=x_{top}(s)\ \land\ x_{top}\in\text{round steps}\ \land\ 100\,\frac{n_{top}}{n}\ge p\ \land\ x_{min}<x_{top}""",
   [("x_{top}", "highest value of the role in the window; it must be a multiple of the round step"), ("n_{top}, n", "samples at the top and all valid samples"), ("p", "clip share, %", "clip_share"),
    ("\\text{step}", "round step for CO2 (100 ppm), static pressure (25 Pa) and flow (50 L/s)", "co2_round")],
-  note="Checked per role (CO2, duct static, airflow). Fan-dependent roles only count while the fan is on.", piecewise=False)
+  note="Checked per role (CO2, duct static, airflow).")
 
 R("XS-COPY",
   "Two different temperatures that match to within a tiny tolerance while they move are probably one signal bound twice (a copied point or a wrong mapping).",
   r"""c(t)=\big\lvert T_a(t)-T_b(t)\big\rvert\le\varepsilon\ \ \text{for a run of samples in which}\ \max T_a-\min T_a\ge\delta""",
-  [("T_a, T_b", "a pair of temperature roles (for example mixed and return air), degC"), ("\\varepsilon", "copy tolerance", "copy_tol"), ("\\delta", "minimum change over the run", "change_min")],
+  [("T_a, T_b", "one of five pairs: return and discharge air, mixed and discharge air, mixed and return air, zone and discharge air, zone and terminal-unit discharge air, degC"), ("\\varepsilon", "copy tolerance", "copy_tol"), ("\\delta", "minimum change over the run", "change_min")],
   piecewise=True)
 
 R("XS-MIX",

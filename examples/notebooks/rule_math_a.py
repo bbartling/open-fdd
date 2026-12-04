@@ -11,6 +11,13 @@ def R(rid, why, eq, where, note="", piecewise=False, kind="fault", name=None):
     MATH[rid] = dict(why=why, eq=eq.strip(), where=where, note=note, piecewise=piecewise, kind=kind, name=name)
 
 
+def unused(*keys):
+    """Note text for tuning-catalog keys whose placeholder the rule's SQL template does not contain."""
+    k = ", ".join(f"`{x}`" for x in keys)
+    it = "them" if len(keys) > 1 else "it"
+    return f"The tuning catalog also lists {k} for this rule; the SQL does not use {it}, so changing {it} has no effect on the SQL result."
+
+
 R("AHU-DUCTHI",
   "Duct static pressure that stays well above its setpoint over-works the supply fan and can burst or rattle ductwork. The rule also catches high "
   "static when the fan status point is wrong, because the pressure itself shows the fan is running.",
@@ -43,14 +50,13 @@ H=\big(h\ge v_{open}\land k\le v_{shut}\land \Delta T^{+}<\Delta T_{min}\big),\q
 C=\big(k\ge v_{open}\land h\le v_{shut}\land \Delta T^{-}<\Delta T_{min}\big)""",
   [("h, k", "heating (or terminal reheat) and cooling valve commands, %"), ("v_{open}", "valve open threshold", "valve_open"), ("v_{shut}", "opposite valve shut threshold", "valve_shut"),
    ("\\Delta T^{+},\\Delta T^{-}", "air temperature rise / drop across the coil, K: coil outlet minus inlet, else supply minus mixed, else terminal discharge minus inlet, else supply minus zone"),
-   ("\\Delta T_{min}", "minimum coil temperature change", "min_dt"), ("\\dot V, q_{on}", "supply airflow and its on-limit (11.8 L/s); ignored when no flow point is bound")],
+   ("\\Delta T_{min}", "minimum coil temperature change", "min_dt"), ("\\dot V, q_{on}", "supply airflow and its fixed on-limit (11.8 L/s, not a tuning parameter); the airflow test is skipped when no flow point is bound")],
   piecewise=True)
 
 R("ECON-1",
-  "On a mild day (outdoor air above 12.8 degC but not hot) the economizer should open for free cooling. A closed damper with the fan on means free cooling is lost: a stuck damper, bad actuator or lockout.",
+  "When the outdoor air is mild (above 12.8 degC) the economizer should open for free cooling. A closed damper with the fan on means free cooling is lost: a stuck damper, bad actuator or lockout. The rule has no upper outdoor limit; ECON-2 covers economizing when it is too warm.",
   r"""c(t)=d_{oa}(t)<d_{max}\ \land\ T_{oa}(t)>T_{min}""",
-  [("d_{oa}", "outdoor-air damper command, %"), ("T_{oa}", "outdoor air temperature, degC"), ("d_{max}", "damper treated as closed", "econ1_damper_max"), ("T_{min}", "favorable outdoor temperature", "econ1_oat_min")],
-  note="The fan counts as on when its command is above 1 %, else when its status is above 0.5.")
+  [("d_{oa}", "outdoor-air damper command, %"), ("T_{oa}", "outdoor air temperature (building sensor), degC"), ("d_{max}", "damper treated as closed", "econ1_damper_max"), ("T_{min}", "favorable outdoor temperature", "econ1_oat_min")])
 
 R("ECON-2",
   "Economizing when the outdoor air is warm brings in air that must then be cooled mechanically. It costs energy and humidity control; it often means a failed lockout or a drifting outdoor sensor.",
@@ -63,7 +69,7 @@ R("ECON-3",
   [("T_{wx}, T_{dp}", "web weather dry-bulb and dew point, degC"), ("k", "cooling valve command, %"), ("d_{oa}", "outdoor-air damper command, %"),
    ("T_{lo}", "free-cool dry-bulb minimum", "econ3_db_min"), ("T_{hi}", "free-cool dry-bulb maximum", "econ3_db_max"), ("T_{dp,max}", "free-cool dew point maximum", "econ3_dp_max"),
    ("k_{min}", "cooling valve open minimum", "clg_open_min"), ("d_{int}", "integrated-economizer damper", "econ3_damper_hi")],
-  note="Weather comes from the web weather points only; there is no fallback to the building outdoor sensor.")
+  note="Weather comes from the web weather points: the equipment's own weather column, else the site weather table (the latest value at or before the sample, at most 25 min old). There is no fallback to the building outdoor sensor.")
 
 R("ECON-4",
   "The outdoor-air fraction can be estimated from the three air temperatures. If it is far below the ventilation minimum, the building is under-ventilated even though the damper may be commanded open.",
@@ -80,55 +86,58 @@ R("ECON-5",
 R("ECON-6",
   "In freezing weather the outdoor-air damper should stay at its minimum position. Economizing above that risks frozen coils and cold complaints.",
   r"""c(t)=T_{wx}(t)<T_{max}\ \land\ d_{oa}(t)>d_{max}""",
-  [("T_{wx}", "web outdoor dry-bulb temperature, degC"), ("d_{oa}", "outdoor-air damper command, %"), ("T_{max}", "winter outdoor temperature ceiling", "econ6_oat_max"), ("d_{max}", "winter minimum-OA damper ceiling", "econ6_damper_max")])
+  [("T_{wx}", "web outdoor dry-bulb temperature (equipment weather column, else the site weather table within 25 min), degC"), ("d_{oa}", "outdoor-air damper command, %"), ("T_{max}", "winter outdoor temperature ceiling", "econ6_oat_max"), ("d_{max}", "winter minimum-OA damper ceiling", "econ6_damper_max")])
 
 R("ECON-7",
-  "When outdoor air is cool and dry enough for free cooling and the unit calls for cooling, the economizer damper should be open. A damper that stays low wastes free cooling and leaves the load on the chiller or DX coil.",
-  r"""c(t)=T_{lo}\le T_{wx}<T_{hi}\ \land\ T_{dp}<T_{dp,max}\ \land\ D(t)\ \land\ d_{oa}<d_{econ}""",
-  [("T_{wx}, T_{dp}", "web dry-bulb and dew point, degC"), ("d_{oa}", "outdoor-air damper command, %"), ("D", "cooling demand: the cooling valve is above its minimum, or DX / chiller cooling is proven"),
+  "When outdoor air is cool and dry enough for free cooling and the unit calls for cooling, the economizer damper should be open. A damper that stays low wastes free cooling and leaves the load on the chiller or DX (direct-expansion) coil.",
+  r"""c(t)=T_{lo}\le T_{wx}<T_{hi}\ \land\ T_{dp}<T_{dp,max}\ \land\ D(t)\ \land\ d_{oa}<d_{econ},\qquad D=k>k_{min}\ \lor\ M(t)""",
+  [("T_{wx}, T_{dp}", "web dry-bulb and dew point (equipment weather column, else the site weather table within 25 min), degC"), ("d_{oa}", "outdoor-air damper command, %"), ("k", "cooling valve command, %"),
+   ("M", "mechanical cooling proven. One proof is chosen per equipment: the first of compressor status (above 0.05), chiller status (above 0.05), chiller current (above 5 A) and chiller power (above 1 kW) that is ever on in the window, else the first one bound"),
    ("T_{lo}", "freeze-guard floor", "econ7_db_min"), ("T_{hi}", "dry-bulb maximum", "econ7_db_max"), ("T_{dp,max}", "dew point maximum", "econ7_dp_max"),
-   ("d_{econ}", "economizing damper threshold", "econ7_damper_min"), ("k_{min}", "cooling valve open minimum used for D", "clg_open_min")])
+   ("d_{econ}", "economizing damper threshold", "econ7_damper_min"), ("k_{min}", "cooling valve open minimum", "clg_open_min")])
 
 R("FC1",
   "ASHRAE Guideline 36 fault condition 1. The duct static pressure is below its setpoint even though the supply fan is at (nearly) full speed: the fan cannot build the pressure, which means a fan, belt, damper or leakage problem.",
   r"""c(t)=P(t)<P_{sp}(t)-\varepsilon_{P}\ \land\ u(t)\ge 100-\varepsilon_{u}""",
-  [("P, P_{sp}", "duct static pressure and its setpoint, Pa"), ("u", "supply fan speed command, %"), ("\\varepsilon_{P}", "duct static error", "eps_dsp"), ("\\varepsilon_{u}", "VFD speed error", "eps_vfd_spd")],
-  note="The fan must also be proven on, and the first sample after a fan start is skipped.")
+  [("P, P_{sp}", "duct static pressure and its setpoint, Pa"), ("u", "supply fan speed command, %"), ("\\varepsilon_{P}", "duct static error", "eps_dsp"), ("\\varepsilon_{u}", "VFD speed error", "eps_vfd_spd")])
 
 R("FC2",
   "Guideline 36 fault 2. Mixed air cannot be colder than both the return air and the outdoor air. If it is, the mixed-air sensor, a damper or the mixing box has a problem.",
-  r"""c(t)=T_{ma}+\varepsilon_{m}<\min\big(T_{ra}-\varepsilon_{r},\ T_{oa}-\varepsilon_{o}\big)""",
-  [("T_{ma}, T_{ra}, T_{oa}", "mixed, return and outdoor air temperature, degC"), ("\\varepsilon_{m}", "mixed-air sensor error", "eps_mat"), ("\\varepsilon_{r}", "return-air sensor error", "eps_rat"), ("\\varepsilon_{o}", "outdoor-air sensor error", "eps_oat")])
+  r"""c(t)=T_{ma}+\varepsilon_{m}<\begin{cases}T_{ra}-\varepsilon_{r} & T_{ra}<T_{oa}\\ T_{oa}-\varepsilon_{o} & \text{otherwise}\end{cases}""",
+  [("T_{ma}, T_{ra}, T_{oa}", "mixed, return and outdoor air temperature, degC"), ("\\varepsilon_{m}", "mixed-air sensor error", "eps_mat"), ("\\varepsilon_{r}", "return-air sensor error", "eps_rat"), ("\\varepsilon_{o}", "outdoor-air sensor error", "eps_oat")],
+  note="The colder of the return and outdoor readings is chosen first, then its own error is subtracted. " + unused("mix_tol"), piecewise=True)
 
 R("FC3",
   "Guideline 36 fault 3, the mirror of FC2: mixed air warmer than both return and outdoor air cannot happen by mixing alone. It points to a bad sensor, heat gain in the mixing box or a recirculating damper.",
-  r"""c(t)=T_{ma}-\varepsilon_{m}>\max\big(T_{ra}+\varepsilon_{r},\ T_{oa}+\varepsilon_{o}\big)""",
-  [("T_{ma}, T_{ra}, T_{oa}", "mixed, return and outdoor air temperature, degC"), ("\\varepsilon_{m}", "mixed-air sensor error", "eps_mat"), ("\\varepsilon_{r}", "return-air sensor error", "eps_rat"), ("\\varepsilon_{o}", "outdoor-air sensor error", "eps_oat")])
+  r"""c(t)=T_{ma}-\varepsilon_{m}>\begin{cases}T_{ra}+\varepsilon_{r} & T_{ra}>T_{oa}\\ T_{oa}+\varepsilon_{o} & \text{otherwise}\end{cases}""",
+  [("T_{ma}, T_{ra}, T_{oa}", "mixed, return and outdoor air temperature, degC"), ("\\varepsilon_{m}", "mixed-air sensor error", "eps_mat"), ("\\varepsilon_{r}", "return-air sensor error", "eps_rat"), ("\\varepsilon_{o}", "outdoor-air sensor error", "eps_oat")],
+  note="The warmer of the return and outdoor readings is chosen first, then its own error is added. " + unused("mix_tol"), piecewise=True)
 
 R("FC4",
-  "Guideline 36 fault 4. A well-tuned air handler does not keep switching between operating states (heating, economizer, economizer plus cooling, cooling). Many entries into one state in an hour mean the control loops are hunting.",
-  r"""c(t)=\max_{s}\,N_s\big(\lfloor t\rfloor_{1\,\mathrm{h}}\big)>N_{max}""",
-  [("N_s(h)", "number of entries into operating state s during clock hour h, counted over proven-running samples; the states follow the heating, cooling and outdoor-air damper commands"), ("N_{max}", "allowed entries per hour", "delta_os_max")],
-  note="Every sample of an hour with too many entries is a fault sample. The SQL pack counts entries for three state groups (minimum OA, economizer, mechanical); the pandas twin counts four. They agree on the parity datasets but the state grouping is not identical. The confirmation time is one hour.", piecewise=True)
+  "Guideline 36 fault 4. A well-tuned air handler does not keep switching between operating states. Many entries into one state within a clock hour mean the control loops are hunting.",
+  r"""c(t)=\max_{s\in\{1,2,3\}}N_s\big(\lfloor t\rfloor_{1\,\mathrm{h}}\big)>N_{max},\qquad s(t)=\begin{cases}0 & \text{fan off (never counted)}\\ 3 & k>0.1\\ 2 & d_{oa}>0.5\\ 1 & \text{otherwise}\end{cases}""",
+  [("s", "operating state: 1 minimum outdoor air (this includes heating), 2 economizer, 3 mechanical cooling; tested in the order 3, 2, 1"),
+   ("k, d_{oa}", "cooling valve and outdoor-air damper commands, % (fixed limits 0.1 % and 0.5 %)"),
+   ("N_s(h)", "number of entries into state s during clock hour h: a change into s from the previous run-proven sample"), ("N_{max}", "allowed entries per hour", "delta_os_max")],
+  note="Every sample of an hour with too many entries is a fault sample, and the confirmation time is one hour. The SQL has no heating state: heating counts as minimum outdoor air. The pandas twin uses four states (heating, economizer only, economizer plus mechanical cooling, mechanical cooling only), so a unit that toggles heating on and off is flagged by pandas but not by the SQL. This is not a listed known difference.", piecewise=True)
 
 R("FC5",
   "Guideline 36 fault 5. With the heating valve open, the supply air should be warmer than the mixed air. If it is not, the heating coil, valve, or hot water supply is not delivering.",
-  r"""c(t)=h(t)>h_{on}\ \land\ T_{sa}+\varepsilon_{s}\le T_{ma}-\varepsilon_{m}+\Delta T_{f}""",
-  [("T_{sa}, T_{ma}", "supply and mixed air temperature, degC"), ("h", "heating valve command, %"), ("h_{on}", "heating-on threshold", "htg_on_min"), ("\\varepsilon_{s}", "supply sensor error", "eps_sat"),
-   ("\\varepsilon_{m}", "mixed sensor error", "eps_mat"), ("\\Delta T_{f}", "temperature rise across the supply fan", "delta_supply_fan")])
+  r"""c(t)=h(t)>h_{on}\ \land\ T_{sa}+\varepsilon_{m}\le T_{ma}-\varepsilon_{m}+\Delta T_{f}""",
+  [("T_{sa}, T_{ma}", "supply and mixed air temperature, degC"), ("h", "heating valve command, %"), ("h_{on}", "heating-on threshold", "htg_on_min"),
+   ("\\varepsilon_{m}", "sensor error, used on both sides", "eps_mat"), ("\\Delta T_{f}", "temperature rise across the supply fan", "delta_supply_fan")],
+  note=unused("eps_sat", "mix_tol"))
 
 R("FC6",
   "Guideline 36 fault 6. The outdoor-air fraction estimated from temperatures should match the design minimum outdoor air divided by the total supply airflow. A large difference means too little or too much outside air.",
   r"""c(t)=\lvert T_{ra}-T_{oa}\rvert\ge\Delta T_{min}\ \land\ 100\,\Big\lvert f(t)-\frac{\dot V_{oa,min}}{\dot V_{tu}(t)}\Big\rvert>\varepsilon_{F},\qquad f=\frac{T_{ma}-T_{ra}}{T_{oa}-T_{ra}}""",
   [("T_{ma}, T_{ra}, T_{oa}", "mixed, return, outdoor air temperature, degC"), ("\\dot V_{tu}", "total terminal-unit airflow, L/s (must be above 0)"),
-   ("\\dot V_{oa,min}", "design minimum outdoor airflow, L/s", "min_flow_design"), ("\\Delta T_{min}", "minimum |return - outdoor|", "oat_rat_delta_min"), ("\\varepsilon_{F}", "airflow error", "eps_airflow")],
-  note="The pandas twin clips a negative estimated fraction to 0; the SQL does not.")
+   ("\\dot V_{oa,min}", "design minimum outdoor airflow, L/s", "min_flow_design"), ("\\Delta T_{min}", "minimum |return - outdoor|", "oat_rat_delta_min"), ("\\varepsilon_{F}", "airflow error", "eps_airflow")])
 
 R("FC7",
   "Guideline 36 fault 7. With the heating valve fully open the supply air should reach its setpoint. A shortfall means the heating coil, its valve or the hot water supply is undersized or failed.",
   r"""c(t)=T_{sa}<T_{sp}-\varepsilon_{s}\ \land\ h(t)\ge h_{full}""",
-  [("T_{sa}, T_{sp}", "supply air temperature and setpoint, degC"), ("h", "heating valve command, %"), ("\\varepsilon_{s}", "supply sensor error", "eps_sat"), ("h_{full}", "full-heating threshold", "htg_full_min")],
-  note="The fan must be on (status above 0.05, else command above 0.5).")
+  [("T_{sa}, T_{sp}", "supply air temperature and setpoint, degC"), ("h", "heating valve command, %"), ("\\varepsilon_{s}", "supply sensor error", "eps_sat"), ("h_{full}", "full-heating threshold", "htg_full_min")])
 
 R("FC8",
   "Guideline 36 fault 8. In economizer mode with the cooling valve shut, the supply air should be the mixed air plus the small fan heat. A different value means a sensor error or an unwanted heat or cool source.",
@@ -138,52 +147,62 @@ R("FC8",
 
 R("FC9",
   "Guideline 36 fault 9. If the outdoor air is warmer than the supply setpoint, economizing cannot cool the supply air to setpoint. Staying in economizer mode is a lockout or sensor problem.",
-  r"""c(t)=d_{oa}>d_{min}\ \land\ k<k_{off}\ \land\ T_{oa}-\varepsilon_{o}>T_{sp}-\Delta T_{f}+\varepsilon_{s}""",
+  r"""c(t)=d_{oa}>d_{min}\ \land\ k<k_{off}\ \land\ T_{oa}-\varepsilon>T_{sp}-\Delta T_{f}+\varepsilon""",
   [("T_{oa}, T_{sp}", "outdoor air temperature and supply setpoint, degC"), ("d_{oa}, k", "outdoor-air damper and cooling valve commands, %"), ("d_{min}", "economizer minimum damper", "econ_min_pos"),
-   ("k_{off}", "cooling-inactive limit", "clg_inactive_max"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), ("\\varepsilon_{o}, \\varepsilon_{s}", "sensor errors, both at the master tolerance", "mix_tol")])
+   ("k_{off}", "cooling-inactive limit", "clg_inactive_max"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), ("\\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)")],
+  note=unused("eps_oat", "eps_sat", "mix_tol"))
 
 R("FC10",
   "Guideline 36 fault 10. With the damper fully open and the cooling valve on, mixed air should equal outdoor air. A difference means a sensor error or a damper that is not really open.",
-  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ \lvert T_{ma}-T_{oa}\rvert>\sqrt{\varepsilon_{m}^{2}+\varepsilon_{o}^{2}}""",
+  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ \lvert T_{ma}-T_{oa}\rvert>\sqrt{2}\,\varepsilon_{m}""",
   [("T_{ma}, T_{oa}", "mixed and outdoor air temperature, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{on}", "cooling-on minimum", "clg_on_min"),
-   ("d_{full}", "damper fully open", "econ_full_open"), ("\\varepsilon_{m}", "mixed sensor error", "eps_mat"), ("\\varepsilon_{o}", "outdoor sensor error", "eps_oat")])
+   ("d_{full}", "damper fully open", "econ_full_open"), ("\\varepsilon_{m}", "sensor error, used for both sensors", "eps_mat")],
+  note=unused("eps_oat", "mix_tol"))
 
 R("FC11",
   "Guideline 36 fault 11. Cooling in full economizer mode means the outdoor air alone should be cold enough. An outdoor temperature far below the supply setpoint means the sensor reads wrong or the air is being over-cooled.",
-  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ T_{oa}+\varepsilon_{o}<T_{sp}-\Delta T_{f}-\varepsilon_{s}""",
+  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ T_{oa}+\varepsilon<T_{sp}-\Delta T_{f}-\varepsilon""",
   [("T_{oa}, T_{sp}", "outdoor air temperature and supply setpoint, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{on}", "cooling-on minimum", "clg_on_min"),
-   ("d_{full}", "damper fully open", "econ_full_open"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), ("\\varepsilon_{o}, \\varepsilon_{s}", "sensor errors, both at the master tolerance", "mix_tol")])
+   ("d_{full}", "damper fully open", "econ_full_open"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), ("\\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)")],
+  note=unused("eps_oat", "eps_sat", "mix_tol"))
 
 R("FC12",
   "Guideline 36 fault 12. When cooling, the supply air should be colder than the mixed air. Supply above mixed (beyond the fan heat) with the damper at minimum or fully open means the cooling coil is not working or a sensor is wrong.",
-  r"""c(t)=k>k_{on}\ \land\ T_{sa}-\varepsilon_{s}-\Delta T_{f}>T_{ma}+\varepsilon_{m}\ \land\ \big(d_{oa}\le d_{min}\ \lor\ d_{oa}>d_{full}\big)""",
+  r"""c(t)=k>k_{on}\ \land\ T_{sa}-\varepsilon-\Delta T_{f}>T_{ma}+\varepsilon\ \land\ \big(d_{oa}\le d_{min}\ \lor\ d_{oa}>d_{full}\big)""",
   [("T_{sa}, T_{ma}", "supply and mixed air temperature, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{on}", "cooling-on minimum", "clg_on_min"),
    ("d_{min}", "economizer minimum damper", "econ_min_pos"), ("d_{full}", "damper fully open", "econ_full_open"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"),
-   ("\\varepsilon_{s}", "supply sensor error", "eps_sat"), ("\\varepsilon_{m}", "mixed sensor error", "eps_mat")])
+   ("\\varepsilon", "sensor error, used on both sides", "mix_tol")],
+  note=unused("eps_mat", "eps_sat", "supply_tol"))
 
 R("FC13-SAT-HIGH",
   "Guideline 36 fault 13. With the cooling valve (almost) fully open the supply air should reach its setpoint. If it stays above, the coil, chilled water supply or valve is not delivering.",
-  r"""c(t)=k\ge k_{full}\ \land\ T_{sa}>T_{sp}+\varepsilon_{s}\ \land\ \big(d_{oa}\le d_{min}\ \lor\ d_{oa}>d_{full}\big)""",
-  [("T_{sa}, T_{sp}", "supply air temperature and setpoint, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{full}", "full-cooling threshold", "clg_full_min"),
-   ("\\varepsilon_{s}", "supply sensor error", "eps_sat"), ("d_{min}", "economizer minimum damper", "econ_min_pos"), ("d_{full}", "damper fully open", "econ_full_open")])
+  r"""c(t)=k>k_{full}\ \land\ T_{sa}>T_{sp}+\varepsilon_{s}\ \land\ \big(d_{oa}\le d_{low}\ \lor\ d_{oa}>d_{full}\big)""",
+  [("T_{sa}, T_{sp}", "supply air temperature and setpoint, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{full}", "full-cooling threshold (strictly above)", "clg_full_min"),
+   ("\\varepsilon_{s}", "supply sensor error", "eps_sat"), ("d_{low}", "economizer low damper position", "oa_damper_econ_low"), ("d_{full}", "damper fully open", "econ_full_open")],
+  note="The pandas twin tests the valve with at least (k >= k_full), so a valve held exactly at the threshold faults in pandas only. " + unused("econ_min_pos"))
 
 R("FC14",
-  "Guideline 36 fault 14. When the cooling coil should be idle, the air should not change temperature across it. A temperature drop means a leaking chilled-water valve.",
-  r"""c(t)=k\le k_{on}\ \land\ \lvert T_{in}-T_{out}\rvert\ge\sqrt{\varepsilon_{in}^{2}+\varepsilon_{out}^{2}}+\Delta T_{f}""",
-  [("T_{in}, T_{out}", "air temperature entering and leaving the coil (coil sensors, else mixed and supply air), degC"), ("k", "cooling valve command, %"), ("k_{on}", "cooling-on limit", "clg_on_min"),
-   ("\\varepsilon_{in}, \\varepsilon_{out}", "coil sensor errors", "eps_ccet"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
-  note="The SQL form is shown. The pandas twin names the inactive states explicitly (economizer open with the valve below its limit, or heating on with the fan running).")
+  "Guideline 36 fault 14. When the cooling coil should be idle, the air should not change temperature across it. A change means a leaking chilled-water valve or a sensor error.",
+  r"""c(t)=k\le k_{on}\ \land\ \lvert T_{in}-T_{out}\rvert\ge\sqrt{2}\,\varepsilon+\Delta T_{f}""",
+  [("T_{in}", "cooling coil inlet air temperature, else mixed air temperature, degC"), ("T_{out}", "cooling coil outlet air temperature, else supply air temperature, degC"),
+   ("k", "cooling valve command, % (unbound counts as 0)"), ("k_{on}", "cooling-on limit", "clg_on_min"),
+   ("\\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
+  note="The SQL tests the absolute difference, so a temperature rise across an idle cooling coil also counts. " + unused("clg_inactive_max", "econ_min_pos", "eps_ccet", "eps_cclt", "htg_on_min", "mix_tol"))
 
 R("FC15",
-  "Guideline 36 fault 15. When the heating coil should be idle the air should not change temperature across it. A rise means a leaking hot-water valve.",
-  r"""c(t)=h\le h_{on}\ \land\ k\le k_{on}\ \land\ \lvert T_{in}-T_{out}\rvert\ge\sqrt{\varepsilon_{in}^{2}+\varepsilon_{out}^{2}}+\Delta T_{f}""",
-  [("T_{in}, T_{out}", "air temperature entering and leaving the coil (coil sensors, else mixed and supply air), degC"), ("h, k", "heating and cooling valve commands, %"), ("k_{on}", "cooling-on limit (also the heating-on limit, 1 %)", "clg_on_min"),
-   ("\\varepsilon_{in}, \\varepsilon_{out}", "coil sensor errors", "eps_hcet"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
-  note="The SQL form is shown. The pandas twin lists the inactive states differently; see the pandas code.")
+  "Guideline 36 fault 15. When the heating coil should be idle the air should not change temperature across it. A change means a leaking hot-water valve or a sensor error.",
+  r"""c(t)=h\le h_{on}\ \land\ k\le k_{on}\ \land\ \lvert T_{in}-T_{out}\rvert\ge\sqrt{2}\,\varepsilon+\Delta T_{f}""",
+  [("T_{in}, T_{out}", "heating coil inlet and outlet air temperature, degC (no fallback to other sensors)"), ("h, k", "heating and cooling valve commands, % (unbound counts as 0)"),
+   ("h_{on}", "heating-on limit", "htg_on_min"), ("k_{on}", "cooling-on limit", "clg_on_min"),
+   ("\\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
+  note="The SQL tests the absolute difference across the coil. " + unused("clg_inactive_max", "econ_full_open", "econ_min_pos", "eps_hcet", "eps_hclt", "mix_tol"))
 
 R("FILTER-LOAD",
   "A dirty filter raises the pressure drop across it and makes the fan work harder for the same airflow. Either path flags a filter that needs changing.",
-  r"""c(t)=\begin{cases}0\le\Delta P_f\le 2500\ \land\ \Delta P_f>\Delta P_{dirty}\ \land\ \dot V\ge q\,\dot V_{ref} & \text{filter pressure drop bound}\\ e(t)>r\,e_{base}(\dot V) & \text{otherwise: fan effort } e=P_{fan}/\dot V\end{cases}""",
-  [("\\Delta P_f", "filter pressure drop, Pa"), ("\\dot V, \\dot V_{ref}", "supply airflow and its reference (90th percentile while on), L/s"), ("\\Delta P_{dirty}", "dirty-filter pressure drop", "dp_dirty"),
-   ("q", "airflow fraction below which the sample is ignored", "flow_frac"), ("e, e_{base}", "fan effort, kW per L/s, and the 10th percentile of its own airflow bin"), ("r", "effort ratio", "effort_ratio")],
-  note="The effort path needs at least 4 h of baseline data, otherwise the rule is not assessed.", piecewise=True)
+  r"""c(t)=\begin{cases}0\le\Delta P_f\le 2500\ \land\ \Delta P_f>\Delta P_{dirty}\ \land\ \big(\dot V\ge q\,\dot V_{ref}\ \text{or no airflow point}\big) & \text{filter pressure drop bound}\\ \dot V\ge q\,\dot V_{ref}\ \land\ e(t)>r\,e_{base}(b) & \text{otherwise: fan effort } e=P_{fan}/\dot V\end{cases}""",
+  [("\\Delta P_f", "filter pressure drop, Pa (readings outside 0 to 2500 Pa are never a filter fault)"), ("\\dot V, \\dot V_{ref}", "supply airflow and its reference, the 90th percentile of the fan-on airflow, L/s"),
+   ("\\Delta P_{dirty}", "dirty-filter pressure drop", "dp_dirty"), ("q", "airflow fraction below which the sample is ignored", "flow_frac"),
+   ("P_{fan}", "supply fan electric power, kW"), ("b", "airflow bin: the sample's airflow in steps of 0.1 times the reference (1.2 and above is one bin)"),
+   ("e, e_{base}(b)", "fan effort, kW per L/s, and the 10th percentile effort of bin b"), ("r", "effort ratio", "effort_ratio")],
+  note="The path is chosen per equipment: the pressure-drop path whenever a filter pressure drop is ever reported, else the fan-effort path when both fan power and airflow are bound; with neither the rule reports not assessed. On the effort path a bin is judged only with at least 1 h of samples, and the judged bins need 4 h in total, otherwise the rule reports not assessed.", piecewise=True)
+

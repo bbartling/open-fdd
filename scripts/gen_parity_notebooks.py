@@ -149,7 +149,6 @@ class Ctx:
     def __init__(self):
         from open_fdd.parity.pandas_ref import PANDAS_ID
         from open_fdd.rules import RULES_BY_ID
-        from open_fdd.rules.operational_gate import RULE_GATES
 
         self.pack = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
         self.catalog = {r["id"]: r for r in json.loads((ROOT / "sql/fdd/generated/fdd-catalog.json").read_text(encoding="utf-8"))["rules"]}
@@ -157,21 +156,28 @@ class Ctx:
         spec = importlib.util.spec_from_file_location("ofdd_docs_units", ROOT / "scripts" / "nf" / "docs_units.py")
         self.du = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.du)
-        self.pandas_id, self.rules_by_id, self.gates = PANDAS_ID, RULES_BY_ID, RULE_GATES
+        self.pandas_id, self.rules_by_id = PANDAS_ID, RULES_BY_ID
         import rule_math
-        self.math, self.names = rule_math.MATH, rule_math.NAMES
+        self.math, self.names, self.gate = rule_math.MATH, rule_math.NAMES, rule_math.GATE
+        self.check_gates()
+
+    def check_gates(self):
+        """Every fault rule has SQL gating text, and a SQL startup holdoff or GL36 mode delay is never left out of it."""
+        for rid, rule in self.pack["rules"].items():
+            if self.math[rid]["kind"] == "metric":
+                continue
+            g = self.gate.get(rid)
+            if g is None:
+                raise SystemExit(f"rule_math_gate.py: no gating text for {rid}")
+            sql = rule["sql"]
+            if ("startup_ok" in sql) != ("Startup holdoff of" in g["gate"]) or ("mode_stable" in sql) != ("Guideline 36 mode delay" in g["gate"]):
+                raise SystemExit(f"rule_math_gate.py: {rid} gating text does not match the SQL holdoff / mode delay")
 
     def title(self, rid: str) -> str:
         if rid in self.names:
             return self.names[rid]
         rule = self.rules_by_id.get(self.pandas_id.get(rid, rid))
         return rule.title if rule else self.catalog[rid]["description"]
-
-
-GATE_TEXT = {
-    "fan_running": "the supply fan is proven on", "hydronic_flow": "the pump or chiller is proven on", "compressor": "the compressor is proven on",
-    "control_loop": "the equipment is running", "equipment_energized": "the equipment is energized (fan, else pump, else compressor)",
-}
 
 
 def param_line(ctx: Ctx, rid: str, entry: tuple) -> str:
@@ -186,31 +192,33 @@ def param_line(ctx: Ctx, rid: str, entry: tuple) -> str:
     return line
 
 
+RUN_PROOF = ("Run proof (`require_run_proof`, default on): a sample counts only while the resolved run proof is on, and equipment with no "
+             "run proof at all is skipped (not assessed), never reported healthy.")
+
+
 def gating_text(ctx: Ctx, rid: str) -> str:
-    cat = ctx.catalog[rid]
-    gate = ctx.gates.get(ctx.pandas_id.get(rid, rid)) or ctx.gates.get(rid.split("-SAT")[0])
-    parts = []
-    if gate and gate.kind in GATE_TEXT:
-        s = f"Evaluated only while {GATE_TEXT[gate.kind]}"
-        if gate.startup_delay_seconds:
-            s += f", after a startup holdoff of {gate.startup_delay_seconds / 60:g} min"
-        parts.append(s + ".")
-    if cat.get("operating_status") == "gated":
-        parts.append("The run-proof gate (`require_run_proof`, default on) applies: samples where the resolved run proof is off do not count, and "
-                     "equipment with no run proof is skipped, not reported healthy.")
-    elif cat.get("run_proof_note"):
-        note = cat["run_proof_note"]
-        parts.append(f"Not run-proof gated: {note[0].lower() + note[1:]}.")
-    return " ".join(parts)
+    """The SQL gating, from rule_math_gate.py, plus the run-proof sentence for gated rules and the pandas difference, if any."""
+    g = ctx.gate[rid]
+    parts = [g["gate"]]
+    if ctx.catalog[rid].get("operating_status") == "gated":
+        parts.append(RUN_PROOF)
+    out = " ".join(parts)
+    if g["pdiff"]:
+        out += f"\n\n**pandas differs.** {g['pdiff']}"
+    return out
 
 
 def confirm_text(ctx: Ctx, rid: str) -> str:
+    if ctx.gate.get(rid, {}).get("confirm"):
+        return ctx.gate[rid]["confirm"]
     secs = ctx.catalog[rid].get("confirm_seconds") or 0
     if secs <= 0:
         return "No confirmation delay: a sample that meets the condition counts at once."
     import nbstyle
     t = nbstyle.fmt_duration(secs / 3600.0)
-    return (f"A fault is reported only after $c(t)$ has held without interruption for **{t}** (the default `confirm_min`); "
+    tunable = "confirm_min" in ctx.tuning.get(rid, {}).get("parameters", {})
+    src = "the default `confirm_min`" if tunable else "fixed, not a tuning parameter"
+    return (f"A fault is reported only after $c(t)$ has held without interruption for **{t}** ({src}); "
             "a data gap longer than one hour restarts the count.")
 
 
@@ -220,12 +228,7 @@ def math_cell(ctx: Ctx, rid: str) -> str:
     out = [f"**{'Definition' if metric else 'Fault condition, per sample'}**", f"$$\n{m['eq']}\n$$", "where", "\n".join(param_line(ctx, rid, w) for w in m["where"])]
     if not metric:
         out.append(f"**Confirmation.** {confirm_text(ctx, rid)}")
-        g = gating_text(ctx, rid)
-        if g:
-            out.append(f"**Gating.** {g}")
-    elif ctx.catalog[rid].get("run_proof_note"):
-        n = ctx.catalog[rid]["run_proof_note"]
-        out.append(f"**Note.** {n[0].upper() + n[1:]}.")
+        out.append(f"**Gating (SQL).** {gating_text(ctx, rid)}")
     if m["note"]:
         out.append(f"**Note.** {m['note']}")
     return "\n\n".join(out)
@@ -278,7 +281,11 @@ HOW_TO_READ = (
     "*Run proof*: evidence that the equipment is really running (a status point, else a command or current); a rule that uses it ignores off time. "
     "*Startup holdoff*: samples right after a start are skipped while the equipment settles. *Confirmation*: how long a condition must hold before it is reported. "
     "*Lane*: the 0/1 line that marks fault samples over time. *Guideline 36 (GL36)*: the ASHRAE guideline for sequences of operation, whose numbered fault conditions FC1 to FC15 several rules follow. "
-    "*SI*: all values in degC, K (temperature differences), Pa, L/s, kW, percent or 0/1.")
+    "*Mode delay*: Guideline 36 skips the sample right after the fan starts. "
+    "*SI*: all values in degC, K (temperature differences), Pa, L/s, kW, kWh, ppm, percent or 0/1.\n\n"
+    "**Abbreviations.** AHU: air handling unit. VAV: variable air volume (terminal box). FCU: fan coil unit. CHW: chilled water. HW: hot water. "
+    "CW: condenser water. OA: outdoor air. SAT: supply air temperature. SP: setpoint. DX: direct expansion (refrigerant) cooling. "
+    "VFD: variable frequency drive. RH: relative humidity. CO2: carbon dioxide. BAS: building automation system. FDD: fault detection and diagnostics.")
 DATASET = (
     f"Data: `open_fdd.parity.generate(seed={SEED}, equips={EQUIPS}, days={DAYS}, profile=\"basic\")`, deterministic synthetic SI data, 5-minute samples; "
     "SQL side: `sql/fdd/generated/pack-postgres.json` on Python DuckDB; pandas side: `open_fdd.rules` through `open_fdd.parity.pandas_ref`; "
