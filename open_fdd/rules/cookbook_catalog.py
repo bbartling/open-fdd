@@ -914,6 +914,11 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     The window is the frame's first timestamp to its observed end; the window start, every valid sample and the end
     split it into intervals, and an interval longer than the threshold contributes (interval - threshold) of fault
     time. A saved legacy ``max_silence_hours`` is the same threshold. Twin of ``sql/fdd/postgres/rules/sv_stale.sql``.
+
+    Declared series (#1891): ``d.attrs["sweep_series"]`` maps a role to the ``(start, end)`` epoch seconds the caller
+    requested for a series it fetched. Such a series is assessed over that window even when the frame holds no sample
+    for it (the column is absent) or the window is wider than the data, so the missing leading and trailing time counts.
+    A sensor column that is not declared keeps the frame window above.
     """
     threshold = max(0.0, _f(p, "stale_after_hours", _f(p, "max_silence_hours", 0.5))) * 3600.0
     units_map = _units_map(d)
@@ -927,12 +932,18 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     else:
         start, end = 0.0, max(0, len(d.index) - 1) * max(float(poll), 1.0)
     anchor = d.index.min() if isinstance(d.index, pd.DatetimeIndex) else d.index[0]
+    declared = d.attrs.get("sweep_series") or {}
     for role in STALE_SENSOR_ROLES:
-        if role not in d.columns or not sweep_assessable_role(role, None, units_map, rule_id="SV-STALE", limits=limits):
+        if (role not in d.columns and role not in declared) or not sweep_assessable_role(
+                role, None, units_map, rule_id="SV-STALE", limits=limits):
             continue
-        valid, epochs = _valid_series_times(pd.to_numeric(d[role], errors="coerce"), poll)
-        points = [(start, anchor)] + [(float(e), ts) for ts, e in zip(valid.index, epochs) if start <= float(e) <= end]
-        points.append((end, None))
+        if role in d.columns:
+            valid, epochs = _valid_series_times(pd.to_numeric(d[role], errors="coerce"), poll)
+        else:   # fetched, no sample came back
+            valid, epochs = pd.Series(dtype="float64", index=d.index[:0]), np.empty(0)
+        lo, hi = (float(declared[role][0]), float(declared[role][1])) if role in declared else (start, end)
+        points = [(lo, anchor)] + [(float(e), ts) for ts, e in zip(valid.index, epochs) if lo <= float(e) <= hi]
+        points.append((hi, None))
         rows = []
         for (t0, label), (t1, _) in zip(points, points[1:]):
             dt = t1 - t0

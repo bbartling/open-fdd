@@ -326,6 +326,9 @@ class Dataset:
     units: dict
     faults: list[dict] = field(default_factory=list)
     meta: dict = field(default_factory=dict)
+    #: the declared SV-STALE series (``generate(declared_series=True)``): ``{equipment_id, series_id, sensor_role, unit,
+    #: window_start, window_end}`` with epoch-ms windows. Empty on the published profiles (the fallback path).
+    sweep_series: list[dict] = field(default_factory=list)
 
     # -- views --------------------------------------------------------------------------------------------------------
     @cached_property
@@ -429,7 +432,7 @@ class Dataset:
         return {"historyColumns": self.history_columns, "history": self.history, "weather": self.weather,
                 "authorizedSeries": self.authorized_series, "sensorHistory": self.sensor_history,
                 "equipment": self.equipment, "utilityMonthly": self.utility_monthly,
-                "utilityInterval": self.utility_interval}
+                "utilityInterval": self.utility_interval, **({"sweepSeries": self.sweep_series} if self.sweep_series else {})}
 
     def to_loader_json(self) -> dict:
         """Compact engine input: ``sensorHistory`` is replaced by ``series`` (the loader expands it from ``history``)."""
@@ -441,12 +444,15 @@ class Dataset:
     # -- identity -----------------------------------------------------------------------------------------------------
     def canonical(self) -> dict:
         """What the content hash covers: everything except ``sensor_history`` (derived from history + series)."""
-        return {"generator": GENERATOR_VERSION, "seed": self.seed, "equips": self.equips, "days": self.days,
+        out = {"generator": GENERATOR_VERSION, "seed": self.seed, "equips": self.equips, "days": self.days,
                 "profile": self.profile, "step_seconds": self.step_seconds, "history_columns": self.history_columns,
                 "history": self.history, "weather": self.weather, "authorized_series": self.authorized_series,
                 "series": self.series, "equipment": self.equipment, "utility_monthly": self.utility_monthly,
                 "utility_interval": self.utility_interval, "model": self.model, "role_map": self.role_map,
                 "faults": self.faults, "meta": self.meta}
+        if self.sweep_series:   # opt-in only: the published datasets hash exactly as before
+            out["sweep_series"] = self.sweep_series
+        return out
 
     def content_hash(self) -> str:
         """sha256 hex of the canonical serialization (sorted keys, compact, floats by repr, -0.0 as 0.0)."""
@@ -485,7 +491,7 @@ def _build_model(equipment_ids, cols, rmap, timezone_name) -> dict:
 
 def generate(seed: int = 0, equips: int = 2, days: int = 3, profile: str = "basic", *, step_seconds: int = STEP_SECONDS,
              gaps: bool = False, duplicate_role: bool = False, plant_sensors: bool = False,
-             edge_features: Iterable[str] | None = None) -> Dataset:
+             edge_features: Iterable[str] | None = None, declared_series: bool = False) -> Dataset:
     """Build a deterministic SI parity dataset.
 
     ``gaps`` / ``duplicate_role`` / ``plant_sensors`` are the options of the JS generator (``synthetic_dataset.js``);
@@ -494,6 +500,12 @@ def generate(seed: int = 0, equips: int = 2, days: int = 3, profile: str = "basi
 
     ``edge_features`` (diagnostic, ``edge`` only): restrict the input-handling stress to a subset of ``EDGE_FEATURES``
     to bisect a divergence. The default (all features) is the published ``edge`` profile.
+
+    ``declared_series`` (opt-in, default off so every published hash is unchanged): fill ``sweep_series`` with every bound
+    series over its equipment's history window, as the NF hook declares the series it fetched (#1891). Two series differ:
+    ``mixed_air_temperature`` of the last equipment was fetched but returned no sample (history column all NULL), and
+    ``zone_air_temperature`` of the first equipment is requested from ``SWEEP_LEAD_S`` before to ``SWEEP_TAIL_S`` after its
+    data, so both are assessed beyond the data they hold.
     """
     if profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}; expected one of {PROFILES}")
@@ -569,6 +581,11 @@ def generate(seed: int = 0, equips: int = 2, days: int = 3, profile: str = "basi
     if duplicate_role:  # duplicate role: excluded by the rule
         authorized.append({"site_id": SITE_ID, "equipment_id": ids[0], "role": "discharge_air_temperature", "unit": "°C"})
 
+    sweep_series: list[dict] = []
+    if declared_series:
+        sweep_series = _declared_sweep_series(history, series, ids)
+        meta["declared_series"] = {"empty": [EMPTY_DECLARED, ids[-1]], "wide": [WIDE_DECLARED, ids[0]]}
+
     utility_monthly = [{"billing_period": "2026-01", "electric_energy": 5000.0}, {"billing_period": "2026-02", "electric_energy": 100.0}]
     utility_interval = []
     for i in range(0, steps, 3):
@@ -580,8 +597,34 @@ def generate(seed: int = 0, equips: int = 2, days: int = 3, profile: str = "basi
                  history_columns=[{"name": c["name"], "type": "text" if c["type"] == "text" else "double"} for c in cols],
                  history=history, weather=weather, authorized_series=authorized, series=series, equipment=equipment,
                  utility_monthly=utility_monthly, utility_interval=utility_interval, model=model, role_map=rmap,
-                 units=units, faults=faults, meta=meta)
+                 units=units, faults=faults, meta=meta, sweep_series=sweep_series)
     return _normalize(ds)
+
+
+#: the declared-series stress (``generate(declared_series=True)``): the empty series' role, the wide-window role, and
+#: how far the wide window reaches before and after the data (seconds)
+EMPTY_DECLARED = "mixed_air_temperature"
+WIDE_DECLARED = "zone_air_temperature"
+SWEEP_LEAD_S = 2 * 3600
+SWEEP_TAIL_S = 3 * 3600
+
+
+def _declared_sweep_series(history: list[dict], series: list[dict], ids: list[str]) -> list[dict]:
+    span: dict[str, list[int]] = {}
+    for row in history:
+        lo_hi = span.setdefault(row["equipment_id"], [row["ts"], row["ts"]])
+        lo_hi[0], lo_hi[1] = min(lo_hi[0], row["ts"]), max(lo_hi[1], row["ts"])
+    for row in history:   # fetched, but no sample came back: the whole column is NULL
+        if row["equipment_id"] == ids[-1]:
+            row[EMPTY_DECLARED] = None
+    out = []
+    for s in series:
+        start, end = span[s["equipment_id"]]
+        if s["equipment_id"] == ids[0] and s["role"] == WIDE_DECLARED:
+            start, end = start - SWEEP_LEAD_S * 1000, end + SWEEP_TAIL_S * 1000
+        out.append({"equipment_id": s["equipment_id"], "series_id": s["series_id"], "sensor_role": s["role"],
+                    "unit": s["unit"], "window_start": start, "window_end": end})
+    return out
 
 
 def _normalize(ds: Dataset) -> Dataset:

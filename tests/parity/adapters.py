@@ -179,6 +179,7 @@ class DuckDBAdapter:
             "history": dataset.history,
             "weather": dataset.weather,
             "sensor_history": dataset.sensor_history,
+            "sweep_series": getattr(dataset, "sweep_series", []),
             "utility_interval": dataset.utility_interval,
             "utility_monthly": dataset.utility_monthly,
         }
@@ -310,6 +311,7 @@ class PostgresAdapter:
                     "history": self._dataset.history,
                     "weather": self._dataset.weather,
                     "sensor_history": self._dataset.sensor_history,
+                    "sweep_series": getattr(self._dataset, "sweep_series", []),
                     "utility_interval": self._dataset.utility_interval,
                     "utility_monthly": self._dataset.utility_monthly,
                 }
