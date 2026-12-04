@@ -1230,7 +1230,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "WX-1"
+   "known_difference": null
   },
   "XS-CLIP": {
    "pandas": "open_fdd.rules:RULES_BY_ID[XS-CLIP]",

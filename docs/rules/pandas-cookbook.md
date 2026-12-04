@@ -2983,7 +2983,7 @@ OAT sample-to-sample jump &gt; 8.9 Δ°C.
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#wx-1), except on edge data
+**Parity** [match](parity.html#wx-1)
 
 
 ## General {#group-general}

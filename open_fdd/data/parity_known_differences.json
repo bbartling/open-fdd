@@ -230,21 +230,6 @@
      "tol": 0.01
     }
    }
-  },
-  {
-   "rule": "WX-1",
-   "scope": "edge",
-   "reason": "Gap handling: SQL flags |outdoor_air_intake_temperature - previous sample| above the fixed limit whatever the time between samples, pandas scales the limit by the sample gap (limit x dt/poll), so a real change across a >2 h gap is a spike in SQL only. Gap scaling in SQL is a 5.1.0 item (#1832).",
-   "expected": {
-    "edge/0/8/7": {
-     "hours": 0.1992,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 0.0,
-     "tol": 0.01
-    }
-   }
   }
  ]
 }
