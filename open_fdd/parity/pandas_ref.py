@@ -76,6 +76,10 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
     df.attrs["equipment_id"] = equip
     if any(c["name"] == "operating_status" for c in ds.history_columns):
         df.attrs["run_proof_resolved"] = True   # the dataset carries the resolved proof column (NULL = none bound)
+    declared = {rmap.get(r["sensor_role"], r["sensor_role"]): (r["window_start"] / 1000.0, r["window_end"] / 1000.0)
+                for r in getattr(ds, "sweep_series", []) if r["equipment_id"] == equip}
+    if declared:   # #1891: the series the caller fetched, with their requested window (SV-STALE)
+        df.attrs["sweep_series"] = declared
     df.attrs["role_units"] = {rmap.get(k, k): u for k, u in ds.units.items() if u}
     return df
 
