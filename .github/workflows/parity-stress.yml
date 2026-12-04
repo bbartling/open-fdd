@@ -63,6 +63,11 @@ jobs:
           set -o pipefail
           echo "Reproduce: profile=$PROFILE seed=$SEED size=$SIZE"
           python tests/parity/stress.py --engines duckdb,duckdb-parquet --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" --sparql --out "$RUNNER_TEMP/stress.json"
+      - name: Inject profile, every silent rule fires and pandas == SQL (once per run)
+        if: matrix.size == '4x3' && matrix.profile == 'basic' && matrix.seed == 0
+        env:
+          OPENFDD_PARITY_SLOW: "1"
+        run: python -m pytest tests/parity/test_inject_profile.py -q
       - uses: actions/upload-artifact@v7
         if: always()
         with:
