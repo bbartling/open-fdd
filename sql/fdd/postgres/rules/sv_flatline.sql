@@ -67,9 +67,9 @@ proof_asof AS (
   WHERE stream_kind = 1
 ),
 -- The sweep mask is computed once per (role, unit) pair: the per-row helper was the sweep's main cost. The
--- BOOL_OR / GROUP BY keeps the planner from pushing the helper back down to every sensor_history row.
+-- MAX(CASE ...) / GROUP BY (portable, no BOOL_OR) keeps the planner from pushing the helper back down to every sensor_history row.
 sweep_mask AS (
-  SELECT sensor_role, unit, BOOL_OR(fdd.sweep_assessable_sql_role(sensor_role, unit)) AS assessable
+  SELECT sensor_role, unit, MAX(CASE WHEN fdd.sweep_assessable_sql_role(sensor_role, unit) THEN 1 ELSE 0 END) = 1 AS assessable
   FROM (SELECT DISTINCT sensor_role, unit FROM sensor_history WHERE sensor_role IN ({{ASSESSABLE_ROLES}})) pairs
   GROUP BY sensor_role, unit
 ),
