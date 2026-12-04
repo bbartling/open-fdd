@@ -253,6 +253,12 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                 proof_mismatches.append(f"{rule}/{equip}: SQL skipped, pandas assessed")
                 continue
             if row is None or row.get("fault_hours") is None:
+                if ref_status.startswith(("FAULT", "PASS")):
+                    # #1890: pandas assessed the equipment but SQL dropped it (a lost join, a filter too narrow). Not a
+                    # skip: a rule whose SQL loses an equipment must not pass because other equipment produced rows.
+                    why = "SQL returned no row" if row is None else "SQL fault_hours NULL"
+                    per[equip] = {"sql": float("nan"), "pandas": ref.get("pandas"), "status": ref_status}
+                    proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, {why}")
                 continue
             item = {"sql": float(row["fault_hours"]), "pandas": ref.get("pandas"), "status": ref.get("status")}
             # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator)
