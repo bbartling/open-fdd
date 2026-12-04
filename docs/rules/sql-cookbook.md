@@ -2525,6 +2525,7 @@ DP below SP at max pump speed
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 5 | 0 | 60 | min |
 | `dp_margin` | DP margin | 15168.5 | 3447.38 | 41368.5 | Pa |
+| `pump_hi` | Pump high-speed threshold | 0.87 | 0.5 | 1 | signal units |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
 
 **Outputs**
@@ -2601,6 +2602,7 @@ Flow high at max pump
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 5 | 0 | 60 | min |
 | `flow_hi` | Flow high | 69.3992 | 12.618 | 189.271 | L/s |
+| `pump_hi` | Pump high-speed threshold | 0.87 | 0.5 | 1 | signal units |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
 
 **Outputs**

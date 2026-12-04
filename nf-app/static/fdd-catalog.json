@@ -3057,7 +3057,8 @@
    "parameters": {
     "require_run_proof": 1.0,
     "confirm_seconds": 300.0,
-    "dp_margin": 15168.465
+    "dp_margin": 15168.465,
+    "pump_hi": 0.87
    },
    "operating_status": "gated"
   },
@@ -3113,7 +3114,8 @@
    "parameters": {
     "require_run_proof": 1.0,
     "confirm_seconds": 300.0,
-    "flow_hi": 69.39922
+    "flow_hi": 69.39922,
+    "pump_hi": 0.87
    },
    "operating_status": "gated"
   },
