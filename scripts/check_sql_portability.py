@@ -38,6 +38,7 @@ TARGETS = ("duckdb", "sqlite", "spark", "databricks", "snowflake", "bigquery", "
 HELPERS = {
     "try_double": "numeric cast that yields NULL instead of failing (helpers_sql); TRY_CAST(x AS DOUBLE) on most targets",
     "mask_sweep_val": "sensor-sweep value mask (helpers_sql)",
+    "sweep_assessable_sql_role": "per (role, unit) sweep assessability, evaluated once per pair (helpers_sql)",
 }
 
 NOT_NULL_ORDER_KEYS = {
