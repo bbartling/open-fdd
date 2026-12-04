@@ -211,6 +211,26 @@ def pin_violations(per_rule: Mapping[str, dict], known: Iterable[str], pins: Map
     return bad
 
 
+#: pandas statuses that mean the twin assessed the equipment (it has fault hours, possibly 0).
+ASSESSED_STATUSES = ("FAULT", "PASS")
+#: pandas statuses that mean it did not assess (no data, no proof, missing roles, off, error).
+NOT_ASSESSED_STATUSES = ("NOT_ASSESSED", "SKIPPED", "INSUFFICIENT_DATA", "ERROR")
+
+
+def pandas_assessed(status) -> bool:
+    """True when the pandas twin assessed the equipment (FAULT or PASS). One definition for every check in compare().
+
+    An empty status is not assessed. A status in neither list raises, so a new status gets an explicit decision here
+    instead of silently counting as a skip.
+    """
+    s = str(status or "")
+    if s.startswith(ASSESSED_STATUSES):
+        return True
+    if not s or s.startswith(NOT_ASSESSED_STATUSES):
+        return False
+    raise ValueError(f"unknown pandas status {s!r}: classify it in open_fdd.parity.policy (ASSESSED_STATUSES or NOT_ASSESSED_STATUSES)")
+
+
 def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[str, dict]],
             policy: Policy | None = None) -> Verdict:
     """Compare engine rows with the pandas reference under ``policy`` (default: ``Policy.default()``)."""
@@ -241,19 +261,19 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: pandas not assessed, SQL assessed")
                     continue
-                if not sql_assessed and ref_status.startswith(("FAULT", "PASS")):
+                if not sql_assessed and pandas_assessed(ref_status):
                     per[equip] = {"sql": float("nan"), "pandas": ref.get("pandas"), "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: SQL {row.get('assessment')}, pandas assessed")
                     continue
             # sensor aggregates included: a null-hours, zero-coverage SQL row is SQL's skip
             if (row is not None and row.get("fault_hours") is None and "covered_hours" in row
-                    and not row.get("covered_hours") and str(ref.get("status") or "").startswith(("FAULT", "PASS"))):
+                    and not row.get("covered_hours") and pandas_assessed(ref.get("status"))):
                 # SQL SKIPPED (no proof) but pandas assessed the equipment: a divergence
                 per[equip] = {"sql": float("nan"), "pandas": ref.get("pandas"), "status": ref.get("status")}
                 proof_mismatches.append(f"{rule}/{equip}: SQL skipped, pandas assessed")
                 continue
             if row is None or row.get("fault_hours") is None:
-                if ref_status.startswith(("FAULT", "PASS")):
+                if pandas_assessed(ref_status):
                     # #1890: pandas assessed the equipment but SQL dropped it (a lost join, a filter too narrow). Not a
                     # skip: a rule whose SQL loses an equipment must not pass because other equipment produced rows.
                     why = "SQL returned no row" if row is None else "SQL fault_hours NULL"
