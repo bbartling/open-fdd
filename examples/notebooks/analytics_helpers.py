@@ -20,9 +20,11 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-for p in (ROOT, ROOT / "tests"):
+for p in (ROOT, ROOT / "tests", Path(__file__).resolve().parent):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
+
+import nbstyle as st_  # noqa: E402  one look for both notebooks
 
 from open_fdd.analytics.sql_anomaly import create_core, load_core  # noqa: E402
 
@@ -428,7 +430,7 @@ def _draw(case):
     kind = spec["kind"]
     if kind == "table":
         return None
-    fig, ax = plt.subplots(figsize=(10, 3.6), dpi=70)
+    fig, ax = plt.subplots(figsize=(10, 3.6))
     if kind == "bar":
         s, p = sql.reset_index(drop=True), pan.reset_index(drop=True)
         if "by" in spec:
@@ -443,8 +445,8 @@ def _draw(case):
         sv = dict(zip(sx, s[spec["y"]] if not isinstance(s, pd.Series) else s.tolist()))
         pv = dict(zip(px, p[spec["y"]] if not isinstance(p, pd.Series) else p.tolist()))
         i = np.arange(len(labels))
-        ax.bar(i - 0.2, [pd.to_numeric(pd.Series([sv.get(l)]), errors="coerce").iloc[0] for l in labels], 0.4, color="tab:red", label="SQL")
-        ax.bar(i + 0.2, [pd.to_numeric(pd.Series([pv.get(l)]), errors="coerce").iloc[0] for l in labels], 0.4, color="tab:blue", label="pandas")
+        ax.bar(i - 0.2, [pd.to_numeric(pd.Series([sv.get(l)]), errors="coerce").iloc[0] for l in labels], 0.4, color=st_.SQL, label="SQL")
+        ax.bar(i + 0.2, [pd.to_numeric(pd.Series([pv.get(l)]), errors="coerce").iloc[0] for l in labels], 0.4, color=st_.PANDAS, label="pandas")
         ax.set_xticks(i)
         ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=7)
     elif kind in ("line", "scatter"):
@@ -455,56 +457,95 @@ def _draw(case):
             sg, pg = sg.sort_values(spec["x"]), pg.sort_values(spec["x"])
             lab = "" if g is None else f" {g}"
             if kind == "line":
-                ax.plot(_x(sg, spec), sg[spec["y"]], "-", color=None, lw=2, alpha=0.6, label="SQL" + lab)
-                ax.plot(_x(pg, spec), pg[spec["y"]], ":", lw=1.2, color="black", label="pandas" + lab)
+                ax.plot(_x(sg, spec), sg[spec["y"]], "-", color=st_.SQL, lw=2, alpha=0.6, label="SQL" + lab)
+                ax.plot(_x(pg, spec), pg[spec["y"]], ":", lw=1.2, color=st_.PANDAS, label="pandas" + lab)
             else:
                 ax.scatter(_x(sg, spec), sg[spec["y"]], s=18, marker="o", alpha=0.5, label="SQL" + lab)
-                ax.scatter(_x(pg, spec), pg[spec["y"]], s=8, marker="x", color="black", linewidths=0.8, label="pandas" + lab)
+                ax.scatter(_x(pg, spec), pg[spec["y"]], s=8, marker="x", color=st_.PANDAS, linewidths=0.8, label="pandas" + lab)
     elif kind == "band":
         t = pd.to_datetime(sql[spec["x"]], unit="ms", utc=True)
         tp = pd.to_datetime(pan[spec["x"]], unit="ms", utc=True)
-        ax.fill_between(t, sql["p10"].astype(float), sql["p90"].astype(float), color="tab:red", alpha=0.25, label="SQL p10-p90")
-        ax.plot(t, sql["p50"].astype(float), color="tab:red", lw=2, alpha=0.7, label="SQL p50")
-        ax.plot(tp, pan["p10"].astype(float), ":", color="black", lw=1.2, label="pandas p10 / p50 / p90")
-        ax.plot(tp, pan["p50"].astype(float), ":", color="black", lw=1.2)
-        ax.plot(tp, pan["p90"].astype(float), ":", color="black", lw=1.2)
+        ax.fill_between(t, sql["p10"].astype(float), sql["p90"].astype(float), color=st_.SQL, alpha=0.25, label="SQL p10-p90")
+        ax.plot(t, sql["p50"].astype(float), color=st_.SQL, lw=2, alpha=0.7, label="SQL p50")
+        ax.plot(tp, pan["p10"].astype(float), ":", color=st_.PANDAS, lw=1.2, label="pandas p10 / p50 / p90")
+        ax.plot(tp, pan["p50"].astype(float), ":", color=st_.PANDAS, lw=1.2)
+        ax.plot(tp, pan["p90"].astype(float), ":", color=st_.PANDAS, lw=1.2)
     elif kind == "flags":
         s = spec["series"]
         t = pd.to_datetime(s["ts_ms"], unit="ms", utc=True)
         ax.plot(t, s["value"], color="grey", lw=0.8, label=spec["top"])
-        for d, name, m, c in ((spec["sql"], "SQL flag", "o", "tab:red"), (spec["pan"], "pandas flag", "x", "black")):
+        for d, name, m, c in ((spec["sql"], "SQL flag", "o", st_.SQL), (spec["pan"], "pandas flag", "x", st_.PANDAS)):
             if len(d):
                 ss = s[s["ts_ms"].isin(d["ts_ms"])]
                 ax.scatter(pd.to_datetime(ss["ts_ms"], unit="ms", utc=True), ss["value"], marker=m, color=c, s=30 if m == "o" else 14, label=name, alpha=0.6)
-    ax.set_ylabel(spec.get("ylabel", ""), fontsize=8)
+    ax.set_ylabel(spec.get("ylabel", ""))
     if spec.get("xlabel"):
-        ax.set_xlabel(spec["xlabel"], fontsize=8)
-    ax.grid(alpha=0.3)
-    ax.legend(fontsize=6, ncol=2)
+        ax.set_xlabel(spec["xlabel"])
+    ax.set_title(case["name"].replace("_", " ").capitalize())
+    ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5))
     return fig
 
 
-def show_analytic(name: str):
-    """Run one analytics query on both sides, print the verdict, draw (or tabulate) the two outputs."""
+_CACHE: dict = {}
+
+
+def setup():
+    """Set the figure style shared with the fault notebook and clear the case cache."""
+    st_.apply_style()
+    _CACHE.clear()
+
+
+def _case(name):
+    if name not in _CACHE:
+        case = CASES[name]()
+        case["name"] = name
+        ok, msg = compare_frames(case["sql"], case["pandas"], case["key"], case.get("cols"))
+        ex = case.get("extra")
+        ex_res = compare_frames(ex["sql"], ex["pandas"], ex["key"], ex.get("cols")) if ex else None
+        case["_res"] = (ok, msg, ex_res)
+        _CACHE[name] = case
+    return _CACHE[name]
+
+
+def _ok(case):
+    ok, _, ex = case["_res"]
+    return ok and (ex[0] if ex else True)
+
+
+def scoreboard(names, coverage):
+    """Styled table of every query (rows each side, verdict), and the MATCH count."""
     from IPython.display import display
 
-    case = CASES[name]()
-    ok, msg = compare_frames(case["sql"], case["pandas"], case["key"], case.get("cols"))
-    print(f"{name}: {'MATCH' if ok else 'MISMATCH'} - {msg}")
+    rows = []
+    for n in names:
+        c = _case(n)
+        rows.append({"Query": n, "Test in CI": coverage[n]["test"], "SQL rows": len(c["sql"]), "pandas rows": len(c["pandas"]),
+                     "Verdict": "MATCH" if _ok(c) else "MISMATCH"})
+    df = pd.DataFrame(rows)
+    print(f"MATCH: {int((df['Verdict'] == 'MATCH').sum())}   MISMATCH: {int((df['Verdict'] == 'MISMATCH').sum())}   (total {len(df)} queries)")
+    display(st_.base_style(df).map(st_.verdict_css, subset=["Verdict"]))
+
+
+def show_analytic(name: str):
+    """Run one analytics query on both sides, show the verdict, draw (or tabulate) the two outputs."""
+    from IPython.display import HTML, display
+
+    case = _case(name)
+    ok, msg, ex = case["_res"]
+    v = "MATCH" if ok else "MISMATCH"
+    bg, fg = st_.VERDICT_COLOURS[v]
+    display(HTML(f"<span style='background:{bg};color:{fg};font-weight:600;padding:2px 9px;border-radius:10px;font-size:12px'>{v}</span> "
+                 f"&nbsp;<span style='color:{st_.MUTED}'>{msg}</span>"))
     if case.get("note"):
         print(case["note"])
-    ex = case.get("extra")
     if ex:
-        ok2, msg2 = compare_frames(ex["sql"], ex["pandas"], ex["key"], ex.get("cols"))
-        print(f"{ex['label']}: {'MATCH' if ok2 else 'MISMATCH'} - {msg2}")
-        ok = ok and ok2
+        print(f"{case['extra']['label']}: {'MATCH' if ex[0] else 'MISMATCH'} - {ex[1]}")
     fig = _draw(case)
     if fig is not None:
-        fig.tight_layout()
         plt.show()
     else:
-        print("SQL output:")
-        display(case["sql"].head(12))
-        print("pandas output:")
-        display(case["pandas"].head(12))
-    return ok
+        print("SQL output (first 12 rows):")
+        display(st_.base_style(case["sql"].head(12)))
+        print("pandas output (first 12 rows):")
+        display(st_.base_style(case["pandas"].head(12)))
+    return _ok(case)
