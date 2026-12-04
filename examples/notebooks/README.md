@@ -21,7 +21,7 @@ The family of a rule is set in `scripts/gen_parity_notebooks.py` (`EXACT` and `P
 Regenerate locally (a family takes a minute or two; everything takes about 10 minutes):
 
 ```bash
-pip install -e ".[oracle,test,duckdb]" matplotlib==3.10.7 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+pip install -e ".[oracle,test,duckdb]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
 python scripts/gen_parity_notebooks.py --out /tmp/nb                      # every notebook and the index, executed
 python scripts/gen_parity_notebooks.py --out /tmp/nb --only vav           # one family (or `analytics`)
 python scripts/gen_parity_notebooks.py --out /tmp/nb --no-execute         # cells only, no outputs
