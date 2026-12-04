@@ -14,6 +14,14 @@
     "basic/0/4/3": {
      "hours": 13.1667,
      "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 12.3794,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 10.0925,
+     "tol": 0.01
     }
    }
   },
@@ -28,6 +36,14 @@
     },
     "basic/0/4/3": {
      "hours": 0.5,
+     "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 2.5669,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 0.6836,
      "tol": 0.01
     }
    }
@@ -44,6 +60,14 @@
     "basic/0/4/3": {
      "hours": 0.3333,
      "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 2.3242,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 0.6836,
+     "tol": 0.01
     }
    }
   },
@@ -58,6 +82,14 @@
     },
     "basic/0/4/3": {
      "hours": 62.5,
+     "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 232.9383,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 50.7964,
      "tol": 0.01
     }
    }
@@ -74,6 +106,14 @@
     "basic/0/4/3": {
      "hours": 77.0,
      "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 353.3433,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 73.7672,
+     "tol": 0.01
     }
    }
   },
@@ -88,6 +128,14 @@
     },
     "basic/0/4/3": {
      "hours": 44.0,
+     "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 164.3858,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 41.7525,
      "tol": 0.01
     }
    }
@@ -104,6 +152,14 @@
     "basic/0/4/3": {
      "hours": 18.6667,
      "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 109.5136,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 19.0992,
+     "tol": 0.01
     }
    }
   },
@@ -119,28 +175,76 @@
     "basic/0/4/3": {
      "hours": 0.0,
      "tol": 0.01
+    },
+    "edge/0/8/7": {
+     "hours": 0.1019,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 0.0,
+     "tol": 0.01
     }
    }
   },
   {
    "rule": "VAV-1",
    "scope": "edge",
-   "reason": "Two input-handling differences: (1) NULL zone_air_temperature cells: SQL drops NULL rows (WHERE zone_air_temperature IS NOT NULL) and holds the previous sample's state across the null run, pandas scores a NULL as not faulted; (2) planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks it OUT_OF_RANGE and excludes it, SQL scores the value as given. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832)."
+   "reason": "Two input-handling differences: (1) NULL zone_air_temperature cells: SQL drops NULL rows (WHERE zone_air_temperature IS NOT NULL) and holds the previous sample's state across the null run, pandas scores a NULL as not faulted; (2) planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks it OUT_OF_RANGE and excludes it, SQL scores the value as given. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832).",
+   "expected": {
+    "edge/0/8/7": {
+     "hours": 0.0764,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 0.0886,
+     "tol": 0.01
+    }
+   }
   },
   {
    "rule": "FCU-VALVE-PASS-CLG",
    "scope": "edge",
-   "reason": "Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832)."
+   "reason": "Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832).",
+   "expected": {
+    "edge/0/8/7": {
+     "hours": 0.0,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 0.0,
+     "tol": 0.01
+    }
+   }
   },
   {
    "rule": "VAV-7",
    "scope": "edge",
-   "reason": "Duplicate (equipment, timestamp) rows: SQL scores the rows as delivered, the reference de-duplicates first (the input contract is one row per timestamp). Verified: de-duplicating the rows before SQL makes SQL equal pandas. Input contract (one row per timestamp), not a SQL bug; de-duplication in SQL is a 5.1.0 option (#1832)."
+   "reason": "Duplicate (equipment, timestamp) rows: SQL scores the rows as delivered, the reference de-duplicates first (the input contract is one row per timestamp). Verified: de-duplicating the rows before SQL makes SQL equal pandas. Input contract (one row per timestamp), not a SQL bug; de-duplication in SQL is a 5.1.0 option (#1832).",
+   "expected": {
+    "edge/0/8/7": {
+     "hours": 0.19,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 0.0,
+     "tol": 0.01
+    }
+   }
   },
   {
    "rule": "WX-1",
    "scope": "edge",
-   "reason": "Gap handling: SQL flags |outdoor_air_intake_temperature - previous sample| above the fixed limit whatever the time between samples, pandas scales the limit by the sample gap (limit x dt/poll), so a real change across a >2 h gap is a spike in SQL only. Gap scaling in SQL is a 5.1.0 item (#1832)."
+   "reason": "Gap handling: SQL flags |outdoor_air_intake_temperature - previous sample| above the fixed limit whatever the time between samples, pandas scales the limit by the sample gap (limit x dt/poll), so a real change across a >2 h gap is a spike in SQL only. Gap scaling in SQL is a 5.1.0 item (#1832).",
+   "expected": {
+    "edge/0/8/7": {
+     "hours": 0.1992,
+     "tol": 0.01
+    },
+    "edge/0/4/3": {
+     "hours": 0.0,
+     "tol": 0.01
+    }
+   }
   }
  ]
 }

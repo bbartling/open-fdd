@@ -353,6 +353,7 @@ def test_pinned_delta_band_catches_a_widened_known_difference():
     unpinned = Policy(known={"RULE-X": "test"}, pins={"OTHER": {"hours": 0.0, "tol": 0.01}})
     assert compare({"RULE-X": [{"equipment_id": "E1", "fault_hours": 1.5}]}, ref, unpinned).pin_violations == [
         "RULE-X: no expected delta pinned for this dataset"]
-    # every known difference of the stress scopes is pinned on both canonical stress datasets
-    for key in ("basic/0/8/7", "basic/0/4/3"):
-        assert set(expected_deltas(key)) == set(Policy.default("basic", stress=True).known), key
+    # every known difference of the stress scopes is pinned on the canonical stress datasets of both profiles
+    for key in ("basic/0/8/7", "basic/0/4/3", "edge/0/8/7", "edge/0/4/3"):
+        profile = key.split("/")[0]
+        assert set(expected_deltas(key)) == set(Policy.default(profile, stress=True).known), key
