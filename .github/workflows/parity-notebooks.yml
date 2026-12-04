@@ -1,12 +1,25 @@
 # Parity notebooks: pandas vs SQL on the same synthetic data, with plots (examples/notebooks). Built from the code on
-# master and published, executed, to the orphan branch `notebooks` (GitHub renders .ipynb natively there):
-#   https://github.com/bbartling/open-fdd/blob/notebooks/fault_rules_sql_vs_pandas.ipynb
-# Only on push to master and on demand, so topic PRs stay thin. The `notebooks` branch is rewritten as one commit each run.
+# master and published, executed, to the orphan branch `notebooks` (GitHub renders .ipynb natively there): one notebook per
+# fault-rule family, one for the analytics, and the index README.md the generator writes:
+#   https://github.com/bbartling/open-fdd/blob/notebooks/README.md
+# Not on topic PRs, so they stay thin. The `notebooks` branch is rewritten as one commit each run.
 name: Parity notebooks
 
+# Rebuilt on every revision that can change a result: a push to master or a release branch that touches the rule pack,
+# the pandas rules, the parity code or the notebook code (a docs-only push does not rebuild), and every v* tag.
+# Rapid pushes coalesce to the newest build (concurrency below). Each notebook and the index carry the ref, short SHA and build date.
 on:
   push:
-    branches: [master]
+    branches: [master, "release/**"]
+    tags: ["v*"]
+    paths:
+      - "sql/**"
+      - "open_fdd/**"
+      - "nf-app/rules/**"
+      - "examples/notebooks/**"
+      - "scripts/gen_parity_notebooks.py"
+      - "tests/parity/**"
+      - ".github/workflows/parity-notebooks.yml"
   workflow_dispatch:
 
 permissions:
@@ -41,18 +54,19 @@ jobs:
           python -m pip install -e ".[oracle,test,duckdb]" matplotlib==3.10.7 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
 
       - name: Build and execute the notebooks
-        run: python scripts/gen_parity_notebooks.py --out build/notebooks
+        run: |
+          stamp="${GITHUB_REF_NAME} @ $(git rev-parse --short HEAD), built $(date -u +'%Y-%m-%d %H:%M') UTC"
+          python scripts/gen_parity_notebooks.py --out build/notebooks --jobs 3 --stamp "$stamp"
 
       - name: Publish to the notebooks branch
         run: |
           set -euo pipefail
           sha="$(git rev-parse --short HEAD)"
           cd build/notebooks
-          cp ../../examples/notebooks/README.md .
           git init -q -b notebooks
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add *.ipynb README.md
+          git add -- *.ipynb README.md
           git commit -q -m "Parity notebooks from ${sha}"
           git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin notebooks

@@ -49,17 +49,18 @@ class Ctx:
 C = Ctx()
 
 
-def setup(seed: int = 0, equips: int = 2, days: int = 7):
-    """Generate the data, load DuckDB, run all SQL rules and all pandas twins, compare."""
+def setup(seed: int = 0, equips: int = 2, days: int = 7, rules=None):
+    """Generate the data, load DuckDB, run the SQL rules and the pandas twins, compare. ``rules``: ids to run (default every rule)."""
     from adapters import DuckDBAdapter   # tests/parity/adapters.py
 
     C.ds = ds = generate(seed=seed, equips=equips, days=days, profile="basic")
     C.adapter = DuckDBAdapter()
     C.adapter.load(ds)
     C.conn, C.pack = C.adapter._conn, C.adapter._pack
-    C.sql_rows = C.adapter.run()
+    C.rules = list(rules) if rules else None
+    C.sql_rows = C.adapter.run(C.rules)
     C.errors = dict(C.adapter.stats.get("errors", {}))
-    C.ref = reference(ds)
+    C.ref = reference(ds, C.rules)
     C.policy = Policy.default(profile="basic", dataset=None)
     C.verdict = compare(C.sql_rows, C.ref, C.policy)
     C.frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"]) for e in ds.equipment}
@@ -195,40 +196,14 @@ def scoreboard_df(ids=None) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def scoreboard():
-    """Verdict counts, the styled table of every rule, then the summary chart."""
+def scoreboard(ids=None):
+    """Verdict counts and the styled table of the given rules (default: every rule)."""
     from IPython.display import display
 
-    df = scoreboard_df()
+    df = scoreboard_df(ids)
     counts = df["Verdict"].value_counts()
     print("   ".join(f"{k}: {v}" for k, v in counts.items()), f"   (total {len(df)} rules)")
     display(st_.base_style(df).map(st_.verdict_css, subset=["Verdict"]))
-    scoreboard_chart()
-
-
-def scoreboard_chart():
-    import matplotlib.pyplot as plt
-
-    rows = []
-    for rid in sorted(C.pack["rules"]):
-        if verdict(rid) in ("MATCH", "KNOWN DIFFERENCE", "MISMATCH"):
-            p, q = _totals(rid)
-            rows.append((rid, p or 0.0, q or 0.0))
-    rows = [r for r in rows if r[1] or r[2]]
-    rows.sort(key=lambda r: max(r[1], r[2]))
-    n = len(rows)
-    fig, ax = plt.subplots(figsize=(10, max(3.0, 0.24 * n + 1.2)))
-    y = list(range(n))
-    ax.barh([i + 0.19 for i in y], [r[1] for r in rows], 0.38, color=st_.PANDAS, label="pandas")
-    ax.barh([i - 0.19 for i in y], [r[2] for r in rows], 0.38, color=st_.SQL, label="SQL")
-    ax.set_yticks(y)
-    ax.set_ylim(-0.7, n - 0.3)
-    ax.set_yticklabels([r[0] for r in rows], fontsize=7)
-    ax.set_xlabel("Fault time, summed over equipment [h]")
-    ax.set_title("Fault time per firing rule, pandas vs SQL")
-    ax.grid(axis="y", visible=False)
-    ax.legend(loc="lower right")
-    plt.show()
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -293,69 +268,32 @@ def _main_episode(pe, se):
     return max(pool, key=_dur_h) if pool else None
 
 
-RAW = "raw h (pandas / SQL)"
 DELTA = "Δ pandas − SQL"
+MAX_EPISODES = 6   # an episode table up to this many rows is shown whole; a longer one shows the longest few
 
 
-def episodes_table(equip, pe, se, main, ph, sh, limit=12):
+def episodes_table(equip, pe, se, main, limit=MAX_EPISODES):
+    """Episodes on one equipment, pandas next to SQL. More than ``limit``: the ``limit - 1`` longest and a count of the rest."""
     from IPython.display import display
 
     groups = _cluster(pe, se)
-    longest = sorted(range(len(groups)), key=lambda i: -max(_dur_h(e) for e in groups[i][0] + groups[i][1]))[:limit]
+    n = len(groups)
+    keep = n if n <= limit else limit - 1
+    longest = sorted(range(n), key=lambda i: -max(_dur_h(e) for e in groups[i][0] + groups[i][1]))[:keep]
     rows = []
     for i in sorted(longest):
         pg, sg = groups[i]
         ps, ss = _span(pg), _span(sg)
         a, b, c = _ep_cells(ps)
         d, e, f = _ep_cells(ss)
-        raw = f"{ps[2]:.2f}" if ps else "—"
-        raw += " / " + (f"{ss[2]:.2f}" if ss else "—")
         rows.append({"#": f"{i + 1}" + (" (main)" if main in (pg + sg) else ""), "pandas start": a, "pandas end": b, "pandas duration": c,
-                     "SQL start": d, "SQL end": e, "SQL duration": f, DELTA: fmt_delta(ps[2] - ss[2]) if ps and ss else "—", RAW: raw})
-    df = pd.DataFrame(rows)
-    df.loc[len(df)] = {"#": "Total", "pandas start": "", "pandas end": "", "pandas duration": _dur(ph), "SQL start": "", "SQL end": "",
-                       "SQL duration": _dur(sh), DELTA: _delta(ph, sh), RAW: f"{fmt_raw(ph)} / {fmt_raw(sh)}"}
-    sty = (st_.base_style(df).set_properties(subset=[RAW], **{"color": st_.MUTED, "font-size": "11px"})
-           .set_properties(subset=pd.IndexSlice[[len(df) - 1], :], **{"font-weight": "600", "border-top": "1px solid #9ca3af"}))
-    n = len(groups)
-    print(f"Episodes on {equip}: {len(pe)} pandas, {len(se)} SQL" + (f"; the {limit} longest of {n} are listed" if n > limit else ""))
-    display(sty)
-    for name, eps, rep in (("pandas", pe, ph), ("SQL", se, sh)):
-        lane_h = sum(_dur_h(e) for e in eps)
-        if eps and rep is not None and abs(lane_h - rep) > 1e-6:
-            print(f"Note: the {name} fault lane adds up to {fmt_duration(lane_h)} ({lane_h:.2f} h), the reported {name} total is {fmt_duration(rep)} ({rep:.2f} h).")
-
-
-def _equip_table(rule_id, hrs):
-    from IPython.display import display
-    from open_fdd.parity.policy import sql_rows_by_equipment
-
-    srows = sql_rows_by_equipment(C.sql_rows.get(rule_id))
-    rows, share_label = [], None
-    share_col = "Share of operating time (pandas / SQL)"
-    for e, (p, q) in sorted(hrs.items()):
-        row = srows.get(e, {})
-        den = None
-        for col, lab in (("active_hours", "active (proven-on) time"), ("covered_hours", "covered time")):
-            v = row.get(col)
-            if v is not None and pd.notna(v) and float(v) > 0:
-                den, share_label = float(v), share_label or lab
-                break
-        if den and q is not None:
-            share = (f"{100 * p / den:.1f} %" if p is not None else "—") + f" / {100 * q / den:.1f} %"
-        else:
-            share = "n/a"
-        rows.append({"Equipment": e, "pandas": _dur(p), "SQL": _dur(q), DELTA: _delta(p, q), share_col: share, RAW: f"{fmt_raw(p)} / {fmt_raw(q)}"})
-    df = pd.DataFrame(rows)
-    if share_label is None:
-        df = df.drop(columns=[share_col])
-    display(st_.base_style(df).set_properties(subset=[RAW], **{"color": st_.MUTED, "font-size": "11px"}))
-    if share_label:
-        print(f"Share = fault time divided by the {share_label} the SQL rule reports.")
+                     "SQL start": d, "SQL end": e, "SQL duration": f, DELTA: fmt_delta(ps[2] - ss[2]) if ps and ss else "—"})
+    print(f"Episodes on {equip}: {len(pe)} pandas, {len(se)} SQL" + (f"; the {keep} longest of {n} are listed, {n - keep} more not shown" if n > limit else ""))
+    display(st_.base_style(pd.DataFrame(rows)))
 
 
 # ----------------------------------------------------------------------------------------------------------------------
-# rule tuner
+# threshold lines
 # ----------------------------------------------------------------------------------------------------------------------
 
 def threshold_links(rule_id, have):
@@ -376,28 +314,6 @@ def threshold_links(rule_id, have):
         if p.get("kind") == "absolute_temperature" and p.get("unit") == "DEG_C" and p.get("effect_in_sql", True) and len(temps) == 1:
             out[k] = temps[0]
     return out
-
-
-def tuner_table(rule_id, links):
-    """Styled table of the rule's tunable parameters from sql/fdd/tuning_catalog.json (SI units, defaults)."""
-    from IPython.display import display
-
-    t = C.tuning.get(rule_id)
-    if not t or not t.get("parameters"):
-        print("Rule tuner: this rule has no tunable parameters.")
-        return
-    rows = []
-    for k, p in t["parameters"].items():
-        unit, _ = C.du.param_unit(p)
-        shown = ("1 (on)" if p["default"] else "0 (off)") if p.get("unit") == "boolean" else C.du.fmt(p["default"])
-        note = "dashed line on the input plot" if k in links else ("no effect in SQL" if not p.get("effect_in_sql", True) else "")
-        rows.append({"Parameter": k, "Description": p.get("label", ""), "Default": shown, "SI unit": unit,
-                     "Range": f"{C.du.fmt(p['min'])} to {C.du.fmt(p['max'])}", "In the figure": note})
-    df = pd.DataFrame(rows)
-    sty = (st_.base_style(df).set_properties(subset=["Default"], **{"font-weight": "600", "text-align": "right"})
-           .set_properties(subset=["Range", "In the figure"], **{"color": st_.MUTED}))
-    print(f"Rule tuner: {len(rows)} tunable parameter(s), defaults in SI (sql/fdd/tuning_catalog.json).")
-    display(sty)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -513,7 +429,7 @@ def _badge(v):
 
 
 def show_rule(rule_id: str):
-    """One rule: verdict, per-equipment and episode tables, 7-day overview, zoom on the main episode, rule tuner."""
+    """One rule: a one-line summary (fault time of pandas and SQL, difference, verdict), the episodes, the 7-day overview and the zoom."""
     from IPython.display import HTML, display
 
     v = verdict(rule_id)
@@ -521,15 +437,15 @@ def show_rule(rule_id: str):
     if not hrs:
         display(HTML(f"<b>{rule_id}</b> {_badge(v)} No equipment was assessed on this dataset."))
         return
+    p_tot, q_tot = _totals(rule_id)
     equip = max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0)))
-    ph, sh = hrs[equip]
-    display(HTML(f"<b>{rule_id}</b> &nbsp;{_badge(v)} &nbsp;<span style='color:{st_.MUTED}'>plotted equipment: {equip} (most fault time)</span>"))
+    display(HTML(f"{_badge(v)} &nbsp;fault time, all equipment: pandas <b>{_dur(p_tot)}</b> · SQL <b>{_dur(q_tot)}</b> · Δ {_delta(p_tot, q_tot)}"
+                 f" &nbsp;<span style='color:{st_.MUTED}'>plotted: {equip}, the equipment with most fault time</span>"))
     if status(rule_id) == "KNOWN DIFFERENCE":
         display(HTML("<div style='border-left:3px solid #e0a100;background:#fff8e1;padding:4px 10px;font-size:12px'>"
                      f"<b>Known difference.</b> {C.policy.known[rule_id]}</div>"))
     if status(rule_id) == "MISMATCH":
         display(HTML("<b style='color:#b91c1c'>UNEXPECTED MISMATCH: not on the known-difference list.</b>"))
-    _equip_table(rule_id, hrs)
 
     sql_lane = _sql_lane(rule_id, equip)
     pd_lane = _pandas_lane(rule_id, equip) if rule_id in C.ref else None
@@ -542,13 +458,12 @@ def show_rule(rule_id: str):
     links = threshold_links(rule_id, have)
     main = _main_episode(pe, se)
     if main is not None:
-        episodes_table(equip, pe, se, main, ph, sh)
+        episodes_table(equip, pe, se, main)
         win = _window(main)
         _overview(rule_id, equip, data, cols, pe, se, win)
         _zoom(rule_id, equip, data, _groups(cols), links, pd_lane, sql_lane, main, win)
     else:
         print("No per-sample fault lane, so no episode table or figure for this rule.")
-    tuner_table(rule_id, links)
 
 
 def nofault_table(ids):
