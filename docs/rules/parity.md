@@ -46,11 +46,11 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="chw-2"></a>[CHW-2](sql-cookbook.html#chw-2) | match |  |
 | <a id="chw-3"></a>[CHW-3](sql-cookbook.html#chw-3) | match |  |
 | <a id="chw-4"></a>[CHW-4](sql-cookbook.html#chw-4) | match |  |
-| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | known divergence | Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type), SQL ORs chiller status and valve position. Align in 5.1.0 (#1832). |
+| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | known divergence | Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type); the SQL run signal is chiller or pump status or command above 0.05, and zone satisfaction comes from the zone when bound, else the AHU, above 0.5. It never reads a valve. Tracked in #1915 and #1916. |
 | <a id="cmd-1"></a>[CMD-1](sql-cookbook.html#cmd-1) | match |  |
 | <a id="coil-perf"></a>[COIL-PERF](sql-cookbook.html#coil-perf) | match |  |
-| <a id="cw-apr-1"></a>[CW-APR-1](sql-cookbook.html#cw-apr-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff yet (#1646). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
-| <a id="cw-fan-1"></a>[CW-FAN-1](sql-cookbook.html#cw-fan-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff yet (#1646). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
+| <a id="cw-apr-1"></a>[CW-APR-1](sql-cookbook.html#cw-apr-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
+| <a id="cw-fan-1"></a>[CW-FAN-1](sql-cookbook.html#cw-fan-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
 | <a id="cw-opt-1"></a>[CW-OPT-1](sql-cookbook.html#cw-opt-1) | match |  |
 | <a id="dmp-1"></a>[DMP-1](sql-cookbook.html#dmp-1) | match |  |
 | <a id="econ-1"></a>[ECON-1](sql-cookbook.html#econ-1) | match |  |
@@ -67,7 +67,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fc11"></a>[FC11](sql-cookbook.html#fc11) | match |  |
 | <a id="fc12"></a>[FC12](sql-cookbook.html#fc12) | match |  |
 | <a id="fc13-sat-high"></a>[FC13-SAT-HIGH](sql-cookbook.html#fc13-sat-high) | match |  |
-| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832). |
+| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916. |
 | <a id="fc15"></a>[FC15](sql-cookbook.html#fc15) | match |  |
 | <a id="fc2"></a>[FC2](sql-cookbook.html#fc2) | match |  |
 | <a id="fc3"></a>[FC3](sql-cookbook.html#fc3) | match |  |
@@ -91,7 +91,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="hw-oat-1"></a>[HW-OAT-1](sql-cookbook.html#hw-oat-1) | match |  |
 | <a id="mech-oat-1"></a>[MECH-OAT-1](sql-cookbook.html#mech-oat-1) | match |  |
 | <a id="oa-1"></a>[OA-1](sql-cookbook.html#oa-1) | match |  |
-| <a id="oat-meteo"></a>[OAT-METEO](sql-cookbook.html#oat-meteo) | known divergence | Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. Single source planned for 5.1.0 (#1832). |
+| <a id="oat-meteo"></a>[OAT-METEO](sql-cookbook.html#oat-meteo) | known divergence | Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. A single per-sample source is tracked in #1923. |
 | <a id="pid-hunt-1"></a>[PID-HUNT-1](sql-cookbook.html#pid-hunt-1) | match |  |
 | <a id="reset-1"></a>[RESET-1](sql-cookbook.html#reset-1) | match |  |
 | <a id="sched-1"></a>[SCHED-1](sql-cookbook.html#sched-1) | match |  |
@@ -100,10 +100,10 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="short-cycle"></a>[SHORT-CYCLE](sql-cookbook.html#short-cycle) | match |  |
 | <a id="sv-flatline"></a>[SV-FLATLINE](sql-cookbook.html#sv-flatline) | match |  |
 | <a id="sv-range"></a>[SV-RANGE](sql-cookbook.html#sv-range) | match |  |
-| <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | known divergence | Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. Kept for 5.0.x; a shared definition is a 5.1.0 item (#1832). |
+| <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | known divergence | Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854. |
 | <a id="sv-spike"></a>[SV-SPIKE](sql-cookbook.html#sv-spike) | match |  |
 | <a id="sv-stale"></a>[SV-STALE](sql-cookbook.html#sv-stale) | match |  |
-| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832). |
+| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916. |
 | <a id="trim-3"></a>[TRIM-3](sql-cookbook.html#trim-3) | match |  |
 | <a id="trim-4"></a>[TRIM-4](sql-cookbook.html#trim-4) | match |  |
 | <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | SQL only | aggregate or utility analytic, no pandas function |
@@ -116,7 +116,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="vav-6"></a>[VAV-6](sql-cookbook.html#vav-6) | match |  |
 | <a id="vav-7"></a>[VAV-7](sql-cookbook.html#vav-7) | match |  |
 | <a id="vav-ahu-leave"></a>[VAV-AHU-LEAVE](sql-cookbook.html#vav-ahu-leave) | match |  |
-| <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match | match; differs only on stress-only data: pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1646), planned for 5.1.0. |
+| <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match | match; differs only on stress-only data: pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1910). |
 | <a id="vlv-1"></a>[VLV-1](sql-cookbook.html#vlv-1) | match |  |
 | <a id="wx-1"></a>[WX-1](sql-cookbook.html#wx-1) | match |  |
 | <a id="xs-clip"></a>[XS-CLIP](sql-cookbook.html#xs-clip) | match |  |

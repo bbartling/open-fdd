@@ -5,7 +5,7 @@
   {
    "rule": "CHW-NOLOAD-1",
    "scope": "all",
-   "reason": "Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type), SQL ORs chiller status and valve position. Align in 5.1.0 (#1832).",
+   "reason": "Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type); the SQL run signal is chiller or pump status or command above 0.05, and zone satisfaction comes from the zone when bound, else the AHU, above 0.5. It never reads a valve. Tracked in #1915 and #1916.",
    "expected": {
     "basic/0/8/7": {
      "hours": 4.5,
@@ -28,7 +28,7 @@
   {
    "rule": "CW-APR-1",
    "scope": "all",
-   "reason": "pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff yet (#1646). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well.",
+   "reason": "pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well.",
    "expected": {
     "basic/0/8/7": {
      "hours": 2.9167,
@@ -51,7 +51,7 @@
   {
    "rule": "CW-FAN-1",
    "scope": "all",
-   "reason": "pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff yet (#1646). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well.",
+   "reason": "pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well.",
    "expected": {
     "basic/0/8/7": {
      "hours": 2.5,
@@ -74,7 +74,7 @@
   {
    "rule": "FC14",
    "scope": "all",
-   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832).",
+   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916.",
    "expected": {
     "basic/0/8/7": {
      "hours": 292.9167,
@@ -97,7 +97,7 @@
   {
    "rule": "OAT-METEO",
    "scope": "all",
-   "reason": "Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. Single source planned for 5.1.0 (#1832).",
+   "reason": "Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. A single per-sample source is tracked in #1923.",
    "expected": {
     "basic/0/8/7": {
      "hours": 359.3333,
@@ -120,7 +120,7 @@
   {
    "rule": "SV-RATE",
    "scope": "all",
-   "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. Kept for 5.0.x; a shared definition is a 5.1.0 item (#1832).",
+   "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",
    "expected": {
     "basic/0/8/7": {
      "hours": 199.25,
@@ -143,7 +143,7 @@
   {
    "rule": "TRIM-1",
    "scope": "all",
-   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832).",
+   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916.",
    "expected": {
     "basic/0/8/7": {
      "hours": 107.9167,
@@ -166,7 +166,7 @@
   {
    "rule": "VAV-REHEAT",
    "scope": "stress_only",
-   "reason": "pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1646), planned for 5.1.0.",
+   "reason": "pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1910).",
    "expected": {
     "basic/0/8/7": {
      "hours": 0.1667,
