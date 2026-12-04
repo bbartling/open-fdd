@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from open_fdd.nf.units import FACTORS as _FACTORS
+from open_fdd.binding.units import FACTORS as _FACTORS
 
-# One canonical table (open_fdd/data/unit_factors.json = the NF ingest values), shared with open_fdd.nf.units and
+# One canonical table (open_fdd/data/unit_factors.json = the NF ingest values), shared with open_fdd.binding.units and
 # nf-app/static/units.js.
 PA_PER_IN_WC = _FACTORS["pa_per_in_wc"]
 LPS_PER_CFM = _FACTORS["lps_per_cfm"]
