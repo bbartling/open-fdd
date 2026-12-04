@@ -2,7 +2,8 @@
 
 The ``basic`` profile is a faithful port of ``nf-app/tests/fixtures/synthetic_dataset.js`` (the data the in-repo parity
 suite has always used); ``tests/parity/test_generator_equivalence.py`` runs both generators and asserts the rows are
-identical. The ``edge`` profile is ``basic`` plus input-handling stress: null runs, a long gap, timestamp jitter,
+identical. The ``inject`` profile is ``basic`` plus short windows that make the rules ``basic`` never trips fire (``_apply_inject``;
+4 units, 2 days at least). The ``edge`` profile is ``basic`` plus input-handling stress: null runs, a long gap, timestamp jitter,
 duplicate rows, out-of-order rows, a DST-transition week and planted faults with known windows.
 
 Only the standard library is used here. Every value is SI (degC, Pa, L/s, kW, ...); fractions are 0-1, statuses
@@ -31,7 +32,7 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
 GENERATOR_VERSION = 8
 
-PROFILES = ("basic", "edge")
+PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
 SITE_ID = "site-1"
 STEP_SECONDS = 300
@@ -513,6 +514,9 @@ def generate(seed: int = 0, equips: int = 2, days: int = 3, profile: str = "basi
         raise ValueError("seed >= 0, equips >= 1 and days >= 1 are required")
     edge = profile == "edge"
     cols = history_columns()
+    if profile == "inject":
+        if equips < INJECT_EQUIPS or days < 2:
+            raise ValueError(f"the inject profile needs equips >= {INJECT_EQUIPS} and days >= 2")
     rmap = role_map()
     sig = _Signals(seed)
     # basic starts Monday 2026-01-05 00:00 UTC; edge starts Friday 2026-03-06 so a 3+ day run crosses the US DST change
@@ -560,6 +564,8 @@ def generate(seed: int = 0, equips: int = 2, days: int = 3, profile: str = "basi
         meta["dst"] = {"zone": "America/Chicago", "offset_before_h": -6, "offset_after_h": -5,
                        "transition_utc": "2026-03-08T08:00:00Z", "transition_ms": _ms(2026, 3, 8) + 8 * 3600 * 1000,
                        "in_range": t0 <= _ms(2026, 3, 8) + 8 * 3600 * 1000 < t0 + steps * step_seconds * 1000}
+    if profile == "inject":
+        meta.update(_apply_inject(per_equip, ids, steps, step_seconds))
     history = [row for rows in per_equip for row in rows]
 
     weather = []
@@ -715,3 +721,116 @@ def _apply_edge(per_equip, ids, steps, step_seconds, seed, feats):
             else:
                 k += 1
     return faults, stats
+
+
+# ---- the inject profile ---------------------------------------------------------------------------------------------
+#
+# ``basic`` never trips 25 of the 85 SQL rules, so a pandas == SQL match proves nothing for them. ``inject`` is ``basic``
+# plus one short window per silent rule: the window sets the inputs of that rule's SQL condition (fan on, run proof,
+# the rule's own signals) for longer than its confirm time. Every value is unambiguous for both engines (a pump command
+# of 1.0, not one between two engines' thresholds), so the profile measures agreement, not the open gaps. Windows sit on
+# AHU-1 and AHU-3 and never overlap on one unit; AHU-2 (the sick unit) is left as basic, and AHU-4 (no run proof bound)
+# carries the three whole-series signals (SCHED-247, FCU-SENSOR-NULL, XS-CLIP).
+
+INJECT_EQUIPS = 4
+#: the whole-series signals of AHU-4 (no window): SCHED-247 (fan never stops), FCU-SENSOR-NULL, XS-CLIP
+_INJECT_SERIES_RULES = ("SCHED-247", "FCU-SENSOR-NULL", "XS-CLIP")
+
+# the run proof of a window: fan (or pump) on, proven by status and by the resolved operating_status, loop enabled. It
+# starts _INJECT_LEAD_STEPS samples before the signals do, so pandas' startup holdoff (SQL has none for some rules, #1646)
+# has passed when the fault condition begins and both engines see the same first sample.
+# coil temperatures that agree, so a fan-on window does not trip FC15 (SQL takes |in - out|, pandas in - out)
+_COILS_QUIET = {"heating_coil_inlet_air_temperature": 12.777778, "heating_coil_outlet_air_temperature": 12.777778}
+_FAN = {"supply_fan_command": 1, "supply_fan_operating_status": 1, "operating_status": 1, "operating_mode_status": 1,
+        **_COILS_QUIET}
+_PLANT = {"chilled_water_pump_command": 1.0, "pump_operating_status": 1, "operating_status": 1}
+_PROOF_KEYS = frozenset(["supply_fan_command", "supply_fan_operating_status", "operating_status", "operating_mode_status",
+                         "chilled_water_pump_command", "pump_operating_status"])
+_INJECT_LEAD_STEPS = 3
+
+
+def _alt(a, b):
+    """A value that alternates ``a, b`` every sample of the window."""
+    return lambda k: a if k % 2 == 0 else b
+
+
+def _ramp(lo, hi, period):
+    return lambda k: _js_round((lo + (hi - lo) * (0.5 - 0.5 * _wave(k, period, math.pi / 2))) * 1e6) / 1e6   # fdlibm sin: bit-stable
+
+
+#: ``(rule, equipment index, start hour, hours, {column: value | f(k)})``; hours count from the series start (a Monday
+#: 00:00 UTC), ``k`` is the sample index inside the window.
+_INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
+    # AHU-1, day 1
+    ("AHU-DUCTHI", 0, 1.0, 2.0, {**_FAN, "discharge_air_static_pressure": 500.0}),
+    ("FC13-SAT-HIGH", 0, 3.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "discharge_air_temperature": 18.0,
+                                     "discharge_air_temperature_setpoint": 12.777778, "outdoor_air_intake_damper_position_command": 0}),
+    ("ECON-5", 0, 6.5, 2.0, {**_FAN, "heating_valve_position_command": 50, "outdoor_air_intake_temperature": 15.0,
+                              "discharge_air_temperature_setpoint": 12.777778, "preheat_heating_coil_outlet_air_temperature": 20.0}),
+    ("FCU-CLG-COIL", 0, 12.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "heating_valve_position_command": 0,
+                                    "discharge_air_temperature": 24.0, "zone_air_temperature": 22.0}),
+    ("FCU-DAMPER-POS", 0, 15.5, 2.0, {**_FAN, "damper_position_command": 80, "damper_position": 20}),
+    ("FCU-VALVE-PASS-HTG", 0, 18.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
+                                          "discharge_air_temperature": 24.0, "zone_air_temperature": 20.0}),
+    ("FC15", 0, 21.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
+                            "outdoor_air_intake_damper_position_command": 50, "heating_coil_inlet_air_temperature": 25.0, "heating_coil_outlet_air_temperature": 10.0}),
+    # AHU-1, day 2
+    ("VAV-3", 0, 24.5, 2.0, {**_FAN, "outdoor_air_intake_temperature": 30.0, "terminal_unit_heating_valve_position_command": 80,
+                              "discharge_air_volume_flow_rate": 120.0}),
+    ("VAV-4", 0, 27.5, 3.5, {**_FAN, "damper_position": 100, "discharge_air_volume_flow_rate": 120.0}),
+    ("CHW-3", 0, 32.0, 2.0, {**_PLANT, "supply_chilled_water_temperature": 12.0, "supply_chilled_water_temperature_setpoint": 6.666667}),
+    ("CHW-4", 0, 35.0, 2.0, {**_PLANT, "chilled_water_volume_flow_rate": 100.0}),
+    ("CW-OPT-1", 0, 38.0, 2.0, {**_PLANT, "supply_condenser_water_temperature": 10.0, "weather_service_air_wet_bulb_temperature": 10.0}),
+    ("FILTER-LOAD", 0, 41.0, 2.0, {**_FAN, "filter_air_pressure_delta": 400.0, "discharge_air_volume_flow_rate": 150.0}),
+    # AHU-3, day 1
+    ("FC4", 2, 1.0, 3.0, {**_FAN, "outdoor_air_intake_damper_position_command": 0, "cooling_valve_position_command": _alt(0, 15)}),
+    ("PID-HUNT-1", 2, 5.5, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": _alt(20, 80)}),
+    ("SHORT-CYCLE", 2, 9.0, 2.0, {"boiler_operating_status": _alt(1, 0), "heating_coil_outlet_air_temperature": 12.777778}),
+    ("XS-COPY", 2, 12.0, 4.0, {**_FAN, "return_air_temperature": _ramp(21.0, 23.0, 24)}),
+    ("SV-SPIKE", 2, 17.0, 1.0, {**_FAN, "zone_air_temperature": _alt(22.0, 30.0)}),
+    ("SV-STALE", 2, 19.5, 2.0, {**_FAN, "mixed_air_temperature": None}),
+    ("WX-1", 2, 22.0, 1.0, {**_FAN, "outdoor_air_intake_temperature": _alt(10.0, 25.0)}),
+    # AHU-3 has a web-weather column all day (AHU-1 has none): a few hours of it on AHU-1 would make pandas read that column
+    # alone, while SQL falls back to the weather sidecar row by row (the OAT-METEO difference)
+    ("ECON-6", 2, 28.5, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": 60, "weather_service_air_temperature": -10.0}),
+    ("FCU-DEADBAND", 2, 23.5, 3.0, {"zone_cooling_air_temperature_setpoint": 21.0, "zone_heating_air_temperature_setpoint": 20.5}),
+]
+
+
+def inject_rules() -> tuple[str, ...]:
+    """The rules the inject profile makes fire (sorted): the ones ``basic`` never trips."""
+    return tuple(sorted({w[0] for w in _INJECT_WINDOWS} | set(_INJECT_SERIES_RULES)))
+
+
+def _apply_inject(per_equip, ids, steps, step_seconds) -> dict:
+    """Mutate the rows in place: the windows of ``_INJECT_WINDOWS`` and the whole-series signals of AHU-4. Returns the meta."""
+    per_hour = 3600 // step_seconds
+    windows = []
+    for rule, e, start_h, hours, values in _INJECT_WINDOWS:
+        i0, n = round(start_h * per_hour), round(hours * per_hour)
+        if i0 + n > steps:
+            raise ValueError(f"inject window {rule} ends after the series (needs {(i0 + n) / per_hour:.1f} h)")
+        rows = per_equip[e]
+        lead = {c: v for c, v in values.items() if c in _PROOF_KEYS}
+        if "supply_fan_command" in lead:
+            lead.update(_COILS_QUIET)
+        for k in range(-_INJECT_LEAD_STEPS, 0):   # the proof alone, before the signals
+            rows[i0 + k].update(lead)
+        for k in range(n):
+            row = rows[i0 + k]
+            for col, v in values.items():
+                row[col] = v(k) if callable(v) else v
+        if rule == "XS-COPY":   # a copied signal that still moves: the discharge sensor repeats the return sensor to the digit
+            for k in range(n):
+                rows[i0 + k]["discharge_air_temperature"] = rows[i0 + k]["return_air_temperature"]
+        windows.append({"rule": rule, "equipment_id": ids[e], "start_ms": rows[i0]["ts"], "end_ms": rows[i0 + n - 1]["ts"] + step_seconds * 1000})
+    last = per_equip[3]   # AHU-4: no run proof bound
+    for i, row in enumerate(last):
+        row["supply_fan_operating_status"] = 1                       # SCHED-247: the fan never stops
+        row["supply_fan_command"] = 1
+        row["occupancy_status"] = "1.0"                              # 24/7 use is scheduled: SCHED-1 stays quiet (its NULL-zone handling differs)
+        co2 = row["zone_air_co2"]
+        row["zone_air_co2"] = None if co2 is None else min(co2, 1000.0)   # XS-CLIP: the CO2 sensor tops out at 1000 ppm
+        if i % 20 != 0:
+            row["zone_air_temperature"] = None                        # FCU-SENSOR-NULL: 95 % of the zone readings are missing
+    return {"inject": {"windows": windows}}
