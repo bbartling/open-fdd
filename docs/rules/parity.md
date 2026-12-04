@@ -114,7 +114,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="vav-4"></a>[VAV-4](sql-cookbook.html#vav-4) | match |  |
 | <a id="vav-5"></a>[VAV-5](sql-cookbook.html#vav-5) | match |  |
 | <a id="vav-6"></a>[VAV-6](sql-cookbook.html#vav-6) | match |  |
-| <a id="vav-7"></a>[VAV-7](sql-cookbook.html#vav-7) | match | match; differs only on edge data: Duplicate (equipment, timestamp) rows: SQL scores the rows as delivered, the reference de-duplicates first (the input contract is one row per timestamp). Verified: de-duplicating the rows before SQL makes SQL equal pandas. Input contract (one row per timestamp), not a SQL bug; de-duplication in SQL is a 5.1.0 option (#1832). |
+| <a id="vav-7"></a>[VAV-7](sql-cookbook.html#vav-7) | match |  |
 | <a id="vav-ahu-leave"></a>[VAV-AHU-LEAVE](sql-cookbook.html#vav-ahu-leave) | match |  |
 | <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match | match; differs only on stress-only data: pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1646), planned for 5.1.0. |
 | <a id="vlv-1"></a>[VLV-1](sql-cookbook.html#vlv-1) | match |  |
@@ -142,7 +142,6 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
 | [TRIM-1](#trim-1) | all | 18.6667 h &plusmn; 0.01 | 107.917 h &plusmn; 0.01 |
 | [VAV-1](#vav-1) | edge | - | - |
-| [VAV-7](#vav-7) | edge | - | - |
 | [VAV-REHEAT](#vav-reheat) | stress-only | 0 h &plusmn; 0.01 | 0.1667 h &plusmn; 0.01 |
 
 Known differences: [KNOWN_DIFFERENCES.md](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/KNOWN_DIFFERENCES.md). Wider SI stress run: `python tests/parity/stress.py --equips 8 --days 7`.
