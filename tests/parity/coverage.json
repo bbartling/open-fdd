@@ -1170,7 +1170,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "VAV-7"
+   "known_difference": null
   },
   "VAV-AHU-LEAVE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-AHU-LEAVE]",

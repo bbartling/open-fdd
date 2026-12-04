@@ -215,21 +215,6 @@
      "tol": 0.01
     }
    }
-  },
-  {
-   "rule": "VAV-7",
-   "scope": "edge",
-   "reason": "Duplicate (equipment, timestamp) rows: SQL scores the rows as delivered, the reference de-duplicates first (the input contract is one row per timestamp). Verified: de-duplicating the rows before SQL makes SQL equal pandas. Input contract (one row per timestamp), not a SQL bug; de-duplication in SQL is a 5.1.0 option (#1832).",
-   "expected": {
-    "edge/0/8/7": {
-     "hours": 0.19,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 0.0,
-     "tol": 0.01
-    }
-   }
   }
  ]
 }
