@@ -153,8 +153,12 @@ def _sql(hours):
 def test_policy_zero_compared_fails():
     v = compare({}, {}, Policy())
     assert v.compared == 0 and not v.ok
-    v = compare({"R": [{"equipment_id": "E", "fault_hours": None}]}, _ref(1.0), Policy())
+    v = compare({"R": [{"equipment_id": "E", "fault_hours": None}]},
+                {"R": {"E": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"}}}, Policy())
     assert v.compared == 0 and not v.ok
+    # pandas assessed E but SQL has NULL hours: no longer a silent skip (#1890)
+    v = compare({"R": [{"equipment_id": "E", "fault_hours": None}]}, _ref(1.0), Policy())
+    assert not v.ok and v.proof_mismatches == ["R/E: pandas FAULT, SQL fault_hours NULL"]
 
 
 def test_policy_unexpected_fails_and_known_passes():
@@ -166,9 +170,52 @@ def test_policy_unexpected_fails_and_known_passes():
 
 
 def test_policy_short_comparison_fails_unless_relaxed():
-    ref = {**_ref(1.0), "S": {"E": {"pandas": 0.0, "status": "PASS"}}}
+    ref = {**_ref(1.0), "S": {"E": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"}}}
     assert not compare(_sql(1.0), ref, Policy()).ok
     assert compare(_sql(1.0), ref, Policy(require_all_twins=False)).ok
+
+
+def test_policy_sql_dropped_equipment_is_a_proof_mismatch():
+    """#1890: pandas assessed E2 (FAULT) and E3 (PASS) but SQL has no row for them: a failure naming rule and equipment."""
+    ref = {"R": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": 2.0, "status": "FAULT"},
+                 "E3": {"pandas": 0.0, "status": "PASS"}}}
+    v = compare({"R": [{"equipment_id": "E1", "fault_hours": 1.0}]}, ref, Policy())
+    assert not v.ok
+    assert v.proof_mismatches == ["R/E2: pandas FAULT, SQL returned no row", "R/E3: pandas PASS, SQL returned no row"]
+    assert "R" in v.unexpected_rules            # the rule does not match either
+    # same through the per-sensor aggregation: SQL sensor rows of E1 only
+    sweep = {"SV-RANGE": [{"equipment_id": "E1", "series_id": "s", "sensor_role": "r", "fault_hours": 1.0, "covered_hours": 5.0}]}
+    sref = {"SV-RANGE": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": 0.0, "status": "PASS"}}}
+    v = compare(sweep, sref, Policy())
+    assert not v.ok and v.proof_mismatches == ["SV-RANGE/E2: pandas PASS, SQL returned no row"]
+
+
+def test_policy_sql_null_hours_for_assessed_equipment_is_a_proof_mismatch():
+    ref = {"R": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": 0.0, "status": "PASS"}}}
+    sql = {"R": [{"equipment_id": "E1", "fault_hours": 1.0}, {"equipment_id": "E2", "fault_hours": None}]}
+    v = compare(sql, ref, Policy())
+    assert not v.ok and v.proof_mismatches == ["R/E2: pandas PASS, SQL fault_hours NULL"]
+
+
+def test_policy_missing_sql_row_stays_skipped_when_pandas_did_not_assess():
+    ref = {"R": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"},
+                 "E3": {"pandas": None, "status": "SKIPPED_NO_RUN_PROOF"}}}
+    v = compare({"R": [{"equipment_id": "E1", "fault_hours": 1.0}]}, ref, Policy())
+    assert v.ok and not v.proof_mismatches and v.no_run_proof == {"R": ["E3"]}
+
+
+def test_policy_no_coverage_sensor_row_keeps_its_existing_semantics():
+    """A zero-coverage sensor aggregate (NULL hours) is SQL's skip: a mismatch only when pandas assessed; a pandas
+    skip on the same equipment stays skipped. (``sql_rows_by_equipment`` drops ``covered_hours`` from the aggregate,
+    so the guard reports it as NULL hours.)"""
+    sql = {"SV-RANGE": [{"equipment_id": "E1", "series_id": "s", "sensor_role": "r", "fault_hours": 1.0, "covered_hours": 5.0},
+                        {"equipment_id": "E2", "series_id": "s", "sensor_role": "r", "fault_hours": None, "covered_hours": 0.0}]}
+    ref = {"SV-RANGE": {"E1": {"pandas": 1.0, "status": "FAULT", "pandas_sensor_fault_hours": {"r": 1.0}},
+                         "E2": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"}}}
+    assert compare(sql, ref, Policy()).ok
+    ref["SV-RANGE"]["E2"] = {"pandas": 0.0, "status": "PASS"}
+    v = compare(sql, ref, Policy())
+    assert not v.ok and v.proof_mismatches == ["SV-RANGE/E2: pandas PASS, SQL fault_hours NULL"]
 
 
 def test_known_differences_are_scoped_and_documented():
