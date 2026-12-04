@@ -478,6 +478,21 @@
           "step": 689.476,
           "unit": "PA"
         },
+        "pump_hi": {
+          "control": "slider",
+          "default": 0.87,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "pump_hi",
+          "kind": "fraction",
+          "label": "Pump high-speed threshold",
+          "max": 1.0,
+          "min": 0.5,
+          "sql_placeholder": "PUMP_HI",
+          "step": 0.01,
+          "unit": "unit"
+        },
         "require_run_proof": {
           "control": "slider",
           "default": 1.0,
@@ -499,6 +514,7 @@
         "CONFIRM_ROWS",
         "DP_MARGIN",
         "POLL_SECONDS",
+        "PUMP_HI",
         "REQUIRE_RUN_PROOF"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
@@ -518,8 +534,7 @@
         "aliases": {},
         "retired": [
           "minimum_active_coverage_pct",
-          "startup_delay_min",
-          "pump_hi"
+          "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it. Boolean start/stop thresholds are retired; a saved value is ignored (#1812)."
       }
@@ -653,6 +668,21 @@
           "step": 3.15451,
           "unit": "L-PER-SEC"
         },
+        "pump_hi": {
+          "control": "slider",
+          "default": 0.87,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "pump_hi",
+          "kind": "fraction",
+          "label": "Pump high-speed threshold",
+          "max": 1.0,
+          "min": 0.5,
+          "sql_placeholder": "PUMP_HI",
+          "step": 0.01,
+          "unit": "unit"
+        },
         "require_run_proof": {
           "control": "slider",
           "default": 1.0,
@@ -674,6 +704,7 @@
         "CONFIRM_ROWS",
         "FLOW_HI",
         "POLL_SECONDS",
+        "PUMP_HI",
         "REQUIRE_RUN_PROOF"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
@@ -692,8 +723,7 @@
         "aliases": {},
         "retired": [
           "minimum_active_coverage_pct",
-          "startup_delay_min",
-          "pump_hi"
+          "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it. Boolean start/stop thresholds are retired; a saved value is ignored (#1812)."
       }

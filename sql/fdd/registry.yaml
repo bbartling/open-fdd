@@ -3912,10 +3912,19 @@ rules:
       kind: hydronic_pressure
       frontend_control: slider
       sql_placeholder: DP_MARGIN
+    pump_hi:
+      label: Pump high-speed threshold
+      default: 0.87
+      min: 0.5
+      max: 1.0
+      step: 0.01
+      unit: frac
+      kind: fraction
+      frontend_control: slider
+      sql_placeholder: PUMP_HI
   legacy_parameters:
     aliases: {}
-    retired:
-    - pump_hi
+    retired: []
     note: Boolean start/stop thresholds (fan_on_min and the like) are retired; a saved value is ignored (#1812).
 - rule_id: CHW-3
   equipment_kinds:
@@ -4025,10 +4034,19 @@ rules:
       kind: volumetric_flow
       frontend_control: slider
       sql_placeholder: FLOW_HI
+    pump_hi:
+      label: Pump high-speed threshold
+      default: 0.87
+      min: 0.5
+      max: 1.0
+      step: 0.01
+      unit: frac
+      kind: fraction
+      frontend_control: slider
+      sql_placeholder: PUMP_HI
   legacy_parameters:
     aliases: {}
-    retired:
-    - pump_hi
+    retired: []
     note: Boolean start/stop thresholds (fan_on_min and the like) are retired; a saved value is ignored (#1812).
 - rule_id: CW-OPT-1
   equipment_kinds:

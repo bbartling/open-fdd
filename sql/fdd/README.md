@@ -169,7 +169,7 @@ The role scales live in `input_contract.json`; `role_scales.json` is a generated
 
 A caller that feeds the SQL directly (a warehouse view, the pandas oracle, the parity harness, `synthetic_dataset.js`) must supply PERCENT 0–100, boolean 0/1 and SI itself.
 
-**Thresholds** that compare to a damper, valve or speed column are percent points (`OA_MIN_PCT` 21, `ECON1_DAMPER_MAX` 5, `REHEAT_PCT` 25, PID-HUNT span 20 / deadband 1 / variation 500). The four old boolean gates (`fan_on_min`, `pump_hi`, `tower_fan_hi`, `load_sat_hi`) are retired; those commands compare to 0.5. A saved fraction threshold is multiplied by 100 once, guarded by `fdd.schema_meta.core_version`.
+**Thresholds** that compare to a damper, valve or speed column are percent points (`OA_MIN_PCT` 21, `ECON1_DAMPER_MAX` 5, `REHEAT_PCT` 25, PID-HUNT span 20 / deadband 1 / variation 500). The three old boolean gates `fan_on_min`, `tower_fan_hi` and `load_sat_hi` are retired; those commands compare to 0.5. `pump_hi` is a tunable fraction again (default 0.87, range 0.5-1.0): CHW-2 and CHW-4 count the pump as at maximum when its speed is at or above it, as pandas does (#1906). A saved fraction threshold is multiplied by 100 once, guarded by `fdd.schema_meta.core_version`.
 
 **PID-HUNT-1** measures the control output in percent points because its span, deadband and total-variation parameters are percent points. The column is already PERCENT, so the rule does not multiply it again. A 0–1 % wiggle stays a 1 point span and is below `MINIMUM_SPAN_PCT`.
 
