@@ -116,7 +116,15 @@ def _sql_lane(rule_id, equip):
     if not tl:
         return None
     df = C.conn.execute(tl).df()
-    df = df[df["equipment_id"] == equip].sort_values("ts_epoch")
+    df = df[df["equipment_id"] == equip]
+    if "series_id" in df.columns:
+        # Per-sensor sweeps (SV-*) return one lane per sensor, several rows per timestamp. The reported equipment total is the
+        # worst sensor (policy.sql_rows_by_equipment), so draw that sensor's lane: summing or OR-ing sensors does not match it.
+        held = (df["confirmed"] > 0) * df["held_seconds"]
+        per_series = held.groupby(df["series_id"]).sum()
+        if len(per_series):
+            df = df[df["series_id"] == per_series.idxmax()]
+    df = df.sort_values("ts_epoch")
     idx = pd.to_datetime(df["ts_epoch"], unit="s", utc=True)
     return pd.Series(df["confirmed"].astype(float).to_numpy(), index=idx)
 
