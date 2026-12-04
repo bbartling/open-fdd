@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the two parity notebooks (pandas vs SQL, with plots) and optionally execute them.
 
-    python scripts/gen_parity_notebooks.py                      # build + execute into examples/notebooks
-    python scripts/gen_parity_notebooks.py --no-execute         # cells only (what is committed: no outputs)
+    python scripts/gen_parity_notebooks.py                      # build + execute into examples/notebooks (git-ignored)
+    python scripts/gen_parity_notebooks.py --no-execute         # cells only, no outputs
     python scripts/gen_parity_notebooks.py --out /tmp/nb        # write somewhere else
 
 The cells are generated from the code on this checkout, so the rule SQL and the pandas source shown in each section are

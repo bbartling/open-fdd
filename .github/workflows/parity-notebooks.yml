@@ -32,13 +32,13 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
 
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[oracle,test,duckdb]" matplotlib nbformat nbconvert ipykernel
+          python -m pip install -e ".[oracle,test,duckdb]" matplotlib==3.10.7 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
 
       - name: Build and execute the notebooks
         run: python scripts/gen_parity_notebooks.py --out build/notebooks
