@@ -435,6 +435,7 @@ def _params_for_rule(rule: cb.CookbookRule, params_by_rule: dict[str, dict]) -> 
         "airflow_err": "eps_airflow",
         "oat_rat_delta_min": "delta_t_min",
         "sat_err": "eps_sat",
+        "oa_damper_econ_low": "econ_min_pos",
     }
     for legacy, canonical in aliases.items():
         if legacy in overrides and canonical in p and canonical not in overrides:

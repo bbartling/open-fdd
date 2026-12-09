@@ -718,11 +718,9 @@ MAT-OAT delta while cooling and economizing
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `econ_full_open` | Econ damper full-open | 90 | 50 | 100 | % |
 | `eps_mat` | MAT sensor eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_oat` † | OAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_oat` | OAT sensor eps | 0.638889 | 0 | 5.55556 | K |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
@@ -763,12 +761,10 @@ OAT low vs SAT SP while cooling and economizing
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `delta_supply_fan` | Supply-fan delta (Δ°C) | 0.305556 | 0 | 2.77778 | K |
 | `econ_full_open` | Econ damper full-open | 90 | 50 | 100 | % |
-| `eps_oat` † | OAT sensor eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_sat` † | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_oat` | OAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_sat` | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
@@ -810,13 +806,11 @@ SAT above MAT while cooling
 | `delta_supply_fan` | Supply-fan delta (Δ°C) | 0.305556 | 0 | 2.77778 | K |
 | `econ_full_open` | Econ damper full-open | 90 | 50 | 100 | % |
 | `econ_min_pos` | Economizer OA damper minimum (percent) | 5 | 0 | 50 | % |
-| `eps_mat` † | MAT sensor eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_sat` † | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_mat` | MAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_sat` | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-| `supply_tol` † | Supply tol (alias eps_sat) | 0.638889 | 0 | 5.55556 | K |
-
-† informational: this control has no effect in the SQL template.
+| `supply_tol` | Supply tol (alias eps_sat) | 0.638889 | 0 | 5.55556 | K |
 
 **Outputs**
 
@@ -856,12 +850,9 @@ SAT above setpoint at full cooling
 | `clg_full_min` | Cooling valve full min | 90 | 50 | 100 | % |
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `econ_full_open` | Econ damper full-open | 90 | 50 | 100 | % |
-| `econ_min_pos` † | Econ damper min pos | 5 | 0 | 50 | % |
+| `econ_min_pos` | Econ damper min pos | 5 | 0 | 50 | % |
 | `eps_sat` | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
-| `oa_damper_econ_low` | OA damper economizer low | 5 | 0 | 50 | % |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
@@ -1118,12 +1109,10 @@ SAT cold when heating commanded (GL36 D)
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `delta_supply_fan` | Supply-fan delta (Δ°C) | 0.305556 | 0 | 2.77778 | K |
 | `eps_mat` | MAT sensor eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_sat` † | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_sat` | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
 | `htg_on_min` | Heating-command ON threshold | 1 | 0 | 25 | % |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
@@ -1289,12 +1278,10 @@ OAT high vs SAT SP while economizing
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `delta_supply_fan` | Supply-fan delta (Δ°C) | 0.305556 | 0 | 2.77778 | K |
 | `econ_min_pos` | Economizer OA damper minimum (percent) | 5 | 0 | 50 | % |
-| `eps_oat` † | OAT sensor eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_sat` † | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_oat` | OAT sensor eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_sat` | SAT sensor eps | 0.638889 | 0 | 5.55556 | K |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 

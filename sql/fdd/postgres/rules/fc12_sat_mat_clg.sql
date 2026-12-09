@@ -39,7 +39,7 @@ base AS (
       WHEN COALESCE(fan_on, 1) = 0 THEN 0
       WHEN COALESCE(mode_stable, 1) = 0 THEN 0
       WHEN discharge_air_temperature IS NOT NULL AND mixed_air_temperature IS NOT NULL AND cooling_valve_position_command > {{CLG_ON_MIN}}
-       AND (discharge_air_temperature - {{MIX_TOL}} - {{DELTA_SUPPLY_FAN}}) > (mixed_air_temperature + {{MIX_TOL}})
+       AND (discharge_air_temperature - {{EPS_SAT}} - {{DELTA_SUPPLY_FAN}}) > (mixed_air_temperature + {{EPS_MAT}})
        AND (outdoor_air_intake_damper_position_command <= {{ECON_MIN_POS}} OR outdoor_air_intake_damper_position_command > {{ECON_FULL_OPEN}})
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)

@@ -368,16 +368,6 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: CLG_FULL_MIN
-    oa_damper_econ_low:
-      label: OA damper economizer low
-      default: 5.0
-      min: 0.0
-      max: 50.0
-      step: 1.0
-      unit: PERCENT
-      kind: percent
-      frontend_control: slider
-      sql_placeholder: OA_DAMPER_ECON_LOW
     confirm_seconds:
       label: Confirm time
       default: 600

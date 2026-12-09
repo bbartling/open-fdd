@@ -40,7 +40,7 @@ base AS (
       WHEN COALESCE(mode_stable, 1) = 0 THEN 0
       WHEN mixed_air_temperature IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL
        AND cooling_valve_position_command > {{CLG_ON_MIN}} AND outdoor_air_intake_damper_position_command > {{ECON_FULL_OPEN}}
-       AND ABS(mixed_air_temperature - outdoor_air_intake_temperature) > SQRT(2.0 * {{EPS_MAT}} * {{EPS_MAT}})
+       AND ABS(mixed_air_temperature - outdoor_air_intake_temperature) > SQRT({{EPS_MAT}} * {{EPS_MAT}} + {{EPS_OAT}} * {{EPS_OAT}})
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active

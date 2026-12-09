@@ -1617,7 +1617,6 @@
     "econ_min_pos": 5.0,
     "econ_full_open": 90.0,
     "clg_full_min": 90.0,
-    "oa_damper_econ_low": 5.0,
     "confirm_seconds": 600
    },
    "operating_status": "gated"

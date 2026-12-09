@@ -39,7 +39,7 @@ base AS (
       -- #1642: the fan is the status when bound, else the command (fan_on above), as pandas _fan; never the command
       -- alone, which reads a running fan with a zero command as off
       WHEN fan_on = 1 AND htg > {{HTG_ON_MIN}}
-       AND (discharge_air_temperature + {{EPS_MAT}}) <= (mixed_air_temperature - {{EPS_MAT}} + {{DELTA_SUPPLY_FAN}}) THEN 1
+       AND (discharge_air_temperature + {{EPS_SAT}}) <= (mixed_air_temperature - {{EPS_MAT}} + {{DELTA_SUPPLY_FAN}}) THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)

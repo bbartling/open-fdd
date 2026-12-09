@@ -1,0 +1,159 @@
+"""#1914 slice 1: the SQL reads every tuning key pandas reads (FC2, FC3, FC5, FC8-FC13).
+
+Each key is set to a NON-default value on both engines. The SQL is rendered with it (``render_rule``) and the pandas twin gets
+it as a parameter; the fault hours must agree per equipment on the basic, edge and inject 4 x 3 datasets. On the old SQL the
+FC5, FC9-FC12 and FC13 keys that were fixed literals or a different key fail here. A guard also proves the value is not
+vacuous: it must change the pandas fault hours on at least one dataset.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("duckdb")
+pytest.importorskip("pandas")
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+
+import render_rule  # noqa: E402
+from adapters import DuckDBAdapter  # noqa: E402
+from open_fdd.parity import generate  # noqa: E402
+from open_fdd.parity.pandas_ref import reference  # noqa: E402
+
+CAT = {r["rule_id"]: r for r in json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))["rules"]}
+WIRED_RULES = ("FC2", "FC3", "FC5", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13-SAT-HIGH")
+PROFILES = ("basic", "edge", "inject")
+TOL_H = 0.02
+ONE_STEP_H = 300 / 3600 + 1e-6   # a frame that starts with the fan already on: pandas holds off the first sample, the SQL does not (not this issue)
+
+
+def _is_tolerance(key: str) -> bool:
+    return key.startswith("eps_") or key in ("mix_tol", "supply_tol", "econ_min_pos")
+
+
+def _non_defaults(spec: dict) -> list[float]:
+    """Values to try: 3 x the default (clamped to the range), then the top and the bottom of the range."""
+    default, lo, hi = float(spec["default"]), float(spec["min"]), float(spec["max"])
+    return [v for v in dict.fromkeys([min(default * 3.0, hi), hi, lo]) if v != default]
+
+
+#: keys the three generic datasets never exercise; each has a hand-built frame below
+DIRECTED = {("FC13-SAT-HIGH", "econ_min_pos"), ("FC2", "eps_rat")}
+CASES = [(rule, key) for rule in WIRED_RULES for key in sorted(CAT[rule]["parameters"]) if _is_tolerance(key) and (rule, key) not in DIRECTED]
+
+
+@pytest.fixture(scope="module")
+def world():
+    datasets = {p: generate(0, 4, 3, p) for p in PROFILES}
+    adapters = {}
+    for p, ds in datasets.items():
+        ad = DuckDBAdapter()
+        ad.load(ds)
+        adapters[p] = ad
+    yield datasets, adapters
+    for ad in adapters.values():
+        ad.close()
+
+
+def _hours(world, rule, overrides):
+    """``{profile: {equipment: (sql_hours, pandas_hours)}}``."""
+    datasets, adapters = world
+    out = {}
+    for p, ds in datasets.items():
+        sql = render_rule.render(rule, ds.step_seconds, overrides) if overrides else None
+        rows = adapters[p].run([rule], {rule: sql} if sql else None)[rule]
+        assert adapters[p].stats["errors"] == {}, adapters[p].stats["errors"]
+        sql_h = {r["equipment_id"]: float(r.get("fault_hours") or 0.0) for r in rows}
+        pandas = reference(ds, [rule], params=overrides or None)[rule]
+        out[p] = {e: (sql_h.get(e, 0.0), float(x["pandas"] or 0.0)) for e, x in pandas.items()}
+    return out
+
+
+@pytest.mark.parametrize("rule,key", CASES, ids=[f"{r}-{k}" for r, k in CASES])
+def test_non_default_key_gives_the_same_fault_hours(world, rule, key):
+    base = _hours(world, rule, {})
+    moved_any = False
+    for value in _non_defaults(CAT[rule]["parameters"][key]):
+        moved = _hours(world, rule, {key: value})
+        diffs = [(p, e, s, pd_) for p, per in moved.items() for e, (s, pd_) in per.items() if abs(s - pd_) > TOL_H]
+        assert not diffs, f"{rule}.{key}={value}: SQL != pandas (profile, equipment, sql h, pandas h): {diffs[:4]}"
+        if any(abs(moved[p][e][1] - base[p][e][1]) > TOL_H for p in moved for e in moved[p]):
+            moved_any = True
+            break
+    assert moved_any, f"{rule}.{key}: no non-default value moves the pandas fault hours on the datasets; the case proves nothing"
+
+
+def _fc13_dataset(econ):
+    """One AHU for 4 h: run proof on, the cooling valve full (100 %), SAT 3 K over its setpoint, the economizer damper fixed at ``econ`` (percent)."""
+    import dataclasses
+
+    ds = generate(0, 1, 1, "basic")
+    eq = ds.equipment[0]["equipment_id"]
+    rows = [dict(r) for r in ds.history if r["equipment_id"] == eq][: 4 * 3600 // ds.step_seconds]
+    for r in rows:
+        r.update(operating_status=1.0, supply_fan_command=1.0, supply_fan_operating_status=1.0, cooling_valve_position_command=100.0,
+                 discharge_air_temperature_setpoint=13.0, discharge_air_temperature=16.0, outdoor_air_intake_damper_position_command=econ)
+    return dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
+
+
+def _fc13_hours(econ_min_pos):
+    ds = _fc13_dataset(10.0)   # a 10 % damper: above the default 5 % minimum, below the 15 % one
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_text = render_rule.render("FC13-SAT-HIGH", ds.step_seconds, {"econ_min_pos": econ_min_pos})
+        rows = ad.run(["FC13-SAT-HIGH"], {"FC13-SAT-HIGH": sql_text})
+    finally:
+        ad.close()
+    assert ad.stats["errors"] == {}, ad.stats["errors"]
+    sql = float(rows["FC13-SAT-HIGH"][0]["fault_hours"] or 0.0)
+    pandas = reference(ds, ["FC13-SAT-HIGH"], params={"econ_min_pos": econ_min_pos})["FC13-SAT-HIGH"][ds.equipment[0]["equipment_id"]]["pandas"]
+    return sql, float(pandas or 0.0)
+
+
+def test_fc13_econ_min_pos_default_leaves_a_10_percent_damper_clear():
+    sql, pandas = _fc13_hours(5.0)
+    assert sql == 0.0 and pandas == 0.0
+
+
+def test_fc13_econ_min_pos_15_percent_faults_in_sql_and_pandas():
+    sql, pandas = _fc13_hours(15.0)   # the SQL read oa_damper_econ_low (5 %) and ignored this key
+    assert pandas > 0 and sql > 0
+    assert sql == pytest.approx(pandas, abs=ONE_STEP_H)
+
+
+def _fc2_hours(eps_rat):
+    """MAT 15.2, RAT 18, OAT 17.5 degC for 4 h, fan proven on: the envelope floor is min(RAT - eps_rat, OAT - eps_oat)."""
+    import dataclasses
+
+    ds = generate(0, 1, 1, "basic")
+    eq = ds.equipment[0]["equipment_id"]
+    rows = [dict(r) for r in ds.history if r["equipment_id"] == eq][: 4 * 3600 // ds.step_seconds]
+    for r in rows:
+        r.update(operating_status=1.0, supply_fan_command=1.0, supply_fan_operating_status=1.0,
+                 mixed_air_temperature=15.2, return_air_temperature=18.0, outdoor_air_intake_temperature=17.5)
+    ds = dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        rows = ad.run(["FC2"], {"FC2": render_rule.render("FC2", ds.step_seconds, {"eps_rat": eps_rat})})
+    finally:
+        ad.close()
+    assert ad.stats["errors"] == {}, ad.stats["errors"]
+    pandas = reference(ds, ["FC2"], params={"eps_rat": eps_rat})["FC2"][eq]["pandas"]
+    return float(rows["FC2"][0]["fault_hours"] or 0.0), float(pandas or 0.0)
+
+
+def test_fc2_default_eps_rat_faults_in_sql_and_pandas():
+    sql, pandas = _fc2_hours(0.638888889)   # the floor is OAT - eps_oat = 16.86: 15.84 is below it
+    assert pandas > 0 and sql == pytest.approx(pandas, abs=ONE_STEP_H)
+
+
+def test_fc2_wide_eps_rat_clears_in_sql_and_pandas():
+    sql, pandas = _fc2_hours(3.0)   # RAT - 3 = 15 is the lower bound; the SQL picked the branch on the raw RAT > OAT and kept 16.86
+    assert pandas == 0.0 and sql == 0.0
