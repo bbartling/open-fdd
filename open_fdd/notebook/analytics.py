@@ -189,15 +189,17 @@ class AnalyticResult:
         """The two outputs on one figure (SQL red, pandas blue, dotted: a match shows them on top of each other), or the first rows as tables."""
         from IPython.display import display
 
-        st_.apply_style()
         if self.sql.empty and self.pandas.empty:
             print("No rows on this dataset.")
             return
-        fig = _draw(self)
-        if fig is not None:
-            import matplotlib.pyplot as plt
+        import matplotlib as mpl
+        import matplotlib.pyplot as plt
 
-            plt.show()
+        with mpl.rc_context(st_.STYLE):
+            fig = _draw(self)
+            if fig is not None:
+                plt.show()
+        if fig is not None:
             plt.close(fig)
         else:
             print("SQL output (first 12 rows):")

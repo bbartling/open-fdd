@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import inspect
 
+import matplotlib as mpl
 import pandas as pd
 
 from open_fdd.notebook import _data, figures, style as st_
@@ -225,7 +226,6 @@ class Result:
 
     def plot(self, equip: str | None = None) -> None:
         """Signals of the rule and the pandas and SQL fault lanes (0/1, bottom) for the equipment with most fault time (or ``equip``)."""
-        st_.apply_style()
         if not self.ev.hours:
             print("No equipment was assessed on this dataset.")
             return
@@ -235,7 +235,8 @@ class Result:
         hrs = self.ev.hours
         equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0)))
         print(f"Plotted: {equip}" + (", the equipment with most fault time" if len(hrs) > 1 else ""))
-        figures.draw(self, equip)
+        with mpl.rc_context(st_.STYLE):
+            figures.draw(self, equip)
 
 
 def rule(rule_id: str, tuning: dict | None = None) -> Rule:

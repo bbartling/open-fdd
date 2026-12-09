@@ -357,3 +357,44 @@ def test_a_failing_pandas_twin_shows_its_cause(monkeypatch):
     res = nb.rule("FC15").compare(nb.dataset(1, 1))
     assert res.verdict == "PANDAS ERROR"
     assert "boom" in str(res.ev.error)
+
+
+def test_tuned_renders_equal_the_source_renderer():
+    """For every tunable rule and every control, the package renderer gives what sql/fdd/render_rule.py gives (whitespace aside)."""
+    from open_fdd.notebook import _data, render
+
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule
+
+    def norm(sql: str) -> str:
+        return " ".join(sql.split())
+
+    n = 0
+    for rid, spec in _data.pack()["rule_tuning_templates"]["rules"].items():
+        if not render.tunable(rid):
+            continue
+        for key, c in spec["controls"].items():
+            lo, hi, d = c["min"], c["max"], c["default"]
+            v = (d + hi) / 2 if hi > d else (d + lo) / 2
+            if c.get("kind") == "boolean" or v == d:
+                continue
+            assert norm(render.render_sql(rid, {key: v})) == norm(render_rule.render(rid, 300, {key: v})), (rid, key, v)
+            n += 1
+    assert n > 200
+
+
+def test_the_library_leaves_the_callers_matplotlib_alone(monkeypatch):
+    """Importing the package sets no backend, and plot() draws in a style context that restores the global rcParams."""
+    import matplotlib as mpl
+
+    from open_fdd import notebook as nb
+
+    backend = mpl.get_backend()
+    before = dict(mpl.rcParams)
+    res = nb.rule("FC15").compare(nb.dataset(1, 1))
+    for equip_rule in ("FC1", "FC15"):
+        r = nb.rule(equip_rule).compare(nb.dataset(1, 2))
+        r.plot()
+    res.plot()
+    nb.analytics("zone_satisfied_fraction").compare(nb.dataset(1, 2)).plot()
+    assert mpl.get_backend() == backend and dict(mpl.rcParams) == before

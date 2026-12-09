@@ -5,17 +5,12 @@ Moved from ``examples/notebooks/nbhelpers.py``; they take a :class:`open_fdd.not
 from __future__ import annotations
 
 import copy
-import sys
 
-import matplotlib
+import pandas as pd
 
-if "ipykernel" not in sys.modules:   # in a notebook the inline backend draws the figure
-    matplotlib.use("Agg")
-import pandas as pd  # noqa: E402
-
-from open_fdd.notebook import _data, style as st_  # noqa: E402
-from open_fdd.notebook.style import fmt_delta, fmt_duration, fmt_ts  # noqa: E402
-from open_fdd.notebook.text import param_unit  # noqa: E402
+from open_fdd.notebook import _data, style as st_
+from open_fdd.notebook.style import fmt_delta, fmt_duration, fmt_ts
+from open_fdd.notebook.text import param_unit
 
 SYMBOL = {"DEG_C": "degC", "PA": "Pa", "PERCENT": "%", "boolean": "0/1", "L-PER-SEC": "L/s", "KiloW": "kW",
           "W": "W", "A": "A", "fraction": "0-1", "count": "count", "PERCENT_RH": "%RH", "KiloW-HR": "kWh"}
