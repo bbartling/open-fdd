@@ -22,34 +22,14 @@ rps AS (
   FROM history
   GROUP BY equipment_id, timestamp_utc
 ),
-h AS (
+hb AS (
   SELECT
     equipment_id,
     timestamp_utc,
-    CASE
-      WHEN outdoor_air_intake_damper_position_command IS NOT NULL THEN
-        outdoor_air_intake_damper_position_command
-      WHEN cooling_valve_position_command IS NOT NULL THEN
-        cooling_valve_position_command
-      WHEN heating_valve_position_command IS NOT NULL THEN
-        heating_valve_position_command
-      WHEN damper_position IS NOT NULL THEN
-        damper_position
-      ELSE NULL
-    END AS out_pct,
-    LAG(
-      CASE
-        WHEN outdoor_air_intake_damper_position_command IS NOT NULL THEN
-          outdoor_air_intake_damper_position_command
-        WHEN cooling_valve_position_command IS NOT NULL THEN
-          cooling_valve_position_command
-        WHEN heating_valve_position_command IS NOT NULL THEN
-          heating_valve_position_command
-        WHEN damper_position IS NOT NULL THEN
-          damper_position
-        ELSE NULL
-      END
-    ) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc) AS prev_out,
+    outdoor_air_intake_damper_position_command,
+    cooling_valve_position_command,
+    heating_valve_position_command,
+    damper_position,
     COALESCE(operating_mode_status, 1.0) AS loop_on,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
@@ -57,6 +37,19 @@ h AS (
       ELSE 1
     END AS fan_on
   FROM history
+),
+ho AS (
+  -- One series per bound control output (#1913): each is scored on its own and the results are ORed below, as pandas does.
+  SELECT equipment_id, timestamp_utc, 1 AS out_id, outdoor_air_intake_damper_position_command AS out_pct, loop_on, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 2 AS out_id, cooling_valve_position_command AS out_pct, loop_on, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 3 AS out_id, heating_valve_position_command AS out_pct, loop_on, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 4 AS out_id, damper_position AS out_pct, loop_on, fan_on FROM hb
+),
+h AS (
+  SELECT
+    *,
+    LAG(out_pct) OVER (PARTITION BY equipment_id, out_id ORDER BY timestamp_utc) AS prev_out
+  FROM ho
 ),
 deltas AS (
   SELECT
@@ -77,9 +70,9 @@ steps AS (
     END AS abs_step,
     CASE
       WHEN sig_delta IS NULL OR sig_delta = 0 THEN 0
-      WHEN LAG(sig_delta) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc) IS NULL THEN 0
-      WHEN LAG(sig_delta) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc) = 0 THEN 0
-      WHEN sig_delta * LAG(sig_delta) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc) < 0 THEN 1
+      WHEN LAG(sig_delta) OVER (PARTITION BY equipment_id, out_id ORDER BY timestamp_utc) IS NULL THEN 0
+      WHEN LAG(sig_delta) OVER (PARTITION BY equipment_id, out_id ORDER BY timestamp_utc) = 0 THEN 0
+      WHEN sig_delta * LAG(sig_delta) OVER (PARTITION BY equipment_id, out_id ORDER BY timestamp_utc) < 0 THEN 1
       ELSE 0
     END AS reversal_event
   FROM deltas
@@ -88,32 +81,33 @@ win AS (
   SELECT
     equipment_id,
     timestamp_utc,
+    out_id,
     out_pct,
     fan_on,
     loop_on,
     COUNT(out_pct) OVER (
-      PARTITION BY equipment_id ORDER BY timestamp_utc
+      PARTITION BY equipment_id, out_id ORDER BY timestamp_utc
       ROWS BETWEEN {{WINDOW_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
     ) AS n_samples,
     SUM(abs_step) OVER (
-      PARTITION BY equipment_id ORDER BY timestamp_utc
+      PARTITION BY equipment_id, out_id ORDER BY timestamp_utc
       ROWS BETWEEN {{WINDOW_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
     ) AS tv,
     MAX(out_pct) OVER (
-      PARTITION BY equipment_id ORDER BY timestamp_utc
+      PARTITION BY equipment_id, out_id ORDER BY timestamp_utc
       ROWS BETWEEN {{WINDOW_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
     )
       - MIN(out_pct) OVER (
-      PARTITION BY equipment_id ORDER BY timestamp_utc
+      PARTITION BY equipment_id, out_id ORDER BY timestamp_utc
       ROWS BETWEEN {{WINDOW_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
     ) AS span,
     SUM(reversal_event) OVER (
-      PARTITION BY equipment_id ORDER BY timestamp_utc
+      PARTITION BY equipment_id, out_id ORDER BY timestamp_utc
       ROWS BETWEEN {{WINDOW_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
     ) AS reversals
   FROM steps
 ),
-base AS (
+per_out AS (
   SELECT
     equipment_id,
     timestamp_utc,
@@ -129,11 +123,21 @@ base AS (
       WHEN (tv / (2.0 * NULLIF(span, 0))) < {{MINIMUM_EQUIVALENT_CYCLES}} THEN 0
       WHEN reversals < {{MINIMUM_REVERSALS}} THEN 0
       ELSE 1
-    END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+    END AS INT) AS raw_fault
   FROM win
   LEFT JOIN rps USING (equipment_id, timestamp_utc)
+),
+base AS (
+  -- OR across outputs: a sample faults when any bound output is hunting.
+  SELECT
+    po.equipment_id,
+    po.timestamp_utc,
+    MAX(po.raw_fault) AS raw_fault,
+    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN MAX(r.operating_status) > 0.05 THEN 1 ELSE 0 END AS proof_active
+  FROM per_out po
+  LEFT JOIN rps r ON r.equipment_id = po.equipment_id AND r.timestamp_utc = po.timestamp_utc
+  GROUP BY po.equipment_id, po.timestamp_utc
 ),
 elapsed_hold AS (
   -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
