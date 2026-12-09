@@ -1,6 +1,7 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- vav7_min_airflow.sql — three pandas branches: under-min, fixed-high flow, high min SP.
+-- The under-min branch has no airflow floor (#1912): a box starved below its minimum is the fault, as in pandas.
 -- Duplicate (equipment_id, timestamp_utc) rows are collapsed first (CTE d), as the pandas reference does.
 -- Rolling windows use poll-derived {{FIXED_FLOW_ROWS}} (1h sample count), matching pandas.
 WITH rp AS (
@@ -69,7 +70,7 @@ base AS (
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
       WHEN discharge_air_volume_flow_rate IS NULL THEN 0
-      WHEN discharge_air_volume_flow_rate_minimum IS NOT NULL AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}} AND discharge_air_volume_flow_rate < discharge_air_volume_flow_rate_minimum THEN 1
+      WHEN discharge_air_volume_flow_rate_minimum IS NOT NULL AND discharge_air_volume_flow_rate < discharge_air_volume_flow_rate_minimum THEN 1
       WHEN roll_n >= {{FIXED_FLOW_MIN_PERIODS}}
            AND discharge_air_volume_flow_rate IS NOT NULL
            AND roll_std < {{FIXED_FLOW_MAX_STD}}
