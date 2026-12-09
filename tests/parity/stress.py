@@ -2,7 +2,7 @@
 """Stress / report mode of the SI parity suite: a thin CLI over open_fdd.parity.
 
     python tests/parity/stress.py --equips 20 --days 14 [--profile basic|edge] [--seed N] [--no-pandas]
-                                  [--engines pglite,sqlite[,duckdb][,postgres][,timescale]] [--out report.json]
+                                  [--engines pglite,sqlite[,duckdb][,postgres][,timescale]] [--out report.json] [--analytics]
 
 generate (open_fdd.parity, alternating healthy / fault-injected equipment, 5-minute grid) -> SQL adapters (PGlite,
 SQLite, DuckDB, PostgreSQL, TimescaleDB) -> reference (pandas twins via open_fdd.rules) -> compare (shipped Policy
@@ -10,6 +10,10 @@ and known-difference list; on a canonical dataset each known difference must als
 see parity_known_differences.json). Exit code 1 if an SQL engine errors, any two SQL engines disagree, a rule diverges
 from pandas without being in the known-difference list or leaves its pinned delta band, or fewer rules were compared
 than have a pandas twin. With --no-pandas no pandas verdict is made.
+
+``--analytics`` adds the analytics leg (analytics_leg.py, #1957): every ``sql/analytics/*.sql`` query on the same dataset
+on DuckDB (any duckdb engine in ``--engines``) and PostgreSQL (when listed), SQL == pandas twin, with per-query verdicts and
+wall times in the report (``analytics``) and the job summary. ``--analytics-only`` runs just that leg.
 
 ``--engines ...,timescale`` defaults to ``ingest="si"`` (loads the exact same SI fixture through ``fdd.point`` /
 ``fdd.input_sample`` / ``fdd.rule_result`` with identity conversion so it must agree with PGlite row-for-row).
@@ -20,6 +24,7 @@ import argparse
 from decimal import Decimal
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -110,6 +115,9 @@ def main() -> int:
     ap.add_argument("--sparql", action="store_true",
                     help="third leg: the SPARQL data client through the shipped sparql-data hook (sparql_leg.py); "
                          "pandas == SQL == SPARQL-client")
+    ap.add_argument("--analytics", action="store_true",
+                    help="add the analytics leg: every sql/analytics query, SQL == pandas twin, with per-query timing")
+    ap.add_argument("--analytics-only", action="store_true", help="run only the analytics leg (no rule-pack engines)")
     args = ap.parse_args()
 
     engine_list = [e.strip() for e in args.engines.split(",") if e.strip()]
@@ -120,6 +128,28 @@ def main() -> int:
         ap.error("--engines cannot be empty")
     policy = Policy.default(args.profile, stress=True, dataset=f"{args.profile}/{args.seed}/{args.equips}/{args.days}")
     ds = generate(args.seed, args.equips, args.days, args.profile)
+
+    arep = None
+    if args.analytics or args.analytics_only:
+        import analytics_leg as al
+
+        problems = al.coverage_problems()
+        if problems:
+            ap.error("analytics coverage: " + "; ".join(problems))
+        a_engines = list(dict.fromkeys("duckdb" if e.startswith("duckdb") else e for e in engine_list
+                                       if e.startswith("duckdb") or e in ("postgres", "sqlite"))) or ["duckdb"]
+        arep = al.run_analytics(ds, a_engines)
+        text = al.summary(arep)
+        print(text, file=sys.stderr)
+        summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_file:
+            with open(summary_file, "a", encoding="utf-8") as fh:
+                fh.write(f"\n#### {args.profile} seed {args.seed} {args.equips}x{args.days}\n\n{text}\n")
+        if args.analytics_only:
+            rep = {"profile": args.profile, "seed": args.seed, "equips": args.equips, "days": args.days, "analytics": arep}
+            if args.out:
+                args.out.write_text(json.dumps(rep, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+            return 0 if arep["ok"] else 1
 
     results, errors, timing, memory = {}, {}, {}, {}
     t0 = time.time()
@@ -147,6 +177,9 @@ def main() -> int:
         "sql_wall_s": round(sql_wall, 2), "sql_timing_ms": timing, "sql_memory_mb": memory, "sql_errors": errors,
     }
     ok = not errors
+    if arep is not None:
+        rep["analytics"] = arep
+        ok = ok and arep["ok"]
 
     duck_engine = next((e for e in h.DUCKDB_ENGINES if e in results), None)
     ref_sql_engine = duck_engine or engine_list[0]
@@ -262,7 +295,7 @@ def main() -> int:
             rep["verdict_timescale"] = verdict_by_engine["timescale"]
     else:
         rep["python_peak_rss_mb"] = round(h.peak_rss_mb(), 1)
-    print(json.dumps(rep, indent=2, ensure_ascii=False))
+    print(json.dumps(rep, indent=2, ensure_ascii=False, default=str))
     if not args.no_pandas:
         for line in v.pin_violations:
             print(f"pinned delta out of band: {line}")
@@ -270,7 +303,7 @@ def main() -> int:
             print(f"fault_pct denominator differs: {line}")
         print(v.summary(ok))
     if args.out:
-        args.out.write_text(json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8")
+        args.out.write_text(json.dumps(rep, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     return 0 if ok else 1
 
 

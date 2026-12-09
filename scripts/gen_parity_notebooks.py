@@ -347,6 +347,9 @@ def analytics_notebook():
         new_code_cell("import sys\nsys.path.insert(0, \".\")      # examples/notebooks: the helpers\nimport analytics_helpers as ah\nah.setup()     # figure style shared with the fault notebooks\nresults = {}"),
         new_markdown_cell("## Scoreboard\n\nOne row per query: rows returned by each side and the verdict."),
         new_code_cell("import json\ncoverage = json.load(open(\"../../tests/parity/coverage.json\"))[\"analytics\"]\nah.scoreboard(sorted(coverage), coverage)"),
+        new_markdown_cell("## Stress verdict\n\nThe nightly run (`tests/parity/stress.py --analytics`) repeats every query on the generated parity dataset at 4 and 8 "
+                          "equipment, 3 and 7 days, on DuckDB and PostgreSQL. Here the same leg runs at a small size on DuckDB: a verdict and the SQL time per query."),
+        new_code_cell("ah.stress_verdict(equips=2, days=2)"),
         new_markdown_cell("## Contents\n\n" + toc),
     ]
     missing = []

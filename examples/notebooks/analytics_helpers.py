@@ -549,3 +549,22 @@ def show_analytic(name: str):
         print("pandas output (first 12 rows):")
         display(st_.base_style(case["pandas"].head(12)))
     return _ok(case)
+
+
+def stress_verdict(equips: int = 2, days: int = 2):
+    """Run the nightly analytics stress leg (tests/parity/analytics_leg.py) at a small size on DuckDB and show the table."""
+    from IPython.display import display
+
+    sys.path.insert(0, str(ROOT / "tests" / "parity"))
+    import analytics_leg as al
+    from open_fdd.parity import generate
+
+    rep = al.run_analytics(generate(0, equips, days, "basic"), ["duckdb"])
+    rows = [{"Query": n, "pandas rows": q.get("pandas_rows"), "pandas ms": q.get("pandas_ms"),
+             "SQL ms": q["engines"]["duckdb"].get("sql_ms") if q.get("engines") else None,
+             "Verdict": "MATCH" if q["verdict"] == "match" else q["verdict"].upper()} for n, q in sorted(rep["queries"].items())]
+    c = rep["counts"]
+    print(f"{equips} equipment x {days} days, {rep['rows']} samples: MATCH {c['match']}, MISMATCH {c['mismatch']}, "
+          f"error {c['error']}, skipped {c['skipped']}")
+    display(st_.base_style(pd.DataFrame(rows)).map(st_.verdict_css, subset=["Verdict"]))
+    return rep["ok"]
