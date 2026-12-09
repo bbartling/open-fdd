@@ -10,7 +10,6 @@ on:
       - "release/**"
     paths:
       - "open_fdd/**"
-      - "sql/**"
       - "tests/**"
       - "examples/notebooks/**"
       - "scripts/gen_parity_notebooks.py"
@@ -19,7 +18,6 @@ on:
   pull_request:
     paths:
       - "open_fdd/**"
-      - "sql/**"
       - "tests/**"
       - "examples/notebooks/**"
       - "scripts/gen_parity_notebooks.py"

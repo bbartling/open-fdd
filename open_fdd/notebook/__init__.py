@@ -16,11 +16,22 @@
 Everything loads from package data (``open_fdd/data``); no checkout is needed. The generated notebooks
 (``scripts/gen_parity_notebooks.py``) use only this API. Needs the ``notebook`` extra (pandas, DuckDB, matplotlib, IPython).
 """
+try:
+    import duckdb  # noqa: F401
+    import matplotlib  # noqa: F401
+    import numpy  # noqa: F401
+    import pandas  # noqa: F401
+except ImportError as exc:     # the notebook extra is optional: say how to get it
+    raise ImportError(f"open_fdd.notebook needs numpy, pandas, DuckDB and matplotlib ({exc}). "
+                      'Install them with: pip install "open-fdd[notebook]"') from exc
+
 from open_fdd.notebook.analytics import (Analytic, AnalyticResult, analytics, analytics_frame, analytics_names, analytics_scoreboard,
                                          analytics_stress)
 from open_fdd.notebook.data import Data, dataset
 from open_fdd.notebook.rules import Result, Rule, Source, rule, rule_ids, scoreboard, scoreboard_frame
 from open_fdd.notebook.style import apply_style
 
-__all__ = ["Analytic", "AnalyticResult", "Data", "Result", "Rule", "Source", "analytics", "analytics_frame", "analytics_names",
+analytic = analytics       # singular alias: nb.analytic("zone_satisfied_fraction")
+
+__all__ = ["Analytic", "AnalyticResult", "Data", "Result", "Rule", "Source", "analytic", "analytics", "analytics_frame", "analytics_names",
            "analytics_scoreboard", "analytics_stress", "apply_style", "dataset", "rule", "rule_ids", "scoreboard", "scoreboard_frame"]

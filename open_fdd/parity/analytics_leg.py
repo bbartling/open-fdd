@@ -644,7 +644,11 @@ def analytics_queries() -> list[str]:
 
 
 def coverage_problems() -> list[str]:
-    """Empty when every ``sql/analytics/*.sql`` is in the leg or listed (with a reason) as not exercised."""
+    """Empty when every ``sql/analytics/*.sql`` is in the leg or listed (with a reason) as not exercised.
+
+    The guard needs the checkout: from an installed wheel there is no ``sql/analytics`` and it returns [] (nothing to check)."""
+    if not (ROOT / "sql" / "analytics").is_dir():
+        return []
     queries, out = set(analytics_queries()), []
     out += [f"{q}: in neither CASES nor SKIPPED" for q in sorted(queries - set(CASES) - set(SKIPPED))]
     out += [f"{q}: in both CASES and SKIPPED" for q in sorted(set(CASES) & set(SKIPPED))]

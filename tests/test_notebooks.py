@@ -398,3 +398,22 @@ def test_the_library_leaves_the_callers_matplotlib_alone(monkeypatch):
     res.plot()
     nb.analytics("zone_satisfied_fraction").compare(nb.dataset(1, 2)).plot()
     assert mpl.get_backend() == backend and dict(mpl.rcParams) == before
+
+
+def test_a_missing_dependency_names_the_extra(monkeypatch):
+    """Without DuckDB (or numpy, pandas, matplotlib) the import says how to install the extra."""
+    for name in [m for m in sys.modules if m == "open_fdd.notebook" or m.startswith("open_fdd.notebook.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "duckdb", None)       # an import of it raises ImportError
+    with pytest.raises(ImportError, match=r'pip install "open-fdd\[notebook\]"'):
+        importlib.import_module("open_fdd.notebook")
+
+
+def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):
+    from open_fdd import notebook as nb
+    from open_fdd.parity import analytics_leg
+
+    assert nb.analytic is nb.analytics and "analytic" in nb.__all__
+    assert analytics_leg.coverage_problems() == []
+    monkeypatch.setattr(analytics_leg, "ROOT", ROOT / "no-such-checkout")
+    assert analytics_leg.coverage_problems() == []         # an installed wheel has no sql/analytics: no false problems
