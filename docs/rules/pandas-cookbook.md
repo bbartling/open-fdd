@@ -927,6 +927,7 @@ MATavg − εMAT &gt; max(RATavg + εRAT, OATavg + εOAT).
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 | `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `operating_mode_status` | `operating_mode_status` | `operating_mode_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
@@ -1722,6 +1723,7 @@ Air flowing AND damper &gt; 97.5% sustained across the window.
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `damper_position` | `damper_position` | `damper_position` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `operating_mode_status` | `operating_mode_status` | `operating_mode_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 

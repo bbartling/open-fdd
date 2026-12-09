@@ -133,7 +133,7 @@ PUMP_PROOF_ROLES = (
 )
 PUMP_CMD_FALLBACK = ("pump-cmd", "chilled_water_pump_command", "hw-pump-cmd")
 
-VAV_AIRFLOW_PROOF_LPS = 23.59735  # L/s (SI); sql/fdd/runtime_defaults.json VAV_AIRFLOW_PROOF_LPS (VAV-4, VAV-7, SV-* SQL)
+VAV_AIRFLOW_PROOF_LPS = 23.59735  # L/s (SI); sql/fdd/runtime_defaults.json VAV_AIRFLOW_PROOF_LPS (VAV-4, VAV-7 SQL)
 #: #1922: how long a missing operating_mode_status sample carries the last known mode (s); past it the sample is unknown
 #: (not assessable). sql/fdd/runtime_defaults.json MODE_HOLD_SECONDS, equal to MAX_GAP_HOURS (the run-proof as-of bound).
 MODE_HOLD_SECONDS = 3600.0

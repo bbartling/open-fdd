@@ -130,7 +130,7 @@ jobs:
           POSTGRES_TEST_URL: postgres://postgres:example@localhost:5432/postgres
         run: |
           set -o pipefail
-          python -m pytest tests/parity/test_engine_matrix.py tests/test_sql_anomaly_zscore.py tests/test_sql_motor_runtime.py tests/test_sql_mech_cooling.py tests/test_sql_economizer.py tests/test_sql_bas_web.py tests/test_sql_point_stats.py tests/test_sql_reset_scatter.py tests/test_sql_box_plot.py tests/test_sql_zone_fraction.py tests/test_sql_zone_band.py tests/test_motor_families_runtime.py -q -rA 2>&1 | tee "$RUNNER_TEMP/pg-parity.log"
+          python -m pytest tests/parity/test_engine_matrix.py tests/test_sql_anomaly_zscore.py tests/test_sql_motor_runtime.py tests/test_sql_mech_cooling.py tests/test_sql_economizer.py tests/test_sql_bas_web.py tests/test_sql_point_stats.py tests/test_sql_reset_scatter.py tests/test_sql_box_plot.py tests/test_sql_zone_fraction.py tests/test_sql_zone_band.py tests/test_motor_families_runtime.py tests/parity/test_control_loop_mode_gate.py -q -rA 2>&1 | tee "$RUNNER_TEMP/pg-parity.log"
           if grep -Eq "SKIPPED|skipped|deselected" "$RUNNER_TEMP/pg-parity.log"; then echo "Postgres parity tests skipped: failing the lane"; exit 1; fi
           # the PostgreSQL test must have actually run and passed against the service container, not just "not skipped"
           grep -Eq "^PASSED .*test_postgres_4x3_basic_and_edge_parity" "$RUNNER_TEMP/pg-parity.log" || { echo "standalone PostgreSQL parity did not run"; exit 1; }
@@ -147,5 +147,6 @@ jobs:
           grep -Eq "^PASSED .*test_sql_zone_fraction.py::test_postgres_matches_pandas" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL zone-fraction parity did not run"; exit 1; }
           grep -Eq "^PASSED .*test_sql_zone_band.py::test_postgres_matches_pandas" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL zone-band parity did not run"; exit 1; }
           grep -Eq "^PASSED .*test_motor_families_runtime.py::test_postgres_matches_the_pandas_twin" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL motor-family parity did not run"; exit 1; }
+          grep -Eq "^PASSED .*test_control_loop_mode_gate.py::test_postgres_matches_duckdb_on_mode_gaps" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL control-loop mode-gap parity did not run"; exit 1; }
           python tests/parity/stress.py --engines duckdb-py,postgres --equips 2 --days 3 --profile basic
           python tests/parity/stress.py --engines duckdb-py,postgres --equips 2 --days 3 --profile edge

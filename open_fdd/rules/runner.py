@@ -720,6 +720,10 @@ def run_cookbook_rule(
                 d, poll_seconds=poll_seconds, hold_seconds=float(params.get("mode_hold_seconds", MODE_HOLD_SECONDS))
             )
             mode_known = state[0] if state is not None else None
+
+        def _with_mode(base):
+            return base if mode_known is None else base & mode_known
+
         if rule.sensor_sweep and not require_operational_gates:
             # the global switch off means ungated everywhere: sweeps gate inside the rule, so tell them too
             params = {**params, "require_run_proof": 0}
@@ -802,8 +806,8 @@ def run_cookbook_rule(
             # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
             # every sample when the gate is off, exactly the SQL active_hours (proof_active).
             pct_mask=(d.attrs["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in d.attrs
-                      else (proof_ok if mode_known is None else proof_ok & mode_known) if proof_ok is not None
-                      else (pd.Series(True, index=d.index) if mode_known is None else mode_known) if rule.id in run_proof_gated_ids() else None),
+                      else _with_mode(proof_ok) if proof_ok is not None
+                      else _with_mode(pd.Series(True, index=d.index)) if rule.id in run_proof_gated_ids() else None),
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"} else None)

@@ -223,7 +223,7 @@ final AS (
 )
 , cov AS (
   SELECT equipment_id,
-    100.0 * AVG(CAST(COALESCE(fan_on, 1) AS DOUBLE PRECISION)) AS cov_pct
+    100.0 * AVG(CAST(CASE WHEN COALESCE(fan_on, 1) = 1 AND mode_known = 1 AND mode_on = 1 THEN 1 ELSE 0 END AS DOUBLE PRECISION)) AS cov_pct
   FROM h
   GROUP BY equipment_id
 )
