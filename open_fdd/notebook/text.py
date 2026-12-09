@@ -6,6 +6,7 @@ parameter are read from the tuning catalog (``open_fdd/data/tuning_catalog.json`
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from open_fdd.notebook import _data
@@ -48,6 +49,21 @@ def title(rid: str) -> str:
     return rule.title if rule else _data.catalog()[rid]["description"]
 
 
+_HOLDOFF_MIN = re.compile(r"Startup holdoff of (\d+(?:\.\d+)?)")
+_MODE_MIN = re.compile(r"Guideline 36 mode delay\D*?\((\d+(?:\.\d+)?) min\)")
+_OPERATING_MODE = re.compile(r"operating[-_ ]mode", re.IGNORECASE)
+
+
+def _internal_defaults(rid: str) -> dict:
+    """The startup and mode delays (minutes) the rule runs with by default: the runtime defaults, the rule's internal constants,
+    and the mode delay never below the startup delay (the same rule ``render_sql`` applies)."""
+    tpl = _data.pack()["rule_tuning_templates"]
+    values = dict(tpl["runtime_defaults"])
+    values.update(tpl["rules"][rid].get("internal") or {})
+    values["MODE_DELAY_MIN"] = max(values.get("MODE_DELAY_MIN", 0), values.get("STARTUP_DELAY_MIN", 0))
+    return values
+
+
 def gate_problems() -> list[str]:
     """Every fault rule needs SQL gating text, and a SQL startup holdoff or Guideline 36 mode delay must be named in it."""
     out = []
@@ -59,8 +75,19 @@ def gate_problems() -> list[str]:
             out.append(f"rule_math_gate.py: no gating text for {rid}")
             continue
         sql = rule["sql"]
-        if ("startup_ok" in sql) != ("Startup holdoff of" in g["gate"]) or ("mode_stable" in sql) != ("Guideline 36 mode delay" in g["gate"]):
+        gate = g["gate"]
+        if not gate.strip():
+            out.append(f"rule_math_gate.py: {rid} has an empty gating text")
+            continue
+        if ("startup_ok" in sql) != ("Startup holdoff of" in gate) or ("mode_stable" in sql) != ("Guideline 36 mode delay" in gate):
             out.append(f"rule_math_gate.py: {rid} gating text does not match the SQL holdoff / mode delay")
+        defaults = _internal_defaults(rid)
+        for phrase, pattern, key in (("Startup holdoff", _HOLDOFF_MIN, "STARTUP_DELAY_MIN"), ("Guideline 36 mode delay", _MODE_MIN, "MODE_DELAY_MIN")):
+            m = pattern.search(gate)
+            if m and float(m.group(1)) != float(defaults[key]):
+                out.append(f"rule_math_gate.py: {rid} says {phrase} {m.group(1)} min, the rule default ({key}) is {defaults[key]:g} min")
+        if "operating_mode_status" in sql and not _OPERATING_MODE.search(gate):
+            out.append(f"rule_math_gate.py: {rid} SQL gates on the operating mode status, the gating text does not name the operating-mode gate")
     return out
 
 

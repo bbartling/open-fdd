@@ -222,3 +222,109 @@ def test_mutation_b_an_invalid_escape_in_a_math_string_is_caught():
     compile_clean(code_of(nbformat.v4.new_code_cell('label = "\\\\lvert"')), "cell")      # an escaped backslash is fine
     with pytest.raises((SyntaxWarning, DeprecationWarning, SyntaxError)):
         compile_clean(code_of(nbformat.v4.new_code_cell('label = "\\lvert"')), "cell")   # a bare \l is not
+
+
+# ------------------------------------------------------------------------------ valid escapes in math strings
+
+
+def _non_raw_backslash_strings(src: str) -> list[str]:
+    """STRING tokens that contain a backslash and have no ``r`` prefix (a LaTeX ``varepsilon`` that compiles but holds a vertical tab)."""
+    import io
+    import tokenize
+
+    bad = []
+    for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+        if tok.type == tokenize.STRING and "\\" in tok.string:
+            prefix = tok.string[: len(tok.string) - len(tok.string.lstrip("rRbBuUfF"))]
+            if "r" not in prefix.lower():
+                bad.append(f"line {tok.start[0]}: {tok.string[:40]}")
+    return bad
+
+
+def _control_chars_in_math(tables) -> list[str]:
+    import re
+
+    pat, bad = re.compile(r"[\x07\x08\x0b\x0c\r\t]"), []
+
+    def walk(v, where):
+        if isinstance(v, str):
+            if pat.search(v):
+                bad.append(f"{where}: {v[:40]!r}")
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                walk(k, where)
+                walk(x, f"{where}[{k!r}]")
+        elif isinstance(v, (list, tuple)):
+            for i, x in enumerate(v):
+                walk(x, f"{where}[{i}]")
+
+    for name, t in tables.items():
+        walk(t, name)
+    return bad
+
+
+def _math_tables():
+    from open_fdd.notebook.rule_math import GATE, MATH, NAMES
+
+    return {"MATH": MATH, "GATE": GATE, "NAMES": NAMES}
+
+
+def test_every_backslash_string_in_the_math_modules_is_raw():
+    files = sorted((ROOT / "open_fdd" / "notebook").glob("rule_math*.py"))
+    assert len(files) >= 4
+    for f in files:
+        assert _non_raw_backslash_strings(f.read_text(encoding="utf-8")) == [], f.name
+
+
+def test_no_control_character_in_a_math_string():
+    assert _control_chars_in_math(_math_tables()) == []
+
+
+def test_mutation_c_a_dropped_raw_prefix_on_a_valid_escape_is_caught():
+    """The FC15 case of #1966: the equation symbol without its ``r`` prefix compiles clean, and holds a vertical tab."""
+    src = (ROOT / "open_fdd" / "notebook" / "rule_math_a.py").read_text(encoding="utf-8")
+    bs = chr(92)
+    target = 'r"' + bs + 'varepsilon_{in}"'
+    assert target in src
+    mutated = src.replace(target, target[1:], 1)                      # drop the r prefix
+    compile_clean(mutated, "rule_math_a.py")                                  # it compiles clean: the compile test cannot see it
+    assert _non_raw_backslash_strings(mutated)                                # (a) sees it
+    ns: dict = {}
+    exec(compile(mutated, "rule_math_a.py", "exec"), ns)
+    assert _control_chars_in_math({"MATH": ns["MATH"]}), "(b) sees the vertical tab"
+
+
+def test_mutation_d_a_wrong_holdoff_duration_in_the_gating_text_is_caught(monkeypatch):
+    from open_fdd.notebook import text
+    from open_fdd.notebook.rule_math import GATE
+
+    assert "Startup holdoff of 10" in GATE["AHU-SATDEV"]["gate"]
+    monkeypatch.setitem(GATE, "AHU-SATDEV", dict(GATE["AHU-SATDEV"], gate=GATE["AHU-SATDEV"]["gate"].replace("Startup holdoff of 10", "Startup holdoff of 1800")))
+    assert any("AHU-SATDEV" in p and "1800" in p for p in text.gate_problems())
+
+
+def test_mutation_d_a_wrong_mode_delay_in_the_gating_text_is_caught(monkeypatch):
+    from open_fdd.notebook import text
+    from open_fdd.notebook.rule_math import GATE
+
+    assert "(10 min)" in GATE["FC1"]["gate"]
+    monkeypatch.setitem(GATE, "FC1", dict(GATE["FC1"], gate=GATE["FC1"]["gate"].replace("(10 min)", "(30 min)")))
+    assert any("FC1" in p and "mode delay" in p for p in text.gate_problems())
+
+
+def test_mutation_d_an_empty_gating_text_is_caught(monkeypatch):
+    from open_fdd.notebook import text
+    from open_fdd.notebook.rule_math import GATE
+
+    monkeypatch.setitem(GATE, "FC4", dict(GATE["FC4"], gate=""))
+    assert any("FC4" in p for p in text.gate_problems())
+
+
+def test_a_rule_gated_on_the_operating_mode_names_it(monkeypatch):
+    from open_fdd.notebook import _data, text
+    from open_fdd.notebook.rule_math import GATE
+
+    ids = [r for r, v in _data.pack()["rules"].items() if "operating_mode_status" in v["sql"]]
+    assert {"VAV-6", "PID-HUNT-1"} <= set(ids)
+    monkeypatch.setitem(GATE, "VAV-6", dict(GATE["VAV-6"], gate="No fan test: any sample counts."))
+    assert any("VAV-6" in p and "operating" in p for p in text.gate_problems())

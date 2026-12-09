@@ -18,19 +18,19 @@ R("VAV-2",
 R("VAV-3",
   "Reheating the supply air on a hot day is wasted energy: it points to an overcooled supply, a bad zone setpoint or a leaking reheat valve.",
   r"""c(t)=\dot V(t)>q_{on}\ \land\ T_{oa}(t)>T_{hot}\ \land\ h(t)>h_{max}""",
-  [("\\dot V", "box airflow, L/s"), ("T_{oa}", "outdoor air temperature, degC"), ("h", "reheat valve command, %"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
+  [(r"\dot V", "box airflow, L/s"), ("T_{oa}", "outdoor air temperature, degC"), ("h", "reheat valve command, %"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
    ("T_{hot}", "warm-weather outdoor limit", "reheat_oat"), ("h_{max}", "reheat valve limit", "reheat_pct")])
 
 R("VAV-4",
   "A damper that never leaves the fully open position cannot control the zone. Stuck-open dampers over-ventilate or waste fan energy and are reported only after the damper has stayed open for a long time.",
   r"""c(t)=\dot V(t)>q_{on}\ \land\ d(t)>d_{open}\quad\text{held without interruption for}\ H""",
-  [("d", "VAV damper position, %"), ("\\dot V", "box airflow, L/s (an unbound airflow counts as 0)"), ("q_{on}", "air-flowing limit", "flow_on_min"), ("d_{open}", "fully open threshold", "full_open_pct"),
+  [("d", "VAV damper position, %"), (r"\dot V", "box airflow, L/s (an unbound airflow counts as 0)"), ("q_{on}", "air-flowing limit", "flow_on_min"), ("d_{open}", "fully open threshold", "full_open_pct"),
    ("H", "sustain time before the condition counts", "sustain_hours")])
 
 R("VAV-5",
   "A closed damper should pass almost no air. Flow well above that while the damper is nearly shut means the airflow sensor reads high (biased) or the damper position feedback is wrong.",
   r"""c(t)=\dot V(t)>\dot V_{bias}\ \land\ d(t)<d_{closed}""",
-  [("\\dot V", "box airflow, L/s"), ("d", "damper position, %"), ("\\dot V_{bias}", "implausible flow", "flow_bias"), ("d_{closed}", "damper treated as closed", "damper_closed_max")])
+  [(r"\dot V", "box airflow, L/s"), ("d", "damper position, %"), (r"\dot V_{bias}", "implausible flow", "flow_bias"), ("d_{closed}", "damper treated as closed", "damper_closed_max")])
 
 R("VAV-6",
   "When it is cool outside the air handler can supply cool air, so reheat should not be open. Reheat while free cooling is available wastes heating and cooling energy.",
@@ -41,21 +41,21 @@ R("VAV-6",
 R("VAV-7",
   "VAV boxes should modulate between their minimum and maximum airflow. Airflow that is below its minimum setpoint, or that stays flat at a high value, means the minimum is set too high, the damper does not modulate or the flow sensor is wrong.",
   r"""c(t)=\underbrace{\dot V<\dot V_{min,sp}}_{\text{below minimum}}\ \lor\ \underbrace{\sigma<\sigma_{max}\land\mu>\mu_{min}}_{\text{fixed high flow}}\ \lor\ \underbrace{\dot V_{min,sp}>\dot V_{hi}\land\sigma<\sigma_{max}}_{\text{minimum set too high}}""",
-  [("\\dot V", "box airflow, L/s"), ("\\dot V_{min,sp}", "airflow minimum setpoint, L/s (when mapped)"), ("\\sigma, \\mu", "standard deviation and mean of the airflow over the trailing hour (at least 6 samples)"),
-   ("\\sigma_{max}", "flat-flow standard deviation", "fixed_flow_max_std"), ("\\mu_{min}", "high-flow mean", "fixed_flow_min_mean"), ("\\dot V_{hi}", "excessive minimum setpoint", "high_min_flow_sp")],
+  [(r"\dot V", "box airflow, L/s"), (r"\dot V_{min,sp}", "airflow minimum setpoint, L/s (when mapped)"), (r"\sigma, \mu", "standard deviation and mean of the airflow over the trailing hour (at least 6 samples)"),
+   (r"\sigma_{max}", "flat-flow standard deviation", "fixed_flow_max_std"), (r"\mu_{min}", "high-flow mean", "fixed_flow_min_mean"), (r"\dot V_{hi}", "excessive minimum setpoint", "high_min_flow_sp")],
   note="The below-minimum test has no airflow floor: a box starved below its minimum is the fault. " + unused("flow_on_min"),
   piecewise=True)
 
 R("VAV-AHU-LEAVE",
   "A VAV box's discharge air should be near the air handler's supply temperature unless it reheats. A large difference points to a broken reheat, a bad sensor or a box that is out of control. Needs the VAV-to-AHU feed relationship.",
   r"""c(t)=\dot V(t)>q_{on}\ \land\ \big\lvert T_{box}(t)-T_{ahu}(t)\big\rvert>\Delta""",
-  [("T_{box}", "VAV discharge air temperature, degC"), ("T_{ahu}", "parent air handler discharge air temperature (from the fedBy relationship), degC"), ("\\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"), ("\\Delta", "allowed difference", "delta")])
+  [("T_{box}", "VAV discharge air temperature, degC"), ("T_{ahu}", "parent air handler discharge air temperature (from the fedBy relationship), degC"), (r"\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"), (r"\Delta", "allowed difference", "delta")])
 
 R("VAV-REHEAT",
   "With the reheat valve open and air flowing, the box discharge should be warmer than the air arriving from the duct. No temperature rise means a stuck or failed reheat valve or coil.",
   r"""c(t)=\dot V(t)>q_{on}\ \land\ h(t)>h_{cmd}\ \land\ T_{dis}(t)-T_{in}(t)<\Delta T_{min}""",
-  [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), ("\\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
-   ("h_{cmd}", "reheat command that should heat", "reheat_cmd"), ("\\Delta T_{min}", "minimum temperature rise", "min_rise")])
+  [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), (r"\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
+   ("h_{cmd}", "reheat command that should heat", "reheat_cmd"), (r"\Delta T_{min}", "minimum temperature rise", "min_rise")])
 
 # ---------------------------------------------------------------- FCU
 R("FCU-SENSOR-NULL",
@@ -67,17 +67,17 @@ R("FCU-SENSOR-NULL",
 R("FCU-VALVE-PASS-HTG",
   "With both valves commanded shut the discharge air should be at about the zone temperature. Discharge much warmer than the zone means the heating valve is passing hot water.",
   r"""c(t)=F\ \land\ h\le 5\ \land\ k\le 5\ \land\ T_{sa}-T_z>\Delta""",
-  [("T_{sa}, T_z", "discharge and zone air temperature, degC"), ("h, k", "heating and cooling valve commands, % (shut means at most 5 %)"), ("F", "fan on"), ("\\Delta", "pass-through temperature difference", "pass_delta")])
+  [("T_{sa}, T_z", "discharge and zone air temperature, degC"), ("h, k", "heating and cooling valve commands, % (shut means at most 5 %)"), ("F", "fan on"), (r"\Delta", "pass-through temperature difference", "pass_delta")])
 
 R("FCU-VALVE-PASS-CLG",
   "With both valves commanded shut the discharge air should be at about the zone temperature. Discharge much colder than the zone means the cooling valve is passing chilled water.",
   r"""c(t)=F\ \land\ h\le 5\ \land\ k\le 5\ \land\ T_z-T_{sa}>\Delta""",
-  [("T_{sa}, T_z", "discharge and zone air temperature, degC"), ("h, k", "heating and cooling valve commands, % (shut means at most 5 %)"), ("F", "fan on"), ("\\Delta", "pass-through temperature difference", "pass_delta")])
+  [("T_{sa}, T_z", "discharge and zone air temperature, degC"), ("h, k", "heating and cooling valve commands, % (shut means at most 5 %)"), ("F", "fan on"), (r"\Delta", "pass-through temperature difference", "pass_delta")])
 
 R("FCU-HTG-COIL",
   "With the heating valve (almost) fully open the discharge air should be warmer than the zone by a clear margin. A small rise means the coil, valve or hot water supply is not delivering.",
   r"""c(t)=F\ \land\ h\ge v_{open}\ \land\ T_{sa}-T_z<\Delta T_{min}""",
-  [("T_{sa}, T_z", "discharge and zone air temperature, degC"), ("h", "heating valve command, %"), ("F", "fan on"), ("v_{open}", "valve open threshold", "valve_open"), ("\\Delta T_{min}", "minimum rise", "coil_delta")])
+  [("T_{sa}, T_z", "discharge and zone air temperature, degC"), ("h", "heating valve command, %"), ("F", "fan on"), ("v_{open}", "valve open threshold", "valve_open"), (r"\Delta T_{min}", "minimum rise", "coil_delta")])
 
 R("FCU-CLG-COIL",
   "With the cooling valve (almost) fully open and heating shut, the discharge air should be colder than the zone. Discharge that is not colder means the cooling coil, valve or chilled water supply is not delivering.",
@@ -92,13 +92,13 @@ R("FCU-DAMPER-POS",
 R("FCU-CO2-DAMPER",
   "High carbon dioxide means the zone needs more fresh air. If the outdoor-air damper stays nearly closed then, the zone is under-ventilated.",
   r"""c(t)=F\ \land\ 300\le \mathrm{CO_2}(t)\ \land\ \mathrm{CO_2}(t)>C_{hi}\ \land\ d_{cmd}(t)<d_{low}""",
-  [("\\mathrm{CO_2}", "zone carbon dioxide, ppm (readings below 300 ppm are invalid and ignored)"), ("d_{cmd}", "outdoor-air damper command, %"), ("F", "fan on"),
+  [(r"\mathrm{CO_2}", "zone carbon dioxide, ppm (readings below 300 ppm are invalid and ignored)"), ("d_{cmd}", "outdoor-air damper command, %"), ("F", "fan on"),
    ("C_{hi}", "high CO2 limit", "co2_high_ppm"), ("d_{low}", "low damper command", "damper_low")])
 
 R("FCU-DEADBAND",
   "The cooling and heating setpoints need a gap between them. If the gap collapses the unit heats and cools against itself. The rule counts all time with a collapsed gap.",
   r"""c(t)=T_{clg,sp}(t)-T_{htg,sp}(t)<\Delta_{db}""",
-  [("T_{clg,sp}, T_{htg,sp}", "zone cooling and heating air temperature setpoints, degC"), ("\\Delta_{db}", "minimum deadband", "deadband")],
+  [("T_{clg,sp}, T_{htg,sp}", "zone cooling and heating air temperature setpoints, degC"), (r"\Delta_{db}", "minimum deadband", "deadband")],
   note="No confirmation delay: the rule adds up the time the condition is true.")
 
 R("FCU-MODE-CYCLE",
@@ -117,7 +117,7 @@ R("WX-1",
 R("UTIL-INTERVAL",
   "The building automation system's energy for each interval should match the utility meter. A mean absolute difference above the limit means a mapping, scaling or timing error on the BAS meter.",
   r"""c=\frac{1}{n}\sum_{i=1}^{n}\big\lvert E_{bas,i}-E_{util,i}\big\rvert>\mathrm{MAE}_{max}""",
-  [("E_{bas,i}, E_{util,i}", "BAS and utility energy for interval i, kWh (BAS power is integrated when no energy point exists)"), ("\\mathrm{MAE}_{max}", "mean absolute error limit", "util_interval_mae")],
+  [("E_{bas,i}, E_{util,i}", "BAS and utility energy for interval i, kWh (BAS power is integrated when no energy point exists)"), (r"\mathrm{MAE}_{max}", "mean absolute error limit", "util_interval_mae")],
   note="A single window-level check: a fault reports 720 h (one month) of fault time. SQL only (no pandas twin).", kind="metric")
 
 R("UTIL-MONTHLY",
@@ -136,17 +136,17 @@ R("AVG-ZONE-TEMP",
 R("FAN-RUNTIME-HOURS",
   "A summary, not a fault: how many hours the supply fan was commanded on. Each sample holds the time until the next one; a gap longer than one hour counts as unknown.",
   r"""H_{fan}=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[u_i>0.5\big]""",
-  [("u_i", "supply fan command at sample i, 0-1"), ("\\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)")], kind="metric")
+  [("u_i", "supply fan command at sample i, 0-1"), (r"\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)")], kind="metric")
 
 R("FAULT-ELAPSED-HOURS",
   "A summary: hours the zone temperature was outside the comfort band, and their share of the covered time. It looks at the zone temperature only, not at other rules.",
   r"""H=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[T_{z,i}<T_{lo}\ \lor\ T_{z,i}>T_{hi}\big],\qquad \mathrm{fault\_pct}=100\,\frac{H}{H_{covered}}""",
-  [("T_{z,i}", "zone air temperature, degC"), ("\\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)"), ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")], kind="metric")
+  [("T_{z,i}", "zone air temperature, degC"), (r"\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)"), ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")], kind="metric")
 
 R("ZONE-COMFORT-PCT",
   "A summary: the share of time the zone temperature stayed in the comfort band.",
   r"""\mathrm{comfort\_pct}=100\,\frac{\sum_i \Delta t_i\cdot\mathbb{1}\big[T_{lo}\le T_{z,i}\le T_{hi}\big]}{\sum_i \Delta t_i}""",
-  [("T_{z,i}", "zone air temperature, degC"), ("\\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)"), ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")], kind="metric")
+  [("T_{z,i}", "zone air temperature, degC"), (r"\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)"), ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")], kind="metric")
 
 # ---------------------------------------------------------------- trim, valve leakage
 R("TRIM-1",
@@ -158,7 +158,7 @@ R("VLV-1",
   "A cooling valve commanded closed should leave the supply air unchanged. Supply air that is colder than its setpoint or than the mixed air means the valve is leaking chilled water.",
   r"""c(t)=k\le 5\ \land\ \big(T_{sa}<T_{sp}-\varepsilon\ \lor\ T_{sa}<T_{ma}-\delta\big)""",
   [("T_{sa}, T_{sp}, T_{ma}", "supply air temperature, its setpoint and the mixed air temperature, degC"), ("k", "cooling valve command, % (closed means at most 5 %)"),
-   ("\\varepsilon", "supply error", "sat_err"), ("\\delta", "leak delta against mixed air", "mat_leak_delta")])
+   (r"\varepsilon", "supply error", "sat_err"), (r"\delta", "leak delta against mixed air", "mat_leak_delta")])
 
 # ---------------------------------------------------------------- sensor validation
 R("SV-RANGE",
@@ -172,12 +172,12 @@ R("SV-FLATLINE",
   "A sensor whose value does not change at all for an hour is frozen: a failed transmitter, a stale gateway or a point stuck at the last value.",
   r"""c_s(t)=\max_{\tau\in[t-H,\,t]}x_s(\tau)-\min_{\tau\in[t-H,\,t]}x_s(\tau)\le\theta_s""",
   [("x_s", "reading of sensor s; 14 roles are checked (air and water temperatures and relative humidities)"), ("H", "flatline window", "flatline_hours"),
-   ("\\theta_s", "flatline tolerance: this parameter for temperatures, a fixed 0.1 % for relative humidity", "flatline_tol")])
+   (r"\theta_s", "flatline tolerance: this parameter for temperatures, a fixed 0.1 % for relative humidity", "flatline_tol")])
 
 R("SV-SPIKE",
   "A sample-to-sample jump larger than any physical change is a glitch: a loose wire, a bad conversion or a reconnecting device.",
   r"""c_s(t)=\big\lvert x_s(t)-x_s(t^-)\big\rvert>\Delta_s,\qquad t-t^-\le 30\ \text{min}""",
-  [("x_s(t^-)", "previous valid sample of sensor s"), ("\\Delta_s", "spike limit of the sensor role (for example 20 K for outdoor air); from `open_fdd/data/sensor_sweep_limits.json`, scaled per quantity", "spike_scale_temperature")],
+  [("x_s(t^-)", "previous valid sample of sensor s"), (r"\Delta_s", "spike limit of the sensor role (for example 20 K for outdoor air); from `open_fdd/data/sensor_sweep_limits.json`, scaled per quantity", "spike_scale_temperature")],
   note="A longer gap between the two samples is not tested (the data is unknown, see SV-STALE).")
 
 R("SV-RATE",
@@ -197,13 +197,13 @@ R("XS-CLIP",
   "A transmitter that reaches its full scale saturates there, and the values pile up at a round number (for example 2000 ppm CO2). If that top value holds a noticeable share of the samples, the sensor is clipped.",
   r"""c_s(t)=x_s(t)=x_{top}(s)\ \land\ x_{top}\in\text{round steps}\ \land\ 100\,\frac{n_{top}}{n}\ge p\ \land\ x_{min}<x_{top}""",
   [("x_{top}", "highest value of the role in the window; it must be a multiple of the round step"), ("n_{top}, n", "samples at the top and all valid samples"), ("p", "clip share, %", "clip_share"),
-   ("\\text{step}", "round step for CO2 (100 ppm), static pressure (25 Pa) and flow (50 L/s)", "co2_round")],
+   (r"\text{step}", "round step for CO2 (100 ppm), static pressure (25 Pa) and flow (50 L/s)", "co2_round")],
   note="Checked per role (CO2, duct static, airflow).")
 
 R("XS-COPY",
   "Two different temperatures that match to within a tiny tolerance while they move are probably one signal bound twice (a copied point or a wrong mapping).",
   r"""c(t)=\big\lvert T_a(t)-T_b(t)\big\rvert\le\varepsilon\ \ \text{for a run of samples in which}\ \max T_a-\min T_a\ge\delta""",
-  [("T_a, T_b", "one of five pairs: return and discharge air, mixed and discharge air, mixed and return air, zone and discharge air, zone and terminal-unit discharge air, degC"), ("\\varepsilon", "copy tolerance", "copy_tol"), ("\\delta", "minimum change over the run", "change_min")],
+  [("T_a, T_b", "one of five pairs: return and discharge air, mixed and discharge air, mixed and return air, zone and discharge air, zone and terminal-unit discharge air, degC"), (r"\varepsilon", "copy tolerance", "copy_tol"), (r"\delta", "minimum change over the run", "change_min")],
   piecewise=True)
 
 R("XS-MIX",
@@ -221,4 +221,4 @@ NAMES = {
 R("DMP-1",
   "A damper commanded closed should block outdoor air. If the mixed air still tracks the outdoor air closely, the damper or its seals leak and the unit takes in uncontrolled outdoor air.",
   r"""c(t)=d_{oa}(t)\le 5\ \land\ \lvert T_{ma}(t)-T_{oa}(t)\rvert<\delta""",
-  [("d_{oa}", "outdoor-air damper command, % (closed means at most 5 %)"), ("T_{ma}, T_{oa}", "mixed and outdoor air temperature, degC"), ("\\delta", "leak temperature difference", "leak_delta")])
+  [("d_{oa}", "outdoor-air damper command, % (closed means at most 5 %)"), ("T_{ma}, T_{oa}", "mixed and outdoor air temperature, degC"), (r"\delta", "leak temperature difference", "leak_delta")])
