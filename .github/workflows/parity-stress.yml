@@ -1,7 +1,8 @@
 # Parity stress, large tiers: SI pandas == SQL == SPARQL client on 4x3 (4 equipment, 3 days) and 8x7 (8 equipment,
 # 7 days) synthetic datasets, basic and edge profiles, plus standalone PostgreSQL at the same sizes. Runs nightly on
 # master and by workflow_dispatch before each release (the release checklist links the run). Any disagreeing path, a
-# skipped leg or an error fails the run. The PR tier (2x3) is in parity.yml. Tiers: docs/rules/parity-harness.md.
+# skipped leg or an error fails the run. Seed 0 and the PostgreSQL job also run the analytics leg: every sql/analytics
+# query, SQL == pandas twin, per-query times in the job summary (#1957). The PR tier (2x3) is in parity.yml. Tiers: docs/rules/parity-harness.md.
 # Five reproducible 4x3 generator seeds cover each profile (#1639). Seed 0 retains the canonical delta pins;
 # additional seeds use the existing noncanonical compare policy, not seed-0 expected deltas. Keep 8x7 at seed 0.
 name: parity stress (nightly / pre-release)
@@ -59,10 +60,12 @@ jobs:
           SIZE: ${{ matrix.size }}
           PROFILE: ${{ matrix.profile }}
           SEED: ${{ matrix.seed }}
+          ANALYTICS: ${{ matrix.seed == 0 && '--analytics' || '' }}
         run: |
           set -o pipefail
           echo "Reproduce: profile=$PROFILE seed=$SEED size=$SIZE"
-          python tests/parity/stress.py --engines duckdb,duckdb-parquet --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" --sparql --out "$RUNNER_TEMP/stress.json"
+          # $ANALYTICS (seed 0 only): every sql/analytics query on DuckDB, SQL == pandas, with per-query times in the job summary
+          python tests/parity/stress.py --engines duckdb,duckdb-parquet --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" --sparql $ANALYTICS --out "$RUNNER_TEMP/stress.json"
       - name: Inject profile, every silent rule fires and pandas == SQL (once per run)
         if: matrix.size == '4x3' && matrix.profile == 'basic' && matrix.seed == 0
         env:
@@ -115,7 +118,13 @@ jobs:
           POSTGRES_TEST_URL: postgres://postgres:example@localhost:5432/postgres
           SIZE: ${{ matrix.size }}
           PROFILE: ${{ matrix.profile }}
-        run: python tests/parity/stress.py --engines duckdb,postgres --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE"
+        run: python tests/parity/stress.py --engines duckdb,postgres --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --analytics --out "$RUNNER_TEMP/stress-pg.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: parity-stress-postgres-${{ matrix.size }}-${{ matrix.profile }}
+          path: ${{ runner.temp }}/stress-pg.json
+          if-no-files-found: ignore
 
   rdf-parity:
     name: RDF parity
