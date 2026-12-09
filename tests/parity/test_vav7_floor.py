@@ -24,8 +24,10 @@ MIN_FLOW = 50.0    # L/s, the box minimum
 RULE = "VAV-7"
 
 
-def _dataset(flow):
-    """One VAV for HOURS hours: run proof on, flow held at ``flow`` L/s, minimum at MIN_FLOW L/s."""
+def _dataset(flow, fan=True):
+    """One VAV for HOURS hours: run proof on, flow held at ``flow`` L/s, minimum at MIN_FLOW L/s.
+
+    ``fan=False`` leaves the fan points unbound (#1935): the run gate is then the airflow proof."""
     ds = generate(0, 4, 3, "basic")
     eq = ds.equipment[0]   # the parity datasets hold AHU-shaped frames; the rule only reads its roles
     rows = [dict(r) for r in ds.history if r["equipment_id"] == eq["equipment_id"]]
@@ -33,12 +35,15 @@ def _dataset(flow):
     for r in rows:
         r.update(operating_status=1.0, discharge_air_volume_flow_rate=flow, discharge_air_volume_flow_rate_minimum=MIN_FLOW)
         # the fan is the run proof (pandas' fan_running gate falls back to airflow > 23.6 L/s only without one)
-        r.update(supply_fan_operating_status=1.0, supply_fan_command=1.0)
+        if fan:
+            r.update(supply_fan_operating_status=1.0, supply_fan_command=1.0)
+        else:
+            r.update(supply_fan_operating_status=None, supply_fan_command=None)
     return dataclasses.replace(ds, history=rows, equipment=[eq])
 
 
-def _hours(flow):
-    ds = _dataset(flow)
+def _hours(flow, fan=True):
+    ds = _dataset(flow, fan)
     ad = DuckDBAdapter()
     ad.load(ds)
     try:
@@ -63,3 +68,13 @@ def test_below_minimum_faults_in_sql_and_pandas(flow):
 def test_at_minimum_is_clear():
     sql, pandas = _hours(MIN_FLOW)
     assert sql == 0.0 and pandas == 0.0
+
+
+@pytest.mark.parametrize("flow,faults", [(2.0, False), (20.0, False), (30.0, True)])
+def test_no_fan_point_gates_on_airflow_proof(flow, faults):
+    """#1935: with no fan point the run gate is airflow > 23.59735 L/s, in SQL and in pandas.
+
+    2 and 20 L/s are below the proof (not running, no fault); 30 L/s is above it and under the 50 L/s minimum."""
+    sql, pandas = _hours(flow, fan=False)
+    assert (pandas > 0) is faults
+    assert sql == pytest.approx(pandas, abs=0.02)
