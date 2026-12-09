@@ -40,8 +40,9 @@ h AS (
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
-      WHEN discharge_air_volume_flow_rate IS NOT NULL AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}} THEN 1
-      ELSE 1
+      -- No fan point (#1935): airflow above the 23.59735 L/s proof is the run gate, as pandas' resolve_fan_running; no airflow is not running.
+      WHEN discharge_air_volume_flow_rate IS NOT NULL AND discharge_air_volume_flow_rate > 23.59735 THEN 1
+      ELSE 0
     END AS fan_on
   FROM d
 ),
