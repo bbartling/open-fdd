@@ -18,7 +18,10 @@ def test_supply_tol_alone_still_sets_eps_sat(rule_id):
     assert "0.277778 * 0.277778" in sql
 
 
-def test_fc12_ignores_both_keys():
-    """FC12 exposes eps_sat / supply_tol but its SQL uses neither: every combination renders the same."""
-    base = render("FC12")
-    assert render("FC12", overrides={"eps_sat": 1.666667, "supply_tol": 0.277778}) == base
+@pytest.mark.parametrize("rule_id", ["FC8", "FC12"])
+def test_eps_sat_and_supply_tol_reach_the_sql(rule_id):
+    """#1914: FC12 now reads eps_sat as pandas does; a saved eps_sat still wins over supply_tol, and supply_tol alone sets it."""
+    base = render(rule_id)
+    both = render(rule_id, overrides={"eps_sat": 1.666667, "supply_tol": 0.277778})
+    assert both != base and "1.666667" in both and "0.277778" not in both
+    assert "0.277778" in render(rule_id, overrides={"supply_tol": 0.277778})
