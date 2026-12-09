@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+os.environ.setdefault("MPLBACKEND", "Agg")      # headless: the library does not choose a backend
+
 nbformat = pytest.importorskip("nbformat")
 pytest.importorskip("pandas")
 pytest.importorskip("duckdb")
@@ -328,3 +330,30 @@ def test_a_rule_gated_on_the_operating_mode_names_it(monkeypatch):
     assert {"VAV-6", "PID-HUNT-1"} <= set(ids)
     monkeypatch.setitem(GATE, "VAV-6", dict(GATE["VAV-6"], gate="No fan test: any sample counts."))
     assert any("VAV-6" in p and "operating" in p for p in text.gate_problems())
+
+
+def test_the_index_lists_error_verdicts(gen, tmp_path):
+    from open_fdd.notebook import _data
+
+    ids = _data.rule_ids()
+    verdicts = {r: "MATCH" for r in ids}
+    verdicts[ids[0]], verdicts[ids[1]], verdicts[ids[2]] = "PANDAS ERROR", "SQL ERROR", "NOT COMPARED"
+    gen.write_index(tmp_path, gen.family_rules(ids), verdicts, 1)
+    text = (tmp_path / "README.md").read_text(encoding="utf-8")
+    for label in ("Pandas error 1", "Sql error 1", "Not compared 1"):
+        assert label in text
+    assert {"PANDAS ERROR", "SQL ERROR", "NOT COMPARED"} <= set(gen.VERDICTS) and "MISMATCH" not in gen.OK_VERDICTS
+
+
+def test_a_failing_pandas_twin_shows_its_cause(monkeypatch):
+    """The runner turns a raise into status ERROR and keeps the message in the notes: the notebook verdict and error carry it."""
+    from open_fdd import notebook as nb
+    from open_fdd.rules import RULES_BY_ID
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(RULES_BY_ID["FC15"], "compute", boom)
+    res = nb.rule("FC15").compare(nb.dataset(1, 1))
+    assert res.verdict == "PANDAS ERROR"
+    assert "boom" in str(res.ev.error)

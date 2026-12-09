@@ -36,7 +36,8 @@ from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook  # noqa: 
 
 SEED, EQUIPS, DAYS = 0, 2, 7
 PUBLISHED = "https://github.com/bbartling/open-fdd/blob/notebooks/"
-VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT"]
+VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT", "PANDAS ERROR", "SQL ERROR", "NOT COMPARED"]
+OK_VERDICTS = {"MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"}      # any other verdict fails the build
 INSTALL = ('%pip install -q "open-fdd[notebook]"\n'
            '# Working in a checkout of the repository?  pip install -e ".[notebook]"\n'
            '# Before the release that ships open_fdd.notebook is on PyPI:  pip install "open-fdd[notebook] @ git+https://github.com/bbartling/open-fdd"')
@@ -310,6 +311,7 @@ def main() -> int:
         ap.error(f"--only: one of {', '.join(FAMILIES)}, analytics, all")
     global STAMP
     STAMP = args.stamp
+    os.environ.setdefault("MPLBACKEND", "Agg")      # headless; the library does not set a backend
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -343,6 +345,10 @@ def main() -> int:
 
         write_index(out, family_rules(_data.rule_ids()), verdicts, len(_data.analytics_names()))
         print("README.md: index written")
+        bad = {r: v for r, v in verdicts.items() if v not in OK_VERDICTS}
+        if bad:
+            print("rules with a verdict that fails the build: " + ", ".join(f"{r} ({v})" for r, v in sorted(bad.items())), file=sys.stderr)
+            return 1
     return 0
 
 
