@@ -21,6 +21,10 @@ h AS (
     damper_position AS dmp,
     supply_fan_command,
     supply_fan_operating_status,
+    -- #1922: the control-loop gate (pandas operational_gate kind control_loop) also needs operating_mode_status on. A bound mode
+    -- (any value in the equipment's history) turns off the samples where it is missing or 0; no mode bound leaves the gate to the fan.
+    CASE WHEN MAX(operating_mode_status) OVER (PARTITION BY equipment_id) IS NULL THEN 1
+         WHEN operating_mode_status > 0.05 THEN 1 ELSE 0 END AS mode_on,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
@@ -36,6 +40,7 @@ cond AS (
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
+      WHEN mode_on = 0 THEN 0
       WHEN dmp IS NULL THEN 0
       WHEN COALESCE(discharge_air_volume_flow_rate, 0) > {{FLOW_ON_MIN}} AND dmp > {{FULL_OPEN_PCT}} THEN 1
       ELSE 0

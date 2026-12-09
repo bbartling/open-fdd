@@ -30,7 +30,10 @@ hb AS (
     cooling_valve_position_command,
     heating_valve_position_command,
     damper_position,
-    COALESCE(operating_mode_status, 1.0) AS loop_on,
+    -- #1922: a bound mode (any value in the equipment's history) turns off the samples where it is missing or 0, as pandas
+    -- operational_gate (control_loop) does; no mode bound leaves the gate to the fan.
+    CASE WHEN MAX(operating_mode_status) OVER (PARTITION BY equipment_id) IS NULL THEN 1.0
+         WHEN operating_mode_status > 0.05 THEN 1.0 ELSE 0.0 END AS loop_on,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END

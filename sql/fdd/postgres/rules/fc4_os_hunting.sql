@@ -28,6 +28,10 @@ h AS (
     outdoor_air_intake_damper_position_command AS oa_d,
     cooling_valve_position_command AS clg,
     heating_valve_position_command AS htg,
+    -- #1922: the control-loop gate (pandas operational_gate kind control_loop) also needs operating_mode_status on. A bound mode
+    -- (any value in the equipment's history) turns off the samples where it is missing or 0; no mode bound leaves the gate to the fan.
+    CASE WHEN MAX(operating_mode_status) OVER (PARTITION BY equipment_id) IS NULL THEN 1
+         WHEN operating_mode_status > 0.05 THEN 1 ELSE 0 END AS mode_on,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1.0 ELSE 0.0 END
       WHEN supply_fan_command IS NULL THEN NULL
@@ -52,6 +56,7 @@ modes AS (
       WHEN htg IS NOT NULL AND htg > 0 THEN 4
       ELSE 1
     END AS op_mode,
+    mode_on,
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN rps.operating_status > 0.05 THEN 1 ELSE 0 END AS proven
   FROM h
   LEFT JOIN rps USING (equipment_id, timestamp_utc)
@@ -88,6 +93,7 @@ hourly AS (
   SELECT
     m.equipment_id,
     m.timestamp_utc,
+    m.mode_on,
     COALESCE(hc.entries_min_oa, 0) AS entries_min_oa,
     COALESCE(hc.entries_econ, 0) AS entries_econ,
     COALESCE(hc.entries_mech, 0) AS entries_mech,
@@ -102,6 +108,7 @@ base AS (
     timestamp_utc,
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
+      WHEN mode_on = 0 THEN 0
       WHEN entries_min_oa > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_econ > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_mech > {{DELTA_OS_MAX}} THEN 1
