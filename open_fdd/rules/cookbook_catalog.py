@@ -1294,13 +1294,17 @@ def fc15(d, p, poll):
     econ_full = _f(p, "econ_full_open", 0.9)
     clg_inactive = _f(p, "clg_inactive_max", 0.1)
     clg_on = _f(p, "clg_on_min", 0.01)
+    htg_on = _f(p, "htg_on_min", 0.01)
     econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0)
     clg = norm_cmd(d["cooling_valve_position_command"]).fillna(0)
-    delta = d["heating_coil_inlet_air_temperature"] - d["heating_coil_outlet_air_temperature"]
+    htg = norm_cmd(d["heating_valve_position_command"]).fillna(0) if "heating_valve_position_command" in d else pd.Series(0.0, index=d.index)
+    # GL36 FC15 is a RISE across the inactive coil: leaving above entering (the drop was the wrong way round, #1908)
+    delta = d["heating_coil_outlet_air_temperature"] - d["heating_coil_inlet_air_temperature"]
     tol = float(np.sqrt(eps_hcet**2 + eps_hclt**2)) + delta_tsf
     raw = (
         d["heating_coil_inlet_air_temperature"].notna() & d["heating_coil_outlet_air_temperature"].notna()
         & (delta >= tol)
+        & (htg <= htg_on)  # an open heating valve is an active coil
         & (((econ > econ_min) & (clg < clg_inactive)) | ((clg > clg_on) & (econ <= econ_min)) | ((clg > clg_on) & (econ > econ_full)))
     )
     return _gl36_fault(raw, d, p, poll)
@@ -2303,12 +2307,14 @@ RULES: list[CookbookRule] = [
             LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC15", "HW coil ΔT when inactive (GL36 M)", "ahu", ["ahu"],
         ["heating_coil_inlet_air_temperature", "heating_coil_outlet_air_temperature", "outdoor_air_intake_damper_position_command", "cooling_valve_position_command"],
-        "Heating-coil ΔT ≥ √(εHCET² + εHCLT²) + ΔTSF while coil should be inactive.",
+        "Heating-coil temperature rise (leaving − entering) ≥ √(εHCET² + εHCLT²) + ΔTSF while the coil should be inactive.",
         fc15, params=[
             EPS_TEMP_PARAM("eps_hcet", "Heating-coil entering sensor error εHCET"),
             EPS_TEMP_PARAM("eps_hclt", "Heating-coil leaving sensor error εHCLT"),
             DELTA_TSF_PARAM(), ECON_MIN_PARAM(), ECON_FULL_PARAM(),
-            CLG_INACTIVE_PARAM(), CLG_ON_PARAM(), LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            CLG_INACTIVE_PARAM(), CLG_ON_PARAM(),
+            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
 
     # --- AHU additional patterns ---
     CookbookRule("AHU-SATDEV", "SAT deviation from setpoint", "ahu", ["ahu"],

@@ -2407,7 +2407,7 @@
     "econ_full_open": 90.0,
     "delta_supply_fan": 0.305555556,
     "clg_on_min": 1.0,
-    "clg_inactive_max": 1.0,
+    "clg_inactive_max": 10.0,
     "confirm_seconds": 600.0,
     "mix_tol": 0.638888889
    },

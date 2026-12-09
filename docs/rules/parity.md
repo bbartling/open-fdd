@@ -67,7 +67,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fc11"></a>[FC11](sql-cookbook.html#fc11) | match |  |
 | <a id="fc12"></a>[FC12](sql-cookbook.html#fc12) | match |  |
 | <a id="fc13-sat-high"></a>[FC13-SAT-HIGH](sql-cookbook.html#fc13-sat-high) | match |  |
-| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916. |
+| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running. The equipment-on proof also differs (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916). |
 | <a id="fc15"></a>[FC15](sql-cookbook.html#fc15) | match |  |
 | <a id="fc2"></a>[FC2](sql-cookbook.html#fc2) | match |  |
 | <a id="fc3"></a>[FC3](sql-cookbook.html#fc3) | match |  |

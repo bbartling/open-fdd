@@ -190,12 +190,13 @@ R("FC14",
   note="The SQL tests the absolute difference, so a temperature rise across an idle cooling coil also counts. " + unused("clg_inactive_max", "econ_min_pos", "eps_ccet", "eps_cclt", "htg_on_min", "mix_tol"))
 
 R("FC15",
-  "Guideline 36 fault 15. When the heating coil should be idle the air should not change temperature across it. A change means a leaking hot-water valve or a sensor error.",
-  r"""c(t)=h\le h_{on}\ \land\ k\le k_{on}\ \land\ \lvert T_{in}-T_{out}\rvert\ge\sqrt{2}\,\varepsilon+\Delta T_{f}""",
-  [("T_{in}, T_{out}", "heating coil inlet and outlet air temperature, degC (no fallback to other sensors)"), ("h, k", "heating and cooling valve commands, % (unbound counts as 0)"),
-   ("h_{on}", "heating-on limit", "htg_on_min"), ("k_{on}", "cooling-on limit", "clg_on_min"),
-   ("\\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)"), ("\\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
-  note="The SQL tests the absolute difference across the coil. " + unused("clg_inactive_max", "econ_full_open", "econ_min_pos", "eps_hcet", "eps_hclt", "mix_tol"))
+  "Guideline 36 fault 15. When the heating coil should be idle the air should not warm across it. A rise means a leaking hot-water valve or a sensor error.",
+  r"""c(t)=h\le h_{on}\ \land\ \big[(d>d_{min}\land k<k_{off})\lor(k>k_{on}\land d\le d_{min})\lor(k>k_{on}\land d>d_{full})\big]\ \land\ T_{out}-T_{in}\ge\sqrt{\varepsilon_{in}^2+\varepsilon_{out}^2}+\Delta T_{f}""",
+  [("T_{in}, T_{out}", "heating coil inlet and outlet air temperature, degC (no fallback to other sensors)"), ("h, k, d", "heating valve, cooling valve and outdoor-air damper commands, % (unbound counts as 0)"),
+   ("h_{on}", "heating-on limit", "htg_on_min"), ("k_{on}", "cooling-on limit", "clg_on_min"), ("k_{off}", "cooling inactive ceiling", "clg_inactive_max"),
+   ("d_{min}", "economizer minimum position", "econ_min_pos"), ("d_{full}", "economizer full-open position", "econ_full_open"),
+   ("\varepsilon_{in}", "coil entering sensor error", "eps_hcet"), ("\varepsilon_{out}", "coil leaving sensor error", "eps_hclt"), ("\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
+  note="The three states are the economizer, mechanical cooling, and economizer plus mechanical cooling; the pandas twin is the same. " + unused("mix_tol"))
 
 R("FILTER-LOAD",
   "A dirty filter raises the pressure drop across it and makes the fan work harder for the same airflow. Either path flags a filter that needs changing.",

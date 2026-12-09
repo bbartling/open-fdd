@@ -949,19 +949,17 @@ HW coil ΔT when inactive (GL36 M)
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
-| `clg_inactive_max` † | Cooling inactive max | 1 | 0 | 50 | % |
+| `clg_inactive_max` | Cooling inactive max | 10 | 0 | 50 | % |
 | `clg_on_min` | Cooling on min | 1 | 0 | 100 | % |
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `delta_supply_fan` | Supply-fan delta | 0.305556 | 0 | 2.77778 | K |
-| `econ_full_open` † | Econ damper full-open | 90 | 50 | 100 | % |
-| `econ_min_pos` † | Econ damper min pos | 5 | 0 | 50 | % |
-| `eps_hcet` † | HW coil entering eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_hclt` † | HW coil leaving eps | 0.638889 | 0 | 5.55556 | K |
+| `econ_full_open` | Econ damper full-open | 90 | 50 | 100 | % |
+| `econ_min_pos` | Econ damper min pos | 5 | 0 | 50 | % |
+| `eps_hcet` | HW coil entering eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_hclt` | HW coil leaving eps | 0.638889 | 0 | 5.55556 | K |
 | `htg_on_min` | Heating on min | 1 | 0 | 100 | % |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
