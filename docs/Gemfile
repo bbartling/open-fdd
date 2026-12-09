@@ -4,3 +4,5 @@ gem "jekyll", "~> 4.3"
 gem "just-the-docs", "~> 0.10"
 gem "jekyll-seo-tag"
 gem "jekyll-github-metadata"
+# Ruby 3.4 moved bigdecimal out of the default gems; Jekyll still loads it.
+gem "bigdecimal", "~> 3.1"
