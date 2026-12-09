@@ -8,6 +8,8 @@ UTC hour for :func:`diurnal_hourly`), sorted like the SQL.
 
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 LONG_COLUMNS = ("point_key", "equipment_id", "role", "ts_ms", "value")
@@ -26,12 +28,20 @@ def _clean(long: pd.DataFrame, start_ms: int | None, end_ms: int | None) -> pd.D
     return d
 
 
+def _sample_var(s: pd.Series) -> float:
+    """Sample variance (n - 1); exactly 0 for a constant series (the mean of equal floats is not bit-equal to them, so
+    the residuals are rounding noise), as the SQL twins return it."""
+    if len(s) > 1 and s.min() == s.max():
+        return 0.0
+    return s.var(ddof=1)
+
+
 def sensor_stats(long: pd.DataFrame, *, start_ms: int | None = None, end_ms: int | None = None) -> pd.DataFrame:
     """Per point: n, min_val, max_val, avg_val, stddev_val (sample, n - 1; NaN for one sample), first_ms, last_ms."""
     d = _clean(long, start_ms, end_ms)
     g = d.groupby(["point_key", "equipment_id", "role"], dropna=False, sort=True)
     out = g.agg(n=("value", "size"), min_val=("value", "min"), max_val=("value", "max"), avg_val=("value", "mean"),
-                stddev_val=("value", lambda s: s.std(ddof=1)), first_ms=("ts_ms", "min"), last_ms=("ts_ms", "max"))
+                stddev_val=("value", lambda s: math.sqrt(max(_sample_var(s), 0.0)) if len(s) > 1 else float("nan")), first_ms=("ts_ms", "min"), last_ms=("ts_ms", "max"))
     return out.reset_index().sort_values("point_key", kind="stable").reset_index(drop=True)
 
 
@@ -81,7 +91,7 @@ def anomaly_coverage(points: pd.DataFrame, long: pd.DataFrame, *, window: int = 
     (sample variance; NaN below two), is_short (n < window) and is_constant (n >= 2 and min == max)."""
     pts = points[points["role"].isin(list(roles))].loc[:, ["point_key", "equipment_id", "role"]]
     d = _clean(long, start_ms, end_ms)
-    agg = d.groupby("point_key")["value"].agg(n="size", var_val=lambda s: s.var(ddof=1), vmin="min", vmax="max")
+    agg = d.groupby("point_key")["value"].agg(n="size", var_val=_sample_var, vmin="min", vmax="max")
     out = pts.merge(agg, left_on="point_key", right_index=True, how="left")
     out["n"] = out["n"].fillna(0).astype(int)
     out["is_short"] = (out["n"] < int(window)).astype(int)
@@ -104,7 +114,7 @@ def pid_hunting_proxy(long: pd.DataFrame, *, start_ms: int | None = None, end_ms
     d = _clean(long, start_ms, end_ms)
     d = d[d["role"].isin(PID_ROLES)]
     g = d.groupby(["point_key", "equipment_id", "role"], dropna=False, sort=True)["value"]
-    out = g.agg(n="size", avg_val="mean", var_val=lambda s: s.var(ddof=1)).reset_index()
+    out = g.agg(n="size", avg_val="mean", var_val=_sample_var).reset_index()
     out = out[out["n"] >= 12]
     limit = out["role"].map(PID_VAR_LIMIT).fillna(PID_VAR_LIMIT_COMMAND)
     out["is_hunting"] = ((out["n"] >= 24) & (out["var_val"] > limit)).astype(int)
