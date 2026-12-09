@@ -110,6 +110,44 @@ def test_matches_pandas(engine):
         conn.close()
 
 
+def _long_const():
+    """Constant and near-constant series (#1961): the mean of equal floats is not bit-equal to them, so a two-pass variance
+    leaves ~1e-17 (stddev ~1e-9). A constant series has stddev and variance exactly 0."""
+    n = 2016
+    rows = []
+    for i in range(n):
+        t = T0 + i * 300_000
+        rows += [("ahu1/const_big", "AHU-1", "discharge_air_static_pressure", t, 75842.327),
+                 ("ahu1/const_small", "AHU-1", "discharge_air_temperature", t, 13.1),
+                 ("ahu1/near_const", "AHU-1", "zone_air_temperature", t, 75842.327 + (1e-6 if i == 1000 else 0.0))]
+    rows += [("ahu1/const_two", "AHU-1", "supply_fan_command", T0, 0.7), ("ahu1/const_two", "AHU-1", "supply_fan_command", T0 + 1, 0.7)]
+    return pd.DataFrame(rows, columns=list(ps.LONG_COLUMNS))
+
+
+@pytest.mark.parametrize("engine", ["sqlite", "duckdb"])
+def test_constant_series_has_zero_stddev(engine):
+    long = _long_const()
+    conn = _connect(engine)
+    try:
+        _load(conn, engine, long)
+        got = {r["point_key"]: r for r in sps.run_sensor_stats_sql(conn, engine)}
+        twin = ps.sensor_stats(long).set_index("point_key")
+        for key in ("ahu1/const_big", "ahu1/const_small", "ahu1/const_two"):
+            assert got[key]["stddev_val"] == 0.0, (engine, key, got[key])
+            assert twin.loc[key, "stddev_val"] == 0.0, key
+        assert got["ahu1/near_const"]["stddev_val"] > 0.0 and twin.loc["ahu1/near_const", "stddev_val"] > 0.0
+        _same(sps.run_sensor_stats_sql(conn, engine), ps.sensor_stats(long),
+              ["point_key", "n", "min_val", "max_val", "avg_val", "stddev_val"], f"{engine} const stats")
+        pid = {r["point_key"]: r for r in sps.run_pid_hunting_sql(conn, engine)}
+        for r in (pid["ahu1/const_big"], pid["ahu1/const_small"]):
+            assert r["var_val"] == 0.0 and r["stddev_val"] == 0.0 and r["is_hunting"] == 0, r
+        cov = {r["point_key"]: r for r in sps.run_anomaly_coverage_sql(conn, engine, roles=set(long["role"]))}
+        assert cov["ahu1/const_big"]["var_val"] == 0.0 and cov["ahu1/const_big"]["is_constant"] == 1
+        assert cov["ahu1/near_const"]["var_val"] > 0.0
+    finally:
+        conn.close()
+
+
 def test_semantics_pinned():
     long = _long()
     conn = sqlite3.connect(":memory:")
