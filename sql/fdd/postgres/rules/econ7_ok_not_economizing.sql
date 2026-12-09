@@ -14,8 +14,7 @@ WITH rp AS (
 -- most WEB_ASOF_BOUND_SECONDS (web cadence + margin; the OAT-METEO join and pandas weather_on_grid). An exact timestamp
 -- join left 2 of 3 rows without weather on a 5-min grid with 15-min weather, and those rows broke confirmation.
 wx_web_oa_t AS (
-  SELECT timestamp_utc AS ref_ts, ref_val,
-    LEAD(timestamp_utc) OVER (ORDER BY timestamp_utc) AS next_ref_ts
+  SELECT timestamp_utc AS ref_ts, ref_val
   FROM (
     SELECT timestamp_utc, MAX(weather_service_air_temperature) AS ref_val
     FROM weather
@@ -23,9 +22,24 @@ wx_web_oa_t AS (
     GROUP BY timestamp_utc
   ) wx_web_oa_t_points
 ),
+wx_web_oa_t_pos AS (
+  -- Window as-of (#1927): weather times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the
+  -- latest weather time at or before each history time (the old range join, without the nested loop).
+  SELECT timestamp_utc, asof_kind, MAX(CASE WHEN asof_kind = 0 THEN timestamp_utc END) OVER (ORDER BY timestamp_utc, asof_kind ROWS UNBOUNDED PRECEDING) AS ref_ts
+  FROM (
+    SELECT ref_ts AS timestamp_utc, 0 AS asof_kind FROM wx_web_oa_t
+    UNION ALL
+    SELECT DISTINCT timestamp_utc, 1 AS asof_kind FROM history
+  ) wx_web_oa_t_times
+),
+wx_web_oa_t_asof AS (
+  SELECT p.timestamp_utc, w.ref_ts, w.ref_val
+  FROM wx_web_oa_t_pos p
+  JOIN wx_web_oa_t w ON w.ref_ts = p.ref_ts
+  WHERE p.asof_kind = 1
+),
 wx_web_oa_dp AS (
-  SELECT timestamp_utc AS ref_ts, ref_val,
-    LEAD(timestamp_utc) OVER (ORDER BY timestamp_utc) AS next_ref_ts
+  SELECT timestamp_utc AS ref_ts, ref_val
   FROM (
     SELECT timestamp_utc, MAX(weather_service_air_dew_point_temperature) AS ref_val
     FROM weather
@@ -33,13 +47,31 @@ wx_web_oa_dp AS (
     GROUP BY timestamp_utc
   ) wx_web_oa_dp_points
 ),
+wx_web_oa_dp_pos AS (
+  -- Window as-of (#1927): weather times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the
+  -- latest weather time at or before each history time (the old range join, without the nested loop).
+  SELECT timestamp_utc, asof_kind, MAX(CASE WHEN asof_kind = 0 THEN timestamp_utc END) OVER (ORDER BY timestamp_utc, asof_kind ROWS UNBOUNDED PRECEDING) AS ref_ts
+  FROM (
+    SELECT ref_ts AS timestamp_utc, 0 AS asof_kind FROM wx_web_oa_dp
+    UNION ALL
+    SELECT DISTINCT timestamp_utc, 1 AS asof_kind FROM history
+  ) wx_web_oa_dp_times
+),
+wx_web_oa_dp_asof AS (
+  SELECT p.timestamp_utc, w.ref_ts, w.ref_val
+  FROM wx_web_oa_dp_pos p
+  JOIN wx_web_oa_dp w ON w.ref_ts = p.ref_ts
+  WHERE p.asof_kind = 1
+),
 h AS (
   SELECT
     operating_status,
     h.equipment_id,
     h.timestamp_utc,
-    COALESCE(h.weather_service_air_temperature, wx_web_oa_t.ref_val) AS weather_service_air_temperature,
-    COALESCE(h.weather_service_air_dew_point_temperature, wx_web_oa_dp.ref_val) AS weather_service_air_dew_point_temperature,
+    COALESCE(h.weather_service_air_temperature,
+      CASE WHEN EXTRACT(EPOCH FROM (h.timestamp_utc - wx_web_oa_t.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wx_web_oa_t.ref_val END) AS weather_service_air_temperature,
+    COALESCE(h.weather_service_air_dew_point_temperature,
+      CASE WHEN EXTRACT(EPOCH FROM (h.timestamp_utc - wx_web_oa_dp.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wx_web_oa_dp.ref_val END) AS weather_service_air_dew_point_temperature,
     h.outdoor_air_intake_damper_position_command AS oa_d,
     h.cooling_valve_position_command AS clg,
     -- #1642: mechanical-cooling proof candidates (pandas mechanical_proof_mask; MECH-OAT-1 uses the same selection)
@@ -55,14 +87,10 @@ h AS (
       ELSE 1
     END AS fan_on
   FROM history h
-  LEFT JOIN wx_web_oa_t
-    ON h.timestamp_utc >= wx_web_oa_t.ref_ts
-   AND (wx_web_oa_t.next_ref_ts IS NULL OR h.timestamp_utc < wx_web_oa_t.next_ref_ts)
-   AND EXTRACT(EPOCH FROM (h.timestamp_utc - wx_web_oa_t.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}}
-  LEFT JOIN wx_web_oa_dp
-    ON h.timestamp_utc >= wx_web_oa_dp.ref_ts
-   AND (wx_web_oa_dp.next_ref_ts IS NULL OR h.timestamp_utc < wx_web_oa_dp.next_ref_ts)
-   AND EXTRACT(EPOCH FROM (h.timestamp_utc - wx_web_oa_dp.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}}
+  LEFT JOIN wx_web_oa_t_asof wx_web_oa_t
+    ON wx_web_oa_t.timestamp_utc = h.timestamp_utc
+  LEFT JOIN wx_web_oa_dp_asof wx_web_oa_dp
+    ON wx_web_oa_dp.timestamp_utc = h.timestamp_utc
 ),
 proof_pick AS (
   SELECT equipment_id,

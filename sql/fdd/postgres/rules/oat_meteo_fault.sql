@@ -22,12 +22,21 @@ web_dedup AS (
   FROM web_points
   GROUP BY timestamp_utc
 ),
+web_pos AS (
+  -- Window as-of (#1927): web times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the
+  -- latest web time at or before each history time (the old range join, without the nested loop).
+  SELECT timestamp_utc, asof_kind, MAX(CASE WHEN asof_kind = 0 THEN timestamp_utc END) OVER (ORDER BY timestamp_utc, asof_kind ROWS UNBOUNDED PRECEDING) AS ref_ts
+  FROM (
+    SELECT timestamp_utc, 0 AS asof_kind FROM web_dedup
+    UNION ALL
+    SELECT DISTINCT timestamp_utc, 1 AS asof_kind FROM history
+  ) web_times
+),
 web_intervals AS (
-  SELECT
-    timestamp_utc AS ref_ts,
-    ref_val,
-    LEAD(timestamp_utc) OVER (ORDER BY timestamp_utc) AS next_ref_ts
-  FROM web_dedup
+  SELECT p.timestamp_utc, w.timestamp_utc AS ref_ts, w.ref_val
+  FROM web_pos p
+  JOIN web_dedup w ON w.timestamp_utc = p.ref_ts
+  WHERE p.asof_kind = 1
 ),
 joined AS (
   SELECT
@@ -45,8 +54,7 @@ joined AS (
     END AS assessable
   FROM history h
   LEFT JOIN web_intervals wi
-    ON h.timestamp_utc >= wi.ref_ts
-   AND (wi.next_ref_ts IS NULL OR h.timestamp_utc < wi.next_ref_ts)
+    ON wi.timestamp_utc = h.timestamp_utc
 ),
 base AS (
   SELECT
