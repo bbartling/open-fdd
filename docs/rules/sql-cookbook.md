@@ -1071,6 +1071,7 @@ PID hunting (operating-state oscillation)
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 | `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
