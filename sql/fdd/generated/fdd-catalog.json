@@ -2263,6 +2263,7 @@
     "supply_fan_command"
    ],
    "optional_roles": [
+    "heating_valve_position_command",
     "supply_fan_operating_status",
     "operating_status"
    ],

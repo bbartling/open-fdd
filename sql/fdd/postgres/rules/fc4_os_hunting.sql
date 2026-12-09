@@ -4,7 +4,7 @@
 -- ΔOS > ΔOSmax during the clock hour: count how many times the AHU *enters* each
 -- operating state within the hour and flag the whole hour when any state is
 -- entered more than DELTA_OS_MAX times.
--- Operating states: 1 = min OA / heating, 2 = economizer, 3 = mechanical cooling
+-- Operating states: 1 = min OA, 2 = economizer, 3 = mechanical cooling, 4 = heating (#1907)
 -- (0 = fan off, not counted).
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
@@ -27,6 +27,7 @@ h AS (
     timestamp_utc,
     outdoor_air_intake_damper_position_command AS oa_d,
     cooling_valve_position_command AS clg,
+    heating_valve_position_command AS htg,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1.0 ELSE 0.0 END
       WHEN supply_fan_command IS NULL THEN NULL
@@ -48,6 +49,7 @@ modes AS (
       WHEN fan IS NULL OR fan < 0.5 THEN 0
       WHEN clg IS NOT NULL AND clg > 0.1 THEN 3
       WHEN oa_d IS NOT NULL AND oa_d > 0.5 THEN 2
+      WHEN htg IS NOT NULL AND htg > 0 THEN 4
       ELSE 1
     END AS op_mode,
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN rps.operating_status > 0.05 THEN 1 ELSE 0 END AS proven
@@ -77,7 +79,8 @@ hourly_counts AS (
     clock_hour,
     SUM(CASE WHEN is_entry = 1 AND op_mode = 1 THEN 1 ELSE 0 END) AS entries_min_oa,
     SUM(CASE WHEN is_entry = 1 AND op_mode = 2 THEN 1 ELSE 0 END) AS entries_econ,
-    SUM(CASE WHEN is_entry = 1 AND op_mode = 3 THEN 1 ELSE 0 END) AS entries_mech
+    SUM(CASE WHEN is_entry = 1 AND op_mode = 3 THEN 1 ELSE 0 END) AS entries_mech,
+    SUM(CASE WHEN is_entry = 1 AND op_mode = 4 THEN 1 ELSE 0 END) AS entries_htg
   FROM entries
   GROUP BY equipment_id, clock_hour
 ),
@@ -87,7 +90,8 @@ hourly AS (
     m.timestamp_utc,
     COALESCE(hc.entries_min_oa, 0) AS entries_min_oa,
     COALESCE(hc.entries_econ, 0) AS entries_econ,
-    COALESCE(hc.entries_mech, 0) AS entries_mech
+    COALESCE(hc.entries_mech, 0) AS entries_mech,
+    COALESCE(hc.entries_htg, 0) AS entries_htg
   FROM modes m
   LEFT JOIN hourly_counts hc
     ON hc.equipment_id = m.equipment_id AND hc.clock_hour = m.clock_hour
@@ -101,6 +105,7 @@ base AS (
       WHEN entries_min_oa > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_econ > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_mech > {{DELTA_OS_MAX}} THEN 1
+      WHEN entries_htg > {{DELTA_OS_MAX}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
