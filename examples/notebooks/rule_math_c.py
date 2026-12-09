@@ -1,11 +1,12 @@
 """Fault-rule text, part C: VAV, FCU, sensor validation, weather and utility, summary metrics, trim advisories, cooling valve leakage."""
+from rule_math_a import unused  # noqa: F401
 from rule_math_b import MATH, R  # noqa: F401
 
 # ---------------------------------------------------------------- VAV
 R("VAV-1",
   "The zone temperature should stay inside the comfort band while the zone is occupied. Unoccupied setback is checked by VAV-2.",
   r"""c(t)=O(t)\ \land\ \big(T_z(t)<T_{lo}\ \lor\ T_z(t)>T_{hi}\big)""",
-  [("T_z", "zone air temperature, degC"), ("O", "occupied: true unless the occupancy point says unoccupied (an unoccupied label such as unoccupied, off, night or setback, or a numeric value of 0.05 or less); an unknown or unbound occupancy counts as occupied"),
+  [("T_z", "zone air temperature, degC"), ("O", "occupied: true unless the occupancy point says unoccupied (an unoccupied label such as unoccupied, off, night or setback, or a numeric value of 0.05 or less); an unknown occupancy sample counts as occupied; with no occupancy point bound the equipment is not assessed"),
    ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")],
   note="With `require_occupied` set to 0 the occupancy test is skipped and every sample is scored.")
 
@@ -39,9 +40,10 @@ R("VAV-6",
 
 R("VAV-7",
   "VAV boxes should modulate between their minimum and maximum airflow. Airflow that is below its minimum setpoint, or that stays flat at a high value, means the minimum is set too high, the damper does not modulate or the flow sensor is wrong.",
-  r"""c(t)=\underbrace{q_{on}<\dot V<\dot V_{min,sp}}_{\text{below minimum}}\ \lor\ \underbrace{\sigma<\sigma_{max}\land\mu>\mu_{min}}_{\text{fixed high flow}}\ \lor\ \underbrace{\dot V_{min,sp}>\dot V_{hi}\land\sigma<\sigma_{max}}_{\text{minimum set too high}}""",
+  r"""c(t)=\underbrace{\dot V<\dot V_{min,sp}}_{\text{below minimum}}\ \lor\ \underbrace{\sigma<\sigma_{max}\land\mu>\mu_{min}}_{\text{fixed high flow}}\ \lor\ \underbrace{\dot V_{min,sp}>\dot V_{hi}\land\sigma<\sigma_{max}}_{\text{minimum set too high}}""",
   [("\\dot V", "box airflow, L/s"), ("\\dot V_{min,sp}", "airflow minimum setpoint, L/s (when mapped)"), ("\\sigma, \\mu", "standard deviation and mean of the airflow over the trailing hour (at least 6 samples)"),
-   ("q_{on}", "air-flowing limit", "flow_on_min"), ("\\sigma_{max}", "flat-flow standard deviation", "fixed_flow_max_std"), ("\\mu_{min}", "high-flow mean", "fixed_flow_min_mean"), ("\\dot V_{hi}", "excessive minimum setpoint", "high_min_flow_sp")],
+   ("\\sigma_{max}", "flat-flow standard deviation", "fixed_flow_max_std"), ("\\mu_{min}", "high-flow mean", "fixed_flow_min_mean"), ("\\dot V_{hi}", "excessive minimum setpoint", "high_min_flow_sp")],
+  note="The below-minimum test has no airflow floor: a box starved below its minimum is the fault. " + unused("flow_on_min"),
   piecewise=True)
 
 R("VAV-AHU-LEAVE",

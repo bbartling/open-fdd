@@ -115,11 +115,11 @@ R("FC3",
 
 R("FC4",
   "Guideline 36 fault 4. A well-tuned air handler does not keep switching between operating states. Many entries into one state within a clock hour mean the control loops are hunting.",
-  r"""c(t)=\max_{s\in\{1,2,3\}}N_s\big(\lfloor t\rfloor_{1\,\mathrm{h}}\big)>N_{max},\qquad s(t)=\begin{cases}0 & \text{fan off (never counted)}\\ 3 & k>0.1\\ 2 & d_{oa}>0.5\\ 1 & \text{otherwise}\end{cases}""",
-  [("s", "operating state: 1 minimum outdoor air (this includes heating), 2 economizer, 3 mechanical cooling; tested in the order 3, 2, 1"),
-   ("k, d_{oa}", "cooling valve and outdoor-air damper commands, % (fixed limits 0.1 % and 0.5 %)"),
+  r"""c(t)=\max_{s\in\{1,2,3,4\}}N_s\big(\lfloor t\rfloor_{1\,\mathrm{h}}\big)>N_{max},\qquad s(t)=\begin{cases}0 & \text{fan off (never counted)}\\ 3 & k>0.1\\ 2 & d_{oa}>0.5\\ 4 & h>0\\ 1 & \text{otherwise}\end{cases}""",
+  [("s", "operating state: 1 minimum outdoor air, 2 economizer, 3 mechanical cooling, 4 heating; tested in the order 3, 2, 4, 1"),
+   ("k, d_{oa}, h", "cooling valve, outdoor-air damper and heating valve commands, % (fixed limits 0.1 %, 0.5 % and above 0 %)"),
    ("N_s(h)", "number of entries into state s during clock hour h: a change into s from the previous run-proven sample"), ("N_{max}", "allowed entries per hour", "delta_os_max")],
-  note="Every sample of an hour with too many entries is a fault sample, and the confirmation time is one hour. The SQL has no heating state: heating counts as minimum outdoor air. The pandas twin uses four states (heating, economizer only, economizer plus mechanical cooling, mechanical cooling only), so a unit that toggles heating on and off is flagged by pandas but not by the SQL. This is not a listed known difference.", piecewise=True)
+  note="Every sample of an hour with too many entries is a fault sample, and the confirmation time is one hour. The SQL and the pandas twin both count heating as its own operating state, so a unit that toggles heating on and off is flagged by both.", piecewise=True)
 
 R("FC5",
   "Guideline 36 fault 5. With the heating valve open, the supply air should be warmer than the mixed air. If it is not, the heating coil, valve, or hot water supply is not delivering.",
@@ -195,7 +195,7 @@ R("FC15",
   [("T_{in}, T_{out}", "heating coil inlet and outlet air temperature, degC (no fallback to other sensors)"), ("h, k, d", "heating valve, cooling valve and outdoor-air damper commands, % (unbound counts as 0)"),
    ("h_{on}", "heating-on limit", "htg_on_min"), ("k_{on}", "cooling-on limit", "clg_on_min"), ("k_{off}", "cooling inactive ceiling", "clg_inactive_max"),
    ("d_{min}", "economizer minimum position", "econ_min_pos"), ("d_{full}", "economizer full-open position", "econ_full_open"),
-   ("\varepsilon_{in}", "coil entering sensor error", "eps_hcet"), ("\varepsilon_{out}", "coil leaving sensor error", "eps_hclt"), ("\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
+   (r"\varepsilon_{in}", "coil entering sensor error", "eps_hcet"), (r"\varepsilon_{out}", "coil leaving sensor error", "eps_hclt"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
   note="The three states are the economizer, mechanical cooling, and economizer plus mechanical cooling; the pandas twin is the same. " + unused("mix_tol"))
 
 R("FILTER-LOAD",
