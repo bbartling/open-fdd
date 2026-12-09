@@ -97,11 +97,11 @@ R("SHORT-CYCLE",
 R("PID-HUNT-1",
   "A control output (damper or valve, 0-100 %) that swings back and forth repeatedly indicates a hunting control loop. It wears actuators and wastes energy; it is a suspicion, not proof that the tuning is wrong.",
   r"""c(t)=S(t)\ge S_{min}\ \land\ TV(t)\ge TV_{min}\ \land\ \frac{TV(t)}{2S(t)}\ge n_{min}\ \land\ N_{rev}(t)\ge N_{rev,min}""",
-  [("y", "the output: per sample, the first present of outdoor-air damper command, cooling valve command, heating valve command and damper position, %"),
+  [("y", "one control output, scored on its own: the outdoor-air damper command, the cooling valve command, the heating valve command or the damper position, %. Each bound output is tested separately and the results are ORed"),
    ("S", "span (maximum minus minimum) of y over the trailing window, %"), ("TV", "total variation: sum of absolute sample changes of y (changes below the 1 % deadband are ignored), %"),
    ("N_{rev}", "direction reversals of y in the window"), ("S_{min}", "minimum span", "minimum_span_pct"), ("TV_{min}", "minimum total variation", "total_variation_fault_pct"),
    ("n_{min}", "minimum equivalent cycles", "minimum_equivalent_cycles"), ("N_{rev,min}", "minimum reversals", "minimum_reversals"), ("W", "window length (12 samples at 5-minute data)", "window_hours")],
-  note="At least 10 of the 12 window samples (80 %) must be present. Because the SQL takes the first present output per sample, an equipment with several outputs is judged on one blended series, not on each output.")
+  note="At least 10 of the 12 window samples (80 %) must be present. A sample is a fault when any one bound output is hunting.")
 
 # ---------------------------------------------------------------- outdoor air and reset
 R("MECH-OAT-1",
