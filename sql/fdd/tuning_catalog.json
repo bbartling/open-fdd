@@ -602,7 +602,8 @@
         "CONFIRM_ROWS",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
-        "SP_BAND"
+        "SP_BAND",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -624,6 +625,9 @@
           "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {
@@ -1248,7 +1252,8 @@
         "CW_APPROACH",
         "CW_SLACK",
         "POLL_SECONDS",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -1266,6 +1271,9 @@
           "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {
@@ -1441,7 +1449,8 @@
         "ECON1_DAMPER_MAX",
         "ECON1_OAT_MIN",
         "POLL_SECONDS",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -1460,6 +1469,9 @@
           "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {
@@ -1918,7 +1930,8 @@
         "HTG_OPEN_MIN",
         "POLL_SECONDS",
         "PREHEAT_OVER",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -1938,6 +1951,9 @@
           "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {
@@ -2025,7 +2041,8 @@
         "ECON6_DAMPER_MAX",
         "ECON6_OAT_MAX",
         "POLL_SECONDS",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -2042,6 +2059,9 @@
           "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {
@@ -4364,7 +4384,8 @@
         "HTG_FULL_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "POLL_SECONDS",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -4377,7 +4398,8 @@
       "sql_file": "fc7_sat_low_heating.sql",
       "operating_status": "gated",
       "internal_constants": {
-        "MINIMUM_ACTIVE_COVERAGE_PCT": 5.0
+        "MINIMUM_ACTIVE_COVERAGE_PCT": 5.0,
+        "STARTUP_DELAY_MIN": 10.0
       },
       "legacy_parameters": {
         "aliases": {},
