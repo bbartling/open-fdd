@@ -2287,7 +2287,7 @@ rules:
       sql_placeholder: DELTA_SUPPLY_FAN
     clg_inactive_max:
       label: Cooling inactive max
-      default: 1.0
+      default: 10.0
       min: 0.0
       max: 50.0
       step: 1.0
@@ -2332,8 +2332,8 @@ rules:
   - heating_coil_outlet_air_temperature
   - outdoor_air_intake_damper_position_command
   - cooling_valve_position_command
-  optional_roles:
   - heating_valve_position_command
+  optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status

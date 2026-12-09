@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 8
+GENERATOR_VERSION = 9
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -234,7 +234,12 @@ class _Signals:
         if col == "cooling_coil_outlet_air_temperature":
             return 12.777777777778 + 1.111111111111 * w(i, 50) + (2.222222222222 if sick else 0)
         if col == "heating_coil_inlet_air_temperature": return 12.777777777778 + 1.666666666667 * w(i, 66)
-        if col == "heating_coil_outlet_air_temperature": return 23.888888888889 + 2.222222222222 * w(i, 66)
+        if col == "heating_coil_outlet_air_temperature":
+            # a shut heating valve leaves the air as it came (inlet plus small sensor noise, well under the FC15 tolerance);
+            # an open one warms it (#1955: the coil used to sit 11.1 K above the inlet with both valves shut)
+            if (self.percent("heating_valve_position_command", e, i, h, occ, step) or 0) > 1:
+                return 23.888888888889 + 2.222222222222 * w(i, 66)
+            return self.percent("heating_coil_inlet_air_temperature", e, i, h, occ, step) + 0.277777777778 * w(i, 67)
         if col == "supply_chilled_water_temperature": return 6.666666666667 + 1.111111111111 * w(i, 95)
         if col == "return_chilled_water_temperature": return 11.111111111111 + 1.666666666667 * w(i, 95, 0.4)
         if col == "supply_chilled_water_temperature_setpoint": return 6.666666666667

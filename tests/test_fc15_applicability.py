@@ -18,6 +18,7 @@ def test_gas_rtu_with_mat_sat_and_no_hw_coil_is_skipped():
         "heating_coil_outlet_air_temperature",
         "outdoor_air_intake_damper_position_command",
         "cooling_valve_position_command",
+        "heating_valve_position_command",
     ]
     idx = pd.date_range("2026-11-27", periods=6, freq="5min", tz="UTC")
     frame = pd.DataFrame(

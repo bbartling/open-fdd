@@ -3187,7 +3187,7 @@
       "parameters": {
         "clg_inactive_max": {
           "control": "slider",
-          "default": 1.0,
+          "default": 10.0,
           "effect": "no_op",
           "effect_in_sql": false,
           "frontend_control": "slider",

@@ -123,7 +123,10 @@ function percentSignal(col, e, i, h, occ, step) {
     case "cooling_coil_inlet_air_temperature": return 15.555555555556 + 1.666666666667 * wave(i, 50);
     case "cooling_coil_outlet_air_temperature": return 12.777777777778 + 1.111111111111 * wave(i, 50) + (sick ? 2.222222222222 : 0);
     case "heating_coil_inlet_air_temperature": return 12.777777777778 + 1.666666666667 * wave(i, 66);
-    case "heating_coil_outlet_air_temperature": return 23.888888888889 + 2.222222222222 * wave(i, 66);
+    case "heating_coil_outlet_air_temperature":
+      // a shut heating valve leaves the air as it came (inlet plus small sensor noise); an open one warms it (#1955)
+      if ((percentSignal("heating_valve_position_command", e, i, h, occ, step) || 0) > 1) return 23.888888888889 + 2.222222222222 * wave(i, 66);
+      return percentSignal("heating_coil_inlet_air_temperature", e, i, h, occ, step) + 0.277777777778 * wave(i, 67);
     case "supply_chilled_water_temperature": return 6.666666666667 + 1.111111111111 * wave(i, 95);
     case "return_chilled_water_temperature": return 11.111111111111 + 1.666666666667 * wave(i, 95, 0.4);
     case "supply_chilled_water_temperature_setpoint": return 6.666666666667;

@@ -803,6 +803,7 @@ Heating-coil temperature rise (leaving − entering) ≥ √(εHCET² + εHCLT²
 | `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | `heating_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 | `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
 
 **Parameters**
 
