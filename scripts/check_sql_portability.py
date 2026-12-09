@@ -29,6 +29,13 @@ function list). A name that is not certain for an engine is left out.
   (SQLite ``BOOL_OR`` becomes ``MAX(x)``), but the rule is run as written by the execution legs, so it must not use them.
 The names are ``BOOL_OR``, ``BOOL_AND`` (also what ``LOGICAL_OR``/``LOGICAL_AND`` parse to), any other function name,
 and ``FILTER`` for the aggregate ``FILTER (WHERE ...)`` clause.
+
+Join shape (#1927): a JOIN whose ON clause contains ``OR``, or an expression over columns of both sides (arithmetic or a
+function, for example ``EXTRACT(EPOCH FROM (h.ts - w.ts)) <= n``), fails. No engine can plan that as a hash, merge or
+IE join, so it runs as a nested loop over both inputs (the six weather rules spent about 90 % of their time there).
+Plain comparisons between columns (``=``, ``IS NOT DISTINCT FROM``, ``<``, ``>=``) are fine. Write an as-of lookup as a
+window instead (#1929). This check also reads ``sql/analytics/*.sql``, with each ``{placeholder}`` replaced by a stub
+(ANALYTICS_STUBS) only so the file parses; the analytics SQL is not transpiled per target here.
 """
 from __future__ import annotations
 
@@ -40,6 +47,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
+ANALYTICS = ROOT / "sql" / "analytics"
 SQLGLOT_VERSION = "30.33.0"
 
 # Spark and Databricks cover the lakehouse, Snowflake/BigQuery the cloud warehouses, Trino/Athena the query engines over
@@ -88,6 +96,67 @@ DENY_SOURCE = {
         "BOOL_AND": "SQLite: no BOOL_AND aggregate; sqlglot's MIN(x) rewrite is not what the SQLite parity leg runs (#1894)",
     },
 }
+
+
+# Stubs for the renderer placeholders of sql/analytics, used only to parse the files for the join-shape check. A filter
+# placeholder is a suffix (" AND ..."), so it becomes empty; a list or CASE body gets a minimal valid fragment.
+ANALYTICS_STUBS = {
+    "bin_cases": "WHEN 1 = 1 THEN 0",
+    "candidates": "'x'", "motor_roles": "'x'", "proof_roles": "'x'", "roles": "'x'", "status_roles": "'x'",
+    "placeholders": "'x'", "oats": "0", "site_id": "'x'",
+    "use_filter": "0",  # a 0/1 flag, not a filter suffix
+}
+
+def _stub(name: str) -> str:
+    """Parse-only stand-in for an analytics placeholder: a ``*_filter`` suffix is empty, a listed name gets its stub."""
+    if name in ANALYTICS_STUBS:
+        return ANALYTICS_STUBS[name]
+    return "" if "filter" in name.split("_") else "0"
+
+
+# Comparison and boolean nodes that do not, on their own, stop a hash/merge/IE join (OR is checked separately).
+_JOIN_OK = ("EQ", "NullSafeEQ", "NEQ", "GT", "GTE", "LT", "LTE", "And", "Or", "Not", "Is", "Paren")
+
+
+def join_shape_errors(name: str, trees) -> list[str]:
+    """Joins that can only run as a nested loop: ON with OR, or an expression over columns of both sides (#1927)."""
+    from sqlglot import exp
+    ok = tuple(getattr(exp, n) for n in _JOIN_OK)
+    errors = []
+    for tree in trees:
+        for join in tree.find_all(exp.Join):
+            on = join.args.get("on")
+            if on is None:
+                continue
+            if any(True for _ in on.find_all(exp.Or)):
+                errors.append(f"{name}: JOIN ... ON with OR ({on.sql('postgres')[:80]}) runs as a nested loop; "
+                              "write the as-of lookup as a window (#1929)")
+                continue
+            for node in on.find_all(exp.Func, exp.Binary):
+                if isinstance(node, ok):
+                    continue
+                if len({c.table for c in node.find_all(exp.Column) if c.table}) >= 2:
+                    errors.append(f"{name}: JOIN ... ON computes over both sides ({node.sql('postgres')[:80]}), "
+                                  "which runs as a nested loop; move it to the projection or a WHERE (#1927)")
+                    break
+    return errors
+
+
+def check_analytics(folder: Path = ANALYTICS) -> list[str]:
+    """Join-shape check over sql/analytics/*.sql (placeholders stubbed so each file parses)."""
+    import re
+    import sqlglot
+    errors = []
+    for path in sorted(folder.glob("*.sql")):
+        sql = re.sub(r"\{([a-z_]+)\}", lambda m: _stub(m.group(1)), path.read_text(encoding="utf-8"))
+        name = f"sql/analytics/{path.name}"
+        try:
+            trees = [t for t in sqlglot.parse(sql, read="postgres") if t is not None]
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{name}: does not parse as PostgreSQL with stubbed placeholders ({str(exc).splitlines()[0]})")
+            continue
+        errors += join_shape_errors(name, trees)
+    return errors
 
 
 def _function_names(tree) -> set[str]:
@@ -150,6 +219,7 @@ def check(pack: dict) -> dict:
         for key in nullable:
             out["errors"].append(f"{rid}: window ORDER BY {key}, which may be NULL; NULL order differs between engines "
                                  "(filter it IS NOT NULL and add it to NOT_NULL_ORDER_KEYS with the reason)")
+        out["errors"] += join_shape_errors(rid, trees)
         written = set().union(*(_function_names(t) for t in trees))
         for target in TARGETS:
             dialect = Dialect.get_or_raise(target)
@@ -209,6 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     if sqlglot.__version__ != SQLGLOT_VERSION:
         print(f"warning: sqlglot {sqlglot.__version__}, the check is pinned to {SQLGLOT_VERSION}", file=sys.stderr)
     rep = check(json.loads(args.pack.read_text(encoding="utf-8")))
+    rep["errors"] += check_analytics()
     md = markdown(rep)
     if args.md:
         args.md.write_text(md, encoding="utf-8")
