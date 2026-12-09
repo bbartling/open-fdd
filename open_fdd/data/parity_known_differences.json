@@ -97,7 +97,7 @@
   {
    "rule": "OAT-METEO",
    "scope": "all",
-   "reason": "Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. A single per-sample source is tracked in #1923.",
+   "reason": "Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. pandas compares a different weather column; tracked in #1936.",
    "expected": {
     "basic/0/8/7": {
      "hours": 359.3333,

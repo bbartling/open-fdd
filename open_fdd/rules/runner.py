@@ -111,6 +111,9 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
                 out[col] = wx[col]
             elif col.startswith("wx_") and out[col].notna().sum() == 0:
                 out[col] = wx[col]
+            elif col.startswith("weather_service_") and out[col].isna().any():
+                # #1923: per sample, the equipment web column, else the site weather as-of value (SQL COALESCE)
+                out[col] = out[col].where(out[col].notna(), wx[col])
     # Derive dewpoint / wet-bulb on the equipment frame when RH landed
     if ("weather_service_air_dew_point_temperature" not in out.columns or out["weather_service_air_dew_point_temperature"].notna().sum() == 0) and {
         "weather_service_air_temperature",
