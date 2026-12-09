@@ -1,6 +1,6 @@
 """Fault-rule text, part C: VAV, FCU, sensor validation, weather and utility, summary metrics, trim advisories, cooling valve leakage."""
-from rule_math_a import unused  # noqa: F401
-from rule_math_b import MATH, R  # noqa: F401
+from open_fdd.notebook.rule_math_a import unused  # noqa: F401
+from open_fdd.notebook.rule_math_b import MATH, R  # noqa: F401
 
 # ---------------------------------------------------------------- VAV
 R("VAV-1",

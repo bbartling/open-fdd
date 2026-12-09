@@ -17,7 +17,6 @@ import calendar
 import math
 import os
 import secrets
-import sys
 import time
 import traceback
 from contextlib import contextmanager
@@ -30,9 +29,7 @@ from urllib.parse import urlparse, urlunparse
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parents[2]      # the checkout: used only by the repo-side coverage guard
 
 from open_fdd.analytics import box_plot as bp  # noqa: E402
 from open_fdd.analytics import point_stats as ps  # noqa: E402

@@ -1,0 +1,320 @@
+"""The SQL analytics of the charts against their pandas twins, on the same generated dataset.
+
+``analytics("zone_satisfied_fraction")`` gives the query text, the pandas twin and ``.compare(data)``: both sides run on
+``dataset(...)`` through the cases of the stress leg (``open_fdd.parity.analytics_leg``, the code the nightly run uses), and the
+two answers are compared with the leg's tolerance. ``analytics_stress`` runs the leg itself for a verdict and a time per query.
+"""
+from __future__ import annotations
+
+import importlib
+import inspect
+import re
+
+import numpy as np
+import pandas as pd
+
+from open_fdd.notebook import _data, style as st_
+from open_fdd.notebook.data import Data, current
+from open_fdd.notebook.rules import Source
+
+#: query -> the pandas twin ``module:function`` (``tests/parity/coverage.json`` lists the same; a test compares them)
+TWINS = {
+    "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
+    "anomaly_series_coverage": "open_fdd.analytics.point_stats:anomaly_coverage",
+    "bas_vs_web_oat": "open_fdd.analytics.weather_resolver:bas_vs_web_oat_stats",
+    "bas_vs_web_points": "open_fdd.analytics.weather_resolver:bas_vs_web_pairs",
+    "box_plot_stats": "open_fdd.analytics.box_plot:box_plot_stats",
+    "box_plot_outliers": "open_fdd.analytics.box_plot:box_plot_outliers",
+    "diurnal_hourly": "open_fdd.analytics.point_stats:diurnal_hourly",
+    "economizer_metrics": "open_fdd.analytics.core:economizer_free_cooling_diagnostics",
+    "economizer_points": "open_fdd.analytics.core:economizer_free_cooling_diagnostics",
+    "mech_cooling_oat_bins": "open_fdd.analytics.core:mech_cooling_oat_bins",
+    "meter_daily": "open_fdd.analytics.point_stats:meter_daily",
+    "motor_weekly_runtime": "open_fdd.analytics.core:motor_run_hours_weekly",
+    "motor_weekly_runtime_skipped": "open_fdd.analytics.motor_runtime:weekly_motor_hours",
+    "mv_change_point_daily": "open_fdd.analytics.point_stats:mv_change_points",
+    "pid_hunting_proxy": "open_fdd.analytics.point_stats:pid_hunting_proxy",
+    "reset_scatter": "open_fdd.analytics.sql_reset_scatter:reset_scatter_pairs",
+    "role_timeseries": "open_fdd.analytics.point_stats:role_timeseries",
+    "sensor_stats": "open_fdd.analytics.point_stats:sensor_stats",
+    "setpoints_latest": "open_fdd.analytics.point_stats:latest_setpoints",
+    "zone_comfort": "open_fdd.analytics.point_stats:zone_comfort",
+    "zone_percentile_band": "open_fdd.analytics.sql_zone_band:zone_band_pandas",
+    "zone_satisfied_fraction": "open_fdd.analytics.sql_zone_fraction:zone_satisfied_fraction_pandas",
+}
+
+#: how each query is drawn: kind (bar, line, scatter, band, flags, table), the columns and the axis label
+PLOTS = {
+    "sensor_stats": dict(kind="bar", x="point_key", y="avg_val", ylabel="mean value (SI of the point)"),
+    "diurnal_hourly": dict(kind="line", x="hour_utc", y="avg_val", by="point_key", ngroups=3, ylabel="hourly mean (SI of the point)"),
+    "setpoints_latest": dict(kind="bar", x="point_key", y="value", ylabel="latest setpoint value"),
+    "role_timeseries": dict(kind="line", x="t", y="value", by="point_key", ngroups=3, ylabel="value (SI of the point)", xtime=True),
+    "anomaly_series_coverage": dict(kind="bar", x="point_key", y="n", ylabel="samples in window"),
+    "pid_hunting_proxy": dict(kind="bar", x="point_key", y="var_val", ylabel="variance (SI^2 of the point)"),
+    "meter_daily": dict(kind="line", x="day_ms", y="avg_val", by="point_key", ngroups=3, ylabel="daily mean (SI of the point)", xtime=True),
+    "mv_change_point_daily": dict(kind="scatter", x="day_ms", y="delta_avg", by="point_key", ngroups=3,
+                                  ylabel="day-over-day change of the daily mean", xtime=True),
+    "zone_comfort": dict(kind="bar", x="point_key", y="pct_in_band", ylabel="occupied time in 21-24 degC band [%]"),
+    "anomaly_zscore": dict(kind="flags"),
+    "box_plot_stats": dict(kind="bar", x="equipment_id", y="median", ylabel="median (SI of the point)"),
+    "box_plot_outliers": dict(kind="scatter", x="ts_ms", y="value", by="equipment_id", ngroups=3, ylabel="outlier value (SI of the point)", xtime=True),
+    "bas_vs_web_oat": dict(kind="bar", x="equipment_id", y="mae", ylabel="mean absolute error vs web OAT [K]"),
+    "bas_vs_web_points": dict(kind="scatter", x="web", y="bas", by="equipment_id", ngroups=2, ylabel="BAS outdoor air temperature [degC]",
+                              xlabel="web outdoor air temperature [degC]"),
+    "economizer_metrics": dict(kind="bar", x="equipment_id", y="fan_on_hours", ylabel="fan on [h]"),
+    "economizer_points": dict(kind="scatter", x="d_or", y="d_mr", by="equipment_id", ngroups=3, ylabel="mixed - return air temperature [K]",
+                              xlabel="outdoor - return air temperature [K]"),
+    "mech_cooling_oat_bins": dict(kind="line", x="bin_start", y="runtime_hours", by="equipment_id", ngroups=3,
+                                  ylabel="compressor run time per outdoor-air bin [h]", xlabel="outdoor air bin start [degC]"),
+    "motor_weekly_runtime": dict(kind="bar", x="equipment_id", y="run_hours", by="signal", ngroups=3, ylabel="motor run time [h]"),
+    "motor_weekly_runtime_skipped": dict(kind="table"),
+    "reset_scatter": dict(kind="scatter", x="x", y="y", by="scatter_id", ngroups=2, ylabel="supply temperature [degC]",
+                          xlabel="outdoor air temperature [degC]"),
+    "zone_percentile_band": dict(kind="band", x="t_ms", ylabel="zone air temperature [degC]"),
+    "zone_satisfied_fraction": dict(kind="line", x="t_ms", y="zone_satisfied_fraction", ylabel="zones inside the comfort band [0-1]"),
+}
+
+
+def analytics_names() -> list[str]:
+    """Every analytics query (``sql/analytics/*.sql``)."""
+    return _data.analytics_names()
+
+
+def _describe(name: str) -> str:
+    """The first comment line of the query file: what it computes."""
+    text = _data.analytics_sql(name)
+    first = next((ln.lstrip("- ").strip() for ln in text.splitlines() if ln.startswith("--") and ln.lstrip("- ").strip()), "")
+    return re.sub(r"\s*\((issue|#)[^)]*\)", "", first).rstrip(".")
+
+
+class Analytic:
+    """One analytics query: ``.sql`` (the template), ``.pandas`` / ``.pandas_source`` (the twin) and ``.compare(data)``."""
+
+    def __init__(self, name: str):
+        if name not in TWINS:
+            raise KeyError(f"{name!r} is not an analytics query; see open_fdd.notebook.analytics_names()")
+        self.name = name
+
+    def __repr__(self) -> str:
+        return f"Analytic({self.name!r}): {self.description}"
+
+    @property
+    def description(self) -> str:
+        return _describe(self.name)
+
+    @property
+    def sql(self) -> Source:
+        """The query text. It is a template: the ``{...}`` placeholders (site, points, window) are filled by the ``render_*`` function of ``open_fdd.analytics.sql_*``."""
+        return Source(_data.analytics_sql(self.name), "sql")
+
+    @property
+    def pandas_name(self) -> str:
+        mod, fn = TWINS[self.name].split(":")
+        return f"{mod}.{fn}"
+
+    @property
+    def pandas(self):
+        mod, fn = TWINS[self.name].split(":")
+        return getattr(importlib.import_module(mod), fn)
+
+    @property
+    def pandas_source(self) -> Source:
+        return Source(inspect.getsource(self.pandas), "python")
+
+    def compare(self, data=None) -> "AnalyticResult":
+        """Run the SQL (in-process DuckDB) and the pandas twin on ``data`` (default: the latest ``dataset(...)``) and compare them."""
+        data = current(data)
+        key = ("analytics", self.name)
+        if key not in data._cache:
+            data._cache[key] = _evaluate(data, self.name)
+        sql, pan, diff = data._cache[key]
+        return AnalyticResult(self, data, sql, pan, diff)
+
+
+def _evaluate(data: Data, name: str):
+    from open_fdd.parity import analytics_leg as leg
+
+    if data._leg is None:
+        data._leg = leg.Ctx(data.ds)
+    ctx, cs = data._leg, leg.CASES[name]
+    prep = cs.prepare(ctx) if cs.prepare else {}
+    want = leg._frame(cs.ref(ctx, prep))
+    if prep.get("core") is not None:
+        with leg.database("duckdb", *prep["core"]) as conn:
+            got = leg._frame(cs.run(ctx, conn, "duckdb", prep))
+    elif "load" in prep:
+        with leg.database("duckdb") as conn:
+            prep["load"](conn, "duckdb")
+            got = leg._frame(cs.run(ctx, conn, "duckdb", prep))
+    else:
+        if data._core is None:
+            cm = leg.database("duckdb", ctx.points, ctx.samples)
+            data._core = (cm, cm.__enter__())
+        got = leg._frame(cs.run(ctx, data._core[1], "duckdb", prep))
+    return got, want, leg.compare_frames(got, want, cs.key, cs.cols, cs.tol)
+
+
+class AnalyticResult:
+    """SQL and pandas output of one query: ``.verdict`` (MATCH or MISMATCH), the two frames and ``.plot()``."""
+
+    def __init__(self, analytic: Analytic, data: Data, sql: pd.DataFrame, pan: pd.DataFrame, diff: list[str]):
+        self.analytic, self.name, self.data = analytic, analytic.name, data
+        self.sql, self.pandas, self.diff = sql, pan, diff
+
+    @property
+    def ok(self) -> bool:
+        return not self.diff
+
+    @property
+    def verdict(self) -> str:
+        return "MATCH" if self.ok else "MISMATCH"
+
+    @property
+    def message(self) -> str:
+        if self.diff:
+            return "; ".join(self.diff[:3])
+        if self.sql.empty and self.pandas.empty:
+            return "both sides returned no rows on this dataset (nothing compared)"
+        return f"{len(self.sql)} rows, the same on both sides"
+
+    def __repr__(self) -> str:
+        return f"AnalyticResult({self.name}: {self.verdict}, SQL {len(self.sql)} rows, pandas {len(self.pandas)} rows)"
+
+    def _repr_html_(self) -> str:
+        bg, fg = st_.VERDICT_COLOURS[self.verdict]
+        return (f"<span style='background:{bg};color:{fg};font-weight:600;padding:2px 9px;border-radius:10px;font-size:12px'>{self.verdict}</span> "
+                f"&nbsp;<span style='color:{st_.MUTED}'>{self.message}</span>")
+
+    def plot(self) -> None:
+        """The two outputs on one figure (SQL red, pandas blue, dotted: a match shows them on top of each other), or the first rows as tables."""
+        from IPython.display import display
+
+        st_.apply_style()
+        if self.sql.empty and self.pandas.empty:
+            print("No rows on this dataset.")
+            return
+        fig = _draw(self)
+        if fig is not None:
+            import matplotlib.pyplot as plt
+
+            plt.show()
+            plt.close(fig)
+        else:
+            print("SQL output (first 12 rows):")
+            display(st_.base_style(self.sql.head(12)))
+            print("pandas output (first 12 rows):")
+            display(st_.base_style(self.pandas.head(12)))
+
+
+def analytics(name: str) -> Analytic:
+    """The analytics query ``name`` (see ``analytics_names()``)."""
+    return Analytic(name)
+
+
+def analytics_frame(names=None, data=None) -> pd.DataFrame:
+    """One row per query: rows returned by each side and the verdict."""
+    data = current(data)
+    rows = []
+    for n in (list(names) if names else analytics_names()):
+        r = analytics(n).compare(data)
+        rows.append({"Query": n, "What it computes": r.analytic.description, "SQL rows": len(r.sql), "pandas rows": len(r.pandas), "Verdict": r.verdict})
+    return pd.DataFrame(rows)
+
+
+def analytics_scoreboard(names=None, data=None) -> None:
+    """The MATCH count and the styled table of every query (or ``names``)."""
+    from IPython.display import display
+
+    df = analytics_frame(names, data)
+    print(f"MATCH: {int((df['Verdict'] == 'MATCH').sum())}   MISMATCH: {int((df['Verdict'] == 'MISMATCH').sum())}   (total {len(df)} queries)")
+    display(st_.base_style(df).map(st_.verdict_css, subset=["Verdict"]))
+
+
+def analytics_stress(equips: int = 2, days: int = 2) -> dict:
+    """The nightly analytics stress leg at a small size on DuckDB: a verdict and the SQL time per query. Returns the leg's report."""
+    from IPython.display import display
+
+    from open_fdd.parity import analytics_leg as al, generate
+
+    rep = al.run_analytics(generate(0, equips, days, "basic"), ["duckdb"])
+    rows = [{"Query": n, "pandas rows": q.get("pandas_rows"), "pandas ms": q.get("pandas_ms"),
+             "SQL ms": q["engines"]["duckdb"].get("sql_ms") if q.get("engines") else None,
+             "Verdict": "MATCH" if q["verdict"] == "match" else q["verdict"].upper()} for n, q in sorted(rep["queries"].items())]
+    c = rep["counts"]
+    print(f"{equips} equipment x {days} days, {rep['rows']} samples: MATCH {c['match']}, MISMATCH {c['mismatch']}, "
+          f"error {c['error']}, skipped {c['skipped']}")
+    display(st_.base_style(pd.DataFrame(rows)).map(st_.verdict_css, subset=["Verdict"]))
+    return rep
+
+
+# ---------------------------------------------------------------------------------------------------------------- drawing
+def _x(df, spec):
+    x = df[spec["x"]]
+    return pd.to_datetime(x, unit="ms", utc=True) if spec.get("xtime") else x
+
+
+def _num(v):
+    return pd.to_numeric(pd.Series([v]), errors="coerce").iloc[0]
+
+
+def _draw(res: AnalyticResult):
+    import matplotlib.pyplot as plt
+
+    spec, sql, pan = PLOTS[res.name], res.sql, res.pandas
+    kind = spec["kind"]
+    if kind == "table":
+        return None
+    fig, ax = plt.subplots(figsize=(10, 3.6))
+    if kind == "bar":
+        if "by" in spec:
+            def tot(df):
+                key = df[spec["x"]].astype(str) + " " + df[spec["by"]].astype(str)
+                return pd.to_numeric(df[spec["y"]], errors="coerce").groupby(key).sum()
+            s, p = tot(sql), tot(pan)
+        else:
+            s = pd.Series(pd.to_numeric(sql[spec["y"]], errors="coerce").to_numpy(), index=sql[spec["x"]].astype(str).to_numpy())
+            p = pd.Series(pd.to_numeric(pan[spec["y"]], errors="coerce").to_numpy(), index=pan[spec["x"]].astype(str).to_numpy())
+        labels = list(dict.fromkeys(list(s.index) + list(p.index)))[:40]
+        i = np.arange(len(labels))
+        ax.bar(i - 0.2, [_num(s.get(k)) for k in labels], 0.4, color=st_.SQL, label="SQL")
+        ax.bar(i + 0.2, [_num(p.get(k)) for k in labels], 0.4, color=st_.PANDAS, label="pandas")
+        ax.set_xticks(i)
+        ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=7)
+    elif kind in ("line", "scatter"):
+        groups = (sql.groupby(spec["by"]).size().sort_values(ascending=False).index[: spec.get("ngroups", 3)] if "by" in spec else [None])
+        for g in groups:
+            sg = sql if g is None else sql[sql[spec["by"]] == g]
+            pg = pan if g is None else pan[pan[spec["by"]] == g]
+            sg, pg = sg.sort_values(spec["x"]), pg.sort_values(spec["x"])
+            lab = "" if g is None else f" {g}"
+            if kind == "line":
+                ax.plot(_x(sg, spec), sg[spec["y"]], "-", color=st_.SQL, lw=2, alpha=0.6, label="SQL" + lab)
+                ax.plot(_x(pg, spec), pg[spec["y"]], ":", lw=1.2, color=st_.PANDAS, label="pandas" + lab)
+            else:
+                ax.scatter(_x(sg, spec), sg[spec["y"]], s=18, marker="o", alpha=0.5, label="SQL" + lab)
+                ax.scatter(_x(pg, spec), pg[spec["y"]], s=8, marker="x", color=st_.PANDAS, linewidths=0.8, label="pandas" + lab)
+    elif kind == "band":
+        t = pd.to_datetime(sql[spec["x"]], unit="ms", utc=True)
+        tp = pd.to_datetime(pan[spec["x"]], unit="ms", utc=True)
+        ax.fill_between(t, sql["p10"].astype(float), sql["p90"].astype(float), color=st_.SQL, alpha=0.25, label="SQL p10-p90")
+        ax.plot(t, sql["p50"].astype(float), color=st_.SQL, lw=2, alpha=0.7, label="SQL p50")
+        ax.plot(tp, pan["p10"].astype(float), ":", color=st_.PANDAS, lw=1.2, label="pandas p10 / p50 / p90")
+        ax.plot(tp, pan["p50"].astype(float), ":", color=st_.PANDAS, lw=1.2)
+        ax.plot(tp, pan["p90"].astype(float), ":", color=st_.PANDAS, lw=1.2)
+    elif kind == "flags":      # the series with the most flags, flags marked by each engine
+        leg_ctx = res.data._leg
+        top = sql.groupby("point_key").size().idxmax() if len(sql) else leg_ctx.long["point_key"].iloc[0]
+        s = leg_ctx.long[leg_ctx.long["point_key"] == top].sort_values("ts_ms")
+        ax.plot(pd.to_datetime(s["ts_ms"], unit="ms", utc=True), s["value"], color="grey", lw=0.8, label=top)
+        for d, name, m, c in ((sql, "SQL flag", "o", st_.SQL), (pan, "pandas flag", "x", st_.PANDAS)):
+            d = d[d["point_key"] == top]
+            if len(d):
+                ss = s[s["ts_ms"].isin(d["ts_ms"])]
+                ax.scatter(pd.to_datetime(ss["ts_ms"], unit="ms", utc=True), ss["value"], marker=m, color=c, s=30 if m == "o" else 14,
+                           label=name, alpha=0.6)
+    ax.set_ylabel(spec.get("ylabel", ""))
+    if spec.get("xlabel"):
+        ax.set_xlabel(spec["xlabel"])
+    ax.set_title(res.name.replace("_", " ").capitalize())
+    ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5))
+    return fig

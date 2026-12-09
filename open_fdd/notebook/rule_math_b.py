@@ -1,5 +1,5 @@
 """Fault-rule text, part B: central plant (chilled water, condenser water, hot water, heat pump), operation (schedules, cycling, hunting), outdoor-air checks."""
-from rule_math_a import MATH, R  # noqa: F401  (R fills the shared MATH dict)
+from open_fdd.notebook.rule_math_a import MATH, R  # noqa: F401  (R fills the shared MATH dict)
 
 # ---------------------------------------------------------------- chilled water and condenser water
 R("CHW-1",
