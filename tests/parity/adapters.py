@@ -49,7 +49,14 @@ def node() -> str:
 
 
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
-    DuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
+    DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
+
+
+class DuckDBAdapter(_PkgDuckDBAdapter):
+    """The package adapter, pointed at the source pack so the repo tests never run a stale packaged copy."""
+
+    def __init__(self, parquet: bool = False):
+        super().__init__(parquet, pack_path=PACK_PG_PATH)
 
 
 class NodeEngineAdapter:

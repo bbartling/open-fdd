@@ -71,10 +71,11 @@ class DuckDBAdapter:
 
     name = "duckdb"
 
-    def __init__(self, parquet: bool = False):
+    def __init__(self, parquet: bool = False, pack_path: Path | None = None):
         # parquet=True: every input table is written to a Parquet file and the rules read it back through
         # read_parquet (the "data lake" path: Parquet files queried in place by DuckDB, values still SI).
         self.parquet = parquet
+        self.pack_path = Path(pack_path) if pack_path else PACK_PG_PATH
         if parquet:
             self.name = "duckdb-parquet"
         self._tmp = None
@@ -88,7 +89,7 @@ class DuckDBAdapter:
         import duckdb
 
         self.close()
-        self._pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))
+        self._pack = json.loads(self.pack_path.read_text(encoding="utf-8"))
         self._conn = duckdb.connect(":memory:")
         self._conn.execute("SET TimeZone = 'UTC'")
         helpers = self._pack.get("duckdb_helpers_sql") or ""
