@@ -2437,7 +2437,7 @@ rules:
       sql_placeholder: CLG_ON_MIN
     clg_inactive_max:
       label: Cooling inactive max
-      default: 1.0
+      default: 10.0
       min: 0.0
       max: 50.0
       step: 1.0

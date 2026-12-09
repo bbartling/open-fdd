@@ -739,7 +739,7 @@ _INJECT_SERIES_RULES = ("SCHED-247", "FCU-SENSOR-NULL", "XS-CLIP")
 # the run proof of a window: fan (or pump) on, proven by status and by the resolved operating_status, loop enabled. It
 # starts _INJECT_LEAD_STEPS samples before the signals do, so pandas' startup holdoff (SQL has none for some rules, #1646)
 # has passed when the fault condition begins and both engines see the same first sample.
-# coil temperatures that agree, so a fan-on window does not trip FC15 (SQL takes |in - out|, pandas in - out)
+# coil temperatures that agree, so a fan-on window does not trip FC15 (a rise: out - in)
 _COILS_QUIET = {"heating_coil_inlet_air_temperature": 12.777778, "heating_coil_outlet_air_temperature": 12.777778}
 _FAN = {"supply_fan_command": 1, "supply_fan_operating_status": 1, "operating_status": 1, "operating_mode_status": 1,
         **_COILS_QUIET}
@@ -773,7 +773,7 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     ("FCU-VALVE-PASS-HTG", 0, 18.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
                                           "discharge_air_temperature": 24.0, "zone_air_temperature": 20.0}),
     ("FC15", 0, 21.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
-                            "outdoor_air_intake_damper_position_command": 50, "heating_coil_inlet_air_temperature": 25.0, "heating_coil_outlet_air_temperature": 10.0}),
+                            "outdoor_air_intake_damper_position_command": 50, "heating_coil_inlet_air_temperature": 10.0, "heating_coil_outlet_air_temperature": 25.0}),
     # AHU-1, day 2
     ("VAV-3", 0, 24.5, 2.0, {**_FAN, "outdoor_air_intake_temperature": 30.0, "terminal_unit_heating_valve_position_command": 80,
                               "discharge_air_volume_flow_rate": 120.0}),

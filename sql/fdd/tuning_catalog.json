@@ -3386,13 +3386,6 @@
     },
     {
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "eps_hclt",
-        "eps_hcet",
-        "econ_min_pos",
-        "econ_full_open",
-        "clg_inactive_max"
-      ],
       "delete_python_candidate": false,
       "description": "HW coil \u0394T when inactive (GL36 M)",
       "equipment_kinds": [
@@ -3417,9 +3410,9 @@
       "parameters": {
         "clg_inactive_max": {
           "control": "slider",
-          "default": 1.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "default": 10.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "clg_inactive_max",
           "kind": "percent",
@@ -3477,8 +3470,8 @@
         "econ_full_open": {
           "control": "slider",
           "default": 90.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "econ_full_open",
           "kind": "percent",
@@ -3492,8 +3485,8 @@
         "econ_min_pos": {
           "control": "slider",
           "default": 5.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "econ_min_pos",
           "kind": "percent",
@@ -3507,8 +3500,8 @@
         "eps_hcet": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_hcet",
           "kind": "temperature_difference",
@@ -3522,8 +3515,8 @@
         "eps_hclt": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_hclt",
           "kind": "temperature_difference",
@@ -3582,10 +3575,14 @@
       },
       "parity_status": "sql_screening",
       "placeholders": [
+        "CLG_INACTIVE_MAX",
         "CLG_ON_MIN",
         "CONFIRM_ROWS",
         "DELTA_SUPPLY_FAN",
-        "EPS_MAT",
+        "ECON_FULL_OPEN",
+        "ECON_MIN_POS",
+        "EPS_HCET",
+        "EPS_HCLT",
         "HTG_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
