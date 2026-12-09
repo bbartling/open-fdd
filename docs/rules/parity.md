@@ -91,7 +91,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="hw-oat-1"></a>[HW-OAT-1](sql-cookbook.html#hw-oat-1) | match |  |
 | <a id="mech-oat-1"></a>[MECH-OAT-1](sql-cookbook.html#mech-oat-1) | match |  |
 | <a id="oa-1"></a>[OA-1](sql-cookbook.html#oa-1) | match |  |
-| <a id="oat-meteo"></a>[OAT-METEO](sql-cookbook.html#oat-meteo) | known divergence | Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. A single per-sample source is tracked in #1923. |
+| <a id="oat-meteo"></a>[OAT-METEO](sql-cookbook.html#oat-meteo) | known divergence | Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. pandas compares a different weather column; tracked in #1936. |
 | <a id="pid-hunt-1"></a>[PID-HUNT-1](sql-cookbook.html#pid-hunt-1) | match |  |
 | <a id="reset-1"></a>[RESET-1](sql-cookbook.html#reset-1) | match |  |
 | <a id="sched-1"></a>[SCHED-1](sql-cookbook.html#sched-1) | match |  |
