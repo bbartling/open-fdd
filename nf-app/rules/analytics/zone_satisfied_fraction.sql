@@ -18,31 +18,46 @@
 --   * zone_satisfied_fraction = satisfied / valid, NULL when n_valid < {min_valid} (too few zones report: unknown, never 0 or 1);
 --   * n_valid and n_satisfied are returned for diagnostics.
 -- A zone with no samples is not a zone here: it is absent from zsf_sample.
--- One as-of join: each sample covers [ts_ms, next_ts) of its zone (LEAD), so a zone has at most one row per grid point and
--- the join is grid x zones, not grid x every sample in the gap window. A duplicate grid timestamp counts once.
-WITH zs AS (
-  SELECT zone_key, ts_ms, value,
-         LEAD(ts_ms) OVER (PARTITION BY zone_key ORDER BY ts_ms) AS next_ts
-  FROM (
-    SELECT zone_key, ts_ms, AVG(value) AS value
-    FROM zsf_sample
-    WHERE value IS NOT NULL
-    GROUP BY zone_key, ts_ms
-  ) one
+-- One window as-of per zone, not a range join (a range join plans as a nested loop, grid x every sample, #1927): the distinct
+-- grid times (tag 1) of every zone are unioned with that zone's averaged samples (tag 0, so a sample sorts before a grid time
+-- at the same instant: <=). A running MAX of the sample time, ordered by (time, tag), is the latest sample at or before each
+-- grid time; it joins back to the sample on equality. A zone is valid only while that sample is no older than {max_gap_ms};
+-- a zone with no sample yet, or a stale one, is not valid (value NULL). A duplicate grid timestamp counts once.
+WITH g AS (
+  SELECT DISTINCT t_ms FROM zsf_grid
+),
+one AS (
+  SELECT zone_key, ts_ms, AVG(value) AS value
+  FROM zsf_sample
+  WHERE value IS NOT NULL
+  GROUP BY zone_key, ts_ms
+),
+zones AS (
+  SELECT DISTINCT zone_key FROM one
+),
+ev AS (
+  SELECT zone_key, ts_ms AS asof_t, 0 AS asof_kind FROM one
+  UNION ALL
+  SELECT z.zone_key, g.t_ms AS asof_t, 1 AS asof_kind FROM g CROSS JOIN zones z
+),
+run AS (
+  SELECT zone_key, asof_t, asof_kind,
+         MAX(CASE WHEN asof_kind = 0 THEN asof_t END)
+           OVER (PARTITION BY zone_key ORDER BY asof_t, asof_kind ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS last_ts
+  FROM ev
 ),
 valid AS (
-  SELECT g.t_ms, s.zone_key, s.value
-  FROM (SELECT DISTINCT t_ms FROM zsf_grid) g
-  JOIN zs s ON s.ts_ms <= g.t_ms
-           AND (s.next_ts IS NULL OR g.t_ms < s.next_ts)
-           AND g.t_ms - s.ts_ms <= {max_gap_ms}
+  SELECT r.asof_t AS t_ms, r.zone_key, o.value
+  FROM run r
+  JOIN one o ON o.zone_key = r.zone_key AND o.ts_ms = r.last_ts
+  WHERE r.asof_kind = 1 AND r.asof_t - r.last_ts <= {max_gap_ms}
 )
 SELECT g.t_ms,
        COUNT(v.zone_key) AS n_valid,
        SUM(CASE WHEN v.value >= {lo} AND v.value <= {hi} THEN 1 ELSE 0 END) AS n_satisfied,
        CASE WHEN COUNT(v.zone_key) < {min_valid} THEN NULL
             ELSE 1.0 * SUM(CASE WHEN v.value >= {lo} AND v.value <= {hi} THEN 1 ELSE 0 END) / COUNT(v.zone_key) END AS zone_satisfied_fraction
-FROM (SELECT DISTINCT t_ms FROM zsf_grid) g
+FROM g
 LEFT JOIN valid v ON v.t_ms = g.t_ms
 GROUP BY g.t_ms
 ORDER BY g.t_ms
