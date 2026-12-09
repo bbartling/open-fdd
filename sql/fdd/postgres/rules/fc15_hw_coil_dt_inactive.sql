@@ -5,7 +5,8 @@
 -- (OA damper above its minimum, cooling below the inactive ceiling), mechanical cooling (cooling on, damper at its
 -- minimum) or economizer plus cooling (cooling on, damper above full). An open heating valve is an active coil: no fault.
 -- HW coil temps only. Mixed air and discharge air are not substitutes: a gas
--- burner with no hot-water coil is not applicable (required coil roles).
+-- burner with no hot-water coil is not applicable (required coil roles). An unbound or NULL heating valve is unknown, not
+-- closed: the coil's state cannot be told, so the sample is not assessed (#1955).
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
@@ -24,7 +25,7 @@ h AS (
     heating_coil_inlet_air_temperature AS enter_t,
     heating_coil_outlet_air_temperature AS leave_t,
     COALESCE(outdoor_air_intake_damper_position_command, 0.0) AS econ,
-    COALESCE(heating_valve_position_command, 0.0) AS htg,
+    heating_valve_position_command AS htg,
     COALESCE(cooling_valve_position_command, 0.0) AS clg,
         CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
@@ -42,6 +43,7 @@ base AS (
       WHEN COALESCE(fan_on, 1) = 0 THEN 0
       WHEN COALESCE(mode_stable, 1) = 0 THEN 0
       WHEN enter_t IS NULL OR leave_t IS NULL THEN 0
+      WHEN htg IS NULL THEN 0
       WHEN htg > {{HTG_ON_MIN}} THEN 0
       WHEN NOT ((econ > {{ECON_MIN_POS}} AND clg < {{CLG_INACTIVE_MAX}})
              OR (clg > {{CLG_ON_MIN}} AND econ <= {{ECON_MIN_POS}})

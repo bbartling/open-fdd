@@ -2369,7 +2369,7 @@
     "eps_ccet": 0.638888889,
     "econ_min_pos": 5.0,
     "delta_supply_fan": 0.305555556,
-    "clg_inactive_max": 1.0,
+    "clg_inactive_max": 10.0,
     "confirm_seconds": 600.0,
     "mix_tol": 0.638888889
    },
@@ -2387,10 +2387,10 @@
     "heating_coil_inlet_air_temperature",
     "heating_coil_outlet_air_temperature",
     "outdoor_air_intake_damper_position_command",
-    "cooling_valve_position_command"
+    "cooling_valve_position_command",
+    "heating_valve_position_command"
    ],
    "optional_roles": [
-    "heating_valve_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
