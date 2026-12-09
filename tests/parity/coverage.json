@@ -819,7 +819,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "OAT-METEO"
+   "known_difference": null
   },
   "PID-HUNT-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[PID-HUNT-1]",

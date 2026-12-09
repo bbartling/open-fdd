@@ -1946,23 +1946,21 @@ def oat_vs_meteo(d, p, poll):
     if not isinstance(d.index, pd.DatetimeIndex):
         web = pd.to_numeric(d["weather_service_air_temperature"], errors="coerce")
         return bas.notna() & web.notna() & (bas.sub(web).abs() > err)
+    # #1936: per sample, the equipment's own web OAT, else the site weather as-of within the bound (SQL COALESCE). The
+    # equipment column is never shared across equipment.
+    own = d.attrs.get("web_oat_equipment")
+    own = pd.to_numeric(own, errors="coerce").reindex(d.index) if isinstance(own, pd.Series) else (
+        pd.to_numeric(d["weather_service_air_temperature"], errors="coerce") if "weather_service_air_temperature" in d.columns else pd.Series(np.nan, index=d.index))
     web_native = d.attrs.get("web_oat_native_frame")
     if isinstance(web_native, pd.DataFrame) and "weather_service_air_temperature" in web_native.columns:
-        web_src = web_native[["weather_service_air_temperature"]].sort_index()
+        web_src = web_native[["weather_service_air_temperature"]].dropna().sort_index()
+        left = pd.DataFrame({"outdoor_air_intake_temperature": bas}).sort_index()
+        site = pd.merge_asof(
+            left, web_src, left_index=True, right_index=True, direction="backward", tolerance=pd.Timedelta(seconds=bound_s),
+        )["weather_service_air_temperature"]
+        web_aligned = own.where(own.notna(), site.reindex(d.index))
     else:
-        web_src = pd.DataFrame({"weather_service_air_temperature": pd.to_numeric(d["weather_service_air_temperature"], errors="coerce")})
-        web_src.index = d.index
-        web_src = web_src.dropna().sort_index()
-    left = pd.DataFrame({"outdoor_air_intake_temperature": bas}).sort_index()
-    merged = pd.merge_asof(
-        left,
-        web_src,
-        left_index=True,
-        right_index=True,
-        direction="backward",
-        tolerance=pd.Timedelta(seconds=bound_s),
-    )
-    web_aligned = merged["weather_service_air_temperature"]
+        web_aligned = own
     assessed = bas.notna() & web_aligned.notna()
     return assessed & (bas.sub(web_aligned).abs() > err)
 
