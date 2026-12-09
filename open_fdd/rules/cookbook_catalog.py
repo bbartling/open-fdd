@@ -2040,7 +2040,7 @@ def sched1(d, p, poll):
     lo = _f(p, "comfort_low", 20.555556)
     hi = _f(p, "comfort_high", 23.888889)
     zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
-    in_band = zt.notna() & (zt >= lo) & (zt <= hi)
+    in_band = zt.isna() | ((zt >= lo) & (zt <= hi))   # a NULL sample is unknown, not outside the band (as the SQL)
     return base & in_band
 
 
