@@ -968,14 +968,14 @@ def _pid_hunt_1(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         minimum_coverage_pct=_f(p, "minimum_coverage_pct", 80.0),
     )
     mask = _false(d.index)
-    enable_col = "operating_mode_status" if "operating_mode_status" in d.columns else None
     for _label, series in iter_control_output_series(d):
-        enabled = d[enable_col] if enable_col else None
+        # #1922: the operating mode is the operational gate's (control_loop: last known mode carried for MODE_HOLD_SECONDS,
+        # then unknown). A missing mode sample must not read as off here, so the rule does not gate on it a second time.
         fault, _ = hunting_fault_mask(
             series,
             params=params,
             poll_seconds=poll,
-            enabled=enabled,
+            enabled=None,
         )
         mask = mask | fault.reindex(d.index).fillna(False)
     return mask

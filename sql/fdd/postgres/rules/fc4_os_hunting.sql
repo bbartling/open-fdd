@@ -21,17 +21,50 @@ rps AS (
 ),
 -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
 -- fan-restart holdoff and active-coverage floor (as pandas: the operational gate is not the run-proof gate).
-h AS (
+mode_obs AS (
+  -- #1922: operating_mode_status as-of window (as #1929). A missing mode sample is UNKNOWN, not off and not on: the last
+  -- known mode carries forward for MODE_HOLD_SECONDS, then the sample is not assessable (no fault, not covered time).
+  -- Portable: the running MAX of the timestamp where the mode is known, joined back on equality.
+  SELECT equipment_id, timestamp_utc, MAX(operating_mode_status) AS mode_value
+  FROM history
+  WHERE operating_mode_status IS NOT NULL
+  GROUP BY equipment_id, timestamp_utc
+),
+mode_seen AS (
   SELECT
     equipment_id,
     timestamp_utc,
+    MAX(CASE WHEN operating_mode_status IS NOT NULL THEN timestamp_utc END) OVER (
+      PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING
+    ) AS mode_ts,
+    MAX(operating_mode_status) OVER (PARTITION BY equipment_id) AS mode_any
+  FROM history
+),
+mode_asof AS (
+  -- mode_known 1 = assessable (not bound at all, or a mode sample at most MODE_HOLD_SECONDS old); mode_on is the carried mode.
+  -- One row per timestamp (the aggregates fold duplicate history rows).
+  SELECT
+    ms.equipment_id,
+    ms.timestamp_utc,
+    MAX(CASE WHEN ms.mode_any IS NULL THEN 1
+             WHEN ms.mode_ts IS NOT NULL AND EXTRACT(EPOCH FROM (ms.timestamp_utc - ms.mode_ts)) <= {{MODE_HOLD_SECONDS}} THEN 1
+             ELSE 0 END) AS mode_known,
+    MAX(CASE WHEN ms.mode_any IS NULL THEN 1
+             WHEN mo.mode_value > 0.05 THEN 1
+             ELSE 0 END) AS mode_on
+  FROM mode_seen ms
+  LEFT JOIN mode_obs mo ON mo.equipment_id = ms.equipment_id AND mo.timestamp_utc = ms.mode_ts
+  GROUP BY ms.equipment_id, ms.timestamp_utc),
+h AS (
+  SELECT
+    history.equipment_id,
+    history.timestamp_utc,
     outdoor_air_intake_damper_position_command AS oa_d,
     cooling_valve_position_command AS clg,
     heating_valve_position_command AS htg,
-    -- #1922: the control-loop gate (pandas operational_gate kind control_loop) also needs operating_mode_status on. A bound mode
-    -- (any value in the equipment's history) turns off the samples where it is missing or 0; no mode bound leaves the gate to the fan.
-    CASE WHEN MAX(operating_mode_status) OVER (PARTITION BY equipment_id) IS NULL THEN 1
-         WHEN operating_mode_status > 0.05 THEN 1 ELSE 0 END AS mode_on,
+    -- #1922: the control-loop gate (pandas operational_gate kind control_loop) also needs the operating mode on; see mode_asof.
+    mode_asof.mode_known,
+    mode_asof.mode_on,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1.0 ELSE 0.0 END
       WHEN supply_fan_command IS NULL THEN NULL
@@ -43,6 +76,7 @@ h AS (
       ELSE 1
     END AS fan_on
   FROM history
+  LEFT JOIN mode_asof ON mode_asof.equipment_id = history.equipment_id AND mode_asof.timestamp_utc = history.timestamp_utc
 ),
 modes AS (
   SELECT
@@ -56,6 +90,7 @@ modes AS (
       WHEN htg IS NOT NULL AND htg > 0 THEN 4
       ELSE 1
     END AS op_mode,
+    mode_known,
     mode_on,
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN rps.operating_status > 0.05 THEN 1 ELSE 0 END AS proven
   FROM h
@@ -93,6 +128,7 @@ hourly AS (
   SELECT
     m.equipment_id,
     m.timestamp_utc,
+    m.mode_known,
     m.mode_on,
     COALESCE(hc.entries_min_oa, 0) AS entries_min_oa,
     COALESCE(hc.entries_econ, 0) AS entries_econ,
@@ -108,6 +144,7 @@ base AS (
     timestamp_utc,
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
+      WHEN mode_known = 0 THEN 0
       WHEN mode_on = 0 THEN 0
       WHEN entries_min_oa > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_econ > {{DELTA_OS_MAX}} THEN 1
@@ -115,6 +152,7 @@ base AS (
       WHEN entries_htg > {{DELTA_OS_MAX}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
+    mode_known,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM hourly
@@ -127,6 +165,7 @@ elapsed_hold AS (
   SELECT
     stepped.*,
     CASE
+      WHEN stepped.mode_known = 0 THEN 0.0   -- #1922: an unknown operating mode is not covered time
       WHEN stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)

@@ -22,31 +22,65 @@ rps AS (
   FROM history
   GROUP BY equipment_id, timestamp_utc
 ),
-hb AS (
+mode_obs AS (
+  -- #1922: operating_mode_status as-of window (as #1929). A missing mode sample is UNKNOWN, not off and not on: the last
+  -- known mode carries forward for MODE_HOLD_SECONDS, then the sample is not assessable (no fault, not covered time).
+  -- Portable: the running MAX of the timestamp where the mode is known, joined back on equality.
+  SELECT equipment_id, timestamp_utc, MAX(operating_mode_status) AS mode_value
+  FROM history
+  WHERE operating_mode_status IS NOT NULL
+  GROUP BY equipment_id, timestamp_utc
+),
+mode_seen AS (
   SELECT
     equipment_id,
     timestamp_utc,
+    MAX(CASE WHEN operating_mode_status IS NOT NULL THEN timestamp_utc END) OVER (
+      PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING
+    ) AS mode_ts,
+    MAX(operating_mode_status) OVER (PARTITION BY equipment_id) AS mode_any
+  FROM history
+),
+mode_asof AS (
+  -- mode_known 1 = assessable (not bound at all, or a mode sample at most MODE_HOLD_SECONDS old); mode_on is the carried mode.
+  -- One row per timestamp (the aggregates fold duplicate history rows).
+  SELECT
+    ms.equipment_id,
+    ms.timestamp_utc,
+    MAX(CASE WHEN ms.mode_any IS NULL THEN 1
+             WHEN ms.mode_ts IS NOT NULL AND EXTRACT(EPOCH FROM (ms.timestamp_utc - ms.mode_ts)) <= {{MODE_HOLD_SECONDS}} THEN 1
+             ELSE 0 END) AS mode_known,
+    MAX(CASE WHEN ms.mode_any IS NULL THEN 1
+             WHEN mo.mode_value > 0.05 THEN 1
+             ELSE 0 END) AS mode_on
+  FROM mode_seen ms
+  LEFT JOIN mode_obs mo ON mo.equipment_id = ms.equipment_id AND mo.timestamp_utc = ms.mode_ts
+  GROUP BY ms.equipment_id, ms.timestamp_utc),
+hb AS (
+  SELECT
+    history.equipment_id,
+    history.timestamp_utc,
     outdoor_air_intake_damper_position_command,
     cooling_valve_position_command,
     heating_valve_position_command,
     damper_position,
-    -- #1922: a bound mode (any value in the equipment's history) turns off the samples where it is missing or 0, as pandas
-    -- operational_gate (control_loop) does; no mode bound leaves the gate to the fan.
-    CASE WHEN MAX(operating_mode_status) OVER (PARTITION BY equipment_id) IS NULL THEN 1.0
-         WHEN operating_mode_status > 0.05 THEN 1.0 ELSE 0.0 END AS loop_on,
+    -- #1922: the control-loop gate also needs the operating mode on, with a missing sample carried or unknown; see mode_asof.
+    mode_asof.mode_known,
+    mode_asof.mode_on AS loop_on,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
       ELSE 1
     END AS fan_on
   FROM history
+  LEFT JOIN mode_asof ON mode_asof.equipment_id = history.equipment_id AND mode_asof.timestamp_utc = history.timestamp_utc
 ),
 ho AS (
   -- One series per bound control output (#1913): each is scored on its own and the results are ORed below, as pandas does.
-  SELECT equipment_id, timestamp_utc, 1 AS out_id, outdoor_air_intake_damper_position_command AS out_pct, loop_on, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 2 AS out_id, cooling_valve_position_command AS out_pct, loop_on, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 3 AS out_id, heating_valve_position_command AS out_pct, loop_on, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 4 AS out_id, damper_position AS out_pct, loop_on, fan_on FROM hb
+  SELECT equipment_id, timestamp_utc, 1 AS out_id, outdoor_air_intake_damper_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 2 AS out_id, cooling_valve_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 3 AS out_id, heating_valve_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 4 AS out_id, damper_position AS out_pct, loop_on, mode_known, fan_on FROM hb
 ),
 h AS (
   SELECT
@@ -88,6 +122,7 @@ win AS (
     out_pct,
     fan_on,
     loop_on,
+    mode_known,
     COUNT(out_pct) OVER (
       PARTITION BY equipment_id, out_id ORDER BY timestamp_utc
       ROWS BETWEEN {{WINDOW_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
@@ -117,6 +152,7 @@ per_out AS (
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
+      WHEN mode_known = 0 THEN 0
       WHEN loop_on IS NOT NULL AND loop_on <= 0.05 THEN 0
       WHEN out_pct IS NULL THEN 0
       WHEN n_samples < CAST(CEIL({{WINDOW_ROWS}} * {{MINIMUM_COVERAGE_PCT}} / 100.0) AS INT) THEN 0
@@ -126,7 +162,8 @@ per_out AS (
       WHEN (tv / (2.0 * NULLIF(span, 0))) < {{MINIMUM_EQUIVALENT_CYCLES}} THEN 0
       WHEN reversals < {{MINIMUM_REVERSALS}} THEN 0
       ELSE 1
-    END AS INT) AS raw_fault
+    END AS INT) AS raw_fault,
+    mode_known
   FROM win
   LEFT JOIN rps USING (equipment_id, timestamp_utc)
 ),
@@ -136,6 +173,7 @@ base AS (
     po.equipment_id,
     po.timestamp_utc,
     MAX(po.raw_fault) AS raw_fault,
+    MAX(po.mode_known) AS mode_known,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN MAX(r.operating_status) > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM per_out po
@@ -149,6 +187,7 @@ elapsed_hold AS (
   SELECT
     stepped.*,
     CASE
+      WHEN stepped.mode_known = 0 THEN 0.0   -- #1922: an unknown operating mode is not covered time
       WHEN stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)

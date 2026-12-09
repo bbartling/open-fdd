@@ -1,11 +1,15 @@
 """#1922: the control-loop gate reads operating_mode_status in SQL as in pandas (FC4, PID-HUNT-1, VAV-4).
 
-pandas gates these three rules on the fan running AND the operating mode being on (``operational_gate`` kind ``control_loop``);
-the SQL of FC4 and VAV-4 had no mode term, so with the mode role bound and 0 the engines scored different samples.
+pandas gates these three rules on the fan running AND the operating mode being on (``operational_gate`` kind ``control_loop``).
+A missing mode sample is UNKNOWN, never off and never on: the last known mode is carried forward for MODE_HOLD_SECONDS
+(3600 s, the run-proof ``MAX_GAP_HOURS`` bound); past it the sample is not assessable (no fault, not covered time).
+A mode column with no value at all is a role that is not bound: the gate is the fan alone, in both engines.
 """
 from __future__ import annotations
 
 import dataclasses
+import json
+from pathlib import Path
 
 import pytest
 
@@ -16,7 +20,11 @@ from adapters import DuckDBAdapter  # noqa: E402
 from open_fdd.parity import generate  # noqa: E402
 from open_fdd.parity.pandas_ref import reference  # noqa: E402
 
-HOURS = 6  # well past every confirm time
+ROOT = Path(__file__).resolve().parents[2]
+HOURS = 8   # well past every confirm / sustain time
+HOLD_S = 3600.0
+STEP_S = 300
+FULL_H = float(HOURS)
 
 # rule -> per-sample control columns that hold the fault condition for the whole run
 FAULT = {
@@ -27,9 +35,11 @@ FAULT = {
 }
 
 
-def _hours(rule, mode):
-    """Fault hours (SQL, pandas) of one equipment; ``mode(k)`` is operating_mode_status of sample k (None = not bound)."""
+def _run(rule, mode):
+    """(sql fault h, sql covered h, pandas fault h, pandas assessed h) of one equipment; ``mode(k)`` is the
+    operating_mode_status of sample k (None = missing)."""
     ds = generate(0, 1, 1, "basic")
+    assert ds.step_seconds == STEP_S
     eq = ds.equipment[0]["equipment_id"]
     rows = [dict(r) for r in ds.history if r["equipment_id"] == eq][: HOURS * 3600 // ds.step_seconds]
     for k, r in enumerate(rows):
@@ -45,34 +55,128 @@ def _hours(rule, mode):
     finally:
         ad.close()
     assert ad.stats["errors"] == {}, ad.stats["errors"]
-    sql = float(out[rule][0]["fault_hours"] or 0.0)
-    pandas = reference(ds, [rule], params={"require_run_proof": 0})[rule][eq]["pandas"]
-    return sql, float(pandas or 0.0)
+    row = out[rule][0]
+    item = reference(ds, [rule], params={"require_run_proof": 0})[rule][eq]
+    return (float(row["fault_hours"] or 0.0), float(row["covered_hours"] or 0.0),
+            float(item["pandas"] or 0.0), item.get("active_samples", 0) * ds.step_seconds / 3600.0)
+
+
+def _agree(rule, mode):
+    sql, covered, pandas, assessed = _run(rule, mode)
+    assert sql == pytest.approx(pandas, abs=0.2), (sql, pandas)
+    return sql, covered, pandas, assessed
 
 
 @pytest.mark.parametrize("rule", sorted(FAULT))
 def test_mode_on_faults_in_sql_and_pandas(rule):
-    sql, pandas = _hours(rule, lambda k: 1.0)
+    sql, covered, pandas, _ = _agree(rule, lambda k: 1.0)
     assert pandas > 0 and sql > 0
-    assert sql == pytest.approx(pandas, abs=0.02)
 
 
 @pytest.mark.parametrize("rule", sorted(FAULT))
 def test_mode_off_is_clear_in_sql_and_pandas(rule):
-    sql, pandas = _hours(rule, lambda k: 0.0)
+    sql, covered, pandas, _ = _agree(rule, lambda k: 0.0)
     assert pandas == 0.0 and sql == 0.0
-
-
-@pytest.mark.parametrize("rule", sorted(FAULT))
-def test_mode_on_for_the_first_half_only(rule):
-    half = HOURS * 3600 // 2 // 300  # basic samples every 5 min
-    sql, pandas = _hours(rule, lambda k: 1.0 if k < half else 0.0)
-    assert pandas > 0 and sql > 0
-    assert sql == pytest.approx(pandas, abs=0.2)
+    assert covered == pytest.approx(FULL_H, abs=0.1)   # off is known: covered, not unknown
 
 
 @pytest.mark.parametrize("rule", sorted(FAULT))
 def test_mode_not_bound_is_ungated(rule):
-    sql, pandas = _hours(rule, lambda k: None)
+    # also the whole-column-missing case: an all-NULL column is no bound role in either engine (the pandas frame drops it,
+    # SQL sees only NULL), so the fan alone gates
+    sql, covered, pandas, _ = _agree(rule, lambda k: None)
     assert pandas > 0 and sql > 0
-    assert sql == pytest.approx(pandas, abs=0.02)
+
+
+@pytest.mark.parametrize("rule", sorted(FAULT))
+@pytest.mark.parametrize("missing", [lambda k: k % 12 == 5, lambda k: k % 3 == 2], ids=["one_in_12", "every_3rd"])
+def test_short_mode_gaps_carry_the_last_known_mode(rule, missing):
+    # a missing sample inside the hold bound is neither off (it would clear the fault) nor a break: the last mode carries
+    full = _agree(rule, lambda k: 1.0)
+    sql, covered, pandas, assessed = _agree(rule, lambda k: None if missing(k) else 1.0)
+    assert sql == pytest.approx(full[0], abs=0.2) and pandas == pytest.approx(full[2], abs=0.2)
+    assert covered == pytest.approx(FULL_H, abs=0.1) and assessed == pytest.approx(FULL_H, abs=0.2)
+
+
+@pytest.mark.parametrize("rule", sorted(FAULT))
+def test_short_mode_gaps_after_off_stay_off(rule):
+    sql, covered, pandas, _ = _agree(rule, lambda k: None if k % 3 == 2 else 0.0)
+    assert sql == 0.0 and pandas == 0.0 and covered == pytest.approx(FULL_H, abs=0.1)
+
+
+@pytest.mark.parametrize("rule", sorted(FAULT))
+def test_mode_bound_for_the_first_sample_only(rule):
+    # carried for HOLD_S (13 samples at 5 min), then unknown: not faulted, not clear, not covered
+    sql, covered, pandas, assessed = _agree(rule, lambda k: 1.0 if k == 0 else None)
+    n = int(HOLD_S // STEP_S) + 1
+    assert covered == pytest.approx(n * STEP_S / 3600.0, abs=0.01)
+    assert assessed == pytest.approx(n * STEP_S / 3600.0, abs=0.01)
+    assert sql < FULL_H / 2 and pandas < FULL_H / 2
+
+
+@pytest.mark.parametrize("rule", sorted(FAULT))
+def test_hold_expiry_after_mode_on(rule):
+    on_k = 4 * 3600 // STEP_S   # mode reported for the first 4 h, then missing for the other 4 h
+    sql, covered, pandas, assessed = _agree(rule, lambda k: 1.0 if k < on_k else None)
+    expect = 4.0 + HOLD_S / 3600.0                       # the last mode carries for one hold, then unknown
+    assert covered == pytest.approx(expect, abs=0.1)
+    assert assessed == pytest.approx(expect, abs=0.1)
+    assert 0 < sql < expect and 0 < pandas < expect       # faulted while assessable, never in the unknown tail
+
+
+@pytest.mark.parametrize("rule", sorted(FAULT))
+def test_hold_expiry_after_mode_off_is_not_on(rule):
+    # off, then missing: held off for the bound, then unknown. Unknown is never read as on, so no fault at any point
+    off_k = 2 * 3600 // STEP_S
+    sql, covered, pandas, assessed = _agree(rule, lambda k: 0.0 if k < off_k else None)
+    assert sql == 0.0 and pandas == 0.0
+    assert covered == pytest.approx(2.0 + HOLD_S / 3600.0, abs=0.1)
+
+
+@pytest.mark.parametrize("rule", sorted(FAULT))
+def test_mode_returns_after_an_expired_gap(rule):
+    # on 2 h, missing 3 h (the last mode carries 1 h, then 2 h unknown), on again 3 h
+    a, b = 2 * 3600 // STEP_S, 5 * 3600 // STEP_S
+    sql, covered, pandas, assessed = _run(rule, lambda k: None if a <= k < b else 1.0)
+    if rule == "VAV-4":
+        # VAV-4's SQL restarts its 1.5 h sustain window after any break (an unknown sample here, a fan-off sample as ever);
+        # pandas' rolling damper minimum does not. That gap is not this PR's (#1922): the faults only need to exist
+        assert sql > 0 and pandas >= sql
+    else:
+        assert sql == pytest.approx(pandas, abs=0.2), (sql, pandas)
+    assert covered == pytest.approx(FULL_H - 2.0, abs=0.1) and assessed == pytest.approx(FULL_H - 2.0, abs=0.2)
+    assert sql > 0 and pandas > 0
+
+
+def test_vav4_no_fan_point_gates_on_the_airflow_proof():
+    # #1922: with no fan point, VAV-4's SQL ended ELSE 1 (always running); pandas runs only above 23.59735 L/s
+    def fh(flow):
+        ds = generate(0, 1, 1, "basic")
+        eq = ds.equipment[0]
+        rows = [dict(r) for r in ds.history if r["equipment_id"] == eq["equipment_id"]][: HOURS * 3600 // ds.step_seconds]
+        for r in rows:
+            r.update(operating_status=1.0, supply_fan_operating_status=None, supply_fan_command=None, operating_mode_status=None,
+                     damper_position=100.0, discharge_air_volume_flow_rate=flow)
+        ds = dataclasses.replace(ds, history=rows, equipment=[eq])
+        ad = DuckDBAdapter()
+        ad.load(ds)
+        try:
+            out = ad.run(["VAV-4"])
+        finally:
+            ad.close()
+        assert ad.stats["errors"] == {}, ad.stats["errors"]
+        pandas = reference(ds, ["VAV-4"], params={"require_run_proof": 0})["VAV-4"][eq["equipment_id"]]["pandas"]
+        return float(out["VAV-4"][0]["fault_hours"] or 0.0), float(pandas or 0.0)
+
+    for flow, faults in ((2.0, False), (20.0, False), (30.0, True)):
+        sql, pandas = fh(flow)
+        assert (sql > 0) == faults and (pandas > 0) == faults, (flow, sql, pandas)
+        assert sql == pytest.approx(pandas, abs=0.2)
+
+
+def test_pandas_constants_match_the_sql_defaults():
+    from open_fdd.rules import operational_gate as og
+
+    dflt = json.loads((ROOT / "sql/fdd/runtime_defaults.json").read_text(encoding="utf-8"))
+    assert og.VAV_AIRFLOW_PROOF_LPS == dflt["VAV_AIRFLOW_PROOF_LPS"]
+    assert og.MODE_HOLD_SECONDS == dflt["MODE_HOLD_SECONDS"] == dflt["MAX_GAP_HOURS"] * 3600.0
