@@ -276,6 +276,10 @@
         "zone_t_lo",
         "zone_t_hi"
       ],
+      "controls_pending": {
+        "zone_t_hi": "#1914",
+        "zone_t_lo": "#1914"
+      },
       "delete_python_candidate": false,
       "description": "Average zone temperature per equipment",
       "output_columns": [
@@ -2445,9 +2449,6 @@
     },
     {
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "eps_oat"
-      ],
       "delete_python_candidate": false,
       "description": "MAT-OAT delta while cooling and economizing",
       "equipment_kinds": [
@@ -2526,8 +2527,8 @@
         "eps_oat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_oat",
           "kind": "temperature_difference",
@@ -2575,6 +2576,7 @@
         "CONFIRM_ROWS",
         "ECON_FULL_OPEN",
         "EPS_MAT",
+        "EPS_OAT",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -2609,10 +2611,6 @@
     },
     {
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "eps_sat",
-        "eps_oat"
-      ],
       "delete_python_candidate": false,
       "description": "OAT low vs SAT SP while cooling and economizing",
       "equipment_kinds": [
@@ -2691,8 +2689,8 @@
         "eps_oat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_oat",
           "kind": "temperature_difference",
@@ -2706,8 +2704,8 @@
         "eps_sat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_sat",
           "kind": "temperature_difference",
@@ -2755,7 +2753,8 @@
         "CONFIRM_ROWS",
         "DELTA_SUPPLY_FAN",
         "ECON_FULL_OPEN",
-        "EPS_MAT",
+        "EPS_OAT",
+        "EPS_SAT",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -2790,11 +2789,6 @@
     },
     {
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "supply_tol",
-        "eps_sat",
-        "eps_mat"
-      ],
       "delete_python_candidate": false,
       "description": "SAT above MAT while cooling",
       "equipment_kinds": [
@@ -2888,8 +2882,8 @@
         "eps_mat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_mat",
           "kind": "temperature_difference",
@@ -2903,8 +2897,8 @@
         "eps_sat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_sat",
           "kind": "temperature_difference",
@@ -2948,8 +2942,8 @@
         "supply_tol": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "supply_tol",
           "kind": "temperature_difference",
@@ -2968,8 +2962,9 @@
         "DELTA_SUPPLY_FAN",
         "ECON_FULL_OPEN",
         "ECON_MIN_POS",
+        "EPS_MAT",
+        "EPS_SAT",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
-        "MIX_TOL",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF"
@@ -3006,9 +3001,6 @@
         "FC13"
       ],
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "econ_min_pos"
-      ],
       "delete_python_candidate": false,
       "description": "SAT above setpoint at full cooling",
       "equipment_kinds": [
@@ -3072,8 +3064,8 @@
         "econ_min_pos": {
           "control": "slider",
           "default": 5.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "econ_min_pos",
           "kind": "percent",
@@ -3099,21 +3091,6 @@
           "step": 0.138888889,
           "unit": "K"
         },
-        "oa_damper_econ_low": {
-          "control": "slider",
-          "default": 5.0,
-          "effect": "branch_sensitive",
-          "effect_in_sql": true,
-          "frontend_control": "slider",
-          "key": "oa_damper_econ_low",
-          "kind": "percent",
-          "label": "OA damper economizer low",
-          "max": 50.0,
-          "min": 0.0,
-          "sql_placeholder": "OA_DAMPER_ECON_LOW",
-          "step": 1.0,
-          "unit": "PERCENT"
-        },
         "require_run_proof": {
           "control": "slider",
           "default": 1.0,
@@ -3135,10 +3112,10 @@
         "CLG_FULL_MIN",
         "CONFIRM_ROWS",
         "ECON_FULL_OPEN",
+        "ECON_MIN_POS",
         "EPS_SAT",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
-        "OA_DAMPER_ECON_LOW",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF"
       ],
@@ -3159,14 +3136,16 @@
         "STARTUP_DELAY_MIN": 0.0
       },
       "legacy_parameters": {
-        "aliases": {},
+        "aliases": {
+          "oa_damper_econ_low": "econ_min_pos"
+        },
         "retired": [
           "minimum_active_coverage_pct",
           "mode_delay_min",
           "startup_delay_min",
           "fan_on_min"
         ],
-        "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it. Boolean start/stop thresholds are retired; a saved value is ignored (#1812)."
+        "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it. Boolean start/stop thresholds are retired; a saved value is ignored (#1812). #1914: oa_damper_econ_low was a second key for the economizer minimum position that pandas never read; a saved value now becomes econ_min_pos (an explicit econ_min_pos in the same scope wins)."
       }
     },
     {
@@ -3178,6 +3157,13 @@
         "econ_min_pos",
         "clg_inactive_max"
       ],
+      "controls_pending": {
+        "clg_inactive_max": "#1914",
+        "econ_min_pos": "#1914",
+        "eps_ccet": "#1914",
+        "eps_cclt": "#1914",
+        "htg_on_min": "#1914"
+      },
       "delete_python_candidate": false,
       "description": "CHW coil \u0394T when inactive (GL36 L)",
       "equipment_kinds": [
@@ -3386,6 +3372,9 @@
     },
     {
       "confirm_seconds": 600,
+      "controls_pending": {
+        "mix_tol": "#1914"
+      },
       "delete_python_candidate": false,
       "description": "HW coil \u0394T when inactive (GL36 M)",
       "equipment_kinds": [
@@ -4000,9 +3989,6 @@
     },
     {
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "eps_sat"
-      ],
       "delete_python_candidate": false,
       "description": "SAT cold when heating commanded (GL36 D)",
       "equipment_kinds": [
@@ -4066,8 +4052,8 @@
         "eps_sat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_sat",
           "kind": "temperature_difference",
@@ -4129,6 +4115,7 @@
         "CONFIRM_ROWS",
         "DELTA_SUPPLY_FAN",
         "EPS_MAT",
+        "EPS_SAT",
         "HTG_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
@@ -4605,10 +4592,6 @@
     },
     {
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "eps_sat",
-        "eps_oat"
-      ],
       "delete_python_candidate": false,
       "description": "OAT high vs SAT SP while economizing",
       "equipment_kinds": [
@@ -4687,8 +4670,8 @@
         "eps_oat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_oat",
           "kind": "temperature_difference",
@@ -4702,8 +4685,8 @@
         "eps_sat": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_sat",
           "kind": "temperature_difference",
@@ -4751,7 +4734,8 @@
         "CONFIRM_ROWS",
         "DELTA_SUPPLY_FAN",
         "ECON_MIN_POS",
-        "EPS_MAT",
+        "EPS_OAT",
+        "EPS_SAT",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -8354,6 +8338,9 @@
     },
     {
       "confirm_seconds": 900,
+      "controls_pending": {
+        "flow_on_min": "#1914"
+      },
       "delete_python_candidate": false,
       "description": "Min airflow / fixed high flow",
       "equipment_kinds": [

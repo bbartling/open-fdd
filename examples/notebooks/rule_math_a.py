@@ -178,7 +178,7 @@ R("FC13-SAT-HIGH",
   "Guideline 36 fault 13. With the cooling valve (almost) fully open the supply air should reach its setpoint. If it stays above, the coil, chilled water supply or valve is not delivering.",
   r"""c(t)=k>k_{full}\ \land\ T_{sa}>T_{sp}+\varepsilon_{s}\ \land\ \big(d_{oa}\le d_{low}\ \lor\ d_{oa}>d_{full}\big)""",
   [("T_{sa}, T_{sp}", "supply air temperature and setpoint, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{full}", "full-cooling threshold (strictly above)", "clg_full_min"),
-   ("\\varepsilon_{s}", "supply sensor error", "eps_sat"), ("d_{low}", "economizer low damper position", "oa_damper_econ_low"), ("d_{full}", "damper fully open", "econ_full_open")],
+   ("\\varepsilon_{s}", "supply sensor error", "eps_sat"), ("d_{low}", "economizer low damper position", "econ_min_pos"), ("d_{full}", "damper fully open", "econ_full_open")],
   note="The pandas twin tests the valve with at least (k >= k_full), so a valve held exactly at the threshold faults in pandas only. " + unused("econ_min_pos"))
 
 R("FC14",

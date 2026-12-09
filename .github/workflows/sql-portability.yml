@@ -9,12 +9,16 @@ on:
     paths:
       - "sql/**"
       - "scripts/check_sql_portability.py"
+      - "scripts/check_tuning_keys.py"
+      - "tests/test_check_tuning_keys.py"
       - "tests/test_sql_portability.py"
       - ".github/workflows/sql-portability.yml"
   pull_request:
     paths:
       - "sql/**"
       - "scripts/check_sql_portability.py"
+      - "scripts/check_tuning_keys.py"
+      - "tests/test_check_tuning_keys.py"
       - "tests/test_sql_portability.py"
       - ".github/workflows/sql-portability.yml"
   workflow_dispatch:
@@ -41,6 +45,8 @@ jobs:
           python scripts/check_sql_portability.py --md portability.md --json portability.json
           cat portability.md >> "$GITHUB_STEP_SUMMARY"
           python -m pytest -q tests/test_sql_portability.py
+          python scripts/check_tuning_keys.py
+          python -m pytest -q tests/test_check_tuning_keys.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
