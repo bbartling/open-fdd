@@ -82,7 +82,7 @@ points by Haystack tags in the [data model](../modeling.html), computes in SI, a
 | [**HW-OAT-1**](sql-cookbook.html#hw-oat-1) | Hot-water plant proven on above 18.3 °C web OAT | boiler | 15 min | [pandas](pandas-cookbook.html#hw-oat-1) | match |
 | [**MECH-OAT-1**](sql-cookbook.html#mech-oat-1) | Mechanical cooling below 15.6 °C web OAT | ahu, chiller, heatpump | 10 min | [pandas](pandas-cookbook.html#mech-oat-1) | match |
 | [**OA-1**](sql-cookbook.html#oa-1) | Low OA fraction | ahu | 15 min | [pandas](pandas-cookbook.html#oa-1) | match |
-| [**OAT-METEO**](sql-cookbook.html#oat-meteo) | Equipment OAT vs weather-staged wx OAT | ahu | 15 min | [pandas](pandas-cookbook.html#oat-meteo) | known divergence |
+| [**OAT-METEO**](sql-cookbook.html#oat-meteo) | Equipment OAT vs weather-staged wx OAT | ahu | 15 min | [pandas](pandas-cookbook.html#oat-meteo) | match |
 | [**PID-HUNT-1**](sql-cookbook.html#pid-hunt-1) | Suspected control-output hunting | ahu, vav, zone_other, chiller, boiler, heatpump | immediate | [pandas](pandas-cookbook.html#pid-hunt-1) | match |
 | [**RESET-1**](sql-cookbook.html#reset-1) | SAT reset not tracking outdoor air | ahu | 15 min | [pandas](pandas-cookbook.html#reset-1) | match |
 | [**SCHED-1**](sql-cookbook.html#sched-1) | Excess / wasted unoccupied fan runtime when the zone is already in the comfort band (optimal-start / schedule misconfig signal). Without zone_air_temperature, falls back to unoccupied + fan_on (pandas sched1 base). | ahu, zone_other | 30 min | [pandas](pandas-cookbook.html#sched-1) | match |

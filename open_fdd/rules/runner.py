@@ -105,6 +105,9 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
         wx_full = enrich_weather_frame(weather)
         if "weather_service_air_temperature" in wx_full.columns:
             out.attrs["web_oat_native_frame"] = wx_full[["weather_service_air_temperature"]].copy()
+        # #1936: the equipment's own web OAT samples (all NaN when it has none), before the site weather fills the column
+        out.attrs["web_oat_equipment"] = (pd.to_numeric(out["weather_service_air_temperature"], errors="coerce")
+                                          if "weather_service_air_temperature" in out.columns else pd.Series(float("nan"), index=out.index))
         wx = _weather_asof(wx_full, out.index)   # #1642: as-of, as SQL (an exact match is always within the bound)
         for col in wx.columns:
             if col not in out.columns:

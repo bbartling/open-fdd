@@ -3363,7 +3363,7 @@ Equipment OAT vs weather-staged wx OAT
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#oat-meteo)
+**Parity** [match](parity.html#oat-meteo)
 
 
 ### WX-1 {#wx-1}

@@ -95,29 +95,6 @@
    }
   },
   {
-   "rule": "OAT-METEO",
-   "scope": "all",
-   "reason": "Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. pandas compares a different weather column; tracked in #1936.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 359.3333,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 77.0,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 353.3433,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 73.7672,
-     "tol": 0.01
-    }
-   }
-  },
-  {
    "rule": "SV-RATE",
    "scope": "all",
    "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",
