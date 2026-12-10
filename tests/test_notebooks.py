@@ -203,6 +203,20 @@ def test_mutation_a_stale_gating_text_stops_the_generator(gen, monkeypatch):
     assert rid in str(exc.value)
 
 
+def test_mutation_e_an_unused_note_naming_a_key_the_sql_reads_is_caught(gen, monkeypatch):
+    """#1987: FC5 reads {{EPS_SAT}}; a note saying the SQL ignores `eps_sat` stops the generator with the rule id and key."""
+    from open_fdd.notebook.rule_math import MATH
+    from open_fdd.notebook.rule_math_a import unused
+
+    assert gen.unused_note_problems() == []
+    monkeypatch.setitem(MATH, "FC5", dict(MATH["FC5"], note=unused("eps_sat", "mix_tol")))
+    problems = gen.unused_note_problems()
+    assert len(problems) == 1 and "FC5" in problems[0] and "`eps_sat`" in problems[0]
+    with pytest.raises(SystemExit) as exc:
+        gen.self_checks()
+    assert "FC5" in str(exc.value) and "eps_sat" in str(exc.value)
+
+
 def test_mutation_a2_a_missing_rule_text_stops_the_generator(gen, monkeypatch):
     from open_fdd.notebook.rule_math import MATH
 

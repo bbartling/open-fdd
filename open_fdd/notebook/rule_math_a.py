@@ -123,10 +123,11 @@ R("FC4",
 
 R("FC5",
   "Guideline 36 fault 5. With the heating valve open, the supply air should be warmer than the mixed air. If it is not, the heating coil, valve, or hot water supply is not delivering.",
-  r"""c(t)=h(t)>h_{on}\ \land\ T_{sa}+\varepsilon_{m}\le T_{ma}-\varepsilon_{m}+\Delta T_{f}""",
+  r"""c(t)=h(t)>h_{on}\ \land\ T_{sa}+\varepsilon_{s}\le T_{ma}-\varepsilon_{m}+\Delta T_{f}""",
   [("T_{sa}, T_{ma}", "supply and mixed air temperature, degC"), ("h", "heating valve command, %"), ("h_{on}", "heating-on threshold", "htg_on_min"),
-   (r"\varepsilon_{m}", "sensor error, used on both sides", "eps_mat"), (r"\Delta T_{f}", "temperature rise across the supply fan", "delta_supply_fan")],
-  note=unused("eps_sat", "mix_tol"))
+   (r"\varepsilon_{s}", "supply sensor error", "eps_sat"), (r"\varepsilon_{m}", "mixed sensor error", "eps_mat"),
+   (r"\Delta T_{f}", "temperature rise across the supply fan", "delta_supply_fan")],
+  note=unused("mix_tol"))
 
 R("FC6",
   "Guideline 36 fault 6. The outdoor-air fraction estimated from temperatures should match the design minimum outdoor air divided by the total supply airflow. A large difference means too little or too much outside air.",
@@ -147,39 +148,39 @@ R("FC8",
 
 R("FC9",
   "Guideline 36 fault 9. If the outdoor air is warmer than the supply setpoint, economizing cannot cool the supply air to setpoint. Staying in economizer mode is a lockout or sensor problem.",
-  r"""c(t)=d_{oa}>d_{min}\ \land\ k<k_{off}\ \land\ T_{oa}-\varepsilon>T_{sp}-\Delta T_{f}+\varepsilon""",
+  r"""c(t)=d_{oa}>d_{min}\ \land\ k<k_{off}\ \land\ T_{oa}-\varepsilon_{o}>T_{sp}-\Delta T_{f}+\varepsilon_{s}""",
   [("T_{oa}, T_{sp}", "outdoor air temperature and supply setpoint, degC"), ("d_{oa}, k", "outdoor-air damper and cooling valve commands, %"), ("d_{min}", "economizer minimum damper", "econ_min_pos"),
-   ("k_{off}", "cooling-inactive limit", "clg_inactive_max"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), (r"\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)")],
-  note=unused("eps_oat", "eps_sat", "mix_tol"))
+   ("k_{off}", "cooling-inactive limit", "clg_inactive_max"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), (r"\varepsilon_{o}", "outdoor sensor error", "eps_oat"), (r"\varepsilon_{s}", "supply sensor error", "eps_sat")],
+  note=unused("mix_tol"))
 
 R("FC10",
   "Guideline 36 fault 10. With the damper fully open and the cooling valve on, mixed air should equal outdoor air. A difference means a sensor error or a damper that is not really open.",
-  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ \lvert T_{ma}-T_{oa}\rvert>\sqrt{2}\,\varepsilon_{m}""",
+  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ \lvert T_{ma}-T_{oa}\rvert>\sqrt{\varepsilon_{m}^{2}+\varepsilon_{o}^{2}}""",
   [("T_{ma}, T_{oa}", "mixed and outdoor air temperature, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{on}", "cooling-on minimum", "clg_on_min"),
-   ("d_{full}", "damper fully open", "econ_full_open"), (r"\varepsilon_{m}", "sensor error, used for both sensors", "eps_mat")],
-  note=unused("eps_oat", "mix_tol"))
+   ("d_{full}", "damper fully open", "econ_full_open"), (r"\varepsilon_{m}", "mixed sensor error", "eps_mat"), (r"\varepsilon_{o}", "outdoor sensor error", "eps_oat")],
+  note=unused("mix_tol"))
 
 R("FC11",
   "Guideline 36 fault 11. Cooling in full economizer mode means the outdoor air alone should be cold enough. An outdoor temperature far below the supply setpoint means the sensor reads wrong or the air is being over-cooled.",
-  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ T_{oa}+\varepsilon<T_{sp}-\Delta T_{f}-\varepsilon""",
+  r"""c(t)=k>k_{on}\ \land\ d_{oa}>d_{full}\ \land\ T_{oa}+\varepsilon_{o}<T_{sp}-\Delta T_{f}-\varepsilon_{s}""",
   [("T_{oa}, T_{sp}", "outdoor air temperature and supply setpoint, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{on}", "cooling-on minimum", "clg_on_min"),
-   ("d_{full}", "damper fully open", "econ_full_open"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), (r"\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)")],
-  note=unused("eps_oat", "eps_sat", "mix_tol"))
+   ("d_{full}", "damper fully open", "econ_full_open"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"), (r"\varepsilon_{o}", "outdoor sensor error", "eps_oat"), (r"\varepsilon_{s}", "supply sensor error", "eps_sat")],
+  note=unused("mix_tol"))
 
 R("FC12",
   "Guideline 36 fault 12. When cooling, the supply air should be colder than the mixed air. Supply above mixed (beyond the fan heat) with the damper at minimum or fully open means the cooling coil is not working or a sensor is wrong.",
-  r"""c(t)=k>k_{on}\ \land\ T_{sa}-\varepsilon-\Delta T_{f}>T_{ma}+\varepsilon\ \land\ \big(d_{oa}\le d_{min}\ \lor\ d_{oa}>d_{full}\big)""",
+  r"""c(t)=k>k_{on}\ \land\ T_{sa}-\varepsilon_{s}-\Delta T_{f}>T_{ma}+\varepsilon_{m}\ \land\ \big(d_{oa}\le d_{min}\ \lor\ d_{oa}>d_{full}\big)""",
   [("T_{sa}, T_{ma}", "supply and mixed air temperature, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{on}", "cooling-on minimum", "clg_on_min"),
    ("d_{min}", "economizer minimum damper", "econ_min_pos"), ("d_{full}", "damper fully open", "econ_full_open"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan"),
-   (r"\varepsilon", "sensor error, used on both sides", "mix_tol")],
-  note=unused("eps_mat", "eps_sat", "supply_tol"))
+   (r"\varepsilon_{s}", "supply sensor error", "eps_sat"), (r"\varepsilon_{m}", "mixed sensor error", "eps_mat")],
+  note=unused("mix_tol", "supply_tol"))
 
 R("FC13-SAT-HIGH",
   "Guideline 36 fault 13. With the cooling valve (almost) fully open the supply air should reach its setpoint. If it stays above, the coil, chilled water supply or valve is not delivering.",
-  r"""c(t)=k>k_{full}\ \land\ T_{sa}>T_{sp}+\varepsilon_{s}\ \land\ \big(d_{oa}\le d_{low}\ \lor\ d_{oa}>d_{full}\big)""",
-  [("T_{sa}, T_{sp}", "supply air temperature and setpoint, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{full}", "full-cooling threshold (strictly above)", "clg_full_min"),
+  r"""c(t)=k\ge k_{full}\ \land\ T_{sa}>T_{sp}+\varepsilon_{s}\ \land\ \big(d_{oa}\le d_{low}\ \lor\ d_{oa}>d_{full}\big)""",
+  [("T_{sa}, T_{sp}", "supply air temperature and setpoint, degC"), ("k, d_{oa}", "cooling valve and outdoor-air damper commands, %"), ("k_{full}", "full-cooling threshold", "clg_full_min"),
    (r"\varepsilon_{s}", "supply sensor error", "eps_sat"), ("d_{low}", "economizer low damper position", "econ_min_pos"), ("d_{full}", "damper fully open", "econ_full_open")],
-  note="The pandas twin tests the valve with at least (k >= k_full), so a valve held exactly at the threshold faults in pandas only. " + unused("econ_min_pos"))
+  note="A valve held exactly at the threshold counts as fully open in both the SQL and the pandas twin.")
 
 R("FC14",
   "Guideline 36 fault 14. When the cooling coil should be idle, the air should not cool across it. A drop means a leaking chilled-water valve or a sensor error.",
