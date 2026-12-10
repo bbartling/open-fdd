@@ -44,6 +44,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 SQL_DIR = ROOT / "sql" / "fdd"
 OUT_DIR = SQL_DIR / "generated"
@@ -69,6 +71,16 @@ HELPER_FUNCTIONS = {
 
 class Untranslatable(Exception):
     pass
+
+
+class BuildError(Exception):
+    pass
+
+
+#: Shipped rules whose SQL may fail the SQLite translation/prepare check: rule_id -> reason.
+#: Empty on purpose (#1972): the check is the only thing that proves a rule's SELECT list, so a
+#: failure fails the build instead of silently declaring the catalog's output_columns.
+SQLITE_CHECK_ALLOW = {}
 
 
 # --------------------------------------------------------------------------- contract
@@ -552,11 +564,17 @@ def rule_tuning_templates(catalog, pg_rules):
                                     "note": r["legacy_parameters"].get("note", "")}
     return {"version": 1, "runtime_defaults": runtime_defaults, "rules": rules}
 
+def load_registry():
+    data = yaml.safe_load((SQL_DIR / "registry.yaml").read_text(encoding="utf-8"))
+    return {x["rule_id"]: x for x in data["rules"]}
+
+
 def build():
     catalog = json.loads((SQL_DIR / "tuning_catalog.json").read_text(encoding="utf-8"))["rules"]
     contract = parse_contract()
     helpers = (SQL_DIR / "postgres" / "postgres_helpers.sql").read_text(encoding="utf-8")
-    pg_rules, sqlite_rules, skipped, notes, column_fixes = {}, {}, {}, {}, {}
+    registry = load_registry()
+    pg_rules, sqlite_rules, skipped, notes, problems = {}, {}, {}, {}, []
     for r in catalog:
         rid = r["rule_id"]
         pg = render(rid, POLL_SECONDS)
@@ -571,9 +589,13 @@ def build():
                 notes[rid] = n
         except Untranslatable as exc:
             skipped[rid] = str(exc)
-        # tuning_catalog.json's output_columns is sometimes incomplete; the SELECT list is the truth.
-        if sqlite_cols is not None and sorted(sqlite_cols) != sorted(cols):
-            column_fixes[rid] = {"catalog": cols, "actual": sqlite_cols}
+            if rid not in SQLITE_CHECK_ALLOW:
+                problems.append(f"{rid}: SQLite translation/prepare check failed: {exc}")
+        # The SELECT list is the truth; registry.yaml and tuning_catalog.json must both equal it (#1972).
+        if sqlite_cols is not None:
+            for src, listed in (("registry.yaml", registry[rid]["output_columns"]), ("tuning_catalog.json", cols)):
+                if list(listed) != sqlite_cols:
+                    problems.append(f"{rid}: {src} output_columns {list(listed)} != SELECT list {sqlite_cols}")
             cols = sqlite_cols
         tl_pg, tl_sqlite, tl_reason = None, None, ""
         try:
@@ -605,9 +627,9 @@ def build():
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}
     sqlite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),
                  "contract": contract, "rules": sqlite_rules, "skipped": skipped, "notes": notes}
-    if column_fixes:
-        print(f"note: tuning_catalog.json output_columns incomplete for {len(column_fixes)} rules "
-              f"(using the SELECT list): {', '.join(sorted(column_fixes))}", file=sys.stderr)
+    if problems:
+        raise BuildError(f"build_sql_pack: {len(problems)} rule(s) failed the SQL check:"
+                         + "".join("\n  " + x for x in problems))
     # The SQLite translation is only a build-time column probe. The app does not ship pack-sqlite.json.
     return {"pack-postgres.json": pg_pack}
 
@@ -620,7 +642,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="exit 1 if the JSON files are stale")
     args = ap.parse_args()
-    packs = build()
+    try:
+        packs = build()
+    except BuildError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     stale = []
     for name, obj in packs.items():
         text = dump(obj)
