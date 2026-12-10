@@ -15,7 +15,7 @@ permissions:
 jobs:
   parity:
     name: pandas oracle vs SQL pack
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
@@ -55,7 +55,7 @@ jobs:
     # over the same synthetic datasets, the oracle's own pandas rule functions on its frames. pandas == SQL ==
     # SPARQL-client; a skip or any disagreeing path fails the lane. Required check (PR tier: 2x3 basic and edge).
     name: pandas == SQL == SPARQL-client
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -92,7 +92,7 @@ jobs:
 
   postgres:
     name: standalone PostgreSQL parity (no Timescale)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
     timeout-minutes: 30
     services:
       pg:
