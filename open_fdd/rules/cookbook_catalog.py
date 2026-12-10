@@ -95,7 +95,11 @@ SCHED247_STATUS_ROLES = ("supply_fan_operating_status", "pump_operating_status",
                          "chiller_electric_current")
 SCHED247_COMMAND_ROLES = ("cooling_tower_fan_command", "supply_fan_command", "chilled_water_pump_command")
 SCHED247_ON_THRESHOLD = 0.05
-SCHED247_COMMAND_ON = 0.5
+SCHED247_COMMAND_ON = 0.5          # the plant start/stop commands (pump, tower fan); the supply fan command is FAN_ON_MIN (#1916)
+
+
+def _proof_command_on_min(role: str) -> float:
+    return FAN_ON_MIN if role == "supply_fan_command" else SCHED247_COMMAND_ON
 # #1670: an always-on verdict needs known proof for 90% of the observed window, and never less than one day.
 SCHED247_MIN_COMPLETENESS = 0.9
 SCHED247_MIN_WINDOW_SECONDS = 86400.0
@@ -126,7 +130,7 @@ def _sched247_ranked_proof(d: pd.DataFrame, status_roles=None, command_roles=Non
             continue
         vals = norm_cmd(d[role], representation="fraction")
         fill = on.isna() & vals.notna()
-        on = on.where(~fill, (vals > SCHED247_COMMAND_ON).astype(float))
+        on = on.where(~fill, (vals > _proof_command_on_min(role)).astype(float))
         source = source.where(~fill, f"{role} (cmd)")
     return on, source
 
@@ -195,7 +199,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     cmd_on = None
     for role in SCHED247_COMMAND_ROLES:
         if role in d.columns and d[role].notna().any():
-            cmd_on = norm_cmd(d[role], representation="fraction") > SCHED247_COMMAND_ON
+            cmd_on = norm_cmd(d[role], representation="fraction") > _proof_command_on_min(role)
             break
     conflict = status_known & proven.ne(cmd_on) if cmd_on is not None else _false(d.index)
     used = sorted({s for s in source.unique() if s})
@@ -474,8 +478,8 @@ def _flatline_energized(d: pd.DataFrame) -> pd.Series:
     """Mirror SQL's row-wise first-non-null energized proof selection."""
     idx = d.index
     tests = (
-        ("supply_fan_operating_status", 0.05),
-        ("supply_fan_command", 0.01),
+        ("supply_fan_operating_status", FAN_ON_MIN),
+        ("supply_fan_command", FAN_ON_MIN),
         ("discharge_air_volume_flow_rate", 23.597350),
         ("pump_operating_status", 0.05),
         ("chilled_water_pump_command", 0.05),
@@ -969,7 +973,33 @@ MIX_TOL = 0.6388888889
 SUPPLY_TOL = 0.6388888889
 AHU_MIN_OA_DPR = 0.05
 DELTA_SUPPLY_FAN = 0.3055555556
-FAN_ON_MIN = 0.01
+#: The one fan-on threshold (fraction, 0-1), shared by SQL (``FAN_ON_MIN`` of ``sql/fdd/runtime_defaults.json``) and pandas
+#: (#1916). A supply fan is on when its status is above it, else when its command is above it; it equals the run-proof
+#: threshold (``sql/fdd/run_proof.json``), so a rule's own fan test and the resolved run proof agree. A test pins all three.
+FAN_ON_MIN = 0.05
+
+
+def fan_status_on(status: pd.Series) -> pd.Series:
+    """Fan status above ``FAN_ON_MIN`` (0/1 or a 0-1 fraction); a missing sample is off."""
+    return pd.to_numeric(status, errors="coerce").fillna(0) > FAN_ON_MIN
+
+
+def fan_command_on(command: pd.Series) -> pd.Series:
+    """Fan command above ``FAN_ON_MIN`` (fraction); a missing sample is off."""
+    return norm_cmd(command, representation="fraction").fillna(0) > FAN_ON_MIN
+
+
+def fan_on_mask(d: pd.DataFrame) -> pd.Series:
+    """The shared fan-on test, per sample (#1916; the SQL ``CASE`` of every fan-gated rule): the status above ``FAN_ON_MIN``
+    where there is a status, else the command above it where there is a command, else on (unknown is not off)."""
+    on = pd.Series(True, index=d.index)
+    if "supply_fan_command" in d.columns:
+        command = norm_cmd(d["supply_fan_command"], representation="fraction")
+        on = on.where(command.isna(), command > FAN_ON_MIN)
+    if "supply_fan_operating_status" in d.columns:
+        status = pd.to_numeric(d["supply_fan_operating_status"], errors="coerce")
+        on = on.where(status.isna(), status > FAN_ON_MIN)
+    return on
 
 
 def _gl36_value(p: dict, key: str, legacy_key: str | None, default: float) -> float:
@@ -987,7 +1017,7 @@ def _gl36_mode_stable(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     Matches product SQL (render_rule.py) via ``open_fdd.rules.mode_delay``.
     """
     delay_min = effective_mode_delay_min(resolve_mode_delay_params(p))
-    fan_on = _fan(d) > _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
+    fan_on = _fan(d) > FAN_ON_MIN
     return fan_restart_stable(fan_on, mode_delay_rows(delay_min, float(poll)))
 
 
@@ -1001,12 +1031,7 @@ def _fc1_mode_stable(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
 
 
 def _fan(d: pd.DataFrame) -> pd.Series:
-    # Match production SQL (supply_fan_operating_status then supply_fan_command) — Wave J / #875.
-    if "supply_fan_operating_status" in d.columns:
-        return as_bool(d["supply_fan_operating_status"]).astype(float)
-    if "supply_fan_command" in d.columns:
-        return norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0)
-    return pd.Series(1.0, index=d.index)
+    return fan_on_mask(d).astype(float)
 
 
 def fc1(d, p, poll):
@@ -1042,10 +1067,9 @@ def fc2(d, p, poll):
     eps_mat = _gl36_value(p, "eps_mat", "mix_tol", MIX_TOL)
     eps_rat = _gl36_value(p, "eps_rat", "mix_tol", MIX_TOL)
     eps_oat = _gl36_value(p, "eps_oat", "mix_tol", MIX_TOL)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     fan = _fan(d)
     raw = (
-        (fan > fan_on)
+        (fan > FAN_ON_MIN)
         & d["mixed_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna()
         & ((d["mixed_air_temperature"] + eps_mat) < np.minimum(d["return_air_temperature"] - eps_rat, d["outdoor_air_intake_temperature"] - eps_oat))
     )
@@ -1056,10 +1080,9 @@ def fc3(d, p, poll):
     eps_mat = _gl36_value(p, "eps_mat", "mix_tol", MIX_TOL)
     eps_rat = _gl36_value(p, "eps_rat", "mix_tol", MIX_TOL)
     eps_oat = _gl36_value(p, "eps_oat", "mix_tol", MIX_TOL)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     fan = _fan(d)
     raw = (
-        (fan > fan_on)
+        (fan > FAN_ON_MIN)
         & d["mixed_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna()
         & ((d["mixed_air_temperature"] - eps_mat) > np.maximum(d["return_air_temperature"] + eps_rat, d["outdoor_air_intake_temperature"] + eps_oat))
     )
@@ -1110,13 +1133,12 @@ def fc5(d, p, poll):
     eps_sat = _gl36_value(p, "eps_sat", "mix_tol", MIX_TOL)
     eps_mat = _gl36_value(p, "eps_mat", "mix_tol", MIX_TOL)
     delta_tsf = _f(p, "delta_supply_fan", DELTA_SUPPLY_FAN)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     htg_on = _f(p, "htg_on_min", 0.01)
     fan = _fan(d)
     htg = norm_cmd(d["heating_valve_position_command"]).fillna(0)
     raw = (
         d["discharge_air_temperature"].notna() & d["mixed_air_temperature"].notna()
-        & (fan > fan_on) & (htg > htg_on)
+        & (fan > FAN_ON_MIN) & (htg > htg_on)
         & ((d["discharge_air_temperature"] + eps_sat) <= (d["mixed_air_temperature"] - eps_mat + delta_tsf))
     )
     return _gl36_fault(raw, d, p, poll)
@@ -1126,7 +1148,6 @@ def fc6(d, p, poll):
     airflow_err = _gl36_value(p, "eps_airflow", "airflow_err", 15.0)
     oat_rat_min = _gl36_value(p, "delta_t_min", "oat_rat_delta_min", 2.777778)
     design_flow = _f(p, "min_flow_design", 2359.735)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     fan = _fan(d)
     rat_minus_oat = (d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs()
     pct_oa = ((d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan)).clip(lower=0)
@@ -1134,20 +1155,19 @@ def fc6(d, p, poll):
     oa_err = (pct_oa - perc_oamin).abs() * 100.0
     raw = (
         d["mixed_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna() & d["terminal_unit_discharge_air_total_volume_flow_rate"].notna()
-        & (rat_minus_oat >= oat_rat_min) & (oa_err > airflow_err) & (fan > fan_on)
+        & (rat_minus_oat >= oat_rat_min) & (oa_err > airflow_err) & (fan > FAN_ON_MIN)
     )
     return _gl36_fault(raw, d, p, poll)
 
 
 def fc7(d, p, poll):
     sat_err = _gl36_value(p, "eps_sat", "sat_err", 0.638889)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     htg_full = _f(p, "htg_full_min", 0.9)
     fan = _fan(d)
     htg = norm_cmd(d["heating_valve_position_command"]).fillna(0)
     raw = (
         d["discharge_air_temperature"].notna() & d["discharge_air_temperature_setpoint"].notna()
-        & (fan > fan_on) & (d["discharge_air_temperature"] < d["discharge_air_temperature_setpoint"] - sat_err) & (htg >= htg_full)
+        & (fan > FAN_ON_MIN) & (d["discharge_air_temperature"] < d["discharge_air_temperature_setpoint"] - sat_err) & (htg >= htg_full)
     )
     return _gl36_fault(raw, d, p, poll)
 
@@ -1550,13 +1570,12 @@ def vav_vs_ahu_leave(d, p, poll):
 def _fcu_fan_on(d: pd.DataFrame) -> pd.Series:
     """Use status wherever present, with command fallback per sample."""
     if "supply_fan_operating_status" in d.columns:
-        status = as_bool(d["supply_fan_operating_status"])
+        status = fan_status_on(d["supply_fan_operating_status"])
         if "supply_fan_command" in d.columns:
-            command = norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > 0.10
-            return status.where(d["supply_fan_operating_status"].notna(), command)
+            return status.where(d["supply_fan_operating_status"].notna(), fan_command_on(d["supply_fan_command"]))
         return status
     if "supply_fan_command" in d.columns:
-        return norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > 0.10
+        return fan_command_on(d["supply_fan_command"])
     return _false(d.index)
 
 
@@ -1620,11 +1639,7 @@ def coil_perf(d, p, poll):
     else:
         d.attrs["coil_perf_assessment"] = "assessed"
 
-    status = col("supply_fan_operating_status")
-    supply_fan_command = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else pd.Series(np.nan, index=d.index)
-    fan_on = pd.Series(True, index=d.index)
-    fan_on = fan_on.where(supply_fan_command.isna(), supply_fan_command > _gl36_value(p, "fan_on_min", None, FAN_ON_MIN))
-    fan_on = fan_on.where(status.isna(), status > 0.05)
+    fan_on = fan_on_mask(d)
     flow = col("discharge_air_volume_flow_rate")
     flow_ok = flow.isna() | (flow > _f(p, "flow_on_min", 11.798675))
 
@@ -1654,11 +1669,7 @@ def filter_load(d, p, poll):
         return pd.to_numeric(d[name], errors="coerce") if name in d.columns else pd.Series(np.nan, index=d.index)
 
     dp, power, flow = col("filter_air_pressure_delta"), col("supply_fan_electric_power"), col("discharge_air_volume_flow_rate")
-    status = col("supply_fan_operating_status")
-    fan_cmd = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else pd.Series(np.nan, index=d.index)
-    fan_on = pd.Series(True, index=d.index)
-    fan_on = fan_on.where(fan_cmd.isna(), fan_cmd > _gl36_value(p, "fan_on_min", None, FAN_ON_MIN))
-    fan_on = fan_on.where(status.isna(), status > 0.05).astype(bool)
+    fan_on = fan_on_mask(d)
     fan_ready = apply_startup_delay(fan_on.astype(float), poll, 600.0).fillna(0.0).astype(bool)
     on_flow = flow[fan_on & flow.notna()]
     flow_ref = _rank_pick(on_flow, 9) if len(on_flow) else float("nan")
@@ -1996,9 +2007,9 @@ def reset1(d, p, poll):
     expected = intercept + slope * (oat - oat_ref)
     fan = pd.Series(True, index=d.index)
     if "supply_fan_operating_status" in d.columns and d["supply_fan_operating_status"].notna().any():
-        fan = as_bool(d["supply_fan_operating_status"])
+        fan = fan_status_on(d["supply_fan_operating_status"])
     elif "supply_fan_command" in d.columns:
-        fan = norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > 0.05
+        fan = fan_command_on(d["supply_fan_command"])
     return discharge_air_temperature_setpoint.notna() & oat.notna() & fan.fillna(False) & ((discharge_air_temperature_setpoint - expected).abs() > err)
 
 
@@ -2019,7 +2030,7 @@ def sched1(d, p, poll):
     occ_num = pd.to_numeric(occ_raw, errors="coerce")
     numeric_unocc = occ_num.notna() & (occ_num <= 0.05)
     unoccupied = label_unocc | numeric_unocc
-    base = unoccupied & as_bool(d["supply_fan_operating_status"])
+    base = unoccupied & fan_status_on(d["supply_fan_operating_status"])
     if "zone_air_temperature" not in d.columns or d["zone_air_temperature"].notna().sum() == 0:
         return base
     lo = _f(p, "comfort_low", 20.555556)
@@ -2030,8 +2041,8 @@ def sched1(d, p, poll):
 
 
 def cmd1(d, p, poll):
-    cmd_on = norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) >= 0.05
-    return d["supply_fan_operating_status"].notna() & (cmd_on != as_bool(d["supply_fan_operating_status"]))
+    cmd_on = fan_command_on(d["supply_fan_command"])
+    return d["supply_fan_operating_status"].notna() & (cmd_on != fan_status_on(d["supply_fan_operating_status"]))
 
 
 def oa1(d, p, poll):

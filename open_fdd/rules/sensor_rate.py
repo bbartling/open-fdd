@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from open_fdd.rules.base import confirm_fault
+from open_fdd.rules.cookbook_catalog import FAN_ON_MIN
 from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
 from open_fdd.rules.sensor_rate_profiles import (
     SensorRateProfile,
@@ -41,9 +42,9 @@ def _norm_cmd(s: pd.Series, *, representation: str = "percent") -> pd.Series:
     return norm_command(s, representation=representation)
 
 
-def _as_bool(s: pd.Series) -> pd.Series:
+def _as_bool(s: pd.Series, threshold: float = 0.5) -> pd.Series:
     x = pd.to_numeric(s, errors="coerce")
-    return (x.fillna(0) > 0.5) | (s.astype(str).str.lower().isin(["true", "on", "1"]))
+    return (x.fillna(0) > threshold) | (s.astype(str).str.lower().isin(["true", "on", "1"]))
 
 
 def _false(index) -> pd.Series:
@@ -98,11 +99,11 @@ def detect_operating_state(
     used = False
 
     if "supply_fan_operating_status" in d.columns and d["supply_fan_operating_status"].notna().any():
-        on = on | _as_bool(d["supply_fan_operating_status"])
+        on = on | _as_bool(d["supply_fan_operating_status"], FAN_ON_MIN)
         meta["signals_used"].append("supply_fan_operating_status")
         used = True
     elif "supply_fan_command" in d.columns and d["supply_fan_command"].notna().any():
-        on = on | (_norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > 0.05)
+        on = on | (_norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > FAN_ON_MIN)
         meta["signals_used"].append("supply_fan_command")
         used = True
 

@@ -49,8 +49,8 @@ h AS (
     h.supply_fan_command,
     h.supply_fan_operating_status,
     CASE
-      WHEN h.supply_fan_operating_status IS NOT NULL THEN CASE WHEN h.supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN h.supply_fan_command IS NOT NULL THEN CASE WHEN h.supply_fan_command > 0.5 THEN 1 ELSE 0 END
+      WHEN h.supply_fan_operating_status IS NOT NULL THEN CASE WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN h.supply_fan_command IS NOT NULL THEN CASE WHEN h.supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       ELSE 1
     END AS fan_on
   FROM history h

@@ -67,7 +67,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fc11"></a>[FC11](sql-cookbook.html#fc11) | match |  |
 | <a id="fc12"></a>[FC12](sql-cookbook.html#fc12) | match |  |
 | <a id="fc13-sat-high"></a>[FC13-SAT-HIGH](sql-cookbook.html#fc13-sat-high) | match |  |
-| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running. The equipment-on proof also differs (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916). |
+| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running. |
 | <a id="fc15"></a>[FC15](sql-cookbook.html#fc15) | match |  |
 | <a id="fc2"></a>[FC2](sql-cookbook.html#fc2) | match |  |
 | <a id="fc3"></a>[FC3](sql-cookbook.html#fc3) | match |  |
@@ -103,7 +103,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | known divergence | Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854. |
 | <a id="sv-spike"></a>[SV-SPIKE](sql-cookbook.html#sv-spike) | match |  |
 | <a id="sv-stale"></a>[SV-STALE](sql-cookbook.html#sv-stale) | match |  |
-| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916. |
+| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | known divergence | The request-count comparison differs: SQL faults when the count is at or below request_lo (`<=`, as TRIM-3 and TRIM-4), pandas only when it is below (`<`). The fan gate is the same in both since #1916. Tracked in the TRIM-1 request_lo issue (#1980). |
 | <a id="trim-3"></a>[TRIM-3](sql-cookbook.html#trim-3) | match |  |
 | <a id="trim-4"></a>[TRIM-4](sql-cookbook.html#trim-4) | match |  |
 | <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | SQL only | aggregate or utility analytic, no pandas function |

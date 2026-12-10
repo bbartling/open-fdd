@@ -66,13 +66,8 @@ h AS (
     mode_asof.mode_known,
     mode_asof.mode_on,
     CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1.0 ELSE 0.0 END
-      WHEN supply_fan_command IS NULL THEN NULL
-      ELSE supply_fan_command
-    END AS fan,
-    CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
+      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       ELSE 1
     END AS fan_on
   FROM history
@@ -84,7 +79,7 @@ modes AS (
     h.timestamp_utc,
     DATE_TRUNC('hour', h.timestamp_utc) AS clock_hour,
     CASE
-      WHEN fan IS NULL OR fan < 0.5 THEN 0
+      WHEN fan_on = 0 THEN 0
       WHEN clg IS NOT NULL AND clg > 0.1 THEN 3
       WHEN oa_d IS NOT NULL AND oa_d > 0.5 THEN 2
       WHEN htg IS NOT NULL AND htg > 0 THEN 4

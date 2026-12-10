@@ -3442,7 +3442,7 @@ Average zone temperature per equipment
 
 ### FAN-RUNTIME-HOURS {#fan-runtime-hours}
 
-Fan running hours where supply_fan_command is above 0.5 (on)
+Fan running hours where supply_fan_command is above 0.05 (on)
 
 **Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fan_runtime_hours.sql) · SQL only
 

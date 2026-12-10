@@ -74,7 +74,7 @@
   {
    "rule": "FC14",
    "scope": "all",
-   "reason": "The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running. The equipment-on proof also differs (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916).",
+   "reason": "The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running.",
    "expected": {
     "basic/0/8/7": {
      "hours": 292.9167,
@@ -120,7 +120,7 @@
   {
    "rule": "TRIM-1",
    "scope": "all",
-   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916.",
+   "reason": "The request-count comparison differs: SQL faults when the count is at or below request_lo (`<=`, as TRIM-3 and TRIM-4), pandas only when it is below (`<`). The fan gate is the same in both since #1916. Tracked in the TRIM-1 request_lo issue (#1980).",
    "expected": {
     "basic/0/8/7": {
      "hours": 107.9167,

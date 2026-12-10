@@ -2,7 +2,7 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- econ1_stuck_closed.sql — ECON-1 economizer stuck closed
 -- CAST DOUBLE. supply_fan_command and outdoor_air_intake_damper_position_command are fractions 0-1 (input_contract.sql), no magnitude guess.
--- Pandas _fan is fan-cmd first, then fan-status (> 0.5).
+-- Pandas _fan is the status first, then the command (the shared fan-on test, FAN_ON_MIN).
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
@@ -12,12 +12,12 @@ WITH rp AS (
   GROUP BY equipment_id
 ),
 h AS (
-  -- Fan on as pandas _fan: the status first (> 0.5), else the command (> 0.01), else off (#1910; SQL tested the command first).
+  -- Fan on as pandas _fan: the status first, else the command, each above FAN_ON_MIN, else off (#1910, #1916).
   SELECT
     *,
     CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN CAST(supply_fan_operating_status AS DOUBLE PRECISION) > 0.5 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN CAST(supply_fan_command AS DOUBLE PRECISION) > 0.01 THEN 1 ELSE 0 END
+      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN CAST(supply_fan_operating_status AS DOUBLE PRECISION) > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN CAST(supply_fan_command AS DOUBLE PRECISION) > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       ELSE 0
     END AS fan_on
   FROM history
