@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 9
+GENERATOR_VERSION = 10
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -232,7 +232,11 @@ class _Signals:
         if col == "zone_air_co2": return 600 + 400 * abs(w(i, 140)) + (150 if occ else 0)
         if col == "cooling_coil_inlet_air_temperature": return 15.555555555556 + 1.666666666667 * w(i, 50)
         if col == "cooling_coil_outlet_air_temperature":
-            return 12.777777777778 + 1.111111111111 * w(i, 50) + (2.222222222222 if sick else 0)
+            # a cooling valve at or under the FC14 inactive ceiling (10 %) leaves the air as it came (inlet plus small sensor
+            # noise, well under the FC14 tolerance); an open one cools it (#1914: the coil used to sit 2.8 K below the inlet with the valve shut)
+            if (self.percent("cooling_valve_position_command", e, i, h, occ, step) or 0) > 10:
+                return 12.777777777778 + 1.111111111111 * w(i, 50) + (2.222222222222 if sick else 0)
+            return self.percent("cooling_coil_inlet_air_temperature", e, i, h, occ, step) + 0.277777777778 * w(i, 51)
         if col == "heating_coil_inlet_air_temperature": return 12.777777777778 + 1.666666666667 * w(i, 66)
         if col == "heating_coil_outlet_air_temperature":
             # a shut heating valve leaves the air as it came (inlet plus small sensor noise, well under the FC15 tolerance);

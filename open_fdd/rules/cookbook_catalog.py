@@ -1261,7 +1261,7 @@ def fc14(d, p, poll):
     raw = (
         d["cooling_coil_inlet_air_temperature"].notna() & d["cooling_coil_outlet_air_temperature"].notna()
         & (delta >= tol)
-        & (((econ > econ_min) & (clg < clg_inactive)) | ((htg > htg_on) & (fan > 0)))
+        & (clg < clg_inactive) & ((econ > econ_min) | ((htg > htg_on) & (fan > 0)))  # GL36 OS#1 has cooling off: an open cooling valve is an active coil
     )
     return _gl36_fault(raw, d, p, poll)
 

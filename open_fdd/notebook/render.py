@@ -66,7 +66,7 @@ def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 
         if key != "confirm_min":
             values[d["sql_placeholder"]] = chosen[key]
     if "mix_tol" in overrides:
-        for key in ("eps_mat", "eps_oat", "eps_rat", "eps_sat"):
+        for key in ("eps_mat", "eps_oat", "eps_rat", "eps_sat", "eps_ccet", "eps_cclt", "eps_hcet", "eps_hclt"):
             if key not in overrides:
                 values[key.upper()] = chosen["mix_tol"]
     if "supply_tol" in overrides and "eps_sat" not in overrides:
