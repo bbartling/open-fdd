@@ -4,6 +4,8 @@ Examples::
 
     open-fdd-ml download                              # LBNL single-duct AHU subset -> ~/.cache/open-fdd/lbnl
     open-fdd-ml export --out ./lbnl_long              # history_long.csv (roles, SI) + labels.csv for open-fdd-scorecard
+    open-fdd-ml scorecard --episodes ep.csv --known-faults kf.csv --work-orders wo.csv --json card.json
+    open-fdd-ml scorecard --benchmark synthetic --by-rule
     open-fdd-ml benchmark --out bench.md --json bench.json
     open-fdd-ml detect ./AHU_1 --method pca --train-until 2026-06-01 --out ./ahu1_ml
     open-fdd-ml detect ./AHU_1 --method grey_box --train ./AHU_1_known_good --out ./ahu1_ml
@@ -57,6 +59,12 @@ def build_parser() -> argparse.ArgumentParser:
     conf = sub.add_parser("confidence", help="Score rule fault episodes as likely real, false positive or tuning (advisory)",
                           description=_confidence.DESCRIPTION)
     _confidence.add_arguments(conf)
+
+    from open_fdd.ml import scorecard as _scorecard
+
+    card = sub.add_parser("scorecard", help="FDD performance scorecard (FAR, MDR, precision, recall, F1, TTD, accuracy, actionability)",
+                          description=_scorecard.DESCRIPTION)
+    _scorecard.add_arguments(card)
 
     dl = sub.add_parser("download", help="Fetch the 8-file LBNL single-duct AHU subset (about 1.1 GB of CSV on disk) into the cache",
                         description="Fetch the LBNL single-duct AHU (SDAHU) benchmark files from fdddata.lbl.gov "
@@ -483,6 +491,12 @@ def _cmd_confidence(args: argparse.Namespace) -> int:
     return run_cli(args)
 
 
+def _cmd_scorecard(args: argparse.Namespace) -> int:
+    from open_fdd.ml.scorecard import run_cli
+
+    return run_cli(args)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     try:
@@ -491,7 +505,7 @@ def main(argv: list[str] | None = None) -> int:
         return int(exc.code) if isinstance(exc.code, int) else 0
     handlers = {"download": _cmd_download, "export": _cmd_export, "benchmark": _cmd_benchmark, "detect": _cmd_detect,
                 "methods": _cmd_methods, "make-folder": _cmd_make_folder,
-                "confidence": _cmd_confidence}
+                "confidence": _cmd_confidence, "scorecard": _cmd_scorecard}
     if args.command not in handlers:
         parser.print_help()
         return 2
