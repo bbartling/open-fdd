@@ -183,6 +183,59 @@ open-fdd-ml detect ./AHU_1 --method pca --train ./AHU_1_known_good --out ./ahu1_
 `AHU_1` is the device folder `open-fdd-anomaly` reads (`history_wide.csv` in SI and `column_map.json`). Train only on
 a period you know was healthy.
 
+## Scorecard for any FDD output
+
+`open-fdd-ml scorecard` scores episodes from any platform (Open-FDD SQL or pandas, or another tool) and prints one row
+per metric: the target, the value, a Wilson 95 % interval for a proportion, the counts and a status. A metric whose input
+is missing says `requires WO data` or `requires known-fault list`; nothing is guessed. Targets are defaults you can
+override (`--target far=0.03`), not verdicts.
+
+```bash
+open-fdd-ml scorecard --episodes episodes.csv --known-faults faults.csv --work-orders wo.csv --out card.md --json card.json
+open-fdd-ml scorecard --benchmark synthetic --by-rule      # the inject profile, pandas rules (--engine duckdb|both)
+open-fdd-ml scorecard --benchmark lbnl                      # cached LBNL files; skipped with a message when absent
+```
+
+```python
+from open_fdd.ml.scorecard import MatchParams, score
+card = score("episodes.csv", "wo.csv", "faults.csv", params=MatchParams(dedup_gap_hours=1.0))
+print(card.to_markdown())
+```
+
+Inputs: episodes (`equipment_id, rule_id, start, end`, optional `cause`, `episode_id`), work orders (`outcome` of
+`actioned`, `no action`, `false alarm` or `duplicate`, plus `episode_id` or `equipment_id` and `time`; optional `rule_id`,
+`cause`) and known faults (`equipment_id`, `fault_type` or `rule_id`, `onset`, `end`). `--map FIELD=COLUMN` renames a column.
+
+| Metric | Definition | Needs |
+|---|---|---|
+| False alarm rate | false-alarm episodes / labeled episodes | work orders |
+| Precision | true episodes / labeled episodes (1 - FAR); `actioned` and `no action` are true | work orders |
+| Missed detection rate | known faults with no matching episode / known faults | known faults |
+| Recall | 1 - MDR | known faults |
+| F1 | harmonic mean of precision and recall | both |
+| Time to detection | first matching episode start - onset, hours, median and p90, floor 0 | known faults |
+| Diagnostic accuracy | confirmed episodes whose `cause` (else `rule_id`) equals the work order cause / confirmed episodes with a cause | work order cause |
+| Labor actionability | actioned / labeled episodes | work orders |
+
+Labeled episodes are those matched to a non-duplicate work order. Matching is explicit: `--dedup-gap-hours` (merge
+repeated episodes of one equipment and rule; default 0, overlapping only), `--grace-before-onset-hours` (an episode may
+start this early; default 0), `--min-overlap-hours` (default 0), `--match-on-rule` and `--wo-window-hours` (a work order
+matches an episode up to this long after it ends; default 72). The SQL pack returns fault hours per equipment, not
+timestamps, so its episodes are untimed: they give recall and MDR but no time to detection.
+
+Synthetic `inject` benchmark (4 units, 2 days, seed 0): the 22 inject windows are the known faults with exact onsets;
+pandas rules, an episode must come from the window's own rule. Precision, FAR and F1 need work orders, which synthetic
+data does not have, so they are limited. Slowest to detect: XS-COPY 1.92 h, VAV-4 1.58 h, FC4 0.92 h (the rules'
+persistence and holdoff).
+
+| Metric | Target | Value | 95 % CI | Counts | Status |
+|---|---|---|---|---|---|
+| Missed detection rate | < 10 % | 0.0 % | 0.0 to 14.9 % | 0 / 22 | met |
+| Recall | >= 90 % | 100.0 % | 85.1 to 100.0 % | 22 / 22 | met |
+| Time to detection, median (h) | < 24 | 0.08 | | n = 22 | met |
+| Time to detection, p90 (h) | < 24 | 0.89 | | n = 22 | met |
+| FAR, precision, F1, accuracy, actionability | | | | | requires WO data |
+
 ## References
 
 - Granderson, J., Lin, G., et al. (2022). LBNL FDD Data Sets, single-duct AHU. DOI 10.25984/1881324.
