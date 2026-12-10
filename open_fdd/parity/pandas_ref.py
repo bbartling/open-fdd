@@ -159,6 +159,8 @@ def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: floa
                 ph, status, res = pandas_rule_result(rule, df, weather, poll_seconds, params)
             except Exception as exc:  # noqa: BLE001 - reported, not hidden
                 ph, status, res = None, f"ERROR {type(exc).__name__}: {exc}", None
+            if status == "ERROR" and res is not None and res.notes:     # keep the cause the runner recorded
+                status = res.notes if str(res.notes).startswith("ERROR") else f"ERROR {res.notes}"
             item = {"pandas": None if ph is None else float(ph), "status": status}
             if res is not None:  # samples the rule assessed after its operational gate (motor status / command)
                 item["active_samples"] = int(res.sample_count or 0)

@@ -1,6 +1,7 @@
 # Parity notebooks: pandas vs SQL on the same synthetic data, with plots (examples/notebooks). Built from the code on
 # master and published, executed, to the orphan branch `notebooks` (GitHub renders .ipynb natively there): one notebook per
-# fault-rule family, one for the analytics, and the index README.md the generator writes:
+# fault-rule family, one for the analytics, and the index README.md the generator writes. Each notebook installs the package
+# (`pip install "open-fdd[notebook]"`) and uses only its API (open_fdd/notebook); the install below is the same extra:
 #   https://github.com/bbartling/open-fdd/blob/notebooks/README.md
 # Not on topic PRs, so they stay thin. The `notebooks` branch is rewritten as one commit each run.
 name: Parity notebooks
@@ -51,7 +52,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[oracle,test,duckdb]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+          python -m pip install -e ".[notebook]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
 
       - name: Build and execute the notebooks
         run: |
