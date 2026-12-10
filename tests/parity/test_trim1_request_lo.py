@@ -15,13 +15,14 @@ pytest.importorskip("pandas")
 
 from adapters import DuckDBAdapter  # noqa: E402
 from open_fdd.parity import generate  # noqa: E402
+from open_fdd.parity.policy import compare  # noqa: E402
 from open_fdd.parity.pandas_ref import reference  # noqa: E402
 
 HOURS = 4
 QUIET_ROWS = 12     # one quiet hour keeps the pandas 300 s fan-gate startup off the fault edge
 
 
-def _dataset(count):
+def _dataset(count, **cols):
     ds = generate(0, 1, 1, "basic")
     rows = [dict(r) for r in ds.history if r["equipment_id"] == ds.equipment[0]["equipment_id"]]
     rows = rows[: HOURS * 3600 // ds.step_seconds]
@@ -29,6 +30,7 @@ def _dataset(count):
         r.update(supply_fan_operating_status=1.0, supply_fan_command=1.0, operating_status=1.0,
                  discharge_air_static_pressure=100.0 if i < QUIET_ROWS else 600.0,
                  discharge_air_static_pressure_reset_request_count=count)
+        r.update(cols)
     return dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
 
 
@@ -46,3 +48,33 @@ def test_request_count_at_or_below_the_limit_faults_in_sql_and_pandas(count, fau
     pandas = float(reference(ds, ["TRIM-1"])["TRIM-1"][ds.equipment[0]["equipment_id"]]["pandas"] or 0.0)
     assert sql == pytest.approx(pandas, abs=0.02), f"SQL {sql} h vs pandas {pandas} h"
     assert (pandas > 0) == fault
+
+
+def _both(ds):
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        rows = ad.run(["TRIM-1"])
+    finally:
+        ad.close()
+    assert ad.stats["errors"] == {}, ad.stats["errors"]
+    ref = reference(ds, ["TRIM-1"])
+    return rows["TRIM-1"][0], ref["TRIM-1"][ds.equipment[0]["equipment_id"]], compare(rows, ref)
+
+
+# the three cases the review directed: a missing input is unknown (not assessed), and a stopped fan is not assessed
+@pytest.mark.parametrize("name,cols,status", [
+    ("request count NULL", {"discharge_air_static_pressure_reset_request_count": None}, "SKIPPED_MISSING_ROLES"),
+    ("measured static NULL, setpoint bound",
+     {"discharge_air_static_pressure": None, "discharge_air_static_pressure_setpoint": 400.0}, "SKIPPED_MISSING_ROLES"),
+    ("fan status and command 0, run proof 1",
+     {"supply_fan_operating_status": 0.0, "supply_fan_command": 0.0, "operating_status": 1.0}, "SKIPPED_EQUIPMENT_OFF"),
+])
+def test_missing_input_or_stopped_fan_is_not_assessed_in_sql_and_pandas(name, cols, status):
+    sql, pandas, verdict = _both(_dataset(0.0, **cols))
+    assert pandas["status"] == status, (name, pandas)
+    assert pandas["pandas"] is None
+    assert float(sql["fault_hours"] or 0.0) == pytest.approx(0.0, abs=0.02), (name, sql)
+    assert verdict.ok and not verdict.diverged and not verdict.proof_mismatches, (name, verdict.per_rule, verdict.proof_mismatches)
+    assert not verdict.active_hours_mismatches
+    print(name, "SQL covered/active", sql.get("covered_hours"), sql.get("active_hours"), "pandas", pandas)
