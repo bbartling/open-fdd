@@ -44,7 +44,9 @@ G("FC5", f"{FAN_1} {MODE} {HOLD_FAN} {COV}")
 G("FC6", f"{FAN_1} {MODE} The first sample of the series never counts. The supply fan command must also be bound. {COV}",
   "The pandas twin clips a negative estimated outdoor-air fraction to 0 before the comparison; the SQL uses the raw fraction.")
 G("FC4", "Only run-proven samples enter the state sequence. The fan value (its status above 0.05 counts as 1, else its command) must be at least 0.5, "
-  "otherwise the sample is the fan-off state, which is never counted as an entry. No mode delay or startup holdoff. " + COV)
+  "otherwise the sample is the fan-off state, which is never counted as an entry. No mode delay or startup holdoff. "
+  "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, "
+  "then the sample is not assessed (no fault, not covered time). " + COV)
 G("FC7", "No mode delay. The fan value (its status above 0.05 counts as 1, else its command, else 0) must be above 0.5 at the sample. " + HOLD_RUN + " " + COV)
 G("FC14", f"{FAN_1} {MODE} The supply fan command must also be at least 0.5 (an unbound command counts as 0). {COV}",
   "Listed known difference: the pandas twin uses a different fan proof and also names the inactive states (economizer open with the valve "
@@ -109,7 +111,8 @@ G("SCHED-MOTOR-OFFHRS", "Not gated by run proof; the motor proof is part of the 
 G("SHORT-CYCLE", "Not gated by run proof; the start count comes from the run status itself.",
   confirm="No confirmation delay: the counts already span the trailing hour.")
 G("PID-HUNT-1", "The supply fan must be on (status above 0.05, else command above 0.5; assumed on when neither is bound), and, when "
-  "`operating_mode_status` is bound, the mode must be above 0.05.",
+  "`operating_mode_status` is bound, the mode must be above 0.05; "
+  "a missing sample carries the last known mode for 1 h, then the sample is not assessed (no fault, not covered time).",
   "The SQL scores every bound output separately and ORs the results, as the pandas twin does.", confirm="No confirmation delay: the trailing window already spans one hour.")
 
 # ---------------------------------------------------------------- VAV and FCU
@@ -117,11 +120,13 @@ G("VAV-1", "Not gated by run proof or by a fan test. Samples with no zone temper
   "Listed known difference (null samples and out-of-range values); with no occupancy point bound both the SQL and the pandas twin report the zone not assessed.")
 G("VAV-2", "Not gated by run proof or by a fan test.")
 G("VAV-3", FAN_1 + " The airflow point must be bound.")
-G("VAV-4", FAN_1,
+G("VAV-4", "The supply fan must be on: its status above 0.05, else its command above 0.5; with no fan point, an airflow above 23.6 L/s (the 50 CFM proof) counts as running, and no airflow is not running. "
+  "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, then the sample is not assessed (no fault, not covered time).",
+  "After a gate break (fan off, mode off or unknown) the SQL restarts the sustain time and the pandas twin does not (#1959).",
   confirm="Two stages: the condition must first hold without interruption for the sustain time H (`sustain_hours`, default 1.5 h); "
           "the sustained state must then hold a further 15 min (fixed, not a tuning parameter). A data gap longer than one hour restarts both counts.")
 G("VAV-5", FAN_1)
-G("VAV-6", NO_FAN, "The pandas twin also requires the supply fan to be on.")
+G("VAV-6", "Operating-mode gate: when the cooling operating mode status is bound it must be above 0.05, else the sample does not count; unbound counts as on. " + NO_FAN, "The pandas twin also requires the supply fan to be on.")
 G("VAV-7", "The supply fan must be on: its status above 0.05, else its command above 0.5; with no fan point, an airflow above 23.6 L/s (the 50 CFM proof) counts as running, and no airflow is not running.")
 G("VAV-AHU-LEAVE", f"{FAN_1} {HOLD_FAN}")
 G("VAV-REHEAT", FAN_1, "Listed known difference: the pandas twin skips the first 10 min after each fan start.")

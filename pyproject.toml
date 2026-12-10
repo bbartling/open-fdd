@@ -98,6 +98,16 @@ rdf = [
 duckdb = [
     "duckdb>=2.0.1",
 ]
+# open_fdd.notebook (#1958): the SQL rules, their pandas twins and the SQL analytics as an API for notebooks (Kaggle, Colab, a clean venv);
+# the generated parity notebooks install this extra. pandas and numpy come from oracle, DuckDB from the duckdb extra. IPython draws the
+# tables, jinja2 styles them.
+notebook = [
+    "open-fdd[oracle]",
+    "open-fdd[duckdb]",
+    "matplotlib>=3.11.2",
+    "ipython>=9.10.0",
+    "jinja2>=3.1.6",
+]
 # Standalone PostgreSQL parity driver.
 postgres = [
     "psycopg[binary]>=3.3.9",

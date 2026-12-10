@@ -17,7 +17,6 @@ import calendar
 import math
 import os
 import secrets
-import sys
 import time
 import traceback
 from contextlib import contextmanager
@@ -30,9 +29,7 @@ from urllib.parse import urlparse, urlunparse
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parents[2]      # the checkout: used only by the repo-side coverage guard
 
 from open_fdd.analytics import box_plot as bp  # noqa: E402
 from open_fdd.analytics import point_stats as ps  # noqa: E402
@@ -647,7 +644,11 @@ def analytics_queries() -> list[str]:
 
 
 def coverage_problems() -> list[str]:
-    """Empty when every ``sql/analytics/*.sql`` is in the leg or listed (with a reason) as not exercised."""
+    """Empty when every ``sql/analytics/*.sql`` is in the leg or listed (with a reason) as not exercised.
+
+    The guard needs the checkout: from an installed wheel there is no ``sql/analytics`` and it returns [] (nothing to check)."""
+    if not (ROOT / "sql" / "analytics").is_dir():
+        return []
     queries, out = set(analytics_queries()), []
     out += [f"{q}: in neither CASES nor SKIPPED" for q in sorted(queries - set(CASES) - set(SKIPPED))]
     out += [f"{q}: in both CASES and SKIPPED" for q in sorted(set(CASES) & set(SKIPPED))]

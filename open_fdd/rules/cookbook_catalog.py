@@ -602,37 +602,17 @@ def confirm_sensor_sweep_segments(
         "fault_hours": max(role_hours, default=0.0),
     }
 
-# Analog 0–100% (or 0–1) control outputs swept by PID-HUNT-1.
-# Map by *role* (valve / damper / speed cmd) — never by a BAS point named "Loop".
+# The analog (PERCENT-scale) command roles of the roles contract that PID-HUNT-1 scores (#1954). They are the same roles the SQL
+# binds (registry optional_roles of PID-HUNT-1, less the gate roles). A boolean start/stop command is not a modulating output.
 CONTROL_OUTPUT_ROLES = [
     "outdoor_air_intake_damper_position_command",
     "cooling_valve_position_command",
     "heating_valve_position_command",
     "damper_position",
     "terminal_unit_heating_valve_position_command",
-    "supply_fan_command",
-    "return_fan_command",
-    "chilled_water_pump_command",
-    "hw-pump-cmd",
-    "condenser_water_pump_command",
-    "pump-cmd",
-    "control-output-pct",
+    "damper_position_command",
+    "supply_fan_speed_command",
 ]
-
-# Column-name tokens that are *not* hunting AOs (loads, RH, setpoints, etc.).
-_CONTROL_OUTPUT_COL_EXCLUDE = (
-    "terminalload",
-    "terminal_load",
-    "humidity",
-    "relative_humidity",
-    "setpoint",
-    "minimum_position",
-    "min_pos",
-    "minpos",
-    "wind_speed",
-    "alarm",
-)
-
 
 # ---------------------------------------------------------------------------
 # Rule model
@@ -968,14 +948,14 @@ def _pid_hunt_1(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         minimum_coverage_pct=_f(p, "minimum_coverage_pct", 80.0),
     )
     mask = _false(d.index)
-    enable_col = "operating_mode_status" if "operating_mode_status" in d.columns else None
     for _label, series in iter_control_output_series(d):
-        enabled = d[enable_col] if enable_col else None
+        # #1922: the operating mode is the operational gate's (control_loop: last known mode carried for MODE_HOLD_SECONDS,
+        # then unknown). A missing mode sample must not read as off here, so the rule does not gate on it a second time.
         fault, _ = hunting_fault_mask(
             series,
             params=params,
             poll_seconds=poll,
-            enabled=enabled,
+            enabled=None,
         )
         mask = mask | fault.reindex(d.index).fillna(False)
     return mask
@@ -1466,10 +1446,13 @@ def vav4(d, p, poll):
     flow_min = _f(p, "flow_on_min", 11.798689)
     roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
-    return (
-        _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
-        & (dmp.rolling(roll, min_periods=roll).min() > full_open)
-    )
+    cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
+    gate = d.attrs.get("sustain_gate")
+    if gate is not None:
+        # #1959: a gate break (fan off, mode off or unknown, no run proof) restarts the sustain window, as the SQL streak does
+        cond = cond & gate.reindex(d.index).fillna(False).astype(bool)
+    # the condition must hold for ``roll`` consecutive samples: the damper alone no longer carries across a break
+    return cond & (cond.astype(float).rolling(roll, min_periods=roll).min() > 0)
 
 
 def vav5(d, p, poll):
@@ -2219,7 +2202,8 @@ RULES: list[CookbookRule] = [
         "ΔOS > ΔOSmax during the prior 60-minute moving window.",
         fc4, params=[
             CookbookParam("delta_os_max", "Max mode changes/hr ΔOSmax (GL36 default 7)", "count", 1, 30, 1, 5, direction="fewer"),
-            MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=3600),
+            MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=3600,
+        optional_roles=["operating_mode_status"]),
     CookbookRule("FC5", "SAT cold when heating commanded (GL36 D)", "ahu", ["ahu"],
         ["discharge_air_temperature", "mixed_air_temperature", "supply_fan_command", "heating_valve_position_command"],
         "SATavg + εSAT ≤ MATavg − εMAT + ΔTSF while heating is commanded.",
@@ -2624,7 +2608,8 @@ RULES: list[CookbookRule] = [
             CookbookParam("full_open_pct", "Full open frac", "frac", 0.8, 1.0, 0.005, 0.975),
             CookbookParam("sustain_hours", "Sustain window", "h", 0.5, 6.0, 0.5, 1.5),
             CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
-            CONFIRM_PARAM()], confirm_seconds=900),
+            CONFIRM_PARAM()], confirm_seconds=900,
+        optional_roles=["operating_mode_status"]),
     CookbookRule("VAV-5", "Airflow sensor bias", "vav", ["vav"],
         ["discharge_air_volume_flow_rate", "damper_position"], "Airflow > ~24 L/s while damper < 10% (implausible flow).",
         vav5, params=[CONFIRM_PARAM()], confirm_seconds=900),

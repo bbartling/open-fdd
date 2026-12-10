@@ -241,7 +241,7 @@ def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
     if rule.control_output_sweep:
         from open_fdd.rules.pid_hunting import control_outputs_present
 
-        return [] if control_outputs_present(df) else ["any 0-100% control output (valve/damper/fan/pump cmd)"]
+        return [] if control_outputs_present(df) else ["any 0-100% control output (valve, damper or fan speed command)"]
     missing = []
     for role in rule.required_roles:
         if role == "outdoor_air_intake_temperature":
@@ -711,6 +711,19 @@ def run_cookbook_rule(
                 )
             proof_ok = proof_on(proof)
             gate_meta = {**gate_meta, "run_proof_source": proof_src}
+        mode_known = None
+        if gate_meta.get("gate_applied") and gate_meta.get("gate_kind") == "control_loop":
+            # #1922: a mode sample past the hold bound is unknown: out of the fault_pct denominator too (SQL held_seconds 0)
+            from open_fdd.rules.operational_gate import MODE_HOLD_SECONDS, control_loop_mode_state
+
+            state = control_loop_mode_state(
+                d, poll_seconds=poll_seconds, hold_seconds=float(params.get("mode_hold_seconds", MODE_HOLD_SECONDS))
+            )
+            mode_known = state[0] if state is not None else None
+
+        def _with_mode(base):
+            return base if mode_known is None else base & mode_known
+
         if rule.sensor_sweep and not require_operational_gates:
             # the global switch off means ungated everywhere: sweeps gate inside the rule, so tell them too
             params = {**params, "require_run_proof": 0}
@@ -723,6 +736,13 @@ def run_cookbook_rule(
                 d["outdoor_air_intake_temperature"] = d["bas-outside-air-temp"]
             raw = rule.compute(d, params, poll_seconds)
         else:
+            if rule.id == "VAV-4":
+                # #1959: the 1.5 h sustain counts continuous assessed time. A gate break (fan off, mode off or unknown, no run
+                # proof) restarts it, as the SQL streak does: hand the rule the gate its sustain window must run inside.
+                gate = active.reindex(d.index).fillna(False)
+                if proof_ok is not None:
+                    gate = gate & proof_ok.reindex(d.index).fillna(False)
+                d.attrs["sustain_gate"] = gate.astype(bool)
             raw = rule.compute(d, params, poll_seconds)
         raw = raw.reindex(d.index).fillna(False).astype(bool)
         if proof_ok is not None and not rule.sensor_sweep:
@@ -793,8 +813,8 @@ def run_cookbook_rule(
             # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
             # every sample when the gate is off, exactly the SQL active_hours (proof_active).
             pct_mask=(d.attrs["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in d.attrs
-                      else proof_ok if proof_ok is not None
-                      else pd.Series(True, index=d.index) if rule.id in run_proof_gated_ids() else None),
+                      else _with_mode(proof_ok) if proof_ok is not None
+                      else _with_mode(pd.Series(True, index=d.index)) if rule.id in run_proof_gated_ids() else None),
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"} else None)

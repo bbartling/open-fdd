@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Any, Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
+# the checkout's copy, else the one the wheel ships (open_fdd/data is a symlink to roles/ in git, a real file in a wheel)
 ROLES_PATH = ROOT / "roles" / "openfdd-roles.json"
+if not ROLES_PATH.is_file():
+    ROLES_PATH = Path(__file__).resolve().parent / "data" / "openfdd-roles.json"
 # 5.0.x pandas column names (role_map values such as discharge-air-temp). The file is the old
 # key -> column map; both the key and the column resolve to the canonical role.
 COLUMN_ALIASES_PATH = Path(__file__).resolve().parent / "data" / "pandas_column_aliases.json"

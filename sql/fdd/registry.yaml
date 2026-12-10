@@ -38,6 +38,7 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
   - fault_pct
   priority: P0
   parity_status: sql_screening
@@ -101,6 +102,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -226,6 +229,8 @@ rules:
   - equipment_id
   - fault_samples
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -266,6 +271,7 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
   - fault_pct
   priority: P0
   parity_status: sql_screening
@@ -313,6 +319,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -400,6 +409,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -463,6 +475,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -532,6 +547,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -621,6 +639,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -709,6 +730,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -779,6 +803,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -898,6 +925,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1007,6 +1037,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1106,6 +1139,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1215,6 +1251,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1343,6 +1382,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1397,6 +1439,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1870,6 +1915,9 @@ rules:
   - cooling_valve_position_command
   - heating_valve_position_command
   - damper_position
+  - terminal_unit_heating_valve_position_command
+  - damper_position_command
+  - supply_fan_speed_command
   - operating_mode_status
   - supply_fan_operating_status
   - supply_fan_command
@@ -1877,6 +1925,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1965,11 +2016,15 @@ rules:
   - supply_fan_command
   optional_roles:
   - heating_valve_position_command
+  - operating_mode_status
   - supply_fan_operating_status
   - operating_status
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2029,6 +2084,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2129,6 +2187,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2210,6 +2271,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2340,6 +2404,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2477,6 +2544,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2531,6 +2601,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2583,6 +2655,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2637,6 +2712,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2731,6 +2809,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2793,6 +2874,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2861,6 +2945,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2956,6 +3043,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2995,6 +3084,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3029,6 +3120,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3092,6 +3186,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3146,6 +3243,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3209,6 +3309,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3275,12 +3378,16 @@ rules:
   - damper_position
   - discharge_air_volume_flow_rate
   optional_roles:
+  - operating_mode_status
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3343,6 +3450,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3404,6 +3514,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3468,6 +3581,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3541,6 +3657,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3603,6 +3722,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3685,6 +3807,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3770,6 +3895,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
+  - status
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3813,6 +3941,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3868,6 +3999,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3937,6 +4071,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3990,6 +4127,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4060,6 +4200,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4127,6 +4270,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4189,6 +4335,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4257,6 +4406,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4315,6 +4467,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4358,6 +4512,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4422,6 +4579,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4487,6 +4647,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4552,6 +4715,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4710,6 +4875,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4749,6 +4916,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4798,6 +4967,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4837,6 +5008,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4876,6 +5049,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4915,6 +5090,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4964,6 +5141,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5005,6 +5184,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5036,6 +5217,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5144,6 +5327,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5176,6 +5361,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
