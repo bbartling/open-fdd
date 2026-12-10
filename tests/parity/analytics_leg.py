@@ -398,7 +398,7 @@ ZWINDOW, ZTHRESHOLD = 12, 3.0
 
 @case("anomaly_zscore", ["point_key", "ts_ms"], tol=(0.0, 0.0))
 def _(c, conn, eng, p):
-    rows = run_zscore_sql(conn, eng, window=ZWINDOW, threshold=ZTHRESHOLD, site_id=SITE)
+    rows = run_zscore_sql(conn, eng, window=ZWINDOW, threshold=ZTHRESHOLD, site_id=SITE, flagged_only=True)
     return pd.DataFrame([{"point_key": r["point_key"], "ts_ms": _to_ms(r["ts"])} for r in rows if r["is_anomaly"]],
                         columns=["point_key", "ts_ms"])
 

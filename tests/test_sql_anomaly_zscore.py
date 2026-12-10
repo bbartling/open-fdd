@@ -220,3 +220,77 @@ def test_window_contract_boundaries(engine):
     # a window that is not full, or has no spread, never flags
     assert not any(_both([0.0, 0.0, 50.0], 4, 0.1, engine))
     assert not any(_both([7.0] * 12, 4, 0.0001, engine))
+
+
+# ---- #1962: flagged_only pushes the is_anomaly filter into the database (the stress leg shipped 1.5 M rows to the client)
+_LEGACY_TAIL = """
+SELECT point_key, equipment_id, role, ts, value, z2, is_anomaly,
+       CASE WHEN is_anomaly = 1
+             AND COALESCE(LAG(is_anomaly) OVER (PARTITION BY point_key ORDER BY ts), 0) = 0
+            THEN 1 ELSE 0 END AS is_event
+FROM flagged
+ORDER BY point_key, ts
+"""
+
+
+def _same_rows(a, b):
+    """Rows equal in every column; z2 within 1e-9 (DuckDB's parallel AVG differs in the last bits from run to run)."""
+    assert len(a) == len(b)
+    for x, y in zip(a, b):
+        assert x[:5] == y[:5] and x[6:] == y[6:], (x, y)
+        assert (x[5] is None) == (y[5] is None)
+        if x[5] is not None:
+            assert x[5] == pytest.approx(y[5], rel=1e-9, abs=1e-9)
+
+
+def _conn(engine):
+    if engine == "duckdb":
+        duckdb = pytest.importorskip("duckdb")
+        return duckdb.connect(":memory:")
+    return sqlite3.connect(":memory:")
+
+
+@pytest.fixture(scope="module", params=[0, 1])
+def tie_free_core(request):
+    # not the edge profile: it repeats (point, timestamp) pairs, and ties make a window's order (so every query version) vary
+    # from run to run, which a row-for-row comparison cannot use
+    points, samples = generate(request.param, 2, 3, "basic").to_core_rows()
+    return [{**p, "site_id": "parity"} for p in points], samples
+
+
+@pytest.mark.parametrize("engine", ["sqlite", "duckdb"])
+@pytest.mark.parametrize("window,threshold", CASES)
+def test_flagged_only_and_events_match_the_pre_1962_query(tie_free_core, engine, window, threshold):
+    points, samples = tie_free_core
+    conn = _conn(engine)
+    try:
+        create_core(conn, engine)
+        load_core(conn, engine, points, samples)
+        new_full = render_zscore_sql(window, threshold, site_id="parity")
+        legacy = new_full.split(",\nevents AS (")[0] + _LEGACY_TAIL   # the query as it was before the events CTE
+        old = conn.execute(legacy).fetchall()
+        full = conn.execute(new_full).fetchall()
+        only = conn.execute(render_zscore_sql(window, threshold, site_id="parity", flagged_only=True)).fetchall()
+    finally:
+        conn.close()
+    assert len(full) == len(samples)
+    _same_rows(full, old)
+    _same_rows(only, [r for r in old if r[6] == 1])      # same rows, same order, same is_event on every flagged row
+    assert any(r[6] for r in old) or window == 48        # the datasets do flag (a vacuous pass would be useless)
+
+
+def test_flagged_only_helper_returns_only_flags():
+    ds = generate(0, 2, 3, "edge")
+    points, samples = ds.to_core_rows()
+    points = [{**p, "site_id": "parity"} for p in points]
+    conn = sqlite3.connect(":memory:")
+    try:
+        create_core(conn, "sqlite")
+        load_core(conn, "sqlite", points, samples)
+        all_rows = run_zscore_sql(conn, "sqlite", window=12, threshold=2.0, site_id="parity")
+        flagged = run_zscore_sql(conn, "sqlite", window=12, threshold=2.0, site_id="parity", flagged_only=True)
+    finally:
+        conn.close()
+    assert flagged and all(r["is_anomaly"] == 1 for r in flagged)
+    assert flagged == [r for r in all_rows if r["is_anomaly"]]
+    assert "WHERE is_anomaly = 1" in render_zscore_sql(12, 3.0, flagged_only=True)
