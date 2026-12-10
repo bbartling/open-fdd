@@ -912,7 +912,7 @@ CHW coil ΔT when inactive (GL36 L)
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#fc14), except on edge data
+**Parity** [match](parity.html#fc14)
 
 
 ### FC15 {#fc15}

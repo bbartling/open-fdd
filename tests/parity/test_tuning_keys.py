@@ -29,12 +29,12 @@ CAT = {r["rule_id"]: r for r in json.loads((ROOT / "sql" / "fdd" / "tuning_catal
 WIRED_RULES = ("FC2", "FC3", "FC5", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13-SAT-HIGH")
 #: slice 2 (#1914): the keys wired by hand-picked rule; FC14 and FC15 have the coil sensor errors, the GL36 state thresholds and the legacy master
 SLICE2 = {
-    "FC14": ("eps_ccet", "eps_cclt", "econ_min_pos", "clg_inactive_max", "htg_on_min", "mix_tol"),
+    "FC14": ("eps_ccet", "eps_cclt", "clg_inactive_max", "htg_on_min", "mix_tol"),   # econ_min_pos: the directed frame below
     "FC15": ("mix_tol",),
     "VAV-7": ("flow_on_min",),
 }
 #: (rule, profile) pairs the pandas twin and SQL still differ on for a reason that is not a tuning key (see parity_known_differences.json)
-KNOWN_PROFILE_DIFF = {("FC14", "edge")}
+KNOWN_PROFILE_DIFF: set = set()
 PROFILES = ("basic", "edge", "inject")
 TOL_H = 0.02
 ONE_STEP_H = 300 / 3600 + 1e-6   # a frame that starts with the fan already on: pandas holds off the first sample, the SQL does not (not this issue)
@@ -51,7 +51,7 @@ def _non_defaults(spec: dict) -> list[float]:
 
 
 #: keys the three generic datasets never exercise; each has a hand-built frame below
-DIRECTED = {("FC13-SAT-HIGH", "econ_min_pos"), ("FC2", "eps_rat")}
+DIRECTED = {("FC13-SAT-HIGH", "econ_min_pos"), ("FC2", "eps_rat"), ("FC14", "econ_min_pos")}
 CASES = [(rule, key) for rule in WIRED_RULES for key in sorted(CAT[rule]["parameters"]) if _is_tolerance(key) and (rule, key) not in DIRECTED]
 CASES += [(rule, key) for rule, keys in SLICE2.items() for key in keys]
 
@@ -166,4 +166,37 @@ def test_fc2_default_eps_rat_faults_in_sql_and_pandas():
 
 def test_fc2_wide_eps_rat_clears_in_sql_and_pandas():
     sql, pandas = _fc2_hours(3.0)   # RAT - 3 = 15 is the lower bound; the SQL picked the branch on the raw RAT > OAT and kept 16.86
+    assert pandas == 0.0 and sql == 0.0
+
+
+def _fc14_hours(econ_min_pos):
+    """One AHU for 4 h, fan proven on, both valves shut, the OA damper at 10 %, the cooling coil 3 K colder leaving than entering."""
+    import dataclasses
+
+    ds = generate(0, 1, 1, "basic")
+    eq = ds.equipment[0]["equipment_id"]
+    rows = [dict(r) for r in ds.history if r["equipment_id"] == eq][: 4 * 3600 // ds.step_seconds]
+    for r in rows:
+        r.update(operating_status=1.0, supply_fan_command=1.0, supply_fan_operating_status=1.0, cooling_valve_position_command=0.0,
+                 heating_valve_position_command=0.0, outdoor_air_intake_damper_position_command=10.0,
+                 cooling_coil_inlet_air_temperature=16.0, cooling_coil_outlet_air_temperature=13.0)
+    ds = dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        out = ad.run(["FC14"], {"FC14": render_rule.render("FC14", ds.step_seconds, {"econ_min_pos": econ_min_pos})})
+    finally:
+        ad.close()
+    assert ad.stats["errors"] == {}, ad.stats["errors"]
+    pandas = reference(ds, ["FC14"], params={"econ_min_pos": econ_min_pos})["FC14"][eq]["pandas"]
+    return float(out["FC14"][0]["fault_hours"] or 0.0), float(pandas or 0.0)
+
+
+def test_fc14_econ_min_pos_default_faults_a_10_percent_damper_in_sql_and_pandas():
+    sql, pandas = _fc14_hours(5.0)
+    assert pandas > 0 and sql == pytest.approx(pandas, abs=ONE_STEP_H)
+
+
+def test_fc14_econ_min_pos_15_percent_clears_in_sql_and_pandas():
+    sql, pandas = _fc14_hours(15.0)   # the damper is under the new minimum: not the economizer state
     assert pandas == 0.0 and sql == 0.0

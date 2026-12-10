@@ -67,7 +67,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fc11"></a>[FC11](sql-cookbook.html#fc11) | match |  |
 | <a id="fc12"></a>[FC12](sql-cookbook.html#fc12) | match |  |
 | <a id="fc13-sat-high"></a>[FC13-SAT-HIGH](sql-cookbook.html#fc13-sat-high) | match |  |
-| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | match | match; differs only on edge data: Edge profile only (#1914). The cooling-coil test is the same in SQL and pandas (the GL36 FC14 drop in the economizer or heating states, with the tunable econ_min_pos, clg_inactive_max, htg_on_min, eps_ccet and eps_cclt), and basic and inject match. What is left (0.16 h on 4x3, one AHU) is the edge profile's start of series and its proof: the series starts with the fan already on, pandas holds the first 600 s off (the gate startup delay) and the SQL does not (not traced further), and the equipment-on proof thresholds differ (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916). |
+| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | match |  |
 | <a id="fc15"></a>[FC15](sql-cookbook.html#fc15) | match |  |
 | <a id="fc2"></a>[FC2](sql-cookbook.html#fc2) | match |  |
 | <a id="fc3"></a>[FC3](sql-cookbook.html#fc3) | match |  |
@@ -136,7 +136,6 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 | [CHW-NOLOAD-1](#chw-noload-1) | all | 13.1667 h &plusmn; 0.01 | 4.5 h &plusmn; 0.01 |
 | [CW-APR-1](#cw-apr-1) | all | 0.5 h &plusmn; 0.01 | 2.9167 h &plusmn; 0.01 |
 | [CW-FAN-1](#cw-fan-1) | all | 0.3333 h &plusmn; 0.01 | 2.5 h &plusmn; 0.01 |
-| [FC14](#fc14) | edge | - | - |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
 | [TRIM-1](#trim-1) | all | 18.6667 h &plusmn; 0.01 | 107.917 h &plusmn; 0.01 |

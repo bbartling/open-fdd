@@ -72,21 +72,6 @@
    }
   },
   {
-   "rule": "FC14",
-   "scope": "edge",
-   "reason": "Edge profile only (#1914). The cooling-coil test is the same in SQL and pandas (the GL36 FC14 drop in the economizer or heating states, with the tunable econ_min_pos, clg_inactive_max, htg_on_min, eps_ccet and eps_cclt), and basic and inject match. What is left (0.16 h on 4x3, one AHU) is the edge profile's start of series and its proof: the series starts with the fan already on, pandas holds the first 600 s off (the gate startup delay) and the SQL does not (not traced further), and the equipment-on proof thresholds differ (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916).",
-   "expected": {
-    "edge/0/8/7": {
-     "hours": 0.3014,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 0.1617,
-     "tol": 0.01
-    }
-   }
-  },
-  {
    "rule": "SV-RATE",
    "scope": "all",
    "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",
