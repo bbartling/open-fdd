@@ -1486,6 +1486,94 @@
    "run_proof_note": "zone comfort band while occupied; independent of the air handler running"
   },
   {
+   "id": "ZONE-CO2-HI",
+   "description": "Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor level (ASHRAE 62.1 practice; an indicator, not a limit). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "sql_file": "zone_co2_hi.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard"
+   ],
+   "required_roles": [
+    "zone_air_co2"
+   ],
+   "optional_roles": [
+    "occupancy_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "co2_high_ppm": 1200,
+    "require_occupied": 1.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "zone air quality while occupied; independent of the air handler running"
+  },
+  {
+   "id": "ZONE-RH",
+   "description": "Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "sql_file": "zone_rh.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard",
+    "ahu"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "zone_air_relative_humidity",
+    "return_air_relative_humidity",
+    "occupancy_status",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "rh_lo": 30,
+    "rh_hi": 60,
+    "require_occupied": 1.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "a zone is judged on its own humidity sensor; an air handler is judged on return-air humidity only while its supply fan is proven running (status above 0.05, else command above 0.5)"
+  },
+  {
+   "id": "ZONE-TEMP-SP",
+   "description": "Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "sql_file": "zone_temp_sp.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard"
+   ],
+   "required_roles": [
+    "zone_air_temperature"
+   ],
+   "optional_roles": [
+    "zone_cooling_air_temperature_setpoint",
+    "zone_heating_air_temperature_setpoint",
+    "zone_air_temperature_setpoint",
+    "occupancy_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "temp_tol": 2.777778,
+    "require_occupied": 1.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "zone comfort while occupied; independent of the air handler running"
+  },
+  {
    "id": "VAV-2",
    "description": "Night setback miss — unoccupied zone above heating setback",
    "sql_file": "vav2_night_setback.sql",

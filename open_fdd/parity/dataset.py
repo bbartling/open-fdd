@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 9
+GENERATOR_VERSION = 10
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -799,6 +799,12 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     # alone, while SQL falls back to the weather sidecar row by row (the OAT-METEO difference)
     ("ECON-6", 2, 28.5, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": 60, "weather_service_air_temperature": -10.0}),
     ("FCU-DEADBAND", 2, 23.5, 3.0, {"zone_cooling_air_temperature_setpoint": 21.0, "zone_heating_air_temperature_setpoint": 20.5}),
+    # the zone comfort family (#1991), AHU-3 day 2, occupied hours. Every signal moves (a ramp), so the sensor sweeps stay quiet. The
+    # temperature window lowers both setpoints and keeps the zone inside VAV-1's band (22.5 to 23.5 degC), so VAV-1 does not move.
+    ("ZONE-CO2-HI", 2, 32.0, 2.0, {"zone_air_co2": _ramp(1300.0, 1500.0, 24)}),
+    ("ZONE-RH", 2, 35.0, 2.0, {"zone_air_relative_humidity": _ramp(65.0, 75.0, 24)}),
+    ("ZONE-TEMP-SP", 2, 38.0, 2.0, {"zone_cooling_air_temperature_setpoint": 18.0, "zone_heating_air_temperature_setpoint": 15.0,
+                                     "zone_air_temperature": _ramp(22.5, 23.5, 24)}),
 ]
 
 

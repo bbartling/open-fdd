@@ -7990,6 +7990,304 @@
     {
       "confirm_seconds": 900,
       "delete_python_candidate": false,
+      "description": "Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor level (ASHRAE 62.1 practice; an indicator, not a limit). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+      "equipment_kinds": [
+        "vav",
+        "zone_other",
+        "heatpump",
+        "baseboard"
+      ],
+      "optional_roles": [
+        "occupancy_status"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
+      ],
+      "pandas_function": "zone_co2_hi",
+      "parameters": {
+        "co2_high_ppm": {
+          "control": "slider",
+          "default": 1200,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "co2_high_ppm",
+          "kind": "dimensionless",
+          "label": "High CO2",
+          "max": 2000,
+          "min": 600,
+          "sql_placeholder": "CO2_HIGH_PPM",
+          "step": 50,
+          "unit": "PPM"
+        },
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 60.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 5.0,
+          "unit": "MIN"
+        },
+        "require_occupied": {
+          "control": "slider",
+          "default": 1.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "require_occupied",
+          "kind": "boolean",
+          "label": "Require occupied",
+          "max": 1.0,
+          "min": 0.0,
+          "sql_placeholder": "REQUIRE_OCCUPIED",
+          "step": 1.0,
+          "unit": "boolean"
+        }
+      },
+      "parity_status": "sql_screening",
+      "placeholders": [
+        "CO2_HIGH_PPM",
+        "CONFIRM_ROWS",
+        "POLL_SECONDS",
+        "REQUIRE_OCCUPIED"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [
+        "zone_air_co2"
+      ],
+      "rule_id": "ZONE-CO2-HI",
+      "sql_file": "zone_co2_hi.sql",
+      "operating_status": "exempt",
+      "run_proof_note": "zone air quality while occupied; independent of the air handler running",
+      "legacy_parameters": {
+        "aliases": {},
+        "retired": [
+          "minimum_active_coverage_pct",
+          "require_operational_gate",
+          "startup_delay_min"
+        ],
+        "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      }
+    },
+    {
+      "confirm_seconds": 900,
+      "delete_python_candidate": false,
+      "description": "Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+      "equipment_kinds": [
+        "vav",
+        "zone_other",
+        "heatpump",
+        "baseboard",
+        "ahu"
+      ],
+      "optional_roles": [
+        "zone_air_relative_humidity",
+        "return_air_relative_humidity",
+        "occupancy_status",
+        "supply_fan_operating_status",
+        "supply_fan_command"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
+      ],
+      "pandas_function": "zone_rh",
+      "parameters": {
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 60.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 5.0,
+          "unit": "MIN"
+        },
+        "require_occupied": {
+          "control": "slider",
+          "default": 1.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "require_occupied",
+          "kind": "boolean",
+          "label": "Require occupied",
+          "max": 1.0,
+          "min": 0.0,
+          "sql_placeholder": "REQUIRE_OCCUPIED",
+          "step": 1.0,
+          "unit": "boolean"
+        },
+        "rh_hi": {
+          "control": "slider",
+          "default": 60,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "rh_hi",
+          "kind": "dimensionless",
+          "label": "Humidity high",
+          "max": 90,
+          "min": 50,
+          "sql_placeholder": "RH_HI",
+          "step": 1,
+          "unit": "PERCENT_RH"
+        },
+        "rh_lo": {
+          "control": "slider",
+          "default": 30,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "rh_lo",
+          "kind": "dimensionless",
+          "label": "Humidity low",
+          "max": 45,
+          "min": 10,
+          "sql_placeholder": "RH_LO",
+          "step": 1,
+          "unit": "PERCENT_RH"
+        }
+      },
+      "parity_status": "sql_screening",
+      "placeholders": [
+        "CONFIRM_ROWS",
+        "POLL_SECONDS",
+        "REQUIRE_OCCUPIED",
+        "RH_HI",
+        "RH_LO"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [],
+      "rule_id": "ZONE-RH",
+      "sql_file": "zone_rh.sql",
+      "operating_status": "exempt",
+      "run_proof_note": "a zone is judged on its own humidity sensor; an air handler is judged on return-air humidity only while its supply fan is proven running (status above 0.05, else command above 0.5)",
+      "legacy_parameters": {
+        "aliases": {},
+        "retired": [
+          "minimum_active_coverage_pct",
+          "require_operational_gate",
+          "startup_delay_min"
+        ],
+        "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      }
+    },
+    {
+      "confirm_seconds": 900,
+      "delete_python_candidate": false,
+      "description": "Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+      "equipment_kinds": [
+        "vav",
+        "zone_other",
+        "heatpump",
+        "baseboard"
+      ],
+      "optional_roles": [
+        "zone_cooling_air_temperature_setpoint",
+        "zone_heating_air_temperature_setpoint",
+        "zone_air_temperature_setpoint",
+        "occupancy_status"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
+      ],
+      "pandas_function": "zone_temp_sp",
+      "parameters": {
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 60.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 5.0,
+          "unit": "MIN"
+        },
+        "require_occupied": {
+          "control": "slider",
+          "default": 1.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "require_occupied",
+          "kind": "boolean",
+          "label": "Require occupied",
+          "max": 1.0,
+          "min": 0.0,
+          "sql_placeholder": "REQUIRE_OCCUPIED",
+          "step": 1.0,
+          "unit": "boolean"
+        },
+        "temp_tol": {
+          "control": "slider",
+          "default": 2.777778,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "temp_tol",
+          "kind": "temperature_difference",
+          "label": "Setpoint tolerance",
+          "max": 5.555556,
+          "min": 0.555556,
+          "sql_placeholder": "TEMP_TOL",
+          "step": 0.277778,
+          "unit": "K"
+        }
+      },
+      "parity_status": "sql_screening",
+      "placeholders": [
+        "CONFIRM_ROWS",
+        "POLL_SECONDS",
+        "REQUIRE_OCCUPIED",
+        "TEMP_TOL"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [
+        "zone_air_temperature"
+      ],
+      "rule_id": "ZONE-TEMP-SP",
+      "sql_file": "zone_temp_sp.sql",
+      "operating_status": "exempt",
+      "run_proof_note": "zone comfort while occupied; independent of the air handler running",
+      "legacy_parameters": {
+        "aliases": {},
+        "retired": [
+          "minimum_active_coverage_pct",
+          "require_operational_gate",
+          "startup_delay_min"
+        ],
+        "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      }
+    },
+    {
+      "confirm_seconds": 900,
+      "delete_python_candidate": false,
       "description": "Night setback miss \u2014 unoccupied zone above heating setback",
       "equipment_kinds": [
         "vav",

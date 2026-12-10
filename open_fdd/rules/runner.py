@@ -723,7 +723,7 @@ def run_cookbook_rule(
                 params_fingerprint=fp,
             )
         if (
-            rule.id == "VAV-1"
+            rule.id in ("VAV-1", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP")
             and gate_meta.get("gate_source") == "ungated_no_occ"
             and float(params.get("require_occupied", 1.0)) >= 0.5
         ):

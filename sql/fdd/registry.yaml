@@ -85,6 +85,188 @@ rules:
       kind: duration_seconds
       frontend_control: slider
       sql_placeholder: CONFIRM_SECONDS
+- rule_id: ZONE-CO2-HI
+  equipment_kinds:
+  - vav
+  - zone_other
+  - heatpump
+  - baseboard
+  operating_status: exempt
+  run_proof_note: zone air quality while occupied; independent of the air handler running
+  sql_file: zone_co2_hi.sql
+  pandas_function: zone_co2_hi
+  description: Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor level (ASHRAE 62.1 practice; an indicator, not a limit). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  required_roles:
+  - zone_air_co2
+  optional_roles:
+  - occupancy_status
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    co2_high_ppm:
+      label: High CO2
+      default: 1200
+      min: 600
+      max: 2000
+      step: 50
+      unit: PPM
+      kind: dimensionless
+      frontend_control: slider
+      sql_placeholder: CO2_HIGH_PPM
+    require_occupied:
+      label: Require occupied
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_OCCUPIED
+    confirm_seconds:
+      label: Confirm time
+      default: 900
+      min: 0
+      max: 3600
+      step: 300
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
+- rule_id: ZONE-RH
+  equipment_kinds:
+  - vav
+  - zone_other
+  - heatpump
+  - baseboard
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'a zone is judged on its own humidity sensor; an air handler is judged on return-air humidity only while its supply fan is proven running (status above 0.05, else command above 0.5)'
+  sql_file: zone_rh.sql
+  pandas_function: zone_rh
+  description: Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  required_roles: []
+  optional_roles:
+  - zone_air_relative_humidity
+  - return_air_relative_humidity
+  - occupancy_status
+  - supply_fan_operating_status
+  - supply_fan_command
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    rh_lo:
+      label: Humidity low
+      default: 30
+      min: 10
+      max: 45
+      step: 1
+      unit: PERCENT_RH
+      kind: dimensionless
+      frontend_control: slider
+      sql_placeholder: RH_LO
+    rh_hi:
+      label: Humidity high
+      default: 60
+      min: 50
+      max: 90
+      step: 1
+      unit: PERCENT_RH
+      kind: dimensionless
+      frontend_control: slider
+      sql_placeholder: RH_HI
+    require_occupied:
+      label: Require occupied
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_OCCUPIED
+    confirm_seconds:
+      label: Confirm time
+      default: 900
+      min: 0
+      max: 3600
+      step: 300
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
+- rule_id: ZONE-TEMP-SP
+  equipment_kinds:
+  - vav
+  - zone_other
+  - heatpump
+  - baseboard
+  operating_status: exempt
+  run_proof_note: zone comfort while occupied; independent of the air handler running
+  sql_file: zone_temp_sp.sql
+  pandas_function: zone_temp_sp
+  description: Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  required_roles:
+  - zone_air_temperature
+  optional_roles:
+  - zone_cooling_air_temperature_setpoint
+  - zone_heating_air_temperature_setpoint
+  - zone_air_temperature_setpoint
+  - occupancy_status
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    temp_tol:
+      label: Setpoint tolerance
+      default: 2.777778
+      min: 0.555556
+      max: 5.555556
+      step: 0.277778
+      unit: K
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: TEMP_TOL
+    require_occupied:
+      label: Require occupied
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_OCCUPIED
+    confirm_seconds:
+      label: Confirm time
+      default: 900
+      min: 0
+      max: 3600
+      step: 300
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
 - rule_id: VAV-2
   equipment_kinds:
   - vav

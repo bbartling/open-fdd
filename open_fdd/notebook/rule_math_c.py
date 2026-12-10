@@ -10,6 +10,29 @@ R("VAV-1",
    ("T_{lo}", "comfort low", "zone_t_lo"), ("T_{hi}", "comfort high", "zone_t_hi")],
   note="With `require_occupied` set to 0 the occupancy test is skipped and every sample is scored.")
 
+R("ZONE-CO2-HI",
+  "Carbon dioxide that stays high in an occupied zone is a common sign of too little ventilation per person. The default level is an indicator in the spirit of ASHRAE 62.1 practice (about 700 ppm above a typical outdoor level), not a 62.1 limit; set it per site.",
+  r"""c(t)=O(t)\ \land\ \mathrm{CO_2}(t)>C_{hi}""",
+  [(r"\mathrm{CO_2}", "zone carbon dioxide, ppm"), ("O", "occupied: true unless the occupancy point says unoccupied (an unoccupied label such as unoccupied, off, night or setback, or a numeric value of 0.05 or less); an unknown occupancy sample counts as occupied; with no occupancy point bound the equipment is not assessed"),
+   ("C_{hi}", "high CO2 limit", "co2_high_ppm")],
+  note="A sample with no CO2 reading is unknown: it is neither a fault nor covered time. With `require_occupied` set to 0 the occupancy test is skipped.")
+
+R("ZONE-RH",
+  "Relative humidity outside a band in an occupied space risks comfort, mold (too high) and static or dry air (too low). 30 to 60 %RH is a commonly used range; healthcare spaces follow ASHRAE 170 and differ, so tune the band per site.",
+  r"""c(t)=O(t)\ \land\ J(t)\ \land\ \big(\phi(t)<\phi_{lo}\ \lor\ \phi(t)>\phi_{hi}\big)""",
+  [(r"\phi", "relative humidity, %RH: the zone humidity when bound, else the return-air humidity of an air handler"), ("O", "occupied: true unless the occupancy point says unoccupied (an unoccupied label such as unoccupied, off, night or setback, or a numeric value of 0.05 or less); an unknown occupancy sample counts as occupied; with no occupancy point bound the equipment is not assessed"),
+   ("J", "judged: always for a zone humidity sample; for a return-air sample only while the supply fan is on (status above 0.05, else command above 0.5; no fan point means not on)"),
+   (r"\phi_{lo}", "humidity low", "rh_lo"), (r"\phi_{hi}", "humidity high", "rh_hi")],
+  note="A sample with no humidity reading is unknown, never a fault. With `require_occupied` set to 0 the occupancy test is skipped.")
+
+R("ZONE-TEMP-SP",
+  "A zone that sits well away from its own setpoint while occupied is not being conditioned: the plant, the box or the sensor has a problem. VAV-1 scores a fixed comfort band; this rule scores the miss against the zone's cooling and heating setpoints, so a setback-aware or reset setpoint is respected. ASHRAE 55 sets the comfort range.",
+  r"""c(t)=O(t)\ \land\ \big(T_z(t)>T_{clg}(t)+\delta\ \lor\ T_z(t)<T_{htg}(t)-\delta\big)""",
+  [("T_z", "zone air temperature, degC"), ("O", "occupied: true unless the occupancy point says unoccupied (an unoccupied label such as unoccupied, off, night or setback, or a numeric value of 0.05 or less); an unknown occupancy sample counts as occupied; with no occupancy point bound the equipment is not assessed"),
+   ("T_{clg}, T_{htg}", "zone cooling and heating air temperature setpoints, degC; a side with no setpoint of its own uses the single zone air temperature setpoint, and a side with neither is not judged"),
+   (r"\delta", "tolerance beyond the setpoint, K", "temp_tol")],
+  note="A sample with no zone temperature is unknown, never a fault. With `require_occupied` set to 0 the occupancy test is skipped.")
+
 R("VAV-2",
   "At night the zone should drop to its heating setback. A zone that stays warm while unoccupied wastes heating energy or reveals a stuck damper or reheat valve.",
   r"""c(t)=U(t)\ \land\ T_z(t)>T_{sb}""",
