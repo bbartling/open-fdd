@@ -193,7 +193,7 @@ override (`--target far=0.03`), not verdicts.
 ```bash
 open-fdd-ml scorecard --episodes episodes.csv --known-faults faults.csv --work-orders wo.csv --out card.md --json card.json
 open-fdd-ml scorecard --benchmark synthetic --by-rule      # the inject profile, pandas rules (--engine duckdb|both)
-open-fdd-ml scorecard --benchmark lbnl                      # cached LBNL files; skipped with a message when absent
+open-fdd-ml scorecard --benchmark lbnl                      # cached LBNL files; skipped when absent; the pandas sensor sweeps take minutes a file (--skip-sweeps)
 ```
 
 ```python
@@ -202,9 +202,8 @@ card = score("episodes.csv", "wo.csv", "faults.csv", params=MatchParams(dedup_ga
 print(card.to_markdown())
 ```
 
-Inputs: episodes (`equipment_id, rule_id, start, end`, optional `cause`, `episode_id`), work orders (`outcome` of
-`actioned`, `no action`, `false alarm` or `duplicate`, plus `episode_id` or `equipment_id` and `time`; optional `rule_id`,
-`cause`) and known faults (`equipment_id`, `fault_type` or `rule_id`, `onset`, `end`). `--map FIELD=COLUMN` renames a column.
+Inputs: episodes (`equipment_id, rule_id, start, end`), optional work orders (`outcome`, `episode_id` or `equipment_id` and
+`time`) and known faults (`equipment_id`, `fault_type` or `rule_id`, `onset`, `end`). `--map FIELD=COLUMN` renames a column.
 
 | Metric | Definition | Needs |
 |---|---|---|
@@ -217,11 +216,9 @@ Inputs: episodes (`equipment_id, rule_id, start, end`, optional `cause`, `episod
 | Diagnostic accuracy | confirmed episodes whose `cause` (else `rule_id`) equals the work order cause / confirmed episodes with a cause | work order cause |
 | Labor actionability | actioned / labeled episodes | work orders |
 
-Labeled episodes are those matched to a non-duplicate work order. Matching is explicit: `--dedup-gap-hours` (merge
-repeated episodes of one equipment and rule; default 0, overlapping only), `--grace-before-onset-hours` (an episode may
-start this early; default 0), `--min-overlap-hours` (default 0), `--match-on-rule` and `--wo-window-hours` (a work order
-matches an episode up to this long after it ends; default 72). The SQL pack returns fault hours per equipment, not
-timestamps, so its episodes are untimed: they give recall and MDR but no time to detection.
+Labeled episodes are those matched to a non-duplicate work order. Matching parameters: `--dedup-gap-hours`,
+`--grace-before-onset-hours`, `--min-overlap-hours`, `--match-on-rule`, `--wo-window-hours` (defaults in `--help`). SQL
+episodes are untimed (fault hours per equipment), so they give recall but no time to detection.
 
 Synthetic `inject` benchmark (4 units, 2 days, seed 0): the 22 inject windows are the known faults with exact onsets;
 pandas rules, an episode must come from the window's own rule. Precision, FAR and F1 need work orders, which synthetic
@@ -235,6 +232,75 @@ persistence and holdoff).
 | Time to detection, median (h) | < 24 | 0.08 | | n = 22 | met |
 | Time to detection, p90 (h) | < 24 | 0.89 | | n = 22 | met |
 | FAR, precision, F1, accuracy, actionability | | | | | requires WO data |
+
+### LBNL benchmark with a fault-free control
+
+The first LBNL scorecard was not trustworthy: recall matched per equipment (any of 19 269 episodes), per-rule recall
+was 0 % (fault types were not mapped to rules), every time to detection read 29.17 h, and the fault-free file was
+unused. That wait is the idle unit: every file starts on a no-schedule day, the fan first runs on 2018-01-02 06:00, so
+no rule can see a fault before then. The faults themselves are active from the first row.
+
+Method (`open_fdd.ml.lbnl_control`, `open_fdd.ml.lbnl.FAULT_RULES`):
+
+- Every rule is scored on `AHU_annual.csv`; all its alarms are false. A faulted file is compared with it rule by rule on
+  the samples where both units run.
+- Onset is the first running sample. A fault is **detected** when a rule expected for its type alarms at least 24 h
+  more than on the control, in an attributable run (faulted, not control) of at least 1 h; its first such run gives
+  the time to detection. "Any rule" is the old number, weak.
+- Proxy precision is credited alert hours over all alert hours of the file. There are no work orders: it is a proxy.
+- `to_roles(profile="rules")` fixes three mapping bugs of the ML profile: fan speed is `SF_CS` (not the 0/1
+  schedule), coil inlet and outlet are `MA_TEMP` and `SA_TEMP` (enables FC14), and role units are declared (without
+  them the pandas sensor sweeps assess nothing). It also maps the actuator feedback `OA_DMPR` and `CHWC_VLV`.
+
+| Fault type | Expected rules (the reason for each is in `FAULT_RULES`) |
+|---|---|
+| SAT sensor bias | FC8, FC12, FC14, VLV-1, FC13, AHU-SATDEV |
+| OAT sensor bias | FC2, FC3, FC9, FC10, FC11, XS-MIX, ECON-1, ECON-2, ECON-4, OA-1, DMP-1 |
+| OA damper stuck | ECON-1, ECON-2, ECON-4, OA-1, DMP-1, FC10 |
+| Cooling valve stuck | VLV-1, FC14, COIL-PERF, FC12, FC13, AHU-SATDEV, FC8 |
+| Cooling valve leaking | VLV-1, FC14, FC8 |
+
+Scorecard (7 faulted files): by an expected rule, recall 7 / 7 (64.6 to 100 %), time to detection median 3.08 h, p90
+720 h; by any rule, 7 / 7. Raising the delta to 100 h loses `oa_bias_4` and `coi_leakage_050` (5 / 7).
+
+| File | Fault | Credited rules (delta h/yr vs control) | TTD (h) | Proxy precision |
+|---|---|---|---|---|
+| `coi_bias_4` | SAT sensor bias | FC8 +1352, AHU-SATDEV +1308 | 3.08 | 19.5 % |
+| `coi_bias_-4` | SAT sensor bias | FC14 +1686, FC8 +1686, VLV-1 +1673, AHU-SATDEV +1462 | 3.08 | 37.0 % |
+| `oa_bias_4` | OAT sensor bias | FC9 +34 | 1254.83 | 0.3 % |
+| `damper_stuck_010` | OA damper stuck | ECON-4 +1692, OA-1 +1685, FC10 +1655 | 3.17 | 28.9 % |
+| `damper_stuck_075` | OA damper stuck | FC10 +588 | 366.33 | 5.7 % |
+| `coi_stuck_050` | Cooling valve stuck | FC8 +1696, VLV-1 +1558, FC14 +1412 | 3.08 | 32.5 % |
+| `coi_leakage_050` | Cooling valve leaking | FC8 +70 | 174.58 | 0.6 % |
+
+False alarms on the fault-free file, top 10 of 12 rules above 0 h (`Off-schedule` = fan running while `SYS_CTL` reads
+0, about 490 h a year in the simulation):
+
+| Rule | False-alarm h/yr | Episodes/yr | % of run hours | Off-schedule h |
+|---|---|---|---|---|
+| SV-FLATLINE | 3650 | 771 | 71.1 | 0 |
+| RESET-1 | 3071 | 315 | 59.8 | 0 |
+| ECON-4 | 2386 | 452 | 46.5 | 0 |
+| OA-1 | 2347 | 444 | 45.7 | 0 |
+| CMD-1 | 485 | 56 | 9.4 | 485 |
+| XS-COPY | 425 | 48 | 8.3 | 370 |
+| AHU-SATDEV | 33 | 113 | 0.7 | 0 |
+| FC9 | 22 | 57 | 0.4 | 0 |
+| SV-RATE | 18 | 102 | 0.4 | 0 |
+| SV-SPIKE | 2 | 22 | 0.0 | 0 |
+
+SQL against pandas on the real data (`open_fdd.ml.lbnl_parity.sql_vs_pandas`: the SQL pack on DuckDB, the same frames and
+run proof; `AHU_annual` and `coi_stuck_050`, 54 rules compared): 50 match, 3 are known differences (FC14 -28.8 h,
+SV-RATE, TRIM-1) and one is not:
+
+| Rule | File | SQL h | pandas h | Cause |
+|---|---|---|---|---|
+| AHU-DUCTHI | `coi_stuck_050` | 0.0 | 62.75 | SQL gates on fan status, then command; pandas on the command only. The fan runs at full speed while the status reads 0 (the off-schedule hours), where the SQL counts nothing |
+
+The OAT-bias file is almost the fault-free file in the logged points (see the data quirks). A stuck actuator shows
+directly only against its command (`OA_DMPR` vs `OA_DMPR_DM`: more than 15 points apart in 99 % of run time at 75 %;
+`CHWC_VLV` vs `CHWC_VLV_DM`: 99.6 % for the stuck valve, 0.1 % in the control), and no AHU rule compares an actuator
+command with its feedback.
 
 ## References
 
