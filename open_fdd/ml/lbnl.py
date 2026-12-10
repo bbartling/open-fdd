@@ -10,8 +10,9 @@ The archive is about 580 MB. :func:`download` reads only the members it needs wi
 
 Units in the CSVs: temperatures °F, dampers / valves / fan commands 0-1. Duct static is not consistent
 across files: in the fault-free file ``SA_SP`` is near 400 (Pa) and ``SA_SPSPT`` is 1.607 (inches of water); in
-the faulted files ``SA_SP`` is in inches of water and ``SA_SPSPT`` is -400.25 (Pa, negated). :func:`to_roles`
-detects the unit per file from the magnitude (see :func:`static_to_pa`).
+the faulted files ``SA_SP`` is in inches of water and ``SA_SPSPT`` is -400.25 (Pa, negated). :func:`to_roles` with the
+``rules`` profile uses the units declared per file (:func:`static_units`); the ``basic`` profile (the published ML table)
+detects the unit from the magnitude (see :func:`static_to_pa`).
 """
 
 from __future__ import annotations
@@ -203,26 +204,45 @@ def download(
     return out
 
 
-def static_to_pa(values, *, setpoint: bool = False):
-    """Duct static to Pa, whichever unit the file used: median magnitude above 50 = Pa, else inches of water.
+def static_units(name: str | None) -> dict[str, str]:
+    """Duct-static units declared per file by the dataset documentation (see the module docstring): the fault-free file
+    stores ``SA_SP`` in Pa and ``SA_SPSPT`` in inches of water; every faulted file the other way round. ``{}`` for a
+    file the documentation does not cover (the caller then guesses from the magnitude)."""
+    if not name:
+        return {}
+    name = Path(name).name
+    if name == FAULT_FREE:
+        return {"SA_SP": "Pa", "SA_SPSPT": "inH2O"}
+    if name in {f.name for f in SDAHU_SUBSET} or name.endswith("_annual.csv"):
+        return {"SA_SP": "inH2O", "SA_SPSPT": "Pa"}
+    return {}
+
+
+def static_to_pa(values, *, setpoint: bool = False, unit: str | None = None):
+    """Duct static to Pa. ``unit`` (``"Pa"`` or ``"inH2O"``) is the declared unit of the column (:func:`static_units`).
+    Without it the unit is guessed from the magnitude: median above 50 = Pa, else inches of water.
 
     A setpoint is taken as its magnitude (the faulted files store it negated).
     """
     import numpy as np
 
-    finite = values[np.isfinite(values)]
-    magnitude = float(np.median(np.abs(finite))) if len(finite) else 0.0
-    out = values if magnitude > 50.0 else values * INH2O_TO_PA
+    if unit is not None and unit not in ("Pa", "inH2O"):
+        raise ValueError("unit must be 'Pa' or 'inH2O'")
+    if unit is None:
+        finite = values[np.isfinite(values)]
+        magnitude = float(np.median(np.abs(finite))) if len(finite) else 0.0
+        unit = "Pa" if magnitude > 50.0 else "inH2O"
+    out = values if unit == "Pa" else values * INH2O_TO_PA
     return out.abs() if setpoint else out
 
 
-def _convert(values, kind: str):
+def _convert(values, kind: str, unit: str | None = None):
     if kind == "degF":
         return (values - 32.0) / 1.8
     if kind == "static":
-        return static_to_pa(values)
+        return static_to_pa(values, unit=unit)
     if kind == "static_sp":
-        return static_to_pa(values, setpoint=True)
+        return static_to_pa(values, setpoint=True, unit=unit)
     if kind == "percent":
         import numpy as np
 
@@ -268,7 +288,7 @@ def _role_units(frame) -> dict[str, str]:
     return units
 
 
-def to_roles(raw, step_minutes: int = 5, profile: str = "basic"):
+def to_roles(raw, step_minutes: int = 5, profile: str = "basic", source: str | None = None):
     """Map an LBNL SDAHU frame (``Datetime`` column or index, 1-minute rows) to SI Open-FDD roles.
 
     Rows are subsampled every ``step_minutes`` (a poll, not an average) onto a UTC index. The data are
@@ -276,7 +296,9 @@ def to_roles(raw, step_minutes: int = 5, profile: str = "basic"):
 
     ``profile="basic"`` (default) is the map the ML benchmark was published with. ``"rules"`` is the scorecard's map
     (see :data:`SDAHU_RULES_COLUMNS`): fan speed = ``SF_CS`` (not the 0/1 schedule), the coil inlet / outlet
-    temperatures, and the actuator position feedback.
+    temperatures, and the actuator position feedback. In ``"rules"`` the duct-static units are the ones the dataset
+    documentation declares for the file named by ``source`` (:func:`static_units`); ``"basic"`` keeps the magnitude
+    guess the published table used.
     """
     import pandas as pd
 
@@ -294,10 +316,11 @@ def to_roles(raw, step_minutes: int = 5, profile: str = "basic"):
         frame = frame[on_grid]
     out = pd.DataFrame(index=frame.index)
     out.index.name = "timestamp_utc"
+    declared = static_units(source) if profile == "rules" else {}
     for column, (role, kind) in SDAHU_ROLE_MAP.items():
         if column in frame.columns:
             values = pd.to_numeric(frame[column], errors="coerce").astype(float)
-            out[role] = _convert(values, kind)
+            out[role] = _convert(values, kind, declared.get(column))
             if column == "SF_SPD_DM":
                 out["supply_fan_speed_command"] = _convert(values, "percent")
     if profile == "rules":
@@ -316,7 +339,7 @@ def load_sdahu_csv(path: Path | str, step_minutes: int = 5, profile: str = "basi
 
     extra = set(SDAHU_RULES_COLUMNS) if profile == "rules" else set()
     raw = pd.read_csv(path, usecols=lambda c: c == "Datetime" or c in SDAHU_ROLE_MAP or c in extra)
-    return to_roles(raw, step_minutes=step_minutes, profile=profile)
+    return to_roles(raw, step_minutes=step_minutes, profile=profile, source=Path(path).name)
 
 
 def export_long(paths: Iterable[Path | str], out_dir: Path | str, step_minutes: int = 5,
