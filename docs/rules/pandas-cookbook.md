@@ -2744,6 +2744,9 @@ Rolling 1h total variation of any 0–100% control output (dampers, valves, fan 
 |---|---|---|
 | `equipment_id` | - | equipment the row describes |
 | `fault_hours` | h | confirmed fault time |
+| `covered_hours` | h | time with data the rule could read (data coverage) |
+| `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
+| `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
 **Parity** [match](parity.html#pid-hunt-1)
 

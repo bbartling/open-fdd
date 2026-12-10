@@ -113,7 +113,7 @@ dirs AS (
     *,
     CASE
       WHEN sig_delta IS NULL OR sig_delta = 0 THEN NULL
-      ELSE CAST(ROW_NUMBER() OVER (PARTITION BY equipment_id, out_id ORDER BY timestamp_utc) AS BIGINT) * 2
+      ELSE CAST(ROW_NUMBER() OVER (PARTITION BY equipment_id, out_id ORDER BY timestamp_utc) AS INT) * 2
            + CASE WHEN sig_delta > 0 THEN 1 ELSE 0 END
     END AS move_code
   FROM deltas
