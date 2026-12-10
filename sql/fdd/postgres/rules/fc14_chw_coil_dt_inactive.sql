@@ -2,6 +2,9 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- fc14_chw_coil_dt_inactive.sql — CHW coil ΔT when inactive (GL36 L)
 -- Prefer dedicated coil temps; fall back to MAT/SAT proxy when coil sensors absent.
+-- A temperature DROP across the coil (entering above leaving, the GL36 FC14 direction) while the coil should be inactive:
+-- the economizer state (OA damper above its minimum, cooling below the inactive ceiling) or heating on with the fan
+-- running. Each sensor error has its own key (eps_ccet, eps_cclt), as pandas (#1914).
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
@@ -21,7 +24,7 @@ h AS (
     COALESCE(cooling_coil_outlet_air_temperature, discharge_air_temperature) AS leave_t,
     COALESCE(cooling_valve_position_command, 0.0) AS clg,
     COALESCE(outdoor_air_intake_damper_position_command, 0.0) AS oa_d,
-    COALESCE(supply_fan_command, 0.0) AS fan,
+    COALESCE(heating_valve_position_command, 0.0) AS htg,
         CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
@@ -38,9 +41,8 @@ base AS (
       WHEN COALESCE(fan_on, 1) = 0 THEN 0
       WHEN COALESCE(mode_stable, 1) = 0 THEN 0
       WHEN enter_t IS NULL OR leave_t IS NULL THEN 0
-      WHEN fan < 0.5 THEN 0
-      WHEN clg > {{CLG_ON_MIN}} THEN 0
-      WHEN ABS(enter_t - leave_t) >= SQRT(2.0 * {{EPS_MAT}} * {{EPS_MAT}}) + {{DELTA_SUPPLY_FAN}} THEN 1
+      WHEN NOT ((oa_d > {{ECON_MIN_POS}} AND clg < {{CLG_INACTIVE_MAX}}) OR htg > {{HTG_ON_MIN}}) THEN 0
+      WHEN enter_t - leave_t >= SQRT({{EPS_CCET}} * {{EPS_CCET}} + {{EPS_CCLT}} * {{EPS_CCLT}}) + {{DELTA_SUPPLY_FAN}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)

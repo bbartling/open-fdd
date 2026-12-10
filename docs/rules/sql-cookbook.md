@@ -883,6 +883,7 @@ CHW coil ΔT when inactive (GL36 L)
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -891,18 +892,15 @@ CHW coil ΔT when inactive (GL36 L)
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
-| `clg_inactive_max` † | Cooling inactive max | 10 | 0 | 50 | % |
-| `clg_on_min` | Cooling on min | 1 | 0 | 100 | % |
+| `clg_inactive_max` | Cooling inactive max | 10 | 0 | 50 | % |
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `delta_supply_fan` | Supply-fan delta | 0.305556 | 0 | 2.77778 | K |
-| `econ_min_pos` † | Econ damper min pos | 5 | 0 | 50 | % |
-| `eps_ccet` † | CHW coil entering eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_cclt` † | CHW coil leaving eps | 0.638889 | 0 | 5.55556 | K |
-| `htg_on_min` † | Heating on min | 1 | 0 | 100 | % |
+| `econ_min_pos` | Econ damper min pos | 5 | 0 | 50 | % |
+| `eps_ccet` | CHW coil entering eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_cclt` | CHW coil leaving eps | 0.638889 | 0 | 5.55556 | K |
+| `htg_on_min` | Heating on min | 1 | 0 | 100 | % |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
@@ -914,7 +912,7 @@ CHW coil ΔT when inactive (GL36 L)
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#fc14)
+**Parity** [match](parity.html#fc14), except on edge data
 
 
 ### FC15 {#fc15}
@@ -3421,12 +3419,7 @@ Average zone temperature per equipment
 
 **Parameters**
 
-| Parameter | Label | Default | Min | Max | SI unit |
-|---|---|---:|---:|---:|---|
-| `zone_t_hi` † | Zone comfort high (reference) | 24.4444 | 22.2222 | 29.4444 | °C |
-| `zone_t_lo` † | Zone comfort low (reference) | 20 | 15.5556 | 22.2222 | °C |
-
-† informational: this control has no effect in the SQL template.
+_None._
 
 **Outputs**
 

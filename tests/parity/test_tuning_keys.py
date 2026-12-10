@@ -1,4 +1,4 @@
-"""#1914 slice 1: the SQL reads every tuning key pandas reads (FC2, FC3, FC5, FC8-FC13).
+"""#1914 slices 1 and 2: the SQL reads every tuning key pandas reads (FC2, FC3, FC5, FC8-FC15, VAV-7).
 
 Each key is set to a NON-default value on both engines. The SQL is rendered with it (``render_rule``) and the pandas twin gets
 it as a parameter; the fault hours must agree per equipment on the basic, edge and inject 4 x 3 datasets. On the old SQL the
@@ -27,6 +27,14 @@ from open_fdd.parity.pandas_ref import reference  # noqa: E402
 
 CAT = {r["rule_id"]: r for r in json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))["rules"]}
 WIRED_RULES = ("FC2", "FC3", "FC5", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13-SAT-HIGH")
+#: slice 2 (#1914): the keys wired by hand-picked rule; FC14 and FC15 have the coil sensor errors, the GL36 state thresholds and the legacy master
+SLICE2 = {
+    "FC14": ("eps_ccet", "eps_cclt", "econ_min_pos", "clg_inactive_max", "htg_on_min", "mix_tol"),
+    "FC15": ("mix_tol",),
+    "VAV-7": ("flow_on_min",),
+}
+#: (rule, profile) pairs the pandas twin and SQL still differ on for a reason that is not a tuning key (see parity_known_differences.json)
+KNOWN_PROFILE_DIFF = {("FC14", "edge")}
 PROFILES = ("basic", "edge", "inject")
 TOL_H = 0.02
 ONE_STEP_H = 300 / 3600 + 1e-6   # a frame that starts with the fan already on: pandas holds off the first sample, the SQL does not (not this issue)
@@ -45,6 +53,7 @@ def _non_defaults(spec: dict) -> list[float]:
 #: keys the three generic datasets never exercise; each has a hand-built frame below
 DIRECTED = {("FC13-SAT-HIGH", "econ_min_pos"), ("FC2", "eps_rat")}
 CASES = [(rule, key) for rule in WIRED_RULES for key in sorted(CAT[rule]["parameters"]) if _is_tolerance(key) and (rule, key) not in DIRECTED]
+CASES += [(rule, key) for rule, keys in SLICE2.items() for key in keys]
 
 
 @pytest.fixture(scope="module")
@@ -80,9 +89,10 @@ def test_non_default_key_gives_the_same_fault_hours(world, rule, key):
     moved_any = False
     for value in _non_defaults(CAT[rule]["parameters"][key]):
         moved = _hours(world, rule, {key: value})
-        diffs = [(p, e, s, pd_) for p, per in moved.items() for e, (s, pd_) in per.items() if abs(s - pd_) > TOL_H]
+        diffs = [(p, e, s, pd_) for p, per in moved.items() for e, (s, pd_) in per.items()
+                 if abs(s - pd_) > TOL_H and (rule, p) not in KNOWN_PROFILE_DIFF]
         assert not diffs, f"{rule}.{key}={value}: SQL != pandas (profile, equipment, sql h, pandas h): {diffs[:4]}"
-        if any(abs(moved[p][e][1] - base[p][e][1]) > TOL_H for p in moved for e in moved[p]):
+        if any(abs(moved[p][e][1] - base[p][e][1]) > TOL_H for p in moved for e in moved[p] if (rule, p) not in KNOWN_PROFILE_DIFF):
             moved_any = True
             break
     assert moved_any, f"{rule}.{key}: no non-default value moves the pandas fault hours on the datasets; the case proves nothing"

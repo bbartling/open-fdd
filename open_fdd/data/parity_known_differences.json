@@ -73,23 +73,15 @@
   },
   {
    "rule": "FC14",
-   "scope": "all",
-   "reason": "The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running. The equipment-on proof also differs (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916).",
+   "scope": "edge",
+   "reason": "Edge profile only (#1914). The cooling-coil test is the same in SQL and pandas (the GL36 FC14 drop in the economizer or heating states, with the tunable econ_min_pos, clg_inactive_max, htg_on_min, eps_ccet and eps_cclt), and basic and inject match. What is left (0.16 h on 4x3, one AHU) is the edge profile's start of series and its proof: the series starts with the fan already on, pandas holds the first 600 s off (the gate startup delay) and the SQL does not (not traced further), and the equipment-on proof thresholds differ (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916).",
    "expected": {
-    "basic/0/8/7": {
-     "hours": 292.9167,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 62.5,
-     "tol": 0.01
-    },
     "edge/0/8/7": {
-     "hours": 232.9383,
+     "hours": 0.3014,
      "tol": 0.01
     },
     "edge/0/4/3": {
-     "hours": 50.7964,
+     "hours": 0.1617,
      "tol": 0.01
     }
    }
