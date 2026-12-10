@@ -58,7 +58,7 @@ timed AS (
   FROM grid
 ),
 scored AS (
-  SELECT equipment_id, fan_on,
+  SELECT equipment_id, t, fan_on,
          CASE WHEN fan_on = 1 AND dt_ms > 0 AND dt_ms <= {max_gap_ms} THEN dt_ms ELSE 0 END AS on_ms,
          CASE WHEN fan_on = 1 AND oat IS NOT NULL AND return_air_temperature IS NOT NULL
                    AND ABS(oat - return_air_temperature) >= {dt_min} THEN 1 ELSE 0 END AS ident,
@@ -69,7 +69,7 @@ scored AS (
 ),
 ranked AS (
   SELECT equipment_id, resid,
-         ROW_NUMBER() OVER (PARTITION BY equipment_id ORDER BY resid) AS rn,
+         ROW_NUMBER() OVER (PARTITION BY equipment_id ORDER BY resid, t) AS rn,
          COUNT(*) OVER (PARTITION BY equipment_id) AS n
   FROM scored
   WHERE resid IS NOT NULL
