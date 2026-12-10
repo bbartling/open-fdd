@@ -13,7 +13,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -104,7 +106,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -196,7 +201,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -362,7 +370,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "chw1",
       "parameters": {
@@ -449,7 +460,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -552,7 +566,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -643,7 +660,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -753,7 +773,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct",
+        "status"
       ],
       "pandas_function": null,
       "parameters": {
@@ -805,7 +828,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -984,7 +1009,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -1077,7 +1105,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -1186,7 +1217,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -1294,7 +1328,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -1383,7 +1420,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "econ1",
       "parameters": {
@@ -1492,7 +1532,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "econ2",
       "parameters": {
@@ -1598,7 +1641,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -1754,7 +1800,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "econ4",
       "parameters": {
@@ -1864,7 +1913,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -1975,7 +2027,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -2088,7 +2143,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -2272,7 +2330,9 @@
       "output_columns": [
         "equipment_id",
         "fault_samples",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -2347,7 +2407,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc1",
       "parameters": {
@@ -2461,7 +2524,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc10",
       "parameters": {
@@ -2623,7 +2689,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc11",
       "parameters": {
@@ -2801,7 +2870,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc12",
       "parameters": {
@@ -3013,7 +3085,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc13",
       "parameters": {
@@ -3181,7 +3256,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -3393,7 +3471,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -3614,7 +3695,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc2",
       "parameters": {
@@ -3760,7 +3844,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc3",
       "parameters": {
@@ -3906,7 +3993,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -4001,7 +4091,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -4164,7 +4257,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -4297,7 +4393,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc7",
       "parameters": {
@@ -4410,7 +4509,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc8",
       "parameters": {
@@ -4604,7 +4706,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "fc9",
       "parameters": {
@@ -4788,7 +4893,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_clg_coil",
       "parameters": {
@@ -4862,7 +4969,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_co2_damper",
       "parameters": {
@@ -4950,7 +5059,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_damper_pos",
       "parameters": {
@@ -5028,7 +5139,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_deadband",
       "parameters": {
@@ -5094,7 +5207,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_htg_coil",
       "parameters": {
@@ -5173,7 +5288,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_mode_cycle",
       "parameters": {
@@ -5249,7 +5366,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_sensor_null",
       "parameters": {
@@ -5313,7 +5432,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_valve_pass_clg",
       "parameters": {
@@ -5385,7 +5506,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "fcu_valve_pass_htg",
       "parameters": {
@@ -5583,7 +5706,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -5780,7 +5906,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -5844,7 +5972,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -5953,6 +6084,7 @@
       "output_columns": [
         "equipment_id",
         "fault_hours",
+        "covered_hours",
         "fault_pct"
       ],
       "pandas_function": "oat_vs_meteo",
@@ -6042,7 +6174,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -6201,7 +6336,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "reset1",
       "parameters": {
@@ -6340,7 +6478,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "sched1",
       "parameters": {
@@ -6428,7 +6568,14 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct",
+        "window_hours",
+        "proven_on_hours",
+        "proven_off_hours",
+        "unknown_hours",
+        "assessment"
       ],
       "pandas_function": "_sched247",
       "parameters": {
@@ -7296,7 +7443,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -7401,7 +7551,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -7510,7 +7663,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -7618,7 +7774,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -7676,7 +7834,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -7735,6 +7895,7 @@
       "output_columns": [
         "equipment_id",
         "fault_hours",
+        "covered_hours",
         "fault_pct"
       ],
       "pandas_function": "vav1",
@@ -7838,7 +7999,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": "vav2",
       "parameters": {
@@ -7912,7 +8075,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -8033,7 +8199,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -8143,7 +8312,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -8246,7 +8418,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": "vav6",
       "parameters": {
@@ -8354,7 +8529,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -8497,7 +8675,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -8598,7 +8779,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -8720,7 +8904,10 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
@@ -8822,7 +9009,9 @@
       ],
       "output_columns": [
         "equipment_id",
-        "fault_hours"
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
       ],
       "pandas_function": null,
       "parameters": {
