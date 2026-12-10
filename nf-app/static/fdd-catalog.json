@@ -2348,11 +2348,11 @@
     "ahu"
    ],
    "required_roles": [
-    "cooling_valve_position_command"
+    "cooling_valve_position_command",
+    "cooling_coil_inlet_air_temperature",
+    "cooling_coil_outlet_air_temperature"
    ],
    "optional_roles": [
-    "cooling_coil_inlet_air_temperature",
-    "cooling_coil_outlet_air_temperature",
     "outdoor_air_intake_damper_position_command",
     "heating_valve_position_command",
     "supply_fan_operating_status",

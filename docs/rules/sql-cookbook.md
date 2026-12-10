@@ -878,8 +878,8 @@ CHW coil ΔT when inactive (GL36 L)
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
-| `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
-| `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |

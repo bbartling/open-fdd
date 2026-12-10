@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "sql" / "fdd"))
 
 import render_rule  # noqa: E402
 from adapters import DuckDBAdapter  # noqa: E402
+from open_fdd.rules.cookbook_catalog import RULES_BY_ID  # noqa: E402
 from open_fdd.parity import generate  # noqa: E402
 from open_fdd.parity.pandas_ref import reference  # noqa: E402
 
@@ -238,3 +239,33 @@ def test_fc14_without_coil_sensors_is_not_assessed_in_sql_and_pandas():
     sql, pandas = _fc14_case(cooling_coil_inlet_air_temperature=None, cooling_coil_outlet_air_temperature=None,
                              mixed_air_temperature=16.0, discharge_air_temperature=13.0)
     assert pandas == 0.0 and sql == 0.0
+
+
+COIL_ROLES = ("cooling_coil_inlet_air_temperature", "cooling_coil_outlet_air_temperature")
+
+
+def test_fc14_coil_temperatures_are_required_roles_everywhere():
+    """#1970: the coil inlet and outlet air temperatures are required roles of FC14 (as FC15's), so an equipment without them is
+    SKIPPED, not a clean pass (fault 0 with covered_hours = active_hours). The registry, the generated catalogs and the pandas
+    rule agree; the NF binding twin is nf-app/tests/binding-issues.test.mjs (FC14 coil temperatures)."""
+    import yaml
+
+    reg = {r["rule_id"]: r for r in yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))["rules"]}["FC14"]
+    assert set(COIL_ROLES) <= set(reg["required_roles"]) and not set(COIL_ROLES) & set(reg.get("optional_roles") or [])
+    for rel in ("sql/fdd/generated/fdd-catalog.json", "nf-app/static/fdd-catalog.json", "open_fdd/data/fdd-catalog.json"):
+        cat = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+        rule = next(r for r in cat["rules"] if r["id"] == "FC14")
+        assert set(COIL_ROLES) <= set(rule["required_roles"]), rel
+    assert set(COIL_ROLES) <= set(RULES_BY_ID["FC14"].required_roles)
+
+
+@pytest.mark.parametrize("unbound", [COIL_ROLES[:1], COIL_ROLES[1:], COIL_ROLES], ids=["inlet", "outlet", "both"])
+def test_fc14_pandas_skips_when_a_coil_temperature_is_unbound(unbound):
+    """The pandas engine reports SKIPPED_MISSING_ROLES; the SQL engine's skip is the binding (a rule with a required role
+    unbound is not runnable, see the node test), so neither engine reports a clean pass."""
+    from open_fdd.parity.pandas_ref import equip_frame, pandas_rule_result
+
+    ds = generate(0, 1, 1, "basic")
+    df = equip_frame(ds, ds.equipment[0]["equipment_id"]).drop(columns=list(unbound), errors="ignore")
+    hours, status, _ = pandas_rule_result("FC14", df, None)
+    assert hours is None and status == "SKIPPED_MISSING_ROLES", (hours, status)
