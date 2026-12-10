@@ -182,12 +182,13 @@ R("FC13-SAT-HIGH",
   note="The pandas twin tests the valve with at least (k >= k_full), so a valve held exactly at the threshold faults in pandas only. " + unused("econ_min_pos"))
 
 R("FC14",
-  "Guideline 36 fault 14. When the cooling coil should be idle, the air should not change temperature across it. A change means a leaking chilled-water valve or a sensor error.",
-  r"""c(t)=k\le k_{on}\ \land\ \lvert T_{in}-T_{out}\rvert\ge\sqrt{2}\,\varepsilon+\Delta T_{f}""",
-  [("T_{in}", "cooling coil inlet air temperature, else mixed air temperature, degC"), ("T_{out}", "cooling coil outlet air temperature, else supply air temperature, degC"),
-   ("k", "cooling valve command, % (unbound counts as 0)"), ("k_{on}", "cooling-on limit", "clg_on_min"),
-   (r"\varepsilon", "sensor error, fixed at 0.639 K (not a tuning parameter of this rule)"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
-  note="The SQL tests the absolute difference, so a temperature rise across an idle cooling coil also counts. " + unused("clg_inactive_max", "econ_min_pos", "eps_ccet", "eps_cclt", "htg_on_min", "mix_tol"))
+  "Guideline 36 fault 14. When the cooling coil should be idle, the air should not cool across it. A drop means a leaking chilled-water valve or a sensor error.",
+  r"""c(t)=k<k_{off}\ \land\ \big[d>d_{min}\ \lor\ h>h_{on}\big]\ \land\ T_{in}-T_{out}\ge\sqrt{\varepsilon_{in}^2+\varepsilon_{out}^2}+\Delta T_{f}""",
+  [("T_{in}, T_{out}", "cooling coil inlet and outlet air temperature, degC (no fallback to other sensors; either one unbound is not assessed)"),
+   ("k, d, h", "cooling valve, outdoor-air damper and heating valve commands, % (unbound counts as 0)"),
+   ("k_{off}", "cooling inactive ceiling", "clg_inactive_max"), ("d_{min}", "economizer minimum position", "econ_min_pos"), ("h_{on}", "heating-on limit", "htg_on_min"),
+   (r"\varepsilon_{in}", "coil entering sensor error", "eps_ccet"), (r"\varepsilon_{out}", "coil leaving sensor error", "eps_cclt"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
+  note="The coil is inactive in the economizer state (damper above its minimum) or with the heating valve on, and in both the cooling valve is below its ceiling (Guideline 36 OS#1 has cooling off). The test is the signed drop, entering minus leaving; the pandas twin is the same. The legacy `mix_tol` sets both sensor errors unless they are saved themselves.")
 
 R("FC15",
   "Guideline 36 fault 15. When the heating coil should be idle the air should not warm across it. A rise means a leaking hot-water valve or a sensor error.",
@@ -196,7 +197,7 @@ R("FC15",
    ("h_{on}", "heating-on limit", "htg_on_min"), ("k_{on}", "cooling-on limit", "clg_on_min"), ("k_{off}", "cooling inactive ceiling", "clg_inactive_max"),
    ("d_{min}", "economizer minimum position", "econ_min_pos"), ("d_{full}", "economizer full-open position", "econ_full_open"),
    (r"\varepsilon_{in}", "coil entering sensor error", "eps_hcet"), (r"\varepsilon_{out}", "coil leaving sensor error", "eps_hclt"), (r"\Delta T_{f}", "supply fan temperature rise", "delta_supply_fan")],
-  note="The three states are the economizer, mechanical cooling, and economizer plus mechanical cooling; the pandas twin is the same. " + unused("mix_tol"))
+  note="The three states are the economizer, mechanical cooling, and economizer plus mechanical cooling; the pandas twin is the same. The legacy `mix_tol` sets both sensor errors unless they are saved themselves.")
 
 R("FILTER-LOAD",
   "A dirty filter raises the pressure drop across it and makes the fan work harder for the same airflow. Either path flags a filter that needs changing.",
