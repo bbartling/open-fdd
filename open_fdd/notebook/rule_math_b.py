@@ -1,16 +1,16 @@
 """Fault-rule text, part B: central plant (chilled water, condenser water, hot water, heat pump), operation (schedules, cycling, hunting), outdoor-air checks."""
-from rule_math_a import MATH, R  # noqa: F401  (R fills the shared MATH dict)
+from open_fdd.notebook.rule_math_a import MATH, R  # noqa: F401  (R fills the shared MATH dict)
 
 # ---------------------------------------------------------------- chilled water and condenser water
 R("CHW-1",
   "The chilled-water return should be several kelvin warmer than the supply. A small temperature difference (low delta-T) forces more pumping and lowers chiller efficiency; it points to bypassing, three-way valves or over-pumped coils.",
   r"""c(t)=T_{chwr}(t)-T_{chws}(t)<\Delta T_{min}""",
-  [("T_{chws}, T_{chwr}", "chilled-water supply and return temperature, degC"), ("\\Delta T_{min}", "minimum delta-T", "min_dt")])
+  [("T_{chws}, T_{chwr}", "chilled-water supply and return temperature, degC"), (r"\Delta T_{min}", "minimum delta-T", "min_dt")])
 
 R("CHW-2",
   "When the chilled-water pumps run at maximum speed the differential pressure should reach its setpoint. A shortfall means the plant cannot deliver the flow the building asks for: undersized pump, strainer fouling or a failed pump.",
   r"""c(t)=u_{pump}(t)\ge 0.5\ \land\ \Delta P(t)<\Delta P_{sp}(t)-m""",
-  [("\\Delta P, \\Delta P_{sp}", "chilled-water differential pressure and its setpoint, Pa"), ("u_{pump}", "chilled-water pump command, 0-1; 0.5 is the fixed 'pump at maximum' limit of the SQL"), ("m", "pressure margin", "dp_margin")])
+  [(r"\Delta P, \Delta P_{sp}", "chilled-water differential pressure and its setpoint, Pa"), ("u_{pump}", "chilled-water pump command, 0-1; 0.5 is the fixed 'pump at maximum' limit of the SQL"), ("m", "pressure margin", "dp_margin")])
 
 R("CHW-3",
   "The chilled-water supply temperature should stay within a band around its setpoint. Drifting outside it means the chillers are not holding the plant setpoint, or the sensor is wrong.",
@@ -20,7 +20,7 @@ R("CHW-3",
 R("CHW-4",
   "High flow while the pumps run at maximum means the plant is pushed beyond its design flow, typically from open bypass or valves stuck open.",
   r"""c(t)=u_{pump}(t)\ge 0.5\ \land\ \dot V(t)>\dot V_{hi}""",
-  [("\\dot V", "chilled-water volume flow, L/s"), ("u_{pump}", "chilled-water pump command, 0-1; 0.5 is the fixed 'pump at maximum' limit of the SQL"), ("\\dot V_{hi}", "high flow limit", "flow_hi")])
+  [(r"\dot V", "chilled-water volume flow, L/s"), ("u_{pump}", "chilled-water pump command, 0-1; 0.5 is the fixed 'pump at maximum' limit of the SQL"), (r"\dot V_{hi}", "high flow limit", "flow_hi")])
 
 R("CHW-NOLOAD-1",
   "A chiller that is running while the building is already satisfied wastes energy. The rule needs a proof that the chiller plant runs and a signal that the zones or the air handlers have no remaining load.",
@@ -32,7 +32,7 @@ R("CHW-NOLOAD-1",
 R("TRIM-4",
   "In a trim-and-respond plant the supply setpoint should rise when few zones ask for more cooling. A cold supply with almost no requests means the reset is not working and the chillers run harder than needed. The rule is an advisory.",
   r"""c(t)=T_{chws}(t)<T_{lo}\ \land\ \Sigma_{req}(t)\le r_{lo}""",
-  [("T_{chws}", "chilled-water supply temperature, degC"), ("\\Sigma_{req}", "chilled-water reset request count from the zones (must be bound)"), ("T_{lo}", "cold supply limit", "chw_lo"), ("r_{lo}", "request limit", "request_lo")])
+  [("T_{chws}", "chilled-water supply temperature, degC"), (r"\Sigma_{req}", "chilled-water reset request count from the zones (must be bound)"), ("T_{lo}", "cold supply limit", "chw_lo"), ("r_{lo}", "request limit", "request_lo")])
 
 R("CW-OPT-1",
   "A cooling tower cannot cool water below the wet-bulb temperature plus its approach. Condenser water that is much colder means the tower is over-cooled (wasted fan energy) or the temperature or weather inputs are off.",
@@ -58,7 +58,7 @@ R("HW-OAT-1",
 R("TRIM-3",
   "The hot-water supply setpoint should fall when few zones ask for more heat. A hot supply with almost no requests means the reset is not working and the boilers run harder than needed. The rule is an advisory.",
   r"""c(t)=T_{hws}(t)>T_{hi}\ \land\ \Sigma_{req}(t)\le r_{lo}""",
-  [("T_{hws}", "hot-water supply temperature, degC"), ("\\Sigma_{req}", "hot-water reset request count from the zones (must be bound)"), ("T_{hi}", "hot supply limit", "hwst_hi"), ("r_{lo}", "request limit", "request_lo")])
+  [("T_{hws}", "hot-water supply temperature, degC"), (r"\Sigma_{req}", "hot-water reset request count from the zones (must be bound)"), ("T_{hi}", "hot supply limit", "hwst_hi"), ("r_{lo}", "request limit", "request_lo")])
 
 R("HP-1",
   "In heating mode the heat pump should blow warm air. Cold discharge while the zone is cold and the fan runs means a failed compressor, refrigerant problem or reversing valve fault.",
@@ -117,10 +117,10 @@ R("OA-1",
 R("OAT-METEO",
   "The building's outdoor-air sensor should read about the same as the weather service. A large difference means a sensor in the sun or a draft, a wrong mapping or a stale weather feed.",
   r"""c(t)=\big\lvert T_{oa}(t)-T_{wx}(\tau(t))\big\rvert>\varepsilon""",
-  [("T_{oa}", "building outdoor-air sensor, degC"), ("T_{wx}(\\tau)", "latest web dry-bulb temperature at or before t, within the weather cadence (20 min) plus a 5 min margin"), ("\\varepsilon", "allowed difference", "oat_err")])
+  [("T_{oa}", "building outdoor-air sensor, degC"), (r"T_{wx}(\tau)", "latest web dry-bulb temperature at or before t, within the weather cadence (20 min) plus a 5 min margin"), (r"\varepsilon", "allowed difference", "oat_err")])
 
 R("RESET-1",
   "A supply-air-temperature reset moves the setpoint with the outdoor temperature. This rule compares the setpoint with a straight reset line (the reference supply setpoint plus the slope times the outdoor deviation from the reference) and flags a setpoint that does not follow it.",
   r"""c(t)=\Big\lvert T_{sp}(t)-\big[T_{ref}+s\,(T_{oa}(t)-T_{oa,ref})\big]\Big\rvert>\varepsilon""",
   [("T_{sp}", "supply air temperature setpoint, degC"), ("T_{oa}", "outdoor air temperature, degC"), ("T_{ref}", "supply setpoint at the reference outdoor temperature", "reset_sat_at_ref"),
-   ("T_{oa,ref}", "reference outdoor temperature", "reset_oat_ref"), ("s", "reset slope, K per K (the parameter is in %)", "reset_slope"), ("\\varepsilon", "allowed error", "reset_err")])
+   ("T_{oa,ref}", "reference outdoor temperature", "reset_oat_ref"), ("s", "reset slope, K per K (the parameter is in %)", "reset_slope"), (r"\varepsilon", "allowed error", "reset_err")])

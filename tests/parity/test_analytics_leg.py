@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import analytics_leg as al  # noqa: E402
+from open_fdd.parity import analytics_leg as al  # noqa: E402
 
 
 def test_every_analytics_query_is_in_the_leg_or_listed_with_a_reason():
