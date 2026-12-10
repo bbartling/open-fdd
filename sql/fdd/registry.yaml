@@ -156,27 +156,13 @@ rules:
   parity_status: sql_screening
   delete_python_candidate: false
   confirm_seconds: 0
-  parameters:
-    zone_t_lo:
-      label: Zone comfort low (reference)
-      default: 20.0
-      min: 15.555555556
-      max: 22.222222222
-      step: 0.277777778
-      unit: DEG_C
-      kind: absolute_temperature
-      frontend_control: slider
-      sql_placeholder: ZONE_T_LO
-    zone_t_hi:
-      label: Zone comfort high (reference)
-      default: 24.444444444
-      min: 22.222222222
-      max: 29.444444444
-      step: 0.277777778
-      unit: DEG_C
-      kind: absolute_temperature
-      frontend_control: slider
-      sql_placeholder: ZONE_T_HI
+  parameters: {}
+  legacy_parameters:
+    aliases: {}
+    retired:
+    - zone_t_lo
+    - zone_t_hi
+    note: The comfort band keys had no effect (the rule is a plain statistic); a saved value is ignored (#1914).
 - rule_id: ZONE-COMFORT-PCT
   operating_status: exempt
   run_proof_note: zone comfort statistic, not an equipment fault
@@ -2259,12 +2245,11 @@ rules:
   description: CHW coil ΔT when inactive (GL36 L)
   required_roles:
   - cooling_valve_position_command
-  optional_roles:
   - cooling_coil_inlet_air_temperature
   - cooling_coil_outlet_air_temperature
-  - mixed_air_temperature
-  - discharge_air_temperature
+  optional_roles:
   - outdoor_air_intake_damper_position_command
+  - heating_valve_position_command
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
@@ -2279,16 +2264,6 @@ rules:
   delete_python_candidate: false
   confirm_seconds: 600
   parameters:
-    clg_on_min:
-      label: Cooling on min
-      default: 1.0
-      min: 0.0
-      max: 100.0
-      step: 1.0
-      unit: PERCENT
-      kind: percent
-      frontend_control: slider
-      sql_placeholder: CLG_ON_MIN
     require_run_proof:
       label: Require motor status
       default: 1.0
@@ -2383,6 +2358,7 @@ rules:
     aliases: {}
     retired:
     - fan_on_min
+    - clg_on_min
     note: Boolean start/stop thresholds (fan_on_min and the like) are retired; a saved value is ignored (#1812).
 - rule_id: FC15
   equipment_kinds:

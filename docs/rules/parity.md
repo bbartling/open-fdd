@@ -17,8 +17,8 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 |---|---:|
 | SQL rules | **86** |
 | With a pandas twin | **80** |
-| Match on the synthetic suite | **74** |
-| Known divergence | **6** |
+| Match on the synthetic suite | **75** |
+| Known divergence | **5** |
 | SQL only (no twin) | **6** |
 
 **Units.** Parity is checked in SI. Imperial input is converted to SI at ingest, so SQL on imperial input equals SQL on SI input by
@@ -67,7 +67,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fc11"></a>[FC11](sql-cookbook.html#fc11) | match |  |
 | <a id="fc12"></a>[FC12](sql-cookbook.html#fc12) | match |  |
 | <a id="fc13-sat-high"></a>[FC13-SAT-HIGH](sql-cookbook.html#fc13-sat-high) | match |  |
-| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running. The equipment-on proof also differs (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01, #1916). |
+| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | match |  |
 | <a id="fc15"></a>[FC15](sql-cookbook.html#fc15) | match |  |
 | <a id="fc2"></a>[FC2](sql-cookbook.html#fc2) | match |  |
 | <a id="fc3"></a>[FC3](sql-cookbook.html#fc3) | match |  |
@@ -137,7 +137,6 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 | [CHW-NOLOAD-1](#chw-noload-1) | all | 13.1667 h &plusmn; 0.01 | 4.5 h &plusmn; 0.01 |
 | [CW-APR-1](#cw-apr-1) | all | 0.5 h &plusmn; 0.01 | 2.9167 h &plusmn; 0.01 |
 | [CW-FAN-1](#cw-fan-1) | all | 0.3333 h &plusmn; 0.01 | 2.5 h &plusmn; 0.01 |
-| [FC14](#fc14) | all | 62.5 h &plusmn; 0.01 | 292.917 h &plusmn; 0.01 |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
 | [TRIM-1](#trim-1) | all | 18.6667 h &plusmn; 0.01 | 107.917 h &plusmn; 0.01 |

@@ -24,7 +24,7 @@ h AS (
     supply_fan_operating_status,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.05 THEN 1 ELSE 0 END
       ELSE 1
     END AS fan_on
 

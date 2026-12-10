@@ -1522,10 +1522,7 @@
    "optional_roles": [],
    "unmapped_roles": [],
    "confirm_seconds": 0,
-   "parameters": {
-    "zone_t_lo": 20.0,
-    "zone_t_hi": 24.444444444
-   },
+   "parameters": {},
    "operating_status": "exempt",
    "run_proof_note": "zone statistic, not an equipment fault"
   },
@@ -2351,14 +2348,13 @@
     "ahu"
    ],
    "required_roles": [
-    "cooling_valve_position_command"
+    "cooling_valve_position_command",
+    "cooling_coil_inlet_air_temperature",
+    "cooling_coil_outlet_air_temperature"
    ],
    "optional_roles": [
-    "cooling_coil_inlet_air_temperature",
-    "cooling_coil_outlet_air_temperature",
-    "mixed_air_temperature",
-    "discharge_air_temperature",
     "outdoor_air_intake_damper_position_command",
+    "heating_valve_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
@@ -2366,7 +2362,6 @@
    "unmapped_roles": [],
    "confirm_seconds": 600,
    "parameters": {
-    "clg_on_min": 1.0,
     "require_run_proof": 1.0,
     "htg_on_min": 1.0,
     "eps_cclt": 0.638888889,

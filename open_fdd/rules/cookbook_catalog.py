@@ -1261,7 +1261,7 @@ def fc14(d, p, poll):
     raw = (
         d["cooling_coil_inlet_air_temperature"].notna() & d["cooling_coil_outlet_air_temperature"].notna()
         & (delta >= tol)
-        & (((econ > econ_min) & (clg < clg_inactive)) | ((htg > htg_on) & (fan > 0)))
+        & (clg < clg_inactive) & ((econ > econ_min) | ((htg > htg_on) & (fan > 0)))  # GL36 OS#1 has cooling off: an open cooling valve is an active coil
     )
     return _gl36_fault(raw, d, p, poll)
 
@@ -1435,7 +1435,7 @@ def vav2(d, p, poll):
 def vav3(d, p, poll):
     oat_hi = _param_si_abs_temp_to_series(d, "outdoor_air_intake_temperature", _f(p, "reheat_oat", 25.555556))
     reheat_thr = _f(p, "reheat_pct", 0.52)
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", 11.798675)
     reheat = norm_cmd(d["terminal_unit_heating_valve_position_command"]).fillna(0)
     return _vav_air_on(d, flow_min) & d["outdoor_air_intake_temperature"].notna() & (d["outdoor_air_intake_temperature"] > oat_hi) & (reheat > reheat_thr)
 
@@ -1443,7 +1443,7 @@ def vav3(d, p, poll):
 def vav4(d, p, poll):
     full_open = _f(p, "full_open_pct", 0.975)
     hours = _f(p, "sustain_hours", 1.5)
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", 11.798675)
     roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
     cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
@@ -1483,7 +1483,7 @@ def vav7(d, p, poll):
     flow = pd.to_numeric(d["discharge_air_volume_flow_rate"], errors="coerce") if "discharge_air_volume_flow_rate" in d.columns else None
     if flow is None:
         return under
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", 11.798675)
     air_on = _vav_air_on(d, flow_min)
     window = max(6, int(round(3600.0 / max(float(poll), 1.0))))
     roll_std = flow.rolling(window, min_periods=max(3, window // 2)).std()
@@ -1514,7 +1514,7 @@ def vav_reheat_stuck(d, p, poll):
     min_rise = _param_si_delta_temp_to_series(
         d, "terminal_unit_discharge_air_temperature", _f(p, "min_rise", 1.666667)
     )
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", 11.798675)
     reheat = norm_cmd(d["terminal_unit_heating_valve_position_command"]).fillna(0)
     rise = d["terminal_unit_discharge_air_temperature"] - d["terminal_unit_inlet_air_temperature"]
     return (
@@ -1531,7 +1531,7 @@ def vav_reheat_leak(d, p, poll):
     """
     htg_max = _f(p, "htg_inactive_max", 0.05)
     eps = _param_si_delta_temp_to_series(d, "terminal_unit_discharge_air_temperature", _f(p, "eps_rise", 1.666667))
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", 11.798675)
     htg = norm_cmd(d["terminal_unit_heating_valve_position_command"])  # unknown is not closed: not assessed
     rise = d["terminal_unit_discharge_air_temperature"] - d["terminal_unit_inlet_air_temperature"]
     return (
@@ -1548,7 +1548,7 @@ def vav_vs_ahu_leave(d, p, poll):
     Without ``air_handling_unit_discharge_air_temperature``, the rule is SKIPPED_MISSING_ROLES by the engine.
     """
     band = _param_si_delta_temp_to_series(d, "terminal_unit_discharge_air_temperature", _f(p, "delta", 4.444444))
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", 11.798675)
     leave = pd.to_numeric(d["terminal_unit_discharge_air_temperature"], errors="coerce")
     ahu = pd.to_numeric(d["air_handling_unit_discharge_air_temperature"], errors="coerce")
     return (

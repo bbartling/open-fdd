@@ -72,11 +72,13 @@ base AS (
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
       WHEN discharge_air_volume_flow_rate IS NULL THEN 0
       WHEN discharge_air_volume_flow_rate_minimum IS NOT NULL AND discharge_air_volume_flow_rate < discharge_air_volume_flow_rate_minimum THEN 1
+      -- The two stuck-flow branches need air moving: airflow above FLOW_ON_MIN, as pandas' air_on (#1914).
       WHEN roll_n >= {{FIXED_FLOW_MIN_PERIODS}}
-           AND discharge_air_volume_flow_rate IS NOT NULL
+           AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}
            AND roll_std < {{FIXED_FLOW_MAX_STD}}
            AND roll_mean > {{FIXED_FLOW_MIN_MEAN}} THEN 1
       WHEN discharge_air_volume_flow_rate_minimum IS NOT NULL
+           AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}
            AND roll_n >= {{FIXED_FLOW_MIN_PERIODS}}
            AND discharge_air_volume_flow_rate_minimum > {{HIGH_MIN_FLOW_SP}}
            AND roll_std < {{FIXED_FLOW_MAX_STD}} THEN 1

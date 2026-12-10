@@ -599,31 +599,54 @@ def _duckdb_episodes(ds, rules: list[str]) -> list[dict]:
     return out
 
 
-def lbnl_benchmark(cache_dir: str | Path | None = None, files=None, rules: list[str] | None = None) -> dict:
-    """The LBNL single-duct AHU files as a benchmark: every faulted file is one known fault present from its first sample
-    (LBNL faults last the whole run), the equipment id is the file name; episodes come from the pandas AHU rule pack.
-    Raises ``FileNotFoundError`` (with the download hint) when a file is not in the cache; nothing is downloaded here.
+def lbnl_benchmark(cache_dir: str | Path | None = None, files=None, rules: list[str] | None = None, *,
+                   profile: str = "rules", min_delta_hours: float = 24.0, min_run_hours: float = 1.0) -> dict:
+    """The LBNL single-duct AHU files as a benchmark with a fault-free control (:mod:`open_fdd.ml.lbnl_control`).
+
+    Every faulted file is one known fault present all year; its onset is the first sample at which the unit runs (the unit
+    is off for the first 29 h of every file, so the first row is not an onset a rule can see). A fault is detected when a
+    rule *expected* for its type (:data:`open_fdd.ml.lbnl.FAULT_RULES`) alarms at least ``min_delta_hours`` more than on
+    ``AHU_annual.csv`` over the samples where both units run, in an attributable run of ``min_run_hours``. Episodes in
+    the result are those credited episodes (``"expected rules"``) and, for comparison only, every rule's episodes
+    (``"any rule (weak)"``). Raises ``FileNotFoundError`` (with the download hint) when a file is not in the cache;
+    nothing is downloaded here. The ``"lbnl"`` key holds the per-fault, per-rule and fault-free control tables.
     """
-    from open_fdd.ml import lbnl
+    from open_fdd.ml import lbnl, lbnl_control as ctl
     from open_fdd.ml.baseline import run_rule_pack
 
     files = list(files or lbnl.SDAHU_SUBSET)
+    if not any(f.fault == "none" for f in files):
+        raise ValueError("the fault-free file is required: it is the control")
     cache = Path(cache_dir) if cache_dir is not None else lbnl.default_cache_dir()
     paths = {f.name: cache / f.name for f in files}
     missing = [str(p) for p in paths.values() if not p.is_file()]
     if missing:
         raise FileNotFoundError(f"LBNL data not found ({missing[0]}{' and others' if len(missing) > 1 else ''}); "
                                 "run `open-fdd-ml download` first (about 240 MB), or pass --cache")
-    faults, episodes = [], []
+    base = next(f.name for f in files if f.fault == "none")
+    runs, status, on, occupied = {}, {}, {}, {}
     for f in files:
-        frame = lbnl.load_sdahu_csv(paths[f.name])
+        frame = lbnl.load_sdahu_csv(paths[f.name], profile=profile)
         run = run_rule_pack(frame, poll_seconds=300.0, rules=rules)
-        for rule, mask in run.flags.items():
-            episodes += episodes_from_mask(mask, f.name, rule, step="5min")
-        if f.fault != "none":
-            faults.append({"equipment_id": f.name, "fault_type": f.fault, "onset": frame.index[0].isoformat(), "end": None})
-    return {"known_faults": faults, "episodes": episodes,
-            "notes": {"precision": "limited: LBNL data has no work orders", "far": "limited: LBNL data has no work orders"}}
+        runs[f.name], status[f.name] = run.flags, run.status
+        on[f.name] = ctl.running(frame)
+        occupied[f.name] = frame["occupancy_status"] > 0.5 if "occupancy_status" in frame else None
+    faults = {f.name: f.fault for f in files if f.fault != "none"}
+    res = ctl.analyze(runs, on, faults, {k: v for k, v in lbnl.FAULT_RULES.items()}, baseline=base,
+                      min_delta_hours=min_delta_hours, min_run_hours=min_run_hours)
+    res["baseline"] = ctl.baseline_table(runs[base], status[base], on[base], res["params"]["step_hours"], occupied[base])
+    res["fault_rules"] = {k: {"rules": list(v[0]), "reason": v[1]} for k, v in lbnl.FAULT_RULES.items()}
+    res["profile"] = profile
+    credited, weak = [], []
+    for fr in res["files"]:
+        for rule, mask in fr.pop("_masks").items():
+            credited += episodes_from_mask(mask, fr["file"], rule, step="5min")
+        for rule, mask in runs[fr["file"]].items():
+            weak += episodes_from_mask(mask, fr["file"], rule, step="5min")
+    known = [{"equipment_id": fr["file"], "fault_type": fr["fault_type"], "onset": fr["onset"], "end": None} for fr in res["files"]]
+    limited = "limited: LBNL data has no work orders (see the proxy precision in the fault table)"
+    return {"known_faults": known, "episodes": {"expected rules (credited)": credited, "any rule (weak)": weak},
+            "notes": {"precision": limited, "far": limited}, "lbnl": res}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -645,6 +668,9 @@ def add_arguments(p) -> None:
     p.add_argument("--engine", choices=("pandas", "duckdb", "both"), default="pandas",
                    help="synthetic benchmark: pandas rules (timed episodes), the SQL pack on DuckDB (untimed) or both (default pandas)")
     p.add_argument("--cache", type=Path, default=None, help="LBNL cache dir (default $OPENFDD_ML_CACHE or ~/.cache/open-fdd/lbnl)")
+    p.add_argument("--skip-sweeps", action="store_true",
+                   help="lbnl benchmark: leave out the four pandas sensor sweeps (SV-RANGE, -FLATLINE, -SPIKE, -STALE), which take "
+                        "minutes per file on 1-year data; the rest runs in about 10 s a file")
     p.add_argument("--by-rule", action="store_true", help="add a per-rule table (needs known faults with a rule_id or fault_type)")
     p.add_argument("--grace-before-onset-hours", type=float, default=0.0, help="an episode may start this long before a fault's onset and still match (default 0)")
     p.add_argument("--min-overlap-hours", type=float, default=0.0, help="least overlap of an episode with a fault (default 0: touching counts)")
@@ -686,7 +712,10 @@ def run_cli(args) -> int:
             if args.benchmark == "synthetic":
                 bench = synthetic_inject_benchmark(args.engine)
             else:
-                bench = lbnl_benchmark(args.cache)
+                from open_fdd.ml.baseline import ahu_rule_ids
+
+                slow = {"SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-STALE"}
+                bench = lbnl_benchmark(args.cache, rules=[r for r in ahu_rule_ids() if r not in slow] if args.skip_sweeps else None)
         except FileNotFoundError as exc:
             print(f"skipped: {exc}", file=sys.stderr)
             return 0
@@ -704,9 +733,16 @@ def run_cli(args) -> int:
     for name, (eps, wos, kfs) in sources.items():
         title = "FDD performance scorecard" + (f": {args.benchmark}, {name}" if args.benchmark else "")
         card = score(eps, wos, kfs, targets=targets, params=params, columns=columns, notes=notes, title=title)
-        cards = score_by_rule(eps, wos, kfs, targets=targets, params=params, columns=columns) if args.by_rule else None
+        cards = score_by_rule(eps, wos, kfs, targets=targets, params=params, columns=columns) if args.by_rule and args.benchmark != "lbnl" else None
         md.append(by_rule_markdown(cards, card) if cards else card.to_markdown())
         js[name or "scorecard"] = {**card.to_json(), **({"by_rule": {r: c.to_json() for r, c in cards.items()}} if cards else {})}
+    if args.benchmark == "lbnl":
+        from open_fdd.ml import lbnl_control as ctl
+
+        res = bench["lbnl"]
+        md.append("## LBNL: detection by an expected rule, per fault file\n\n" + ctl.fault_table_markdown(res))
+        md.append("## LBNL: fault-free control (AHU_annual.csv), false-alarm hours per rule\n\n" + ctl.baseline_markdown(res["baseline"]))
+        js["lbnl"] = res
     text = "\n".join(md)
     payload = next(iter(js.values())) if len(js) == 1 else js
     if args.out:

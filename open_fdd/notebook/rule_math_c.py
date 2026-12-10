@@ -43,7 +43,7 @@ R("VAV-7",
   r"""c(t)=\underbrace{\dot V<\dot V_{min,sp}}_{\text{below minimum}}\ \lor\ \underbrace{\sigma<\sigma_{max}\land\mu>\mu_{min}}_{\text{fixed high flow}}\ \lor\ \underbrace{\dot V_{min,sp}>\dot V_{hi}\land\sigma<\sigma_{max}}_{\text{minimum set too high}}""",
   [(r"\dot V", "box airflow, L/s"), (r"\dot V_{min,sp}", "airflow minimum setpoint, L/s (when mapped)"), (r"\sigma, \mu", "standard deviation and mean of the airflow over the trailing hour (at least 6 samples)"),
    (r"\sigma_{max}", "flat-flow standard deviation", "fixed_flow_max_std"), (r"\mu_{min}", "high-flow mean", "fixed_flow_min_mean"), (r"\dot V_{hi}", "excessive minimum setpoint", "high_min_flow_sp")],
-  note="The below-minimum test has no airflow floor: a box starved below its minimum is the fault. " + unused("flow_on_min"),
+  note="The below-minimum test has no airflow floor: a box starved below its minimum is the fault. The two stuck-flow branches need air moving (airflow above `flow_on_min`).",
   piecewise=True)
 
 R("VAV-AHU-LEAVE",
@@ -138,7 +138,7 @@ R("AVG-ZONE-TEMP",
   "A summary, not a fault: the average, minimum and maximum zone temperature per equipment over the window.",
   r"""\bar T_z=\frac{1}{n}\sum_{i=1}^{n}T_{z,i},\qquad T_{z,\min}=\min_i T_{z,i},\qquad T_{z,\max}=\max_i T_{z,i}""",
   [("T_{z,i}", "zone air temperature samples that are not null, degC")],
-  note="The tuning catalog lists `zone_t_lo` and `zone_t_hi` for this rule; the SQL does not use them.", kind="metric")
+  note="A plain statistic with no threshold: `zone_t_lo` and `zone_t_hi` were retired for this rule, and a saved value is ignored.", kind="metric")
 
 R("FAN-RUNTIME-HOURS",
   "A summary, not a fault: how many hours the supply fan was commanded on. Each sample holds the time until the next one; a gap longer than one hour counts as unknown.",

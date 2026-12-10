@@ -60,6 +60,9 @@ CASES = [
     ("missing discharge temperature is not assessed", {"terminal_unit_discharge_air_temperature": None}, False),
     ("missing valve command is unknown, not shut", {"terminal_unit_heating_valve_position_command": None}, False),
     ("a cooler discharge is not a leak", {"terminal_unit_discharge_air_temperature": T_IN - 4.0}, False),
+    # Review 10: the fan gate is 0.05 on the command (no status), as pandas, not 0.5
+    ("fan command 0.3 with no status is on", {"supply_fan_operating_status": None, "supply_fan_command": 0.3}, True),
+    ("fan command 0.03 with no status is off", {"supply_fan_operating_status": None, "supply_fan_command": 0.03}, False),
 ]
 
 
