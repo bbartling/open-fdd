@@ -602,37 +602,17 @@ def confirm_sensor_sweep_segments(
         "fault_hours": max(role_hours, default=0.0),
     }
 
-# Analog 0–100% (or 0–1) control outputs swept by PID-HUNT-1.
-# Map by *role* (valve / damper / speed cmd) — never by a BAS point named "Loop".
+# The analog (PERCENT-scale) command roles of the roles contract that PID-HUNT-1 scores (#1954). They are the same roles the SQL
+# binds (registry optional_roles of PID-HUNT-1, less the gate roles). A boolean start/stop command is not a modulating output.
 CONTROL_OUTPUT_ROLES = [
     "outdoor_air_intake_damper_position_command",
     "cooling_valve_position_command",
     "heating_valve_position_command",
     "damper_position",
     "terminal_unit_heating_valve_position_command",
-    "supply_fan_command",
-    "return_fan_command",
-    "chilled_water_pump_command",
-    "hw-pump-cmd",
-    "condenser_water_pump_command",
-    "pump-cmd",
-    "control-output-pct",
+    "damper_position_command",
+    "supply_fan_speed_command",
 ]
-
-# Column-name tokens that are *not* hunting AOs (loads, RH, setpoints, etc.).
-_CONTROL_OUTPUT_COL_EXCLUDE = (
-    "terminalload",
-    "terminal_load",
-    "humidity",
-    "relative_humidity",
-    "setpoint",
-    "minimum_position",
-    "min_pos",
-    "minpos",
-    "wind_speed",
-    "alarm",
-)
-
 
 # ---------------------------------------------------------------------------
 # Rule model

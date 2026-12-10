@@ -3050,6 +3050,9 @@ Suspected control-output hunting
 | `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `damper_position` | `damper_position` | `damper_position` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `damper_position_command` | `damper_position_command` | `damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `supply_fan_speed_command` | `supply_fan_speed_command` | `supply_fan_speed_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `operating_mode_status` | `operating_mode_status` | `operating_mode_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
