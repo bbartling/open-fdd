@@ -280,14 +280,6 @@
     },
     {
       "confirm_seconds": 0,
-      "controls_without_sql_effect": [
-        "zone_t_lo",
-        "zone_t_hi"
-      ],
-      "controls_pending": {
-        "zone_t_hi": "#1914",
-        "zone_t_lo": "#1914"
-      },
       "delete_python_candidate": false,
       "description": "Average zone temperature per equipment",
       "output_columns": [
@@ -297,38 +289,7 @@
         "max_zone_temp"
       ],
       "pandas_function": null,
-      "parameters": {
-        "zone_t_hi": {
-          "control": "slider",
-          "default": 24.444444444,
-          "effect": "no_op",
-          "effect_in_sql": false,
-          "frontend_control": "slider",
-          "key": "zone_t_hi",
-          "kind": "absolute_temperature",
-          "label": "Zone comfort high (reference)",
-          "max": 29.444444444,
-          "min": 22.222222222,
-          "sql_placeholder": "ZONE_T_HI",
-          "step": 0.277777778,
-          "unit": "DEG_C"
-        },
-        "zone_t_lo": {
-          "control": "slider",
-          "default": 20.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
-          "frontend_control": "slider",
-          "key": "zone_t_lo",
-          "kind": "absolute_temperature",
-          "label": "Zone comfort low (reference)",
-          "max": 22.222222222,
-          "min": 15.555555556,
-          "sql_placeholder": "ZONE_T_LO",
-          "step": 0.277777778,
-          "unit": "DEG_C"
-        }
-      },
+      "parameters": {},
       "parity_status": "sql_screening",
       "placeholders": [],
       "port_status": "adapted_not_postgresql_execution_qualified",
@@ -346,7 +307,9 @@
       "legacy_parameters": {
         "aliases": {},
         "retired": [
-          "confirm_min"
+          "confirm_min",
+          "zone_t_lo",
+          "zone_t_hi"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing and a confirm delay that had no effect in this SQL are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
       }
@@ -3225,20 +3188,6 @@
     },
     {
       "confirm_seconds": 600,
-      "controls_without_sql_effect": [
-        "htg_on_min",
-        "eps_cclt",
-        "eps_ccet",
-        "econ_min_pos",
-        "clg_inactive_max"
-      ],
-      "controls_pending": {
-        "clg_inactive_max": "#1914",
-        "econ_min_pos": "#1914",
-        "eps_ccet": "#1914",
-        "eps_cclt": "#1914",
-        "htg_on_min": "#1914"
-      },
       "delete_python_candidate": false,
       "description": "CHW coil \u0394T when inactive (GL36 L)",
       "equipment_kinds": [
@@ -3250,6 +3199,7 @@
         "mixed_air_temperature",
         "discharge_air_temperature",
         "outdoor_air_intake_damper_position_command",
+        "heating_valve_position_command",
         "supply_fan_operating_status",
         "supply_fan_command",
         "operating_status"
@@ -3266,8 +3216,8 @@
         "clg_inactive_max": {
           "control": "slider",
           "default": 10.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "clg_inactive_max",
           "kind": "percent",
@@ -3275,21 +3225,6 @@
           "max": 50.0,
           "min": 0.0,
           "sql_placeholder": "CLG_INACTIVE_MAX",
-          "step": 1.0,
-          "unit": "PERCENT"
-        },
-        "clg_on_min": {
-          "control": "slider",
-          "default": 1.0,
-          "effect": "branch_sensitive",
-          "effect_in_sql": true,
-          "frontend_control": "slider",
-          "key": "clg_on_min",
-          "kind": "percent",
-          "label": "Cooling on min",
-          "max": 100.0,
-          "min": 0.0,
-          "sql_placeholder": "CLG_ON_MIN",
           "step": 1.0,
           "unit": "PERCENT"
         },
@@ -3325,8 +3260,8 @@
         "econ_min_pos": {
           "control": "slider",
           "default": 5.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "econ_min_pos",
           "kind": "percent",
@@ -3340,8 +3275,8 @@
         "eps_ccet": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_ccet",
           "kind": "temperature_difference",
@@ -3355,8 +3290,8 @@
         "eps_cclt": {
           "control": "slider",
           "default": 0.638888889,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "eps_cclt",
           "kind": "temperature_difference",
@@ -3370,8 +3305,8 @@
         "htg_on_min": {
           "control": "slider",
           "default": 1.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "htg_on_min",
           "kind": "percent",
@@ -3415,10 +3350,13 @@
       },
       "parity_status": "sql_screening",
       "placeholders": [
-        "CLG_ON_MIN",
+        "CLG_INACTIVE_MAX",
         "CONFIRM_ROWS",
         "DELTA_SUPPLY_FAN",
-        "EPS_MAT",
+        "ECON_MIN_POS",
+        "EPS_CCET",
+        "EPS_CCLT",
+        "HTG_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -3443,16 +3381,14 @@
           "minimum_active_coverage_pct",
           "mode_delay_min",
           "startup_delay_min",
-          "fan_on_min"
+          "fan_on_min",
+          "clg_on_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it. Boolean start/stop thresholds are retired; a saved value is ignored (#1812)."
       }
     },
     {
       "confirm_seconds": 600,
-      "controls_pending": {
-        "mix_tol": "#1914"
-      },
       "delete_python_candidate": false,
       "description": "HW coil \u0394T when inactive (GL36 M)",
       "equipment_kinds": [
@@ -8513,9 +8449,6 @@
     },
     {
       "confirm_seconds": 900,
-      "controls_pending": {
-        "flow_on_min": "#1914"
-      },
       "delete_python_candidate": false,
       "description": "Min airflow / fixed high flow",
       "equipment_kinds": [
