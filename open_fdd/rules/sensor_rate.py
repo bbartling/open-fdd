@@ -98,13 +98,24 @@ def detect_operating_state(
     on = pd.Series(False, index=idx)
     used = False
 
-    if "supply_fan_operating_status" in d.columns and d["supply_fan_operating_status"].notna().any():
-        on = on | _as_bool(d["supply_fan_operating_status"], FAN_ON_MIN)
-        meta["signals_used"].append("supply_fan_operating_status")
-        used = True
-    elif "supply_fan_command" in d.columns and d["supply_fan_command"].notna().any():
-        on = on | (_norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > FAN_ON_MIN)
+    # #1916: the shared fan-on rule, per SAMPLE (as the SQL CASE and operational_gate.resolve_fan_running): the status where
+    # there is one, else the command where there is one, else unknown. A sample with neither is not on; this classifier has no
+    # per-sample unknown class, so it reads OFF (not assessed here) and the state is UNKNOWN_STATE only when no signal at all is bound.
+    fan_on = pd.Series(False, index=idx)
+    fan_known = pd.Series(False, index=idx)
+    if "supply_fan_command" in d.columns and d["supply_fan_command"].notna().any():
+        cmd = _norm_cmd(d["supply_fan_command"], representation="fraction")
+        fan_known = cmd.notna()
+        fan_on = (cmd > FAN_ON_MIN).fillna(False)
         meta["signals_used"].append("supply_fan_command")
+    if "supply_fan_operating_status" in d.columns and d["supply_fan_operating_status"].notna().any():
+        st_on = _as_bool(d["supply_fan_operating_status"], FAN_ON_MIN)       # numeric above FAN_ON_MIN, or "true" / "on"
+        st_known = pd.to_numeric(d["supply_fan_operating_status"], errors="coerce").notna() | st_on
+        fan_on = fan_on.where(~st_known, st_on)
+        fan_known = fan_known | st_known
+        meta["signals_used"].insert(0, "supply_fan_operating_status")
+    if bool(fan_known.any()):
+        on = on | fan_on.fillna(False).astype(bool)
         used = True
 
     for role in ("pump_operating_status", "chilled_water_pump_operating_status", "hw-pump-status", "chiller_operating_status", "compressor_operating_status"):

@@ -718,9 +718,6 @@ MODE_DELAY_PARAM = lambda: CookbookParam(  # noqa: E731
     "mode_delay_min", "Mode-change suspension (product default)", "min", 0.0, 60.0, 1.0,
     PRODUCT_MODE_DELAY_MIN_DEFAULT, direction="fewer"
 )
-FAN_ON_PARAM = lambda: CookbookParam(  # noqa: E731
-    "fan_on_min", "Fan-on command threshold", "frac", 0.0, 0.25, 0.01, FAN_ON_MIN
-)
 EPS_TEMP_PARAM = lambda key, label, default=0.638889: CookbookParam(  # noqa: E731
     key, label, "Δ°C", 0.0, 5.555556, 0.138889, default, direction="fewer"
 )
@@ -989,10 +986,28 @@ def fan_command_on(command: pd.Series) -> pd.Series:
     return norm_cmd(command, representation="fraction").fillna(0) > FAN_ON_MIN
 
 
-def fan_on_mask(d: pd.DataFrame) -> pd.Series:
+#: The rules whose fan-on test reads the supply fan (status, else command): with neither point bound the fan state is unknown
+#: and the rule is not assessed (SKIPPED_MISSING_ROLES; SQL ``no_run_proof`` NULL row), never assumed on (#1916, policy #1951).
+#: The VAV box rules (VAV-3, VAV-5, VAV-REHEAT, VAV-AHU-LEAVE, VAV-4, VAV-7) are not here: a box has no fan of its own, its run
+#: proof is the feeding unit's and the airflow proxy; the FCU rules never assumed a fan on.
+FAN_STATE_RULES = frozenset({
+    "FC1", "FC2", "FC3", "FC4", "FC5", "FC6", "FC7", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13", "FC14", "FC15",
+    "AHU-SATDEV", "AHU-SIMUL", "ECON-1", "ECON-3", "ECON-4", "ECON-5", "ECON-6", "ECON-7", "DMP-1", "VLV-1", "OA-1",
+    "RESET-1", "HP-1", "COIL-PERF", "PID-HUNT-1",
+})
+
+
+def fan_state_bound(d: pd.DataFrame) -> bool:
+    """True when the frame carries at least one supply-fan status or command value (else the fan state is unknown)."""
+    return any(c in d.columns and d[c].notna().any() for c in ("supply_fan_operating_status", "supply_fan_command"))
+
+
+def fan_on_mask(d: pd.DataFrame, *, unknown_on: bool = False) -> pd.Series:
     """The shared fan-on test, per sample (#1916; the SQL ``CASE`` of every fan-gated rule): the status above ``FAN_ON_MIN``
-    where there is a status, else the command above it where there is a command, else on (unknown is not off)."""
-    on = pd.Series(True, index=d.index)
+    where there is a status, else the command above it where there is a command. A sample with neither is UNKNOWN: it is not
+    on, so a fan-gated rule does not assess it (the SQL ``ELSE NULL``); with neither point bound at all the rule is skipped.
+    ``unknown_on=True`` is for the rules outside ``FAN_STATE_RULES`` (FILTER-LOAD), whose SQL still reads an unbound fan as on."""
+    on = pd.Series(bool(unknown_on), index=d.index)
     if "supply_fan_command" in d.columns:
         command = norm_cmd(d["supply_fan_command"], representation="fraction")
         on = on.where(command.isna(), command > FAN_ON_MIN)
@@ -1669,7 +1684,7 @@ def filter_load(d, p, poll):
         return pd.to_numeric(d[name], errors="coerce") if name in d.columns else pd.Series(np.nan, index=d.index)
 
     dp, power, flow = col("filter_air_pressure_delta"), col("supply_fan_electric_power"), col("discharge_air_volume_flow_rate")
-    fan_on = fan_on_mask(d)
+    fan_on = fan_on_mask(d, unknown_on=True)
     fan_ready = apply_startup_delay(fan_on.astype(float), poll, 600.0).fillna(0.0).astype(bool)
     on_flow = flow[fan_on & flow.notna()]
     flow_ref = _rank_pick(on_flow, 9) if len(on_flow) else float("nan")
@@ -2199,7 +2214,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             EPS_TEMP_PARAM("eps_rat", "RAT sensor error εRAT"),
             EPS_TEMP_PARAM("eps_oat", "OAT sensor error εOAT"),
-            LEGACY_MIX_PARAM(), FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC3", "MAT above OAT/RAT envelope (GL36 C)", "ahu", ["ahu"],
         ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature", "supply_fan_command"],
         "MATavg − εMAT > max(RATavg + εRAT, OATavg + εOAT).",
@@ -2207,7 +2222,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             EPS_TEMP_PARAM("eps_rat", "RAT sensor error εRAT"),
             EPS_TEMP_PARAM("eps_oat", "OAT sensor error εOAT"),
-            LEGACY_MIX_PARAM(), FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC4", "PID hunting (operating-state oscillation)", "ahu", ["ahu"],
         ["outdoor_air_intake_damper_position_command", "cooling_valve_position_command", "supply_fan_command"],
         "ΔOS > ΔOSmax during the prior 60-minute moving window.",
@@ -2223,7 +2238,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             DELTA_TSF_PARAM(),
             CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
-            LEGACY_MIX_PARAM(), FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC6", "Estimated OA fraction mismatch", "ahu", ["ahu"],
         ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature", "terminal_unit_discharge_air_total_volume_flow_rate"],
         "|RATavg−OATavg| ≥ ΔTmin AND |estimated OA% − design min OA%| > εF.",
@@ -2233,7 +2248,7 @@ RULES: list[CookbookRule] = [
             CookbookParam("airflow_err", "Legacy OA-fraction error (sets εF)", "frac", 0.05, 1.0, 0.01, 0.15),
             CookbookParam("oat_rat_delta_min", "Legacy OAT/RAT guard (sets ΔTmin)", "°C", 0.0, 16.666667, 0.277778, 2.777778),
             CookbookParam("min_flow_design", "Design minimum outdoor airflow", "L/s", 0.0, 94389.4, 47.1947, 2359.735),
-            FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC7", "SAT low with full heating (GL36 E)", "ahu", ["ahu"],
         ["discharge_air_temperature", "discharge_air_temperature_setpoint", "supply_fan_command", "heating_valve_position_command"],
         "SATavg < SATSP − εSAT AND HC ≥ full-heating threshold.",
@@ -2241,7 +2256,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_sat", "SAT sensor error εSAT"),
             CookbookParam("sat_err", "Legacy SAT error (sets εSAT)", "Δ°C", 0.0, 5.555556, 0.138889, 0.555556),
             CookbookParam("htg_full_min", "Full-heating threshold (fraction)", "frac", 0.5, 1.0, 0.01, 0.90),
-            FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC8", "SAT/MAT mismatch in economizer (GL36)", "ahu", ["ahu"],
         ["discharge_air_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command", "cooling_valve_position_command"],
         "|SATavg − ΔTSF − MATavg| > √(εSAT² + εMAT²) in OS#2.",

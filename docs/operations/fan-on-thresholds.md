@@ -1,7 +1,10 @@
 # Run and fan-on thresholds
 
 Repo-only reference (not published). It records the thresholds as shipped. Since 5.1.0 (#1916) the supply fan has one
-fan-on test in SQL and pandas: the status above `FAN_ON_MIN` (0.05), else the command above it, else on. `FAN_ON_MIN`
+fan-on test in SQL and pandas: the status above `FAN_ON_MIN` (0.05), else the command above it, else unknown (not on). A fan-gated
+rule does not assess an unknown sample, and with neither point bound the rule is not assessed (SQL `fault_hours` NULL and
+`covered_hours` 0, pandas SKIPPED_MISSING_ROLES; `FAN_STATE_RULES` lists them). The VAV box rules (no fan of their own) are the
+exception and read an unbound fan as on. `FAN_ON_MIN`
 is a runtime default in `sql/fdd/runtime_defaults.json` (the `{{FAN_ON_MIN}}` placeholder of every SQL rule) and a
 constant in `open_fdd/rules/cookbook_catalog.py`; `tests/parity/test_fan_on.py` pins both and the run-proof threshold
 to the same number. The roles

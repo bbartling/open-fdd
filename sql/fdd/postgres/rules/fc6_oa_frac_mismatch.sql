@@ -6,8 +6,10 @@
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
+  -- Likewise with no supply-fan status and no supply-fan command bound at all (#1916): the fan state is unknown, never assumed on.
   SELECT equipment_id,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
+    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
+           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
   GROUP BY equipment_id
 ),
@@ -23,7 +25,7 @@ h AS (
         CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
-      ELSE 1
+      ELSE NULL
     END AS fan_on
 
   FROM history
@@ -34,7 +36,7 @@ base AS (
     timestamp_utc,
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
-      WHEN COALESCE(fan_on, 1) = 0 THEN 0
+      WHEN COALESCE(fan_on, 0) = 0 THEN 0
       WHEN COALESCE(mode_stable, 1) = 0 THEN 0
       WHEN mixed_air_temperature IS NULL OR return_air_temperature IS NULL OR outdoor_air_intake_temperature IS NULL OR fan IS NULL THEN 0
       WHEN terminal_unit_discharge_air_total_volume_flow_rate IS NULL OR terminal_unit_discharge_air_total_volume_flow_rate <= 0.0 THEN 0
@@ -44,14 +46,14 @@ base AS (
       ELSE 0
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM (
   SELECT h.*,
     CASE
-      WHEN COALESCE(fan_on, 1) = 0 THEN 0
+      WHEN COALESCE(fan_on, 0) = 0 THEN 0
       -- Startup holdoff (#1646, pandas operational_gate.apply_startup_delay): the fan has been on for MODE_DELAY_ROWS
       -- samples in a row, this one included, and the first samples of the series count as a start.
-      WHEN SUM(CASE WHEN COALESCE(fan_on, 1) = 0 THEN 1 ELSE 0 END) OVER (
+      WHEN SUM(CASE WHEN COALESCE(fan_on, 0) = 0 THEN 1 ELSE 0 END) OVER (
         PARTITION BY equipment_id ORDER BY timestamp_utc
         ROWS BETWEEN {{MODE_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
       ) = 0
@@ -128,7 +130,7 @@ final AS (
 )
 , cov AS (
   SELECT equipment_id,
-    100.0 * AVG(CAST(COALESCE(fan_on, 1) AS DOUBLE PRECISION)) AS cov_pct
+    100.0 * AVG(CAST(COALESCE(fan_on, 0) AS DOUBLE PRECISION)) AS cov_pct
   FROM h
   GROUP BY equipment_id
 )

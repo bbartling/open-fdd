@@ -1,7 +1,9 @@
 """#1916: one fan-on test in SQL and pandas, checked with a fractional fan status and a fractional fan command.
 
 The shared definition (``FAN_ON_MIN`` = 0.05, a fraction): the supply fan is on when its status is above it, else when its
-command is above it, else (neither bound) on. SQL took the status above 0.05 and the command above 0.5; pandas the status
+command is above it, else (neither bound) UNKNOWN: not on, and a fan-gated rule does not assess the sample ("missing input is
+unknown, never on or off", #1951). With neither point bound at all the rule is not assessed: SQL fault_hours NULL and
+covered_hours 0, pandas SKIPPED_MISSING_ROLES. SQL took the status above 0.05 and the command above 0.5; pandas the status
 above 0.5 and the command above 0.01 (GL36 ``_fan``), 0.10 (FCU) or 0.05 (others). A 0/1 status hid that, because the
 parity dataset never holds a fan at a fraction. A hand-built series holds each rule's fault condition for hours with the
 fan at a fraction: SQL == pandas, and the fault shows only when the fan is on.
@@ -54,6 +56,8 @@ CASES = {
     "status_below_min": (0.02, 1.0, False),
     "command_below_min": (None, 0.02, False),
     "status_off_command_on": (0.0, 1.0, False),
+    "status_only_command_unbound": (0.3, None, True),
+    "neither_bound_proof_elsewhere": (None, None, False),   # operating_status stays 1: the run proof comes from elsewhere
 }
 
 
@@ -66,8 +70,9 @@ def _dataset(rule, status, command):
         if i < QUIET_ROWS:
             r.update(QUIET.get(rule, {}))
         r.update(supply_fan_operating_status=status, supply_fan_command=command)
-        # the resolved run proof: the status, else the command, on its own scale (run_proof.json: own status, then command)
-        r.update(operating_status=status if status is not None else command)
+        # the resolved run proof: the status, else the command, on its own scale (run_proof.json: own status, then command);
+        # with neither bound it comes from elsewhere (a feeding unit), here 1
+        r.update(operating_status=status if status is not None else command if command is not None else 1.0)
     return dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
 
 
@@ -88,6 +93,8 @@ def _hours(rule, ds):
 @pytest.mark.parametrize("rule", sorted(FAULT))
 def test_sql_and_pandas_share_the_fan_on_test(rule, case):
     status, command, on = CASES[case]
+    if case == "neither_bound_proof_elsewhere" and rule in ("ECON-2", "TRIM-1"):
+        on = True     # no fan test of their own: the run proof from elsewhere is the gate, so the fault shows
     sql, pandas = _hours(rule, _dataset(rule, status, command))
     assert sql == pytest.approx(pandas, abs=0.02), f"{rule} {case}: SQL {sql} h vs pandas {pandas} h"
     assert (pandas > 0) == on, f"{rule} {case}: fan {'on' if on else 'off'} but pandas {pandas} h"
@@ -125,3 +132,103 @@ def test_no_sql_rule_hard_codes_a_fan_threshold():
             if re.search(r"supply_fan_(?:operating_status|command)\b[^,;]*?[<>]=?\s*\d", code):
                 bad.append(f"{path.name}:{n}: {line.strip()}")
     assert not bad, "\n".join(bad)
+
+
+# ---- neither fan point bound: the fan state is unknown, so no fan-gated rule assesses it (#1916, #1951) -------------------
+
+def _fan_gated_sql_rules():
+    """Every SQL rule whose text carries the supply-fan CASE (status, else command)."""
+    import yaml
+
+    reg = yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
+    reg = reg["rules"] if isinstance(reg, dict) and "rules" in reg else reg
+    out = []
+    for r in reg:
+        if r.get("sql_file"):
+            text = (ROOT / "sql/fdd/postgres/rules" / r["sql_file"]).read_text(encoding="utf-8")
+            if "supply_fan_operating_status" in text and "{{FAN_ON_MIN}}" in text:
+                out.append(r["rule_id"])
+    return sorted(out)
+
+
+FAN_GATED = _fan_gated_sql_rules()
+KNOWN_DIFFERENT = {d["rule"] for d in json.loads((ROOT / "open_fdd/data/parity_known_differences.json").read_text(encoding="utf-8"))["differences"]
+                   if d["scope"] == "all"}
+
+
+def _tot(rows):
+    return sum(float(r.get("fault_hours") or 0.0) for r in rows)
+
+
+@pytest.fixture(scope="module")
+def inject_runs():
+    """The inject dataset (every silent rule fires) with the fan bound, and with the supply-fan status and command NULL
+    everywhere (operating_status kept: the run proof comes from elsewhere). SQL rows and the pandas twins of both."""
+    from open_fdd.parity.dataset import INJECT_EQUIPS
+
+    bound = generate(0, INJECT_EQUIPS, 2, "inject")
+    rows = [dict(r, supply_fan_operating_status=None, supply_fan_command=None) for r in bound.history]
+    neither = dataclasses.replace(bound, history=rows)
+    out = {}
+    for name, ds in (("bound", bound), ("neither", neither)):
+        ad = DuckDBAdapter()
+        ad.load(ds)
+        try:
+            sql = ad.run(FAN_GATED)
+        finally:
+            ad.close()
+        assert ad.stats["errors"] == {}, ad.stats["errors"]
+        out[name] = (sql, reference(ds, FAN_GATED))
+    return out
+
+
+@pytest.mark.parametrize("rule", FAN_GATED)
+def test_neither_fan_point_bound_sql_equals_pandas(rule, inject_runs):
+    """SQL == pandas per equipment with both fan points NULL: the same fault hours where both assess, and no SQL fault
+    hours where pandas does not assess."""
+    sql, pandas = inject_runs["neither"]
+    by_equip = {r["equipment_id"]: r for r in sql[rule]}
+    bad = []
+    for equip, ref in pandas[rule].items():
+        row = by_equip.get(equip) or {}
+        got, want = row.get("fault_hours"), ref["pandas"]
+        if want is None:
+            if got:
+                bad.append(f"{rule}/{equip}: pandas {ref['status']}, SQL {got} h")
+        elif got is None or abs(float(got) - float(want)) > 0.02:
+            bad.append(f"{rule}/{equip}: SQL {got} h vs pandas {want} h")
+    if bad and rule in KNOWN_DIFFERENT:
+        pytest.skip(f"{rule} is a listed known difference (parity_known_differences.json), unrelated to the fan: {bad[0]}")
+    assert not bad, "; ".join(bad)
+
+
+def test_the_fan_state_rules_are_not_assessed_without_a_fan_point(inject_runs):
+    """Every rule of FAN_STATE_RULES that faults with the fan bound reports no assessment with neither point bound:
+    SQL fault_hours NULL and covered_hours 0, pandas SKIPPED_MISSING_ROLES (never a PASS, never an assumed-on fault)."""
+    from open_fdd.rules.cookbook_catalog import FAN_STATE_RULES
+    from open_fdd.parity.pandas_ref import PANDAS_ID
+
+    bound_sql, _ = inject_runs["bound"]
+    neither_sql, neither_pandas = inject_runs["neither"]
+    gated = [r for r in FAN_GATED if PANDAS_ID.get(r, r) in FAN_STATE_RULES]
+    assert len(gated) == len(FAN_STATE_RULES), sorted(set(FAN_STATE_RULES) - {PANDAS_ID.get(r, r) for r in gated})
+    assert sum(_tot(bound_sql[r]) > 0 for r in gated) >= 15      # the check is not vacuous: they do fault with a fan bound
+    for rule in gated:
+        for row in neither_sql[rule]:
+            assert row["fault_hours"] is None and not row["covered_hours"], f"{rule}: SQL assessed with no fan point: {row}"
+        for equip, ref in neither_pandas[rule].items():
+            assert ref["pandas"] is None and ref["status"] == "SKIPPED_MISSING_ROLES", f"{rule}/{equip}: pandas {ref}"
+
+
+def test_a_sample_with_no_fan_state_is_not_assessed_in_either_engine():
+    """Per sample: the fan points are NULL for the first hour of a held fault and bound after it; SQL == pandas, and the
+    unknown hour adds no fault hours (it is neither on nor off)."""
+    for rule in ("FC7", "ECON-1"):
+        ds = _dataset(rule, 1.0, None)
+        rows = ds.history
+        for r in rows[:12]:
+            r.update(supply_fan_operating_status=None, supply_fan_command=None)
+        sql, pandas = _hours(rule, ds)
+        assert sql == pytest.approx(pandas, abs=0.02), f"{rule}: SQL {sql} h vs pandas {pandas} h"
+        full_sql, full_pandas = _hours(rule, _dataset(rule, 1.0, None))
+        assert sql < full_sql and pandas < full_pandas, f"{rule}: the unknown hour is still assessed ({sql} vs {full_sql})"
