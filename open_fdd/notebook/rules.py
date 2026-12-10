@@ -1,0 +1,274 @@
+"""One fault rule for a notebook: its text, SQL and pandas code, and the comparison of both on a dataset."""
+from __future__ import annotations
+
+import importlib
+import inspect
+
+import matplotlib as mpl
+import pandas as pd
+
+from open_fdd.notebook import _data, figures, style as st_
+from open_fdd.notebook.data import Data, current
+from open_fdd.notebook.render import parameters, render_sql
+from open_fdd.notebook.style import fmt_delta, fmt_duration
+from open_fdd.notebook.text import Math, math_for, title as rule_title
+
+#: rules whose cookbook ``compute`` is a placeholder: the runner calls this function instead
+PANDAS_OVERRIDE = {"ECON-3": ("open_fdd.rules.economizer_weather", "econ3_compute")}
+VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT"]
+
+
+class Source(str):
+    """Source text that a notebook shows highlighted (``text/markdown``) and ``print`` shows as plain text."""
+
+    lang = ""
+
+    def __new__(cls, text: str, lang: str = ""):
+        obj = super().__new__(cls, text)
+        obj.lang = lang
+        return obj
+
+    def _repr_mimebundle_(self, include=None, exclude=None):
+        return {"text/markdown": f"```{self.lang}\n{str(self).rstrip()}\n```", "text/plain": str(self)}
+
+
+def _badge(v: str) -> str:
+    bg, fg = st_.VERDICT_COLOURS.get(v, ("#e5e7eb", "#374151"))
+    return f'<span style="background:{bg};color:{fg};font-weight:600;padding:2px 9px;border-radius:10px;font-size:12px">{v}</span>'
+
+
+def _dur(h) -> str:
+    return "n/a" if h is None else fmt_duration(h)
+
+
+def _delta(p, q) -> str:
+    return "n/a" if p is None or q is None else fmt_delta(p - q)
+
+
+class Rule:
+    """A rule of the SQL pack: ``.math``, ``.sql``, ``.pandas`` / ``.pandas_source`` and ``.compare(data)``.
+
+    ``tuning``: tuner overrides by catalog key in SI (for example ``{"confirm_min": 20}``); the SQL is rendered with them and the pandas
+    twin runs with them. The defaults and ranges are in ``.parameters``.
+    """
+
+    def __init__(self, rule_id: str, tuning: dict | None = None):
+        if rule_id not in _data.pack()["rules"]:
+            raise KeyError(f"{rule_id!r} is not a rule of the SQL pack; see open_fdd.notebook.rule_ids()")
+        self.id = rule_id
+        self.tuning = dict(tuning) if tuning else None
+        self.catalog = _data.catalog()[rule_id]
+        if self.tuning:
+            render_sql(rule_id, self.tuning)   # fail now on an unknown key or an out-of-range value
+
+    def __repr__(self) -> str:
+        return f"Rule({self.id!r}{', tuning=' + repr(self.tuning) if self.tuning else ''}): {self.title}"
+
+    # ---------------------------------------------------------------- text
+    @property
+    def title(self) -> str:
+        return rule_title(self.id)
+
+    @property
+    def why(self) -> str:
+        """What the rule means, in plain English."""
+        return self.math.why
+
+    @property
+    def math(self) -> Math:
+        """The fault condition as an equation with its symbols (SI units and defaults), confirmation and gating."""
+        return math_for(self.id)
+
+    @property
+    def equipment_kinds(self) -> list[str]:
+        return list(self.catalog.get("equipment_kinds") or [])
+
+    @property
+    def required_roles(self) -> list[str]:
+        return list(self.catalog.get("required_roles", []))
+
+    @property
+    def optional_roles(self) -> list[str]:
+        return [r for r in self.catalog.get("optional_roles", []) if r not in self.required_roles]
+
+    @property
+    def parameters(self) -> dict:
+        """The tuning parameters (key -> label, default, min, max, unit) from the tuning catalog."""
+        return parameters(self.id)
+
+    # ---------------------------------------------------------------- code
+    @property
+    def sql(self) -> Source:
+        """The rule SQL, as shipped (PostgreSQL text that also runs on DuckDB), or rendered with ``tuning=``."""
+        return Source(render_sql(self.id, self.tuning), "sql")
+
+    @property
+    def timeline_sql(self) -> Source | None:
+        """The SQL of the 0/1 fault lane (the same rule per sample), or None."""
+        text = render_sql(self.id, self.tuning, "timeline_sql")
+        return Source(text, "sql") if text else None
+
+    @property
+    def pandas(self):
+        """The pandas twin (a function ``compute(df, ...)``), or None for a rule that is SQL only."""
+        from open_fdd.parity.pandas_ref import PANDAS_ID
+        from open_fdd.rules import RULES_BY_ID
+
+        rule = RULES_BY_ID.get(PANDAS_ID.get(self.id, self.id))
+        if rule is None:
+            return None
+        if rule.id in PANDAS_OVERRIDE:
+            mod, name = PANDAS_OVERRIDE[rule.id]
+            return getattr(importlib.import_module(mod), name)
+        return rule.compute
+
+    @property
+    def pandas_name(self) -> str | None:
+        fn = self.pandas
+        return None if fn is None else f"{fn.__module__}.{fn.__name__}"
+
+    @property
+    def pandas_source(self) -> Source | None:
+        """The source of the pandas twin, or None."""
+        fn = self.pandas
+        return None if fn is None else Source(inspect.getsource(fn), "python")
+
+    # ---------------------------------------------------------------- compare
+    def compare(self, data=None, tuning: dict | None = None) -> "Result":
+        """Run the SQL (DuckDB) and the pandas twin on ``data`` (default: the latest ``dataset(...)``) and compare them."""
+        data = current(data)
+        tuning = tuning if tuning is not None else self.tuning
+        return Result(self, data, data.evaluate(self.id, tuning), dict(tuning) if tuning else None)
+
+
+class Result:
+    """The comparison of a rule's SQL and pandas results: ``.verdict``, fault hours per side, ``.plot()``. Shows itself as a table."""
+
+    def __init__(self, rule: Rule, data: Data, ev, tuning):
+        self.rule = rule
+        self.rule_id = rule.id
+        self.data = data
+        self.ev = ev
+        self.tuning = tuning
+
+    def __repr__(self) -> str:
+        p, q = self.totals
+        return f"Result({self.rule_id}: {self.verdict}, pandas {_dur(p)}, SQL {_dur(q)})"
+
+    @property
+    def status(self) -> str:
+        """MATCH, KNOWN DIFFERENCE, MISMATCH, or why there is no comparison."""
+        return self.ev.status
+
+    @property
+    def hours(self) -> dict:
+        """``{equipment: (pandas hours | None, SQL hours | None)}`` of confirmed fault time."""
+        return {e: tuple(v) for e, v in self.ev.hours.items()}
+
+    @property
+    def totals(self) -> tuple:
+        """(pandas hours, SQL hours) summed over the equipment; None when that side has no number."""
+        out = []
+        for i in (0, 1):
+            vals = [v[i] for v in self.ev.hours.values() if v[i] is not None]
+            out.append(sum(vals) if vals else None)
+        return tuple(out)
+
+    @property
+    def pandas_hours(self):
+        return self.totals[0]
+
+    @property
+    def sql_hours(self):
+        return self.totals[1]
+
+    @property
+    def verdict(self) -> str:
+        """MATCH, KNOWN DIFFERENCE, MISMATCH, SQL ONLY (no pandas twin), NO FAULT (agree, nothing fired), or the raw status."""
+        s = self.status
+        if s == "NO PANDAS TWIN":
+            return "SQL ONLY"
+        if s == "MATCH":
+            p, q = self.totals
+            return "NO FAULT" if not (p or 0) and not (q or 0) else "MATCH"
+        return s
+
+    @property
+    def ok(self) -> bool:
+        """True when the two sides agree (MATCH, NO FAULT) or the difference is a listed known one."""
+        return self.verdict in ("MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY")
+
+    @property
+    def known_difference(self) -> str | None:
+        """The listed reason when the verdict is KNOWN DIFFERENCE."""
+        return self.data.policy.known.get(self.rule_id) if self.status == "KNOWN DIFFERENCE" else None
+
+    def table(self) -> pd.DataFrame:
+        """Fault time per equipment: pandas, SQL and the difference."""
+        rows = [{"Equipment": e, "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q)} for e, (p, q) in self.hours.items()]
+        return pd.DataFrame(rows, columns=["Equipment", "pandas", "SQL", "Δ pandas − SQL"])
+
+    def _repr_html_(self) -> str:
+        v = self.verdict
+        if not self.ev.hours:
+            return f"<b>{self.rule_id}</b> {_badge(v)} No equipment was assessed on this dataset."
+        p, q = self.totals
+        out = [f"{_badge(v)} &nbsp;fault time, all equipment: pandas <b>{_dur(p)}</b> · SQL <b>{_dur(q)}</b> · Δ {_delta(p, q)}"]
+        if self.known_difference:
+            out.append("<div style='border-left:3px solid #e0a100;background:#fff8e1;padding:4px 10px;font-size:12px'>"
+                       f"<b>Known difference.</b> {self.known_difference}</div>")
+        if self.status == "MISMATCH":
+            out.append("<b style='color:#b91c1c'>UNEXPECTED MISMATCH: not on the known-difference list.</b>")
+        if self.status in ("SQL ERROR", "PANDAS ERROR"):
+            out.append(f"<b style='color:#b91c1c'>{self.status}:</b> {self.ev.error}")
+        out.append(st_.base_style(self.table()).to_html())
+        return "".join(out)
+
+    def plot(self, equip: str | None = None) -> None:
+        """Signals of the rule and the pandas and SQL fault lanes (0/1, bottom) for the equipment with most fault time (or ``equip``)."""
+        if not self.ev.hours:
+            print("No equipment was assessed on this dataset.")
+            return
+        if self.verdict == "NO FAULT":
+            print("No fault on this dataset (both sides agree), so there is nothing to plot.")
+            return
+        hrs = self.ev.hours
+        equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0)))
+        print(f"Plotted: {equip}" + (", the equipment with most fault time" if len(hrs) > 1 else ""))
+        with mpl.rc_context(st_.STYLE):
+            figures.draw(self, equip)
+
+
+def rule(rule_id: str, tuning: dict | None = None) -> Rule:
+    """The rule ``rule_id`` of the shipped catalog (``tuning``: SI overrides by catalog key)."""
+    return Rule(rule_id, tuning)
+
+
+def rule_ids() -> list[str]:
+    """Every rule of the SQL pack."""
+    return _data.rule_ids()
+
+
+def scoreboard_frame(ids=None, data=None) -> pd.DataFrame:
+    """One row per rule: description, equipment, fault time of both sides, the difference and the verdict."""
+    data = current(data)
+    ids = list(ids) if ids else rule_ids()
+    data.prefetch(ids)
+    rows = []
+    for rid in ids:
+        res = rule(rid).compare(data)
+        p, q = res.totals
+        cat = _data.catalog().get(rid, {})
+        rows.append({"Rule": rid, "What it detects": cat.get("description") or "", "Equipment": ", ".join(cat.get("equipment_kinds") or []) or "any",
+                     "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q), "Verdict": res.verdict})
+    return pd.DataFrame(rows)
+
+
+def scoreboard(ids=None, data=None) -> None:
+    """Verdict counts and the styled table of the given rules (default: every rule), all run on ``data``."""
+    from IPython.display import display
+
+    df = scoreboard_frame(ids, data)
+    counts = df["Verdict"].value_counts()
+    print("   ".join(f"{k}: {v}" for k, v in counts.items()), f"   (total {len(df)} rules)")
+    display(st_.base_style(df).map(st_.verdict_css, subset=["Verdict"]))

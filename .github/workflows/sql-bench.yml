@@ -18,7 +18,7 @@ permissions:
 jobs:
   bench:
     name: per-rule SQL timing
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
     timeout-minutes: 60
     services:
       pg:

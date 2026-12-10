@@ -131,7 +131,7 @@ def main() -> int:
 
     arep = None
     if args.analytics or args.analytics_only:
-        import analytics_leg as al
+        from open_fdd.parity import analytics_leg as al
 
         problems = al.coverage_problems()
         if problems:

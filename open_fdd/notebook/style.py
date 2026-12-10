@@ -1,6 +1,7 @@
 """Shared look and number formatting for the parity notebooks: one matplotlib style, duration and time formats, verdict colours."""
 from __future__ import annotations
 
+import matplotlib as mpl
 import pandas as pd
 
 PANDAS = "#3b6ea8"    # pandas lane and bars
@@ -22,19 +23,22 @@ VERDICT_COLOURS = {
 }
 
 
-def apply_style():
-    """One matplotlib style for every figure of both notebooks (call once in setup)."""
-    import matplotlib as mpl
+# One matplotlib style for every figure of the notebooks. plot() draws inside mpl.rc_context(STYLE), so the caller's
+# global rcParams and backend are untouched; apply_style() applies it globally on request.
+STYLE = {
+    "figure.dpi": DPI, "savefig.dpi": DPI, "figure.facecolor": "white", "axes.facecolor": "white",
+    "font.size": 9, "axes.titlesize": 10, "axes.titleweight": "bold", "axes.titlelocation": "left",
+    "axes.labelsize": 8, "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 7,
+    "legend.frameon": False, "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.6,
+    "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
+    "text.color": INK, "xtick.color": INK, "ytick.color": INK, "lines.linewidth": 1.1,
+    "axes.prop_cycle": mpl.cycler(color=PALETTE), "figure.constrained_layout.use": True,
+}
 
-    mpl.rcParams.update({
-        "figure.dpi": DPI, "savefig.dpi": DPI, "figure.facecolor": "white", "axes.facecolor": "white",
-        "font.size": 9, "axes.titlesize": 10, "axes.titleweight": "bold", "axes.titlelocation": "left",
-        "axes.labelsize": 8, "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 7,
-        "legend.frameon": False, "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.6,
-        "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
-        "text.color": INK, "xtick.color": INK, "ytick.color": INK, "lines.linewidth": 1.1,
-        "axes.prop_cycle": mpl.cycler(color=PALETTE), "figure.constrained_layout.use": True,
-    })
+
+def apply_style():
+    """Opt in: set the notebook style as the global matplotlib style (the plot() methods do not need it)."""
+    mpl.rcParams.update(STYLE)
 
 
 def fmt_duration(hours) -> str:
