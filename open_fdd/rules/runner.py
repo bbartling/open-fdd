@@ -241,7 +241,7 @@ def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
     if rule.control_output_sweep:
         from open_fdd.rules.pid_hunting import control_outputs_present
 
-        return [] if control_outputs_present(df) else ["any 0-100% control output (valve/damper/fan/pump cmd)"]
+        return [] if control_outputs_present(df) else ["any 0-100% control output (valve, damper or fan speed command)"]
     missing = []
     for role in rule.required_roles:
         if role == "outdoor_air_intake_temperature":
