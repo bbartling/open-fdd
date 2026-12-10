@@ -1466,10 +1466,13 @@ def vav4(d, p, poll):
     flow_min = _f(p, "flow_on_min", 11.798689)
     roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
-    return (
-        _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
-        & (dmp.rolling(roll, min_periods=roll).min() > full_open)
-    )
+    cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
+    gate = d.attrs.get("sustain_gate")
+    if gate is not None:
+        # #1959: a gate break (fan off, mode off or unknown, no run proof) restarts the sustain window, as the SQL streak does
+        cond = cond & gate.reindex(d.index).fillna(False).astype(bool)
+    # the condition must hold for ``roll`` consecutive samples: the damper alone no longer carries across a break
+    return cond & (cond.astype(float).rolling(roll, min_periods=roll).min() > 0)
 
 
 def vav5(d, p, poll):

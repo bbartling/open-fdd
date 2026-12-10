@@ -736,6 +736,13 @@ def run_cookbook_rule(
                 d["outdoor_air_intake_temperature"] = d["bas-outside-air-temp"]
             raw = rule.compute(d, params, poll_seconds)
         else:
+            if rule.id == "VAV-4":
+                # #1959: the 1.5 h sustain counts continuous assessed time. A gate break (fan off, mode off or unknown, no run
+                # proof) restarts it, as the SQL streak does: hand the rule the gate its sustain window must run inside.
+                gate = active.reindex(d.index).fillna(False)
+                if proof_ok is not None:
+                    gate = gate & proof_ok.reindex(d.index).fillna(False)
+                d.attrs["sustain_gate"] = gate.astype(bool)
             raw = rule.compute(d, params, poll_seconds)
         raw = raw.reindex(d.index).fillna(False).astype(bool)
         if proof_ok is not None and not rule.sensor_sweep:

@@ -142,12 +142,8 @@ def test_hold_expiry_after_mode_off_is_not_on(rule):
 def test_mode_off_then_on_again(rule):
     # mode on 3 h, off 1 h, repeating: a known off clears the fault and the mode returns
     sql, covered, pandas, assessed = _run(rule, lambda k: 0.0 if (k // 12) % 4 == 3 else 1.0)
-    if rule == "VAV-4":
-        # VAV-4's SQL restarts its sustain window after a break; pandas' rolling minimum does not (#1959)
-        assert sql > 0 and pandas >= sql
-    else:
-        assert sql == pytest.approx(pandas, abs=0.02), (sql, pandas)
-        assert sql > 0
+    assert sql == pytest.approx(pandas, abs=0.02), (sql, pandas)
+    assert sql > 0
     assert covered == pytest.approx(FULL_H, abs=0.1)
 
 
@@ -195,14 +191,38 @@ def test_mode_returns_after_an_expired_gap(rule):
     # on 2 h, missing 3 h (the last mode carries 1 h, then 2 h unknown), on again 3 h
     a, b = 2 * 3600 // STEP_S, 5 * 3600 // STEP_S
     sql, covered, pandas, assessed = _run(rule, lambda k: None if a <= k < b else 1.0)
-    if rule == "VAV-4":
-        # VAV-4's SQL restarts its 1.5 h sustain window after any break (an unknown sample here, a fan-off sample as ever);
-        # pandas' rolling damper minimum does not. That gap is not this PR's (#1922): the faults only need to exist
-        assert sql > 0 and pandas >= sql
-    else:
-        assert sql == pytest.approx(pandas, abs=0.02), (sql, pandas)
+    assert sql == pytest.approx(pandas, abs=0.02), (sql, pandas)
     assert covered == pytest.approx(FULL_H - 2.0, abs=0.1) and assessed == pytest.approx(FULL_H - 2.0, abs=0.2)
     assert sql > 0 and pandas > 0
+
+
+def test_vav4_sustain_restarts_after_a_gate_break():
+    # #1959: the 1.5 h sustain counts continuous assessed time. A gate break (fan off, mode off) restarts it in SQL and pandas.
+    # 8 h of fault condition cut by one break sample at 2 h: each half faults only after its own 1.5 h of assessed time.
+    def faults(break_col):
+        ds = _dataset("VAV-4", lambda k: 1.0)
+        rows = [dict(r) for r in ds.history]
+        k_break = 2 * 3600 // STEP_S
+        for k, r in enumerate(rows):
+            if k == k_break:
+                r.update(break_col)
+        ds = dataclasses.replace(ds, history=rows)
+        eq = ds.equipment[0]["equipment_id"]
+        ad = DuckDBAdapter()
+        ad.load(ds)
+        try:
+            out = ad.run(["VAV-4"])
+        finally:
+            ad.close()
+        assert ad.stats["errors"] == {}, ad.stats["errors"]
+        item = reference(ds, ["VAV-4"], params={"require_run_proof": 0})["VAV-4"][eq]
+        return float(out["VAV-4"][0]["fault_hours"] or 0.0), float(item["pandas"] or 0.0)
+
+    for name, brk in (("fan_off", {"supply_fan_operating_status": 0.0}), ("mode_off", {"operating_mode_status": 0.0})):
+        sql, pandas = faults(brk)
+        assert sql == pytest.approx(pandas, abs=0.02), (name, sql, pandas)
+        # unbroken: 8 h - 1.5 h sustain = 6.5 h (confirm 15 min aside); one break restarts the window: a further 1.5 h is lost
+        assert sql < 6.0 and sql > 0, (name, sql)
 
 
 def test_vav4_no_fan_point_gates_on_the_airflow_proof():
