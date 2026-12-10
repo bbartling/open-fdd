@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
 
 import pandas as pd
@@ -60,6 +61,13 @@ def infer_equipment_kind(
 WEB_ASOF_BOUND_SECONDS = 1500.0
 
 
+def _utc_ns(idx):
+    idx = pd.DatetimeIndex(idx)
+    if idx.tz is None:
+        idx = idx.tz_localize("UTC")
+    return idx.tz_convert("UTC").as_unit("ns").asi8
+
+
 def _weather_asof(wx: pd.DataFrame, index: pd.Index, bound_seconds: float = WEB_ASOF_BOUND_SECONDS) -> pd.DataFrame:
     """Each weather column joined as-of to ``index`` (rows keep their order; duplicates and NaT are allowed)."""
     import numpy as np
@@ -68,13 +76,7 @@ def _weather_asof(wx: pd.DataFrame, index: pd.Index, bound_seconds: float = WEB_
     if not isinstance(index, pd.DatetimeIndex) or not isinstance(wx.index, pd.DatetimeIndex) or len(index) == 0:
         return wx.reindex(index)
 
-    def utc_ns(idx):
-        idx = pd.DatetimeIndex(idx)
-        if idx.tz is None:
-            idx = idx.tz_localize("UTC")
-        return idx.tz_convert("UTC").as_unit("ns").asi8
-
-    t = utc_ns(index)
+    t = _utc_ns(index)
     bound = np.int64(round(float(bound_seconds) * 1e9))
     for col in wx.columns:
         s = wx[col].dropna()
@@ -82,13 +84,49 @@ def _weather_asof(wx: pd.DataFrame, index: pd.Index, bound_seconds: float = WEB_
             out[col] = pd.Series(np.nan, index=index, dtype=float) if wx[col].dtype.kind in "fiu" else None
             continue
         s = s[~s.index.duplicated(keep="last")].sort_index()
-        ts = utc_ns(s.index)
+        ts = _utc_ns(s.index)
         pos = np.searchsorted(ts, t, side="right") - 1
         ok = (pos >= 0) & (t - ts[np.clip(pos, 0, None)] <= bound)
         vals = s.to_numpy()[np.clip(pos, 0, None)]
         col_out = pd.Series(vals, index=index, dtype=s.dtype if s.dtype.kind in "fiub" else object)
         out[col] = col_out.where(ok)
     return out
+
+
+def _asof_value_age(s: pd.Series, index: pd.DatetimeIndex) -> tuple[pd.Series, pd.Series]:
+    """The latest non-null reading of ``s`` at or before each ``index`` time, with its age in seconds (NaN when none), unbounded."""
+    import numpy as np
+
+    s = pd.to_numeric(s, errors="coerce").dropna()
+    nan = pd.Series(np.nan, index=index, dtype=float)
+    if s.empty or len(index) == 0:
+        return nan, nan.copy()
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    ts = _utc_ns(s.index)
+    t = _utc_ns(index)
+    pos = np.searchsorted(ts, t, side="right") - 1
+    ok = pos >= 0
+    safe = np.clip(pos, 0, None)
+    vals = pd.Series(s.to_numpy(dtype=float)[safe], index=index).where(ok)
+    age = pd.Series((t - ts[safe]) / 1e9, index=index).where(ok)
+    return vals, age
+
+
+#: #1950: the explicit OAT-METEO inputs ``merge_weather`` adds, as columns (a ``DataFrame.attrs`` entry is lost by concat / merge):
+#: the equipment's own web OAT before the site weather fills it, the site weather's latest reading at or before the sample and
+#: that reading's age in seconds. The rule applies its tuned cadence + margin to the age.
+WEB_OAT_OWN_COL = "web_oat_own"
+WEB_OAT_SITE_COL = "web_oat_site"
+WEB_OAT_SITE_AGE_COL = "web_oat_site_age_s"
+_WEB_OAT_ROLE = "weather_service_air_temperature"
+
+
+@lru_cache(maxsize=1)
+def _weather_role_names() -> frozenset[str]:
+    """The weather roles: those the roles contract scopes to the site weather (``haystack.binding_scope == "weather"``)."""
+    from open_fdd.point_roles import roles
+
+    return frozenset(name for name, rec in roles().items() if (rec.get("haystack") or {}).get("binding_scope") == "weather")
 
 
 def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFrame:
@@ -103,19 +141,21 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
     out = df.copy()
     if weather is not None and not weather.empty:
         wx_full = enrich_weather_frame(weather)
-        if "weather_service_air_temperature" in wx_full.columns:
-            out.attrs["web_oat_native_frame"] = wx_full[["weather_service_air_temperature"]].copy()
-        # #1936: the equipment's own web OAT samples (all NaN when it has none), before the site weather fills the column
-        out.attrs["web_oat_equipment"] = (pd.to_numeric(out["weather_service_air_temperature"], errors="coerce")
-                                          if "weather_service_air_temperature" in out.columns else pd.Series(float("nan"), index=out.index))
+        if _WEB_OAT_ROLE in wx_full.columns and isinstance(out.index, pd.DatetimeIndex) and isinstance(wx_full.index, pd.DatetimeIndex):
+            # #1936/#1950: the equipment's own web OAT (all NaN when it has none) before the site weather fills the column, and the site
+            # reading with its age, as columns the OAT-METEO rule reads with its tuned bound
+            out[WEB_OAT_OWN_COL] = (pd.to_numeric(out[_WEB_OAT_ROLE], errors="coerce") if _WEB_OAT_ROLE in out.columns
+                                    else pd.Series(float("nan"), index=out.index))
+            out[WEB_OAT_SITE_COL], out[WEB_OAT_SITE_AGE_COL] = _asof_value_age(wx_full[_WEB_OAT_ROLE], out.index)
         wx = _weather_asof(wx_full, out.index)   # #1642: as-of, as SQL (an exact match is always within the bound)
         for col in wx.columns:
             if col not in out.columns:
                 out[col] = wx[col]
             elif col.startswith("wx_") and out[col].notna().sum() == 0:
                 out[col] = wx[col]
-            elif col.startswith("weather_service_") and out[col].isna().any():
-                # #1923: per sample, the equipment web column, else the site weather as-of value (SQL COALESCE)
+            elif col in _weather_role_names() and out[col].isna().any():
+                # #1923/#1952: per sample and per weather role (roles contract, not a column-name prefix), the equipment web column, else
+                # the site weather as-of value: the SQL COALESCE of each variable on its own (economizer rules, oat_meteo_fault.sql)
                 out[col] = out[col].where(out[col].notna(), wx[col])
     # Derive dewpoint / wet-bulb on the equipment frame when RH landed
     if ("weather_service_air_dew_point_temperature" not in out.columns or out["weather_service_air_dew_point_temperature"].notna().sum() == 0) and {

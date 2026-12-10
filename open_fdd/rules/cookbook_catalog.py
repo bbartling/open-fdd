@@ -1944,8 +1944,15 @@ def cw_fan_excess(d, p, poll):
 
 
 def oat_vs_meteo(d, p, poll):
-    """BAS outdoor-air sensor disagrees with Open-Meteo dry bulb by more than the threshold."""
-    if "weather_service_air_temperature" not in d.columns and "web_oat_native_frame" not in d.attrs:
+    """BAS outdoor-air sensor disagrees with Open-Meteo dry bulb by more than the threshold.
+
+    The web OAT is the unit's own web role binding (never a name match), else the site weather's latest reading within the tuned
+    cadence + margin.
+    """
+    from open_fdd.rules.runner import WEB_OAT_OWN_COL, WEB_OAT_SITE_AGE_COL, WEB_OAT_SITE_COL
+
+    web_role = "weather_service_air_temperature"
+    if web_role not in d.columns and WEB_OAT_SITE_COL not in d.columns:
         return _false(d.index)
     err = _f(p, "oat_err", 2.777778)
     cadence = _f(p, "web_cadence_seconds", 1200.0)
@@ -1953,21 +1960,20 @@ def oat_vs_meteo(d, p, poll):
     bound_s = cadence + margin
     bas = pd.to_numeric(d["outdoor_air_intake_temperature"], errors="coerce")
     if not isinstance(d.index, pd.DatetimeIndex):
-        web = pd.to_numeric(d["weather_service_air_temperature"], errors="coerce")
+        web = pd.to_numeric(d[web_role], errors="coerce")
         return bas.notna() & web.notna() & (bas.sub(web).abs() > err)
-    # #1936: per sample, the equipment's own web OAT, else the site weather as-of within the bound (SQL COALESCE). The
-    # equipment column is never shared across equipment.
-    own = d.attrs.get("web_oat_equipment")
-    own = pd.to_numeric(own, errors="coerce").reindex(d.index) if isinstance(own, pd.Series) else (
-        pd.to_numeric(d["weather_service_air_temperature"], errors="coerce") if "weather_service_air_temperature" in d.columns else pd.Series(np.nan, index=d.index))
-    web_native = d.attrs.get("web_oat_native_frame")
-    if isinstance(web_native, pd.DataFrame) and "weather_service_air_temperature" in web_native.columns:
-        web_src = web_native[["weather_service_air_temperature"]].dropna().sort_index()
-        left = pd.DataFrame({"outdoor_air_intake_temperature": bas}).sort_index()
-        site = pd.merge_asof(
-            left, web_src, left_index=True, right_index=True, direction="backward", tolerance=pd.Timedelta(seconds=bound_s),
-        )["weather_service_air_temperature"]
-        web_aligned = own.where(own.notna(), site.reindex(d.index))
+    # #1936: per sample, the equipment's own web OAT, else the site weather as-of within the bound (SQL COALESCE). The equipment
+    # column is never shared across equipment. #1950: both come from explicit columns (merge_weather), not DataFrame.attrs, which a
+    # copy / concat / merge drops; without them the column already filled with the default bound is the only source.
+    if WEB_OAT_OWN_COL in d.columns:
+        own = pd.to_numeric(d[WEB_OAT_OWN_COL], errors="coerce")
+    elif web_role in d.columns:
+        own = pd.to_numeric(d[web_role], errors="coerce")
+    else:
+        own = pd.Series(np.nan, index=d.index)
+    if WEB_OAT_SITE_COL in d.columns and WEB_OAT_SITE_AGE_COL in d.columns:
+        site = pd.to_numeric(d[WEB_OAT_SITE_COL], errors="coerce").where(pd.to_numeric(d[WEB_OAT_SITE_AGE_COL], errors="coerce") <= bound_s)
+        web_aligned = own.where(own.notna(), site)
     else:
         web_aligned = own
     assessed = bas.notna() & web_aligned.notna()
@@ -2343,7 +2349,7 @@ RULES: list[CookbookRule] = [
         ["heating_valve_position_command", "cooling_valve_position_command"], "Heating valve > 10% AND cooling valve > 10% at once.",
         ahu_simul_heat_cool, params=[CookbookParam("valve_open_pct", "Valve open threshold", "frac", 0.05, 0.5, 0.01, 0.10), CONFIRM_PARAM()], confirm_seconds=300),
     CookbookRule("OAT-METEO", "BAS outdoor-air sensor vs Open-Meteo", "ahu", ["ahu"],
-        ["outdoor_air_intake_temperature", "weather_service_air_temperature"], "BAS OAT sensor differs from Open-Meteo dry bulb by more than 2.8 Δ°C.",
+        ["outdoor_air_intake_temperature", "weather_service_air_temperature"], "BAS OAT sensor differs from Open-Meteo dry bulb by more than 2.8 Δ°C. The unit's own web OAT is a role binding, never a name match.",
         oat_vs_meteo, params=[
             CookbookParam("oat_err", "Max OAT disagreement", "°C", 1.111111, 11.111111, 0.277778, 2.777778, direction="fewer"),
             CookbookParam("web_cadence_seconds", "Web weather cadence", "sec", 300.0, 7200.0, 300.0, 1200.0),
