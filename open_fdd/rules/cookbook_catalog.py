@@ -1524,6 +1524,23 @@ def vav_reheat_stuck(d, p, poll):
     )
 
 
+def vav_reheat_leak(d, p, poll):
+    """Leaking terminal-unit heating valve: command shut, air flowing, discharge still warmer than the inlet.
+
+    Same shape as FC15 and FCU-VALVE-PASS-HTG. An unknown (NaN) valve, temperature or airflow is not assessed.
+    """
+    htg_max = _f(p, "htg_inactive_max", 0.05)
+    eps = _param_si_delta_temp_to_series(d, "terminal_unit_discharge_air_temperature", _f(p, "eps_rise", 1.666667))
+    flow_min = _f(p, "flow_on_min", 11.798689)
+    htg = norm_cmd(d["terminal_unit_heating_valve_position_command"])  # unknown is not closed: not assessed
+    rise = d["terminal_unit_discharge_air_temperature"] - d["terminal_unit_inlet_air_temperature"]
+    return (
+        _vav_air_on(d, flow_min)
+        & d["terminal_unit_discharge_air_temperature"].notna() & d["terminal_unit_inlet_air_temperature"].notna()
+        & htg.notna() & (htg <= htg_max) & (rise > eps)
+    )
+
+
 def vav_vs_ahu_leave(d, p, poll):
     """VAV leave temp far from parent AHU SAT (fedBy) — broken reheat or sensor/rogue box.
 
@@ -2636,6 +2653,15 @@ RULES: list[CookbookRule] = [
             CookbookParam("min_rise", "Min temp rise", "°C", 0.277778, 8.333333, 0.277778, 1.666667),
             CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
             CONFIRM_PARAM()], confirm_seconds=900),
+    CookbookRule("VAV-REHEAT-LEAK", "Reheat valve leaking (shut valve, air still warms)", "vav", ["vav"],
+        ["terminal_unit_heating_valve_position_command", "terminal_unit_discharge_air_temperature", "terminal_unit_inlet_air_temperature",
+         "discharge_air_volume_flow_rate"],
+        "Valve shut, air flowing, discharge warmer than inlet.",
+        vav_reheat_leak, params=[
+            CookbookParam("htg_inactive_max", "Reheat valve inactive max", "frac", 0.0, 0.5, 0.01, 0.05),
+            CookbookParam("eps_rise", "Leak temp rise", "°C", 0.277778, 8.333333, 0.277778, 1.666667),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CONFIRM_PARAM()], confirm_seconds=900),
     CookbookRule(
         "VAV-AHU-LEAVE",
         "VAV leave vs parent AHU SAT (fedBy)",
@@ -2914,6 +2940,7 @@ RULE_SUMMARY_OVERRIDES: dict[str, str] = {
     "VAV-6": "Flags reheat while outdoor air is cool enough for free cooling.",
     "RESET-1": "Flags SAT setpoint that is not tracking the outdoor-air reset curve.",
     "VAV-REHEAT": "Flags reheat commanded open with airflow but almost no discharge temperature rise.",
+    "VAV-REHEAT-LEAK": "Flags a shut reheat valve with airflow and discharge air still warmer than the inlet.",
     "VAV-AHU-LEAVE": "Flags VAV discharge far from the parent AHU SAT when topology feeds are known.",
     "OAT-METEO": "Flags large disagreement between BAS outdoor-air temp and web weather OAT.",
     "SCHED-1": "Flags fan runtime during unoccupied hours from the Overview calendar.",

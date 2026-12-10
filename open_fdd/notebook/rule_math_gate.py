@@ -129,6 +129,7 @@ G("VAV-5", FAN_1)
 G("VAV-6", "Operating-mode gate: when the cooling operating mode status is bound it must be above 0.05, else the sample does not count; unbound counts as on. " + NO_FAN, "The pandas twin also requires the supply fan to be on.")
 G("VAV-7", "The supply fan must be on: its status above 0.05, else its command above 0.5; with no fan point, an airflow above 23.6 L/s (the 50 CFM proof) counts as running, and no airflow is not running.")
 G("VAV-AHU-LEAVE", f"{FAN_1} {HOLD_FAN}")
+G("VAV-REHEAT-LEAK", FAN_1 + " The airflow point must be bound.")
 G("VAV-REHEAT", FAN_1, "Listed known difference: the pandas twin skips the first 10 min after each fan start.")
 _FCU = "The fan must be on: its status above 0.05, else its command above 0.5; with neither point bound the sample does not count."
 for _r in ("FCU-CLG-COIL", "FCU-CO2-DAMPER", "FCU-DAMPER-POS", "FCU-HTG-COIL", "FCU-VALVE-PASS-HTG"):

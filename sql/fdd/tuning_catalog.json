@@ -8893,6 +8893,131 @@
     {
       "confirm_seconds": 900,
       "delete_python_candidate": false,
+      "description": "Reheat valve leaking (shut valve, air still warms)",
+      "equipment_kinds": [
+        "vav"
+      ],
+      "optional_roles": [
+        "supply_fan_operating_status",
+        "supply_fan_command",
+        "operating_status"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
+      ],
+      "pandas_function": null,
+      "parameters": {
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 60.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 5.0,
+          "unit": "MIN"
+        },
+        "eps_rise": {
+          "control": "slider",
+          "default": 1.666666667,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "eps_rise",
+          "kind": "temperature_difference",
+          "label": "Leak temp rise",
+          "max": 8.333333333,
+          "min": 0.277777778,
+          "sql_placeholder": "EPS_RISE",
+          "step": 0.277777778,
+          "unit": "K"
+        },
+        "flow_on_min": {
+          "control": "slider",
+          "default": 11.798675,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "flow_on_min",
+          "kind": "volumetric_flow",
+          "label": "Airflow-on min",
+          "max": 94.3894,
+          "min": 0.0,
+          "sql_placeholder": "FLOW_ON_MIN",
+          "step": 2.359735,
+          "unit": "L-PER-SEC"
+        },
+        "htg_inactive_max": {
+          "control": "slider",
+          "default": 5.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "htg_inactive_max",
+          "kind": "percent",
+          "label": "Reheat valve inactive max",
+          "max": 50.0,
+          "min": 0.0,
+          "sql_placeholder": "HTG_INACTIVE_MAX",
+          "step": 1.0,
+          "unit": "PERCENT"
+        },
+        "require_run_proof": {
+          "control": "slider",
+          "default": 1.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "require_run_proof",
+          "kind": "boolean",
+          "label": "Require motor status",
+          "max": 1.0,
+          "min": 0.0,
+          "sql_placeholder": "REQUIRE_RUN_PROOF",
+          "step": 1.0,
+          "unit": "boolean"
+        }
+      },
+      "parity_status": "sql_screening",
+      "placeholders": [
+        "CONFIRM_ROWS",
+        "EPS_RISE",
+        "FLOW_ON_MIN",
+        "HTG_INACTIVE_MAX",
+        "POLL_SECONDS",
+        "REQUIRE_RUN_PROOF"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [
+        "terminal_unit_heating_valve_position_command",
+        "terminal_unit_discharge_air_temperature",
+        "terminal_unit_inlet_air_temperature",
+        "discharge_air_volume_flow_rate"
+      ],
+      "rule_id": "VAV-REHEAT-LEAK",
+      "sql_file": "vav_reheat_leak.sql",
+      "operating_status": "gated",
+      "legacy_parameters": {
+        "aliases": {},
+        "retired": [
+          "minimum_active_coverage_pct",
+          "startup_delay_min"
+        ],
+        "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      }
+    },
+    {
+      "confirm_seconds": 900,
+      "delete_python_candidate": false,
       "description": "Cooling valve leakage",
       "equipment_kinds": [
         "ahu"

@@ -82,6 +82,7 @@ RULE_GATES: dict[str, GateSpec] = {
     "VAV-5": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-6": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-REHEAT": GateSpec("fan_running", startup_delay_seconds=600),
+    "VAV-REHEAT-LEAK": GateSpec("fan_running"),  # no startup holdoff: SQL has none, so pandas == SQL
     "VAV-AHU-LEAVE": GateSpec("fan_running", startup_delay_seconds=600),
     "VAV-7": GateSpec("fan_running", startup_delay_seconds=300),
     "CHW-1": GateSpec("hydronic_flow", startup_delay_seconds=900),

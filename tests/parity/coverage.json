@@ -1202,6 +1202,21 @@
    "node_leg": null,
    "known_difference": "VAV-REHEAT"
   },
+  "VAV-REHEAT-LEAK": {
+   "pandas": "open_fdd.rules:RULES_BY_ID[FC15]",
+   "exempt": null,
+   "test": "tests/parity/test_vav_reheat_leak.py",
+   "sparql_client": true,
+   "engines": [
+    "duckdb",
+    "postgres",
+    "timescale"
+   ],
+   "postgres_lane": true,
+   "postgres_test": "tests/parity/test_engine_matrix.py",
+   "node_leg": null,
+   "known_difference": null
+  },
   "VLV-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VLV-1]",
    "exempt": null,
