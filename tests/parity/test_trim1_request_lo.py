@@ -78,3 +78,12 @@ def test_missing_input_or_stopped_fan_is_not_assessed_in_sql_and_pandas(name, co
     assert verdict.ok and not verdict.diverged and not verdict.proof_mismatches, (name, verdict.per_rule, verdict.proof_mismatches)
     assert not verdict.active_hours_mismatches
     print(name, "SQL covered/active", sql.get("covered_hours"), sql.get("active_hours"), "pandas", pandas)
+
+
+def test_fan_command_between_005_and_05_without_status_is_on_in_sql_and_pandas():
+    """#1980: a VFD at 30 % with no status point is running. SQL gated at 0.5 (off), pandas at 0.05 (on): 0 vs 2.5 h (the status-less fan carries the 300 s start-up hold-off)."""
+    ds = _dataset(0.0, supply_fan_command=0.3, supply_fan_operating_status=None)
+    sql, pandas, verdict = _both(ds)
+    assert float(pandas["pandas"]) == pytest.approx(2.5, abs=0.02), pandas
+    assert float(sql["fault_hours"]) == pytest.approx(2.5, abs=0.02), sql
+    assert verdict.ok and not verdict.diverged and not verdict.proof_mismatches, (verdict.per_rule, verdict.proof_mismatches)

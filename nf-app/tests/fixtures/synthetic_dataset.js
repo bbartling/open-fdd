@@ -121,7 +121,10 @@ function percentSignal(col, e, i, h, occ, step) {
     case "discharge_air_volume_flow_rate_minimum": return 70.79205;
     case "zone_air_co2": return 600 + 400 * Math.abs(wave(i, 140)) + (occ ? 150 : 0);
     case "cooling_coil_inlet_air_temperature": return 15.555555555556 + 1.666666666667 * wave(i, 50);
-    case "cooling_coil_outlet_air_temperature": return 12.777777777778 + 1.111111111111 * wave(i, 50) + (sick ? 2.222222222222 : 0);
+    case "cooling_coil_outlet_air_temperature":
+      // a cooling valve at or under the FC14 inactive ceiling (10 %) leaves the air as it came; an open one cools it (#1914)
+      if ((percentSignal("cooling_valve_position_command", e, i, h, occ, step) || 0) > 10) return 12.777777777778 + 1.111111111111 * wave(i, 50) + (sick ? 2.222222222222 : 0);
+      return percentSignal("cooling_coil_inlet_air_temperature", e, i, h, occ, step) + 0.277777777778 * wave(i, 51);
     case "heating_coil_inlet_air_temperature": return 12.777777777778 + 1.666666666667 * wave(i, 66);
     case "heating_coil_outlet_air_temperature":
       // a shut heating valve leaves the air as it came (inlet plus small sensor noise); an open one warms it (#1955)

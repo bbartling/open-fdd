@@ -82,6 +82,35 @@ SDAHU_ROLE_MAP: dict[str, tuple[str, str]] = {
 }
 
 
+#: What each fault type is expected to disturb, as the rules see it (#1993). A rule is *expected* for a fault type
+#: when its catalog equation compares the faulted signal with another signal, or acts on the faulted actuator. The
+#: scorecard credits a detection only when an expected rule fires more than on the fault-free file. Rule ids are the
+#: AHU rules of :func:`open_fdd.ml.baseline.ahu_rule_ids`; rules that skip for missing roles score nothing.
+FAULT_RULES: dict[str, tuple[tuple[str, ...], str]] = {
+    "SAT sensor bias": (
+        ("FC8", "FC12", "FC14", "VLV-1", "FC13", "AHU-SATDEV"),
+        "SAT is cross-checked with MAT: FC8 (SAT - fan rise vs MAT in the economizer state), FC12 (SAT above the blend "
+        "while cooling), FC14 and VLV-1 (coil delta-T with the valve shut); FC13 / AHU-SATDEV compare SAT with its "
+        "setpoint (the controller holds the biased reading on setpoint, so these show a true SAT that moved)"),
+    "OAT sensor bias": (
+        ("FC2", "FC3", "FC9", "FC10", "FC11", "XS-MIX", "ECON-1", "ECON-2", "ECON-4", "OA-1", "DMP-1"),
+        "OAT feeds the mixing envelope (FC2, FC3, XS-MIX), the economizer lockouts and OAT-vs-SAT-setpoint checks "
+        "(FC9-FC11, ECON-1, ECON-2) and the OA-fraction estimate (ECON-4, OA-1) and DMP-1"),
+    "OA damper stuck": (
+        ("ECON-1", "ECON-2", "ECON-4", "OA-1", "DMP-1", "FC10"),
+        "the damper position decides the OA fraction (ECON-4, OA-1), economizer behavior (ECON-1 stuck closed, ECON-2 "
+        "open when unfavorable), leakage (DMP-1) and MAT vs OAT at full economizer (FC10)"),
+    "Cooling valve stuck": (
+        ("VLV-1", "FC14", "COIL-PERF", "FC12", "FC13", "AHU-SATDEV", "FC8"),
+        "a valve held open (or part open) changes the coil delta-T against its command: VLV-1, FC14, COIL-PERF, SAT "
+        "against the blend (FC8, FC12) and against setpoint (FC13, AHU-SATDEV)"),
+    "Cooling valve leaking": (
+        ("VLV-1", "FC14", "FC8"),
+        "water through a closed valve cools the air with the command at 0: VLV-1 and FC14 (coil delta-T with the "
+        "valve shut), FC8 (SAT below MAT in the economizer state)"),
+}
+
+
 def default_cache_dir() -> Path:
     env = os.environ.get("OPENFDD_ML_CACHE")
     if env:
@@ -204,14 +233,55 @@ def _convert(values, kind: str):
     return values
 
 
-def to_roles(raw, step_minutes: int = 5):
+#: The ``rules`` profile of :func:`to_roles` (the scorecard) against ``SDAHU_ROLE_MAP``. ``SYS_CTL`` = ``SF_SPD_DM`` is the
+#: 0/1 occupied schedule (the fan also runs at full speed for ~490 h a year while it reads 0). ``SF_CS`` is the fan speed
+#: signal, 0-1, which tracks fan power and airflow; it was mapped to the fan *command* and the 0/1 schedule to the fan
+#: *speed*, so FC1 saw 100 % whenever scheduled. ``MA_TEMP`` enters and ``SA_TEMP`` leaves the one (cooling) coil.
+#: ``OA_DMPR`` and ``CHWC_VLV`` are the actuator positions (the ``*_DM`` columns are the commands).
+SDAHU_RULES_COLUMNS = ("SF_CS", "OA_DMPR", "CHWC_VLV")
+PROFILES = ("basic", "rules")
+
+
+def _apply_rules_profile(frame, out) -> None:
+    import pandas as pd
+
+    def num(col):
+        return pd.to_numeric(frame[col], errors="coerce").astype(float) if col in frame.columns else None
+
+    speed = num("SF_CS")
+    if speed is not None:
+        out["supply_fan_speed_command"] = speed * 100.0
+    if "mixed_air_temperature" in out:
+        out["cooling_coil_inlet_air_temperature"] = out["mixed_air_temperature"]
+    if "discharge_air_temperature" in out:
+        out["cooling_coil_outlet_air_temperature"] = out["discharge_air_temperature"]
+    for col, role in (("OA_DMPR", "outdoor_air_intake_damper_position"), ("CHWC_VLV", "cooling_valve_position")):
+        values = num(col)
+        if values is not None:
+            out[role] = values * 100.0
+
+
+def _role_units(frame) -> dict[str, str]:
+    units = {c: "°C" for c in frame.columns if c.endswith("_temperature")}
+    if "discharge_air_static_pressure" in frame:
+        units["discharge_air_static_pressure"] = "Pa"
+    return units
+
+
+def to_roles(raw, step_minutes: int = 5, profile: str = "basic"):
     """Map an LBNL SDAHU frame (``Datetime`` column or index, 1-minute rows) to SI Open-FDD roles.
 
     Rows are subsampled every ``step_minutes`` (a poll, not an average) onto a UTC index. The data are
     simulated with TMY weather and carry no time zone; UTC is a label only.
+
+    ``profile="basic"`` (default) is the map the ML benchmark was published with. ``"rules"`` is the scorecard's map
+    (see :data:`SDAHU_RULES_COLUMNS`): fan speed = ``SF_CS`` (not the 0/1 schedule), the coil inlet / outlet
+    temperatures, and the actuator position feedback.
     """
     import pandas as pd
 
+    if profile not in PROFILES:
+        raise ValueError(f"profile must be one of {PROFILES}")
     frame = raw.copy()
     if "Datetime" in frame.columns:
         frame.index = pd.to_datetime(frame.pop("Datetime"))
@@ -230,18 +300,23 @@ def to_roles(raw, step_minutes: int = 5):
             out[role] = _convert(values, kind)
             if column == "SF_SPD_DM":
                 out["supply_fan_speed_command"] = _convert(values, "percent")
+    if profile == "rules":
+        _apply_rules_profile(frame, out)
     out.attrs["equipment_id"] = "AHU-1"
     out.attrs["equipment_type"] = "AHU"
-    out.attrs["role_units"] = {}
+    # the pandas sensor sweeps (SV-RANGE, -FLATLINE, -SPIKE, -STALE) only assess roles that declare a unit; with none they
+    # PASS without assessing anything, so the ``basic`` profile (as published) never ran them
+    out.attrs["role_units"] = _role_units(out) if profile == "rules" else {}
     return out
 
 
-def load_sdahu_csv(path: Path | str, step_minutes: int = 5):
+def load_sdahu_csv(path: Path | str, step_minutes: int = 5, profile: str = "basic"):
     """Read one SDAHU CSV and return :func:`to_roles` of it."""
     import pandas as pd
 
-    raw = pd.read_csv(path, usecols=lambda c: c == "Datetime" or c in SDAHU_ROLE_MAP)
-    return to_roles(raw, step_minutes=step_minutes)
+    extra = set(SDAHU_RULES_COLUMNS) if profile == "rules" else set()
+    raw = pd.read_csv(path, usecols=lambda c: c == "Datetime" or c in SDAHU_ROLE_MAP or c in extra)
+    return to_roles(raw, step_minutes=step_minutes, profile=profile)
 
 
 def export_long(paths: Iterable[Path | str], out_dir: Path | str, step_minutes: int = 5,

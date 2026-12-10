@@ -180,7 +180,7 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
             values[d['sql_placeholder']] = chosen[key]
     # Apply legacy masters only when explicitly overridden; preserve explicit per-sensor choices.
     if 'mix_tol' in overrides:
-        for key in ('eps_mat','eps_oat','eps_rat','eps_sat'):
+        for key in ('eps_mat','eps_oat','eps_rat','eps_sat','eps_ccet','eps_cclt','eps_hcet','eps_hclt'):
             if key not in overrides:
                 values[key.upper()] = chosen['mix_tol']
     # supply_tol is the legacy SAT master: it sets EPS_SAT only when eps_sat itself was not saved (#1725), as the JS twin

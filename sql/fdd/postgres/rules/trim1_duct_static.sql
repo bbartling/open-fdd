@@ -20,7 +20,7 @@ base AS (
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       -- Fan gate as pandas (fan_running): a fan proven stopped (status, else command) is not assessed.
       WHEN supply_fan_operating_status IS NOT NULL AND supply_fan_operating_status <= 0.05 THEN 0
-      WHEN supply_fan_operating_status IS NULL AND supply_fan_command IS NOT NULL AND supply_fan_command <= 0.5 THEN 0
+      WHEN supply_fan_operating_status IS NULL AND supply_fan_command IS NOT NULL AND supply_fan_command <= 0.05 THEN 0
       WHEN discharge_air_static_pressure IS NULL OR discharge_air_static_pressure_reset_request_count IS NULL THEN 0
       WHEN discharge_air_static_pressure > {{DUCT_HI}}
        AND discharge_air_static_pressure_reset_request_count <= {{REQUEST_LO}} THEN 1
@@ -32,7 +32,7 @@ base AS (
     supply_fan_operating_status,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.05 THEN 1 ELSE 0 END
       ELSE 1
     END AS fan_on
 
