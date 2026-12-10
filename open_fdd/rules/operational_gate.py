@@ -133,7 +133,10 @@ PUMP_PROOF_ROLES = (
 )
 PUMP_CMD_FALLBACK = ("pump-cmd", "chilled_water_pump_command", "hw-pump-cmd")
 
-VAV_AIRFLOW_PROOF_LPS = 23.59735  # L/s (SI); same literal as the SV-* SQL rules
+VAV_AIRFLOW_PROOF_LPS = 23.59735  # L/s (SI); sql/fdd/runtime_defaults.json VAV_AIRFLOW_PROOF_LPS (VAV-4, VAV-7 SQL)
+#: #1922: how long a missing operating_mode_status sample carries the last known mode (s); past it the sample is unknown
+#: (not assessable). sql/fdd/runtime_defaults.json MODE_HOLD_SECONDS, equal to MAX_GAP_HOURS (the run-proof as-of bound).
+MODE_HOLD_SECONDS = 3600.0
 
 COMPRESSOR_ROLES = ("compressor_operating_status", "equipment-enable", "supply_fan_operating_status", "supply_fan_command")
 
@@ -143,6 +146,35 @@ def _series_on(series: pd.Series, *, threshold: float = 0.05) -> pd.Series:
     if num.notna().any():
         return num.fillna(0) > threshold      # status 0/1 and command fraction 0-1 (input contract): no magnitude guess
     return as_bool(series)
+
+
+def control_loop_mode_state(
+    df: pd.DataFrame,
+    *,
+    poll_seconds: float = 300.0,
+    hold_seconds: float | None = None,
+) -> tuple[pd.Series, pd.Series] | None:
+    """(known, on) of ``operating_mode_status`` for the control-loop gate (#1922), or None when the mode is not bound.
+
+    A missing sample is UNKNOWN, never off and never on: the last known mode carries forward for ``hold_seconds`` (the
+    twin of the SQL as-of window: the latest sample at or before it, no older than the bound), then the sample is not
+    assessable (``known`` False; ``on`` is False there too, but callers must read ``known`` first). A column with no
+    value at all is a role that is not bound (None), the same as an absent column.
+    """
+    if "operating_mode_status" not in df.columns:
+        return None
+    num = pd.to_numeric(df["operating_mode_status"], errors="coerce")
+    if not num.notna().any():
+        return None
+    hold = MODE_HOLD_SECONDS if hold_seconds is None else float(hold_seconds)
+    if isinstance(df.index, pd.DatetimeIndex):
+        t = pd.Series((df.index - df.index[0]).total_seconds().astype("float64"), index=df.index)
+    else:
+        t = pd.Series(np.arange(len(df), dtype="float64") * max(poll_seconds, 1.0), index=df.index)
+    last_t = t.where(num.notna()).ffill()
+    known = (last_t.notna() & ((t - last_t) <= hold)).fillna(False).astype(bool)
+    on = (num.ffill() > 0.05).fillna(False).astype(bool)
+    return known, on & known
 
 
 def _first_present_on(
@@ -304,8 +336,12 @@ def resolve_operational_mask(
         active, src = resolve_equipment_energized(df, command_fallback=spec.command_fallback_allowed)
     elif spec.kind == "control_loop":
         active, src = resolve_fan_running(df, command_fallback=spec.command_fallback_allowed)
-        if "operating_mode_status" in df.columns:
-            active = active & _series_on(df["operating_mode_status"])
+        state = control_loop_mode_state(
+            df, poll_seconds=poll_seconds, hold_seconds=float(params.get("mode_hold_seconds", MODE_HOLD_SECONDS))
+        )
+        if state is not None:
+            # #1922: unknown mode (past the hold bound) is not assessable, not off and not on
+            active = active & state[1]
             src = f"{src}+operating_mode_status"
     elif spec.kind == "conditional":
         active, src = resolve_conditional(df, rule_id, params=params)

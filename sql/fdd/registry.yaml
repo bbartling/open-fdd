@@ -1965,6 +1965,7 @@ rules:
   - supply_fan_command
   optional_roles:
   - heating_valve_position_command
+  - operating_mode_status
   - supply_fan_operating_status
   - operating_status
   output_columns:
@@ -3275,6 +3276,7 @@ rules:
   - damper_position
   - discharge_air_volume_flow_rate
   optional_roles:
+  - operating_mode_status
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
