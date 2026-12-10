@@ -232,3 +232,64 @@ def test_a_sample_with_no_fan_state_is_not_assessed_in_either_engine():
         assert sql == pytest.approx(pandas, abs=0.02), f"{rule}: SQL {sql} h vs pandas {pandas} h"
         full_sql, full_pandas = _hours(rule, _dataset(rule, 1.0, None))
         assert sql < full_sql and pandas < full_pandas, f"{rule}: the unknown hour is still assessed ({sql} vs {full_sql})"
+
+
+# ---- the role contracts of OA-1 and FC6, and ECON-2's own gate (Grok review 10, #1984) --------------------------------------
+
+def _basic_4x3(**fan):
+    """The basic 4x3 parity data with the supply-fan columns overwritten (operating_status kept: the run proof)."""
+    ds = generate(0, 4, 3, "basic")
+    return dataclasses.replace(ds, history=[dict(r, **fan) for r in ds.history])
+
+
+def _total(rule, ds):
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql = ad.run([rule])
+    finally:
+        ad.close()
+    assert ad.stats["errors"] == {}, ad.stats["errors"]
+    ref = reference(ds, [rule])[rule]
+    sql_h = sum(float(r.get("fault_hours") or 0.0) for r in sql[rule])
+    pandas_h = [v["pandas"] for v in ref.values()]
+    return sql_h, (None if all(h is None for h in pandas_h) else sum(h or 0.0 for h in pandas_h)), {v["status"] for v in ref.values()}
+
+
+def test_oa1_does_not_require_a_fan_role():
+    """OA-1 lists no fan role as required in the registry or in pandas: the fan state is FAN_STATE_RULES, as FC2 to FC5."""
+    import yaml
+    from open_fdd.rules.cookbook_catalog import RULES as COOKBOOK_RULES
+
+    reg = yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
+    reg = reg["rules"] if isinstance(reg, dict) and "rules" in reg else reg
+    row = next(r for r in reg if r["rule_id"] == "OA-1")
+    assert not [x for x in row["required_roles"] if x.startswith("supply_fan")]
+    assert len(row["optional_roles"]) == len(set(row["optional_roles"]))
+    rule = next(r for r in COOKBOOK_RULES if r.id == "OA-1")
+    assert not [x for x in rule.required_roles if x.startswith("supply_fan")]
+
+
+def test_oa1_command_without_status_is_assessed_in_both_engines():
+    """Repro (review 10): command 0.3, status NULL: SQL 3.33 h, pandas was SKIPPED_MISSING_ROLES."""
+    sql, pandas, status = _total("OA-1", _basic_4x3(supply_fan_operating_status=None, supply_fan_command=0.3))
+    assert sql > 0 and pandas is not None, (sql, pandas, status)
+    assert sql == pytest.approx(pandas, abs=0.02)
+    assert "SKIPPED_MISSING_ROLES" not in status
+
+
+def test_fc6_without_a_command_is_skipped_in_pandas():
+    """Repro (review 10): a status with the command NULL on every row: pandas ran FC6 (82.17 h) while SQL had 0 h. FC6 requires
+    the command, so pandas skips it and SQL reports no fault."""
+    sql, pandas, status = _total("FC6", _basic_4x3(supply_fan_operating_status=1.0, supply_fan_command=None))
+    assert sql == 0.0 and pandas is None, (sql, pandas)
+    assert status == {"SKIPPED_MISSING_ROLES"}
+
+
+@pytest.mark.parametrize("status,command", [(None, 0.3), (0.3, None), (0.3, 0.0), (None, 0.3)])
+def test_econ2_agrees_for_a_fan_at_a_fraction(status, command):
+    """ECON-2 has no fan test of its own: SQL gates on the resolved run proof, pandas on the operational gate; with the run
+    proof resolved from the same fan point (operating_status kept as the dataset), the two agree for a fractional fan."""
+    sql, pandas, _ = _total("ECON-2", _basic_4x3(supply_fan_operating_status=status, supply_fan_command=command))
+    assert sql > 0 and pandas is not None
+    assert sql == pytest.approx(pandas, abs=0.02)

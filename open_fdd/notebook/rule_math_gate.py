@@ -50,9 +50,7 @@ G("FC4", "Only run-proven samples enter the state sequence. The fan must be on (
   "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, "
   "then the sample is not assessed (no fault, not covered time). " + COV)
 G("FC7", "No mode delay. The fan must be on at the sample (status above 0.05, else command above 0.05; with neither bound the fan state is unknown and the rule is not assessed). " + HOLD_RUN + " " + COV)
-G("FC14", f"{FAN_U} {MODE} {COV}",
-  "Listed known difference: the pandas twin also names the inactive states (economizer open with the valve "
-  "below its limit, or cooling on with the damper at minimum or full), with a signed inlet-minus-outlet drop instead of the absolute difference.")
+G("FC14", f"{FAN_U} {MODE} {COV}")
 G("FC15", f"{FAN_U} {MODE} No supply fan command gate. The heating valve must be at most its on limit, and the cooling valve and outdoor-air damper must be in one of the three Guideline 36 inactive states of the equation. {COV}")
 
 # ---------------------------------------------------------------- economizer and outdoor air

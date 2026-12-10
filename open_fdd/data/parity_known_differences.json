@@ -72,29 +72,6 @@
    }
   },
   {
-   "rule": "FC14",
-   "scope": "all",
-   "reason": "The cooling-coil test differs, as FC15 did before #1908. SQL takes the absolute entering-minus-leaving difference with only a cooling-valve-off test (no damper, no heating valve); pandas takes the signed drop (entering above leaving, the GL36 FC14 direction) in the GL36 states: economizer (damper above minimum, cooling below the inactive ceiling) or heating on with the fan running.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 292.9167,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 62.5,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 232.9383,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 50.7964,
-     "tol": 0.01
-    }
-   }
-  },
-  {
    "rule": "SV-RATE",
    "scope": "all",
    "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",

@@ -64,8 +64,8 @@ def test_a_pending_or_listed_key_the_sql_now_reads_fails():
     assert any("the SQL now reads it" in e for e in errors)
 
 
-def test_the_shipped_catalog_passes_and_names_what_is_pending():
+def test_the_shipped_catalog_passes_with_nothing_pending():
     rules = json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))["rules"]
     errors, pending = chk.check(rules, chk._render_shipped())
     assert errors == []
-    assert set(pending) == {"AVG-ZONE-TEMP", "FC14", "FC15", "VAV-7"}   # slice 2 of #1914
+    assert pending == {}   # #1914 is closed: every key changes the SQL or is listed as pandas-only

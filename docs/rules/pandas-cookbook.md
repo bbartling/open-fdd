@@ -786,7 +786,7 @@ Cooling-coil ΔT ≥ √(εCCET² + εCCLT²) + ΔTSF while coil should be inact
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#fc14)
+**Parity** [match](parity.html#fc14)
 
 
 ### FC15 {#fc15}
@@ -1002,6 +1002,7 @@ SATavg + εSAT ≤ MATavg − εMAT + ΔTSF while heating is commanded.
 | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
 | `terminal_unit_discharge_air_total_volume_flow_rate` | `terminal_unit_discharge_air_total_volume_flow_rate` | `terminal_unit_discharge_air_total_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | - | required |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 
 **Parameters**
 
@@ -1236,7 +1237,8 @@ Estimated OA fraction &lt; 15% with adequate OAT/RAT split.
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
 | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
+| `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 
