@@ -9,6 +9,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 Fault hours move on real sites for these 5.1.0 fixes (detail in the bullets below). On the 4x3 parity datasets (basic, edge, inject), SQL == pandas on all.
 
+- **TRIM-1 (request_lo):** the pandas twin reads the reset request count as at or below `request_lo` (`<=`), as the SQL and TRIM-3 / TRIM-4 do; it read "below", so a count of exactly 1 (the default) faulted in SQL only. TRIM-1 leaves the known-difference list. pandas fault hours on the parity datasets (SQL unchanged, now equal): basic 8x7 23.3333 to 131.25 h, basic 4x3 4 to 22.6667 h, edge 8x7 20.3836 to 129.8972 h, edge 4x3 3.7561 to 22.8553 h, inject 3.3333 to 17.9167 h. Real sites move where the request count sits at the limit.
 - **FC15 (#1908, #1941, #1955):** a rise across an inactive hot-water coil, in the GL36 states; an unbound heating valve is not assessed. Parity datasets: basic 0 to 0, edge 0 to 0, inject 1.9167 to 2.75 h. (#1941 first showed 0 to 6.6667, 0 to 13.5792 and 1.9167 to 8.5833 h: the generator's coil sat 11 K above the inlet with both valves shut. #1955 fixed the data, so those hours were the data, not the rule.)
 - **OAT-METEO (#1936):** each unit is compared with its own web OAT, else the site weather (it was another unit's). basic 19.25 h x4 (SQL) to 0, 19.25, 19.25, 19.25; pandas 0 x4 to the same.
 - **VAV-7 (#1935, #1912):** no fan point means running only above the airflow proof (23.6 L/s), and a box below its minimum faults with no airflow floor. No parity-dataset change; real sites move.
