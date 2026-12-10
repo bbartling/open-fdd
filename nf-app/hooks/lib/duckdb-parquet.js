@@ -246,14 +246,21 @@ async function viewWindow(conn, root, fromMs, toMs) {
   const d0 = utcDate(fromMs);
   const d1 = utcDate(toMs > fromMs ? toMs - 1 : fromMs);
   const glob = path.join(root, "samples", "**", "*.parquet");
+  // The newest batch wins per (kind, point, ts). An arg_max aggregate on purpose, not row_number() OVER (...) = 1: on
+  // DuckDB 2.0.1 that window over read_parquet silently dropped rows when the scan ran on several threads (#1973), and the
+  // engine runs uncapped. The struct keeps an explicit NULL value (a derived role found unknown) from losing to an older row.
   await conn.run(`CREATE OR REPLACE TEMP VIEW openfdd_window AS
-    SELECT point_id, date, ts_ms, value, value_text, site_id, equipment_id, role, kind, unit, batch_id
+    SELECT point_id, r.date AS date, ts_ms, r.value AS value, r.value_text AS value_text, r.site_id AS site_id,
+      r.equipment_id AS equipment_id, r.role AS role, kind, r.unit AS unit, r.batch_id AS batch_id
     FROM (
-      SELECT *, row_number() OVER (PARTITION BY kind, point_id, ts_ms ORDER BY batch_id DESC) AS rn
+      SELECT kind, point_id, ts_ms,
+        arg_max(struct_pack(date := date, value := value, value_text := value_text, site_id := site_id,
+          equipment_id := equipment_id, role := role, unit := unit, batch_id := batch_id), batch_id) AS r
       FROM read_parquet(${sqlStr(glob)}, hive_partitioning = true, union_by_name = true)
       WHERE CAST(date AS VARCHAR) >= ${sqlStr(d0)} AND CAST(date AS VARCHAR) <= ${sqlStr(d1)}
-    ) q
-    WHERE rn = 1 AND ts_ms >= ${Math.trunc(fromMs)} AND ts_ms < ${Math.trunc(toMs)}`);
+        AND ts_ms >= ${Math.trunc(fromMs)} AND ts_ms < ${Math.trunc(toMs)}
+      GROUP BY kind, point_id, ts_ms
+    ) q`);
 }
 
 async function viewHistory(conn, columns, equipmentIds, quoteId) {
