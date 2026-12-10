@@ -47,7 +47,7 @@ Python 3.11 to 3.14. The PyPI package (4.x) is versioned separately from the rul
 | `open_fdd/` | PyPI package: pandas rules, parity harness, analytics, ML and anomaly tools |
 | `tests/parity/` | pandas == SQL parity and stress tests |
 | `roles/` | Point-role contract (223P names, Haystack binding) |
-| `examples/notebooks/` | Source of the parity notebooks |
+| `open_fdd/notebook/` | The notebook API (`pip install "open-fdd[notebook]"`) behind the parity notebooks; `scripts/gen_parity_notebooks.py` builds them |
 | `nf-app/` | Frozen copy of the NF plugin; development continues in nf-open-fdd |
 
 ## Agents

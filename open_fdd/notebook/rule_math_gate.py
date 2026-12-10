@@ -126,7 +126,7 @@ G("VAV-4", "The supply fan must be on: its status above 0.05, else its command a
   confirm="Two stages: the condition must first hold without interruption for the sustain time H (`sustain_hours`, default 1.5 h); "
           "the sustained state must then hold a further 15 min (fixed, not a tuning parameter). A data gap longer than one hour restarts both counts.")
 G("VAV-5", FAN_1)
-G("VAV-6", NO_FAN, "The pandas twin also requires the supply fan to be on.")
+G("VAV-6", "Operating-mode gate: when the cooling operating mode status is bound it must be above 0.05, else the sample does not count; unbound counts as on. " + NO_FAN, "The pandas twin also requires the supply fan to be on.")
 G("VAV-7", "The supply fan must be on: its status above 0.05, else its command above 0.5; with no fan point, an airflow above 23.6 L/s (the 50 CFM proof) counts as running, and no airflow is not running.")
 G("VAV-AHU-LEAVE", f"{FAN_1} {HOLD_FAN}")
 G("VAV-REHEAT", FAN_1, "Listed known difference: the pandas twin skips the first 10 min after each fan start.")
