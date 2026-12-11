@@ -1700,6 +1700,8 @@ Two temperature roles identical while changing (copied or wrongly bound signal)
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | optional |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 
 **Parameters**
 
@@ -1708,6 +1710,8 @@ Two temperature roles identical while changing (copied or wrongly bound signal)
 | `change_min` | Minimum change over the run | 1 | 0.277778 | 5.55556 | Δ°C |
 | `confirm_min` | Fault confirm delay | 120 | 0 | 720 | min |
 | `copy_tol` | Copy tolerance | 0.02 | 0 | 0.5 | Δ°C |
+| `oa_dmp_min` | OA damper minimum for the MAT/RAT pair | 5 | 0 | 50 | % |
+| `rat_oat_min` | Minimum RAT to OAT difference for the MAT/RAT pair | 1.22222 | 0.277778 | 5.55556 | Δ°C |
 
 **Outputs**
 

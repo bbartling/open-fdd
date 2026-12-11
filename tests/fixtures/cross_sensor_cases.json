@@ -159,9 +159,130 @@
         "mixed_air_temperature": {
           "copy": "return_air_temperature",
           "plus": 0.0
+        },
+        "outdoor_air_intake_temperature": 5.0,
+        "outdoor_air_intake_damper_position_command": 50.0
+      },
+      "expect": 6.083333
+    },
+    {
+      "id": "copy_mat_rat_damper_closed",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": 13.0,
+        "outdoor_air_intake_temperature": 5.0,
+        "outdoor_air_intake_damper_position_command": 0.0,
+        "return_air_temperature": {
+          "ramp": [
+            20.0,
+            -0.05
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "return_air_temperature",
+          "plus": 0.0
+        }
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "copy_mat_rat_damper_at_minimum",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": 13.0,
+        "outdoor_air_intake_temperature": 5.0,
+        "outdoor_air_intake_damper_position_command": 5.0,
+        "return_air_temperature": {
+          "ramp": [
+            20.0,
+            -0.05
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "return_air_temperature",
+          "plus": 0.0
+        }
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "copy_mat_rat_damper_above_minimum",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": 13.0,
+        "outdoor_air_intake_temperature": 5.0,
+        "outdoor_air_intake_damper_position_command": 5.5,
+        "return_air_temperature": {
+          "ramp": [
+            20.0,
+            -0.05
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "return_air_temperature",
+          "plus": 0.0
         }
       },
       "expect": 6.083333
+    },
+    {
+      "id": "copy_mat_rat_oat_equals_rat",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": 13.0,
+        "outdoor_air_intake_temperature": {
+          "copy": "return_air_temperature",
+          "plus": 0.5
+        },
+        "outdoor_air_intake_damper_position_command": 100.0,
+        "return_air_temperature": {
+          "ramp": [
+            20.0,
+            -0.05
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "return_air_temperature",
+          "plus": 0.0
+        }
+      },
+      "expect": 0.0
+    },
+    {
+      "id": "copy_mat_rat_damper_unbound",
+      "rule": "XS-COPY",
+      "row": {
+        "outdoor_air_intake_temperature": 5.0,
+        "return_air_temperature": {
+          "ramp": [
+            20.0,
+            -0.05
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "return_air_temperature",
+          "plus": 0.0
+        }
+      },
+      "expect": "no_pair"
+    },
+    {
+      "id": "copy_mat_rat_oat_unbound",
+      "rule": "XS-COPY",
+      "row": {
+        "outdoor_air_intake_damper_position_command": 50.0,
+        "return_air_temperature": {
+          "ramp": [
+            20.0,
+            -0.05
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "return_air_temperature",
+          "plus": 0.0
+        }
+      },
+      "expect": "no_pair"
     },
     {
       "id": "copy_zone_vav_discharge",

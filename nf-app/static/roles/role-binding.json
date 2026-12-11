@@ -1447,12 +1447,12 @@
         "classes": [],
         "markers": [
           "min",
-          "outside",
-          "air",
           "sp"
         ],
         "alt_markers": [],
-        "custom_markers": [],
+        "custom_markers": [
+          "oaminfrac"
+        ],
         "optional": [],
         "forbid": [
           "max"

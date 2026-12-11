@@ -1499,7 +1499,7 @@ Cooling valve ≤ 5% AND (SAT &lt; discharge_air_temperature_setpoint − sat_er
 
 ### XS-CLIP {#xs-clip}
 
-**Clipped sensor** · `ahu`, `vav`, `zone_other` · [`xs_clip`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L76) · [SQL](sql-cookbook.html#xs-clip)
+**Clipped sensor** · `ahu`, `vav`, `zone_other` · [`xs_clip`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L84) · [SQL](sql-cookbook.html#xs-clip)
 
 Round maximum held for at least clip_share percent of samples.
 
@@ -1538,9 +1538,9 @@ Round maximum held for at least clip_share percent of samples.
 
 ### XS-COPY {#xs-copy}
 
-**Copied signal** · `ahu`, `vav`, `zone_other` · [`xs_copy`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L58) · [SQL](sql-cookbook.html#xs-copy)
+**Copied signal** · `ahu`, `vav`, `zone_other` · [`xs_copy`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L60) · [SQL](sql-cookbook.html#xs-copy)
 
-Pair within copy_tol while moving.
+Pair within copy_tol while moving; MAT/RAT only with the OA damper open.
 
 **Inputs**
 
@@ -1551,6 +1551,8 @@ Pair within copy_tol while moving.
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | optional |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 
 **Parameters**
 
@@ -1559,6 +1561,8 @@ Pair within copy_tol while moving.
 | `change_min` | Minimum change over the run | 1 | 0.277778 | 5.55556 | Δ°C |
 | `confirm_min` | Fault confirm delay | 120 | 0 | 720 | min |
 | `copy_tol` | Copy tolerance | 0.02 | 0 | 0.5 | Δ°C |
+| `oa_dmp_min` | OA damper minimum for the MAT/RAT pair | 500 | 0 | 5000 | % |
+| `rat_oat_min` | Minimum RAT to OAT difference for the MAT/RAT pair | 1.22222 | 0.277778 | 5.55556 | Δ°C |
 
 **Outputs**
 
@@ -1575,7 +1579,7 @@ Pair within copy_tol while moving.
 
 ### XS-MIX {#xs-mix}
 
-**Mixing envelope breach** · `ahu` · [`xs_mix`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L47) · [SQL](sql-cookbook.html#xs-mix)
+**Mixing envelope breach** · `ahu` · [`xs_mix`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L49) · [SQL](sql-cookbook.html#xs-mix)
 
 MAT outside OAT/RAT ± band, fan on.
 
