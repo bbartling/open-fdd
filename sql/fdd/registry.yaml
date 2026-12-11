@@ -5662,7 +5662,7 @@ rules:
   pandas_function: xs_copy
   description: Two temperature roles identical while changing (copied or wrongly bound signal)
   required_roles: []
-  optional_roles: [return_air_temperature, discharge_air_temperature, mixed_air_temperature, zone_air_temperature, terminal_unit_discharge_air_temperature]
+  optional_roles: [return_air_temperature, discharge_air_temperature, mixed_air_temperature, zone_air_temperature, terminal_unit_discharge_air_temperature, outdoor_air_intake_temperature, outdoor_air_intake_damper_position_command]
   output_columns: [equipment_id, fault_hours, covered_hours, fault_pct, assessment]
   priority: P1
   parity_status: sql_screening
@@ -5699,6 +5699,26 @@ rules:
       kind: temperature_difference
       frontend_control: slider
       sql_placeholder: CHANGE_MIN
+    oa_dmp_min:
+      label: OA damper minimum for the MAT/RAT pair
+      default: 5.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: OA_DMP_MIN
+    rat_oat_min:
+      label: Minimum RAT to OAT difference for the MAT/RAT pair
+      default: 1.222222
+      min: 0.277778
+      max: 5.555556
+      step: 0.138889
+      unit: DEG_C
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: RAT_OAT_MIN
 - rule_id: XS-CLIP
   # #1780: a transmitter clipped at a round full scale; an instrumentation finding inside the hard range.
   equipment_kinds: [ahu, vav, zone_other]

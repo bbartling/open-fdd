@@ -3933,14 +3933,18 @@
     "discharge_air_temperature",
     "mixed_air_temperature",
     "zone_air_temperature",
-    "terminal_unit_discharge_air_temperature"
+    "terminal_unit_discharge_air_temperature",
+    "outdoor_air_intake_temperature",
+    "outdoor_air_intake_damper_position_command"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 7200,
    "parameters": {
     "confirm_seconds": 7200.0,
     "copy_tol": 0.02,
-    "change_min": 1.0
+    "change_min": 1.0,
+    "oa_dmp_min": 5.0,
+    "rat_oat_min": 1.222222
    },
    "operating_status": "exempt",
    "run_proof_note": "a copied or wrongly bound signal is a mapping fault whether or not the unit runs"

@@ -9302,7 +9302,9 @@
         "discharge_air_temperature",
         "mixed_air_temperature",
         "zone_air_temperature",
-        "vav_discharge_t"
+        "vav_discharge_t",
+        "outdoor_air_intake_temperature",
+        "outdoor_air_intake_damper_position_command"
       ],
       "output_columns": [
         "equipment_id",
@@ -9356,6 +9358,36 @@
           "sql_placeholder": "CHANGE_MIN",
           "step": 0.138889,
           "unit": "DEG_C"
+        },
+        "oa_dmp_min": {
+          "control": "slider",
+          "default": 5.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "oa_dmp_min",
+          "kind": "percent",
+          "label": "OA damper minimum for the MAT/RAT pair",
+          "max": 50.0,
+          "min": 0.0,
+          "sql_placeholder": "OA_DMP_MIN",
+          "step": 1.0,
+          "unit": "PERCENT"
+        },
+        "rat_oat_min": {
+          "control": "slider",
+          "default": 1.222222,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "rat_oat_min",
+          "kind": "temperature_difference",
+          "label": "Minimum RAT to OAT difference for the MAT/RAT pair",
+          "max": 5.555556,
+          "min": 0.277778,
+          "sql_placeholder": "RAT_OAT_MIN",
+          "step": 0.138889,
+          "unit": "DEG_C"
         }
       },
       "parity_status": "sql_screening",
@@ -9363,7 +9395,9 @@
         "CHANGE_MIN",
         "CONFIRM_SECONDS",
         "COPY_TOL",
-        "MAX_GAP_HOURS"
+        "MAX_GAP_HOURS",
+        "OA_DMP_MIN",
+        "RAT_OAT_MIN"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P1",
