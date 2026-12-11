@@ -50,7 +50,7 @@ def test_inject_needs_four_units_and_two_days():
 
 def test_inject_leaves_the_basic_rows_outside_its_windows_alone():
     base, inj = generate(0, 4, 2, "basic"), generate(0, 4, 2, "inject")
-    assert len(base.history) == len(inj.history) and len(inj.meta["inject"]["windows"]) == 26
+    assert len(base.history) == len(inj.history) and len(inj.meta["inject"]["windows"]) == 27
     # AHU-2 (the sick unit) carries no window: its rows are the basic rows
     assert [r for r in base.history if r["equipment_id"] == "AHU-2"] == [r for r in inj.history if r["equipment_id"] == "AHU-2"]
     assert inj.history_columns == base.history_columns
