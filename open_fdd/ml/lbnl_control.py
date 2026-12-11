@@ -29,11 +29,9 @@ from typing import Mapping
 
 import pandas as pd
 
-BASELINE = "AHU_annual.csv"
+from open_fdd.rules.cookbook_catalog import FAN_ON_MIN
 
-#: The fan-on level of a 0-1 fan status or command. The shared threshold of the SQL pack and the pandas rules is
-#: ``FAN_ON_MIN`` = 0.05 (#1984, not yet on every branch); this module does not import it so it runs on either.
-FAN_ON_MIN = 0.05
+BASELINE = "AHU_annual.csv"
 
 
 def _bool(mask: pd.Series, index: pd.Index) -> pd.Series:

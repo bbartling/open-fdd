@@ -57,6 +57,13 @@ R("VAV-REHEAT",
   [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), (r"\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
    ("h_{cmd}", "reheat command that should heat", "reheat_cmd"), (r"\Delta T_{min}", "minimum temperature rise", "min_rise")])
 
+R("VAV-REHEAT-LEAK",
+  "With the reheat valve commanded shut and air flowing, the box discharge should be at the duct inlet temperature. Discharge warmer than the inlet by more than the tolerance means the reheat valve is leaking hot water. The same leaking-valve test as FC15 (air handler heating coil) and FCU-VALVE-PASS-HTG (fan coil).",
+  r"""c(t)=\dot V(t)>q_{on}\ \land\ h(t)\le h_{max}\ \land\ T_{dis}(t)-T_{in}(t)>\varepsilon""",
+  [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), (r"\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
+   ("h_{max}", "highest command that still counts as shut", "htg_inactive_max"), (r"\varepsilon", "temperature rise that counts as a leak", "eps_rise")],
+  note="An unbound or missing valve command, temperature or airflow is not assessed.")
+
 # ---------------------------------------------------------------- FCU
 R("FCU-SENSOR-NULL",
   "A zone setpoint with a zone temperature that is almost always missing means the zone sensor is unbound, offline or failed, and the unit controls blind.",
