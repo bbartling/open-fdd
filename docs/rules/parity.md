@@ -15,9 +15,9 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 
 | | Rules |
 |---|---:|
-| SQL rules | **85** |
-| With a pandas twin | **79** |
-| Match on the synthetic suite | **75** |
+| SQL rules | **86** |
+| With a pandas twin | **80** |
+| Match on the synthetic suite | **76** |
 | Known divergence | **4** |
 | SQL only (no twin) | **6** |
 
@@ -117,6 +117,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="vav-7"></a>[VAV-7](sql-cookbook.html#vav-7) | match |  |
 | <a id="vav-ahu-leave"></a>[VAV-AHU-LEAVE](sql-cookbook.html#vav-ahu-leave) | match |  |
 | <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match | match; differs only on stress-only data: pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1910). |
+| <a id="vav-reheat-leak"></a>[VAV-REHEAT-LEAK](sql-cookbook.html#vav-reheat-leak) | match |  |
 | <a id="vlv-1"></a>[VLV-1](sql-cookbook.html#vlv-1) | match |  |
 | <a id="wx-1"></a>[WX-1](sql-cookbook.html#wx-1) | match |  |
 | <a id="xs-clip"></a>[XS-CLIP](sql-cookbook.html#xs-clip) | match |  |

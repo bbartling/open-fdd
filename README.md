@@ -4,7 +4,7 @@ Open-source fault detection and diagnostics (FDD) for HVAC. One set of portable 
 pandas twin of every rule. CI checks that the two give the same results.
 
 <p>
-  <a href="https://bbartling.github.io/open-fdd/rules/"><img src="https://img.shields.io/badge/FDD%20Rule%20Cookbook-85%20SQL%20%2B%2079%20Pandas%20%C2%B7%20SI-DC2626" alt="FDD Rule Cookbook — 85 SQL + 79 pandas, SI units"></a>
+  <a href="https://bbartling.github.io/open-fdd/rules/"><img src="https://img.shields.io/badge/FDD%20Rule%20Cookbook-86%20SQL%20%2B%2080%20Pandas%20%C2%B7%20SI-DC2626" alt="FDD Rule Cookbook — 86 SQL + 80 pandas, SI units"></a>
   <a href="https://pypi.org/project/open-fdd/"><img src="https://img.shields.io/pypi/v/open-fdd?label=PyPI&color=3775A9" alt="Open-FDD on PyPI"></a>
   <a href="https://bbartling.github.io/open-fdd/"><img src="https://img.shields.io/badge/docs-online-2563EB" alt="Online docs"></a>
   <a href="#agents"><img src="https://img.shields.io/badge/Grok%20bot-skills-000000?logo=x&logoColor=white" alt="Open-FDD Grok bot skills"></a>
