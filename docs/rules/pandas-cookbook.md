@@ -1494,7 +1494,7 @@ Cooling valve ≤ 5% AND (SAT &lt; discharge_air_temperature_setpoint − sat_er
 
 ### XS-CLIP {#xs-clip}
 
-**Clipped sensor** · `ahu`, `vav`, `zone_other` · [`xs_clip`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L84) · [SQL](sql-cookbook.html#xs-clip)
+**Clipped sensor** · `ahu`, `vav`, `zone_other` · [`xs_clip`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L95) · [SQL](sql-cookbook.html#xs-clip)
 
 Round maximum held for at least clip_share percent of samples.
 
@@ -1533,9 +1533,9 @@ Round maximum held for at least clip_share percent of samples.
 
 ### XS-COPY {#xs-copy}
 
-**Copied signal** · `ahu`, `vav`, `zone_other` · [`xs_copy`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L60) · [SQL](sql-cookbook.html#xs-copy)
+**Copied signal** · `ahu`, `vav`, `zone_other` · [`xs_copy`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L65) · [SQL](sql-cookbook.html#xs-copy)
 
-Pair within copy_tol while moving; MAT/RAT only with the OA damper open.
+Pair within copy_tol while moving; MAT/RAT only with the OA damper open, discharge pairs only with a coil valve open.
 
 **Inputs**
 
@@ -1548,12 +1548,15 @@ Pair within copy_tol while moving; MAT/RAT only with the OA damper open.
 | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
 | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | optional |
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 
 **Parameters**
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `change_min` | Minimum change over the run | 1 | 0.277778 | 5.55556 | Δ°C |
+| `coil_open_min` | Coil valve open minimum for the discharge pairs | 500 | 0 | 5000 | % |
 | `confirm_min` | Fault confirm delay | 120 | 0 | 720 | min |
 | `copy_tol` | Copy tolerance | 0.02 | 0 | 0.5 | Δ°C |
 | `oa_dmp_min` | OA damper minimum for the MAT/RAT pair | 500 | 0 | 5000 | % |
@@ -1574,7 +1577,7 @@ Pair within copy_tol while moving; MAT/RAT only with the OA damper open.
 
 ### XS-MIX {#xs-mix}
 
-**Mixing envelope breach** · `ahu` · [`xs_mix`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L49) · [SQL](sql-cookbook.html#xs-mix)
+**Mixing envelope breach** · `ahu` · [`xs_mix`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cross_sensor.py#L54) · [SQL](sql-cookbook.html#xs-mix)
 
 MAT outside OAT/RAT ± band, fan on.
 

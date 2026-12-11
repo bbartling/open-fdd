@@ -9602,7 +9602,9 @@
         "zone_air_temperature",
         "vav_discharge_t",
         "outdoor_air_intake_temperature",
-        "outdoor_air_intake_damper_position_command"
+        "outdoor_air_intake_damper_position_command",
+        "heating_valve_position_command",
+        "cooling_valve_position_command"
       ],
       "output_columns": [
         "equipment_id",
@@ -9686,11 +9688,27 @@
           "sql_placeholder": "RAT_OAT_MIN",
           "step": 0.138889,
           "unit": "DEG_C"
+        },
+        "coil_open_min": {
+          "control": "slider",
+          "default": 5.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "coil_open_min",
+          "kind": "percent",
+          "label": "Coil valve open minimum for the discharge pairs",
+          "max": 50.0,
+          "min": 0.0,
+          "sql_placeholder": "COIL_OPEN_MIN",
+          "step": 1.0,
+          "unit": "PERCENT"
         }
       },
       "parity_status": "sql_screening",
       "placeholders": [
         "CHANGE_MIN",
+        "COIL_OPEN_MIN",
         "CONFIRM_SECONDS",
         "COPY_TOL",
         "MAX_GAP_HOURS",
