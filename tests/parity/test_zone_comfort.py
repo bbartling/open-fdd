@@ -68,7 +68,8 @@ def test_co2_high_while_occupied_faults():
 
 def test_co2_healthy_has_no_fault():
     _quiet("ZONE-CO2-HI")
-    _quiet("ZONE-CO2-HI", zone_air_co2=1150.0)  # under the 1200 ppm default
+    _quiet("ZONE-CO2-HI", zone_air_co2=950.0)  # under the 1000 ppm default
+    _faults("ZONE-CO2-HI", zone_air_co2=1050.0)
 
 
 def test_co2_unoccupied_is_not_assessed():
@@ -126,6 +127,34 @@ def test_rh_air_handler_fan_command_stands_in_for_a_missing_status():
 def test_rh_air_handler_with_no_fan_point_is_not_assessed():
     _quiet("ZONE-RH", zone_air_relative_humidity=None, return_air_relative_humidity=75.0, supply_fan_operating_status=None,
            supply_fan_command=None)
+
+
+def test_rh_air_handler_fan_command_below_half_counts_as_running():
+    """#1991 review 10: the SQL tested command > 0.5, pandas > 0.05; a 0.3 command with no status gave SQL 0 vs pandas 20.42 h."""
+    sql, pandas = _hours("ZONE-RH", zone_air_relative_humidity=None, return_air_relative_humidity=75.0,
+                         supply_fan_operating_status=None, supply_fan_command=0.3)
+    assert sql > 3.0 and sql == pytest.approx(pandas, abs=0.02), (sql, pandas)
+    _quiet("ZONE-RH", zone_air_relative_humidity=None, return_air_relative_humidity=75.0, supply_fan_operating_status=None,
+           supply_fan_command=0.04)
+
+
+def test_rh_air_handler_with_neither_fan_point_is_not_assessed_in_both_engines():
+    """No fan point at all: SQL fault_hours NULL and covered_hours 0; pandas SKIPPED_MISSING_ROLES (never a full-coverage PASS)."""
+    ds = generate(0, 1, 1, "basic")
+    rows = [dict(r) for r in ds.history if r["equipment_id"] == ds.equipment[0]["equipment_id"]][: HOURS * 3600 // ds.step_seconds]
+    for r in rows:
+        r.update({**HEALTHY, "zone_air_relative_humidity": None, "return_air_relative_humidity": 75.0,
+                  "supply_fan_operating_status": None, "supply_fan_command": None})
+    ds = dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        got = ad.run(["ZONE-RH"])["ZONE-RH"]
+    finally:
+        ad.close()
+    assert len(got) == 1 and got[0]["fault_hours"] is None and float(got[0]["covered_hours"]) == 0.0, got
+    ref = reference(ds, ["ZONE-RH"])["ZONE-RH"][ds.equipment[0]["equipment_id"]]
+    assert ref["pandas"] is None and ref["status"] == "SKIPPED_MISSING_ROLES", ref
 
 
 def test_rh_zone_sensor_is_judged_with_the_fan_off():

@@ -4,7 +4,8 @@
 -- Band: 30 to 60 %RH is a commonly used range, tunable per site (healthcare spaces follow ASHRAE 170 and differ).
 -- A zone is judged by its zone_air_relative_humidity. An air handler (no zone sensor) is judged by its
 -- return_air_relative_humidity, and only while its supply fan is proven running (status above 0.05, else command
--- above 0.5; no fan point means not proven). Occupancy is VAV-1's: with no non-null occupancy_status for the equipment
+-- above 0.05, as pandas). A sample with no fan state at all (no zone sensor, no status, no command) is not assessed: it
+-- leaves the covered time, and an equipment with no fan point at all gives fault_hours NULL and covered_hours 0. Occupancy is VAV-1's: with no non-null occupancy_status for the equipment
 -- the equipment is NOT_ASSESSED_NO_OCCUPANCY (raw_fault 0). A missing humidity sample is unknown: never a fault.
 WITH j AS (
   SELECT
@@ -15,9 +16,15 @@ WITH j AS (
     CASE
       WHEN zone_air_relative_humidity IS NOT NULL THEN 1
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.05 THEN 1 ELSE 0 END
       ELSE 0
-    END AS judged
+    END AS judged,
+    CASE
+      WHEN zone_air_relative_humidity IS NOT NULL
+        OR supply_fan_operating_status IS NOT NULL
+        OR supply_fan_command IS NOT NULL
+      THEN 1 ELSE 0
+    END AS assessed
   FROM history
   WHERE COALESCE(zone_air_relative_humidity, return_air_relative_humidity) IS NOT NULL
 ),
@@ -26,6 +33,7 @@ h AS (
     equipment_id,
     timestamp_utc,
     occupancy_status,
+    assessed,
     MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
     CAST(CASE WHEN judged = 1 AND (rh < {{RH_LO}} OR rh > {{RH_HI}}) THEN 1 ELSE 0 END AS INT) AS band_fault
   FROM j
@@ -34,6 +42,7 @@ base AS (
   SELECT
     equipment_id,
     timestamp_utc,
+    assessed,
     CAST(CASE
       WHEN {{REQUIRE_OCCUPIED}} >= 0.5
        AND has_occupancy = 0
@@ -60,7 +69,8 @@ elapsed_hold AS (
   SELECT
     stepped.*,
     CASE
-      WHEN stepped.dt_seconds IS NULL
+      WHEN stepped.assessed = 0
+        OR stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
       THEN 0.0
@@ -111,13 +121,15 @@ final AS (
   SELECT
     equipment_id,
     held_seconds,
+    assessed,
     timestamp_utc,
     CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
   FROM ranked
 )
 SELECT
   equipment_id,
-  SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
+  CASE WHEN SUM(assessed) = 0 THEN NULL
+       ELSE SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
   SUM(held_seconds) / 3600.0 AS covered_hours,
   100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(held_seconds), 0.0) AS fault_pct
 FROM final

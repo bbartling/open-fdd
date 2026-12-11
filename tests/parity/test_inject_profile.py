@@ -20,7 +20,7 @@ from open_fdd.parity import Policy, generate
 from open_fdd.parity.dataset import INJECT_EQUIPS, inject_rules
 
 #: the rules with 0 fault hours in both engines on the basic 2 x 7 dataset (the "No fault" cells of the parity notebooks)
-TARGETS = ("AHU-DUCTHI", "CHW-3", "CHW-4", "CW-OPT-1", "ECON-5", "ECON-6", "FC13-SAT-HIGH", "FC15", "FC4", "FCU-CLG-COIL",
+TARGETS = ("AHU-DUCTHI", "CHW-3", "CHW-4", "CW-OPT-1", "ECON-5", "ECON-6", "FC13-SAT-HIGH", "FC15", "FC4", "FCU-CLG-COIL", "FCU-CO2-DAMPER",
            "FCU-DAMPER-POS", "FCU-DEADBAND", "FCU-SENSOR-NULL", "FCU-VALVE-PASS-HTG", "FILTER-LOAD", "PID-HUNT-1", "SCHED-247",
            "SHORT-CYCLE", "SV-SPIKE", "SV-STALE", "VAV-3", "VAV-4", "WX-1", "XS-CLIP", "XS-COPY", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP")
 SQL_ONLY: set[str] = set()   # targets without a pandas twin (none today); they only need SQL hours
@@ -50,7 +50,7 @@ def test_inject_needs_four_units_and_two_days():
 
 def test_inject_leaves_the_basic_rows_outside_its_windows_alone():
     base, inj = generate(0, 4, 2, "basic"), generate(0, 4, 2, "inject")
-    assert len(base.history) == len(inj.history) and len(inj.meta["inject"]["windows"]) == 25
+    assert len(base.history) == len(inj.history) and len(inj.meta["inject"]["windows"]) == 26
     # AHU-2 (the sick unit) carries no window: its rows are the basic rows
     assert [r for r in base.history if r["equipment_id"] == "AHU-2"] == [r for r in inj.history if r["equipment_id"] == "AHU-2"]
     assert inj.history_columns == base.history_columns

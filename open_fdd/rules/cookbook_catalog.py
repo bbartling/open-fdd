@@ -1261,7 +1261,7 @@ def fc14(d, p, poll):
     raw = (
         d["cooling_coil_inlet_air_temperature"].notna() & d["cooling_coil_outlet_air_temperature"].notna()
         & (delta >= tol)
-        & (((econ > econ_min) & (clg < clg_inactive)) | ((htg > htg_on) & (fan > 0)))
+        & (clg < clg_inactive) & ((econ > econ_min) | ((htg > htg_on) & (fan > 0)))  # GL36 OS#1 has cooling off: an open cooling valve is an active coil
     )
     return _gl36_fault(raw, d, p, poll)
 
@@ -1436,7 +1436,7 @@ def zone_co2_hi(d, p, poll):
     """ZONE-CO2-HI: zone CO2 above the indicator level while occupied (the VAV-1 occupancy rule)."""
     co2 = _num_col(d, "zone_air_co2")
     occupied, _src = vav1_occupied_mask(d, p)
-    return co2.notna() & (co2 > _f(p, "co2_high_ppm", 1200.0)) & occupied
+    return co2.notna() & (co2 > _f(p, "co2_high_ppm", 1000.0)) & occupied
 
 
 def zone_rh(d, p, poll):
@@ -1444,7 +1444,11 @@ def zone_rh(d, p, poll):
     while its supply fan is proven running."""
     zone = _num_col(d, "zone_air_relative_humidity")
     rh = zone.where(zone.notna(), _num_col(d, "return_air_relative_humidity"))
-    judged = zone.notna() | _fcu_fan_on(d)
+    # the SQL fan test: status above 0.05, else command above 0.05 (a sample with neither is not judged)
+    status = _num_col(d, "supply_fan_operating_status")
+    command = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else status * float("nan")
+    fan_on = (status > 0.05).where(status.notna(), command > 0.05)
+    judged = zone.notna() | fan_on.fillna(False).astype(bool)
     occupied, _src = vav1_occupied_mask(d, p)
     return rh.notna() & judged & ((rh < _f(p, "rh_lo", 30.0)) | (rh > _f(p, "rh_hi", 60.0))) & occupied
 
@@ -2634,17 +2638,17 @@ RULES: list[CookbookRule] = [
         optional_roles=["occupancy_status"], confirm_seconds=900),
     CookbookRule("ZONE-CO2-HI", "Zone CO2 high", "vav", ["vav", "zone_other", "heatpump", "baseboard"],
         ["zone_air_co2"],
-        "Zone CO2 above co2_high_ppm (1200 ppm, about 700 ppm over a typical outdoor level; ASHRAE 62.1 practice, an indicator, not a limit) "
+        "Zone CO2 above co2_high_ppm (1000 ppm, about 600 ppm over a 400 ppm outdoor level; an indicator, not an ASHRAE 62.1 limit; tunable) "
         "while occupied. No occupancy source: not assessed.",
         zone_co2_hi, params=[
-            CookbookParam("co2_high_ppm", "High CO₂", "ppm", 600, 2000, 50, 1200),
+            CookbookParam("co2_high_ppm", "High CO₂", "ppm", 600, 2000, 50, 1000),
             CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),
             CONFIRM_PARAM()],
         optional_roles=["occupancy_status"], confirm_seconds=900),
     CookbookRule("ZONE-RH", "Zone humidity out of range", "vav", ["vav", "zone_other", "heatpump", "baseboard", "ahu"],
         [],
         "RH outside rh_lo to rh_hi (30 to 60 %RH, a common band; ASHRAE 170 spaces differ) while occupied. Zones use zone RH, air handlers "
-        "return RH while the supply fan runs. No occupancy source: not assessed.",
+        "return RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source: not assessed.",
         zone_rh, params=[
             CookbookParam("rh_lo", "Humidity low", "PERCENT_RH", 10, 45, 1, 30),
             CookbookParam("rh_hi", "Humidity high", "PERCENT_RH", 50, 90, 1, 60),
@@ -2655,7 +2659,7 @@ RULES: list[CookbookRule] = [
     CookbookRule("ZONE-TEMP-SP", "Zone temperature vs setpoint", "vav", ["vav", "zone_other", "heatpump", "baseboard"],
         ["zone_air_temperature"],
         "Zone temperature beyond its cooling or heating setpoint by temp_tol (2.8 K; ASHRAE 55) while occupied; a lone effective setpoint "
-        "judges both sides. VAV-1 scores a fixed band instead. No occupancy source: not assessed.",
+        "judges both sides. VAV-1 scores a fixed band instead. An implausible reading faults here too: SV-RANGE flags the root cause. No occupancy source: not assessed.",
         zone_temp_sp, params=[
             CookbookParam("temp_tol", "Setpoint tolerance", "K", 0.555556, 5.555556, 0.277778, 2.777778),
             CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),

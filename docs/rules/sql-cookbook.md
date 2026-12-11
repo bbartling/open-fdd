@@ -881,11 +881,10 @@ CHW coil ΔT when inactive (GL36 L)
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `cooling_valve_position_command` | `cooling_valve_position_command` | `cooling_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
-| `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
-| `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
-| `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
-| `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `cooling_coil_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `cooling_coil_outlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -894,18 +893,15 @@ CHW coil ΔT when inactive (GL36 L)
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
-| `clg_inactive_max` † | Cooling inactive max | 10 | 0 | 50 | % |
-| `clg_on_min` | Cooling on min | 1 | 0 | 100 | % |
+| `clg_inactive_max` | Cooling inactive max | 10 | 0 | 50 | % |
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
 | `delta_supply_fan` | Supply-fan delta | 0.305556 | 0 | 2.77778 | K |
-| `econ_min_pos` † | Econ damper min pos | 5 | 0 | 50 | % |
-| `eps_ccet` † | CHW coil entering eps | 0.638889 | 0 | 5.55556 | K |
-| `eps_cclt` † | CHW coil leaving eps | 0.638889 | 0 | 5.55556 | K |
-| `htg_on_min` † | Heating on min | 1 | 0 | 100 | % |
+| `econ_min_pos` | Econ damper min pos | 5 | 0 | 50 | % |
+| `eps_ccet` | CHW coil entering eps | 0.638889 | 0 | 5.55556 | K |
+| `eps_cclt` | CHW coil leaving eps | 0.638889 | 0 | 5.55556 | K |
+| `htg_on_min` | Heating on min | 1 | 0 | 100 | % |
 | `mix_tol` | Legacy master sensor tolerance (sets all eps values) | 0.638889 | 0 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
@@ -917,7 +913,7 @@ CHW coil ΔT when inactive (GL36 L)
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#fc14)
+**Parity** [match](parity.html#fc14)
 
 
 ### FC15 {#fc15}
@@ -2112,7 +2108,7 @@ Reheat valve stuck / no temp rise
 
 ### ZONE-CO2-HI {#zone-co2-hi}
 
-Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor level (ASHRAE 62.1 practice; an indicator, not a limit). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+Zone CO2 above 1000 ppm while occupied, about 600 ppm over a 400 ppm outdoor level (an indicator, not an ASHRAE 62.1 limit; tunable). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
 
 **Priority** P1 · **Equipment** `vav`, `zone_other`, `heatpump`, `baseboard` · **Confirm** 15 min · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/zone_co2_hi.sql) · [pandas twin](pandas-cookbook.html#zone-co2-hi)
 
@@ -2127,7 +2123,7 @@ Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor lev
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
-| `co2_high_ppm` | High CO2 | 1200 | 600 | 2000 | ppm |
+| `co2_high_ppm` | High CO2 | 1000 | 600 | 2000 | ppm |
 | `confirm_min` | Fault confirm delay | 15 | 0 | 60 | min |
 | `require_occupied` | Require occupied | 1 | 0 | 1 | 0/1 |
 
@@ -2145,7 +2141,7 @@ Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor lev
 
 ### ZONE-RH {#zone-rh}
 
-Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
 
 **Priority** P1 · **Equipment** `vav`, `zone_other`, `heatpump`, `baseboard`, `ahu` · **Confirm** 15 min · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/zone_rh.sql) · [pandas twin](pandas-cookbook.html#zone-rh)
 
@@ -2182,7 +2178,7 @@ Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; A
 
 ### ZONE-TEMP-SP {#zone-temp-sp}
 
-Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. An implausible sensor reading (a planted 80 degC) faults here too, and SV-RANGE flags the root cause. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
 
 **Priority** P1 · **Equipment** `vav`, `zone_other`, `heatpump`, `baseboard` · **Confirm** 15 min · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/zone_temp_sp.sql) · [pandas twin](pandas-cookbook.html#zone-temp-sp)
 
@@ -3530,12 +3526,7 @@ Average zone temperature per equipment
 
 **Parameters**
 
-| Parameter | Label | Default | Min | Max | SI unit |
-|---|---|---:|---:|---:|---|
-| `zone_t_hi` † | Zone comfort high (reference) | 24.4444 | 22.2222 | 29.4444 | °C |
-| `zone_t_lo` † | Zone comfort low (reference) | 20 | 15.5556 | 22.2222 | °C |
-
-† informational: this control has no effect in the SQL template.
+_None._
 
 **Outputs**
 

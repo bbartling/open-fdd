@@ -1487,7 +1487,7 @@
   },
   {
    "id": "ZONE-CO2-HI",
-   "description": "Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor level (ASHRAE 62.1 practice; an indicator, not a limit). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "description": "Zone CO2 above 1000 ppm while occupied, about 600 ppm over a 400 ppm outdoor level (an indicator, not an ASHRAE 62.1 limit; tunable). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
    "sql_file": "zone_co2_hi.sql",
    "priority": "P1",
    "equipment_kinds": [
@@ -1505,7 +1505,7 @@
    "unmapped_roles": [],
    "confirm_seconds": 900,
    "parameters": {
-    "co2_high_ppm": 1200,
+    "co2_high_ppm": 1000,
     "require_occupied": 1.0,
     "confirm_seconds": 900
    },
@@ -1514,7 +1514,7 @@
   },
   {
    "id": "ZONE-RH",
-   "description": "Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "description": "Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
    "sql_file": "zone_rh.sql",
    "priority": "P1",
    "equipment_kinds": [
@@ -1545,7 +1545,7 @@
   },
   {
    "id": "ZONE-TEMP-SP",
-   "description": "Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "description": "Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. An implausible sensor reading (a planted 80 degC) faults here too, and SV-RANGE flags the root cause. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
    "sql_file": "zone_temp_sp.sql",
    "priority": "P1",
    "equipment_kinds": [
@@ -1610,10 +1610,7 @@
    "optional_roles": [],
    "unmapped_roles": [],
    "confirm_seconds": 0,
-   "parameters": {
-    "zone_t_lo": 20.0,
-    "zone_t_hi": 24.444444444
-   },
+   "parameters": {},
    "operating_status": "exempt",
    "run_proof_note": "zone statistic, not an equipment fault"
   },
@@ -2439,14 +2436,13 @@
     "ahu"
    ],
    "required_roles": [
-    "cooling_valve_position_command"
+    "cooling_valve_position_command",
+    "cooling_coil_inlet_air_temperature",
+    "cooling_coil_outlet_air_temperature"
    ],
    "optional_roles": [
-    "cooling_coil_inlet_air_temperature",
-    "cooling_coil_outlet_air_temperature",
-    "mixed_air_temperature",
-    "discharge_air_temperature",
     "outdoor_air_intake_damper_position_command",
+    "heating_valve_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
@@ -2454,7 +2450,6 @@
    "unmapped_roles": [],
    "confirm_seconds": 600,
    "parameters": {
-    "clg_on_min": 1.0,
     "require_run_proof": 1.0,
     "htg_on_min": 1.0,
     "eps_cclt": 0.638888889,

@@ -459,7 +459,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "FC14"
+   "known_difference": null
   },
   "FC15": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC15]",

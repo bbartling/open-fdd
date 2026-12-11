@@ -738,6 +738,18 @@ def run_cookbook_rule(
                 params_fingerprint=fp,
             )
 
+        if rule.id == "ZONE-RH":
+            # #1991: an air handler (return-air RH, no zone sensor) with no fan point bound cannot prove the fan: not assessed,
+            # as the SQL (fault_hours NULL). A zone sensor path is unchanged.
+            def _any(col):
+                return col in d.columns and bool(pd.to_numeric(d[col], errors="coerce").notna().any())
+
+            if not _any("zone_air_relative_humidity") and _any("return_air_relative_humidity")                     and not _any("supply_fan_operating_status") and not _any("supply_fan_command"):
+                return skipped(
+                    rule.id, equipment_id, ["supply_fan_operating_status|supply_fan_command"],
+                    site_id=sid, building_id=bid, equipment_type=eq_type, params_fingerprint=fp,
+                )
+
         proof_ok = None
         if run_proof_gate_on(rule.id, params, require_operational_gates):
             # #1608: the one run-proof gate. No proof bound or resolvable -> SKIPPED no_run_proof, never a silent PASS.

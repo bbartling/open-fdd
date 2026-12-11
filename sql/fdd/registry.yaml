@@ -95,7 +95,7 @@ rules:
   run_proof_note: zone air quality while occupied; independent of the air handler running
   sql_file: zone_co2_hi.sql
   pandas_function: zone_co2_hi
-  description: Zone CO2 above 1200 ppm while occupied, about 700 ppm over a typical outdoor level (ASHRAE 62.1 practice; an indicator, not a limit). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  description: Zone CO2 above 1000 ppm while occupied, about 600 ppm over a 400 ppm outdoor level (an indicator, not an ASHRAE 62.1 limit; tunable). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
   required_roles:
   - zone_air_co2
   optional_roles:
@@ -112,7 +112,7 @@ rules:
   parameters:
     co2_high_ppm:
       label: High CO2
-      default: 1200
+      default: 1000
       min: 600
       max: 2000
       step: 50
@@ -151,7 +151,7 @@ rules:
   run_proof_note: 'a zone is judged on its own humidity sensor; an air handler is judged on return-air humidity only while its supply fan is proven running (status above 0.05, else command above 0.5)'
   sql_file: zone_rh.sql
   pandas_function: zone_rh
-  description: Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  description: Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
   required_roles: []
   optional_roles:
   - zone_air_relative_humidity
@@ -219,7 +219,7 @@ rules:
   run_proof_note: zone comfort while occupied; independent of the air handler running
   sql_file: zone_temp_sp.sql
   pandas_function: zone_temp_sp
-  description: Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  description: Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. An implausible sensor reading (a planted 80 degC) faults here too, and SV-RANGE flags the root cause. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
   required_roles:
   - zone_air_temperature
   optional_roles:
@@ -338,27 +338,13 @@ rules:
   parity_status: sql_screening
   delete_python_candidate: false
   confirm_seconds: 0
-  parameters:
-    zone_t_lo:
-      label: Zone comfort low (reference)
-      default: 20.0
-      min: 15.555555556
-      max: 22.222222222
-      step: 0.277777778
-      unit: DEG_C
-      kind: absolute_temperature
-      frontend_control: slider
-      sql_placeholder: ZONE_T_LO
-    zone_t_hi:
-      label: Zone comfort high (reference)
-      default: 24.444444444
-      min: 22.222222222
-      max: 29.444444444
-      step: 0.277777778
-      unit: DEG_C
-      kind: absolute_temperature
-      frontend_control: slider
-      sql_placeholder: ZONE_T_HI
+  parameters: {}
+  legacy_parameters:
+    aliases: {}
+    retired:
+    - zone_t_lo
+    - zone_t_hi
+    note: The comfort band keys had no effect (the rule is a plain statistic); a saved value is ignored (#1914).
 - rule_id: ZONE-COMFORT-PCT
   operating_status: exempt
   run_proof_note: zone comfort statistic, not an equipment fault
@@ -2441,12 +2427,11 @@ rules:
   description: CHW coil ΔT when inactive (GL36 L)
   required_roles:
   - cooling_valve_position_command
-  optional_roles:
   - cooling_coil_inlet_air_temperature
   - cooling_coil_outlet_air_temperature
-  - mixed_air_temperature
-  - discharge_air_temperature
+  optional_roles:
   - outdoor_air_intake_damper_position_command
+  - heating_valve_position_command
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
@@ -2461,16 +2446,6 @@ rules:
   delete_python_candidate: false
   confirm_seconds: 600
   parameters:
-    clg_on_min:
-      label: Cooling on min
-      default: 1.0
-      min: 0.0
-      max: 100.0
-      step: 1.0
-      unit: PERCENT
-      kind: percent
-      frontend_control: slider
-      sql_placeholder: CLG_ON_MIN
     require_run_proof:
       label: Require motor status
       default: 1.0
@@ -2565,6 +2540,7 @@ rules:
     aliases: {}
     retired:
     - fan_on_min
+    - clg_on_min
     note: Boolean start/stop thresholds (fan_on_min and the like) are retired; a saved value is ignored (#1812).
 - rule_id: FC15
   equipment_kinds:
