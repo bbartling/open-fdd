@@ -178,6 +178,10 @@
    "type": "double"
   },
   {
+   "name": "outdoor_air_intake_minimum",
+   "type": "double"
+  },
+  {
    "name": "outdoor_air_intake_relative_humidity",
    "type": "double"
   },

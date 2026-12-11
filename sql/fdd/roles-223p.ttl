@@ -685,6 +685,19 @@ ofdd:outdoor_air_intake_damper_position_command a ofdd:PointRole ;
     ofdd:ruleInput true ;
     ofdd:writable "model" .
 
+ofdd:outdoor_air_intake_minimum a ofdd:PointRole ;
+    rdfs:label "outdoor_air_intake_minimum" ;
+    ofdd:grounding "s223" ;
+    ofdd:propertyClass s223:QuantifiableActuatableProperty ;
+    ofdd:connectionRole s223:Role-OutdoorAirIntake ;
+    ofdd:medium s223:Fluid-Air ;
+    ofdd:quantityKind quantitykind:DimensionlessRatio ;
+    ofdd:aspect s223:Aspect-Minimum ;
+    ofdd:appliesTo s223:AirHandlingUnit ;
+    ofdd:unit unit:PERCENT ;
+    ofdd:ruleInput true ;
+    ofdd:writable "never" .
+
 ofdd:outdoor_air_intake_relative_humidity a ofdd:PointRole ;
     rdfs:label "outdoor_air_intake_relative_humidity" ;
     ofdd:grounding "s223" ;

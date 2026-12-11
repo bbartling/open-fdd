@@ -502,15 +502,17 @@ Low estimated OA fraction
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
 | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 
 **Parameters**
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
+| `oa_min_margin_pct` | Margin below the bound minimum OA (percentage points) | 5 | 0 | 20 | % |
 | `oa_min_pct` | Min OA percent | 21 | 5 | 40 | % |
 | `oat_rat_delta_min` | Min \|RAT−OAT\| for OA-fraction estimate (Δ°C) | 1.22222 | 0.277778 | 5.55556 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
@@ -1386,6 +1388,7 @@ Low OA fraction
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 
 **Parameters**
 
@@ -1393,6 +1396,7 @@ Low OA fraction
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 15 | 0 | 60 | min |
 | `min_oa_frac` | Min OA percent | 15 | 5 | 40 | % |
+| `oa_min_margin_pct` | Margin below the bound minimum OA (percentage points) | 5 | 0 | 20 | % |
 | `oat_rat_guard` | OAT/RAT guard | 1.22222 | 0.277778 | 3.33333 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
 

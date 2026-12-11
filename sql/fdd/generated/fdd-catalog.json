@@ -739,6 +739,22 @@
    "binding_scope": "own",
    "scale": "PERCENT"
   },
+  "outdoor_air_intake_minimum": {
+   "name": "outdoor_air_intake_minimum",
+   "classes": [],
+   "markers": [
+    "min",
+    "outside",
+    "air",
+    "sp"
+   ],
+   "optional": [],
+   "forbid": [
+    "max"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
   "outdoor_air_intake_relative_humidity": {
    "name": "outdoor_air_intake_relative_humidity",
    "classes": [
@@ -1968,19 +1984,20 @@
    "required_roles": [
     "mixed_air_temperature",
     "return_air_temperature",
-    "outdoor_air_intake_temperature",
-    "supply_fan_command"
+    "outdoor_air_intake_temperature"
    ],
    "optional_roles": [
     "supply_fan_operating_status",
     "supply_fan_command",
-    "operating_status"
+    "operating_status",
+    "outdoor_air_intake_minimum"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 600,
    "parameters": {
     "require_run_proof": 1.0,
     "oa_min_pct": 21.0,
+    "oa_min_margin_pct": 5.0,
     "oat_rat_delta_min": 1.222222,
     "confirm_seconds": 600
    },
@@ -2679,7 +2696,8 @@
    "optional_roles": [
     "supply_fan_operating_status",
     "supply_fan_command",
-    "operating_status"
+    "operating_status",
+    "outdoor_air_intake_minimum"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 900,
@@ -2687,6 +2705,7 @@
     "require_run_proof": 1.0,
     "confirm_seconds": 900.0,
     "min_oa_frac": 15.0,
+    "oa_min_margin_pct": 5.0,
     "oat_rat_guard": 1.222222
    },
    "operating_status": "gated"

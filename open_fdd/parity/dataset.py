@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 11
+GENERATOR_VERSION = 12
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -236,6 +236,8 @@ class _Signals:
         if col == "discharge_air_volume_flow_rate":
             return 56.63364 + 14.15841 * w(i, 90) if sick else 117.98675 + 37.75576 * w(i, 130)
         if col == "discharge_air_volume_flow_rate_minimum": return 70.79205
+        # #1999: an optional AHU role, unbound in the standard datasets (ECON-4 and OA-1 use their defaults); test_oa_min_role.py binds it
+        if col == "outdoor_air_intake_minimum": return None
         if col == "zone_air_co2": return 600 + 400 * abs(w(i, 140)) + (150 if occ else 0)
         if col == "cooling_coil_inlet_air_temperature": return 15.555555555556 + 1.666666666667 * w(i, 50)
         if col == "cooling_coil_outlet_air_temperature":

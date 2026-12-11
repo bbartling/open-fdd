@@ -1767,7 +1767,8 @@
       "optional_roles": [
         "supply_fan_operating_status",
         "supply_fan_command",
-        "operating_status"
+        "operating_status",
+        "outdoor_air_intake_minimum"
       ],
       "output_columns": [
         "equipment_id",
@@ -1791,6 +1792,21 @@
           "sql_placeholder": "CONFIRM_SECONDS",
           "step": 5.0,
           "unit": "MIN"
+        },
+        "oa_min_margin_pct": {
+          "control": "slider",
+          "default": 5.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "oa_min_margin_pct",
+          "kind": "percent",
+          "label": "Margin below the bound minimum OA (percentage points)",
+          "max": 20.0,
+          "min": 0.0,
+          "sql_placeholder": "OA_MIN_MARGIN_PCT",
+          "step": 1.0,
+          "unit": "PERCENT"
         },
         "oa_min_pct": {
           "control": "slider",
@@ -1843,6 +1859,7 @@
         "CONFIRM_ROWS",
         "FAN_ON_MIN",
         "OAT_RAT_DELTA_MIN",
+        "OA_MIN_MARGIN_PCT",
         "OA_MIN_PCT",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
@@ -1853,8 +1870,7 @@
       "required_roles": [
         "mixed_air_temperature",
         "return_air_temperature",
-        "outdoor_air_intake_temperature",
-        "supply_fan_command"
+        "outdoor_air_intake_temperature"
       ],
       "rule_id": "ECON-4",
       "sql_file": "econ4_low_oa_frac.sql",
@@ -5937,7 +5953,8 @@
       "optional_roles": [
         "supply_fan_operating_status",
         "supply_fan_command",
-        "operating_status"
+        "operating_status",
+        "outdoor_air_intake_minimum"
       ],
       "output_columns": [
         "equipment_id",
@@ -5974,6 +5991,21 @@
           "max": 40.0,
           "min": 5.0,
           "sql_placeholder": "MIN_OA_FRAC",
+          "step": 1.0,
+          "unit": "PERCENT"
+        },
+        "oa_min_margin_pct": {
+          "control": "slider",
+          "default": 5.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "oa_min_margin_pct",
+          "kind": "percent",
+          "label": "Margin below the bound minimum OA (percentage points)",
+          "max": 20.0,
+          "min": 0.0,
+          "sql_placeholder": "OA_MIN_MARGIN_PCT",
           "step": 1.0,
           "unit": "PERCENT"
         },
@@ -6014,6 +6046,7 @@
         "FAN_ON_MIN",
         "MIN_OA_FRAC",
         "OAT_RAT_GUARD",
+        "OA_MIN_MARGIN_PCT",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "STARTUP_DELAY_ROWS_PRECEDING"
@@ -6023,8 +6056,7 @@
       "required_roles": [
         "mixed_air_temperature",
         "return_air_temperature",
-        "outdoor_air_intake_temperature",
-        "supply_fan_command"
+        "outdoor_air_intake_temperature"
       ],
       "rule_id": "OA-1",
       "sql_file": "oa1_low_oa_frac.sql",

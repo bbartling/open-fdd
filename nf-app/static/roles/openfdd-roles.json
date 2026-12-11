@@ -3278,6 +3278,60 @@
    ]
   },
   {
+   "role": "outdoor_air_intake_minimum",
+   "grounding": "s223",
+   "s223": {
+    "property_class": "s223:QuantifiableActuatableProperty",
+    "roles": [
+     "s223:Role-OutdoorAirIntake"
+    ],
+    "medium": "s223:Fluid-Air",
+    "quantity_kind": "quantitykind:DimensionlessRatio",
+    "aspects": [
+     "s223:Aspect-Minimum"
+    ],
+    "applies_to": [
+     "s223:AirHandlingUnit"
+    ]
+   },
+   "unit": "unit:PERCENT",
+   "value_type": "number",
+   "range": [
+    0,
+    100
+   ],
+   "derived": false,
+   "writable": "never",
+   "haystack": {
+    "kind": "Number",
+    "unit": "%",
+    "classes": [],
+    "markers": [
+     "min",
+     "outside",
+     "air",
+     "sp"
+    ],
+    "optional": [],
+    "forbid": [
+     "max"
+    ],
+    "binding_scope": "own",
+    "conformance": "standard"
+   },
+   "rule_input": true,
+   "consumers": {
+    "open-fdd": "read",
+    "open-hvac-edge": "read"
+   },
+   "legacy_keys": [],
+   "aliases": [
+    "minimum_outside_air_fraction",
+    "outdoor_air_fraction_minimum"
+   ],
+   "note": "The AHU's minimum outdoor-air fraction, PERCENT 0-100 (10 = 10 %), never written. Optional on ECON-4 and OA-1: a sample's fault threshold is this minimum less oa_min_margin_pct, else the rule default. Where ventilation is reset (CO2 DCV) bind the effective current minimum if the controller publishes it; a static design value alarms legitimate resets. Not the damper minimum position."
+  },
+  {
    "role": "outdoor_air_intake_relative_humidity",
    "grounding": "s223",
    "s223": {
