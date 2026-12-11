@@ -17,8 +17,8 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 |---|---:|
 | SQL rules | **86** |
 | With a pandas twin | **80** |
-| Match on the synthetic suite | **75** |
-| Known divergence | **5** |
+| Match on the synthetic suite | **76** |
+| Known divergence | **4** |
 | SQL only (no twin) | **6** |
 
 **Units.** Parity is checked in SI. Imperial input is converted to SI at ingest, so SQL on imperial input equals SQL on SI input by
@@ -103,7 +103,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | known divergence | Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854. |
 | <a id="sv-spike"></a>[SV-SPIKE](sql-cookbook.html#sv-spike) | match |  |
 | <a id="sv-stale"></a>[SV-STALE](sql-cookbook.html#sv-stale) | match |  |
-| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | known divergence | The request-count comparison differs: SQL faults when the count is at or below request_lo (`<=`, as TRIM-3 and TRIM-4), pandas only when it is below (`<`). The fan is still a difference: the SQL computes fan_on but never uses it (it gates on the run proof only), pandas gates on the operational (fan) gate; handled in #1981. Tracked in the TRIM-1 request_lo issue (#1980). |
+| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | match |  |
 | <a id="trim-3"></a>[TRIM-3](sql-cookbook.html#trim-3) | match |  |
 | <a id="trim-4"></a>[TRIM-4](sql-cookbook.html#trim-4) | match |  |
 | <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | SQL only | aggregate or utility analytic, no pandas function |
@@ -139,7 +139,6 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 | [CW-FAN-1](#cw-fan-1) | all | 0.3333 h &plusmn; 0.01 | 2.5 h &plusmn; 0.01 |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
-| [TRIM-1](#trim-1) | all | 18.6667 h &plusmn; 0.01 | 107.917 h &plusmn; 0.01 |
 | [VAV-1](#vav-1) | edge | - | - |
 | [VAV-REHEAT](#vav-reheat) | stress-only | 0 h &plusmn; 0.01 | 0.1667 h &plusmn; 0.01 |
 

@@ -2010,7 +2010,7 @@ def trim1(d, p, poll):
     req_lo = _f(p, "request_lo", 1.0)
     return (
         d["discharge_air_static_pressure"].notna() & d["discharge_air_static_pressure_reset_request_count"].notna()
-        & (d["discharge_air_static_pressure"] > duct_hi) & (d["discharge_air_static_pressure_reset_request_count"] < req_lo)
+        & (d["discharge_air_static_pressure"] > duct_hi) & (d["discharge_air_static_pressure_reset_request_count"] <= req_lo)
     )
 
 

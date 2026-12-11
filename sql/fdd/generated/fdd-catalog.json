@@ -3300,11 +3300,10 @@
     "ahu"
    ],
    "required_roles": [
-    "discharge_air_static_pressure"
+    "discharge_air_static_pressure",
+    "discharge_air_static_pressure_reset_request_count"
    ],
    "optional_roles": [
-    "discharge_air_static_pressure_setpoint",
-    "discharge_air_static_pressure_reset_request_count",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
