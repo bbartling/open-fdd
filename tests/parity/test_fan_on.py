@@ -116,6 +116,42 @@ def test_cmd1_compares_the_two_fan_on_states(status, command, mismatch):
     assert (pandas > 0) == mismatch
 
 
+#: AHU-DUCTHI (#2001): the same gate as every fan-state rule where the fan state is known (status, else command); the duct
+#: static pressure stands in only where neither fan point has a sample (the SQL ``fan_on IS NULL`` branch), never over a
+#: proven-off fan (LBNL off-schedule hours: fan command 100 %, status 0, frozen static: SQL 0 h, pandas 62.75 h).
+DUCTHI = dict(discharge_air_static_pressure=600.0, discharge_air_static_pressure_setpoint=250.0)
+DUCTHI_CASES = {
+    "status_0_command_1": (0.0, 1.0, False),
+    "status_1_command_0": (1.0, 0.0, True),
+    "status_null_command_0.3": (None, 0.3, True),
+    "status_null_command_0": (None, 0.0, False),
+    "status_0.3_command_null": (0.3, None, True),
+    "neither_bound_pressure_stands_in": (None, None, True),
+}
+
+
+@pytest.mark.parametrize("case", sorted(DUCTHI_CASES))
+def test_ahu_ducthi_gates_the_fan_like_sql(case):
+    status, command, fault = DUCTHI_CASES[case]
+    ds = _cmd1(status, command)
+    rows = [dict(r, **DUCTHI) for r in ds.history]
+    sql, pandas = _hours("AHU-DUCTHI", dataclasses.replace(ds, history=rows))
+    assert sql == pytest.approx(pandas, abs=0.02), f"{case}: SQL {sql} h vs pandas {pandas} h"
+    assert (pandas > 0) == fault, f"{case}: expected fault={fault}, pandas {pandas} h"
+
+
+def test_ahu_ducthi_mixed_samples_per_sample():
+    """A status with gaps: the gap samples fall back to the command, per sample, in both engines."""
+    ds = _cmd1(None, None)
+    rows = []
+    for i, r in enumerate(ds.history):
+        status = 0.0 if i % 24 < 12 else None
+        command = 1.0
+        rows.append(dict(r, **DUCTHI, supply_fan_operating_status=status, supply_fan_command=command, operating_status=1.0))
+    sql, pandas = _hours("AHU-DUCTHI", dataclasses.replace(ds, history=rows))
+    assert sql == pytest.approx(pandas, abs=0.02) and pandas > 0
+
+
 def test_one_constant_in_both_engines():
     """FAN_ON_MIN is one number: pandas, the SQL runtime default, the run-proof threshold and the analytics fan filter."""
     defaults = json.loads((ROOT / "sql/fdd/runtime_defaults.json").read_text(encoding="utf-8"))

@@ -2336,8 +2336,8 @@ RULES: list[CookbookRule] = [
         ahu_sat_dev, params=[CookbookParam("sat_dev_err", "SAT deviation", "Δ°C", 0.555556, 8.333333, 0.277778, 2.777778, direction="fewer"), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("AHU-DUCTHI", "Duct static pressure high", "ahu", ["ahu"],
         ["discharge_air_static_pressure", "discharge_air_static_pressure_setpoint"],
-        "Duct static > static SP + margin. Evaluates when fan is proven on OR duct static "
-        "itself exceeds pressure_on_min (catches high static with fan-status off).",
+        "Duct static > static SP + margin. Evaluates when the fan is on (status above FAN_ON_MIN, else command above it); "
+        "only where neither fan point has a sample does duct static above pressure_on_min stand in for the fan.",
         ahu_duct_high,
         params=[
             CookbookParam("duct_high_margin", "High margin", "Pa", 12.442, 248.84, 12.442, 62.21, direction="fewer"),
