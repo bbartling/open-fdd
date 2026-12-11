@@ -85,7 +85,7 @@ The same SI rules as the [SQL cookbook](sql-cookbook.html#units-convention):
 
 **Duct static pressure high** · `ahu` · [`ahu_duct_high`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1336) · [SQL](sql-cookbook.html#ahu-ducthi)
 
-Duct static &gt; static SP + margin. Evaluates when fan is proven on OR duct static itself exceeds pressure_on_min (catches high static with fan-status off).
+Duct static &gt; static SP + margin. Evaluates when the fan is on (status above FAN_ON_MIN, else command above it); only where neither fan point has a sample does duct static above pressure_on_min stand in for the fan.
 
 **Inputs**
 
