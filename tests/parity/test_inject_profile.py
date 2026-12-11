@@ -1,4 +1,4 @@
-"""The ``inject`` profile makes the 26 rules that ``basic`` never trips fire in both engines (#1854).
+"""The ``inject`` profile makes the rules that ``basic`` never trips fire in both engines (#1854).
 
 On ``basic`` those rules have 0 fault hours in SQL and in pandas, so a pandas == SQL match proves nothing for them. ``inject``
 (``open_fdd.parity.dataset``, 4 units x 2 days) adds one short window per rule: the inputs of the rule's SQL condition, with
@@ -6,7 +6,7 @@ the fan or pump proven on, for longer than the confirm time. The values are unam
 1.0, coil temperatures with in > out), so this measures agreement, not the open gaps (#1906-#1916).
 
 * the SQL leg runs the pack only (a few seconds): every target rule has fault hours;
-* the full leg adds the pandas twins of all 86 rules (minutes): no unlisted divergence, and every target fires in pandas too.
+* the full leg adds the pandas twins of all rules (minutes): no unlisted divergence, and every target fires in pandas too.
   Set ``OPENFDD_PARITY_SLOW=1`` to run it (the heavy parity lanes do); topic-PR CI skips it.
 """
 from __future__ import annotations

@@ -215,3 +215,11 @@ def test_temp_vs_setpoint_does_not_repeat_the_vav1_band():
     low = dict(zone_cooling_air_temperature_setpoint=18.0, zone_heating_air_temperature_setpoint=15.0)
     _faults("ZONE-TEMP-SP", zone_air_temperature=22.5, **low)
     assert _hours("VAV-1", zone_air_temperature=22.5, **low) == (0.0, 0.0)
+
+
+def test_rh_fan_test_uses_the_shared_fan_on_placeholder_not_a_literal():
+    """#1984: the AHU fan test is `{{FAN_ON_MIN}}` (runtime_defaults.json), as the FAN_STATE_RULES; no 0.05 / 0.5 fan literal."""
+    from pathlib import Path
+    sql = (Path(__file__).resolve().parents[2] / "sql/fdd/postgres/rules/zone_rh.sql").read_text(encoding="utf-8")
+    assert sql.count("{{FAN_ON_MIN}}") == 2
+    assert "supply_fan_command > 0" not in sql and "supply_fan_operating_status > 0" not in sql
