@@ -275,8 +275,9 @@ def resolve_conditional(
         fan, src = resolve_fan_running(df)
         return fan, f"fan_{src}"
     if rule_id == "AHU-DUCTHI":
-        # Evaluate when fan is proven on OR duct static itself shows live pressure.
-        # This catches high static while fan-status falsely reports off.
+        # #2001: the shared fan gate (status above FAN_ON_MIN, else command above it) wherever the fan state is known, per
+        # sample, as the SQL ``fan_on``. The live duct static pressure stands in only where NEITHER fan point has a sample
+        # (the SQL ``fan_on IS NULL`` branch); it never overrides a proven-off fan (frozen overnight static).
         fan, src = resolve_fan_running(df)
         default_thr = 49.768  # Pa
         try:
@@ -287,7 +288,11 @@ def resolve_conditional(
             press = pd.to_numeric(df["discharge_air_static_pressure"], errors="coerce").fillna(0).abs() > thr
             if src.startswith("ungated"):
                 return press.fillna(False), "duct_static_pressure"
-            return (fan | press).fillna(False), f"fan_or_duct_static:{src}"
+            known = pd.Series(False, index=df.index)
+            for role in ("supply_fan_operating_status", "supply_fan_command"):
+                if role in df.columns:
+                    known |= pd.to_numeric(df[role], errors="coerce").notna()
+            return fan.where(known, press).fillna(False).astype(bool), f"fan_else_duct_static:{src}"
         return fan, src
     if rule_id == "SV-FLATLINE":
         # Prefer energized periods (fan → pump) to reduce off-period stuck false positives.
