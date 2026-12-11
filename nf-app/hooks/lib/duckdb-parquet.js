@@ -249,13 +249,15 @@ async function viewWindow(conn, root, fromMs, toMs) {
   // The newest batch wins per (kind, point, ts). An arg_max aggregate on purpose, not row_number() OVER (...) = 1: on
   // DuckDB 2.0.1 that window over read_parquet silently dropped rows when the scan ran on several threads (#1973), and the
   // engine runs uncapped. The struct keeps an explicit NULL value (a derived role found unknown) from losing to an older row.
+  // COALESCE(batch_id, ''): arg_max skips a NULL key, so a (kind, point, ts) whose only row had a NULL batch_id would lose
+  // its columns (#1982); such a row still loses to any real batch.
   await conn.run(`CREATE OR REPLACE TEMP VIEW openfdd_window AS
     SELECT point_id, r.date AS date, ts_ms, r.value AS value, r.value_text AS value_text, r.site_id AS site_id,
       r.equipment_id AS equipment_id, r.role AS role, kind, r.unit AS unit, r.batch_id AS batch_id
     FROM (
       SELECT kind, point_id, ts_ms,
         arg_max(struct_pack(date := date, value := value, value_text := value_text, site_id := site_id,
-          equipment_id := equipment_id, role := role, unit := unit, batch_id := batch_id), batch_id) AS r
+          equipment_id := equipment_id, role := role, unit := unit, batch_id := batch_id), COALESCE(batch_id, '')) AS r
       FROM read_parquet(${sqlStr(glob)}, hive_partitioning = true, union_by_name = true)
       WHERE CAST(date AS VARCHAR) >= ${sqlStr(d0)} AND CAST(date AS VARCHAR) <= ${sqlStr(d1)}
         AND ts_ms >= ${Math.trunc(fromMs)} AND ts_ms < ${Math.trunc(toMs)}
