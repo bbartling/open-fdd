@@ -85,13 +85,18 @@ def test_proof_on_a_separate_point_and_percent_unit():
         bare["points"].pop(k)
         bare["series"].pop(k)
     status, notes = _status(bare)
-    assert status == "not-assessed" and "no_run_proof" in notes  # nothing of its own to derive from
-    ans = {**bare, "operating_status": [{"site": "s1", "equip": "AHU-1", "uuid": "feeder-fan", "source": "airRef",
-                                  "unit": "%"}],
-           "run_proof_series": {"feeder-fan": [[t, 80.0] for t in grid]}}
+    assert status == "not-assessed" and ("no_run_proof" in notes or "supply_fan" in notes)  # nothing of its own to derive from
+    feeder = [{"site": "s1", "equip": "AHU-1", "uuid": "feeder-fan", "source": "airRef", "unit": "%"}]
+    ans = {**bare, "operating_status": feeder, "run_proof_series": {"feeder-fan": [[t, 80.0] for t in grid]}}
     df = sd.frames(ans, window_sec=300)[("s1", "AHU-1")]
     assert df["operating_status"].round(6).eq(0.8).all() and df.attrs["run_proof_source"] == "airRef"
-    assert _status(ans)[0] == "fault"  # the feeder proves it runs, so the rule is assessed
+    # the feeder proves the unit runs, but a fan-gated rule also needs the unit's OWN fan state: with neither fan point bound it
+    # is unknown, not on, and the rule is not assessed (#1916); the run proof alone does not stand in for it
+    status, notes = _status(ans)
+    assert status == "not-assessed" and "supply_fan_operating_status|supply_fan_command" in notes
+    # with the unit's own fan status bound, the feeder's proof gates the rule and it is assessed
+    own = _answer(operating_status=feeder, run_proof_series={"feeder-fan": [[t, 80.0] for t in grid]})
+    assert _status(own)[0] == "fault"
 
 
 def test_independent_timestamps_join_exactly():

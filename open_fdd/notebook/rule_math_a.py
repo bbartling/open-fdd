@@ -39,8 +39,8 @@ R("AHU-SIMUL",
 
 R("CMD-1",
   "The supply fan command and the proven fan status should agree. A command with no running fan (failed drive, tripped breaker) or a running fan with no command (hand mode, wrong point) is a controls fault.",
-  r"""c(t)=\big(u_{cmd}(t)\ge 0.05\big)\ \ne\ \big(s(t)>0.5\big)""",
-  [("u_{cmd}", "supply fan command, 0-1"), ("s", "supply fan operating status, 0/1")],
+  r"""c(t)=\big(u_{cmd}(t)>0.05\big)\ \ne\ \big(s(t)>0.05\big)""",
+  [("u_{cmd}", "supply fan command, 0-1"), ("s", "supply fan operating status, 0-1")],
   note="Needs both points. The fan-on gate is not applied: the mismatch itself is the signal.")
 
 R("COIL-PERF",
