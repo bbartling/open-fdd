@@ -19,8 +19,8 @@ def unused(*keys):
 
 
 R("AHU-DUCTHI",
-  "Duct static pressure that stays well above its setpoint over-works the supply fan and can burst or rattle ductwork. The rule also catches high "
-  "static when the fan status point is wrong, because the pressure itself shows the fan is running.",
+  "Duct static pressure that stays well above its setpoint over-works the supply fan and can burst or rattle ductwork. Where neither fan point has "
+  "a sample, the pressure itself shows the fan is running; a proven-off fan is never overridden.",
   r"""c(t)=\begin{cases}0 & F(t)=0\\ P(t)>P_{sp}(t)+m & F(t)=1\\ \lvert P(t)\rvert>P_{on}\ \land\ P(t)>P_{sp}(t)+m & F(t)\text{ unknown}\end{cases}""",
   [("P, P_{sp}", "duct static pressure and its setpoint (`discharge_air_static_pressure`), Pa"),
    ("F", "supply fan proven on (status, else command)"),

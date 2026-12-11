@@ -2462,7 +2462,7 @@
     "pressure_on_min": 49.768
    },
    "operating_status": "exempt",
-   "run_proof_note": "evaluates when the fan is proven on OR the duct static itself shows pressure; a proof gate would hide high static with a failed status"
+   "run_proof_note": "evaluates on its own fan test (status, else command, per sample); the duct static itself stands in only where neither fan point has a sample"
   },
   {
    "id": "AHU-SIMUL",

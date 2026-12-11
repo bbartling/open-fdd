@@ -54,7 +54,7 @@ Rules that are not gated, and why:
 
 | Rule | Why not |
 |---|---|
-| `AHU-DUCTHI` | evaluates when the fan is proven on OR the duct static itself shows pressure; a proof gate would hide high static with a failed status |
+| `AHU-DUCTHI` | evaluates on its own fan test (status, else command, per sample); the duct static itself stands in only where neither fan point has a sample |
 | `AVG-ZONE-TEMP` | zone statistic, not an equipment fault |
 | `CHW-NOLOAD-1` | no-load detection with its own mechanical-cooling proof and a 30 min confirmation that must see off samples |
 | `CMD-1` | command versus status mismatch: the proof is the signal |
