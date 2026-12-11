@@ -116,10 +116,10 @@ UNIT_LABEL = {
     "min": "min", "sec": "s", "h": "h", "L_per_s": "L/s", "Pa": "Pa", "kWh": "kWh", "ppm": "ppm",
     "bool": "0/1", "count": "count", "x": "× (scale)", "unit": "signal units", "%": "%",
     "PERCENT": "%", "DEG_C": "°C", "K": "K", "L-PER-SEC": "L/s", "MIN": "min", "HR": "h", "PA": "Pa",
-    "KiloW-HR": "kWh", "KiloW": "kW", "PPM": "ppm", "NUM": "count", "boolean": "0/1", "SEC": "s",
+    "KiloW-HR": "kWh", "KiloW": "kW", "PPM": "ppm", "PERCENT_RH": "%RH", "NUM": "count", "boolean": "0/1", "SEC": "s",
     "K-PER-HR": "K/h", "A": "A",
 }
-SI_UNITS = {"°C", "Δ°C", "Δ°C/h", "%", "% out", "%/h", "fraction (0-1)", "min", "s", "sec", "h", "L/s", "Pa", "kWh", "kW", "ppm",
+SI_UNITS = {"°C", "Δ°C", "Δ°C/h", "%", "%RH", "% out", "%/h", "fraction (0-1)", "min", "s", "sec", "h", "L/s", "Pa", "kWh", "kW", "ppm",
             "0/1", "count", "× (scale)", "x", "signal units", "eng", "cyc/h", "Δ°C/Δ°C", "A", "", "K", "K/h"}
 
 # --------------------------------------------------------------------------------------------------------------------

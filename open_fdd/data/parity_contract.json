@@ -400,6 +400,9 @@
   "XS-CLIP": 0.0,
   "XS-COPY": 120.0,
   "XS-MIX": 15.0,
-  "ZONE-COMFORT-PCT": 0.0
+  "ZONE-CO2-HI": 15.0,
+  "ZONE-COMFORT-PCT": 0.0,
+  "ZONE-RH": 15.0,
+  "ZONE-TEMP-SP": 15.0
  }
 }

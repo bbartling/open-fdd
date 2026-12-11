@@ -41,6 +41,9 @@ class GateSpec:
 # equipment_energized (fan → pump → compressor). Exceptions that must see off
 # samples: SCHED-1 (unoccupied fan runtime), CMD-1 (cmd/status mismatch),
 # OAT-METEO / WX-1 (weather, not equipment-energized faults).
+#: rules scored only while occupied, with VAV-1's occupancy handling (no model or schedule: NOT_ASSESSED_NO_OCCUPANCY)
+ZONE_OCCUPIED_RULES = ("VAV-1", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP")
+
 RULE_GATES: dict[str, GateSpec] = {
     # SQL sensor sweeps have their own elapsed semantics; only flatline applies
     # the optional point-priority energized condition inside its raw signal.
@@ -79,6 +82,9 @@ RULE_GATES: dict[str, GateSpec] = {
     "MECH-OAT-1": GateSpec("always"),  # needs cold-weather samples even if proof drops
     "CHW-NOLOAD-1": GateSpec("always"),  # confirmation delay is 30 min; do not pre-filter offs
     "VAV-1": GateSpec("conditional"),
+    "ZONE-CO2-HI": GateSpec("conditional"),
+    "ZONE-RH": GateSpec("conditional"),
+    "ZONE-TEMP-SP": GateSpec("conditional"),
     "VAV-2": GateSpec("always"),
     "VAV-3": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-4": GateSpec("control_loop", startup_delay_seconds=300),
@@ -258,7 +264,7 @@ def resolve_conditional(
 ) -> tuple[pd.Series, str]:
     """Point/context-aware gates for CONDITIONAL rules."""
     params = params or {}
-    if rule_id == "VAV-1":
+    if rule_id in ZONE_OCCUPIED_RULES:
         # Comfort band only. Unoccupied setback is VAV-2; do not also require fan/flow.
         from open_fdd.rules.cookbook_catalog import vav1_occupied_mask
 

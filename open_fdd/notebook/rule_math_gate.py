@@ -118,6 +118,10 @@ G("PID-HUNT-1", "The supply fan must be on (status above 0.05, else command abov
 G("VAV-1", "Not gated by run proof or by a fan test. Samples with no zone temperature are dropped (the previous sample is held across them).",
   "Listed known difference (null samples and out-of-range values); with no occupancy point bound both the SQL and the pandas twin report the zone not assessed.")
 G("VAV-2", "Not gated by run proof or by a fan test.")
+G("ZONE-CO2-HI", "Not gated by run proof or by a fan test. Samples with no CO2 reading are dropped (the previous sample is held across them).")
+G("ZONE-RH", "Not gated by run proof. A zone humidity sample always counts; a return-air humidity sample counts only while the supply fan is on "
+  "(its status above 0.05, else its command above 0.5; with neither point bound the fan is not proven and the sample does not count). Samples with no humidity are dropped.")
+G("ZONE-TEMP-SP", "Not gated by run proof or by a fan test. Samples with no zone temperature are dropped (the previous sample is held across them).")
 G("VAV-3", FAN_1 + " The airflow point must be bound.")
 G("VAV-4", "The supply fan must be on: its status above 0.05, else its command above 0.05 (`FAN_ON_MIN`); with no fan point, an airflow above 23.6 L/s (the 50 CFM proof) counts as running, and no airflow is not running. "
   "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, then the sample is not assessed (no fault, not covered time).",

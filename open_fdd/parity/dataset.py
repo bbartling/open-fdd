@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 11
+GENERATOR_VERSION = 12
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -236,7 +236,7 @@ class _Signals:
         if col == "discharge_air_volume_flow_rate":
             return 56.63364 + 14.15841 * w(i, 90) if sick else 117.98675 + 37.75576 * w(i, 130)
         if col == "discharge_air_volume_flow_rate_minimum": return 70.79205
-        if col == "zone_air_co2": return 600 + 400 * abs(w(i, 140)) + (150 if occ else 0)
+        if col == "zone_air_co2": return 450 + 300 * abs(w(i, 140)) + (100 if occ else 0)
         if col == "cooling_coil_inlet_air_temperature": return 15.555555555556 + 1.666666666667 * w(i, 50)
         if col == "cooling_coil_outlet_air_temperature":
             # a cooling valve at or under the FC14 inactive ceiling (10 %) leaves the air as it came (inlet plus small sensor
@@ -795,6 +795,9 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     # AHU-1, day 2
     ("VAV-3", 0, 24.5, 2.0, {**_FAN, "outdoor_air_intake_temperature": 30.0, "terminal_unit_heating_valve_position_command": 80,
                               "discharge_air_volume_flow_rate": 120.0}),
+    # zone CO2 above the FCU-CO2-DAMPER level with the damper shut, in the evening (unoccupied, so ZONE-CO2-HI stays quiet); the
+    # healthy zone CO2 (#1991) peaks under 1000 ppm, so this rule no longer fires on basic by accident
+    ("FCU-CO2-DAMPER", 0, 44.0, 2.0, {**_FAN, "zone_air_co2": _ramp(1100.0, 1300.0, 24), "damper_position_command": 0}),
     ("VAV-4", 0, 27.5, 3.5, {**_FAN, "damper_position": 100, "discharge_air_volume_flow_rate": 120.0}),
     ("CHW-3", 0, 32.0, 2.0, {**_PLANT, "supply_chilled_water_temperature": 12.0, "supply_chilled_water_temperature_setpoint": 6.666667}),
     ("CHW-4", 0, 35.0, 2.0, {**_PLANT, "chilled_water_volume_flow_rate": 100.0}),
@@ -812,6 +815,12 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     # alone, while SQL falls back to the weather sidecar row by row (the OAT-METEO difference)
     ("ECON-6", 2, 28.5, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": 60, "weather_service_air_temperature": -10.0}),
     ("FCU-DEADBAND", 2, 23.5, 3.0, {"zone_cooling_air_temperature_setpoint": 21.0, "zone_heating_air_temperature_setpoint": 20.5}),
+    # the zone comfort family (#1991), AHU-3 day 2, occupied hours. Every signal moves (a ramp), so the sensor sweeps stay quiet. The
+    # temperature window lowers both setpoints and keeps the zone inside VAV-1's band (22.5 to 23.5 degC), so VAV-1 does not move.
+    ("ZONE-CO2-HI", 2, 32.0, 2.0, {"zone_air_co2": _ramp(1300.0, 1500.0, 24)}),
+    ("ZONE-RH", 2, 35.0, 2.0, {"zone_air_relative_humidity": _ramp(65.0, 75.0, 24)}),
+    ("ZONE-TEMP-SP", 2, 38.0, 2.0, {"zone_cooling_air_temperature_setpoint": 18.0, "zone_heating_air_temperature_setpoint": 15.0,
+                                     "zone_air_temperature": _ramp(22.5, 23.5, 24)}),
 ]
 
 
@@ -848,7 +857,7 @@ def _apply_inject(per_equip, ids, steps, step_seconds) -> dict:
         row["supply_fan_command"] = 1
         row["occupancy_status"] = "1.0"                              # 24/7 use is scheduled: SCHED-1 stays quiet (its NULL-zone handling differs)
         co2 = row["zone_air_co2"]
-        row["zone_air_co2"] = None if co2 is None else min(co2, 1000.0)   # XS-CLIP: the CO2 sensor tops out at 1000 ppm
+        row["zone_air_co2"] = None if co2 is None else min(co2 + 300.0, 1000.0)   # XS-CLIP: the CO2 sensor tops out at 1000 ppm
         if i % 20 != 0:
             row["zone_air_temperature"] = None                        # FCU-SENSOR-NULL: 95 % of the zone readings are missing
     return {"inject": {"windows": windows}}

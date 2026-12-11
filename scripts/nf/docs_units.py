@@ -217,7 +217,7 @@ PARAM_UNIT = {
     "min": "min", "sec": "s", "h": "h", "L_per_s": "L/s", "Pa": "Pa", "kWh": "kWh", "ppm": "ppm", "bool": "0/1",
     "count": "count", "x": "x (ratio)", "unit": "signal units",
     "PERCENT": "%", "DEG_C": "°C", "K": "K", "L-PER-SEC": "L/s", "MIN": "min", "HR": "h", "PA": "Pa",
-    "KiloW-HR": "kWh", "KiloW": "kW", "PPM": "ppm", "NUM": "count", "boolean": "0/1", "SEC": "s",
+    "KiloW-HR": "kWh", "KiloW": "kW", "PPM": "ppm", "PERCENT_RH": "%RH", "NUM": "count", "boolean": "0/1", "SEC": "s",
     "K-PER-HR": "K/h", "A": "A",
 }
 

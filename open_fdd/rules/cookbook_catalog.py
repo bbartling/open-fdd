@@ -1463,6 +1463,48 @@ def vav1(d, p, poll):
     return zt.notna() & ((zt < lo) | (zt > hi)) & occupied
 
 
+def _num_col(d: pd.DataFrame, name: str) -> pd.Series:
+    """A numeric column, or all-NaN when the role is not bound (an optional role is unknown, never a fault)."""
+    if name in d.columns:
+        return pd.to_numeric(d[name], errors="coerce")
+    return pd.Series(float("nan"), index=d.index, dtype=float)
+
+
+def zone_co2_hi(d, p, poll):
+    """ZONE-CO2-HI: zone CO2 above the indicator level while occupied (the VAV-1 occupancy rule)."""
+    co2 = _num_col(d, "zone_air_co2")
+    occupied, _src = vav1_occupied_mask(d, p)
+    return co2.notna() & (co2 > _f(p, "co2_high_ppm", 1000.0)) & occupied
+
+
+def zone_rh(d, p, poll):
+    """ZONE-RH: RH outside the band while occupied. A zone sensor judges the zone; an air handler is judged on return-air RH only
+    while its supply fan is proven running."""
+    zone = _num_col(d, "zone_air_relative_humidity")
+    rh = zone.where(zone.notna(), _num_col(d, "return_air_relative_humidity"))
+    # the SQL fan test: status above FAN_ON_MIN, else command above it (a sample with neither is not judged)
+    status = _num_col(d, "supply_fan_operating_status")
+    command = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else status * float("nan")
+    fan_on = (status > FAN_ON_MIN).where(status.notna(), command > FAN_ON_MIN)
+    judged = zone.notna() | fan_on.fillna(False).astype(bool)
+    occupied, _src = vav1_occupied_mask(d, p)
+    return rh.notna() & judged & ((rh < _f(p, "rh_lo", 30.0)) | (rh > _f(p, "rh_hi", 60.0))) & occupied
+
+
+def zone_temp_sp(d, p, poll):
+    """ZONE-TEMP-SP: zone temperature above cooling SP + tol or below heating SP - tol while occupied; the single effective
+    setpoint judges a side whose own setpoint is unbound."""
+    tol = _f(p, "temp_tol", 2.777778)
+    zt = _num_col(d, "zone_air_temperature")
+    single = _num_col(d, "zone_air_temperature_setpoint")
+    hi = _num_col(d, "zone_cooling_air_temperature_setpoint")
+    lo = _num_col(d, "zone_heating_air_temperature_setpoint")
+    hi = hi.where(hi.notna(), single)
+    lo = lo.where(lo.notna(), single)
+    occupied, _src = vav1_occupied_mask(d, p)
+    return zt.notna() & ((zt > hi + tol) | (zt < lo - tol)) & occupied
+
+
 def vav2(d, p, poll):
     """Unoccupied zone stays warmer than heating setback (night setback miss)."""
     hi = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "setback_hi", 20.0))
@@ -2643,6 +2685,36 @@ RULES: list[CookbookRule] = [
             CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),
             CONFIRM_PARAM()],
         optional_roles=["occupancy_status"], confirm_seconds=900),
+    CookbookRule("ZONE-CO2-HI", "Zone CO2 high", "vav", ["vav", "zone_other", "heatpump", "baseboard"],
+        ["zone_air_co2"],
+        "Zone CO2 above co2_high_ppm (1000 ppm, about 600 ppm over a 400 ppm outdoor level; an indicator, not an ASHRAE 62.1 limit; tunable) "
+        "while occupied. No occupancy source: not assessed.",
+        zone_co2_hi, params=[
+            CookbookParam("co2_high_ppm", "High CO₂", "ppm", 600, 2000, 50, 1000),
+            CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),
+            CONFIRM_PARAM()],
+        optional_roles=["occupancy_status"], confirm_seconds=900),
+    CookbookRule("ZONE-RH", "Zone humidity out of range", "vav", ["vav", "zone_other", "heatpump", "baseboard", "ahu"],
+        [],
+        "RH outside rh_lo to rh_hi (30 to 60 %RH, a common band; ASHRAE 170 spaces differ) while occupied. Zones use zone RH, air handlers "
+        "return RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source: not assessed.",
+        zone_rh, params=[
+            CookbookParam("rh_lo", "Humidity low", "PERCENT_RH", 10, 45, 1, 30),
+            CookbookParam("rh_hi", "Humidity high", "PERCENT_RH", 50, 90, 1, 60),
+            CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),
+            CONFIRM_PARAM()],
+        optional_roles=["zone_air_relative_humidity", "return_air_relative_humidity", "occupancy_status",
+                        "supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
+    CookbookRule("ZONE-TEMP-SP", "Zone temperature vs setpoint", "vav", ["vav", "zone_other", "heatpump", "baseboard"],
+        ["zone_air_temperature"],
+        "Zone temperature beyond its cooling or heating setpoint by temp_tol (2.8 K; ASHRAE 55) while occupied; a lone effective setpoint "
+        "judges both sides. VAV-1 scores a fixed band instead. An implausible reading faults here too: SV-RANGE flags the root cause. No occupancy source: not assessed.",
+        zone_temp_sp, params=[
+            CookbookParam("temp_tol", "Setpoint tolerance", "K", 0.555556, 5.555556, 0.277778, 2.777778),
+            CookbookParam("require_occupied", "Require occupied", "bool", 0.0, 1.0, 1.0, 1.0),
+            CONFIRM_PARAM()],
+        optional_roles=["zone_cooling_air_temperature_setpoint", "zone_heating_air_temperature_setpoint",
+                        "zone_air_temperature_setpoint", "occupancy_status"], confirm_seconds=900),
     CookbookRule("VAV-2", "Night setback miss", "vav", ["vav", "zone_other", "heatpump", "baseboard"],
         ["zone_air_temperature", "occupancy_status"],
         "Unoccupied AND zone temp > setback_hi (default 20 °C) — heating setback not taken.",
@@ -2968,6 +3040,9 @@ RULE_SUMMARY_OVERRIDES: dict[str, str] = {
     "FC2": "Flags mixed-air temperature colder than the OAT/RAT mixing envelope allows.",
     "FC3": "Flags mixed-air temperature warmer than the OAT/RAT mixing envelope allows.",
     "VAV-1": "Flags occupied-band zone temperature violations.",
+    "ZONE-CO2-HI": "Flags occupied zones whose CO2 stays above the ventilation indicator level.",
+    "ZONE-RH": "Flags occupied zones (or running air handlers) with humidity outside the band.",
+    "ZONE-TEMP-SP": "Flags occupied zones that miss their own heating or cooling setpoint by more than the tolerance.",
     "VAV-2": "Flags unoccupied zones that never drop into heating setback.",
     "VAV-6": "Flags reheat while outdoor air is cool enough for free cooling.",
     "RESET-1": "Flags SAT setpoint that is not tracking the outdoor-air reset curve.",
