@@ -48,6 +48,18 @@ points by Haystack tags in the [data model](../modeling.html), computes in SI, a
 | [Parity harness](parity-harness.html) | Prove it on your own database |
 | [Writing SQL rules](../sql-rules.html) | Add or change a rule |
 
+## Leaking valve checks
+
+A shut valve with air still heating or cooling beyond tolerance. One check per coil, same structure.
+
+| Equipment | Heating coil | Cooling coil |
+|---|---|---|
+| AHU | [FC15](sql-cookbook.html#fc15) | [FC14](sql-cookbook.html#fc14) |
+| FCU and unit ventilator | [FCU-VALVE-PASS-HTG](sql-cookbook.html#fcu-valve-pass-htg) | [FCU-VALVE-PASS-CLG](sql-cookbook.html#fcu-valve-pass-clg) |
+| VAV box reheat | [VAV-REHEAT-LEAK](sql-cookbook.html#vav-reheat-leak) | none |
+
+A unit ventilator (Haystack `unitVent`) has the kind `zone_other`, which both fan-coil rules list.
+
 ## Catalog
 
 - A rule runs when every required role is bound. `confirm` is how long a condition must hold before it counts.

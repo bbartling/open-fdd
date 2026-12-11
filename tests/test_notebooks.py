@@ -110,7 +110,7 @@ def test_package_modules_compile_without_warnings():
 
 def test_generator_self_checks_pass(gen):
     fam = gen.self_checks()
-    assert sum(len(v) for v in fam.values()) == 85
+    assert sum(len(v) for v in fam.values()) == 86
 
 
 def test_default_render_equals_the_shipped_sql():

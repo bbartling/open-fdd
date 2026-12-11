@@ -975,6 +975,9 @@ DELTA_SUPPLY_FAN = 0.3055555556
 #: threshold (``sql/fdd/run_proof.json``), so a rule's own fan test and the resolved run proof agree. A test pins all three.
 FAN_ON_MIN = 0.05
 
+#: The one airflow-on default (L/s, 25 cfm) for the VAV and FCU rules; ``sql/fdd/registry.yaml`` flow_on_min must equal it.
+FLOW_ON_MIN_DEFAULT = 11.798675
+
 
 def fan_status_on(status: pd.Series) -> pd.Series:
     """Fan status above ``FAN_ON_MIN`` (0/1 or a 0-1 fraction); a missing sample is off."""
@@ -1470,7 +1473,7 @@ def vav2(d, p, poll):
 def vav3(d, p, poll):
     oat_hi = _param_si_abs_temp_to_series(d, "outdoor_air_intake_temperature", _f(p, "reheat_oat", 25.555556))
     reheat_thr = _f(p, "reheat_pct", 0.52)
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     reheat = norm_cmd(d["terminal_unit_heating_valve_position_command"]).fillna(0)
     return _vav_air_on(d, flow_min) & d["outdoor_air_intake_temperature"].notna() & (d["outdoor_air_intake_temperature"] > oat_hi) & (reheat > reheat_thr)
 
@@ -1478,7 +1481,7 @@ def vav3(d, p, poll):
 def vav4(d, p, poll):
     full_open = _f(p, "full_open_pct", 0.975)
     hours = _f(p, "sustain_hours", 1.5)
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
     cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
@@ -1518,7 +1521,7 @@ def vav7(d, p, poll):
     flow = pd.to_numeric(d["discharge_air_volume_flow_rate"], errors="coerce") if "discharge_air_volume_flow_rate" in d.columns else None
     if flow is None:
         return under
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     air_on = _vav_air_on(d, flow_min)
     window = max(6, int(round(3600.0 / max(float(poll), 1.0))))
     roll_std = flow.rolling(window, min_periods=max(3, window // 2)).std()
@@ -1549,13 +1552,30 @@ def vav_reheat_stuck(d, p, poll):
     min_rise = _param_si_delta_temp_to_series(
         d, "terminal_unit_discharge_air_temperature", _f(p, "min_rise", 1.666667)
     )
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     reheat = norm_cmd(d["terminal_unit_heating_valve_position_command"]).fillna(0)
     rise = d["terminal_unit_discharge_air_temperature"] - d["terminal_unit_inlet_air_temperature"]
     return (
         _vav_air_on(d, flow_min)
         & d["terminal_unit_discharge_air_temperature"].notna() & d["terminal_unit_inlet_air_temperature"].notna()
         & (reheat > cmd_thr) & (rise < min_rise)
+    )
+
+
+def vav_reheat_leak(d, p, poll):
+    """Leaking terminal-unit heating valve: command shut, air flowing, discharge still warmer than the inlet.
+
+    Same shape as FC15 and FCU-VALVE-PASS-HTG. An unknown (NaN) valve, temperature or airflow is not assessed.
+    """
+    htg_max = _f(p, "htg_inactive_max", 0.05)
+    eps = _param_si_delta_temp_to_series(d, "terminal_unit_discharge_air_temperature", _f(p, "eps_rise", 1.666667))
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
+    htg = norm_cmd(d["terminal_unit_heating_valve_position_command"])  # unknown is not closed: not assessed
+    rise = d["terminal_unit_discharge_air_temperature"] - d["terminal_unit_inlet_air_temperature"]
+    return (
+        _vav_air_on(d, flow_min)
+        & d["terminal_unit_discharge_air_temperature"].notna() & d["terminal_unit_inlet_air_temperature"].notna()
+        & htg.notna() & (htg <= htg_max) & (rise > eps)
     )
 
 
@@ -1566,7 +1586,7 @@ def vav_vs_ahu_leave(d, p, poll):
     Without ``air_handling_unit_discharge_air_temperature``, the rule is SKIPPED_MISSING_ROLES by the engine.
     """
     band = _param_si_delta_temp_to_series(d, "terminal_unit_discharge_air_temperature", _f(p, "delta", 4.444444))
-    flow_min = _f(p, "flow_on_min", 11.798689)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     leave = pd.to_numeric(d["terminal_unit_discharge_air_temperature"], errors="coerce")
     ahu = pd.to_numeric(d["air_handling_unit_discharge_air_temperature"], errors="coerce")
     return (
@@ -1656,7 +1676,7 @@ def coil_perf(d, p, poll):
 
     fan_on = fan_on_mask(d)
     flow = col("discharge_air_volume_flow_rate")
-    flow_ok = flow.isna() | (flow > _f(p, "flow_on_min", 11.798675))
+    flow_ok = flow.isna() | (flow > _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT))
 
     heat = htg.notna() & (htg >= valve_open) & (clg.isna() | (clg <= valve_shut)) & rise.notna() & (rise < min_dt)
     cool = (clg.notna() & (clg >= valve_open) & (htg_v.isna() | (htg_v <= valve_shut)) & (rh_v.isna() | (rh_v <= valve_shut))
@@ -2632,14 +2652,14 @@ RULES: list[CookbookRule] = [
         vav3, params=[
             CookbookParam("reheat_oat", "Warm OAT", "°C", 18.333333, 32.222222, 0.555556, 25.555556),
             CookbookParam("reheat_pct", "Reheat frac", "frac", 0.1, 1.0, 0.02, 0.52),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM()], confirm_seconds=300),
     CookbookRule("VAV-4", "Damper stuck at full open", "vav", ["vav"],
         ["damper_position"], "Air flowing AND damper > 97.5% sustained across the window.",
         vav4, params=[
             CookbookParam("full_open_pct", "Full open frac", "frac", 0.8, 1.0, 0.005, 0.975),
             CookbookParam("sustain_hours", "Sustain window", "h", 0.5, 6.0, 0.5, 1.5),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM()], confirm_seconds=900,
         optional_roles=["operating_mode_status"]),
     CookbookRule("VAV-5", "Airflow sensor bias", "vav", ["vav"],
@@ -2660,7 +2680,16 @@ RULES: list[CookbookRule] = [
         vav_reheat_stuck, params=[
             CookbookParam("reheat_cmd", "Reheat open frac", "frac", 0.1, 1.0, 0.05, 0.30),
             CookbookParam("min_rise", "Min temp rise", "°C", 0.277778, 8.333333, 0.277778, 1.666667),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
+            CONFIRM_PARAM()], confirm_seconds=900),
+    CookbookRule("VAV-REHEAT-LEAK", "Reheat valve leaking (shut valve, air still warms)", "vav", ["vav"],
+        ["terminal_unit_heating_valve_position_command", "terminal_unit_discharge_air_temperature", "terminal_unit_inlet_air_temperature",
+         "discharge_air_volume_flow_rate"],
+        "Valve shut, air flowing, discharge warmer than inlet.",
+        vav_reheat_leak, params=[
+            CookbookParam("htg_inactive_max", "Reheat valve inactive max", "frac", 0.0, 0.5, 0.01, 0.05),
+            CookbookParam("eps_rise", "Leak temp rise", "°C", 0.277778, 8.333333, 0.277778, 1.666667),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM()], confirm_seconds=900),
     CookbookRule(
         "VAV-AHU-LEAVE",
@@ -2674,7 +2703,7 @@ RULES: list[CookbookRule] = [
         vav_vs_ahu_leave,
         params=[
             CookbookParam("delta", "Leave Δ vs AHU SAT", "°C", 1.111111, 13.888889, 0.277778, 4.444444),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM(),
         ],
         confirm_seconds=900,
@@ -2684,7 +2713,7 @@ RULES: list[CookbookRule] = [
         "Flow below min SP (when mapped), OR airflow stays flat (low rolling std) at a high mean while air is on "
         "(mins too high / box never modulates), OR discharge_air_volume_flow_rate_minimum itself is excessively high.",
         vav7, params=[
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CookbookParam("fixed_flow_max_std", "Fixed-flow max std", "L/s", 0.471947, 37.75576, 0.471947, 7.079205),
             CookbookParam("fixed_flow_min_mean", "Fixed-flow min mean", "L/s", 23.59735, 943.894, 4.71947, 94.3894, direction="fewer"),
             CookbookParam("high_min_flow_sp", "High min-flow SP", "L/s", 23.59735, 943.894, 4.71947, 117.98675, direction="fewer"),
@@ -2940,6 +2969,7 @@ RULE_SUMMARY_OVERRIDES: dict[str, str] = {
     "VAV-6": "Flags reheat while outdoor air is cool enough for free cooling.",
     "RESET-1": "Flags SAT setpoint that is not tracking the outdoor-air reset curve.",
     "VAV-REHEAT": "Flags reheat commanded open with airflow but almost no discharge temperature rise.",
+    "VAV-REHEAT-LEAK": "Flags a shut reheat valve with airflow and discharge air still warmer than the inlet.",
     "VAV-AHU-LEAVE": "Flags VAV discharge far from the parent AHU SAT when topology feeds are known.",
     "OAT-METEO": "Flags large disagreement between BAS outdoor-air temp and web weather OAT.",
     "SCHED-1": "Flags fan runtime during unoccupied hours from the Overview calendar.",
