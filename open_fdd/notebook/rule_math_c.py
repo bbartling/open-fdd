@@ -135,7 +135,7 @@ R("AVG-ZONE-TEMP",
 
 R("FAN-RUNTIME-HOURS",
   "A summary, not a fault: how many hours the supply fan was commanded on. Each sample holds the time until the next one; a gap longer than one hour counts as unknown.",
-  r"""H_{fan}=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[u_i>0.5\big]""",
+  r"""H_{fan}=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[u_i>0.05\big]""",
   [("u_i", "supply fan command at sample i, 0-1"), (r"\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)")], kind="metric")
 
 R("FAULT-ELAPSED-HOURS",

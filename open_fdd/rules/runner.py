@@ -194,6 +194,18 @@ def _confirm_seconds(rule: cb.CookbookRule, params: dict) -> float:
 
 
 def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
+    """The roles a rule needs that the frame does not carry. A supply-fan-gated rule (``cb.FAN_STATE_RULES``) also needs the fan
+    state: with neither the status nor the command bound it is not assessed, never assumed on (#1916; the SQL skip row)."""
+    missing = _missing_rule_roles(rule, df)
+    if rule.id in cb.FAN_STATE_RULES:
+        if not cb.fan_state_bound(df):
+            return [r for r in missing if r != "supply_fan_command"] + ["supply_fan_operating_status|supply_fan_command"]
+        if rule.id != "FC6":    # a fan with only its status bound is a known state; FC6 also reads the command itself
+            missing = [r for r in missing if r != "supply_fan_command"]
+    return missing
+
+
+def _missing_rule_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
     from open_fdd.analytics.weather_resolver import oat_meteo_availability
 
     if rule.id == "FCU-SENSOR-NULL":

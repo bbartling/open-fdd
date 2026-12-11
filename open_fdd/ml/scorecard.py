@@ -6,7 +6,9 @@ Input is plain tables (CSV, JSON or lists of dicts) with no NF or engine depende
   ``episode_id``. They can come from Open-FDD SQL or pandas, or from any other FDD tool.
 * **work orders** (optional): ``outcome`` (``actioned``, ``no action``, ``false alarm`` or ``duplicate``) plus either an
   ``episode_id`` or ``equipment_id`` and a ``time``; an optional ``rule_id`` and the ``cause`` found.
-* **known faults** (optional): ``equipment_id``, ``fault_type`` (or ``rule_id``), ``onset`` and ``end`` (empty = open).
+* **known faults** (optional): ``equipment_id``, ``fault_type`` (or ``rule_id``), ``onset`` and ``end`` (empty = open),
+  and an optional ``observable_from`` (the first sample at which the fault can be seen; time to detection counts from
+  the later of the onset and this).
 
 Column names are the defaults of :class:`Columns`; every one can be mapped to a column of your file. Output is one row per
 metric (target, value, Wilson 95 % interval for a proportion, counts, status), as JSON and Markdown. Where the inputs lack
@@ -19,8 +21,11 @@ Matching rules (all explicit parameters of :class:`MatchParams`):
   or touching episodes) merge into one episode before anything is counted.
 * **Known fault matching.** An episode matches a known fault of the same equipment when it overlaps
   ``[onset - grace_before_onset_hours, end]`` by at least ``min_overlap_hours`` (default 0: touching counts; default grace
-  0). ``match_on_rule`` (default off) also requires the episode's rule to equal the fault's ``rule_id`` (else
-  ``fault_type``). An episode without timestamps matches by equipment (and rule) alone and has no detection time.
+  0). With a ``fault_rules`` map (fault type -> rule ids) an episode must also be of a rule mapped to the fault's type
+  (a type the map lacks matches any rule); ``match_on_rule`` instead requires the episode's rule to equal the fault's
+  ``rule_id`` (else ``fault_type``). With neither, any rule on the equipment matches: a weak number, so the scorecard adds
+  a separate "Recall, any rule (weak)" row when a map or ``match_on_rule`` is in use. An episode without timestamps
+  matches by equipment (and rule) alone and has no detection time.
 * **Work order matching.** By ``episode_id`` when both tables have it (an id of a merged episode maps to the merged one).
   Otherwise a work order matches the same-equipment (and same-rule, when both have it) episode with the latest start at or
   before the work order time and within ``wo_window_hours`` (default 72) after the episode's end. An episode with several
@@ -29,16 +34,23 @@ Matching rules (all explicit parameters of :class:`MatchParams`):
 Metric definitions:
 
 * ``labeled`` episodes: those matched to a work order whose outcome is not ``duplicate`` (duplicates are counted and left
-  out). ``false alarm`` outcomes are false episodes; ``actioned`` and ``no action`` are true (a real condition, acted on
-  or not).
-* FAR = false / labeled; precision = true / labeled (= 1 - FAR); actionability = actioned / labeled.
+  out). ``false alarm`` outcomes are false episodes and ``actioned`` ones are true. ``no action`` is its own class,
+  reported with its count and, by ``no_action_as`` (default ``"excluded"``), left out of the false discovery rate and
+  precision; ``"true"`` or ``"false"`` count it as such.
+* False discovery rate (FDR) = false / scored; precision = true / scored (= 1 - FDR); actionability = actioned / labeled
+  (``no action`` stays in this denominator in every mode). The false alarm rate is time based: alarms per 1000 run-hours
+  of fault-free data, computed when ``fault_free_run_hours`` and ``fault_free_alarms`` are supplied (the LBNL control).
+* Labeled coverage = labeled / all episodes; duplicate share = duplicate work orders / all work orders. FDR, precision,
+  actionability and diagnostic accuracy (and F1) read ``limited`` when the coverage is below
+  ``limited_coverage_floor`` (default 0.5) or their n is below ``limited_n_floor`` (default 20); the verdict stays in
+  ``verdict``.
 * MDR = known faults with no matching episode / known faults; recall = 1 - MDR; F1 = harmonic mean of precision and recall.
-* Time to detection = first matching episode start minus onset, in hours, clamped at 0 (an episode inside the grace window
-  before the onset counts as 0); median and p90 (linear interpolation) over the detected faults with timed episodes. The
-  target applies to each of the two rows.
+* Time to detection = first matching episode start minus the later of the onset and ``observable_from``, in hours, clamped
+  at 0 (an episode inside the grace window before that counts as 0) and the clamped ones counted in a row; median and p90
+  (linear interpolation) over the detected faults with timed episodes. The target applies to each of the two rows.
 * Diagnostic accuracy = confirmed episodes (labeled, not false alarm, with a work order cause) whose diagnosis (the
   episode's ``cause``, else its ``rule_id``) equals the work order cause, case-insensitively or through ``cause_map``
-  (rule id -> accepted causes), / all such confirmed episodes.
+  (rule id -> accepted causes), / all such confirmed episodes (``no action`` only with ``no_action_as="true"``).
 
 ``wilson`` and the timestamp parser come from :mod:`open_fdd.ml.review_eval`.
 """
@@ -47,7 +59,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -57,7 +69,7 @@ SCORECARD_VERSION = 1
 
 #: metric -> (operator, value). Proportions are fractions (0.05 = 5 %), time to detection is hours. Configurable.
 DEFAULT_TARGETS: dict[str, tuple[str, float]] = {
-    "far": ("<", 0.05),
+    "fdr": ("<", 0.05),
     "precision": (">=", 0.85),
     "mdr": ("<", 0.10),
     "recall": (">=", 0.90),
@@ -67,14 +79,23 @@ DEFAULT_TARGETS: dict[str, tuple[str, float]] = {
     "diagnostic_accuracy": (">", 0.80),
     "actionability": (">", 0.75),
 }
-METRIC_ORDER = ("far", "precision", "mdr", "recall", "f1", "ttd_median_h", "ttd_p90_h", "diagnostic_accuracy",
-                "actionability")
+#: Old metric name -> current (``far`` was the false discovery rate before the time-based false alarm rate existed).
+ALIASES = {"far": "fdr"}
+#: Every row, in order. Rows without a default target are reported only.
+METRIC_ORDER = ("fdr", "far_per_1000h", "precision", "mdr", "recall", "recall_any_rule", "f1", "ttd_median_h", "ttd_p90_h",
+                "clamped_ttd", "diagnostic_accuracy", "actionability", "labeled_coverage", "duplicate_share", "no_action")
 METRIC_LABELS = {
-    "far": "False alarm rate", "precision": "Precision", "mdr": "Missed detection rate", "recall": "Recall",
-    "f1": "F1", "ttd_median_h": "Time to detection, median (h)", "ttd_p90_h": "Time to detection, p90 (h)",
-    "diagnostic_accuracy": "Diagnostic accuracy", "actionability": "Labor actionability",
+    "fdr": "False discovery rate", "far_per_1000h": "False alarm rate (per 1000 run-hours)", "precision": "Precision",
+    "mdr": "Missed detection rate", "recall": "Recall", "recall_any_rule": "Recall, any rule (weak)", "f1": "F1",
+    "ttd_median_h": "Time to detection, median (h)", "ttd_p90_h": "Time to detection, p90 (h)",
+    "clamped_ttd": "Time to detection clamped at 0 (count)", "diagnostic_accuracy": "Diagnostic accuracy",
+    "actionability": "Labor actionability", "labeled_coverage": "Labeled coverage",
+    "duplicate_share": "Duplicate work-order share", "no_action": "No-action work orders (count)",
 }
-PROPORTIONS = {"far", "precision", "mdr", "recall", "diagnostic_accuracy", "actionability"}
+PROPORTIONS = {"fdr", "precision", "mdr", "recall", "recall_any_rule", "diagnostic_accuracy", "actionability",
+               "labeled_coverage", "duplicate_share"}
+COUNTS = {"clamped_ttd", "no_action"}
+LIMITABLE = ("fdr", "precision", "actionability", "diagnostic_accuracy", "f1")
 _OPS = {"<": lambda v, t: v < t, "<=": lambda v, t: v <= t, ">": lambda v, t: v > t, ">=": lambda v, t: v >= t}
 
 OUTCOMES = {
@@ -100,6 +121,7 @@ class Columns:
     fault_type: str = "fault_type"
     onset: str = "onset"
     fault_end: str = "end"
+    observable_from: str = "observable_from"
 
 
 @dataclass(frozen=True)
@@ -111,6 +133,9 @@ class MatchParams:
     dedup_gap_hours: float = 0.0
     wo_window_hours: float = 72.0
     match_on_rule: bool = False
+    no_action_as: str = "excluded"          # "excluded" | "true" | "false"
+    limited_coverage_floor: float = 0.5
+    limited_n_floor: int = 20
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -209,7 +234,7 @@ def _norm_faults(rows: list[dict], c: Columns) -> list[dict]:
             raise ValueError(f"known fault {i}: needs {c.equipment!r} and {c.onset!r}")
         ftype = _str(r.get(c.fault_type))
         out.append({"eq": _str(r.get(c.equipment)), "type": ftype, "rule": _str(r.get(c.rule)) or ftype, "onset": onset,
-                    "end": _ts(_clean(r.get(c.fault_end)))})
+                    "end": _ts(_clean(r.get(c.fault_end))), "observable": _ts(_clean(r.get(c.observable_from)))})
     return out
 
 
@@ -232,29 +257,52 @@ def _hours(delta) -> float:
     return delta.total_seconds() / 3600.0
 
 
-def _match_faults(eps: list[dict], faults: list[dict], p: MatchParams) -> list[dict]:
-    """Per known fault: ``detected`` and the first matching episode start (``None`` when only untimed episodes match)."""
+def _allowed_rules(f: dict, p: MatchParams, fault_rules: Mapping[str, set] | None) -> set | None:
+    """Rule ids that may detect fault ``f``; ``None`` = any rule (the weak default)."""
+    if p.match_on_rule:
+        return {f["rule"]}
+    if fault_rules:
+        for key in (f["type"], f["rule"]):
+            if key in fault_rules:
+                return fault_rules[key]
+    return None
+
+
+def _match_faults(eps: list[dict], faults: list[dict], p: MatchParams, fault_rules: Mapping[str, set] | None = None,
+                  observable_from=None) -> list[dict]:
+    """Per known fault: ``detected`` (by the rule map / own rule, else any rule), ``detected_any`` (any rule), the time to
+    detection from the first matching episode start (``None`` when only untimed episodes match) and whether it was clamped."""
     import pandas as pd
 
     grace, need = pd.Timedelta(hours=p.grace_before_onset_hours), pd.Timedelta(hours=p.min_overlap_hours)
     out = []
     for f in faults:
         lo = f["onset"] - grace
-        starts, hit, untimed = [], False, False
+        allowed = _allowed_rules(f, p, fault_rules)
+        starts, hit, untimed, hit_any = [], False, False, False
         for e in eps:
-            if e["eq"] != f["eq"] or (p.match_on_rule and e["rule"] != f["rule"]):
+            if e["eq"] != f["eq"]:
                 continue
+            ok = allowed is None or e["rule"] in allowed
             if e["start"] is None:
-                hit = untimed = True
+                hit_any = True
+                if ok:
+                    hit = untimed = True
                 continue
             hi_end = f["end"]
             overlap = (min(e["end"], hi_end) if hi_end is not None else e["end"]) - max(e["start"], lo)
             if overlap >= pd.Timedelta(0) and overlap >= need:
-                hit = True
-                starts.append(e["start"])
+                hit_any = True
+                if ok:
+                    hit = True
+                    starts.append(e["start"])
         first = min(starts) if starts else None
-        ttd = max(0.0, _hours(first - f["onset"])) if first is not None else None
-        out.append({"fault": f, "detected": hit, "ttd_h": ttd, "untimed_only": hit and first is None and untimed})
+        seen = f.get("observable") or observable_from
+        base = max(f["onset"], seen) if seen is not None else f["onset"]
+        raw = _hours(first - base) if first is not None else None
+        out.append({"fault": f, "detected": hit, "detected_any": hit_any, "strict": allowed is not None,
+                    "ttd_h": max(0.0, raw) if raw is not None else None, "clamped": raw is not None and raw < 0,
+                    "untimed_only": hit and first is None and untimed})
     return out
 
 
@@ -301,7 +349,9 @@ def _percentile(sorted_vals: list[float], q: float) -> float:
     return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo)
 
 
-def _target(targets: Mapping[str, Any], metric: str) -> tuple[str, float]:
+def _target(targets: Mapping[str, Any], metric: str) -> tuple[str, float] | None:
+    if metric not in DEFAULT_TARGETS:
+        return None
     t = targets.get(metric, DEFAULT_TARGETS[metric])
     if isinstance(t, (int, float)):
         return DEFAULT_TARGETS[metric][0], float(t)
@@ -327,11 +377,12 @@ class Scorecard:
     version: int = SCORECARD_VERSION
 
     def row(self, metric: str) -> dict:
+        metric = ALIASES.get(metric, metric)
         return next(r for r in self.rows if r["metric"] == metric)
 
     def to_json(self) -> dict:
         return {"version": self.version, "title": self.title, "params": self.params, "counts": self.counts,
-                "targets": self.targets, "metrics": self.rows}
+                "targets": self.targets, "aliases": dict(ALIASES), "metrics": self.rows}
 
     def to_markdown(self) -> str:
         lines = [f"## {self.title}", "", "| Metric | Target | Value | 95 % CI (Wilson) | Counts | Status |", "|---|---|---|---|---|---|"]
@@ -339,7 +390,8 @@ class Scorecard:
             lines.append(f"| {r['label']} | {r['target']} | {_fmt_value(r)} | {_fmt_ci(r)} | {_fmt_counts(r)} | {_fmt_status(r)} |")
         c = self.counts
         lines += ["", f"Episodes {c['episodes']} ({c['episodes_after_dedup']} after dedup), known faults {c['known_faults']}, "
-                      f"work orders {c['work_orders']} (matched {c['work_orders_matched']}, duplicates {c['duplicates']})."]
+                      f"work orders {c['work_orders']} (matched {c['work_orders_matched']}, duplicates {c['duplicates']}, "
+                      f"no action {c['no_action']})."]
         return "\n".join(lines) + "\n"
 
 
@@ -349,6 +401,8 @@ def _fmt_value(r: dict) -> str:
         return "n/a"
     if r["metric"] in PROPORTIONS:
         return f"{v * 100:.1f} %"
+    if r["metric"] in COUNTS:
+        return f"{int(v)}"
     return f"{v:.2f}"
 
 
@@ -359,6 +413,8 @@ def _fmt_ci(r: dict) -> str:
 
 def _fmt_counts(r: dict) -> str:
     c = r["counts"]
+    if r["metric"] == "far_per_1000h" and "numerator" in c:
+        return f"{c['numerator']} alarms / {c['denominator']} h"
     if "numerator" in c:
         return f"{c['numerator']} / {c['denominator']}"
     if "n" in c:
@@ -371,14 +427,18 @@ def _fmt_status(r: dict) -> str:
 
 
 def _row(metric: str, targets: Mapping[str, Any], *, value=None, ci=None, counts=None, status: str, note: str = "") -> dict:
-    op, val = _target(targets, metric)
-    return {"metric": metric, "label": METRIC_LABELS[metric], "target": _fmt_target(metric, op, val), "target_op": op,
-            "target_value": val, "value": value, "ci95": ci, "counts": counts or {}, "status": status, "note": note}
+    t = _target(targets, metric)
+    op, val = t if t else (None, None)
+    return {"metric": metric, "label": METRIC_LABELS[metric], "target": _fmt_target(metric, op, val) if t else "",
+            "target_op": op, "target_value": val, "value": value, "ci95": ci, "counts": counts or {}, "status": status,
+            "note": note}
 
 
 def _verdict(metric: str, targets: Mapping[str, Any], value: float) -> str:
-    op, val = _target(targets, metric)
-    return "met" if _OPS[op](value, val) else "not met"
+    t = _target(targets, metric)
+    if t is None:
+        return "reported"
+    return "met" if _OPS[t[0]](value, t[1]) else "not met"
 
 
 def _proportion(metric: str, k: int, n: int, targets: Mapping[str, Any], missing: str) -> dict:
@@ -400,18 +460,30 @@ def score(
     params: MatchParams | None = None,
     columns: Columns | None = None,
     cause_map: Mapping[str, Iterable[str]] | None = None,
+    fault_rules: Mapping[str, Iterable[str]] | None = None,
+    observable_from: Any = None,
+    fault_free_run_hours: float | None = None,
+    fault_free_alarms: int | None = None,
     notes: Mapping[str, str] | None = None,
     title: str = "FDD performance scorecard",
 ) -> Scorecard:
     """Score ``episodes`` against optional work orders and a known-fault list. Tables are files or lists of dicts.
 
-    ``targets`` maps a metric (see :data:`DEFAULT_TARGETS`) to a number (keeps the default operator) or ``(op, value)``.
-    ``notes`` adds a note to a metric's row (for example ``{"precision": "limited: synthetic data has no work orders"}``).
+    ``targets`` maps a metric (see :data:`DEFAULT_TARGETS`; ``far`` is accepted for ``fdr``) to a number (keeps the default
+    operator) or ``(op, value)``. ``fault_rules`` maps a fault type to the rule ids that may detect it. ``observable_from``
+    is the default first observable time of a fault (a fault's own column wins). ``fault_free_run_hours`` and
+    ``fault_free_alarms`` (episodes on fault-free data) give the time-based false alarm rate. ``notes`` adds a note to a
+    metric's row (for example ``{"precision": "limited: synthetic data has no work orders"}``).
     """
-    p, c, tg = params or MatchParams(), columns or Columns(), dict(targets or {})
+    p, c = params or MatchParams(), columns or Columns()
+    tg = {ALIASES.get(k, k): v for k, v in (targets or {}).items()}
     unknown = set(tg) - set(DEFAULT_TARGETS)
     if unknown:
         raise ValueError(f"unknown target metric(s): {', '.join(sorted(unknown))}")
+    if p.no_action_as not in ("excluded", "true", "false"):
+        raise ValueError("no_action_as must be 'excluded', 'true' or 'false'")
+    rmap = {k: {str(x) for x in v} for k, v in (fault_rules or {}).items()}
+    obs = _ts(_clean(observable_from)) if observable_from is not None else None
     ep_rows = load_table(episodes, "episodes")
     wo_rows = load_table(work_orders, "work_orders")
     kf_rows = load_table(known_faults, "known_faults")
@@ -426,16 +498,21 @@ def score(
     need_wo = "" if wos else "requires WO data"
     matched = _match_wos(eps, wos or [], remap, p) if wos else {}
     dup = [e for e, w in matched.items() if w["outcome"] == "duplicate"]
-    labeled = {e: w for e, w in matched.items() if w["outcome"] != "duplicate"}
-    false = sum(1 for w in labeled.values() if w["outcome"] == "false alarm")
-    n_lab = len(labeled)
-    true = n_lab - false
+    labeled = {e: w for e, w in matched.items() if w["outcome"] != "duplicate"}      # every decided work order
+    n_labeled = len(labeled)
+    no_action = sum(1 for w in labeled.values() if w["outcome"] == "no action")
+    scored = {e: w for e, w in labeled.items() if not (w["outcome"] == "no action" and p.no_action_as == "excluded")}
+    n_scored = len(scored)
+    false = sum(1 for w in scored.values()
+                if w["outcome"] == "false alarm" or (w["outcome"] == "no action" and p.no_action_as == "false"))
+    true = n_scored - false
     actioned = sum(1 for w in labeled.values() if w["outcome"] == "actioned")
+    dup_wos = sum(1 for w in (wos or []) if w["outcome"] == "duplicate")
     by_id = {e["id"]: e for e in eps}
     cause_hits = cause_n = 0
     cmap = {k: {str(x).lower() for x in v} for k, v in (cause_map or {}).items()}
-    for eid, w in labeled.items():
-        if w["outcome"] == "false alarm" or not w["cause"]:
+    for eid, w in scored.items():
+        if w["outcome"] == "false alarm" or (w["outcome"] == "no action" and p.no_action_as != "true") or not w["cause"]:
             continue
         cause_n += 1
         e = by_id[eid]
@@ -446,18 +523,34 @@ def score(
 
     # --- known fault metrics
     need_kf = "" if faults else "requires known-fault list"
-    det = _match_faults(eps, faults, p) if faults else []
+    det = _match_faults(eps, faults, p, rmap, obs) if faults else []
     n_f = len(faults or [])
     n_miss = sum(1 for d in det if not d["detected"])
-    ttds = sorted(d["ttd_h"] for d in det if d["ttd_h"] is not None)
+    timed = [d for d in det if d["ttd_h"] is not None]
+    ttds = sorted(d["ttd_h"] for d in timed)
+    clamped = sum(1 for d in timed if d["clamped"])
 
+    if fault_free_run_hours and fault_free_alarms is not None:
+        far_t = _row("far_per_1000h", tg, value=round(fault_free_alarms / fault_free_run_hours * 1000.0, 3),
+                     counts={"numerator": int(fault_free_alarms), "denominator": round(float(fault_free_run_hours), 1)},
+                     status="reported", note="alarms (episodes) per 1000 run-hours of fault-free data")
+    else:
+        far_t = _row("far_per_1000h", tg, status="requires fault-free run hours")
     rows = [
-        _proportion("far", false, n_lab, tg, need_wo),
-        _proportion("precision", true, n_lab, tg, need_wo),
+        _proportion("fdr", false, n_scored, tg, need_wo),
+        far_t,
+        _proportion("precision", true, n_scored, tg, need_wo),
         _proportion("mdr", n_miss, n_f, tg, need_kf),
         _proportion("recall", n_f - n_miss, n_f, tg, need_kf),
     ]
-    prec, rec = rows[1], rows[3]
+    if need_kf:
+        rows.append(_row("recall_any_rule", tg, status=need_kf))
+    elif any(d["strict"] for d in det):
+        rows.append(_proportion("recall_any_rule", sum(1 for d in det if d["detected_any"]), n_f, tg, ""))
+        rows[-1]["note"] = "any episode on the equipment counts; inflates recall"
+    else:
+        rows.append(_row("recall_any_rule", tg, status="same as recall (no rule map: any rule matches)"))
+    prec, rec = rows[2], rows[4]
     if prec["value"] is not None and rec["value"] is not None:
         p_, r_ = prec["value"], rec["value"]
         f1 = 0.0 if p_ + r_ == 0 else 2 * p_ * r_ / (p_ + r_)
@@ -466,25 +559,60 @@ def score(
         miss = [x.removeprefix("requires ") for x in (need_wo, need_kf) if x]
         rows.append(_row("f1", tg, status="requires " + " and ".join(miss) if miss else "no data"))
     if need_kf:
-        rows += [_row("ttd_median_h", tg, status=need_kf), _row("ttd_p90_h", tg, status=need_kf)]
+        rows += [_row("ttd_median_h", tg, status=need_kf), _row("ttd_p90_h", tg, status=need_kf),
+                 _row("clamped_ttd", tg, status=need_kf)]
     elif not ttds:
         why = "requires episode timestamps" if any(d["untimed_only"] for d in det) else "no data"
-        rows += [_row("ttd_median_h", tg, counts={"n": 0}, status=why), _row("ttd_p90_h", tg, counts={"n": 0}, status=why)]
+        rows += [_row("ttd_median_h", tg, counts={"n": 0}, status=why), _row("ttd_p90_h", tg, counts={"n": 0}, status=why),
+                 _row("clamped_ttd", tg, counts={"n": 0}, status=why)]
     else:
         med, p90 = _percentile(ttds, 0.5), _percentile(ttds, 0.9)
         rows += [_row("ttd_median_h", tg, value=round(med, 3), counts={"n": len(ttds)}, status=_verdict("ttd_median_h", tg, med)),
-                 _row("ttd_p90_h", tg, value=round(p90, 3), counts={"n": len(ttds)}, status=_verdict("ttd_p90_h", tg, p90))]
+                 _row("ttd_p90_h", tg, value=round(p90, 3), counts={"n": len(ttds)}, status=_verdict("ttd_p90_h", tg, p90)),
+                 _row("clamped_ttd", tg, value=clamped, counts={"n": len(ttds)}, status="reported",
+                      note="detected faults whose first episode began before the onset or first observable sample")]
     rows += [_proportion("diagnostic_accuracy", cause_hits, cause_n, tg, cause_missing),
-             _proportion("actionability", actioned, n_lab, tg, need_wo)]
-    for r in rows:
-        if notes and notes.get(r["metric"]):
-            r["note"] = notes[r["metric"]]
+             _proportion("actionability", actioned, n_labeled, tg, need_wo),
+             _proportion("labeled_coverage", n_labeled, len(eps), tg, need_wo),
+             _proportion("duplicate_share", dup_wos, len(wos or []), tg, need_wo)]
+    rows.append(_row("no_action", tg, status=need_wo) if need_wo else
+                _row("no_action", tg, value=no_action, counts={"n": no_action}, status="reported",
+                     note={"excluded": "left out of the false discovery rate and precision",
+                           "true": "counted as true", "false": "counted as false"}[p.no_action_as]))
+    for key, text in (notes or {}).items():                 # an old key (``far``) still lands on its renamed row
+        metric = ALIASES.get(key, key)
+        for r in rows:
+            if r["metric"] == metric:
+                r["note"] = text
+
+    # --- limited: a proportion read over few or few-labeled episodes
+    coverage = n_labeled / len(eps) if eps else 0.0
+    ns = {"fdr": n_scored, "precision": n_scored, "actionability": n_labeled, "diagnostic_accuracy": cause_n, "f1": n_scored}
+    limited = {}
+    if wos:
+        for r in rows:
+            m = r["metric"]
+            if m not in LIMITABLE or r["value"] is None or r["status"] not in ("met", "not met"):
+                continue
+            why = []
+            if coverage < p.limited_coverage_floor:
+                why.append(f"labeled coverage {coverage * 100:.0f} % < {p.limited_coverage_floor * 100:g} %")
+            if ns[m] < p.limited_n_floor:
+                why.append(f"n = {ns[m]} < {p.limited_n_floor}")
+            if why:
+                r["verdict"] = r["status"]
+                r["status"] = "limited"
+                r["note"] = "; ".join(x for x in [r["note"], ", ".join(why)] if x)
+                limited[m] = why
 
     counts = {"episodes": len(eps_raw), "episodes_after_dedup": len(eps), "known_faults": n_f,
               "work_orders": len(wos or []), "work_orders_matched": len(matched), "duplicates": len(dup),
-              "labeled_episodes": n_lab}
-    params_out = {**asdict(p), "columns": asdict(c)}
-    targets_out = {m: list(_target(tg, m)) for m in METRIC_ORDER}
+              "labeled_episodes": n_labeled, "scored_episodes": n_scored, "no_action": no_action,
+              "duplicate_work_orders": dup_wos, "clamped_ttd": clamped, "limited": sorted(limited)}
+    params_out = {**asdict(p), "columns": asdict(c), "fault_rules": {k: sorted(v) for k, v in rmap.items()},
+                  "observable_from": obs.isoformat() if obs is not None else None,
+                  "fault_free_run_hours": fault_free_run_hours, "fault_free_alarms": fault_free_alarms}
+    targets_out = {m: list(_target(tg, m)) for m in DEFAULT_TARGETS}
     return Scorecard(rows=rows, counts=counts, params=params_out, targets=targets_out, title=title)
 
 
@@ -600,7 +728,8 @@ def _duckdb_episodes(ds, rules: list[str]) -> list[dict]:
 
 
 def lbnl_benchmark(cache_dir: str | Path | None = None, files=None, rules: list[str] | None = None, *,
-                   profile: str = "rules", min_delta_hours: float = 24.0, min_run_hours: float = 1.0) -> dict:
+                   profile: str = "rules", min_delta_hours: float = 24.0, min_run_hours: float = 1.0,
+                   ttd_budget_hours: float = 72.0, min_delta_share: float = 0.05, min_ratio: float = 2.0) -> dict:
     """The LBNL single-duct AHU files as a benchmark with a fault-free control (:mod:`open_fdd.ml.lbnl_control`).
 
     Every faulted file is one known fault present all year; its onset is the first sample at which the unit runs (the unit
@@ -609,7 +738,10 @@ def lbnl_benchmark(cache_dir: str | Path | None = None, files=None, rules: list[
     ``AHU_annual.csv`` over the samples where both units run, in an attributable run of ``min_run_hours``. Episodes in
     the result are those credited episodes (``"expected rules"``) and, for comparison only, every rule's episodes
     (``"any rule (weak)"``). Raises ``FileNotFoundError`` (with the download hint) when a file is not in the cache;
-    nothing is downloaded here. The ``"lbnl"`` key holds the per-fault, per-rule and fault-free control tables.
+    nothing is downloaded here. The ``"lbnl"`` key holds the per-fault, per-rule and fault-free control tables; its
+    ``strong`` tier needs a credited run within ``ttd_budget_hours`` and a delta share >= ``min_delta_share`` of the common
+    run hours (or faulted hours >= ``min_ratio`` x fault-free). ``"fault_free"`` gives the control's run hours and alarm
+    count (every rule's episodes) for the time-based false alarm rate.
     """
     from open_fdd.ml import lbnl, lbnl_control as ctl
     from open_fdd.ml.baseline import run_rule_pack
@@ -633,7 +765,8 @@ def lbnl_benchmark(cache_dir: str | Path | None = None, files=None, rules: list[
         occupied[f.name] = frame["occupancy_status"] > 0.5 if "occupancy_status" in frame else None
     faults = {f.name: f.fault for f in files if f.fault != "none"}
     res = ctl.analyze(runs, on, faults, {k: v for k, v in lbnl.FAULT_RULES.items()}, baseline=base,
-                      min_delta_hours=min_delta_hours, min_run_hours=min_run_hours)
+                      min_delta_hours=min_delta_hours, min_run_hours=min_run_hours, ttd_budget_hours=ttd_budget_hours,
+                      min_delta_share=min_delta_share, min_ratio=min_ratio)
     res["baseline"] = ctl.baseline_table(runs[base], status[base], on[base], res["params"]["step_hours"], occupied[base])
     res["fault_rules"] = {k: {"rules": list(v[0]), "reason": v[1]} for k, v in lbnl.FAULT_RULES.items()}
     res["profile"] = profile
@@ -645,17 +778,24 @@ def lbnl_benchmark(cache_dir: str | Path | None = None, files=None, rules: list[
             weak += episodes_from_mask(mask, fr["file"], rule, step="5min")
     known = [{"equipment_id": fr["file"], "fault_type": fr["fault_type"], "onset": fr["onset"], "end": None} for fr in res["files"]]
     limited = "limited: LBNL data has no work orders (see the proxy precision in the fault table)"
+    step_h = res["params"]["step_hours"]
+    alarms = sum(len(episodes_from_mask(m, base, r, step="5min")) for r, m in runs[base].items())
+    fault_free = {"file": base, "run_hours": round(ctl.hours(on[base], step_h), 2), "alarms": alarms}
+    res["fault_free"] = fault_free
     return {"known_faults": known, "episodes": {"expected rules (credited)": credited, "any rule (weak)": weak},
-            "notes": {"precision": limited, "far": limited}, "lbnl": res}
+            "notes": {"precision": limited, "fdr": limited}, "lbnl": res, "fault_free": fault_free,
+            "fault_rules": {k: list(v[0]) for k, v in lbnl.FAULT_RULES.items()}, "weak_sources": ["any rule (weak)"]}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
 # CLI (open-fdd-ml scorecard)
 # ---------------------------------------------------------------------------------------------------------------------
 DESCRIPTION = (
-    "Score FDD episodes from any platform: false alarm rate, precision, missed detection rate, recall, F1, time to "
-    "detection, diagnostic accuracy and labor actionability, each with its target, Wilson 95 %% interval, counts and a "
-    "status. Metrics whose inputs are missing say so (requires WO data, requires known-fault list). Built-in benchmarks: "
+    "Score FDD episodes from any platform: false discovery rate, false alarm rate per 1000 run-hours, precision, missed "
+    "detection rate, recall, F1, time to detection, diagnostic accuracy, labor actionability, labeled coverage, duplicate "
+    "share and no-action count, each with its target, Wilson 95 %% interval, counts and a status. Metrics whose inputs are "
+    "missing say so (requires WO data, requires known-fault list); a proportion over few or few-labeled episodes reads "
+    "limited. Built-in benchmarks: "
     "--benchmark synthetic (the inject profile) and --benchmark lbnl (cached LBNL files)."
 )
 
@@ -677,8 +817,18 @@ def add_arguments(p) -> None:
     p.add_argument("--dedup-gap-hours", type=float, default=0.0, help="merge same equipment + rule episodes whose gap is at most this (default 0)")
     p.add_argument("--wo-window-hours", type=float, default=72.0, help="a work order matches an episode up to this long after it ends (default 72)")
     p.add_argument("--match-on-rule", action="store_true", help="a known fault is matched only by an episode of the same rule_id")
+    p.add_argument("--fault-rules", type=Path, help="JSON map of fault type -> rule ids that may detect it (the default match; "
+                   "any rule is then reported as a separate weak row)")
+    p.add_argument("--observable-from", default=None, help="default first observable time of every known fault (ISO time); "
+                   "a known-faults column observable_from wins")
+    p.add_argument("--no-action-as", choices=("excluded", "true", "false"), default="excluded",
+                   help="how a 'no action' work order counts in the false discovery rate and precision (default excluded)")
+    p.add_argument("--limited-coverage-floor", type=float, default=0.5, help="rows read 'limited' below this labeled coverage (default 0.5)")
+    p.add_argument("--limited-n-floor", type=int, default=20, help="rows read 'limited' below this n (default 20)")
+    p.add_argument("--fault-free-run-hours", type=float, default=None, help="run hours of fault-free data, for the false alarm rate per 1000 h")
+    p.add_argument("--fault-free-alarms", type=int, default=None, help="alarms (episodes) raised on that fault-free data")
     p.add_argument("--target", action="append", default=[], metavar="METRIC=VALUE",
-                   help="override a target, e.g. far=0.03 or ttd_median_h=12 (fractions, hours); repeatable. Metrics: " + ", ".join(METRIC_ORDER))
+                   help="override a target, e.g. fdr=0.03 (far is an alias) or ttd_median_h=12 (fractions, hours); repeatable. Metrics: " + ", ".join(DEFAULT_TARGETS))
     p.add_argument("--map", action="append", default=[], metavar="FIELD=COLUMN",
                    help="your column name for a field (" + ", ".join(Columns.__dataclass_fields__) + "); repeatable")
     p.add_argument("--out", type=Path, help="write the Markdown scorecard here")
@@ -699,7 +849,11 @@ def run_cli(args) -> int:
     import sys
 
     params = MatchParams(args.grace_before_onset_hours, args.min_overlap_hours, args.dedup_gap_hours, args.wo_window_hours,
-                         bool(args.match_on_rule))
+                         bool(args.match_on_rule), args.no_action_as, args.limited_coverage_floor, args.limited_n_floor)
+    fault_rules = json.loads(args.fault_rules.read_text(encoding="utf-8")) if args.fault_rules else None
+    extra = {"observable_from": args.observable_from, "fault_free_run_hours": args.fault_free_run_hours,
+             "fault_free_alarms": args.fault_free_alarms}
+    weak: set = set()
     mapping = _kv(args.map, "--map")
     bad = set(mapping) - set(Columns.__dataclass_fields__)
     if bad:
@@ -719,8 +873,12 @@ def run_cli(args) -> int:
         except FileNotFoundError as exc:
             print(f"skipped: {exc}", file=sys.stderr)
             return 0
-        params = MatchParams(params.grace_before_onset_hours, params.min_overlap_hours, params.dedup_gap_hours,
-                             params.wo_window_hours, args.benchmark == "synthetic" or params.match_on_rule)
+        params = replace(params, match_on_rule=args.benchmark == "synthetic" or params.match_on_rule)
+        fault_rules = fault_rules or bench.get("fault_rules")
+        weak = set(bench.get("weak_sources", ()))
+        ff = bench.get("fault_free") or {}
+        extra["fault_free_run_hours"] = extra["fault_free_run_hours"] or ff.get("run_hours")
+        extra["fault_free_alarms"] = extra["fault_free_alarms"] if extra["fault_free_alarms"] is not None else ff.get("alarms")
         eps_by = bench["episodes"] if isinstance(bench["episodes"], dict) else {args.benchmark: bench["episodes"]}
         sources = {k: (eps, None, bench["known_faults"]) for k, eps in eps_by.items()}
         notes = bench["notes"]
@@ -732,8 +890,10 @@ def run_cli(args) -> int:
     md, js = [], {}
     for name, (eps, wos, kfs) in sources.items():
         title = "FDD performance scorecard" + (f": {args.benchmark}, {name}" if args.benchmark else "")
-        card = score(eps, wos, kfs, targets=targets, params=params, columns=columns, notes=notes, title=title)
-        cards = score_by_rule(eps, wos, kfs, targets=targets, params=params, columns=columns) if args.by_rule and args.benchmark != "lbnl" else None
+        kw = {**extra, "fault_rules": None if name in weak else fault_rules}
+        card = score(eps, wos, kfs, targets=targets, params=params, columns=columns, notes=notes, title=title, **kw)
+        cards = (score_by_rule(eps, wos, kfs, targets=targets, params=params, columns=columns, fault_rules=kw["fault_rules"])
+                 if args.by_rule and args.benchmark != "lbnl" else None)
         md.append(by_rule_markdown(cards, card) if cards else card.to_markdown())
         js[name or "scorecard"] = {**card.to_json(), **({"by_rule": {r: c.to_json() for r, c in cards.items()}} if cards else {})}
     if args.benchmark == "lbnl":

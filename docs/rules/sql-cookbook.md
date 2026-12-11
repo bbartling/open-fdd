@@ -1383,8 +1383,8 @@ Low OA fraction
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | required |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | required |
 | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | required |
-| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
@@ -3432,7 +3432,7 @@ _None._
 
 ### FAN-RUNTIME-HOURS {#fan-runtime-hours}
 
-Fan running hours where supply_fan_command is above 0.5 (on)
+Fan running hours where supply_fan_command is above 0.05 (on)
 
 **Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fan_runtime_hours.sql) · SQL only
 
