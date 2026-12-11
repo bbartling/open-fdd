@@ -13,6 +13,9 @@ import pandas as pd
 
 from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, as_bool, norm_cmd
 
+#: The operating-mode on level (a 0-1 mode status above it is on). Equal to FAN_ON_MIN by value only: a different quantity.
+MODE_ON_MIN = 0.05
+
 GateKind = Literal[
     "always",
     "fan_running",
@@ -141,7 +144,7 @@ MODE_HOLD_SECONDS = 3600.0
 COMPRESSOR_ROLES = ("compressor_operating_status", "equipment-enable", "supply_fan_operating_status", "supply_fan_command")
 
 
-def _series_on(series: pd.Series, *, threshold: float = 0.05) -> pd.Series:
+def _series_on(series: pd.Series, *, threshold: float = FAN_ON_MIN) -> pd.Series:
     num = pd.to_numeric(series, errors="coerce")
     if num.notna().any():
         return num.fillna(0) > threshold      # status 0/1 and command fraction 0-1 (input contract): no magnitude guess
@@ -173,7 +176,7 @@ def control_loop_mode_state(
         t = pd.Series(np.arange(len(df), dtype="float64") * max(poll_seconds, 1.0), index=df.index)
     last_t = t.where(num.notna()).ffill()
     known = (last_t.notna() & ((t - last_t) <= hold)).fillna(False).astype(bool)
-    on = (num.ffill() > 0.05).fillna(False).astype(bool)
+    on = (num.ffill() > MODE_ON_MIN).fillna(False).astype(bool)
     return known, on & known
 
 
@@ -181,7 +184,7 @@ def _first_present_on(
     df: pd.DataFrame,
     roles: tuple[str, ...],
     *,
-    threshold: float = 0.05,
+    threshold: float = FAN_ON_MIN,
 ) -> tuple[pd.Series | None, str | None]:
     for role in roles:
         if role in df.columns and df[role].notna().any():
