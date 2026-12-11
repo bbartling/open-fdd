@@ -41,7 +41,7 @@ def _fan_on(d: pd.DataFrame, use_run_proof: bool) -> pd.Series:
         rp = _col(d, "operating_status")
         on = on.where(rp.isna(), rp > 0.05)
     on = on.where(cmd.isna(), cmd > FAN_ON_MIN)
-    return on.where(status.isna(), status > 0.05).astype(bool)
+    return on.where(status.isna(), status > FAN_ON_MIN).astype(bool)
 
 
 def xs_mix(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:

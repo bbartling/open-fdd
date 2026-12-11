@@ -11,7 +11,10 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from open_fdd.rules.cookbook_catalog import as_bool, norm_cmd
+from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, as_bool, norm_cmd
+
+#: The operating-mode on level (a 0-1 mode status above it is on). Equal to FAN_ON_MIN by value only: a different quantity.
+MODE_ON_MIN = 0.05
 
 GateKind = Literal[
     "always",
@@ -88,6 +91,7 @@ RULE_GATES: dict[str, GateSpec] = {
     "VAV-5": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-6": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-REHEAT": GateSpec("fan_running", startup_delay_seconds=600),
+    "VAV-REHEAT-LEAK": GateSpec("fan_running"),  # no startup holdoff: SQL has none, so pandas == SQL
     "VAV-AHU-LEAVE": GateSpec("fan_running", startup_delay_seconds=600),
     "VAV-7": GateSpec("fan_running", startup_delay_seconds=300),
     "CHW-1": GateSpec("hydronic_flow", startup_delay_seconds=900),
@@ -147,7 +151,7 @@ MODE_HOLD_SECONDS = 3600.0
 COMPRESSOR_ROLES = ("compressor_operating_status", "equipment-enable", "supply_fan_operating_status", "supply_fan_command")
 
 
-def _series_on(series: pd.Series, *, threshold: float = 0.05) -> pd.Series:
+def _series_on(series: pd.Series, *, threshold: float = FAN_ON_MIN) -> pd.Series:
     num = pd.to_numeric(series, errors="coerce")
     if num.notna().any():
         return num.fillna(0) > threshold      # status 0/1 and command fraction 0-1 (input contract): no magnitude guess
@@ -179,7 +183,7 @@ def control_loop_mode_state(
         t = pd.Series(np.arange(len(df), dtype="float64") * max(poll_seconds, 1.0), index=df.index)
     last_t = t.where(num.notna()).ffill()
     known = (last_t.notna() & ((t - last_t) <= hold)).fillna(False).astype(bool)
-    on = (num.ffill() > 0.05).fillna(False).astype(bool)
+    on = (num.ffill() > MODE_ON_MIN).fillna(False).astype(bool)
     return known, on & known
 
 
@@ -187,7 +191,7 @@ def _first_present_on(
     df: pd.DataFrame,
     roles: tuple[str, ...],
     *,
-    threshold: float = 0.05,
+    threshold: float = FAN_ON_MIN,
 ) -> tuple[pd.Series | None, str | None]:
     for role in roles:
         if role in df.columns and df[role].notna().any():
@@ -197,11 +201,17 @@ def _first_present_on(
 
 def resolve_fan_running(df: pd.DataFrame, *, command_fallback: bool = True) -> tuple[pd.Series, str]:
     """Prefer proof/status over command. Returns (mask, source_role_or_note)."""
-    mask, role = _first_present_on(df, FAN_PROOF_ROLES)
+    mask, role = _first_present_on(df, FAN_PROOF_ROLES, threshold=FAN_ON_MIN)
     if mask is not None and role is not None:
+        if role == "supply_fan_operating_status" and command_fallback and "supply_fan_command" in df.columns:
+            # #1916: the shared fan-on rule is per SAMPLE: the status where there is one, else the command where there is
+            # one, else unknown (not on, not assessed). A status column with gaps used to read every gap as off.
+            cmd = norm_cmd(df["supply_fan_command"], representation="fraction")
+            fill = pd.to_numeric(df[role], errors="coerce").isna() & cmd.notna()
+            mask = mask.where(~fill, cmd > FAN_ON_MIN)
         return mask.fillna(False), role
     if command_fallback:
-        mask, role = _first_present_on(df, FAN_CMD_FALLBACK)
+        mask, role = _first_present_on(df, FAN_CMD_FALLBACK, threshold=FAN_ON_MIN)
         if mask is not None and role is not None:
             return mask.fillna(False), f"{role} (cmd fallback)"
     # VAV airflow proxy

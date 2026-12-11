@@ -51,7 +51,7 @@ def test_dataset_is_si(data):
     declared = set(data["units"].values())
     assert declared <= {"°C", "%", "Pa", "°F", None}, declared
     pg = data["results"][h.DEFAULT_ENGINE]
-    assert len(pg) == 88
+    assert len(pg) == 89
 
 
 def test_dataset_follows_the_declared_scales(data):
@@ -76,7 +76,7 @@ def test_dataset_follows_the_declared_scales(data):
 
 def test_duckdb_returns_every_rule(data):
     pg = data["results"][h.DEFAULT_ENGINE]
-    assert len(pg) == 88
+    assert len(pg) == 89
     assert all(isinstance(rows, list) for rows in pg.values())
 
 
@@ -104,7 +104,7 @@ def test_pandas_equals_sql_in_si(report):
 def test_rules_without_pandas_twin_are_listed(report):
     # SQL-only rules (no open_fdd.rules twin): listed by stress.py in the report, never silently skipped
     assert set(report["no_twin"]) == NO_TWIN
-    assert len(report["twins"]) + len(report["no_twin"]) == 88
+    assert len(report["twins"]) + len(report["no_twin"]) == 89
 
 
 # ---- SI-only contract (no imperial anywhere in the pack or the oracle) -------------------------------------------

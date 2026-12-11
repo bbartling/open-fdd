@@ -41,7 +41,7 @@ def test_the_shipped_pack_is_portable():
     import json
     rep = port.check(json.loads(port.PACK.read_text(encoding="utf-8")))
     assert rep["errors"] == [], rep["errors"][:5]
-    assert len(rep["rules"]) == 88
+    assert len(rep["rules"]) == 89
 
 
 def test_bool_or_fails_on_sqlite_naming_function_rule_and_target():

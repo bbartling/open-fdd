@@ -261,7 +261,7 @@ def test_every_rule_input_in_the_shipped_catalog_resolves():
     catalog = _json("nf-app/static/fdd-catalog.json")
     contract = _json("sql/fdd/input_contract.json")["roles"]
     rules = catalog["rules"]
-    assert len(rules) == 88
+    assert len(rules) == 89
     assert [r["id"] for r in rules] == [r["id"] for r in _json("sql/fdd/generated/fdd-catalog.json")["rules"]]
     names: set[str] = set()
     for rule in rules:

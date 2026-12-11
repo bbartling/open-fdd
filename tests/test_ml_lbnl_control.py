@@ -237,3 +237,114 @@ def test_cli_skip_sweeps_drops_the_four_slow_sweeps(monkeypatch, tmp_path, capsy
             assert not {"SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-STALE"} & set(seen["rules"]) and "SV-RATE" in seen["rules"]
         else:
             assert seen["rules"] is None
+
+
+# ------------------------------------------------------------------------------------------------ #2009 follow-ups
+def test_running_uses_the_shared_fan_on_threshold():
+    assert ctl.FAN_ON_MIN == 0.05
+    frame = pd.DataFrame({"supply_fan_operating_status": [0.04, 0.06, 0.0, 0.0],
+                          "supply_fan_command": [0.0, 0.0, 0.04, 0.3]}, index=IDX[:4])
+    assert ctl.running(frame).tolist() == [False, True, False, True]   # 0.3 would not have run at the old 0.5
+
+
+SPAN2 = [("2018-01-02 08:00", "2018-01-03 14:00")]
+
+
+def test_strong_tier_sits_beside_the_floor_and_both_are_reported():
+    res = _analyze(*_runs({"R-EXP": SPAN2}, {}), min_delta_hours=20.0)
+    fr, s = res["files"][0], res["summary"]
+    assert fr["detected_expected"] and fr["detected_strong"] and fr["strong_rules"] == ["R-EXP"]
+    assert (s["floor"], s["strong"], s["faults"]) == (1, 1, 1)
+    assert res["params"]["ttd_budget_hours"] == 72.0 and res["params"]["min_ratio"] == 2.0
+    # a TTD budget the first attributable run misses: floor yes, strong no (first run is ~26 h after the onset)
+    late = _analyze(*_runs({"R-EXP": SPAN2}, {}), min_delta_hours=20.0, ttd_budget_hours=10.0)["files"][0]
+    assert late["detected_expected"] and not late["detected_strong"]
+    assert next(r for r in late["rules"] if r["rule"] == "R-EXP")["strong"] is False
+
+
+def test_strong_needs_a_delta_share_or_a_ratio():
+    # faulted 30 h, fault-free 20 h on the same days: delta 10 h (share ~0.16 of 64 common h), ratio 1.5
+    f = {"R-EXP": [("2018-01-02 08:00", "2018-01-02 22:00"), ("2018-01-03 06:00", "2018-01-03 22:00")]}
+    b = {"R-EXP": [("2018-01-02 08:00", "2018-01-02 17:55"), ("2018-01-03 08:00", "2018-01-03 17:55")]}
+    base = dict(min_delta_hours=5.0, ttd_budget_hours=100.0)
+    weak = _analyze(*_runs(f, b), min_delta_share=0.5, min_ratio=2.0, **base)["files"][0]
+    assert weak["detected_expected"] and not weak["detected_strong"]
+    by_share = _analyze(*_runs(f, b), min_delta_share=0.1, min_ratio=2.0, **base)["files"][0]
+    assert by_share["detected_strong"]
+    by_ratio = _analyze(*_runs(f, b), min_delta_share=0.5, min_ratio=1.4, **base)["files"][0]
+    assert by_ratio["detected_strong"]
+    # not credited (a rule not mapped to the fault) is never strong
+    other = _analyze(*_runs({"R-OTHER": SPAN2}, {}), min_delta_hours=20.0)["files"][0]
+    assert not other["detected_strong"] and not other["detected_expected"]
+
+
+def test_episode_weighted_proxy_precision_next_to_the_hour_weighted_one():
+    # R-EXP: a run on each of two days (the unit is off at night; credited). R-OTHER: three 1 h runs (below the delta floor, so no collateral either)
+    other = [("2018-01-02 07:00", "2018-01-02 07:55"), ("2018-01-02 10:00", "2018-01-02 10:55"),
+             ("2018-01-02 13:00", "2018-01-02 13:55")]
+    res = _analyze(*_runs({"R-EXP": [("2018-01-02 08:00", "2018-01-03 14:00")], "R-OTHER": other}, {}), min_delta_hours=20.0)
+    fr = res["files"][0]
+    assert fr["alert_episodes"] == 5 and fr["credited_episodes"] == 2 and fr["proxy_precision_episodes"] == 0.4
+    assert fr["proxy_precision"] > 0.8                      # by hours the same file reads high
+    assert res["summary"]["proxy_precision_episodes"] == 0.4
+    assert fr["collateral_rules"] == []
+    md = ctl.fault_table_markdown(res)
+    assert "Proxy precision (episodes)" in md and "40.0 %" in md and "Detected: floor 1/1" in md
+
+
+def test_secondary_effects_are_collateral_not_credit():
+    res = _analyze(*_runs({"R-EXP": SPAN2, "R-OTHER": SPAN2}, {}), min_delta_hours=20.0)
+    fr = res["files"][0]
+    rows = {r["rule"]: r for r in fr["rules"]}
+    assert fr["credited_rules"] == ["R-EXP"] and fr["collateral_rules"] == ["R-OTHER"]
+    assert rows["R-OTHER"]["collateral"] and not rows["R-OTHER"]["credited"] and not rows["R-OTHER"]["strong"]
+    assert not rows["R-EXP"]["collateral"]
+    assert fr["collateral_hours"] == rows["R-OTHER"]["attributable_hours"] > 0
+    assert fr["proxy_precision"] == pytest.approx(0.5, abs=0.01)    # collateral hours earn no credit
+    assert res["summary"]["collateral_files"] == 1
+    assert "R-OTHER" in ctl.fault_table_markdown(res).splitlines()[2]
+    # an unexpected rule below the delta floor is neither
+    low = _analyze(*_runs({"R-EXP": SPAN2, "R-OTHER": [("2018-01-02 08:00", "2018-01-02 10:00")]}, {}), min_delta_hours=20.0)
+    assert low["files"][0]["collateral_rules"] == []
+
+
+# ------------------------------------------------------------------------------------------------ declared static units
+def test_static_units_are_declared_per_file():
+    assert lbnl.static_units("AHU_annual.csv") == {"SA_SP": "Pa", "SA_SPSPT": "inH2O"}
+    assert lbnl.static_units("C:/x/coi_stuck_050_annual.csv") == {"SA_SP": "inH2O", "SA_SPSPT": "Pa"}
+    assert lbnl.static_units("something_else.csv") == {} and lbnl.static_units(None) == {}
+    s = pd.Series([60.0, 62.0])   # a magnitude guess would say Pa; the declaration says inches of water
+    assert lbnl.static_to_pa(s, unit="inH2O").round(0).tolist() == [14945.0, 15444.0]
+    assert lbnl.static_to_pa(s).tolist() == [60.0, 62.0]
+    assert lbnl.static_to_pa(pd.Series([-1.6]), setpoint=True, unit="inH2O").round(1).tolist() == [398.5]
+    with pytest.raises(ValueError, match="unit"):
+        lbnl.static_to_pa(s, unit="psi")
+
+
+def _static_raw():
+    idx = pd.date_range("2018-01-02 06:00", periods=3, freq="5min")
+    return pd.DataFrame({"SA_SP": [60.0, 60.0, 60.0], "SA_SPSPT": [-400.25] * 3, "SA_TEMP": [64.4] * 3}, index=idx)
+
+
+def test_rules_profile_uses_declared_static_units_and_basic_keeps_the_guess():
+    raw = _static_raw()
+    faulted = lbnl.to_roles(raw, profile="rules", source="coi_stuck_050_annual.csv")   # SA_SP declared in inH2O
+    assert faulted["discharge_air_static_pressure"].iloc[0] == pytest.approx(60.0 * lbnl.INH2O_TO_PA)
+    assert faulted["discharge_air_static_pressure_setpoint"].iloc[0] == pytest.approx(400.25)
+    free = lbnl.to_roles(pd.DataFrame({"SA_SP": [10.0] * 3, "SA_SPSPT": [1.607] * 3}, index=raw.index), profile="rules",
+                         source="AHU_annual.csv")   # SA_SP declared in Pa
+    assert free["discharge_air_static_pressure"].iloc[0] == 10.0
+    assert free["discharge_air_static_pressure_setpoint"].iloc[0] == pytest.approx(1.607 * lbnl.INH2O_TO_PA)
+    # unknown source in "rules", and the "basic" profile whatever the source: the magnitude guess (the published table)
+    assert lbnl.to_roles(raw, profile="rules")["discharge_air_static_pressure"].iloc[0] == 60.0
+    assert lbnl.to_roles(raw, profile="basic", source="coi_stuck_050_annual.csv")["discharge_air_static_pressure"].iloc[0] == 60.0
+
+
+def test_load_sdahu_csv_passes_the_file_name(tmp_path):
+    raw = _static_raw()
+    raw.index.name = "Datetime"
+    path = tmp_path / "coi_stuck_050_annual.csv"
+    raw.reset_index().to_csv(path, index=False)
+    out = lbnl.load_sdahu_csv(path, profile="rules")
+    assert out["discharge_air_static_pressure"].iloc[0] == pytest.approx(60.0 * lbnl.INH2O_TO_PA)
+    assert lbnl.load_sdahu_csv(path)["discharge_air_static_pressure"].iloc[0] == 60.0

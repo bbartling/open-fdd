@@ -95,29 +95,6 @@
    }
   },
   {
-   "rule": "TRIM-1",
-   "scope": "all",
-   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 107.9167,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 18.6667,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 109.5136,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 19.0992,
-     "tol": 0.01
-    }
-   }
-  },
-  {
    "rule": "VAV-REHEAT",
    "scope": "stress_only",
    "reason": "pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1910).",

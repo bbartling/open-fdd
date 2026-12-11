@@ -68,14 +68,14 @@ R("HP-1",
 # ---------------------------------------------------------------- operation: schedules, cycling, hunting
 R("SCHED-1",
   "A fan running while the building is unoccupied and the zone is already comfortable is wasted runtime: the schedule or optimal start is set too early. Without a zone temperature the rule flags any unoccupied fan runtime.",
-  r"""c(t)=U(t)\ \land\ s(t)>0.5\ \land\ \big(T_z\ \text{unknown}\ \lor\ T_{lo}\le T_z(t)\le T_{hi}\big)""",
+  r"""c(t)=U(t)\ \land\ s(t)>0.05\ \land\ \big(T_z\ \text{unknown}\ \lor\ T_{lo}\le T_z(t)\le T_{hi}\big)""",
   [("U", "unoccupied: occupancy label (unoccupied, off, night, setback, ...) or numeric value at most 0.05"), ("s", "supply fan status, 0/1"), ("T_z", "zone air temperature, degC"),
    ("T_{lo}", "comfort low", "comfort_low"), ("T_{hi}", "comfort high", "comfort_high")])
 
 R("SCHED-247",
   "Fans and pumps that run nearly all of the time, without any off period, usually have lost their schedule. The rule looks at the whole window, not at single samples.",
   r"""c(t)=\mathbb{1}\big[x(t)=1\big]\cdot\mathbb{1}\Big[100\,\frac{T_{on}}{T_{on}+T_{off}}\ge p\Big]""",
-  [("x", "running bit: the first bound of supply fan, pump, chilled-water pump, chiller and compressor status and chiller current (above 0.05), else tower fan, supply fan and chilled-water pump command (above 0.5)"),
+  [("x", "running bit: the first bound of supply fan, pump, chilled-water pump, chiller and compressor status and chiller current (above 0.05), else tower fan command (above 0.5), supply fan command (above 0.05) and chilled-water pump command (above 0.5)"),
    ("T_{on}, T_{off}", "on and off time over the window, s (each sample holds until the next, at most 1 h)"), ("p", "always-on share", "always_on_pct")],
   note="Assessed only when the known on and off time covers at least 90 % of the larger of the window and 24 h; otherwise the rule reports not assessed.")
 
@@ -83,7 +83,7 @@ R("SCHED-MOTOR-OFFHRS",
   "A motor that runs while the building is unoccupied and the zones are already satisfied is wasted runtime. The zone-satisfied share is supplied by the FDD hook from the zone temperatures.",
   r"""c(t)=U(t)\ \land\ x(t)=1\ \land\ z(t)\ge 100\,f_{min}""",
   [("U", "unoccupied: occupancy label (unoccupied, off, night, setback, ...) or numeric value at most 0.05"),
-   ("x", "motor on: the first bound of supply fan, pump, chilled-water pump, chiller and compressor status (above 0.05), else supply fan, chilled-water pump, condenser-water pump and tower fan command (above 0.5)"),
+   ("x", "motor on: the first bound of supply fan, pump, chilled-water pump, chiller and compressor status (above 0.05), else supply fan command (above 0.05), then chilled-water pump, condenser-water pump and tower fan command (above 0.5)"),
    ("z", "share of zones satisfied, %"), ("f_{min}", "required satisfied fraction, 0-1", "zone_sat_fraction")])
 
 R("SHORT-CYCLE",

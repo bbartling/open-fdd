@@ -7,7 +7,7 @@ rules:
   run_proof_note: measures the equipment runtime itself
   sql_file: fan_runtime_hours.sql
   pandas_function: null
-  description: Fan running hours where supply_fan_command is above 0.5 (on)
+  description: Fan running hours where supply_fan_command is above 0.05 (on)
   required_roles:
   - supply_fan_command
   output_columns:
@@ -3270,7 +3270,6 @@ rules:
   - mixed_air_temperature
   - return_air_temperature
   - outdoor_air_intake_temperature
-  - supply_fan_command
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
@@ -3787,6 +3786,83 @@ rules:
       kind: temperature_difference
       frontend_control: slider
       sql_placeholder: MIN_RISE
+    flow_on_min:
+      label: Airflow-on min
+      default: 11.798675
+      min: 0.0
+      max: 94.3894
+      step: 2.359735
+      unit: L-PER-SEC
+      kind: volumetric_flow
+      frontend_control: slider
+      sql_placeholder: FLOW_ON_MIN
+- rule_id: VAV-REHEAT-LEAK
+  equipment_kinds:
+  - vav
+  operating_status: gated
+  sql_file: vav_reheat_leak.sql
+  pandas_function: null
+  description: Reheat valve leaking (shut valve, air still warms)
+  required_roles:
+  - terminal_unit_heating_valve_position_command
+  - terminal_unit_discharge_air_temperature
+  - terminal_unit_inlet_air_temperature
+  - discharge_air_volume_flow_rate
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  - operating_status
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    require_run_proof:
+      label: Require motor status
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_RUN_PROOF
+    confirm_seconds:
+      label: Confirm time
+      default: 900.0
+      min: 0.0
+      max: 3600.0
+      step: 300.0
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
+    htg_inactive_max:
+      label: Reheat valve inactive max
+      default: 5.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: HTG_INACTIVE_MAX
+    eps_rise:
+      label: Leak temp rise
+      default: 1.666666667
+      min: 0.277777778
+      max: 8.333333333
+      step: 0.277777778
+      unit: K
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: EPS_RISE
     flow_on_min:
       label: Airflow-on min
       default: 11.798675
@@ -4661,9 +4737,8 @@ rules:
   description: Duct static trim advisory
   required_roles:
   - discharge_air_static_pressure
-  optional_roles:
-  - discharge_air_static_pressure_setpoint
   - discharge_air_static_pressure_reset_request_count
+  optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status

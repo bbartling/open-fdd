@@ -115,7 +115,13 @@ function percentSignal(col, e, i, h, occ, step) {
     case "heating_valve_position_command": return occ ? 30 * Math.max(0, wave(i, 260, 3)) : (sick ? 25 : 0);
     case "terminal_unit_heating_valve_position_command": return sick ? 70 * square(i, 96, 0.5) : 20 * Math.max(0, wave(i, 150));
     case "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
-    case "terminal_unit_inlet_air_temperature": return 12.777777777778 + 1.111111111111 * wave(i, 70);
+    case "terminal_unit_inlet_air_temperature": {
+      const inlet = 12.777777777778 + 1.111111111111 * wave(i, 70);
+      const discharge = 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
+      // a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise (#1992)
+      if ((percentSignal("terminal_unit_heating_valve_position_command", e, i, h, occ, step) || 0) <= 5 && discharge - inlet > 1.0) return discharge - 0.5 + 0.277777777778 * wave(i, 67);
+      return inlet;
+    }
     case "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * wave(i, 100);
     case "discharge_air_volume_flow_rate": return sick ? 56.63364 + 14.15841 * wave(i, 90) : 117.98675 + 37.75576 * wave(i, 130);
     case "discharge_air_volume_flow_rate_minimum": return 70.79205;

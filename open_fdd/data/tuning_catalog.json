@@ -68,6 +68,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "DUCT_HIGH_MARGIN",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "PRESSURE_ON_MIN"
       ],
@@ -161,6 +162,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "SAT_DEV_ERR",
@@ -256,6 +258,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "VALVE_OPEN_PCT"
@@ -815,6 +818,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
@@ -941,6 +945,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_SECONDS",
+        "FAN_ON_MIN",
         "FLOW_ON_MIN",
         "MAX_GAP_HOURS",
         "MIN_DT",
@@ -1346,6 +1351,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "LEAK_DELTA",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF"
@@ -1455,6 +1461,7 @@
         "CONFIRM_ROWS",
         "ECON1_DAMPER_MAX",
         "ECON1_OAT_MIN",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "STARTUP_DELAY_ROWS_PRECEDING"
@@ -1724,6 +1731,7 @@
         "ECON3_DB_MAX",
         "ECON3_DB_MIN",
         "ECON3_DP_MAX",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "STARTUP_DELAY_ROWS_PRECEDING"
@@ -1833,6 +1841,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "OAT_RAT_DELTA_MIN",
         "OA_MIN_PCT",
         "POLL_SECONDS",
@@ -1946,6 +1955,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "HTG_OPEN_MIN",
         "POLL_SECONDS",
         "PREHEAT_OVER",
@@ -2062,6 +2072,7 @@
         "CONFIRM_ROWS",
         "ECON6_DAMPER_MAX",
         "ECON6_OAT_MAX",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "STARTUP_DELAY_ROWS_PRECEDING"
@@ -2226,6 +2237,7 @@
         "ECON7_DB_MAX",
         "ECON7_DB_MIN",
         "ECON7_DP_MAX",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "STARTUP_DELAY_ROWS_PRECEDING"
@@ -2254,7 +2266,7 @@
     {
       "confirm_seconds": 0,
       "delete_python_candidate": false,
-      "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
+      "description": "Fan running hours where supply_fan_command is above 0.05 (on)",
       "output_columns": [
         "equipment_id",
         "fan_runtime_hours",
@@ -2264,6 +2276,7 @@
       "parameters": {},
       "parity_status": "sql_screening",
       "placeholders": [
+        "FAN_ON_MIN",
         "POLL_SECONDS"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
@@ -2442,6 +2455,7 @@
         "CONFIRM_ROWS",
         "EPS_DSP",
         "EPS_VFD_SPD",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -2606,6 +2620,7 @@
         "ECON_FULL_OPEN",
         "EPS_MAT",
         "EPS_OAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -2787,6 +2802,7 @@
         "ECON_FULL_OPEN",
         "EPS_OAT",
         "EPS_SAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -2999,6 +3015,7 @@
         "ECON_MIN_POS",
         "EPS_MAT",
         "EPS_SAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -3152,6 +3169,7 @@
         "ECON_FULL_OPEN",
         "ECON_MIN_POS",
         "EPS_SAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -3354,6 +3372,7 @@
         "ECON_MIN_POS",
         "EPS_CCET",
         "EPS_CCLT",
+        "FAN_ON_MIN",
         "HTG_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
@@ -3587,6 +3606,7 @@
         "ECON_MIN_POS",
         "EPS_HCET",
         "EPS_HCLT",
+        "FAN_ON_MIN",
         "HTG_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
@@ -3732,6 +3752,7 @@
         "EPS_MAT",
         "EPS_OAT",
         "EPS_RAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -3881,6 +3902,7 @@
         "EPS_MAT",
         "EPS_OAT",
         "EPS_RAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -3983,6 +4005,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "DELTA_OS_MAX",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF"
@@ -4143,6 +4166,7 @@
         "DELTA_SUPPLY_FAN",
         "EPS_MAT",
         "EPS_SAT",
+        "FAN_ON_MIN",
         "HTG_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
@@ -4277,6 +4301,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "EPS_AIRFLOW",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MIN_FLOW_DESIGN",
         "MODE_DELAY_ROWS_PRECEDING",
@@ -4398,6 +4423,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "EPS_SAT",
+        "FAN_ON_MIN",
         "HTG_FULL_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "POLL_SECONDS",
@@ -4593,6 +4619,7 @@
         "ECON_MIN_POS",
         "EPS_MAT",
         "EPS_SAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -4775,6 +4802,7 @@
         "ECON_MIN_POS",
         "EPS_OAT",
         "EPS_SAT",
+        "FAN_ON_MIN",
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "MODE_DELAY_ROWS_PRECEDING",
         "POLL_SECONDS",
@@ -4866,6 +4894,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "VALVE_OPEN"
       ],
@@ -4959,6 +4988,7 @@
         "CO2_HIGH_PPM",
         "CONFIRM_ROWS",
         "DAMPER_LOW",
+        "FAN_ON_MIN",
         "POLL_SECONDS"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
@@ -5048,6 +5078,7 @@
       "placeholders": [
         "COMMAND_MIN",
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "POSITION_ERROR"
       ],
@@ -5196,6 +5227,7 @@
       "placeholders": [
         "COIL_DELTA",
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "VALVE_OPEN"
       ],
@@ -5405,6 +5437,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "PASS_DELTA",
         "POLL_SECONDS"
       ],
@@ -5479,6 +5512,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "PASS_DELTA",
         "POLL_SECONDS"
       ],
@@ -5710,6 +5744,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "MIN_SAT",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
@@ -5976,6 +6011,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "MIN_OA_FRAC",
         "OAT_RAT_GUARD",
         "POLL_SECONDS",
@@ -6225,6 +6261,7 @@
       "placeholders": [
         "CHANGE_DEADBAND_PCT",
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "MINIMUM_COVERAGE_PCT",
         "MINIMUM_EQUIVALENT_CYCLES",
         "MINIMUM_REVERSALS",
@@ -6370,6 +6407,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
         "RESET_ERR",
@@ -6466,6 +6504,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "ZONE_T_HI",
         "ZONE_T_LO"
@@ -6547,6 +6586,7 @@
       "placeholders": [
         "ALWAYS_ON_PCT",
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "POLL_SECONDS"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
@@ -6622,6 +6662,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "MAX_GAP_HOURS",
         "POLL_SECONDS",
         "ZONE_SAT_FRACTION"
@@ -7448,6 +7489,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "DUCT_HI",
+        "FAN_ON_MIN",
         "POLL_SECONDS",
         "REQUEST_LO",
         "REQUIRE_RUN_PROOF"
@@ -8392,6 +8434,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "FLOW_ON_MIN",
         "POLL_SECONDS",
         "REHEAT_OAT",
@@ -8502,6 +8545,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "FLOW_ON_MIN",
         "FULL_OPEN_PCT",
         "POLL_SECONDS",
@@ -8615,6 +8659,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "DAMPER_CLOSED_MAX",
+        "FAN_ON_MIN",
         "FLOW_BIAS",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF"
@@ -8859,6 +8904,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "FIXED_FLOW_MAX_STD",
         "FIXED_FLOW_MIN_MEAN",
         "FIXED_FLOW_MIN_PERIODS",
@@ -8975,6 +9021,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "DELTA",
+        "FAN_ON_MIN",
         "FLOW_ON_MIN",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
@@ -9093,6 +9140,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "FLOW_ON_MIN",
         "MIN_RISE",
         "POLL_SECONDS",
@@ -9109,6 +9157,132 @@
       ],
       "rule_id": "VAV-REHEAT",
       "sql_file": "vav_reheat.sql",
+      "operating_status": "gated",
+      "legacy_parameters": {
+        "aliases": {},
+        "retired": [
+          "minimum_active_coverage_pct",
+          "startup_delay_min"
+        ],
+        "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      }
+    },
+    {
+      "confirm_seconds": 900,
+      "delete_python_candidate": false,
+      "description": "Reheat valve leaking (shut valve, air still warms)",
+      "equipment_kinds": [
+        "vav"
+      ],
+      "optional_roles": [
+        "supply_fan_operating_status",
+        "supply_fan_command",
+        "operating_status"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "active_hours",
+        "fault_pct"
+      ],
+      "pandas_function": null,
+      "parameters": {
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 60.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 5.0,
+          "unit": "MIN"
+        },
+        "eps_rise": {
+          "control": "slider",
+          "default": 1.666666667,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "eps_rise",
+          "kind": "temperature_difference",
+          "label": "Leak temp rise",
+          "max": 8.333333333,
+          "min": 0.277777778,
+          "sql_placeholder": "EPS_RISE",
+          "step": 0.277777778,
+          "unit": "K"
+        },
+        "flow_on_min": {
+          "control": "slider",
+          "default": 11.798675,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "flow_on_min",
+          "kind": "volumetric_flow",
+          "label": "Airflow-on min",
+          "max": 94.3894,
+          "min": 0.0,
+          "sql_placeholder": "FLOW_ON_MIN",
+          "step": 2.359735,
+          "unit": "L-PER-SEC"
+        },
+        "htg_inactive_max": {
+          "control": "slider",
+          "default": 5.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "htg_inactive_max",
+          "kind": "percent",
+          "label": "Reheat valve inactive max",
+          "max": 50.0,
+          "min": 0.0,
+          "sql_placeholder": "HTG_INACTIVE_MAX",
+          "step": 1.0,
+          "unit": "PERCENT"
+        },
+        "require_run_proof": {
+          "control": "slider",
+          "default": 1.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "require_run_proof",
+          "kind": "boolean",
+          "label": "Require motor status",
+          "max": 1.0,
+          "min": 0.0,
+          "sql_placeholder": "REQUIRE_RUN_PROOF",
+          "step": 1.0,
+          "unit": "boolean"
+        }
+      },
+      "parity_status": "sql_screening",
+      "placeholders": [
+        "CONFIRM_ROWS",
+        "EPS_RISE",
+        "FAN_ON_MIN",
+        "FLOW_ON_MIN",
+        "HTG_INACTIVE_MAX",
+        "POLL_SECONDS",
+        "REQUIRE_RUN_PROOF"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [
+        "terminal_unit_heating_valve_position_command",
+        "terminal_unit_discharge_air_temperature",
+        "terminal_unit_inlet_air_temperature",
+        "discharge_air_volume_flow_rate"
+      ],
+      "rule_id": "VAV-REHEAT-LEAK",
+      "sql_file": "vav_reheat_leak.sql",
       "operating_status": "gated",
       "legacy_parameters": {
         "aliases": {},
@@ -9203,6 +9377,7 @@
       "parity_status": "sql_screening",
       "placeholders": [
         "CONFIRM_ROWS",
+        "FAN_ON_MIN",
         "MAT_LEAK_DELTA",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",

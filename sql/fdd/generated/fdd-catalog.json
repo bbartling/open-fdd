@@ -1443,7 +1443,7 @@
  "rules": [
   {
    "id": "FAN-RUNTIME-HOURS",
-   "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
+   "description": "Fan running hours where supply_fan_command is above 0.05 (on)",
    "sql_file": "fan_runtime_hours.sql",
    "priority": "P0",
    "equipment_kinds": [],
@@ -2762,8 +2762,7 @@
    "required_roles": [
     "mixed_air_temperature",
     "return_air_temperature",
-    "outdoor_air_intake_temperature",
-    "supply_fan_command"
+    "outdoor_air_intake_temperature"
    ],
    "optional_roles": [
     "supply_fan_operating_status",
@@ -2972,6 +2971,36 @@
     "confirm_seconds": 900.0,
     "reheat_cmd": 30.0,
     "min_rise": 1.666666667,
+    "flow_on_min": 11.798675
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-REHEAT-LEAK",
+   "description": "Reheat valve leaking (shut valve, air still warms)",
+   "sql_file": "vav_reheat_leak.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "terminal_unit_heating_valve_position_command",
+    "terminal_unit_discharge_air_temperature",
+    "terminal_unit_inlet_air_temperature",
+    "discharge_air_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "htg_inactive_max": 5.0,
+    "eps_rise": 1.666666667,
     "flow_on_min": 11.798675
    },
    "operating_status": "gated"
@@ -3359,11 +3388,10 @@
     "ahu"
    ],
    "required_roles": [
-    "discharge_air_static_pressure"
+    "discharge_air_static_pressure",
+    "discharge_air_static_pressure_reset_request_count"
    ],
    "optional_roles": [
-    "discharge_air_static_pressure_setpoint",
-    "discharge_air_static_pressure_reset_request_count",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"

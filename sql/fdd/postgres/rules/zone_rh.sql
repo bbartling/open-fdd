@@ -3,8 +3,8 @@
 -- zone_rh.sql: ZONE-RH, relative humidity outside a band while occupied (confirm window).
 -- Band: 30 to 60 %RH is a commonly used range, tunable per site (healthcare spaces follow ASHRAE 170 and differ).
 -- A zone is judged by its zone_air_relative_humidity. An air handler (no zone sensor) is judged by its
--- return_air_relative_humidity, and only while its supply fan is proven running (status above 0.05, else command
--- above 0.05, as pandas). A sample with no fan state at all (no zone sensor, no status, no command) is not assessed: it
+-- return_air_relative_humidity, and only while its supply fan is proven running (status above FAN_ON_MIN, else command
+-- above FAN_ON_MIN, as pandas). A sample with no fan state at all (no zone sensor, no status, no command) is not assessed: it
 -- leaves the covered time, and an equipment with no fan point at all gives fault_hours NULL and covered_hours 0. Occupancy is VAV-1's: with no non-null occupancy_status for the equipment
 -- the equipment is NOT_ASSESSED_NO_OCCUPANCY (raw_fault 0). A missing humidity sample is unknown: never a fault.
 WITH j AS (
@@ -15,8 +15,8 @@ WITH j AS (
     COALESCE(zone_air_relative_humidity, return_air_relative_humidity) AS rh,
     CASE
       WHEN zone_air_relative_humidity IS NOT NULL THEN 1
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.05 THEN 1 ELSE 0 END
+      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       ELSE 0
     END AS judged,
     CASE

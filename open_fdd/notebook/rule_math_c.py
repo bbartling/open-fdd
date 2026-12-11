@@ -80,6 +80,13 @@ R("VAV-REHEAT",
   [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), (r"\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
    ("h_{cmd}", "reheat command that should heat", "reheat_cmd"), (r"\Delta T_{min}", "minimum temperature rise", "min_rise")])
 
+R("VAV-REHEAT-LEAK",
+  "With the reheat valve commanded shut and air flowing, the box discharge should be at the duct inlet temperature. Discharge warmer than the inlet by more than the tolerance means the reheat valve is leaking hot water. The same leaking-valve test as FC15 (air handler heating coil) and FCU-VALVE-PASS-HTG (fan coil).",
+  r"""c(t)=\dot V(t)>q_{on}\ \land\ h(t)\le h_{max}\ \land\ T_{dis}(t)-T_{in}(t)>\varepsilon""",
+  [("T_{dis}, T_{in}", "box discharge and inlet air temperature, degC"), ("h", "reheat valve command, %"), (r"\dot V", "box airflow, L/s"), ("q_{on}", "air-flowing limit (the airflow point must be bound)", "flow_on_min"),
+   ("h_{max}", "highest command that still counts as shut", "htg_inactive_max"), (r"\varepsilon", "temperature rise that counts as a leak", "eps_rise")],
+  note="An unbound or missing valve command, temperature or airflow is not assessed.")
+
 # ---------------------------------------------------------------- FCU
 R("FCU-SENSOR-NULL",
   "A zone setpoint with a zone temperature that is almost always missing means the zone sensor is unbound, offline or failed, and the unit controls blind.",
@@ -158,7 +165,7 @@ R("AVG-ZONE-TEMP",
 
 R("FAN-RUNTIME-HOURS",
   "A summary, not a fault: how many hours the supply fan was commanded on. Each sample holds the time until the next one; a gap longer than one hour counts as unknown.",
-  r"""H_{fan}=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[u_i>0.5\big]""",
+  r"""H_{fan}=\frac{1}{3600}\sum_i \Delta t_i\cdot\mathbb{1}\big[u_i>0.05\big]""",
   [("u_i", "supply fan command at sample i, 0-1"), (r"\Delta t_i", "time to the next sample, s (zero after a gap over 1 h)")], kind="metric")
 
 R("FAULT-ELAPSED-HOURS",

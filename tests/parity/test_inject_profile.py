@@ -1,4 +1,4 @@
-"""The ``inject`` profile makes the 25 rules that ``basic`` never trips fire in both engines (#1854).
+"""The ``inject`` profile makes the 26 rules that ``basic`` never trips fire in both engines (#1854).
 
 On ``basic`` those rules have 0 fault hours in SQL and in pandas, so a pandas == SQL match proves nothing for them. ``inject``
 (``open_fdd.parity.dataset``, 4 units x 2 days) adds one short window per rule: the inputs of the rule's SQL condition, with
@@ -6,7 +6,7 @@ the fan or pump proven on, for longer than the confirm time. The values are unam
 1.0, coil temperatures with in > out), so this measures agreement, not the open gaps (#1906-#1916).
 
 * the SQL leg runs the pack only (a few seconds): every target rule has fault hours;
-* the full leg adds the pandas twins of all 85 rules (minutes): no unlisted divergence, and every target fires in pandas too.
+* the full leg adds the pandas twins of all 86 rules (minutes): no unlisted divergence, and every target fires in pandas too.
   Set ``OPENFDD_PARITY_SLOW=1`` to run it (the heavy parity lanes do); topic-PR CI skips it.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from open_fdd.parity.dataset import INJECT_EQUIPS, inject_rules
 #: the rules with 0 fault hours in both engines on the basic 2 x 7 dataset (the "No fault" cells of the parity notebooks)
 TARGETS = ("AHU-DUCTHI", "CHW-3", "CHW-4", "CW-OPT-1", "ECON-5", "ECON-6", "FC13-SAT-HIGH", "FC15", "FC4", "FCU-CLG-COIL", "FCU-CO2-DAMPER",
            "FCU-DAMPER-POS", "FCU-DEADBAND", "FCU-SENSOR-NULL", "FCU-VALVE-PASS-HTG", "FILTER-LOAD", "PID-HUNT-1", "SCHED-247",
-           "SHORT-CYCLE", "SV-SPIKE", "SV-STALE", "VAV-3", "VAV-4", "WX-1", "XS-CLIP", "XS-COPY", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP")
+           "SHORT-CYCLE", "SV-SPIKE", "SV-STALE", "VAV-3", "VAV-4", "VAV-REHEAT-LEAK", "WX-1", "XS-CLIP", "XS-COPY", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP")
 SQL_ONLY: set[str] = set()   # targets without a pandas twin (none today); they only need SQL hours
 
 

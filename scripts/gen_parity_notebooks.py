@@ -11,7 +11,7 @@ rule the math, the SQL, the pandas twin, ``r.compare(data)``, the plot and the v
 (``open_fdd/notebook/``). No repo path, no ``sys.path`` edit: a notebook runs on Kaggle, Colab or any environment with the package.
 The text of each rule (description, equation, symbols, SQL gating) is in ``open_fdd/notebook/rule_math*.py``; the defaults and
 units in the symbol lists are read from the tuning catalog. The generator's self-checks (``self_checks``) stop it when a gating text
-disagrees with the SQL, a pack rule is in no family or in two, a symbol names an unknown tuning parameter, or an analytics query
+disagrees with the SQL, a pack rule is in no family or in two, a symbol names an unknown tuning parameter, an ``unused(...)`` note names a key the SQL reads, or an analytics query
 has no twin or plot. With ``--only all`` (the default) an index ``README.md`` is written next to the notebooks. Needs the
 ``notebook`` extra (pandas, duckdb, matplotlib, IPython), nbformat, nbconvert and ipykernel. ``.github/workflows/parity-notebooks.yml``
 publishes the notebooks to the ``notebooks`` branch; ``tests/test_notebooks.py`` builds them without executing on every PR.
@@ -95,12 +95,29 @@ def family_rules(pack_ids) -> dict[str, list[str]]:
     return fam
 
 
+def unused_note_problems() -> list[str]:
+    """An ``unused(...)`` note may not name a tuning key whose placeholder ({{KEY}} in the SQL) the rule's SQL template reads."""
+    from open_fdd.notebook import _data
+    from open_fdd.notebook.rule_math import MATH
+
+    tun, rules, out = _data.tuning(), _data.pack()["rule_tuning_templates"]["rules"], []   # the templates keep the {{PLACEHOLDER}} tokens
+    for rid, m in MATH.items():
+        hit = re.search(r"also lists (.+?) for this rule; the SQL does not use", m.get("note", ""))
+        if not hit or rid not in rules:
+            continue
+        for key in re.findall(r"`([^`]+)`", hit[1]):
+            ph = tun.get(rid, {}).get("parameters", {}).get(key, {}).get("sql_placeholder")
+            if ph and "{{" + ph + "}}" in rules[rid]["sql"]:
+                out.append(f"{rid}: the note says the SQL does not use `{key}`, but the SQL template reads {{{{{ph}}}}}")
+    return out
+
+
 def self_checks() -> dict[str, list[str]]:
     """Stop (SystemExit) when the notebook text, the families or the analytics list disagree with the shipped code. Returns the families."""
     from open_fdd.notebook import _data, text
     from open_fdd.notebook.analytics import PLOTS, TWINS
 
-    problems = text.gate_problems() + text.text_problems()
+    problems = text.gate_problems() + text.text_problems() + unused_note_problems()
     fam = family_rules(_data.rule_ids())
     names = set(_data.analytics_names())
     problems += [f"analytics query {n}: no pandas twin or no plot in open_fdd/notebook/analytics.py" for n in sorted(names ^ set(TWINS)) + sorted(names ^ set(PLOTS))]

@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 11
+GENERATOR_VERSION = 12
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -224,7 +224,14 @@ class _Signals:
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))
         if col == "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
-        if col == "terminal_unit_inlet_air_temperature": return 12.777777777778 + 1.111111111111 * w(i, 70)
+        if col == "terminal_unit_inlet_air_temperature":
+            inlet = 12.777777777778 + 1.111111111111 * w(i, 70)
+            discharge = 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
+            # a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise, under the
+            # VAV-REHEAT-LEAK tolerance. The discharge keeps its shape (VAV-AHU-LEAVE reads it); the inlet moves to it (#1992)
+            if (self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) <= 5 and discharge - inlet > 1.0):
+                return discharge - 0.5 + 0.277777777778 * w(i, 67)
+            return inlet
         if col == "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * w(i, 100)
         if col == "discharge_air_volume_flow_rate":
             return 56.63364 + 14.15841 * w(i, 90) if sick else 117.98675 + 37.75576 * w(i, 130)
@@ -734,7 +741,7 @@ def _apply_edge(per_equip, ids, steps, step_seconds, seed, feats):
 
 # ---- the inject profile ---------------------------------------------------------------------------------------------
 #
-# ``basic`` never trips 25 of the 85 SQL rules, so a pandas == SQL match proves nothing for them. ``inject`` is ``basic``
+# ``basic`` never trips 26 of the 86 SQL rules, so a pandas == SQL match proves nothing for them. ``inject`` is ``basic``
 # plus one short window per silent rule: the window sets the inputs of that rule's SQL condition (fan on, run proof,
 # the rule's own signals) for longer than its confirm time. Every value is unambiguous for both engines (a pump command
 # of 1.0, not one between two engines' thresholds), so the profile measures agreement, not the open gaps. Windows sit on
@@ -783,6 +790,8 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
                                           "discharge_air_temperature": 24.0, "zone_air_temperature": 20.0}),
     ("FC15", 0, 21.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
                             "outdoor_air_intake_damper_position_command": 50, "heating_coil_inlet_air_temperature": 10.0, "heating_coil_outlet_air_temperature": 25.0}),
+    ("VAV-REHEAT-LEAK", 0, 9.5, 2.0, {**_FAN, "terminal_unit_heating_valve_position_command": 0, "terminal_unit_inlet_air_temperature": 13.0,
+                                       "terminal_unit_discharge_air_temperature": 15.5}),
     # AHU-1, day 2
     ("VAV-3", 0, 24.5, 2.0, {**_FAN, "outdoor_air_intake_temperature": 30.0, "terminal_unit_heating_valve_position_command": 80,
                               "discharge_air_volume_flow_rate": 120.0}),
