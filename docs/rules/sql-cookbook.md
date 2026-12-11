@@ -1574,8 +1574,7 @@ Duct static trim advisory
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
-| `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | - | optional |
-| `discharge_air_static_pressure_reset_request_count` | `discharge_air_static_pressure_reset_request_count` | `discharge_air_static_pressure_reset_request_count` | `NUM` | Count | count | none | - | optional |
+| `discharge_air_static_pressure_reset_request_count` | `discharge_air_static_pressure_reset_request_count` | `discharge_air_static_pressure_reset_request_count` | `NUM` | Count | count | none | - | required |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -1599,7 +1598,7 @@ Duct static trim advisory
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#trim-1)
+**Parity** [match](parity.html#trim-1)
 
 
 ### VLV-1 {#vlv-1}

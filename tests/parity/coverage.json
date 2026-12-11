@@ -999,7 +999,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "TRIM-1"
+   "known_difference": null
   },
   "TRIM-3": {
    "pandas": "open_fdd.rules:RULES_BY_ID[TRIM-3]",

@@ -4478,9 +4478,8 @@ rules:
   description: Duct static trim advisory
   required_roles:
   - discharge_air_static_pressure
-  optional_roles:
-  - discharge_air_static_pressure_setpoint
   - discharge_air_static_pressure_reset_request_count
+  optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
