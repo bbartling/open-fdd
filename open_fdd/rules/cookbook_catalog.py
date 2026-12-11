@@ -95,7 +95,11 @@ SCHED247_STATUS_ROLES = ("supply_fan_operating_status", "pump_operating_status",
                          "chiller_electric_current")
 SCHED247_COMMAND_ROLES = ("cooling_tower_fan_command", "supply_fan_command", "chilled_water_pump_command")
 SCHED247_ON_THRESHOLD = 0.05
-SCHED247_COMMAND_ON = 0.5
+SCHED247_COMMAND_ON = 0.5          # the plant start/stop commands (pump, tower fan); the supply fan command is FAN_ON_MIN (#1916)
+
+
+def _proof_command_on_min(role: str) -> float:
+    return FAN_ON_MIN if role == "supply_fan_command" else SCHED247_COMMAND_ON
 # #1670: an always-on verdict needs known proof for 90% of the observed window, and never less than one day.
 SCHED247_MIN_COMPLETENESS = 0.9
 SCHED247_MIN_WINDOW_SECONDS = 86400.0
@@ -126,7 +130,7 @@ def _sched247_ranked_proof(d: pd.DataFrame, status_roles=None, command_roles=Non
             continue
         vals = norm_cmd(d[role], representation="fraction")
         fill = on.isna() & vals.notna()
-        on = on.where(~fill, (vals > SCHED247_COMMAND_ON).astype(float))
+        on = on.where(~fill, (vals > _proof_command_on_min(role)).astype(float))
         source = source.where(~fill, f"{role} (cmd)")
     return on, source
 
@@ -195,7 +199,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     cmd_on = None
     for role in SCHED247_COMMAND_ROLES:
         if role in d.columns and d[role].notna().any():
-            cmd_on = norm_cmd(d[role], representation="fraction") > SCHED247_COMMAND_ON
+            cmd_on = norm_cmd(d[role], representation="fraction") > _proof_command_on_min(role)
             break
     conflict = status_known & proven.ne(cmd_on) if cmd_on is not None else _false(d.index)
     used = sorted({s for s in source.unique() if s})
@@ -474,8 +478,8 @@ def _flatline_energized(d: pd.DataFrame) -> pd.Series:
     """Mirror SQL's row-wise first-non-null energized proof selection."""
     idx = d.index
     tests = (
-        ("supply_fan_operating_status", 0.05),
-        ("supply_fan_command", 0.01),
+        ("supply_fan_operating_status", FAN_ON_MIN),
+        ("supply_fan_command", FAN_ON_MIN),
         ("discharge_air_volume_flow_rate", 23.597350),
         ("pump_operating_status", 0.05),
         ("chilled_water_pump_command", 0.05),
@@ -713,9 +717,6 @@ CONFIRM_PARAM = lambda default_min=5.0, mx=60.0: CookbookParam(  # noqa: E731
 MODE_DELAY_PARAM = lambda: CookbookParam(  # noqa: E731
     "mode_delay_min", "Mode-change suspension (product default)", "min", 0.0, 60.0, 1.0,
     PRODUCT_MODE_DELAY_MIN_DEFAULT, direction="fewer"
-)
-FAN_ON_PARAM = lambda: CookbookParam(  # noqa: E731
-    "fan_on_min", "Fan-on command threshold", "frac", 0.0, 0.25, 0.01, FAN_ON_MIN
 )
 EPS_TEMP_PARAM = lambda key, label, default=0.638889: CookbookParam(  # noqa: E731
     key, label, "Δ°C", 0.0, 5.555556, 0.138889, default, direction="fewer"
@@ -969,7 +970,54 @@ MIX_TOL = 0.6388888889
 SUPPLY_TOL = 0.6388888889
 AHU_MIN_OA_DPR = 0.05
 DELTA_SUPPLY_FAN = 0.3055555556
-FAN_ON_MIN = 0.01
+#: The one fan-on threshold (fraction, 0-1), shared by SQL (``FAN_ON_MIN`` of ``sql/fdd/runtime_defaults.json``) and pandas
+#: (#1916). A supply fan is on when its status is above it, else when its command is above it; it equals the run-proof
+#: threshold (``sql/fdd/run_proof.json``), so a rule's own fan test and the resolved run proof agree. A test pins all three.
+FAN_ON_MIN = 0.05
+
+#: The one airflow-on default (L/s, 25 cfm) for the VAV and FCU rules; ``sql/fdd/registry.yaml`` flow_on_min must equal it.
+FLOW_ON_MIN_DEFAULT = 11.798675
+
+
+def fan_status_on(status: pd.Series) -> pd.Series:
+    """Fan status above ``FAN_ON_MIN`` (0/1 or a 0-1 fraction); a missing sample is off."""
+    return pd.to_numeric(status, errors="coerce").fillna(0) > FAN_ON_MIN
+
+
+def fan_command_on(command: pd.Series) -> pd.Series:
+    """Fan command above ``FAN_ON_MIN`` (fraction); a missing sample is off."""
+    return norm_cmd(command, representation="fraction").fillna(0) > FAN_ON_MIN
+
+
+#: The rules whose fan-on test reads the supply fan (status, else command): with neither point bound the fan state is unknown
+#: and the rule is not assessed (SKIPPED_MISSING_ROLES; SQL ``no_run_proof`` NULL row), never assumed on (#1916, policy #1951).
+#: The VAV box rules (VAV-3, VAV-5, VAV-REHEAT, VAV-AHU-LEAVE, VAV-4, VAV-7) are not here: a box has no fan of its own, its run
+#: proof is the feeding unit's and the airflow proxy; the FCU rules never assumed a fan on.
+FAN_STATE_RULES = frozenset({
+    "FC1", "FC2", "FC3", "FC4", "FC5", "FC6", "FC7", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13", "FC14", "FC15",
+    "AHU-SATDEV", "AHU-SIMUL", "ECON-1", "ECON-3", "ECON-4", "ECON-5", "ECON-6", "ECON-7", "DMP-1", "VLV-1", "OA-1",
+    "RESET-1", "HP-1", "COIL-PERF", "PID-HUNT-1",
+})
+
+
+def fan_state_bound(d: pd.DataFrame) -> bool:
+    """True when the frame carries at least one supply-fan status or command value (else the fan state is unknown)."""
+    return any(c in d.columns and d[c].notna().any() for c in ("supply_fan_operating_status", "supply_fan_command"))
+
+
+def fan_on_mask(d: pd.DataFrame, *, unknown_on: bool = False) -> pd.Series:
+    """The shared fan-on test, per sample (#1916; the SQL ``CASE`` of every fan-gated rule): the status above ``FAN_ON_MIN``
+    where there is a status, else the command above it where there is a command. A sample with neither is UNKNOWN: it is not
+    on, so a fan-gated rule does not assess it (the SQL ``ELSE NULL``); with neither point bound at all the rule is skipped.
+    ``unknown_on=True`` is for the rules outside ``FAN_STATE_RULES`` (FILTER-LOAD), whose SQL still reads an unbound fan as on."""
+    on = pd.Series(bool(unknown_on), index=d.index)
+    if "supply_fan_command" in d.columns:
+        command = norm_cmd(d["supply_fan_command"], representation="fraction")
+        on = on.where(command.isna(), command > FAN_ON_MIN)
+    if "supply_fan_operating_status" in d.columns:
+        status = pd.to_numeric(d["supply_fan_operating_status"], errors="coerce")
+        on = on.where(status.isna(), status > FAN_ON_MIN)
+    return on
 
 
 def _gl36_value(p: dict, key: str, legacy_key: str | None, default: float) -> float:
@@ -987,7 +1035,7 @@ def _gl36_mode_stable(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     Matches product SQL (render_rule.py) via ``open_fdd.rules.mode_delay``.
     """
     delay_min = effective_mode_delay_min(resolve_mode_delay_params(p))
-    fan_on = _fan(d) > _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
+    fan_on = _fan(d) > FAN_ON_MIN
     return fan_restart_stable(fan_on, mode_delay_rows(delay_min, float(poll)))
 
 
@@ -1001,12 +1049,7 @@ def _fc1_mode_stable(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
 
 
 def _fan(d: pd.DataFrame) -> pd.Series:
-    # Match production SQL (supply_fan_operating_status then supply_fan_command) — Wave J / #875.
-    if "supply_fan_operating_status" in d.columns:
-        return as_bool(d["supply_fan_operating_status"]).astype(float)
-    if "supply_fan_command" in d.columns:
-        return norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0)
-    return pd.Series(1.0, index=d.index)
+    return fan_on_mask(d).astype(float)
 
 
 def fc1(d, p, poll):
@@ -1042,10 +1085,9 @@ def fc2(d, p, poll):
     eps_mat = _gl36_value(p, "eps_mat", "mix_tol", MIX_TOL)
     eps_rat = _gl36_value(p, "eps_rat", "mix_tol", MIX_TOL)
     eps_oat = _gl36_value(p, "eps_oat", "mix_tol", MIX_TOL)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     fan = _fan(d)
     raw = (
-        (fan > fan_on)
+        (fan > FAN_ON_MIN)
         & d["mixed_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna()
         & ((d["mixed_air_temperature"] + eps_mat) < np.minimum(d["return_air_temperature"] - eps_rat, d["outdoor_air_intake_temperature"] - eps_oat))
     )
@@ -1056,10 +1098,9 @@ def fc3(d, p, poll):
     eps_mat = _gl36_value(p, "eps_mat", "mix_tol", MIX_TOL)
     eps_rat = _gl36_value(p, "eps_rat", "mix_tol", MIX_TOL)
     eps_oat = _gl36_value(p, "eps_oat", "mix_tol", MIX_TOL)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     fan = _fan(d)
     raw = (
-        (fan > fan_on)
+        (fan > FAN_ON_MIN)
         & d["mixed_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna()
         & ((d["mixed_air_temperature"] - eps_mat) > np.maximum(d["return_air_temperature"] + eps_rat, d["outdoor_air_intake_temperature"] + eps_oat))
     )
@@ -1110,13 +1151,12 @@ def fc5(d, p, poll):
     eps_sat = _gl36_value(p, "eps_sat", "mix_tol", MIX_TOL)
     eps_mat = _gl36_value(p, "eps_mat", "mix_tol", MIX_TOL)
     delta_tsf = _f(p, "delta_supply_fan", DELTA_SUPPLY_FAN)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     htg_on = _f(p, "htg_on_min", 0.01)
     fan = _fan(d)
     htg = norm_cmd(d["heating_valve_position_command"]).fillna(0)
     raw = (
         d["discharge_air_temperature"].notna() & d["mixed_air_temperature"].notna()
-        & (fan > fan_on) & (htg > htg_on)
+        & (fan > FAN_ON_MIN) & (htg > htg_on)
         & ((d["discharge_air_temperature"] + eps_sat) <= (d["mixed_air_temperature"] - eps_mat + delta_tsf))
     )
     return _gl36_fault(raw, d, p, poll)
@@ -1126,7 +1166,6 @@ def fc6(d, p, poll):
     airflow_err = _gl36_value(p, "eps_airflow", "airflow_err", 15.0)
     oat_rat_min = _gl36_value(p, "delta_t_min", "oat_rat_delta_min", 2.777778)
     design_flow = _f(p, "min_flow_design", 2359.735)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     fan = _fan(d)
     rat_minus_oat = (d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs()
     pct_oa = ((d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan)).clip(lower=0)
@@ -1134,20 +1173,19 @@ def fc6(d, p, poll):
     oa_err = (pct_oa - perc_oamin).abs() * 100.0
     raw = (
         d["mixed_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna() & d["terminal_unit_discharge_air_total_volume_flow_rate"].notna()
-        & (rat_minus_oat >= oat_rat_min) & (oa_err > airflow_err) & (fan > fan_on)
+        & (rat_minus_oat >= oat_rat_min) & (oa_err > airflow_err) & (fan > FAN_ON_MIN)
     )
     return _gl36_fault(raw, d, p, poll)
 
 
 def fc7(d, p, poll):
     sat_err = _gl36_value(p, "eps_sat", "sat_err", 0.638889)
-    fan_on = _gl36_value(p, "fan_on_min", None, FAN_ON_MIN)
     htg_full = _f(p, "htg_full_min", 0.9)
     fan = _fan(d)
     htg = norm_cmd(d["heating_valve_position_command"]).fillna(0)
     raw = (
         d["discharge_air_temperature"].notna() & d["discharge_air_temperature_setpoint"].notna()
-        & (fan > fan_on) & (d["discharge_air_temperature"] < d["discharge_air_temperature_setpoint"] - sat_err) & (htg >= htg_full)
+        & (fan > FAN_ON_MIN) & (d["discharge_air_temperature"] < d["discharge_air_temperature_setpoint"] - sat_err) & (htg >= htg_full)
     )
     return _gl36_fault(raw, d, p, poll)
 
@@ -1435,7 +1473,7 @@ def vav2(d, p, poll):
 def vav3(d, p, poll):
     oat_hi = _param_si_abs_temp_to_series(d, "outdoor_air_intake_temperature", _f(p, "reheat_oat", 25.555556))
     reheat_thr = _f(p, "reheat_pct", 0.52)
-    flow_min = _f(p, "flow_on_min", 11.798675)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     reheat = norm_cmd(d["terminal_unit_heating_valve_position_command"]).fillna(0)
     return _vav_air_on(d, flow_min) & d["outdoor_air_intake_temperature"].notna() & (d["outdoor_air_intake_temperature"] > oat_hi) & (reheat > reheat_thr)
 
@@ -1443,7 +1481,7 @@ def vav3(d, p, poll):
 def vav4(d, p, poll):
     full_open = _f(p, "full_open_pct", 0.975)
     hours = _f(p, "sustain_hours", 1.5)
-    flow_min = _f(p, "flow_on_min", 11.798675)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
     cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
@@ -1483,7 +1521,7 @@ def vav7(d, p, poll):
     flow = pd.to_numeric(d["discharge_air_volume_flow_rate"], errors="coerce") if "discharge_air_volume_flow_rate" in d.columns else None
     if flow is None:
         return under
-    flow_min = _f(p, "flow_on_min", 11.798675)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     air_on = _vav_air_on(d, flow_min)
     window = max(6, int(round(3600.0 / max(float(poll), 1.0))))
     roll_std = flow.rolling(window, min_periods=max(3, window // 2)).std()
@@ -1514,7 +1552,7 @@ def vav_reheat_stuck(d, p, poll):
     min_rise = _param_si_delta_temp_to_series(
         d, "terminal_unit_discharge_air_temperature", _f(p, "min_rise", 1.666667)
     )
-    flow_min = _f(p, "flow_on_min", 11.798675)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     reheat = norm_cmd(d["terminal_unit_heating_valve_position_command"]).fillna(0)
     rise = d["terminal_unit_discharge_air_temperature"] - d["terminal_unit_inlet_air_temperature"]
     return (
@@ -1531,7 +1569,7 @@ def vav_reheat_leak(d, p, poll):
     """
     htg_max = _f(p, "htg_inactive_max", 0.05)
     eps = _param_si_delta_temp_to_series(d, "terminal_unit_discharge_air_temperature", _f(p, "eps_rise", 1.666667))
-    flow_min = _f(p, "flow_on_min", 11.798675)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     htg = norm_cmd(d["terminal_unit_heating_valve_position_command"])  # unknown is not closed: not assessed
     rise = d["terminal_unit_discharge_air_temperature"] - d["terminal_unit_inlet_air_temperature"]
     return (
@@ -1548,7 +1586,7 @@ def vav_vs_ahu_leave(d, p, poll):
     Without ``air_handling_unit_discharge_air_temperature``, the rule is SKIPPED_MISSING_ROLES by the engine.
     """
     band = _param_si_delta_temp_to_series(d, "terminal_unit_discharge_air_temperature", _f(p, "delta", 4.444444))
-    flow_min = _f(p, "flow_on_min", 11.798675)
+    flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     leave = pd.to_numeric(d["terminal_unit_discharge_air_temperature"], errors="coerce")
     ahu = pd.to_numeric(d["air_handling_unit_discharge_air_temperature"], errors="coerce")
     return (
@@ -1567,13 +1605,12 @@ def vav_vs_ahu_leave(d, p, poll):
 def _fcu_fan_on(d: pd.DataFrame) -> pd.Series:
     """Use status wherever present, with command fallback per sample."""
     if "supply_fan_operating_status" in d.columns:
-        status = as_bool(d["supply_fan_operating_status"])
+        status = fan_status_on(d["supply_fan_operating_status"])
         if "supply_fan_command" in d.columns:
-            command = norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > 0.10
-            return status.where(d["supply_fan_operating_status"].notna(), command)
+            return status.where(d["supply_fan_operating_status"].notna(), fan_command_on(d["supply_fan_command"]))
         return status
     if "supply_fan_command" in d.columns:
-        return norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > 0.10
+        return fan_command_on(d["supply_fan_command"])
     return _false(d.index)
 
 
@@ -1637,13 +1674,9 @@ def coil_perf(d, p, poll):
     else:
         d.attrs["coil_perf_assessment"] = "assessed"
 
-    status = col("supply_fan_operating_status")
-    supply_fan_command = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else pd.Series(np.nan, index=d.index)
-    fan_on = pd.Series(True, index=d.index)
-    fan_on = fan_on.where(supply_fan_command.isna(), supply_fan_command > _gl36_value(p, "fan_on_min", None, FAN_ON_MIN))
-    fan_on = fan_on.where(status.isna(), status > 0.05)
+    fan_on = fan_on_mask(d)
     flow = col("discharge_air_volume_flow_rate")
-    flow_ok = flow.isna() | (flow > _f(p, "flow_on_min", 11.798675))
+    flow_ok = flow.isna() | (flow > _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT))
 
     heat = htg.notna() & (htg >= valve_open) & (clg.isna() | (clg <= valve_shut)) & rise.notna() & (rise < min_dt)
     cool = (clg.notna() & (clg >= valve_open) & (htg_v.isna() | (htg_v <= valve_shut)) & (rh_v.isna() | (rh_v <= valve_shut))
@@ -1671,11 +1704,7 @@ def filter_load(d, p, poll):
         return pd.to_numeric(d[name], errors="coerce") if name in d.columns else pd.Series(np.nan, index=d.index)
 
     dp, power, flow = col("filter_air_pressure_delta"), col("supply_fan_electric_power"), col("discharge_air_volume_flow_rate")
-    status = col("supply_fan_operating_status")
-    fan_cmd = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else pd.Series(np.nan, index=d.index)
-    fan_on = pd.Series(True, index=d.index)
-    fan_on = fan_on.where(fan_cmd.isna(), fan_cmd > _gl36_value(p, "fan_on_min", None, FAN_ON_MIN))
-    fan_on = fan_on.where(status.isna(), status > 0.05).astype(bool)
+    fan_on = fan_on_mask(d, unknown_on=True)
     fan_ready = apply_startup_delay(fan_on.astype(float), poll, 600.0).fillna(0.0).astype(bool)
     on_flow = flow[fan_on & flow.notna()]
     flow_ref = _rank_pick(on_flow, 9) if len(on_flow) else float("nan")
@@ -2019,9 +2048,9 @@ def reset1(d, p, poll):
     expected = intercept + slope * (oat - oat_ref)
     fan = pd.Series(True, index=d.index)
     if "supply_fan_operating_status" in d.columns and d["supply_fan_operating_status"].notna().any():
-        fan = as_bool(d["supply_fan_operating_status"])
+        fan = fan_status_on(d["supply_fan_operating_status"])
     elif "supply_fan_command" in d.columns:
-        fan = norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) > 0.05
+        fan = fan_command_on(d["supply_fan_command"])
     return discharge_air_temperature_setpoint.notna() & oat.notna() & fan.fillna(False) & ((discharge_air_temperature_setpoint - expected).abs() > err)
 
 
@@ -2042,7 +2071,7 @@ def sched1(d, p, poll):
     occ_num = pd.to_numeric(occ_raw, errors="coerce")
     numeric_unocc = occ_num.notna() & (occ_num <= 0.05)
     unoccupied = label_unocc | numeric_unocc
-    base = unoccupied & as_bool(d["supply_fan_operating_status"])
+    base = unoccupied & fan_status_on(d["supply_fan_operating_status"])
     if "zone_air_temperature" not in d.columns or d["zone_air_temperature"].notna().sum() == 0:
         return base
     lo = _f(p, "comfort_low", 20.555556)
@@ -2053,8 +2082,8 @@ def sched1(d, p, poll):
 
 
 def cmd1(d, p, poll):
-    cmd_on = norm_cmd(d["supply_fan_command"], representation="fraction").fillna(0) >= 0.05
-    return d["supply_fan_operating_status"].notna() & (cmd_on != as_bool(d["supply_fan_operating_status"]))
+    cmd_on = fan_command_on(d["supply_fan_command"])
+    return d["supply_fan_operating_status"].notna() & (cmd_on != fan_status_on(d["supply_fan_operating_status"]))
 
 
 def oa1(d, p, poll):
@@ -2211,7 +2240,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             EPS_TEMP_PARAM("eps_rat", "RAT sensor error εRAT"),
             EPS_TEMP_PARAM("eps_oat", "OAT sensor error εOAT"),
-            LEGACY_MIX_PARAM(), FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC3", "MAT above OAT/RAT envelope (GL36 C)", "ahu", ["ahu"],
         ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature", "supply_fan_command"],
         "MATavg − εMAT > max(RATavg + εRAT, OATavg + εOAT).",
@@ -2219,7 +2248,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             EPS_TEMP_PARAM("eps_rat", "RAT sensor error εRAT"),
             EPS_TEMP_PARAM("eps_oat", "OAT sensor error εOAT"),
-            LEGACY_MIX_PARAM(), FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC4", "PID hunting (operating-state oscillation)", "ahu", ["ahu"],
         ["outdoor_air_intake_damper_position_command", "cooling_valve_position_command", "supply_fan_command"],
         "ΔOS > ΔOSmax during the prior 60-minute moving window.",
@@ -2235,9 +2264,9 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             DELTA_TSF_PARAM(),
             CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
-            LEGACY_MIX_PARAM(), FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC6", "Estimated OA fraction mismatch", "ahu", ["ahu"],
-        ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature", "terminal_unit_discharge_air_total_volume_flow_rate"],
+        ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature", "terminal_unit_discharge_air_total_volume_flow_rate", "supply_fan_command"],
         "|RATavg−OATavg| ≥ ΔTmin AND |estimated OA% − design min OA%| > εF.",
         fc6, params=[
             CookbookParam("eps_airflow", "Airflow error εF (GL36 default 30%)", "frac", 0.05, 1.0, 0.01, 0.15),
@@ -2245,7 +2274,7 @@ RULES: list[CookbookRule] = [
             CookbookParam("airflow_err", "Legacy OA-fraction error (sets εF)", "frac", 0.05, 1.0, 0.01, 0.15),
             CookbookParam("oat_rat_delta_min", "Legacy OAT/RAT guard (sets ΔTmin)", "°C", 0.0, 16.666667, 0.277778, 2.777778),
             CookbookParam("min_flow_design", "Design minimum outdoor airflow", "L/s", 0.0, 94389.4, 47.1947, 2359.735),
-            FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC7", "SAT low with full heating (GL36 E)", "ahu", ["ahu"],
         ["discharge_air_temperature", "discharge_air_temperature_setpoint", "supply_fan_command", "heating_valve_position_command"],
         "SATavg < SATSP − εSAT AND HC ≥ full-heating threshold.",
@@ -2253,7 +2282,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_sat", "SAT sensor error εSAT"),
             CookbookParam("sat_err", "Legacy SAT error (sets εSAT)", "Δ°C", 0.0, 5.555556, 0.138889, 0.555556),
             CookbookParam("htg_full_min", "Full-heating threshold (fraction)", "frac", 0.5, 1.0, 0.01, 0.90),
-            FAN_ON_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
+            MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC8", "SAT/MAT mismatch in economizer (GL36)", "ahu", ["ahu"],
         ["discharge_air_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command", "cooling_valve_position_command"],
         "|SATavg − ΔTSF − MATavg| > √(εSAT² + εMAT²) in OS#2.",
@@ -2623,14 +2652,14 @@ RULES: list[CookbookRule] = [
         vav3, params=[
             CookbookParam("reheat_oat", "Warm OAT", "°C", 18.333333, 32.222222, 0.555556, 25.555556),
             CookbookParam("reheat_pct", "Reheat frac", "frac", 0.1, 1.0, 0.02, 0.52),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM()], confirm_seconds=300),
     CookbookRule("VAV-4", "Damper stuck at full open", "vav", ["vav"],
         ["damper_position"], "Air flowing AND damper > 97.5% sustained across the window.",
         vav4, params=[
             CookbookParam("full_open_pct", "Full open frac", "frac", 0.8, 1.0, 0.005, 0.975),
             CookbookParam("sustain_hours", "Sustain window", "h", 0.5, 6.0, 0.5, 1.5),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM()], confirm_seconds=900,
         optional_roles=["operating_mode_status"]),
     CookbookRule("VAV-5", "Airflow sensor bias", "vav", ["vav"],
@@ -2651,7 +2680,7 @@ RULES: list[CookbookRule] = [
         vav_reheat_stuck, params=[
             CookbookParam("reheat_cmd", "Reheat open frac", "frac", 0.1, 1.0, 0.05, 0.30),
             CookbookParam("min_rise", "Min temp rise", "°C", 0.277778, 8.333333, 0.277778, 1.666667),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM()], confirm_seconds=900),
     CookbookRule("VAV-REHEAT-LEAK", "Reheat valve leaking (shut valve, air still warms)", "vav", ["vav"],
         ["terminal_unit_heating_valve_position_command", "terminal_unit_discharge_air_temperature", "terminal_unit_inlet_air_temperature",
@@ -2660,7 +2689,7 @@ RULES: list[CookbookRule] = [
         vav_reheat_leak, params=[
             CookbookParam("htg_inactive_max", "Reheat valve inactive max", "frac", 0.0, 0.5, 0.01, 0.05),
             CookbookParam("eps_rise", "Leak temp rise", "°C", 0.277778, 8.333333, 0.277778, 1.666667),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM()], confirm_seconds=900),
     CookbookRule(
         "VAV-AHU-LEAVE",
@@ -2674,7 +2703,7 @@ RULES: list[CookbookRule] = [
         vav_vs_ahu_leave,
         params=[
             CookbookParam("delta", "Leave Δ vs AHU SAT", "°C", 1.111111, 13.888889, 0.277778, 4.444444),
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CONFIRM_PARAM(),
         ],
         confirm_seconds=900,
@@ -2684,7 +2713,7 @@ RULES: list[CookbookRule] = [
         "Flow below min SP (when mapped), OR airflow stays flat (low rolling std) at a high mean while air is on "
         "(mins too high / box never modulates), OR discharge_air_volume_flow_rate_minimum itself is excessively high.",
         vav7, params=[
-            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, 11.798675),
+            CookbookParam("flow_on_min", "Airflow-on min", "L/s", 0.0, 94.3894, 2.359735, FLOW_ON_MIN_DEFAULT),
             CookbookParam("fixed_flow_max_std", "Fixed-flow max std", "L/s", 0.471947, 37.75576, 0.471947, 7.079205),
             CookbookParam("fixed_flow_min_mean", "Fixed-flow min mean", "L/s", 23.59735, 943.894, 4.71947, 94.3894, direction="fewer"),
             CookbookParam("high_min_flow_sp", "High min-flow SP", "L/s", 23.59735, 943.894, 4.71947, 117.98675, direction="fewer"),
@@ -2886,11 +2915,11 @@ RULES: list[CookbookRule] = [
         ["supply_fan_command", "supply_fan_operating_status"], "Fan command and proven status disagree.",
         cmd1, params=[CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("OA-1", "Low OA fraction", "ahu", ["ahu"],
-        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature", "supply_fan_operating_status"], "Estimated OA fraction < 15% with adequate OAT/RAT split.",
+        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Estimated OA fraction < 15% with adequate OAT/RAT split.",
         oa1, params=[
             CookbookParam("min_oa_frac", "Min OA fraction", "frac", 0.05, 0.4, 0.01, 0.15, direction="stricter"),
             CookbookParam("oat_rat_guard", "Min |RAT−OAT| guard", "Δ°C", 0.277778, 3.333333, 0.055556, 1.222222, direction="fewer"),
-            CONFIRM_PARAM()], confirm_seconds=900),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
     CookbookRule("DMP-1", "OA damper leakage", "ahu", ["ahu"],
         ["outdoor_air_intake_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command"], "Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.",
         dmp1, params=[CookbookParam("leak_delta", "Leak ΔT", "Δ°C", 0.277778, 3.333333, 0.277778, 1.111111), CONFIRM_PARAM()], confirm_seconds=900),

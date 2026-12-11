@@ -87,3 +87,18 @@ def test_unit_ventilators_bind_to_the_fan_coil_leak_rules_by_kind():
     tuning = {r["rule_id"]: r for r in json.loads((root / "sql/fdd/tuning_catalog.json").read_text(encoding="utf-8"))["rules"]}
     for rid in ("FCU-VALVE-PASS-HTG", "FCU-VALVE-PASS-CLG"):
         assert "zone_other" in tuning[rid]["equipment_kinds"], rid
+
+
+def test_flow_on_min_default_is_one_number_in_registry_and_pandas():
+    """Every rule's flow_on_min default in registry.yaml equals ``FLOW_ON_MIN_DEFAULT`` (the 11.798689 drift, #1992)."""
+    from pathlib import Path
+
+    import yaml
+
+    from open_fdd.rules.cookbook_catalog import FLOW_ON_MIN_DEFAULT
+
+    registry = yaml.safe_load((Path(__file__).resolve().parents[2] / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
+    rules = registry["rules"] if isinstance(registry, dict) else registry
+    found = {r["rule_id"]: r["parameters"]["flow_on_min"]["default"] for r in rules if "flow_on_min" in (r.get("parameters") or {})}
+    assert RULE in found
+    assert {rid: d for rid, d in found.items() if d != FLOW_ON_MIN_DEFAULT} == {}

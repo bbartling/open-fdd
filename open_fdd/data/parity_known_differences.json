@@ -97,7 +97,7 @@
   {
    "rule": "TRIM-1",
    "scope": "all",
-   "reason": "Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds (SQL: status above 0.05, else command above 0.5; pandas: status above 0.5, else command above 0.01). Tracked in #1916.",
+   "reason": "The request-count comparison differs: SQL faults when the count is at or below request_lo (`<=`, as TRIM-3 and TRIM-4), pandas only when it is below (`<`). The fan is still a difference: the SQL computes fan_on but never uses it (it gates on the run proof only), pandas gates on the operational (fan) gate; handled in #1981. Tracked in the TRIM-1 request_lo issue (#1980).",
    "expected": {
     "basic/0/8/7": {
      "hours": 107.9167,

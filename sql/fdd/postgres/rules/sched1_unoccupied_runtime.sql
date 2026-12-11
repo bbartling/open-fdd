@@ -13,7 +13,7 @@ WITH base AS (
     timestamp_utc,
         CAST(CASE
           WHEN occupancy_status IS NULL OR supply_fan_operating_status IS NULL THEN 0
-          WHEN supply_fan_operating_status > 0.5
+          WHEN supply_fan_operating_status > {{FAN_ON_MIN}}
             AND (
               LOWER(trim(CAST(occupancy_status AS VARCHAR))) IN
                 ('unoccupied','unocc','off','false','night','standby','setback','no')

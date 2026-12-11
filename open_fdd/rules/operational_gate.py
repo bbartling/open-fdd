@@ -11,7 +11,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from open_fdd.rules.cookbook_catalog import as_bool, norm_cmd
+from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, as_bool, norm_cmd
 
 GateKind = Literal[
     "always",
@@ -192,11 +192,17 @@ def _first_present_on(
 
 def resolve_fan_running(df: pd.DataFrame, *, command_fallback: bool = True) -> tuple[pd.Series, str]:
     """Prefer proof/status over command. Returns (mask, source_role_or_note)."""
-    mask, role = _first_present_on(df, FAN_PROOF_ROLES)
+    mask, role = _first_present_on(df, FAN_PROOF_ROLES, threshold=FAN_ON_MIN)
     if mask is not None and role is not None:
+        if role == "supply_fan_operating_status" and command_fallback and "supply_fan_command" in df.columns:
+            # #1916: the shared fan-on rule is per SAMPLE: the status where there is one, else the command where there is
+            # one, else unknown (not on, not assessed). A status column with gaps used to read every gap as off.
+            cmd = norm_cmd(df["supply_fan_command"], representation="fraction")
+            fill = pd.to_numeric(df[role], errors="coerce").isna() & cmd.notna()
+            mask = mask.where(~fill, cmd > FAN_ON_MIN)
         return mask.fillna(False), role
     if command_fallback:
-        mask, role = _first_present_on(df, FAN_CMD_FALLBACK)
+        mask, role = _first_present_on(df, FAN_CMD_FALLBACK, threshold=FAN_ON_MIN)
         if mask is not None and role is not None:
             return mask.fillna(False), f"{role} (cmd fallback)"
     # VAV airflow proxy

@@ -1443,7 +1443,7 @@
  "rules": [
   {
    "id": "FAN-RUNTIME-HOURS",
-   "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
+   "description": "Fan running hours where supply_fan_command is above 0.05 (on)",
    "sql_file": "fan_runtime_hours.sql",
    "priority": "P0",
    "equipment_kinds": [],
@@ -2674,8 +2674,7 @@
    "required_roles": [
     "mixed_air_temperature",
     "return_air_temperature",
-    "outdoor_air_intake_temperature",
-    "supply_fan_command"
+    "outdoor_air_intake_temperature"
    ],
    "optional_roles": [
     "supply_fan_operating_status",

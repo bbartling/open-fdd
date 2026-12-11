@@ -1,10 +1,10 @@
 {
  "_doc": "Published content hashes of open_fdd.parity.generate(), per generator version. Stable for a given (profile, seed, equips, days) until GENERATOR_VERSION changes. Key: profile/seed/equips/days.",
- "generator": 10,
+ "generator": 11,
  "hashes": {
-  "basic/0/2/3": "0caff611e25f2605d833929b4b693a98295fec2fb4abc89870a7528a3faeced4",
-  "basic/0/8/7": "7a8393599da696a8b718c5bface1c6e4bd133391e772273cfc25efabc1e73045",
-  "edge/0/2/3": "74c9bfda1896da46f37447c123e801ad468010f7c3a00186de8b4d3716ca9b5b",
-  "edge/0/8/7": "75136f3877376d66c177719468d9e7a4781095d72c9514fb11c7750ae987d804"
+  "basic/0/2/3": "6f3952f77d6cbe94f95978fd15cf17b04b0f13d4a52bd0ad21df3e24a05f8881",
+  "basic/0/8/7": "36fdecba0215ad5a04f2510c94e7d5bb51cc5ee457c9dcbde019aba4c2183559",
+  "edge/0/2/3": "15f7b08078357d53d1b28948a81b115c7ff2bfb072333947f8b1845772e585c9",
+  "edge/0/8/7": "44336bad45b0415c6df9ac2ecd04d540897b7dc944d598631ad8d73e1b3b75af"
  }
 }
