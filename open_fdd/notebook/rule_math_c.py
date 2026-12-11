@@ -203,7 +203,10 @@ R("XS-CLIP",
 R("XS-COPY",
   "Two different temperatures that match to within a tiny tolerance while they move are probably one signal bound twice (a copied point or a wrong mapping).",
   r"""c(t)=\big\lvert T_a(t)-T_b(t)\big\rvert\le\varepsilon\ \ \text{for a run of samples in which}\ \max T_a-\min T_a\ge\delta""",
-  [("T_a, T_b", "one of five pairs: return and discharge air, mixed and discharge air, mixed and return air, zone and discharge air, zone and terminal-unit discharge air, degC"), (r"\varepsilon", "copy tolerance", "copy_tol"), (r"\delta", "minimum change over the run", "change_min")],
+  [("T_a, T_b", "one of five pairs: return and discharge air, mixed and discharge air, mixed and return air, zone and discharge air, zone and terminal-unit discharge air, degC"), (r"\varepsilon", "copy tolerance", "copy_tol"), (r"\delta", "minimum change over the run", "change_min"),
+   ("d_{oa}", "outdoor-air damper command, %; the mixed and return pair counts only when it is above the minimum", "oa_dmp_min"),
+   (r"\rho", "minimum return to outdoor air difference for the mixed and return pair, degC; below it the two are indistinguishable", "rat_oat_min")],
+  note="Mixed and return air are equal by physics with the outdoor-air damper closed (full recirculation), so that pair is assessed only when d_oa is above the minimum and |T_ra - T_oa| is at least rho. An unbound damper or outdoor temperature means the pair is not assessed.",
   piecewise=True)
 
 R("XS-MIX",

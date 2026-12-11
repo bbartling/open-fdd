@@ -10,6 +10,8 @@ import pandas as pd
 
 from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, _f, norm_cmd
 
+#: the pair gated on the OA damper and |RAT - OAT| (#1997)
+MIX_PAIR = ("mixed_air_temperature", "return_air_temperature")
 #: (role a, role b): the first role's movement over a matching run is the "changing" test
 COPY_PAIRS = (
     ("return_air_temperature", "discharge_air_temperature"),
@@ -59,11 +61,17 @@ def xs_copy(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     """A pair within copy_tol over a run of consecutive samples in which the first role moves by >= change_min."""
     del poll
     tol, change = _f(p, "copy_tol", 0.02), _f(p, "change_min", 1.0)
+    dmp_min, rat_oat = _f(p, "oa_dmp_min", 5.0), _f(p, "rat_oat_min", 1.222222)
     raw = pd.Series(False, index=d.index)
     any_pair = False
     for a_role, b_role in COPY_PAIRS:
         a, b = _col(d, a_role), _col(d, b_role)
         both = a.notna() & b.notna()
+        if (a_role, b_role) == MIX_PAIR:
+            # #1997: with the OA damper at or below its minimum (recirculation) MAT equals RAT physically; with
+            # |RAT - OAT| small the two are indistinguishable; an unbound damper or OAT is unknown, not assessed.
+            dmp, oat = _col(d, "outdoor_air_intake_damper_position_command"), _col(d, "outdoor_air_intake_temperature")
+            both = both & dmp.notna() & oat.notna() & (dmp > dmp_min) & ((b - oat).abs() >= rat_oat)
         any_pair = any_pair or bool(both.any())
         match = both & ((a - b).abs() <= tol)
         run = (match != match.shift(fill_value=False)).cumsum()
