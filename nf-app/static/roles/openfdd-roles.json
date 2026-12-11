@@ -646,8 +646,7 @@
    "mode": "Haystack 4 has no generic mode marker (hvacMode is the current HVAC mode, not a command). Marks site mode commands.",
    "request": "Haystack 4 has no request marker. Marks Guideline 36 reset-request counts.",
    "satisfied": "Haystack 4 has no satisfied marker. Marks the derived load-satisfied flags.",
-   "preheat": "Haystack 4 has no preheat marker. Marks points of the first heating coil in the air stream.",
-   "oaminfrac": "Haystack 4 has no minimum-outdoor-air-fraction marker. Opt-in only: the usual min outside air sp point is a damper minimum position or a minimum flow, not a fraction, so no Haystack marker set binds this role."
+   "preheat": "Haystack 4 has no preheat marker. Marks points of the first heating coil in the air stream."
   },
   "binding_rules": [
    "Read NF's class attr and its markers attr (one comma-separated string); split markers on commas and trim. Also accept a tags array and marker-valued attrs.",
@@ -3307,19 +3306,12 @@
     "kind": "Number",
     "unit": "%",
     "classes": [],
-    "markers": [
-     "min",
-     "sp"
-    ],
-    "custom_markers": [
-     "oaminfrac"
-    ],
+    "markers": [],
     "optional": [],
-    "forbid": [
-     "max"
-    ],
+    "forbid": [],
     "binding_scope": "own",
-    "conformance": "custom"
+    "conformance": "nonstandard",
+    "explicit_only": true
    },
    "rule_input": true,
    "consumers": {
@@ -3331,7 +3323,7 @@
     "minimum_outside_air_fraction",
     "outdoor_air_fraction_minimum"
    ],
-   "note": "The AHU's minimum outdoor-air fraction, PERCENT 0-100 (10 = 10 %), never written. Optional on ECON-4 and OA-1: a sample's fault threshold is this minimum less oa_min_margin_pct, else the rule default. Where ventilation is reset (CO2 DCV) bind the effective current minimum if the controller publishes it; a static design value alarms legitimate resets. Not the damper minimum position. A bound minimum at or below the margin (5 points) floors the threshold at 0, so the rule never faults. Unbound by default: bind it explicitly in NF (the custom oaminfrac marker); no Haystack marker set binds it automatically."
+   "note": "The AHU's minimum outdoor-air fraction, PERCENT 0-100 (10 = 10 %), never written. Optional on ECON-4 and OA-1: a sample's fault threshold is this minimum less oa_min_margin_pct, else the rule default. Where ventilation is reset (CO2 DCV) bind the effective current minimum if the controller publishes it; a static design value alarms legitimate resets. Not the damper minimum position. A bound minimum at or below the margin (5 points) floors the threshold at 0, so the rule never faults. Explicit-only: never auto-bound by markers (a min outside air sp point is usually a damper position or a flow). Bind it with the NF ofddRole attribute or a SPARQL ?role column."
   },
   {
    "role": "outdoor_air_intake_relative_humidity",

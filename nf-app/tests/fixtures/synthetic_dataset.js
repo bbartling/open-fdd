@@ -126,7 +126,7 @@ function percentSignal(col, e, i, h, occ, step) {
     case "discharge_air_volume_flow_rate": return sick ? 56.63364 + 14.15841 * wave(i, 90) : 117.98675 + 37.75576 * wave(i, 130);
     case "discharge_air_volume_flow_rate_minimum": return 70.79205;
     case "outdoor_air_intake_minimum": return null;
-    case "zone_air_co2": return 600 + 400 * Math.abs(wave(i, 140)) + (occ ? 150 : 0);
+    case "zone_air_co2": return 450 + 300 * Math.abs(wave(i, 140)) + (occ ? 100 : 0);
     case "cooling_coil_inlet_air_temperature": return 15.555555555556 + 1.666666666667 * wave(i, 50);
     case "cooling_coil_outlet_air_temperature":
       // a cooling valve at or under the FC14 inactive ceiling (10 %) leaves the air as it came; an open one cools it (#1914)

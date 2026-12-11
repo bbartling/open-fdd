@@ -68,7 +68,7 @@ EXACT = {
 PREFIX = [   # (regex on the rule id, family); the first match wins
     (r"SV-", "sensor-validation"), (r"XS-", "sensor-validation"),
     (r"FCU-", "fcu"), (r"FC\d", "ahu-air-side"), (r"AHU-", "ahu-air-side"),
-    (r"ECON-", "ahu-economizer"), (r"VAV-", "vav"),
+    (r"ECON-", "ahu-economizer"), (r"VAV-", "vav"), (r"ZONE-(CO2|RH|TEMP)", "vav"),
     (r"CHW-", "central-plant"), (r"CW-", "central-plant"), (r"HW-", "central-plant"),
     (r"SCHED-", "operation"), (r"UTIL-", "weather-utility-metrics"),
 ]

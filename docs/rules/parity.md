@@ -15,9 +15,9 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 
 | | Rules |
 |---|---:|
-| SQL rules | **86** |
-| With a pandas twin | **80** |
-| Match on the synthetic suite | **76** |
+| SQL rules | **89** |
+| With a pandas twin | **83** |
+| Match on the synthetic suite | **79** |
 | Known divergence | **4** |
 | SQL only (no twin) | **6** |
 
@@ -123,7 +123,10 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="xs-clip"></a>[XS-CLIP](sql-cookbook.html#xs-clip) | match |  |
 | <a id="xs-copy"></a>[XS-COPY](sql-cookbook.html#xs-copy) | match |  |
 | <a id="xs-mix"></a>[XS-MIX](sql-cookbook.html#xs-mix) | match |  |
+| <a id="zone-co2-hi"></a>[ZONE-CO2-HI](sql-cookbook.html#zone-co2-hi) | match |  |
 | <a id="zone-comfort-pct"></a>[ZONE-COMFORT-PCT](sql-cookbook.html#zone-comfort-pct) | SQL only | aggregate or utility analytic, no pandas function |
+| <a id="zone-rh"></a>[ZONE-RH](sql-cookbook.html#zone-rh) | match |  |
+| <a id="zone-temp-sp"></a>[ZONE-TEMP-SP](sql-cookbook.html#zone-temp-sp) | match |  |
 
 ## Pinned deltas
 

@@ -38,7 +38,7 @@ def test_rule_inputs_are_the_canonical_roles():
     doc = _roles()
     assert doc["version"] == "1.1.0-draft.1"
     names = rule_input_names()
-    assert len(names) == 77
+    assert len(names) == 78
     assert "supply_fan_speed_command" not in names
     contract = _contract()["roles"]
     # FC1 reads speed. It stays out of the rule_input set and in the history contract.

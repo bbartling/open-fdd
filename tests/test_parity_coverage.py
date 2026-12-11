@@ -21,7 +21,7 @@ def _errors(mutate):
 
 def test_manifest_is_current():
     assert cpc.check(MANIFEST, ROOT) == []
-    assert len(MANIFEST["rules"]) == 86 and len(MANIFEST["analytics"]) == 22
+    assert len(MANIFEST["rules"]) == 89 and len(MANIFEST["analytics"]) == 22
 
 
 def test_missing_and_extra_rows_fail():

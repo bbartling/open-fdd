@@ -1445,18 +1445,11 @@
       "writable": "never",
       "nf": {
         "classes": [],
-        "markers": [
-          "min",
-          "sp"
-        ],
+        "markers": [],
         "alt_markers": [],
-        "custom_markers": [
-          "oaminfrac"
-        ],
+        "custom_markers": [],
         "optional": [],
-        "forbid": [
-          "max"
-        ],
+        "forbid": [],
         "equip_markers": [],
         "equip_forbid": [],
         "binding_scope": "own"
