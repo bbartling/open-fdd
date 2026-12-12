@@ -6,7 +6,9 @@
 -- return_air_relative_humidity, and only while its supply fan is proven running (status above FAN_ON_MIN, else command
 -- above FAN_ON_MIN, as pandas). A sample with no fan state at all (no zone sensor, no status, no command) is not assessed: it
 -- leaves the covered time, and an equipment with no fan point at all gives fault_hours NULL and covered_hours 0. Occupancy is VAV-1's: with no non-null occupancy_status for the equipment
--- the equipment is NOT_ASSESSED_NO_OCCUPANCY (raw_fault 0). A missing humidity sample is unknown: never a fault.
+-- the equipment is NOT_ASSESSED_NO_OCCUPANCY (raw_fault 0). A missing humidity sample is unknown: never a fault. A NULL-humidity row stays on the
+-- timeline (raw_fault 0, so it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas) but is
+-- not assessed, so not covered time.
 WITH j AS (
   SELECT
     equipment_id,
@@ -20,13 +22,13 @@ WITH j AS (
       ELSE 0
     END AS judged,
     CASE
-      WHEN zone_air_relative_humidity IS NOT NULL
-        OR supply_fan_operating_status IS NOT NULL
-        OR supply_fan_command IS NOT NULL
+      WHEN COALESCE(zone_air_relative_humidity, return_air_relative_humidity) IS NOT NULL
+       AND (zone_air_relative_humidity IS NOT NULL
+         OR supply_fan_operating_status IS NOT NULL
+         OR supply_fan_command IS NOT NULL)
       THEN 1 ELSE 0
     END AS assessed
   FROM history
-  WHERE COALESCE(zone_air_relative_humidity, return_air_relative_humidity) IS NOT NULL
 ),
 h AS (
   SELECT

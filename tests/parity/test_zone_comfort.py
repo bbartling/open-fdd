@@ -28,13 +28,14 @@ HEALTHY = dict(zone_air_co2=700.0, zone_air_relative_humidity=45.0, return_air_r
                supply_fan_operating_status=1.0, supply_fan_command=1.0, occupancy_status=1.0)
 
 
-def _hours(rule: str, **values):
-    """(SQL, pandas) fault hours for one equipment held at HEALTHY plus ``values`` for HOURS hours (a value of None is unbound)."""
+def _hours(rule: str, per_row=None, **values):
+    """(SQL, pandas) fault hours for one equipment held at HEALTHY plus ``values`` for HOURS hours (a value of None is unbound).
+    ``per_row(i)`` may return more values for sample i."""
     ds = generate(0, 1, 1, "basic")
     rows = [dict(r) for r in ds.history if r["equipment_id"] == ds.equipment[0]["equipment_id"]]
     rows = rows[: HOURS * 3600 // ds.step_seconds]
-    for r in rows:
-        r.update({**HEALTHY, **values})
+    for i, r in enumerate(rows):
+        r.update({**HEALTHY, **values, **(per_row(i) if per_row else {})})
     ds = dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
     ad = DuckDBAdapter()
     ad.load(ds)
@@ -223,3 +224,46 @@ def test_rh_fan_test_uses_the_shared_fan_on_placeholder_not_a_literal():
     sql = (Path(__file__).resolve().parents[2] / "sql/fdd/postgres/rules/zone_rh.sql").read_text(encoding="utf-8")
     assert sql.count("{{FAN_ON_MIN}}") == 2
     assert "supply_fan_command > 0" not in sql and "supply_fan_operating_status > 0" not in sql
+
+
+def _null_run_hold(rule, col, bad, extra_null=None):
+    extra_null = extra_null or {}
+    per_hour = 3600 // 300                       # 5-minute grid
+    fault_end, null_end = 2 * per_hour, 3 * per_hour
+
+    def row(i):
+        if i < fault_end:
+            return {col: bad}
+        if i < null_end:
+            return {col: None, **extra_null}
+        return {}
+
+    sql, pandas = _hours(rule, per_row=row)
+    assert 1.5 < pandas < 2.1, pandas             # about two hours, not the extra hour of the null run
+    assert sql == pytest.approx(pandas, abs=0.02)
+
+
+def test_co2_null_run_after_a_fault_ends_the_hold_at_the_null():
+    _null_run_hold("ZONE-CO2-HI", "zone_air_co2", 1500.0)
+
+
+def test_rh_null_run_after_a_fault_ends_the_hold_at_the_null():
+    _null_run_hold("ZONE-RH", "zone_air_relative_humidity", 80.0, {"return_air_relative_humidity": None})
+
+
+def test_temp_sp_null_run_after_a_fault_ends_the_hold_at_the_null():
+    """Seed 3 edge: a fault window is followed at once by a NULL zone_air_temperature run. The last faulted sample is held only to
+    the first NULL sample (unknown is never a fault), not across the whole run to the next real sample."""
+    per_hour = 3600 // 300                       # 5-minute grid
+    fault_end, null_end = 2 * per_hour, 3 * per_hour
+
+    def row(i):
+        if i < fault_end:
+            return {"zone_air_temperature": 80.0}
+        if i < null_end:
+            return {"zone_air_temperature": None}
+        return {}
+
+    sql, pandas = _hours("ZONE-TEMP-SP", per_row=row)
+    assert 1.5 < pandas < 2.1, pandas             # about two hours, not the extra hour of the null run
+    assert sql == pytest.approx(pandas, abs=0.02)
