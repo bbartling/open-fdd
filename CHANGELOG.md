@@ -13,15 +13,16 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 Fault hours to expect:
 
-- Three new zone comfort rules (ZONE-CO2-HI, ZONE-RH, ZONE-TEMP-SP) and VAV-REHEAT-LEAK add faults on sites with the roles bound (85 to 88 SQL rules, plus the leak rule).
+- Three new zone comfort rules (ZONE-CO2-HI, ZONE-RH, ZONE-TEMP-SP) and VAV-REHEAT-LEAK add faults on sites with the roles bound (85 to 89 SQL rules).
 - Supply-fan rules use one fan-on test: a fan at a fraction (5 to 50 %) now counts as running, and an AHU with neither fan point bound is not assessed (30 rules) instead of being read as on.
-- XS-COPY no longer faults on recirculation (outdoor-air damper closed); ECON-3, FC6, ECON-4 and OA-1 change as listed below.
+- XS-COPY no longer faults on recirculation (outdoor-air damper closed) or on discharge pairs with the coils off; ECON-3 and FC6 change as listed below.
+- ECON-4 and OA-1 can use the unit's own minimum outdoor-air fraction (`outdoor_air_intake_minimum`, PERCENT, bound only by an explicit `ofddRole` or SPARQL `?role`); unbound, they behave as before.
 - DuckDB history keeps every row: some sites see more hours, as rows the old window dropped now count.
 - pandas twins moved to the SQL behavior for AHU-DUCTHI and TRIM-1.
 
 Parity: `open_fdd.parity.dataset.GENERATOR_VERSION` is 13 (the synthetic datasets changed, FC14 and FC15 test data among them). Anyone who pins parity dataset hashes must re-pin them.
 
-Known limitations: the work moved out of 5.1.0 is planned in #2019 (5.1.1).
+Known limitations: ECON-4 and OA-1 still alarm when only a damper minimum position is known (#1999), and a shared OAT sensor counts once per unit in OAT-METEO (#1949). The work moved out of 5.1.0 is planned in #2019 (5.1.1).
 
 ### Behavior changes
 
