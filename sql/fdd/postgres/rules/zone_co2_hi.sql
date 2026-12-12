@@ -3,22 +3,24 @@
 -- zone_co2_hi.sql: ZONE-CO2-HI, zone CO2 above a common indicator level while occupied (confirm window).
 -- ASHRAE 62.1 practice: about 1000 ppm is a widely used indicator of under-ventilation; it is not a 62.1 limit.
 -- Occupancy is VAV-1's: with no non-null occupancy_status for the equipment (no modeled occupancy, no calendar) the zone
--- is NOT_ASSESSED_NO_OCCUPANCY: raw_fault is 0. A missing CO2 sample is unknown: never a fault, not covered time.
+-- is NOT_ASSESSED_NO_OCCUPANCY: raw_fault is 0. A missing CO2 sample is unknown: never a fault, not covered time. A NULL row stays on the timeline
+-- (raw_fault 0, so it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas).
 WITH h AS (
   SELECT
     equipment_id,
     timestamp_utc,
     occupancy_status,
     zone_air_co2,
+    CASE WHEN zone_air_co2 IS NOT NULL THEN 1 ELSE 0 END AS co2_known,
     MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
     CAST(CASE WHEN zone_air_co2 > {{CO2_HIGH_PPM}} THEN 1 ELSE 0 END AS INT) AS band_fault
   FROM history
-  WHERE zone_air_co2 IS NOT NULL
 ),
 base AS (
   SELECT
     equipment_id,
     timestamp_utc,
+    co2_known,
     CAST(CASE
       WHEN {{REQUIRE_OCCUPIED}} >= 0.5
        AND has_occupancy = 0
@@ -96,6 +98,7 @@ final AS (
   SELECT
     equipment_id,
     held_seconds,
+    co2_known,
     timestamp_utc,
     CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
   FROM ranked
@@ -103,7 +106,8 @@ final AS (
 SELECT
   equipment_id,
   SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
-  SUM(held_seconds) / 3600.0 AS covered_hours,
-  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(held_seconds), 0.0) AS fault_pct
+  SUM(CASE WHEN co2_known = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS covered_hours,
+  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
+    / NULLIF(SUM(CASE WHEN co2_known = 1 THEN held_seconds ELSE 0.0 END), 0.0) AS fault_pct
 FROM final
 GROUP BY equipment_id;
