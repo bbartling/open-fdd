@@ -235,8 +235,9 @@ R("XS-COPY",
   r"""c(t)=\big\lvert T_a(t)-T_b(t)\big\rvert\le\varepsilon\ \ \text{for a run of samples in which}\ \max T_a-\min T_a\ge\delta""",
   [("T_a, T_b", "one of five pairs: return and discharge air, mixed and discharge air, mixed and return air, zone and discharge air, zone and terminal-unit discharge air, degC"), (r"\varepsilon", "copy tolerance", "copy_tol"), (r"\delta", "minimum change over the run", "change_min"),
    ("d_{oa}", "outdoor-air damper command, %; the mixed and return pair counts only when it is above the minimum", "oa_dmp_min"),
-   (r"\rho", "minimum return to outdoor air difference for the mixed and return pair, degC; below it the two are indistinguishable", "rat_oat_min")],
-  note="Mixed and return air are equal by physics with the outdoor-air damper closed (full recirculation), so that pair is assessed only when d_oa is above the minimum and |T_ra - T_oa| is at least rho. An unbound damper or outdoor temperature means the pair is not assessed.",
+   (r"\rho", "minimum return to outdoor air difference for the mixed and return pair, degC; below it the two are indistinguishable", "rat_oat_min"),
+   ("v", "heating or cooling valve command, %; a pair with discharge air counts only when one is above the minimum", "coil_open_min")],
+  note="Discharge air equals mixed air with both coils closed, so pairs with discharge air are assessed only when a valve is open; both valves unbound means not assessed. Mixed and return air are equal by physics with the outdoor-air damper closed (full recirculation), so that pair is assessed only when d_oa is above the minimum and |T_ra - T_oa| is at least rho. An unbound damper or outdoor temperature means the pair is not assessed.",
   piecewise=True)
 
 R("XS-MIX",
