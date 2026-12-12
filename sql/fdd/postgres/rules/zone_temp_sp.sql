@@ -6,13 +6,15 @@
 -- for a side that side is not judged. ASHRAE 55 sets the comfort range. This is a setpoint-tracking check, not VAV-1's
 -- fixed comfort band: VAV-1 scores the absolute band and this rule scores the miss against the zone's own setpoints.
 -- Occupancy is VAV-1's: with no non-null occupancy_status for the equipment the zone is NOT_ASSESSED_NO_OCCUPANCY.
--- A missing temperature or setpoint is unknown: never a fault.
+-- A missing temperature or setpoint is unknown: never a fault. A NULL temperature row stays on the timeline (raw_fault 0, so
+-- it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas) but is not covered time.
 WITH h AS (
   SELECT
     equipment_id,
     timestamp_utc,
     occupancy_status,
     zone_air_temperature,
+    CASE WHEN zone_air_temperature IS NOT NULL THEN 1 ELSE 0 END AS temp_known,
     zone_cooling_air_temperature_setpoint,
     zone_heating_air_temperature_setpoint,
     zone_air_temperature_setpoint,
@@ -20,12 +22,12 @@ WITH h AS (
     CAST(CASE WHEN zone_air_temperature > COALESCE(zone_cooling_air_temperature_setpoint, zone_air_temperature_setpoint) + {{TEMP_TOL}}
      OR zone_air_temperature < COALESCE(zone_heating_air_temperature_setpoint, zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1 ELSE 0 END AS INT) AS band_fault
   FROM history
-  WHERE zone_air_temperature IS NOT NULL
 ),
 base AS (
   SELECT
     equipment_id,
     timestamp_utc,
+    temp_known,
     CAST(CASE
       WHEN {{REQUIRE_OCCUPIED}} >= 0.5
        AND has_occupancy = 0
@@ -103,6 +105,7 @@ final AS (
   SELECT
     equipment_id,
     held_seconds,
+    temp_known,
     timestamp_utc,
     CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
   FROM ranked
@@ -110,7 +113,8 @@ final AS (
 SELECT
   equipment_id,
   SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
-  SUM(held_seconds) / 3600.0 AS covered_hours,
-  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(held_seconds), 0.0) AS fault_pct
+  SUM(CASE WHEN temp_known = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS covered_hours,
+  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
+    / NULLIF(SUM(CASE WHEN temp_known = 1 THEN held_seconds ELSE 0.0 END), 0.0) AS fault_pct
 FROM final
 GROUP BY equipment_id;
