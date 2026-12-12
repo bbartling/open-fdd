@@ -139,6 +139,32 @@ def test_median_damper_scale_and_identifiable_rules():
     assert odd["median_resid"] == pytest.approx(1.0)  # residuals -1, 1, 2 -> the middle one
 
 
+def test_median_ties_are_deterministic_and_ranked_with_a_time_tiebreak():
+    """Equal residuals rank by time (#1990): same row order, same median on repeat runs and DuckDB threads 1 vs 4."""
+    sql = render_economizer_sql("duckdb", [("A", "fan", "f")])
+    assert "ORDER BY resid, t) AS rn" in sql
+    duckdb = pytest.importorskip("duckdb")
+    roles = [("A", "fan", "f"), ("A", "oat", "o"), ("A", "return_air_temperature", "r"), ("A", "mixed_air_temperature", "m"), ("A", "damper_position", "d")]
+    mat = [21.0, 21.0, 23.0, 23.0, 23.0, 25.0, 21.0, 25.0]  # residuals tie in groups: -1, -1, 1, 1, 1, 3, -1, 3
+    samples = []
+    for i, m in enumerate(mat):
+        t = T0 + i * H // 4
+        samples += [("local", "f", t, 1.0), ("local", "o", t, 30.0), ("local", "r", t, 20.0), ("local", "m", t, m), ("local", "d", t, 20.0)]
+    points = [{"site_id": "local", "point_key": k, "equipment_id": e, "role": r} for e, r, k in roles]
+    results = []
+    for threads in (1, 4, 1, 4):
+        conn = duckdb.connect(":memory:")
+        try:
+            conn.execute(f"SET threads = {threads}")
+            create_core(conn, "duckdb")
+            load_core(conn, "duckdb", points, samples)
+            results.append(run_economizer_sql(conn, "duckdb", roles))
+        finally:
+            conn.close()
+    assert all(r == results[0] for r in results)
+    assert results[0][0]["median_resid"] == pytest.approx(1.0)  # sorted: -1 -1 -1 1 1 1 3 3 -> mean of 1 and 1
+
+
 def test_fan_never_on_gives_no_row():
     roles = [("A", "fan", "f"), ("A", "oat", "o"), ("A", "return_air_temperature", "r"), ("A", "mixed_air_temperature", "m")]
     samples = [("local", k, T0 + i * H, v) for i in range(3) for k, v in (("f", 0.0), ("o", 30.0), ("r", 20.0), ("m", 25.0))]

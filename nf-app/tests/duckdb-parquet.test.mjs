@@ -109,3 +109,29 @@ test("retention deletes a date partition older than the window", opts, async () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a row whose only batch_id is NULL is kept (#1982)", opts, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "openfdd-parquet-"));
+  const pid = "11111111-1111-1111-1111-111111111111";
+  try {
+    const part = join(dir, "samples", `point_id=${pid}`, "date=2026-06-01");
+    mkdirSync(part, { recursive: true });
+    const { DuckDBInstance } = await import("@duckdb/node-api");
+    const db = await DuckDBInstance.create(":memory:");
+    const c = await db.connect();
+    const file = join(part, "part-legacy.parquet").replace(/\\/g, "/");
+    await c.run(`COPY (SELECT CAST(${FROM} AS BIGINT) AS ts_ms, 1.0::DOUBLE AS value, NULL::VARCHAR AS value_text,
+      'site-1' AS site_id, 'AHU-1' AS equipment_id, 'fan_status' AS role, 'history' AS kind, NULL::VARCHAR AS unit,
+      NULL::VARCHAR AS batch_id) TO '${file}' (FORMAT parquet)`);
+    c.closeSync?.();
+    const eng = await createEngine({ kind: "duckdb", pack, config: { parquetDir: dir, retentionDays: 0 } });
+    assert.equal(await eng.load(input([])), 1, "the NULL-batch row is read");
+    const wide = await eng.windowHistory("AHU-1");
+    assert.equal(wide.length, 1);
+    assert.equal(wide[0].fan_status, 1);
+    await eng.close();
+  } finally {
+    await releaseDuckDb();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

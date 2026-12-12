@@ -11,7 +11,10 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from open_fdd.rules.cookbook_catalog import as_bool, norm_cmd
+from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, as_bool, norm_cmd
+
+#: The operating-mode on level (a 0-1 mode status above it is on). Equal to FAN_ON_MIN by value only: a different quantity.
+MODE_ON_MIN = 0.05
 
 GateKind = Literal[
     "always",
@@ -38,6 +41,9 @@ class GateSpec:
 # equipment_energized (fan → pump → compressor). Exceptions that must see off
 # samples: SCHED-1 (unoccupied fan runtime), CMD-1 (cmd/status mismatch),
 # OAT-METEO / WX-1 (weather, not equipment-energized faults).
+#: rules scored only while occupied, with VAV-1's occupancy handling (no model or schedule: NOT_ASSESSED_NO_OCCUPANCY)
+ZONE_OCCUPIED_RULES = ("VAV-1", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP")
+
 RULE_GATES: dict[str, GateSpec] = {
     # SQL sensor sweeps have their own elapsed semantics; only flatline applies
     # the optional point-priority energized condition inside its raw signal.
@@ -76,12 +82,16 @@ RULE_GATES: dict[str, GateSpec] = {
     "MECH-OAT-1": GateSpec("always"),  # needs cold-weather samples even if proof drops
     "CHW-NOLOAD-1": GateSpec("always"),  # confirmation delay is 30 min; do not pre-filter offs
     "VAV-1": GateSpec("conditional"),
+    "ZONE-CO2-HI": GateSpec("conditional"),
+    "ZONE-RH": GateSpec("conditional"),
+    "ZONE-TEMP-SP": GateSpec("conditional"),
     "VAV-2": GateSpec("always"),
     "VAV-3": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-4": GateSpec("control_loop", startup_delay_seconds=300),
     "VAV-5": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-6": GateSpec("fan_running", startup_delay_seconds=300),
     "VAV-REHEAT": GateSpec("fan_running", startup_delay_seconds=600),
+    "VAV-REHEAT-LEAK": GateSpec("fan_running"),  # no startup holdoff: SQL has none, so pandas == SQL
     "VAV-AHU-LEAVE": GateSpec("fan_running", startup_delay_seconds=600),
     "VAV-7": GateSpec("fan_running", startup_delay_seconds=300),
     "CHW-1": GateSpec("hydronic_flow", startup_delay_seconds=900),
@@ -133,23 +143,55 @@ PUMP_PROOF_ROLES = (
 )
 PUMP_CMD_FALLBACK = ("pump-cmd", "chilled_water_pump_command", "hw-pump-cmd")
 
-VAV_AIRFLOW_PROOF_LPS = 23.59735  # L/s (SI); same literal as the SV-* SQL rules
+VAV_AIRFLOW_PROOF_LPS = 23.59735  # L/s (SI); sql/fdd/runtime_defaults.json VAV_AIRFLOW_PROOF_LPS (VAV-4, VAV-7 SQL)
+#: #1922: how long a missing operating_mode_status sample carries the last known mode (s); past it the sample is unknown
+#: (not assessable). sql/fdd/runtime_defaults.json MODE_HOLD_SECONDS, equal to MAX_GAP_HOURS (the run-proof as-of bound).
+MODE_HOLD_SECONDS = 3600.0
 
 COMPRESSOR_ROLES = ("compressor_operating_status", "equipment-enable", "supply_fan_operating_status", "supply_fan_command")
 
 
-def _series_on(series: pd.Series, *, threshold: float = 0.05) -> pd.Series:
+def _series_on(series: pd.Series, *, threshold: float = FAN_ON_MIN) -> pd.Series:
     num = pd.to_numeric(series, errors="coerce")
     if num.notna().any():
         return num.fillna(0) > threshold      # status 0/1 and command fraction 0-1 (input contract): no magnitude guess
     return as_bool(series)
 
 
+def control_loop_mode_state(
+    df: pd.DataFrame,
+    *,
+    poll_seconds: float = 300.0,
+    hold_seconds: float | None = None,
+) -> tuple[pd.Series, pd.Series] | None:
+    """(known, on) of ``operating_mode_status`` for the control-loop gate (#1922), or None when the mode is not bound.
+
+    A missing sample is UNKNOWN, never off and never on: the last known mode carries forward for ``hold_seconds`` (the
+    twin of the SQL as-of window: the latest sample at or before it, no older than the bound), then the sample is not
+    assessable (``known`` False; ``on`` is False there too, but callers must read ``known`` first). A column with no
+    value at all is a role that is not bound (None), the same as an absent column.
+    """
+    if "operating_mode_status" not in df.columns:
+        return None
+    num = pd.to_numeric(df["operating_mode_status"], errors="coerce")
+    if not num.notna().any():
+        return None
+    hold = MODE_HOLD_SECONDS if hold_seconds is None else float(hold_seconds)
+    if isinstance(df.index, pd.DatetimeIndex):
+        t = pd.Series((df.index - df.index[0]).total_seconds().astype("float64"), index=df.index)
+    else:
+        t = pd.Series(np.arange(len(df), dtype="float64") * max(poll_seconds, 1.0), index=df.index)
+    last_t = t.where(num.notna()).ffill()
+    known = (last_t.notna() & ((t - last_t) <= hold)).fillna(False).astype(bool)
+    on = (num.ffill() > MODE_ON_MIN).fillna(False).astype(bool)
+    return known, on & known
+
+
 def _first_present_on(
     df: pd.DataFrame,
     roles: tuple[str, ...],
     *,
-    threshold: float = 0.05,
+    threshold: float = FAN_ON_MIN,
 ) -> tuple[pd.Series | None, str | None]:
     for role in roles:
         if role in df.columns and df[role].notna().any():
@@ -159,11 +201,17 @@ def _first_present_on(
 
 def resolve_fan_running(df: pd.DataFrame, *, command_fallback: bool = True) -> tuple[pd.Series, str]:
     """Prefer proof/status over command. Returns (mask, source_role_or_note)."""
-    mask, role = _first_present_on(df, FAN_PROOF_ROLES)
+    mask, role = _first_present_on(df, FAN_PROOF_ROLES, threshold=FAN_ON_MIN)
     if mask is not None and role is not None:
+        if role == "supply_fan_operating_status" and command_fallback and "supply_fan_command" in df.columns:
+            # #1916: the shared fan-on rule is per SAMPLE: the status where there is one, else the command where there is
+            # one, else unknown (not on, not assessed). A status column with gaps used to read every gap as off.
+            cmd = norm_cmd(df["supply_fan_command"], representation="fraction")
+            fill = pd.to_numeric(df[role], errors="coerce").isna() & cmd.notna()
+            mask = mask.where(~fill, cmd > FAN_ON_MIN)
         return mask.fillna(False), role
     if command_fallback:
-        mask, role = _first_present_on(df, FAN_CMD_FALLBACK)
+        mask, role = _first_present_on(df, FAN_CMD_FALLBACK, threshold=FAN_ON_MIN)
         if mask is not None and role is not None:
             return mask.fillna(False), f"{role} (cmd fallback)"
     # VAV airflow proxy
@@ -216,7 +264,7 @@ def resolve_conditional(
 ) -> tuple[pd.Series, str]:
     """Point/context-aware gates for CONDITIONAL rules."""
     params = params or {}
-    if rule_id == "VAV-1":
+    if rule_id in ZONE_OCCUPIED_RULES:
         # Comfort band only. Unoccupied setback is VAV-2; do not also require fan/flow.
         from open_fdd.rules.cookbook_catalog import vav1_occupied_mask
 
@@ -233,8 +281,9 @@ def resolve_conditional(
         fan, src = resolve_fan_running(df)
         return fan, f"fan_{src}"
     if rule_id == "AHU-DUCTHI":
-        # Evaluate when fan is proven on OR duct static itself shows live pressure.
-        # This catches high static while fan-status falsely reports off.
+        # #2001: the shared fan gate (status above FAN_ON_MIN, else command above it) wherever the fan state is known, per
+        # sample, as the SQL ``fan_on``. The live duct static pressure stands in only where NEITHER fan point has a sample
+        # (the SQL ``fan_on IS NULL`` branch); it never overrides a proven-off fan (frozen overnight static).
         fan, src = resolve_fan_running(df)
         default_thr = 49.768  # Pa
         try:
@@ -245,7 +294,11 @@ def resolve_conditional(
             press = pd.to_numeric(df["discharge_air_static_pressure"], errors="coerce").fillna(0).abs() > thr
             if src.startswith("ungated"):
                 return press.fillna(False), "duct_static_pressure"
-            return (fan | press).fillna(False), f"fan_or_duct_static:{src}"
+            known = pd.Series(False, index=df.index)
+            for role in ("supply_fan_operating_status", "supply_fan_command"):
+                if role in df.columns:
+                    known |= pd.to_numeric(df[role], errors="coerce").notna()
+            return fan.where(known, press).fillna(False).astype(bool), f"fan_else_duct_static:{src}"
         return fan, src
     if rule_id == "SV-FLATLINE":
         # Prefer energized periods (fan → pump) to reduce off-period stuck false positives.
@@ -304,8 +357,12 @@ def resolve_operational_mask(
         active, src = resolve_equipment_energized(df, command_fallback=spec.command_fallback_allowed)
     elif spec.kind == "control_loop":
         active, src = resolve_fan_running(df, command_fallback=spec.command_fallback_allowed)
-        if "operating_mode_status" in df.columns:
-            active = active & _series_on(df["operating_mode_status"])
+        state = control_loop_mode_state(
+            df, poll_seconds=poll_seconds, hold_seconds=float(params.get("mode_hold_seconds", MODE_HOLD_SECONDS))
+        )
+        if state is not None:
+            # #1922: unknown mode (past the hold bound) is not assessable, not off and not on
+            active = active & state[1]
             src = f"{src}+operating_mode_status"
     elif spec.kind == "conditional":
         active, src = resolve_conditional(df, rule_id, params=params)

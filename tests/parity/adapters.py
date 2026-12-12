@@ -48,54 +48,15 @@ def node() -> str:
     return exe
 
 
-def _sanitize_value(v: Any) -> Any:
-    if isinstance(v, float) and math.isnan(v):
-        return None
-    return v
+from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
+    DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
 
 
-def _sanitize_rows(columns: Sequence[str], rows: Sequence[tuple]) -> list[dict]:
-    out = []
-    for row in rows:
-        rec = {}
-        for col, val in zip(columns, row):
-            rec[col] = _sanitize_value(val)
-        out.append(rec)
-    return out
+class DuckDBAdapter(_PkgDuckDBAdapter):
+    """The package adapter, pointed at the source pack so the repo tests never run a stale packaged copy."""
 
-
-def _table_columns(pack: dict, dataset) -> dict[str, list[dict]]:
-    out = {t: [dict(c) for c in cols] for t, cols in pack["contract"].items()}
-    have = {c["name"] for c in out["history"]}
-    for c in dataset.history_columns:
-        if c["name"] not in have:
-            out["history"].append({"name": c["name"], "type": "text" if c["type"] == "text" else "double"})
-            have.add(c["name"])
-    return out
-
-
-def _cell_value(row: dict, col: dict) -> Any:
-    key = "ts" if col["name"] == "timestamp_utc" else col["name"]
-    raw = row.get(key)
-    if raw is None:
-        return None
-    if col["type"] == "timestamp":
-        return datetime.fromtimestamp(float(raw) / 1000.0, tz=timezone.utc)
-    if col["type"] == "text":
-        return str(raw)
-    val = float(raw)
-    return None if math.isnan(val) else val
-
-
-def _peak_rss_mb() -> float:
-    if os.name == "nt":
-        return 0.0
-    import resource
-    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return round(rss / (1048576.0 if sys.platform == "darwin" else 1024.0), 1)
-
-
-import sys  # noqa: E402
+    def __init__(self, parquet: bool = False):
+        super().__init__(parquet, pack_path=PACK_PG_PATH)
 
 
 class NodeEngineAdapter:
@@ -143,107 +104,6 @@ class NodeEngineAdapter:
             self._dir = self._ds_file = None
 
 
-class DuckDBAdapter:
-    """Runs the PostgreSQL rule pack in DuckDB (UTC) with ``pack['duckdb_helpers_sql']``."""
-
-    name = "duckdb"
-
-    def __init__(self, parquet: bool = False):
-        # parquet=True: every input table is written to a Parquet file and the rules read it back through
-        # read_parquet (the "data lake" path: Parquet files queried in place by DuckDB, values still SI).
-        self.parquet = parquet
-        if parquet:
-            self.name = "duckdb-parquet"
-        self._tmp = None
-        self._conn = None
-        self._pack: dict | None = None
-        self.stats: dict = {}
-        self.raw: dict = {}
-        self._load_ms: int = 0
-
-    def load(self, dataset) -> None:
-        import duckdb
-
-        self.close()
-        self._pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))
-        self._conn = duckdb.connect(":memory:")
-        self._conn.execute("SET TimeZone = 'UTC'")
-        helpers = self._pack.get("duckdb_helpers_sql") or ""
-        if not str(helpers).strip():
-            raise RuntimeError("pack-postgres.json has no duckdb_helpers_sql (rebuild scripts/nf/build_sql_pack.py)")
-        self._conn.execute(helpers)
-
-        t0 = time.time()
-        cols = _table_columns(self._pack, dataset)
-        input_map = {
-            "history": dataset.history,
-            "weather": dataset.weather,
-            "sensor_history": dataset.sensor_history,
-            "utility_interval": dataset.utility_interval,
-            "utility_monthly": dataset.utility_monthly,
-        }
-        duck_type = {"double": "DOUBLE", "text": "VARCHAR", "timestamp": "TIMESTAMPTZ"}
-        for table, spec in cols.items():
-            ddl = ", ".join(f'"{c["name"]}" {duck_type[c["type"]]}' for c in spec)
-            self._conn.execute(f"DROP TABLE IF EXISTS {table}")
-            self._conn.execute(f"CREATE TABLE {table} ({ddl})")
-            rows = input_map.get(table) or []
-            if rows:
-                placeholders = ", ".join(["?"] * len(spec))
-                names = ", ".join(f'"{c["name"]}"' for c in spec)
-                tuples = [tuple(_cell_value(row, c) for c in spec) for row in rows]
-                self._conn.executemany(f"INSERT INTO {table} ({names}) VALUES ({placeholders})", tuples)
-            if self.parquet:
-                import tempfile
-
-                if self._tmp is None:
-                    self._tmp = tempfile.TemporaryDirectory(prefix="ofdd-parquet-")
-                f = Path(self._tmp.name, f"{table}.parquet").as_posix()
-                self._conn.execute(f"COPY {table} TO '{f}' (FORMAT parquet)")
-                self._conn.execute(f"DROP TABLE {table}")
-                self._conn.execute(f"CREATE VIEW {table} AS SELECT * FROM read_parquet('{f}')")
-        self._load_ms = int((time.time() - t0) * 1000)
-
-    def run(self, rule_ids: Sequence[str] | None = None, rule_sql: dict | None = None) -> dict[str, list[dict]]:
-        if self._conn is None or self._pack is None:
-            raise RuntimeError("load(dataset) before run()")
-        target_ids = list(rule_ids) if rule_ids else list(self._pack["rules"].keys())
-        results: dict[str, list[dict]] = {}
-        errors: dict[str, str] = {}
-        t0 = time.time()
-        for rid in target_ids:
-            sql = (rule_sql or {}).get(rid) or self._pack["rules"][rid]["sql"]
-            try:
-                cur = self._conn.execute(sql)
-                cols = [d[0] for d in cur.description]
-                results[rid] = _sanitize_rows(cols, cur.fetchall())
-            except Exception as exc:
-                errors[f"duckdb {rid}"] = str(exc)
-                results[rid] = []
-        rules_ms = int((time.time() - t0) * 1000)
-        self.raw = {
-            "results": {"duckdb": results},
-            "errors": errors,
-            "timing": {"duckdb_load_ms": self._load_ms, "duckdb_rules_ms": rules_ms},
-            "memory": {"duckdb_rss_peak_mb": _peak_rss_mb()},
-        }
-        self.stats = {
-            "wall_s": (self._load_ms + rules_ms) / 1000.0,
-            "timing": self.raw["timing"],
-            "memory": self.raw["memory"],
-            "errors": errors,
-        }
-        return results
-
-    def close(self) -> None:
-        if self._conn is not None:
-            self._conn.close()
-            self._conn = None
-        if self._tmp is not None:
-            self._tmp.cleanup()
-            self._tmp = None
-
-
 def postgres_configured() -> bool:
     """True when a standalone disposable PostgreSQL server is configured (distinct from Timescale's PGURL)."""
     return bool(os.environ.get("POSTGRES_TEST_URL")) and os.environ.get("OPENFDD_PG_TEST_DISPOSABLE") == "1"
@@ -284,6 +144,7 @@ class PostgresAdapter:
         results: dict[str, list[dict]] = {}
         errors: dict[str, str] = {}
         timing: dict[str, int] = {}
+        rule_ms: dict[str, float] = {}
         t_wall = time.time()
 
         with psycopg.connect(base_url, autocommit=True) as admin:
@@ -303,6 +164,7 @@ class PostgresAdapter:
                     "history": self._dataset.history,
                     "weather": self._dataset.weather,
                     "sensor_history": self._dataset.sensor_history,
+                    "sweep_series": getattr(self._dataset, "sweep_series", []),
                     "utility_interval": self._dataset.utility_interval,
                     "utility_monthly": self._dataset.utility_monthly,
                 }
@@ -327,6 +189,7 @@ class PostgresAdapter:
                 t1 = time.time()
                 for rid in target_ids:
                     sql = (rule_sql or {}).get(rid) or self._pack["rules"][rid]["sql"]
+                    t_rule = time.perf_counter()
                     try:
                         with conn.cursor() as cur:
                             cur.execute(sql)
@@ -335,6 +198,7 @@ class PostgresAdapter:
                     except Exception as exc:
                         errors[f"postgres {rid}"] = str(exc)
                         results[rid] = []
+                    rule_ms[rid] = round((time.perf_counter() - t_rule) * 1000, 2)
                 timing["postgres_rules_ms"] = int((time.time() - t1) * 1000)
         finally:
             with psycopg.connect(base_url, autocommit=True) as admin:
@@ -355,6 +219,7 @@ class PostgresAdapter:
             "timing": timing,
             "memory": self.raw["memory"],
             "errors": errors,
+            "rule_ms": rule_ms,
         }
         return results
 

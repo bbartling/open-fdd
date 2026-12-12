@@ -315,7 +315,7 @@
     }
     // Legacy master tolerances propagate only when explicitly overridden and per-sensor eps was not overridden.
     if (overrideKeys.has('mix_tol')) {
-      for (const k of ['eps_mat', 'eps_oat', 'eps_rat', 'eps_sat']) {
+      for (const k of ['eps_mat', 'eps_oat', 'eps_rat', 'eps_sat', 'eps_ccet', 'eps_cclt', 'eps_hcet', 'eps_hclt']) {
         if (!overrideKeys.has(k) && has(effective, 'mix_tol')) {
           values[k.toUpperCase()] = effective.mix_tol;
         }

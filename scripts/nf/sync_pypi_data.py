@@ -7,6 +7,8 @@ copied here from their single source of truth:
     sql/fdd/generated/fdd-catalog.json  ->  open_fdd/data/fdd-catalog.json   (role -> NF classes/markers, rules)
     sql/fdd/role_scales.json        ->  open_fdd/data/role_scales.json   (role -> declared scale)
     sql/fdd/role_map.json           ->  open_fdd/data/role_map.json      (SQL role -> pandas Haystack column)
+    sql/fdd/generated/pack-postgres.json -> open_fdd/data/pack-postgres.json  (rule SQL; open_fdd.notebook, DuckDB adapter)
+    sql/fdd/tuning_catalog.json     ->  open_fdd/data/tuning_catalog.json (tuning defaults and units; open_fdd.notebook)
 
 and builds one derived file for the parity harness (``open_fdd.parity``):
 
@@ -36,6 +38,10 @@ PAIRS = [
     ("sql/analytics/zone_satisfied_fraction.sql", "open_fdd/data/zone_satisfied_fraction.sql"),
     # the Overview all-zones percentile band: open_fdd.analytics.sql_zone_band
     ("sql/analytics/zone_percentile_band.sql", "open_fdd/data/zone_percentile_band.sql"),
+    # the notebook API (open_fdd.notebook, #1958): the rule SQL pack and the tuning defaults and units, so a notebook
+    # needs no checkout
+    ("sql/fdd/generated/pack-postgres.json", "open_fdd/data/pack-postgres.json"),
+    ("sql/fdd/tuning_catalog.json", "open_fdd/data/tuning_catalog.json"),
 ]
 
 

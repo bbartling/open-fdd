@@ -75,10 +75,10 @@ CASES = [
      {"assessment": "assessed", "proven_on_hours": 23.0, "proven_off_hours": 1.0, "fault_hours": 23.0 - 55 / 60}),
     ("mostly_on_below_threshold", rows(grid(DAY), status=lambda i, t: 0.0 if i < 24 else 1.0),
      {"assessment": "assessed", "proven_on_hours": 22.0, "proven_off_hours": 2.0, "fault_hours": 0.0}),
-    # boolean start/stop: on when > 0.5; exactly 0.5 is OFF
-    ("command_at_threshold_is_off", rows(grid(DAY), cmd=0.5),
+    # the supply fan command is on when > FAN_ON_MIN (0.05, #1916); exactly 0.05 is OFF, and a 0.3 fraction is on
+    ("command_at_threshold_is_off", rows(grid(DAY), cmd=0.05),
      {"assessment": "assessed", "proven_on_hours": 0.0, "proven_off_hours": 24.0, "fault_hours": 0.0}),
-    ("command_above_threshold_is_on", rows(grid(DAY), cmd=0.500001),
+    ("command_above_threshold_is_on", rows(grid(DAY), cmd=0.050001),
      {"assessment": "assessed", "proven_on_hours": 24.0, "fault_hours": 24.0 - 55 / 60}),
 ]
 

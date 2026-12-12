@@ -4,8 +4,10 @@
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
+  -- Likewise with no supply-fan status and no supply-fan command bound at all (#1916): the fan state is unknown, never assumed on.
   SELECT equipment_id,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
+    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
+           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
   GROUP BY equipment_id
 ),
@@ -18,21 +20,28 @@ h AS (
     timestamp_utc,
     discharge_air_temperature,
     discharge_air_temperature_setpoint,
-    COALESCE(
-      CASE
-        WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1.0 ELSE 0.0 END
-        WHEN supply_fan_command IS NULL THEN 0.0
-        ELSE supply_fan_command
-      END,
-      0.0
-    ) AS fan,
     CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
-      ELSE 1
+      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      ELSE NULL
     END AS fan_on,
     COALESCE(heating_valve_position_command, 0.0) AS heating_valve_position_command
   FROM history
+),
+started AS (
+  -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only
+  -- once the fan has been on for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series
+  -- counts as a start.
+  SELECT
+    *,
+    CASE
+      WHEN MIN(COALESCE(fan_on, 0)) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) = 1
+       AND COUNT(*) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) > {{STARTUP_DELAY_ROWS_PRECEDING}}
+      THEN 1 ELSE 0
+    END AS startup_ok
+  FROM h
 ),
 base AS (
   SELECT
@@ -40,12 +49,13 @@ base AS (
     timestamp_utc,
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
-      WHEN discharge_air_temperature IS NOT NULL AND discharge_air_temperature_setpoint IS NOT NULL AND fan > 0.5
+      WHEN startup_ok = 0 THEN 0
+      WHEN discharge_air_temperature IS NOT NULL AND discharge_air_temperature_setpoint IS NOT NULL
        AND discharge_air_temperature < discharge_air_temperature_setpoint - {{EPS_SAT}} AND heating_valve_position_command >= {{HTG_FULL_MIN}}
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
-  FROM h
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+  FROM started
 ),
 elapsed_hold AS (
   -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
@@ -111,7 +121,7 @@ final AS (
 )
 , cov AS (
   SELECT equipment_id,
-    100.0 * AVG(CAST(COALESCE(fan_on, 1) AS DOUBLE PRECISION)) AS cov_pct
+    100.0 * AVG(CAST(COALESCE(fan_on, 0) AS DOUBLE PRECISION)) AS cov_pct
   FROM h
   GROUP BY equipment_id
 )

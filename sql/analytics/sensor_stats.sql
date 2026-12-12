@@ -3,7 +3,7 @@
 -- Rendered by open_fdd.analytics.sql_point_stats.render_sensor_stats_sql with checked literals.
 --
 -- Same numbers as open_fdd.analytics.point_stats.sensor_stats, per point of non-NULL samples in the window:
---   n, min_val, max_val, avg_val, var_val (sample variance, n - 1; NULL for one sample; two-pass, centred on the mean),
+--   n, min_val, max_val, avg_val, var_val (sample variance, n - 1; NULL for one sample; two-pass, centred on the mean; exactly 0 for a constant series, whose residuals are only rounding noise),
 --   first_ms / last_ms (epoch ms). The runner returns stddev_val = sqrt(var_val). Two points of one role stay
 --   separate rows; nothing is summed across points.
 WITH src AS (
@@ -24,7 +24,8 @@ SELECT w.point_key, w.equipment_id, w.role,
        MAX(w.value) AS max_val,
        MAX(m.avg_val) AS avg_val,
        CASE WHEN COUNT(*) > 1
-            THEN SUM((w.value - m.avg_val) * (w.value - m.avg_val)) / (COUNT(*) - 1) END AS var_val,
+            THEN CASE WHEN MIN(w.value) = MAX(w.value) THEN 0.0
+                      ELSE SUM((w.value - m.avg_val) * (w.value - m.avg_val)) / (COUNT(*) - 1) END END AS var_val,
        MIN(w.t) AS first_ms,
        MAX(w.t) AS last_ms
 FROM win w

@@ -178,6 +178,10 @@
    "type": "double"
   },
   {
+   "name": "outdoor_air_intake_minimum",
+   "type": "double"
+  },
+  {
    "name": "outdoor_air_intake_relative_humidity",
    "type": "double"
   },
@@ -394,11 +398,15 @@
   "VAV-7": 15.0,
   "VAV-AHU-LEAVE": 15.0,
   "VAV-REHEAT": 15.0,
+  "VAV-REHEAT-LEAK": 15.0,
   "VLV-1": 15.0,
   "WX-1": 5.0,
   "XS-CLIP": 0.0,
   "XS-COPY": 120.0,
   "XS-MIX": 15.0,
-  "ZONE-COMFORT-PCT": 0.0
+  "ZONE-CO2-HI": 15.0,
+  "ZONE-COMFORT-PCT": 0.0,
+  "ZONE-RH": 15.0,
+  "ZONE-TEMP-SP": 15.0
  }
 }

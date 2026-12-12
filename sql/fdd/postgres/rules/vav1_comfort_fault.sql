@@ -4,8 +4,9 @@
 -- When occupancy_status is present, require_occupied (default 1) scores the band only
 -- while occupied. The rule runner synthesizes occupancy_status from the saved Overview
 -- calendar (session occupancy_schedule) when no modeled occupancy_status exists.
--- With neither signal, the product path reports NOT_ASSESSED_NO_OCCUPANCY (0 fault
--- seconds). Unoccupied setback stays on VAV-2.
+-- With neither signal (no non-null occupancy_status for the equipment) the zone is
+-- NOT_ASSESSED_NO_OCCUPANCY: raw_fault is 0, as pandas vav1_occupied_mask. Unoccupied
+-- setback stays on VAV-2.
 -- OFDD-065: do not reference supply_fan_command here. Zone-only parquet schemas
 -- often lack supply_fan_command; the rule is then → SKIPPED_MISSING_ROLES.
 WITH h AS (
@@ -14,6 +15,7 @@ WITH h AS (
     timestamp_utc,
     zone_air_temperature,
     occupancy_status,
+    MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
     CAST(CASE WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN 1 ELSE 0 END AS INT) AS band_fault
   FROM history
   WHERE zone_air_temperature IS NOT NULL
@@ -23,6 +25,9 @@ base AS (
     equipment_id,
     timestamp_utc,
     CAST(CASE
+      WHEN {{REQUIRE_OCCUPIED}} >= 0.5
+       AND has_occupancy = 0
+      THEN 0
       WHEN {{REQUIRE_OCCUPIED}} >= 0.5
        AND occupancy_status IS NOT NULL
        AND (

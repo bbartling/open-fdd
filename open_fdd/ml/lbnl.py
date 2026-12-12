@@ -10,8 +10,9 @@ The archive is about 580 MB. :func:`download` reads only the members it needs wi
 
 Units in the CSVs: temperatures °F, dampers / valves / fan commands 0-1. Duct static is not consistent
 across files: in the fault-free file ``SA_SP`` is near 400 (Pa) and ``SA_SPSPT`` is 1.607 (inches of water); in
-the faulted files ``SA_SP`` is in inches of water and ``SA_SPSPT`` is -400.25 (Pa, negated). :func:`to_roles`
-detects the unit per file from the magnitude (see :func:`static_to_pa`).
+the faulted files ``SA_SP`` is in inches of water and ``SA_SPSPT`` is -400.25 (Pa, negated). :func:`to_roles` with the
+``rules`` profile uses the units declared per file (:func:`static_units`); the ``basic`` profile (the published ML table)
+detects the unit from the magnitude (see :func:`static_to_pa`).
 """
 
 from __future__ import annotations
@@ -79,6 +80,35 @@ SDAHU_ROLE_MAP: dict[str, tuple[str, str]] = {
     "SA_SP": ("discharge_air_static_pressure", "static"),
     "SA_SPSPT": ("discharge_air_static_pressure_setpoint", "static_sp"),
     "SYS_CTL": ("occupancy_status", "boolean"),
+}
+
+
+#: What each fault type is expected to disturb, as the rules see it (#1993). A rule is *expected* for a fault type
+#: when its catalog equation compares the faulted signal with another signal, or acts on the faulted actuator. The
+#: scorecard credits a detection only when an expected rule fires more than on the fault-free file. Rule ids are the
+#: AHU rules of :func:`open_fdd.ml.baseline.ahu_rule_ids`; rules that skip for missing roles score nothing.
+FAULT_RULES: dict[str, tuple[tuple[str, ...], str]] = {
+    "SAT sensor bias": (
+        ("FC8", "FC12", "FC14", "VLV-1", "FC13", "AHU-SATDEV"),
+        "SAT is cross-checked with MAT: FC8 (SAT - fan rise vs MAT in the economizer state), FC12 (SAT above the blend "
+        "while cooling), FC14 and VLV-1 (coil delta-T with the valve shut); FC13 / AHU-SATDEV compare SAT with its "
+        "setpoint (the controller holds the biased reading on setpoint, so these show a true SAT that moved)"),
+    "OAT sensor bias": (
+        ("FC2", "FC3", "FC9", "FC10", "FC11", "XS-MIX", "ECON-1", "ECON-2", "ECON-4", "OA-1", "DMP-1"),
+        "OAT feeds the mixing envelope (FC2, FC3, XS-MIX), the economizer lockouts and OAT-vs-SAT-setpoint checks "
+        "(FC9-FC11, ECON-1, ECON-2) and the OA-fraction estimate (ECON-4, OA-1) and DMP-1"),
+    "OA damper stuck": (
+        ("ECON-1", "ECON-2", "ECON-4", "OA-1", "DMP-1", "FC10"),
+        "the damper position decides the OA fraction (ECON-4, OA-1), economizer behavior (ECON-1 stuck closed, ECON-2 "
+        "open when unfavorable), leakage (DMP-1) and MAT vs OAT at full economizer (FC10)"),
+    "Cooling valve stuck": (
+        ("VLV-1", "FC14", "COIL-PERF", "FC12", "FC13", "AHU-SATDEV", "FC8"),
+        "a valve held open (or part open) changes the coil delta-T against its command: VLV-1, FC14, COIL-PERF, SAT "
+        "against the blend (FC8, FC12) and against setpoint (FC13, AHU-SATDEV)"),
+    "Cooling valve leaking": (
+        ("VLV-1", "FC14", "FC8"),
+        "water through a closed valve cools the air with the command at 0: VLV-1 and FC14 (coil delta-T with the "
+        "valve shut), FC8 (SAT below MAT in the economizer state)"),
 }
 
 
@@ -174,26 +204,45 @@ def download(
     return out
 
 
-def static_to_pa(values, *, setpoint: bool = False):
-    """Duct static to Pa, whichever unit the file used: median magnitude above 50 = Pa, else inches of water.
+def static_units(name: str | None) -> dict[str, str]:
+    """Duct-static units declared per file by the dataset documentation (see the module docstring): the fault-free file
+    stores ``SA_SP`` in Pa and ``SA_SPSPT`` in inches of water; every faulted file the other way round. ``{}`` for a
+    file the documentation does not cover (the caller then guesses from the magnitude)."""
+    if not name:
+        return {}
+    name = Path(name).name
+    if name == FAULT_FREE:
+        return {"SA_SP": "Pa", "SA_SPSPT": "inH2O"}
+    if name in {f.name for f in SDAHU_SUBSET} or name.endswith("_annual.csv"):
+        return {"SA_SP": "inH2O", "SA_SPSPT": "Pa"}
+    return {}
+
+
+def static_to_pa(values, *, setpoint: bool = False, unit: str | None = None):
+    """Duct static to Pa. ``unit`` (``"Pa"`` or ``"inH2O"``) is the declared unit of the column (:func:`static_units`).
+    Without it the unit is guessed from the magnitude: median above 50 = Pa, else inches of water.
 
     A setpoint is taken as its magnitude (the faulted files store it negated).
     """
     import numpy as np
 
-    finite = values[np.isfinite(values)]
-    magnitude = float(np.median(np.abs(finite))) if len(finite) else 0.0
-    out = values if magnitude > 50.0 else values * INH2O_TO_PA
+    if unit is not None and unit not in ("Pa", "inH2O"):
+        raise ValueError("unit must be 'Pa' or 'inH2O'")
+    if unit is None:
+        finite = values[np.isfinite(values)]
+        magnitude = float(np.median(np.abs(finite))) if len(finite) else 0.0
+        unit = "Pa" if magnitude > 50.0 else "inH2O"
+    out = values if unit == "Pa" else values * INH2O_TO_PA
     return out.abs() if setpoint else out
 
 
-def _convert(values, kind: str):
+def _convert(values, kind: str, unit: str | None = None):
     if kind == "degF":
         return (values - 32.0) / 1.8
     if kind == "static":
-        return static_to_pa(values)
+        return static_to_pa(values, unit=unit)
     if kind == "static_sp":
-        return static_to_pa(values, setpoint=True)
+        return static_to_pa(values, setpoint=True, unit=unit)
     if kind == "percent":
         import numpy as np
 
@@ -204,14 +253,57 @@ def _convert(values, kind: str):
     return values
 
 
-def to_roles(raw, step_minutes: int = 5):
+#: The ``rules`` profile of :func:`to_roles` (the scorecard) against ``SDAHU_ROLE_MAP``. ``SYS_CTL`` = ``SF_SPD_DM`` is the
+#: 0/1 occupied schedule (the fan also runs at full speed for ~490 h a year while it reads 0). ``SF_CS`` is the fan speed
+#: signal, 0-1, which tracks fan power and airflow; it was mapped to the fan *command* and the 0/1 schedule to the fan
+#: *speed*, so FC1 saw 100 % whenever scheduled. ``MA_TEMP`` enters and ``SA_TEMP`` leaves the one (cooling) coil.
+#: ``OA_DMPR`` and ``CHWC_VLV`` are the actuator positions (the ``*_DM`` columns are the commands).
+SDAHU_RULES_COLUMNS = ("SF_CS", "OA_DMPR", "CHWC_VLV")
+PROFILES = ("basic", "rules")
+
+
+def _apply_rules_profile(frame, out) -> None:
+    import pandas as pd
+
+    def num(col):
+        return pd.to_numeric(frame[col], errors="coerce").astype(float) if col in frame.columns else None
+
+    speed = num("SF_CS")
+    if speed is not None:
+        out["supply_fan_speed_command"] = speed * 100.0
+    if "mixed_air_temperature" in out:
+        out["cooling_coil_inlet_air_temperature"] = out["mixed_air_temperature"]
+    if "discharge_air_temperature" in out:
+        out["cooling_coil_outlet_air_temperature"] = out["discharge_air_temperature"]
+    for col, role in (("OA_DMPR", "outdoor_air_intake_damper_position"), ("CHWC_VLV", "cooling_valve_position")):
+        values = num(col)
+        if values is not None:
+            out[role] = values * 100.0
+
+
+def _role_units(frame) -> dict[str, str]:
+    units = {c: "°C" for c in frame.columns if c.endswith("_temperature")}
+    if "discharge_air_static_pressure" in frame:
+        units["discharge_air_static_pressure"] = "Pa"
+    return units
+
+
+def to_roles(raw, step_minutes: int = 5, profile: str = "basic", source: str | None = None):
     """Map an LBNL SDAHU frame (``Datetime`` column or index, 1-minute rows) to SI Open-FDD roles.
 
     Rows are subsampled every ``step_minutes`` (a poll, not an average) onto a UTC index. The data are
     simulated with TMY weather and carry no time zone; UTC is a label only.
+
+    ``profile="basic"`` (default) is the map the ML benchmark was published with. ``"rules"`` is the scorecard's map
+    (see :data:`SDAHU_RULES_COLUMNS`): fan speed = ``SF_CS`` (not the 0/1 schedule), the coil inlet / outlet
+    temperatures, and the actuator position feedback. In ``"rules"`` the duct-static units are the ones the dataset
+    documentation declares for the file named by ``source`` (:func:`static_units`); ``"basic"`` keeps the magnitude
+    guess the published table used.
     """
     import pandas as pd
 
+    if profile not in PROFILES:
+        raise ValueError(f"profile must be one of {PROFILES}")
     frame = raw.copy()
     if "Datetime" in frame.columns:
         frame.index = pd.to_datetime(frame.pop("Datetime"))
@@ -224,24 +316,30 @@ def to_roles(raw, step_minutes: int = 5):
         frame = frame[on_grid]
     out = pd.DataFrame(index=frame.index)
     out.index.name = "timestamp_utc"
+    declared = static_units(source) if profile == "rules" else {}
     for column, (role, kind) in SDAHU_ROLE_MAP.items():
         if column in frame.columns:
             values = pd.to_numeric(frame[column], errors="coerce").astype(float)
-            out[role] = _convert(values, kind)
+            out[role] = _convert(values, kind, declared.get(column))
             if column == "SF_SPD_DM":
                 out["supply_fan_speed_command"] = _convert(values, "percent")
+    if profile == "rules":
+        _apply_rules_profile(frame, out)
     out.attrs["equipment_id"] = "AHU-1"
     out.attrs["equipment_type"] = "AHU"
-    out.attrs["role_units"] = {}
+    # the pandas sensor sweeps (SV-RANGE, -FLATLINE, -SPIKE, -STALE) only assess roles that declare a unit; with none they
+    # PASS without assessing anything, so the ``basic`` profile (as published) never ran them
+    out.attrs["role_units"] = _role_units(out) if profile == "rules" else {}
     return out
 
 
-def load_sdahu_csv(path: Path | str, step_minutes: int = 5):
+def load_sdahu_csv(path: Path | str, step_minutes: int = 5, profile: str = "basic"):
     """Read one SDAHU CSV and return :func:`to_roles` of it."""
     import pandas as pd
 
-    raw = pd.read_csv(path, usecols=lambda c: c == "Datetime" or c in SDAHU_ROLE_MAP)
-    return to_roles(raw, step_minutes=step_minutes)
+    extra = set(SDAHU_RULES_COLUMNS) if profile == "rules" else set()
+    raw = pd.read_csv(path, usecols=lambda c: c == "Datetime" or c in SDAHU_ROLE_MAP or c in extra)
+    return to_roles(raw, step_minutes=step_minutes, profile=profile, source=Path(path).name)
 
 
 def export_long(paths: Iterable[Path | str], out_dir: Path | str, step_minutes: int = 5,

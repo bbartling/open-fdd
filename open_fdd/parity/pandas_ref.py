@@ -76,6 +76,10 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
     df.attrs["equipment_id"] = equip
     if any(c["name"] == "operating_status" for c in ds.history_columns):
         df.attrs["run_proof_resolved"] = True   # the dataset carries the resolved proof column (NULL = none bound)
+    declared = {rmap.get(r["sensor_role"], r["sensor_role"]): (r["window_start"] / 1000.0, r["window_end"] / 1000.0)
+                for r in getattr(ds, "sweep_series", []) if r["equipment_id"] == equip}
+    if declared:   # #1891: the series the caller fetched, with their requested window (SV-STALE)
+        df.attrs["sweep_series"] = declared
     df.attrs["role_units"] = {rmap.get(k, k): u for k, u in ds.units.items() if u}
     return df
 
@@ -155,6 +159,8 @@ def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: floa
                 ph, status, res = pandas_rule_result(rule, df, weather, poll_seconds, params)
             except Exception as exc:  # noqa: BLE001 - reported, not hidden
                 ph, status, res = None, f"ERROR {type(exc).__name__}: {exc}", None
+            if status == "ERROR" and res is not None and res.notes:     # keep the cause the runner recorded
+                status = res.notes if str(res.notes).startswith("ERROR") else f"ERROR {res.notes}"
             item = {"pandas": None if ph is None else float(ph), "status": status}
             if res is not None:  # samples the rule assessed after its operational gate (motor status / command)
                 item["active_samples"] = int(res.sample_count or 0)

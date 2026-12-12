@@ -51,7 +51,7 @@ def test_dataset_is_si(data):
     declared = set(data["units"].values())
     assert declared <= {"°C", "%", "Pa", "°F", None}, declared
     pg = data["results"][h.DEFAULT_ENGINE]
-    assert len(pg) == 85
+    assert len(pg) == 89
 
 
 def test_dataset_follows_the_declared_scales(data):
@@ -76,7 +76,7 @@ def test_dataset_follows_the_declared_scales(data):
 
 def test_duckdb_returns_every_rule(data):
     pg = data["results"][h.DEFAULT_ENGINE]
-    assert len(pg) == 85
+    assert len(pg) == 89
     assert all(isinstance(rows, list) for rows in pg.values())
 
 
@@ -104,14 +104,14 @@ def test_pandas_equals_sql_in_si(report):
 def test_rules_without_pandas_twin_are_listed(report):
     # SQL-only rules (no open_fdd.rules twin): listed by stress.py in the report, never silently skipped
     assert set(report["no_twin"]) == NO_TWIN
-    assert len(report["twins"]) + len(report["no_twin"]) == 85
+    assert len(report["twins"]) + len(report["no_twin"]) == 89
 
 
 # ---- SI-only contract (no imperial anywhere in the pack or the oracle) -------------------------------------------
 
 def test_catalog_units_are_si():
     cat = json.loads((ROOT / "sql/fdd/tuning_catalog.json").read_text(encoding="utf-8"))["rules"]
-    allowed = {"DEG_C", "K", "K-PER-HR", "PA", "L-PER-SEC", "KiloW-HR", "MIN", "SEC", "HR", "PERCENT", "PPM",
+    allowed = {"DEG_C", "K", "K-PER-HR", "PA", "L-PER-SEC", "KiloW-HR", "MIN", "SEC", "HR", "PERCENT", "PERCENT_RH", "PPM",
                "boolean", "x", "NUM", "unit"}
     for r in cat:
         for k, d in r["parameters"].items():
@@ -353,6 +353,7 @@ def test_pinned_delta_band_catches_a_widened_known_difference():
     unpinned = Policy(known={"RULE-X": "test"}, pins={"OTHER": {"hours": 0.0, "tol": 0.01}})
     assert compare({"RULE-X": [{"equipment_id": "E1", "fault_hours": 1.5}]}, ref, unpinned).pin_violations == [
         "RULE-X: no expected delta pinned for this dataset"]
-    # every known difference of the stress scopes is pinned on both canonical stress datasets
-    for key in ("basic/0/8/7", "basic/0/4/3"):
-        assert set(expected_deltas(key)) == set(Policy.default("basic", stress=True).known), key
+    # every known difference of the stress scopes is pinned on the canonical stress datasets of both profiles
+    for key in ("basic/0/8/7", "basic/0/4/3", "edge/0/8/7", "edge/0/4/3"):
+        profile = key.split("/")[0]
+        assert set(expected_deltas(key)) == set(Policy.default(profile, stress=True).known), key

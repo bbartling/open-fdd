@@ -223,7 +223,8 @@ async function runRule(kind, rule, spec, logs) {
 }
 const fh = (r) => (r.row ? Number(r.row.fault_hours) : 0);
 
-const FC1_BASE = { discharge_air_static_pressure: { value: 100, units: "Pa" }, discharge_air_static_pressure_setpoint: { value: 250, units: "Pa" } };   // far below setpoint
+// far below setpoint; the fan status is bound and on (with neither fan point bound the fan state is unknown and FC1 is not assessed, #1916)
+const FC1_BASE = { discharge_air_static_pressure: { value: 100, units: "Pa" }, discharge_air_static_pressure_setpoint: { value: 250, units: "Pa" }, supply_fan_operating_status: { value: 1, units: "", kind: "Bool" } };
 const PCT_CASES = [[0, false], [0.5, false], [1, false], [2, false], [99, true], [100, true]];
 for (const [kind] of ENGINES) {
   test(`FC1 full-fan gate, declared-% fan speed through the hook (${kind}): 0/0.5/1/2 % are not full fan, 99/100 % are`, async () => {

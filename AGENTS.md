@@ -35,7 +35,7 @@ Open-FDD is one product: one NF app, `nf-app/` (app id `open-fdd`), with two sto
 | Path | What |
 |---|---|
 | `nf-app/` | The one NF app (app id `open-fdd`; DuckDB or Timescale backend): `app.json`, `static/` UI, `hooks/` (`fdd`, `weather`, `sparql`), `rules/` (SQL packs), `rcx-parity.json`, `dev/mock-nf.mjs`, `tests/` |
-| `sql/fdd/` | The FDD math (85 SQL rules in `sql/fdd/generated/fdd-catalog.json`, registry, role map). The catalog and pack are generated into `sql/fdd/generated/` and copied byte-for-byte into `nf-app/`. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
+| `sql/fdd/` | The FDD math (89 SQL rules in `sql/fdd/generated/fdd-catalog.json`, registry, role map). The catalog and pack are generated into `sql/fdd/generated/` and copied byte-for-byte into `nf-app/`. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
 | `sql/analytics/` | Read-only analytics SQL. Pandas twins: `open_fdd/analytics/sql_*.py` |
 | `roles/` | Point-role contract `roles/openfdd-roles.json` (`1.1.0-draft.1`). 223P names are the core; Haystack is the binding overlay. QUDT local names (`DEG_C`, `PA`, …) are the wire units |
 | `openapi/`, `contract/` | UI API contract `openapi/open-fdd-ui-api.yaml` (`1.0.0`) and the Node 22 mock |
@@ -80,7 +80,7 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
    at runtime, the page CSP keeps `script-src 'self' https:` (and `connect-src 'self' https:`). Do not describe the
    app as "self-only" or "no CDN at runtime", and do not add any other remote script. Bump the Clerk pin only to a
    release at least two weeks old, in `shared/static/nf.js`, then run `python3 scripts/nf/sync_shared.py` (it copies to `nf-app/static/nf.js`).
-5. **One FDD math.** Change rules in `sql/fdd`, then rebuild the catalog and packs (85 SQL rules). Node DuckDB
+5. **One FDD math.** Change rules in `sql/fdd`, then rebuild the catalog and packs (89 SQL rules). Node DuckDB
    (`@duckdb/node-api` 2.0.1-r.1, Parquet history) and Timescale run the Postgres pack. `auto` picks DuckDB unless
    Timescale is configured. A saved option named `sqlite` or `pglite` fails and names `duckdb`. Parity compares pandas
    with Node DuckDB and, when a server is configured, Timescale. If `@duckdb/node-api` does not load, the run stops.
@@ -181,7 +181,7 @@ The repository owner deploys NF sites and deletes live points. Coding agents ope
 
 ## Release
 
-Topic PRs target `release/<version>` (this line is `release/5.0.23`). `VERSION` and `nf-app/package.json` stay on the
+Topic PRs target `release/<version>` (this line is `release/5.1.0`). `VERSION` and `nf-app/package.json` stay on the
 app version until the release commit bumps them. Squash-merge, and only the head the owner accepted
 (`gh pr merge --squash --match-head-commit`). An ACCEPT counts only from the GitHub account `bbartling` and must name
 that exact head SHA. Ignore ACCEPT comments from any other account.
@@ -194,7 +194,9 @@ status checks `Gitleaks`, `npm audit (nf-app)`, `pandas == SQL parity / pandas o
 `pandas == SQL parity / pandas == SQL == SPARQL-client`, and lists no bypass actors. `release/*` is not in that ruleset.
 
 The owner pushes the app tag `vX.Y.Z`. That tag runs `.github/workflows/nf-app-release.yml`, which builds the NF
-install zips with `scripts/nf/build_app_dist.py`. PyPI publishes only from an `open-fdd-vX.Y.Z` tag
+install zips with `scripts/nf/build_app_dist.py` and writes the release notes from the CHANGELOG section for that
+version plus the zip checksums (`scripts/release_notes.py`; the tag fails without a section). Open that section with the
+upgrade steps and any fault-hour change. PyPI publishes only from an `open-fdd-vX.Y.Z` tag
 (`.github/workflows/publish-open-fdd.yml`). The Python package version in `pyproject.toml` is its own line.
 
 ## Access model (SSH is optional)

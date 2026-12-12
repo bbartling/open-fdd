@@ -1,6 +1,8 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- vav7_min_airflow.sql — three pandas branches: under-min, fixed-high flow, high min SP.
+-- The under-min branch has no airflow floor (#1912): a box starved below its minimum is the fault, as in pandas.
+-- Duplicate (equipment_id, timestamp_utc) rows are collapsed first (CTE d), as the pandas reference does.
 -- Rolling windows use poll-derived {{FIXED_FLOW_ROWS}} (1h sample count), matching pandas.
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
@@ -9,6 +11,22 @@ WITH rp AS (
     CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
   GROUP BY equipment_id
+),
+d AS (
+  -- One row per (equipment_id, timestamp_utc): the input contract is one row per timestamp, and the pandas reference
+  -- de-duplicates (keeps the last delivered row). SQL has no delivery order, so duplicate rows collapse per column
+  -- with MAX. Exact duplicate rows (a re-delivered poll, what the edge profile generates) give the same row as the
+  -- reference. MAX ignores NULLs, so a NULL in one copy takes the other copy's value.
+  SELECT
+    equipment_id,
+    timestamp_utc,
+    MAX(operating_status) AS operating_status,
+    MAX(discharge_air_volume_flow_rate) AS discharge_air_volume_flow_rate,
+    MAX(discharge_air_volume_flow_rate_minimum) AS discharge_air_volume_flow_rate_minimum,
+    MAX(supply_fan_command) AS supply_fan_command,
+    MAX(supply_fan_operating_status) AS supply_fan_operating_status
+  FROM history
+  GROUP BY equipment_id, timestamp_utc
 ),
 h AS (
   SELECT
@@ -20,12 +38,13 @@ h AS (
     supply_fan_command,
     supply_fan_operating_status,
     CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
-      WHEN discharge_air_volume_flow_rate IS NOT NULL AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}} THEN 1
-      ELSE 1
+      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      -- No fan point (#1935): airflow above the VAV_AIRFLOW_PROOF_LPS proof is the run gate, as pandas' resolve_fan_running; no airflow is not running.
+      WHEN discharge_air_volume_flow_rate IS NOT NULL AND discharge_air_volume_flow_rate > {{VAV_AIRFLOW_PROOF_LPS}} THEN 1
+      ELSE 0
     END AS fan_on
-  FROM history
+  FROM d
 ),
 rolled AS (
   SELECT
@@ -52,12 +71,14 @@ base AS (
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
       WHEN discharge_air_volume_flow_rate IS NULL THEN 0
-      WHEN discharge_air_volume_flow_rate_minimum IS NOT NULL AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}} AND discharge_air_volume_flow_rate < discharge_air_volume_flow_rate_minimum THEN 1
+      WHEN discharge_air_volume_flow_rate_minimum IS NOT NULL AND discharge_air_volume_flow_rate < discharge_air_volume_flow_rate_minimum THEN 1
+      -- The two stuck-flow branches need air moving: airflow above FLOW_ON_MIN, as pandas' air_on (#1914).
       WHEN roll_n >= {{FIXED_FLOW_MIN_PERIODS}}
-           AND discharge_air_volume_flow_rate IS NOT NULL
+           AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}
            AND roll_std < {{FIXED_FLOW_MAX_STD}}
            AND roll_mean > {{FIXED_FLOW_MIN_MEAN}} THEN 1
       WHEN discharge_air_volume_flow_rate_minimum IS NOT NULL
+           AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}
            AND roll_n >= {{FIXED_FLOW_MIN_PERIODS}}
            AND discharge_air_volume_flow_rate_minimum > {{HIGH_MIN_FLOW_SP}}
            AND roll_std < {{FIXED_FLOW_MAX_STD}} THEN 1

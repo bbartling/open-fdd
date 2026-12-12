@@ -135,7 +135,7 @@ jobs:
   # Timescale backend on real TimescaleDB (disposable service DB). Must not skip: a skipped run fails.
   timescale:
     name: TimescaleDB integration (retention scope, history bounds, rule parity)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
     timeout-minutes: 45
     services:
       tsdb:

@@ -89,7 +89,7 @@ def _proof_frame(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, str]]:
     Short and underscore spellings (``supply_fan_operating_status``, ``operating_status``) are accepted. Returns the frame and the
     contract column -> kind map (``operating_status`` / ``status`` / ``command``).
     """
-    from open_fdd.nf.model import column_for
+    from open_fdd.binding.model import column_for
 
     c = _spec()
     kinds: dict[str, str] = {c.get("column", "operating_status"): "operating_status"}

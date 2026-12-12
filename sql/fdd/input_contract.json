@@ -208,6 +208,10 @@
       "scale": "PERCENT",
       "type": "double"
     },
+    "outdoor_air_intake_minimum": {
+      "scale": "PERCENT",
+      "type": "double"
+    },
     "outdoor_air_intake_relative_humidity": {
       "scale": "PERCENT_RH",
       "type": "double"
@@ -529,6 +533,10 @@
         "outdoor_air_intake_damper_position_command": {
           "type": "double",
           "role": "outdoor_air_intake_damper_position_command"
+        },
+        "outdoor_air_intake_minimum": {
+          "type": "double",
+          "role": "outdoor_air_intake_minimum"
         },
         "outdoor_air_intake_relative_humidity": {
           "type": "double",

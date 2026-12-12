@@ -4,8 +4,10 @@
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
+  -- Likewise with no supply-fan status and no supply-fan command bound at all (#1916): the fan state is unknown, never assumed on.
   SELECT equipment_id,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
+    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
+           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
   GROUP BY equipment_id
 ),
@@ -15,10 +17,18 @@ h AS (
     equipment_id,
     timestamp_utc,
     mixed_air_temperature, return_air_temperature, outdoor_air_intake_temperature,
+    -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means
+    -- no minimum, so nothing is assessed; unbound, NULL or out of 0-100 falls back to the rule default for that sample.
     CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
-      ELSE 1
+      WHEN outdoor_air_intake_minimum IS NULL OR outdoor_air_intake_minimum < 0 OR outdoor_air_intake_minimum > 100 THEN {{MIN_OA_FRAC}}
+      WHEN outdoor_air_intake_minimum = 0 THEN NULL
+      WHEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}} > 0 THEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}}
+      ELSE 0.0
+    END AS oa_thr,
+    CASE
+      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      ELSE NULL
     END AS fan_on
 
   FROM history
@@ -43,16 +53,16 @@ base AS (
     timestamp_utc,
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
-      WHEN COALESCE(fan_on, 1) = 0 THEN 0
+      WHEN COALESCE(fan_on, 0) = 0 THEN 0
       WHEN startup_ok = 0 THEN 0
       WHEN mixed_air_temperature IS NULL OR return_air_temperature IS NULL OR outdoor_air_intake_temperature IS NULL THEN 0
       WHEN ABS(return_air_temperature - outdoor_air_intake_temperature) <= {{OAT_RAT_GUARD}} THEN 0
-      WHEN 100.0 * (mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0) < {{MIN_OA_FRAC}}
+      WHEN 100.0 * (mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0) < oa_thr
        AND fan_on = 1 THEN 1   -- #1642: fan = status when bound, else command, as pandas _fan
       ELSE 0
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 ),
 elapsed_hold AS (

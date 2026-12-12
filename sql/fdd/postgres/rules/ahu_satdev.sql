@@ -1,16 +1,19 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- ahu_satdev.sql — SAT deviation from setpoint (fan_running + confirm)
--- Gate: fan-on from supply_fan_operating_status then supply_fan_command. Missing fan stays off
--- (do not ELSE 1 / COALESCE to on — that invents on-hours).
+-- Gate: fan-on from supply_fan_operating_status then supply_fan_command. A sample with neither is UNKNOWN (NULL, #1916):
+-- not on and not assessed (do not ELSE 1 / COALESCE to on — that invents on-hours); with neither point bound at all the
+-- equipment is skipped (see rp).
 -- Quality (#1253): SQL does NOT apply open_fdd.quality OUT_OF_RANGE/sentinel
 -- nulling. Pandas SQL parity must use quality=False; run_rule(quality=True) is
 -- a different surface.
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
+  -- Likewise with no supply-fan status and no supply-fan command bound at all (#1916): the fan state is unknown, never assumed on.
   SELECT equipment_id,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
+    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
+           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
   GROUP BY equipment_id
 ),
@@ -24,9 +27,9 @@ h AS (
     supply_fan_command,
     supply_fan_operating_status,
     CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > 0.5 THEN 1 ELSE 0 END
-      ELSE 0
+      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      ELSE NULL
     END AS fan_on
   FROM history
 ),
@@ -57,7 +60,7 @@ base AS (
       ELSE 0
     END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 ),
 elapsed_hold AS (

@@ -101,3 +101,14 @@ test("#1538: reassigning a point (equipRef change) moves it", () => {
   assert.equal((rolesOf(a, model).out.discharge_air_temperature || []).length, 0);
   assert.deepEqual(rolesOf(b, model).out.discharge_air_temperature, ["u-move"]);
 });
+
+test("#1970: FC14 needs both cooling-coil air temperatures; without them it is not runnable (SKIPPED)", () => {
+  const ahu = equip("AHU-1", "equip,ahu");
+  const cmd = pt("u-clg", "AHU-1 CLG", ["cool", "valve", "cmd"], { equipRef: "AHU-1", class: "chilled-water-cool-valve-cmd" });
+  const row = (points) => get("equipRules")(ahu, { sites: [], equips: [ahu], devices: [], points }, catalog).find((r) => r.rule.id === "FC14");
+  const r = row([cmd]);
+  assert.ok(r.required.includes("cooling_coil_inlet_air_temperature") && r.required.includes("cooling_coil_outlet_air_temperature"));
+  assert.ok(!r.optional.includes("cooling_coil_inlet_air_temperature") && !r.optional.includes("cooling_coil_outlet_air_temperature"));
+  assert.equal(r.runnable, false);
+  assert.deepEqual([...r.missing].sort(), ["cooling_coil_inlet_air_temperature", "cooling_coil_outlet_air_temperature"]);
+});

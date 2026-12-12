@@ -15,7 +15,7 @@ base AS (
     timestamp_utc,
         CAST(CASE
           WHEN fan IS NULL OR supply_fan_operating_status IS NULL THEN 0
-          WHEN (fan >= 0.05) <> (supply_fan_operating_status > 0.5) THEN 1
+          WHEN (fan > {{FAN_ON_MIN}}) <> (supply_fan_operating_status > {{FAN_ON_MIN}}) THEN 1
           ELSE 0
         END AS INT) AS raw_fault
   FROM h

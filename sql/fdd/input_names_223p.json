@@ -55,6 +55,7 @@
     "operating_status",
     "outdoor_air_intake_damper_position",
     "outdoor_air_intake_damper_position_command",
+    "outdoor_air_intake_minimum",
     "outdoor_air_intake_relative_humidity",
     "outdoor_air_intake_temperature",
     "preheat_heating_coil_outlet_air_temperature",

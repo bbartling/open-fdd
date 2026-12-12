@@ -1,6 +1,6 @@
 """Adapt Haystack point bindings for ECM work.
 
-Bindings come from a Normal Framework model (``open_fdd.nf.model``: live via ``load_model`` or offline
+Bindings come from a Normal Framework model (``open_fdd.binding.model``: live via ``load_model`` or offline
 from the app's Turtle export via ``read_turtle``), or from a plain ``ofdd_haystack_typed_bindings_v1`` /
 ``ofdd_haystack_ecm_binding_plan_v1`` JSON document. Python stays on PyPI (offline/agent). Does not invent
 tariffs or fetch URLs.
@@ -116,13 +116,13 @@ def adapt_typed_bindings(payload: dict[str, Any]) -> BindingAdaptResult:
 
 
 def bindings_from_model(model: Any, site: str | None = None) -> dict[str, Any]:
-    """Typed bindings (``ofdd_haystack_typed_bindings_v1``) from an ``open_fdd.nf.model.Model``.
+    """Typed bindings (``ofdd_haystack_typed_bindings_v1``) from an ``open_fdd.binding.model.Model``.
 
     One entry per equipment; one point per FDD role the equipment fills (best match). ``unit`` is the
     point's declared unit, ``canonical_role`` the pandas Haystack role name, ``fdd_ready`` is true when
     the unit can be brought to SI for that role.
     """
-    from open_fdd.nf.model import bind_equipment, column_for, si_plan_for
+    from open_fdd.binding.model import bind_equipment, column_for, si_plan_for
 
     equipment = []
     for b in bind_equipment(model, site=site):
@@ -148,6 +148,6 @@ def adapt_nf_model(model: Any, site: str | None = None) -> BindingAdaptResult:
 
 def adapt_turtle(path: Any, site: str | None = None) -> BindingAdaptResult:
     """ECM assets from the NF app's RDF/Turtle export (needs the ``rdf`` extra)."""
-    from open_fdd.nf.export import read_turtle
+    from open_fdd.binding.turtle import read_turtle
 
     return adapt_nf_model(read_turtle(path), site=site)

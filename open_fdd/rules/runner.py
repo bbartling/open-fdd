@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
 
 import pandas as pd
@@ -60,6 +61,13 @@ def infer_equipment_kind(
 WEB_ASOF_BOUND_SECONDS = 1500.0
 
 
+def _utc_ns(idx):
+    idx = pd.DatetimeIndex(idx)
+    if idx.tz is None:
+        idx = idx.tz_localize("UTC")
+    return idx.tz_convert("UTC").as_unit("ns").asi8
+
+
 def _weather_asof(wx: pd.DataFrame, index: pd.Index, bound_seconds: float = WEB_ASOF_BOUND_SECONDS) -> pd.DataFrame:
     """Each weather column joined as-of to ``index`` (rows keep their order; duplicates and NaT are allowed)."""
     import numpy as np
@@ -68,13 +76,7 @@ def _weather_asof(wx: pd.DataFrame, index: pd.Index, bound_seconds: float = WEB_
     if not isinstance(index, pd.DatetimeIndex) or not isinstance(wx.index, pd.DatetimeIndex) or len(index) == 0:
         return wx.reindex(index)
 
-    def utc_ns(idx):
-        idx = pd.DatetimeIndex(idx)
-        if idx.tz is None:
-            idx = idx.tz_localize("UTC")
-        return idx.tz_convert("UTC").as_unit("ns").asi8
-
-    t = utc_ns(index)
+    t = _utc_ns(index)
     bound = np.int64(round(float(bound_seconds) * 1e9))
     for col in wx.columns:
         s = wx[col].dropna()
@@ -82,13 +84,49 @@ def _weather_asof(wx: pd.DataFrame, index: pd.Index, bound_seconds: float = WEB_
             out[col] = pd.Series(np.nan, index=index, dtype=float) if wx[col].dtype.kind in "fiu" else None
             continue
         s = s[~s.index.duplicated(keep="last")].sort_index()
-        ts = utc_ns(s.index)
+        ts = _utc_ns(s.index)
         pos = np.searchsorted(ts, t, side="right") - 1
         ok = (pos >= 0) & (t - ts[np.clip(pos, 0, None)] <= bound)
         vals = s.to_numpy()[np.clip(pos, 0, None)]
         col_out = pd.Series(vals, index=index, dtype=s.dtype if s.dtype.kind in "fiub" else object)
         out[col] = col_out.where(ok)
     return out
+
+
+def _asof_value_age(s: pd.Series, index: pd.DatetimeIndex) -> tuple[pd.Series, pd.Series]:
+    """The latest non-null reading of ``s`` at or before each ``index`` time, with its age in seconds (NaN when none), unbounded."""
+    import numpy as np
+
+    s = pd.to_numeric(s, errors="coerce").dropna()
+    nan = pd.Series(np.nan, index=index, dtype=float)
+    if s.empty or len(index) == 0:
+        return nan, nan.copy()
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    ts = _utc_ns(s.index)
+    t = _utc_ns(index)
+    pos = np.searchsorted(ts, t, side="right") - 1
+    ok = pos >= 0
+    safe = np.clip(pos, 0, None)
+    vals = pd.Series(s.to_numpy(dtype=float)[safe], index=index).where(ok)
+    age = pd.Series((t - ts[safe]) / 1e9, index=index).where(ok)
+    return vals, age
+
+
+#: #1950: the explicit OAT-METEO inputs ``merge_weather`` adds, as columns (a ``DataFrame.attrs`` entry is lost by concat / merge):
+#: the equipment's own web OAT before the site weather fills it, the site weather's latest reading at or before the sample and
+#: that reading's age in seconds. The rule applies its tuned cadence + margin to the age.
+WEB_OAT_OWN_COL = "web_oat_own"
+WEB_OAT_SITE_COL = "web_oat_site"
+WEB_OAT_SITE_AGE_COL = "web_oat_site_age_s"
+_WEB_OAT_ROLE = "weather_service_air_temperature"
+
+
+@lru_cache(maxsize=1)
+def _weather_role_names() -> frozenset[str]:
+    """The weather roles: those the roles contract scopes to the site weather (``haystack.binding_scope == "weather"``)."""
+    from open_fdd.point_roles import roles
+
+    return frozenset(name for name, rec in roles().items() if (rec.get("haystack") or {}).get("binding_scope") == "weather")
 
 
 def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFrame:
@@ -103,14 +141,22 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
     out = df.copy()
     if weather is not None and not weather.empty:
         wx_full = enrich_weather_frame(weather)
-        if "weather_service_air_temperature" in wx_full.columns:
-            out.attrs["web_oat_native_frame"] = wx_full[["weather_service_air_temperature"]].copy()
+        if _WEB_OAT_ROLE in wx_full.columns and isinstance(out.index, pd.DatetimeIndex) and isinstance(wx_full.index, pd.DatetimeIndex):
+            # #1936/#1950: the equipment's own web OAT (all NaN when it has none) before the site weather fills the column, and the site
+            # reading with its age, as columns the OAT-METEO rule reads with its tuned bound
+            out[WEB_OAT_OWN_COL] = (pd.to_numeric(out[_WEB_OAT_ROLE], errors="coerce") if _WEB_OAT_ROLE in out.columns
+                                    else pd.Series(float("nan"), index=out.index))
+            out[WEB_OAT_SITE_COL], out[WEB_OAT_SITE_AGE_COL] = _asof_value_age(wx_full[_WEB_OAT_ROLE], out.index)
         wx = _weather_asof(wx_full, out.index)   # #1642: as-of, as SQL (an exact match is always within the bound)
         for col in wx.columns:
             if col not in out.columns:
                 out[col] = wx[col]
             elif col.startswith("wx_") and out[col].notna().sum() == 0:
                 out[col] = wx[col]
+            elif col in _weather_role_names() and out[col].isna().any():
+                # #1923/#1952: per sample and per weather role (roles contract, not a column-name prefix), the equipment web column, else
+                # the site weather as-of value: the SQL COALESCE of each variable on its own (economizer rules, oat_meteo_fault.sql)
+                out[col] = out[col].where(out[col].notna(), wx[col])
     # Derive dewpoint / wet-bulb on the equipment frame when RH landed
     if ("weather_service_air_dew_point_temperature" not in out.columns or out["weather_service_air_dew_point_temperature"].notna().sum() == 0) and {
         "weather_service_air_temperature",
@@ -148,6 +194,18 @@ def _confirm_seconds(rule: cb.CookbookRule, params: dict) -> float:
 
 
 def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
+    """The roles a rule needs that the frame does not carry. A supply-fan-gated rule (``cb.FAN_STATE_RULES``) also needs the fan
+    state: with neither the status nor the command bound it is not assessed, never assumed on (#1916; the SQL skip row)."""
+    missing = _missing_rule_roles(rule, df)
+    if rule.id in cb.FAN_STATE_RULES:
+        if not cb.fan_state_bound(df):
+            return [r for r in missing if r != "supply_fan_command"] + ["supply_fan_operating_status|supply_fan_command"]
+        if rule.id != "FC6":    # a fan with only its status bound is a known state; FC6 also reads the command itself
+            missing = [r for r in missing if r != "supply_fan_command"]
+    return missing
+
+
+def _missing_rule_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
     from open_fdd.analytics.weather_resolver import oat_meteo_availability
 
     if rule.id == "FCU-SENSOR-NULL":
@@ -235,7 +293,7 @@ def _missing_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
     if rule.control_output_sweep:
         from open_fdd.rules.pid_hunting import control_outputs_present
 
-        return [] if control_outputs_present(df) else ["any 0-100% control output (valve/damper/fan/pump cmd)"]
+        return [] if control_outputs_present(df) else ["any 0-100% control output (valve, damper or fan speed command)"]
     missing = []
     for role in rule.required_roles:
         if role == "outdoor_air_intake_temperature":
@@ -432,6 +490,7 @@ def _params_for_rule(rule: cb.CookbookRule, params_by_rule: dict[str, dict]) -> 
         "airflow_err": "eps_airflow",
         "oat_rat_delta_min": "delta_t_min",
         "sat_err": "eps_sat",
+        "oa_damper_econ_low": "econ_min_pos",
     }
     for legacy, canonical in aliases.items():
         if legacy in overrides and canonical in p and canonical not in overrides:
@@ -676,7 +735,7 @@ def run_cookbook_rule(
                 params_fingerprint=fp,
             )
         if (
-            rule.id == "VAV-1"
+            rule.id in ("VAV-1", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP")
             and gate_meta.get("gate_source") == "ungated_no_occ"
             and float(params.get("require_occupied", 1.0)) >= 0.5
         ):
@@ -691,6 +750,18 @@ def run_cookbook_rule(
                 params_fingerprint=fp,
             )
 
+        if rule.id == "ZONE-RH":
+            # #1991: an air handler (return-air RH, no zone sensor) with no fan point bound cannot prove the fan: not assessed,
+            # as the SQL (fault_hours NULL). A zone sensor path is unchanged.
+            def _any(col):
+                return col in d.columns and bool(pd.to_numeric(d[col], errors="coerce").notna().any())
+
+            if not _any("zone_air_relative_humidity") and _any("return_air_relative_humidity")                     and not _any("supply_fan_operating_status") and not _any("supply_fan_command"):
+                return skipped(
+                    rule.id, equipment_id, ["supply_fan_operating_status|supply_fan_command"],
+                    site_id=sid, building_id=bid, equipment_type=eq_type, params_fingerprint=fp,
+                )
+
         proof_ok = None
         if run_proof_gate_on(rule.id, params, require_operational_gates):
             # #1608: the one run-proof gate. No proof bound or resolvable -> SKIPPED no_run_proof, never a silent PASS.
@@ -704,6 +775,19 @@ def run_cookbook_rule(
                 )
             proof_ok = proof_on(proof)
             gate_meta = {**gate_meta, "run_proof_source": proof_src}
+        mode_known = None
+        if gate_meta.get("gate_applied") and gate_meta.get("gate_kind") == "control_loop":
+            # #1922: a mode sample past the hold bound is unknown: out of the fault_pct denominator too (SQL held_seconds 0)
+            from open_fdd.rules.operational_gate import MODE_HOLD_SECONDS, control_loop_mode_state
+
+            state = control_loop_mode_state(
+                d, poll_seconds=poll_seconds, hold_seconds=float(params.get("mode_hold_seconds", MODE_HOLD_SECONDS))
+            )
+            mode_known = state[0] if state is not None else None
+
+        def _with_mode(base):
+            return base if mode_known is None else base & mode_known
+
         if rule.sensor_sweep and not require_operational_gates:
             # the global switch off means ungated everywhere: sweeps gate inside the rule, so tell them too
             params = {**params, "require_run_proof": 0}
@@ -716,6 +800,13 @@ def run_cookbook_rule(
                 d["outdoor_air_intake_temperature"] = d["bas-outside-air-temp"]
             raw = rule.compute(d, params, poll_seconds)
         else:
+            if rule.id == "VAV-4":
+                # #1959: the 1.5 h sustain counts continuous assessed time. A gate break (fan off, mode off or unknown, no run
+                # proof) restarts it, as the SQL streak does: hand the rule the gate its sustain window must run inside.
+                gate = active.reindex(d.index).fillna(False)
+                if proof_ok is not None:
+                    gate = gate & proof_ok.reindex(d.index).fillna(False)
+                d.attrs["sustain_gate"] = gate.astype(bool)
             raw = rule.compute(d, params, poll_seconds)
         raw = raw.reindex(d.index).fillna(False).astype(bool)
         if proof_ok is not None and not rule.sensor_sweep:
@@ -786,8 +877,8 @@ def run_cookbook_rule(
             # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
             # every sample when the gate is off, exactly the SQL active_hours (proof_active).
             pct_mask=(d.attrs["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in d.attrs
-                      else proof_ok if proof_ok is not None
-                      else pd.Series(True, index=d.index) if rule.id in run_proof_gated_ids() else None),
+                      else _with_mode(proof_ok) if proof_ok is not None
+                      else _with_mode(pd.Series(True, index=d.index)) if rule.id in run_proof_gated_ids() else None),
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"} else None)

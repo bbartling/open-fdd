@@ -446,3 +446,24 @@ def test_app_aliases_map_to_open_fdd_with_a_deprecation_note(capsys):
     for keep in ("open-fdd", "open-fdd-lite", "open-fdd-duckdb", "my-app"):
         assert sd.normalize_app_id(keep) == keep
     assert sd.normalize_app_id(None) == "open-fdd" and sd.normalize_app_id("") == "open-fdd"
+
+
+def test_min_oa_role_is_explicit_only():
+    """#1999: a plain min outside air sp point never auto-binds outdoor_air_intake_minimum; an explicit ofddRole does."""
+    role = "outdoor_air_intake_minimum"
+    from open_fdd.nf.model import Point, load_catalog, role_score
+
+    d = load_catalog()["roles"][role]
+    assert d["markers"] == [] and d["classes"] == []
+    plain = Point("1", "min outside air sp", "min outside air sp", ["point", "min", "outside", "air", "sp", "oaminfrac"],
+                  "", "Number", "", "", "", "", "", None)
+    assert role_score(plain, role, d) == 0
+    from open_fdd import plot_spec as ps
+    assert ps._role_score({"uuid": "1", "tags": list(plain.tags), "cls": ""}, role, d) == 0
+    tags = ("point", "his", "sp", "min")
+    base = {"dis": "d", "unit": "%", "kind": "Number", "cls": "", "tags": list(tags), "equip": "AHU-1", "site": "s1", "weather": ""}
+    mk = lambda r: {"kind": "select", "vars": ["uuid"], "uuid_var": "uuid", "rows": [], "bucket": "raw",
+                    "points": {"u1": dict(base, role=r)}, "series": {"u1": [[MS0, 12.0]]},
+                    "equips": [{"site": "s1", "id": "AHU-1", "dis": "AHU 1", "tags": ["equip", "ahu"]}]}
+    assert role not in sd.frames(mk(""))[("s1", "AHU-1")].columns if ("s1", "AHU-1") in sd.frames(mk("")) else True
+    assert sd.frames(mk(role))[("s1", "AHU-1")][role].tolist() == [12.0]

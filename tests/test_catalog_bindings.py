@@ -20,7 +20,8 @@ def test_every_catalog_binding_equals_the_roles_contract():
 
 
 def test_only_allow_listed_roles_are_unbound():
-    unbound = {r for r, e in CATALOG["roles"].items() if not (e.get("markers") or e.get("classes"))}
+    explicit = {r for r, h in CONTRACT.items() if h.get("explicit_only")}  # bound only by ofddRole / SPARQL ?role (#1999)
+    unbound = {r for r, e in CATALOG["roles"].items() if not (e.get("markers") or e.get("classes"))} - explicit
     assert unbound == set(UNBOUND_ROLES)
 
 

@@ -15,10 +15,10 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 
 | | Rules |
 |---|---:|
-| SQL rules | **85** |
-| With a pandas twin | **79** |
-| Match on the synthetic suite | **72** |
-| Known divergence | **7** |
+| SQL rules | **89** |
+| With a pandas twin | **83** |
+| Match on the synthetic suite | **79** |
+| Known divergence | **4** |
 | SQL only (no twin) | **6** |
 
 **Units.** Parity is checked in SI. Imperial input is converted to SI at ingest, so SQL on imperial input equals SQL on SI input by
@@ -46,16 +46,16 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="chw-2"></a>[CHW-2](sql-cookbook.html#chw-2) | match |  |
 | <a id="chw-3"></a>[CHW-3](sql-cookbook.html#chw-3) | match |  |
 | <a id="chw-4"></a>[CHW-4](sql-cookbook.html#chw-4) | match |  |
-| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | known divergence | Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type), SQL ORs chiller status and valve position. Align in 5.1.0 (#1832). |
+| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | known divergence | Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type); the SQL run signal is chiller or pump status or command above 0.05, and zone satisfaction comes from the zone when bound, else the AHU, above 0.5. It never reads a valve. Tracked in #1915 and #1916. |
 | <a id="cmd-1"></a>[CMD-1](sql-cookbook.html#cmd-1) | match |  |
 | <a id="coil-perf"></a>[COIL-PERF](sql-cookbook.html#coil-perf) | match |  |
-| <a id="cw-apr-1"></a>[CW-APR-1](sql-cookbook.html#cw-apr-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff yet (#1646). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
-| <a id="cw-fan-1"></a>[CW-FAN-1](sql-cookbook.html#cw-fan-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff yet (#1646). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
+| <a id="cw-apr-1"></a>[CW-APR-1](sql-cookbook.html#cw-apr-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
+| <a id="cw-fan-1"></a>[CW-FAN-1](sql-cookbook.html#cw-fan-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
 | <a id="cw-opt-1"></a>[CW-OPT-1](sql-cookbook.html#cw-opt-1) | match |  |
 | <a id="dmp-1"></a>[DMP-1](sql-cookbook.html#dmp-1) | match |  |
 | <a id="econ-1"></a>[ECON-1](sql-cookbook.html#econ-1) | match |  |
 | <a id="econ-2"></a>[ECON-2](sql-cookbook.html#econ-2) | match |  |
-| <a id="econ-3"></a>[ECON-3](sql-cookbook.html#econ-3) | match | match; differs only on edge data: ECON-3 startup holdoff (#1646, #1832): pandas gates the rule with a 600 s fan-running startup delay (operational_gate.RULE_GATES, apply_startup_delay: 2 consecutive fan-on samples before a sample counts), the SQL rule econ3_mech_without_econ.sql has no startup_ok window (unlike ECON-4, CHW-1, AHU-SATDEV). On edge 4x3 the series start and two fan starts of AHU-2 fall in the free-cooling fault band, so SQL confirms 4 samples (1217 s = 0.34 h) that pandas drops. The weather join matches since #1642 (pandas WEB_ASOF_BOUND_SECONDS = SQL as-of); AHU-1 and AHU-3 match exactly, and basic (on-grid) datasets match exactly. Fix planned for 5.1.0: add the startup window to the SQL rule. |
+| <a id="econ-3"></a>[ECON-3](sql-cookbook.html#econ-3) | match |  |
 | <a id="econ-4"></a>[ECON-4](sql-cookbook.html#econ-4) | match |  |
 | <a id="econ-5"></a>[ECON-5](sql-cookbook.html#econ-5) | match |  |
 | <a id="econ-6"></a>[ECON-6](sql-cookbook.html#econ-6) | match |  |
@@ -67,13 +67,13 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fc11"></a>[FC11](sql-cookbook.html#fc11) | match |  |
 | <a id="fc12"></a>[FC12](sql-cookbook.html#fc12) | match |  |
 | <a id="fc13-sat-high"></a>[FC13-SAT-HIGH](sql-cookbook.html#fc13-sat-high) | match |  |
-| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832). |
+| <a id="fc14"></a>[FC14](sql-cookbook.html#fc14) | match |  |
 | <a id="fc15"></a>[FC15](sql-cookbook.html#fc15) | match |  |
 | <a id="fc2"></a>[FC2](sql-cookbook.html#fc2) | match |  |
 | <a id="fc3"></a>[FC3](sql-cookbook.html#fc3) | match |  |
 | <a id="fc4"></a>[FC4](sql-cookbook.html#fc4) | match |  |
 | <a id="fc5"></a>[FC5](sql-cookbook.html#fc5) | match |  |
-| <a id="fc6"></a>[FC6](sql-cookbook.html#fc6) | match | match; differs only on edge data: Edge profile only. Basic datasets match: fan-on is supply_fan_operating_status, else the start/stop command. On edge, pandas applies its 600 s fan-running startup holdoff across jittered timestamps and the data gap; SQL's mode-delay window does not drop that same interval, so SQL fault hours are about 0.16 h higher. Startup holdoff missing in SQL (#1646), planned for 5.1.0. |
+| <a id="fc6"></a>[FC6](sql-cookbook.html#fc6) | match |  |
 | <a id="fc7"></a>[FC7](sql-cookbook.html#fc7) | match |  |
 | <a id="fc8"></a>[FC8](sql-cookbook.html#fc8) | match |  |
 | <a id="fc9"></a>[FC9](sql-cookbook.html#fc9) | match |  |
@@ -91,7 +91,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="hw-oat-1"></a>[HW-OAT-1](sql-cookbook.html#hw-oat-1) | match |  |
 | <a id="mech-oat-1"></a>[MECH-OAT-1](sql-cookbook.html#mech-oat-1) | match |  |
 | <a id="oa-1"></a>[OA-1](sql-cookbook.html#oa-1) | match |  |
-| <a id="oat-meteo"></a>[OAT-METEO](sql-cookbook.html#oat-meteo) | known divergence | Weather source differs: SQL prefers equipment web_oa_* columns, then as-of weather rows; pandas resolves its own web columns. Single source planned for 5.1.0 (#1832). |
+| <a id="oat-meteo"></a>[OAT-METEO](sql-cookbook.html#oat-meteo) | match |  |
 | <a id="pid-hunt-1"></a>[PID-HUNT-1](sql-cookbook.html#pid-hunt-1) | match |  |
 | <a id="reset-1"></a>[RESET-1](sql-cookbook.html#reset-1) | match |  |
 | <a id="sched-1"></a>[SCHED-1](sql-cookbook.html#sched-1) | match |  |
@@ -100,10 +100,10 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="short-cycle"></a>[SHORT-CYCLE](sql-cookbook.html#short-cycle) | match |  |
 | <a id="sv-flatline"></a>[SV-FLATLINE](sql-cookbook.html#sv-flatline) | match |  |
 | <a id="sv-range"></a>[SV-RANGE](sql-cookbook.html#sv-range) | match |  |
-| <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | known divergence | Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. Kept for 5.0.x; a shared definition is a 5.1.0 item (#1832). |
+| <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | known divergence | Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854. |
 | <a id="sv-spike"></a>[SV-SPIKE](sql-cookbook.html#sv-spike) | match |  |
 | <a id="sv-stale"></a>[SV-STALE](sql-cookbook.html#sv-stale) | match |  |
-| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | known divergence | Equipment-on proof differs: SQL and pandas gate 'equipment on' with a different fan/pump proof order and thresholds. Align in 5.1.0 (#1832). |
+| <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | match |  |
 | <a id="trim-3"></a>[TRIM-3](sql-cookbook.html#trim-3) | match |  |
 | <a id="trim-4"></a>[TRIM-4](sql-cookbook.html#trim-4) | match |  |
 | <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | SQL only | aggregate or utility analytic, no pandas function |
@@ -114,15 +114,19 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="vav-4"></a>[VAV-4](sql-cookbook.html#vav-4) | match |  |
 | <a id="vav-5"></a>[VAV-5](sql-cookbook.html#vav-5) | match |  |
 | <a id="vav-6"></a>[VAV-6](sql-cookbook.html#vav-6) | match |  |
-| <a id="vav-7"></a>[VAV-7](sql-cookbook.html#vav-7) | match | match; differs only on edge data: Duplicate (equipment, timestamp) rows: SQL scores the rows as delivered, the reference de-duplicates first (the input contract is one row per timestamp). Verified: de-duplicating the rows before SQL makes SQL equal pandas. Input contract (one row per timestamp), not a SQL bug; de-duplication in SQL is a 5.1.0 option (#1832). |
+| <a id="vav-7"></a>[VAV-7](sql-cookbook.html#vav-7) | match |  |
 | <a id="vav-ahu-leave"></a>[VAV-AHU-LEAVE](sql-cookbook.html#vav-ahu-leave) | match |  |
-| <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match | match; differs only on stress-only data: pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1646), planned for 5.1.0. |
+| <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match | match; differs only on stress-only data: pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1910). |
+| <a id="vav-reheat-leak"></a>[VAV-REHEAT-LEAK](sql-cookbook.html#vav-reheat-leak) | match |  |
 | <a id="vlv-1"></a>[VLV-1](sql-cookbook.html#vlv-1) | match |  |
-| <a id="wx-1"></a>[WX-1](sql-cookbook.html#wx-1) | match | match; differs only on edge data: Gap handling: SQL flags \|outdoor_air_intake_temperature - previous sample\| above the fixed limit whatever the time between samples, pandas scales the limit by the sample gap (limit x dt/poll), so a real change across a &gt;2 h gap is a spike in SQL only. Gap scaling in SQL is a 5.1.0 item (#1832). |
+| <a id="wx-1"></a>[WX-1](sql-cookbook.html#wx-1) | match |  |
 | <a id="xs-clip"></a>[XS-CLIP](sql-cookbook.html#xs-clip) | match |  |
 | <a id="xs-copy"></a>[XS-COPY](sql-cookbook.html#xs-copy) | match |  |
 | <a id="xs-mix"></a>[XS-MIX](sql-cookbook.html#xs-mix) | match |  |
+| <a id="zone-co2-hi"></a>[ZONE-CO2-HI](sql-cookbook.html#zone-co2-hi) | match |  |
 | <a id="zone-comfort-pct"></a>[ZONE-COMFORT-PCT](sql-cookbook.html#zone-comfort-pct) | SQL only | aggregate or utility analytic, no pandas function |
+| <a id="zone-rh"></a>[ZONE-RH](sql-cookbook.html#zone-rh) | match |  |
+| <a id="zone-temp-sp"></a>[ZONE-TEMP-SP](sql-cookbook.html#zone-temp-sp) | match |  |
 
 ## Pinned deltas
 
@@ -136,17 +140,10 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 | [CHW-NOLOAD-1](#chw-noload-1) | all | 13.1667 h &plusmn; 0.01 | 4.5 h &plusmn; 0.01 |
 | [CW-APR-1](#cw-apr-1) | all | 0.5 h &plusmn; 0.01 | 2.9167 h &plusmn; 0.01 |
 | [CW-FAN-1](#cw-fan-1) | all | 0.3333 h &plusmn; 0.01 | 2.5 h &plusmn; 0.01 |
-| [ECON-3](#econ-3) | edge | - | - |
-| [FC14](#fc14) | all | 62.5 h &plusmn; 0.01 | 292.917 h &plusmn; 0.01 |
-| [FC6](#fc6) | edge | - | - |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
-| [OAT-METEO](#oat-meteo) | all | 77 h &plusmn; 0.01 | 359.333 h &plusmn; 0.01 |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
-| [TRIM-1](#trim-1) | all | 18.6667 h &plusmn; 0.01 | 107.917 h &plusmn; 0.01 |
 | [VAV-1](#vav-1) | edge | - | - |
-| [VAV-7](#vav-7) | edge | - | - |
 | [VAV-REHEAT](#vav-reheat) | stress-only | 0 h &plusmn; 0.01 | 0.1667 h &plusmn; 0.01 |
-| [WX-1](#wx-1) | edge | - | - |
 
 Known differences: [KNOWN_DIFFERENCES.md](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/KNOWN_DIFFERENCES.md). Wider SI stress run: `python tests/parity/stress.py --equips 8 --days 7`.
 

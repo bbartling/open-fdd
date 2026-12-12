@@ -193,6 +193,7 @@ test("FDD catalog covers every registry rule and only names NF classes", () => {
     for (const c of def.classes) assert.ok(nf.has(c), `${role}: ${c} is not an NF class`);
     if (role === catalog.operating_status.role) continue;   // resolved from the model (own proof, feeding equipment), never class- or marker-bound
     if (role === "zone_satisfied_fraction") continue;   // a site aggregate the FDD hook computes (sql/analytics/zone_satisfied_fraction.sql), never bound to a point
+    if (role === "outdoor_air_intake_minimum") continue;   // explicit-only (roles contract explicit_only, #1999): bound by ofddRole or SPARQL ?role, never by markers
     assert.ok(def.classes.length || def.markers.length, `${role} cannot match anything`);
   }
 });

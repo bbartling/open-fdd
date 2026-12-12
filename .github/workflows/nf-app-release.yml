@@ -33,10 +33,15 @@ jobs:
           path: |
             build/dist/*.zip
             build/dist/SHA256SUMS
+      - name: Release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        # Fails when CHANGELOG.md has no section for the tag, so a release is never published without notes.
+        run: python3 scripts/release_notes.py "$GITHUB_REF_NAME" --sums build/dist/SHA256SUMS --out build/release-notes.md
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
+          body_path: build/release-notes.md
           files: |
             build/dist/*.zip
             build/dist/SHA256SUMS

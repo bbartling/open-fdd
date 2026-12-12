@@ -14,6 +14,9 @@
 --     flags, and the default 24 caps |z| at 4.69. tests/test_sql_anomaly_zscore.py pins these boundaries.
 -- Values are centred on the point's mean first: the z-score does not change, the sums lose less precision.
 -- is_event marks false -> true edges per point (open_fdd.analytics.anomaly.detectors.dedupe_events).
+-- {flag_filter} is empty (every scored sample) or WHERE is_anomaly = 1 (flagged samples only, #1962). It sits after the
+-- LAG, so is_event is the same either way. The query is one pass of running window aggregates (about 1 s for 1.5 M samples
+-- on DuckDB); a caller that only needs the flags should ask for flagged_only, so 1.5 M rows are not shipped to the client.
 --
 -- The archived 4.x query (sql/analytics/postgres/queries/sql_anomaly_zscore.sql at tag v4.0.11-central) scored each
 -- sample against the PREVIOUS N samples (current excluded) with >=; this port follows the pandas detector so the two
@@ -50,10 +53,14 @@ flagged AS (
          CASE WHEN var > 0 THEN dev * dev / var END AS z2,
          CASE WHEN var > 0 AND dev * dev > {threshold} * {threshold} * var THEN 1 ELSE 0 END AS is_anomaly
   FROM scored
+),
+events AS (
+  SELECT point_key, equipment_id, role, ts, value, z2, is_anomaly,
+         CASE WHEN is_anomaly = 1
+               AND COALESCE(LAG(is_anomaly) OVER (PARTITION BY point_key ORDER BY ts), 0) = 0
+              THEN 1 ELSE 0 END AS is_event
+  FROM flagged
 )
-SELECT point_key, equipment_id, role, ts, value, z2, is_anomaly,
-       CASE WHEN is_anomaly = 1
-             AND COALESCE(LAG(is_anomaly) OVER (PARTITION BY point_key ORDER BY ts), 0) = 0
-            THEN 1 ELSE 0 END AS is_event
-FROM flagged
+SELECT point_key, equipment_id, role, ts, value, z2, is_anomaly, is_event
+FROM events{flag_filter}
 ORDER BY point_key, ts

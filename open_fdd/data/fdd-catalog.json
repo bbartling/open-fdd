@@ -739,6 +739,14 @@
    "binding_scope": "own",
    "scale": "PERCENT"
   },
+  "outdoor_air_intake_minimum": {
+   "name": "outdoor_air_intake_minimum",
+   "classes": [],
+   "markers": [],
+   "optional": [],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
   "outdoor_air_intake_relative_humidity": {
    "name": "outdoor_air_intake_relative_humidity",
    "classes": [
@@ -1443,7 +1451,7 @@
  "rules": [
   {
    "id": "FAN-RUNTIME-HOURS",
-   "description": "Fan running hours where supply_fan_command is above 0.5 (on)",
+   "description": "Fan running hours where supply_fan_command is above 0.05 (on)",
    "sql_file": "fan_runtime_hours.sql",
    "priority": "P0",
    "equipment_kinds": [],
@@ -1486,6 +1494,94 @@
    "run_proof_note": "zone comfort band while occupied; independent of the air handler running"
   },
   {
+   "id": "ZONE-CO2-HI",
+   "description": "Zone CO2 above 1000 ppm while occupied, about 600 ppm over a 400 ppm outdoor level (an indicator, not an ASHRAE 62.1 limit; tunable). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "sql_file": "zone_co2_hi.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard"
+   ],
+   "required_roles": [
+    "zone_air_co2"
+   ],
+   "optional_roles": [
+    "occupancy_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "co2_high_ppm": 1000,
+    "require_occupied": 1.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "zone air quality while occupied; independent of the air handler running"
+  },
+  {
+   "id": "ZONE-RH",
+   "description": "Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "sql_file": "zone_rh.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard",
+    "ahu"
+   ],
+   "required_roles": [],
+   "optional_roles": [
+    "zone_air_relative_humidity",
+    "return_air_relative_humidity",
+    "occupancy_status",
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "rh_lo": 30,
+    "rh_hi": 60,
+    "require_occupied": 1.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "a zone is judged on its own humidity sensor; an air handler is judged on return-air humidity only while its supply fan is proven running (status above 0.05, else command above 0.05)"
+  },
+  {
+   "id": "ZONE-TEMP-SP",
+   "description": "Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. An implausible sensor reading (a planted 80 degC) faults here too, and SV-RANGE flags the root cause. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY",
+   "sql_file": "zone_temp_sp.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav",
+    "zone_other",
+    "heatpump",
+    "baseboard"
+   ],
+   "required_roles": [
+    "zone_air_temperature"
+   ],
+   "optional_roles": [
+    "zone_cooling_air_temperature_setpoint",
+    "zone_heating_air_temperature_setpoint",
+    "zone_air_temperature_setpoint",
+    "occupancy_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "temp_tol": 2.777778,
+    "require_occupied": 1.0,
+    "confirm_seconds": 900
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "zone comfort while occupied; independent of the air handler running"
+  },
+  {
    "id": "VAV-2",
    "description": "Night setback miss — unoccupied zone above heating setback",
    "sql_file": "vav2_night_setback.sql",
@@ -1522,10 +1618,7 @@
    "optional_roles": [],
    "unmapped_roles": [],
    "confirm_seconds": 0,
-   "parameters": {
-    "zone_t_lo": 20.0,
-    "zone_t_hi": 24.444444444
-   },
+   "parameters": {},
    "operating_status": "exempt",
    "run_proof_note": "zone statistic, not an equipment fault"
   },
@@ -1617,7 +1710,6 @@
     "econ_min_pos": 5.0,
     "econ_full_open": 90.0,
     "clg_full_min": 90.0,
-    "oa_damper_econ_low": 5.0,
     "confirm_seconds": 600
    },
    "operating_status": "gated"
@@ -1972,19 +2064,20 @@
    "required_roles": [
     "mixed_air_temperature",
     "return_air_temperature",
-    "outdoor_air_intake_temperature",
-    "supply_fan_command"
+    "outdoor_air_intake_temperature"
    ],
    "optional_roles": [
     "supply_fan_operating_status",
     "supply_fan_command",
-    "operating_status"
+    "operating_status",
+    "outdoor_air_intake_minimum"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 600,
    "parameters": {
     "require_run_proof": 1.0,
     "oa_min_pct": 21.0,
+    "oa_min_margin_pct": 5.0,
     "oat_rat_delta_min": 1.222222,
     "confirm_seconds": 600
    },
@@ -2231,6 +2324,9 @@
     "cooling_valve_position_command",
     "heating_valve_position_command",
     "damper_position",
+    "terminal_unit_heating_valve_position_command",
+    "damper_position_command",
+    "supply_fan_speed_command",
     "operating_mode_status",
     "supply_fan_operating_status",
     "supply_fan_command",
@@ -2263,6 +2359,8 @@
     "supply_fan_command"
    ],
    "optional_roles": [
+    "heating_valve_position_command",
+    "operating_mode_status",
     "supply_fan_operating_status",
     "operating_status"
    ],
@@ -2347,14 +2445,13 @@
     "ahu"
    ],
    "required_roles": [
-    "cooling_valve_position_command"
+    "cooling_valve_position_command",
+    "cooling_coil_inlet_air_temperature",
+    "cooling_coil_outlet_air_temperature"
    ],
    "optional_roles": [
-    "cooling_coil_inlet_air_temperature",
-    "cooling_coil_outlet_air_temperature",
-    "mixed_air_temperature",
-    "discharge_air_temperature",
     "outdoor_air_intake_damper_position_command",
+    "heating_valve_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
@@ -2362,14 +2459,13 @@
    "unmapped_roles": [],
    "confirm_seconds": 600,
    "parameters": {
-    "clg_on_min": 1.0,
     "require_run_proof": 1.0,
     "htg_on_min": 1.0,
     "eps_cclt": 0.638888889,
     "eps_ccet": 0.638888889,
     "econ_min_pos": 5.0,
     "delta_supply_fan": 0.305555556,
-    "clg_inactive_max": 1.0,
+    "clg_inactive_max": 10.0,
     "confirm_seconds": 600.0,
     "mix_tol": 0.638888889
    },
@@ -2387,10 +2483,10 @@
     "heating_coil_inlet_air_temperature",
     "heating_coil_outlet_air_temperature",
     "outdoor_air_intake_damper_position_command",
-    "cooling_valve_position_command"
+    "cooling_valve_position_command",
+    "heating_valve_position_command"
    ],
    "optional_roles": [
-    "heating_valve_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
@@ -2406,7 +2502,7 @@
     "econ_full_open": 90.0,
     "delta_supply_fan": 0.305555556,
     "clg_on_min": 1.0,
-    "clg_inactive_max": 1.0,
+    "clg_inactive_max": 10.0,
     "confirm_seconds": 600.0,
     "mix_tol": 0.638888889
    },
@@ -2463,7 +2559,7 @@
     "pressure_on_min": 49.768
    },
    "operating_status": "exempt",
-   "run_proof_note": "evaluates when the fan is proven on OR the duct static itself shows pressure; a proof gate would hide high static with a failed status"
+   "run_proof_note": "evaluates on its own fan test (status, else command, per sample); the duct static itself stands in only where neither fan point has a sample"
   },
   {
    "id": "AHU-SIMUL",
@@ -2675,13 +2771,13 @@
    "required_roles": [
     "mixed_air_temperature",
     "return_air_temperature",
-    "outdoor_air_intake_temperature",
-    "supply_fan_command"
+    "outdoor_air_intake_temperature"
    ],
    "optional_roles": [
     "supply_fan_operating_status",
     "supply_fan_command",
-    "operating_status"
+    "operating_status",
+    "outdoor_air_intake_minimum"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 900,
@@ -2689,6 +2785,7 @@
     "require_run_proof": 1.0,
     "confirm_seconds": 900.0,
     "min_oa_frac": 15.0,
+    "oa_min_margin_pct": 5.0,
     "oat_rat_guard": 1.222222
    },
    "operating_status": "gated"
@@ -2791,6 +2888,7 @@
     "discharge_air_volume_flow_rate"
    ],
    "optional_roles": [
+    "operating_mode_status",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
@@ -2884,6 +2982,36 @@
     "confirm_seconds": 900.0,
     "reheat_cmd": 30.0,
     "min_rise": 1.666666667,
+    "flow_on_min": 11.798675
+   },
+   "operating_status": "gated"
+  },
+  {
+   "id": "VAV-REHEAT-LEAK",
+   "description": "Reheat valve leaking (shut valve, air still warms)",
+   "sql_file": "vav_reheat_leak.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "vav"
+   ],
+   "required_roles": [
+    "terminal_unit_heating_valve_position_command",
+    "terminal_unit_discharge_air_temperature",
+    "terminal_unit_inlet_air_temperature",
+    "discharge_air_volume_flow_rate"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command",
+    "operating_status"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "require_run_proof": 1.0,
+    "confirm_seconds": 900.0,
+    "htg_inactive_max": 5.0,
+    "eps_rise": 1.666666667,
     "flow_on_min": 11.798675
    },
    "operating_status": "gated"
@@ -3057,7 +3185,8 @@
    "parameters": {
     "require_run_proof": 1.0,
     "confirm_seconds": 300.0,
-    "dp_margin": 15168.465
+    "dp_margin": 15168.465,
+    "pump_hi": 0.87
    },
    "operating_status": "gated"
   },
@@ -3113,7 +3242,8 @@
    "parameters": {
     "require_run_proof": 1.0,
     "confirm_seconds": 300.0,
-    "flow_hi": 69.39922
+    "flow_hi": 69.39922,
+    "pump_hi": 0.87
    },
    "operating_status": "gated"
   },
@@ -3269,11 +3399,10 @@
     "ahu"
    ],
    "required_roles": [
-    "discharge_air_static_pressure"
+    "discharge_air_static_pressure",
+    "discharge_air_static_pressure_reset_request_count"
    ],
    "optional_roles": [
-    "discharge_air_static_pressure_setpoint",
-    "discharge_air_static_pressure_reset_request_count",
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status"
@@ -3903,14 +4032,21 @@
     "discharge_air_temperature",
     "mixed_air_temperature",
     "zone_air_temperature",
-    "terminal_unit_discharge_air_temperature"
+    "terminal_unit_discharge_air_temperature",
+    "outdoor_air_intake_temperature",
+    "outdoor_air_intake_damper_position_command",
+    "heating_valve_position_command",
+    "cooling_valve_position_command"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 7200,
    "parameters": {
     "confirm_seconds": 7200.0,
     "copy_tol": 0.02,
-    "change_min": 1.0
+    "change_min": 1.0,
+    "oa_dmp_min": 5.0,
+    "rat_oat_min": 1.222222,
+    "coil_open_min": 5.0
    },
    "operating_status": "exempt",
    "run_proof_note": "a copied or wrongly bound signal is a mapping fault whether or not the unit runs"

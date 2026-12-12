@@ -7,7 +7,7 @@ rules:
   run_proof_note: measures the equipment runtime itself
   sql_file: fan_runtime_hours.sql
   pandas_function: null
-  description: Fan running hours where supply_fan_command is above 0.5 (on)
+  description: Fan running hours where supply_fan_command is above 0.05 (on)
   required_roles:
   - supply_fan_command
   output_columns:
@@ -38,6 +38,7 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
   - fault_pct
   priority: P0
   parity_status: sql_screening
@@ -84,6 +85,188 @@ rules:
       kind: duration_seconds
       frontend_control: slider
       sql_placeholder: CONFIRM_SECONDS
+- rule_id: ZONE-CO2-HI
+  equipment_kinds:
+  - vav
+  - zone_other
+  - heatpump
+  - baseboard
+  operating_status: exempt
+  run_proof_note: zone air quality while occupied; independent of the air handler running
+  sql_file: zone_co2_hi.sql
+  pandas_function: zone_co2_hi
+  description: Zone CO2 above 1000 ppm while occupied, about 600 ppm over a 400 ppm outdoor level (an indicator, not an ASHRAE 62.1 limit; tunable). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  required_roles:
+  - zone_air_co2
+  optional_roles:
+  - occupancy_status
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    co2_high_ppm:
+      label: High CO2
+      default: 1000
+      min: 600
+      max: 2000
+      step: 50
+      unit: PPM
+      kind: dimensionless
+      frontend_control: slider
+      sql_placeholder: CO2_HIGH_PPM
+    require_occupied:
+      label: Require occupied
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_OCCUPIED
+    confirm_seconds:
+      label: Confirm time
+      default: 900
+      min: 0
+      max: 3600
+      step: 300
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
+- rule_id: ZONE-RH
+  equipment_kinds:
+  - vav
+  - zone_other
+  - heatpump
+  - baseboard
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'a zone is judged on its own humidity sensor; an air handler is judged on return-air humidity only while its supply fan is proven running (status above 0.05, else command above 0.05)'
+  sql_file: zone_rh.sql
+  pandas_function: zone_rh
+  description: Relative humidity outside 30 to 60 %RH while occupied (a common band, tunable; ASHRAE 170 spaces differ). Zones use zone RH, air handlers return-air RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  required_roles: []
+  optional_roles:
+  - zone_air_relative_humidity
+  - return_air_relative_humidity
+  - occupancy_status
+  - supply_fan_operating_status
+  - supply_fan_command
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    rh_lo:
+      label: Humidity low
+      default: 30
+      min: 10
+      max: 45
+      step: 1
+      unit: PERCENT_RH
+      kind: dimensionless
+      frontend_control: slider
+      sql_placeholder: RH_LO
+    rh_hi:
+      label: Humidity high
+      default: 60
+      min: 50
+      max: 90
+      step: 1
+      unit: PERCENT_RH
+      kind: dimensionless
+      frontend_control: slider
+      sql_placeholder: RH_HI
+    require_occupied:
+      label: Require occupied
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_OCCUPIED
+    confirm_seconds:
+      label: Confirm time
+      default: 900
+      min: 0
+      max: 3600
+      step: 300
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
+- rule_id: ZONE-TEMP-SP
+  equipment_kinds:
+  - vav
+  - zone_other
+  - heatpump
+  - baseboard
+  operating_status: exempt
+  run_proof_note: zone comfort while occupied; independent of the air handler running
+  sql_file: zone_temp_sp.sql
+  pandas_function: zone_temp_sp
+  description: Zone temperature beyond its cooling or heating setpoint by 2.8 K while occupied (ASHRAE 55); a single setpoint judges both sides when it is the only one bound. VAV-1 scores a fixed band instead. An implausible sensor reading (a planted 80 degC) faults here too, and SV-RANGE flags the root cause. No occupancy source is NOT_ASSESSED_NO_OCCUPANCY
+  required_roles:
+  - zone_air_temperature
+  optional_roles:
+  - zone_cooling_air_temperature_setpoint
+  - zone_heating_air_temperature_setpoint
+  - zone_air_temperature_setpoint
+  - occupancy_status
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    temp_tol:
+      label: Setpoint tolerance
+      default: 2.777778
+      min: 0.555556
+      max: 5.555556
+      step: 0.277778
+      unit: K
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: TEMP_TOL
+    require_occupied:
+      label: Require occupied
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_OCCUPIED
+    confirm_seconds:
+      label: Confirm time
+      default: 900
+      min: 0
+      max: 3600
+      step: 300
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
 - rule_id: VAV-2
   equipment_kinds:
   - vav
@@ -101,6 +284,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -153,27 +338,13 @@ rules:
   parity_status: sql_screening
   delete_python_candidate: false
   confirm_seconds: 0
-  parameters:
-    zone_t_lo:
-      label: Zone comfort low (reference)
-      default: 20.0
-      min: 15.555555556
-      max: 22.222222222
-      step: 0.277777778
-      unit: DEG_C
-      kind: absolute_temperature
-      frontend_control: slider
-      sql_placeholder: ZONE_T_LO
-    zone_t_hi:
-      label: Zone comfort high (reference)
-      default: 24.444444444
-      min: 22.222222222
-      max: 29.444444444
-      step: 0.277777778
-      unit: DEG_C
-      kind: absolute_temperature
-      frontend_control: slider
-      sql_placeholder: ZONE_T_HI
+  parameters: {}
+  legacy_parameters:
+    aliases: {}
+    retired:
+    - zone_t_lo
+    - zone_t_hi
+    note: The comfort band keys had no effect (the rule is a plain statistic); a saved value is ignored (#1914).
 - rule_id: ZONE-COMFORT-PCT
   operating_status: exempt
   run_proof_note: zone comfort statistic, not an equipment fault
@@ -226,6 +397,8 @@ rules:
   - equipment_id
   - fault_samples
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -266,6 +439,7 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
   - fault_pct
   priority: P0
   parity_status: sql_screening
@@ -313,6 +487,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -368,16 +545,6 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: CLG_FULL_MIN
-    oa_damper_econ_low:
-      label: OA damper economizer low
-      default: 5.0
-      min: 0.0
-      max: 50.0
-      step: 1.0
-      unit: PERCENT
-      kind: percent
-      frontend_control: slider
-      sql_placeholder: OA_DAMPER_ECON_LOW
     confirm_seconds:
       label: Confirm time
       default: 600
@@ -410,6 +577,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -473,6 +643,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -542,6 +715,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -631,6 +807,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -719,6 +898,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -789,6 +971,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -908,6 +1093,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1017,6 +1205,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1116,6 +1307,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1225,6 +1419,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1353,6 +1550,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1399,14 +1599,17 @@ rules:
   - mixed_air_temperature
   - return_air_temperature
   - outdoor_air_intake_temperature
-  - supply_fan_command
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
+  - outdoor_air_intake_minimum
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1432,6 +1635,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_PCT
+    oa_min_margin_pct:
+      label: Margin below the bound minimum OA (percentage points)
+      default: 5.0
+      min: 0.0
+      max: 20.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: OA_MIN_MARGIN_PCT
     oat_rat_delta_min:
       label: Min |RAT−OAT| for OA-fraction estimate (Δ°C)
       default: 1.222222
@@ -1880,6 +2093,9 @@ rules:
   - cooling_valve_position_command
   - heating_valve_position_command
   - damper_position
+  - terminal_unit_heating_valve_position_command
+  - damper_position_command
+  - supply_fan_speed_command
   - operating_mode_status
   - supply_fan_operating_status
   - supply_fan_command
@@ -1887,6 +2103,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -1974,11 +2193,16 @@ rules:
   - cooling_valve_position_command
   - supply_fan_command
   optional_roles:
+  - heating_valve_position_command
+  - operating_mode_status
   - supply_fan_operating_status
   - operating_status
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2038,6 +2262,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2138,6 +2365,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2207,33 +2437,25 @@ rules:
   description: CHW coil ΔT when inactive (GL36 L)
   required_roles:
   - cooling_valve_position_command
-  optional_roles:
   - cooling_coil_inlet_air_temperature
   - cooling_coil_outlet_air_temperature
-  - mixed_air_temperature
-  - discharge_air_temperature
+  optional_roles:
   - outdoor_air_intake_damper_position_command
+  - heating_valve_position_command
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
   confirm_seconds: 600
   parameters:
-    clg_on_min:
-      label: Cooling on min
-      default: 1.0
-      min: 0.0
-      max: 100.0
-      step: 1.0
-      unit: PERCENT
-      kind: percent
-      frontend_control: slider
-      sql_placeholder: CLG_ON_MIN
     require_run_proof:
       label: Require motor status
       default: 1.0
@@ -2296,7 +2518,7 @@ rules:
       sql_placeholder: DELTA_SUPPLY_FAN
     clg_inactive_max:
       label: Cooling inactive max
-      default: 1.0
+      default: 10.0
       min: 0.0
       max: 50.0
       step: 1.0
@@ -2328,6 +2550,7 @@ rules:
     aliases: {}
     retired:
     - fan_on_min
+    - clg_on_min
     note: Boolean start/stop thresholds (fan_on_min and the like) are retired; a saved value is ignored (#1812).
 - rule_id: FC15
   equipment_kinds:
@@ -2341,14 +2564,17 @@ rules:
   - heating_coil_outlet_air_temperature
   - outdoor_air_intake_damper_position_command
   - cooling_valve_position_command
-  optional_roles:
   - heating_valve_position_command
+  optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2436,7 +2662,7 @@ rules:
       sql_placeholder: CLG_ON_MIN
     clg_inactive_max:
       label: Cooling inactive max
-      default: 1.0
+      default: 10.0
       min: 0.0
       max: 50.0
       step: 1.0
@@ -2486,6 +2712,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2525,8 +2754,8 @@ rules:
   equipment_kinds:
   - ahu
   operating_status: exempt
-  run_proof_note: evaluates when the fan is proven on OR the duct static itself shows pressure; a proof gate would hide high
-    static with a failed status
+  run_proof_note: evaluates on its own fan test (status, else command, per sample); the duct static itself stands in only where
+    neither fan point has a sample
   sql_file: ahu_ducthi.sql
   pandas_function: null
   description: Duct static pressure high
@@ -2540,6 +2769,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2592,6 +2823,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2646,6 +2880,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2740,6 +2977,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2802,6 +3042,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2870,6 +3113,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -2965,6 +3211,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3004,6 +3252,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3030,14 +3280,17 @@ rules:
   - mixed_air_temperature
   - return_air_temperature
   - outdoor_air_intake_temperature
-  - supply_fan_command
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
+  - outdoor_air_intake_minimum
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3073,6 +3326,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: MIN_OA_FRAC
+    oa_min_margin_pct:
+      label: Margin below the bound minimum OA (percentage points)
+      default: 5.0
+      min: 0.0
+      max: 20.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: OA_MIN_MARGIN_PCT
     oat_rat_guard:
       label: OAT/RAT guard
       default: 1.222222
@@ -3101,6 +3364,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3155,6 +3421,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3218,6 +3487,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3284,12 +3556,16 @@ rules:
   - damper_position
   - discharge_air_volume_flow_rate
   optional_roles:
+  - operating_mode_status
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3352,6 +3628,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3413,6 +3692,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3477,6 +3759,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3532,6 +3817,83 @@ rules:
       kind: volumetric_flow
       frontend_control: slider
       sql_placeholder: FLOW_ON_MIN
+- rule_id: VAV-REHEAT-LEAK
+  equipment_kinds:
+  - vav
+  operating_status: gated
+  sql_file: vav_reheat_leak.sql
+  pandas_function: null
+  description: Reheat valve leaking (shut valve, air still warms)
+  required_roles:
+  - terminal_unit_heating_valve_position_command
+  - terminal_unit_discharge_air_temperature
+  - terminal_unit_inlet_air_temperature
+  - discharge_air_volume_flow_rate
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  - operating_status
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
+  priority: P1
+  parity_status: sql_screening
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    require_run_proof:
+      label: Require motor status
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      step: 1.0
+      unit: boolean
+      kind: boolean
+      frontend_control: slider
+      sql_placeholder: REQUIRE_RUN_PROOF
+    confirm_seconds:
+      label: Confirm time
+      default: 900.0
+      min: 0.0
+      max: 3600.0
+      step: 300.0
+      unit: SEC
+      kind: duration_seconds
+      frontend_control: slider
+      sql_placeholder: CONFIRM_SECONDS
+    htg_inactive_max:
+      label: Reheat valve inactive max
+      default: 5.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: HTG_INACTIVE_MAX
+    eps_rise:
+      label: Leak temp rise
+      default: 1.666666667
+      min: 0.277777778
+      max: 8.333333333
+      step: 0.277777778
+      unit: K
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: EPS_RISE
+    flow_on_min:
+      label: Airflow-on min
+      default: 11.798675
+      min: 0.0
+      max: 94.3894
+      step: 2.359735
+      unit: L-PER-SEC
+      kind: volumetric_flow
+      frontend_control: slider
+      sql_placeholder: FLOW_ON_MIN
 - rule_id: VAV-AHU-LEAVE
   equipment_kinds:
   - vav
@@ -3550,6 +3912,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3612,6 +3977,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3694,6 +4062,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3779,6 +4150,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
+  - status
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3822,6 +4196,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3877,6 +4254,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3912,10 +4292,19 @@ rules:
       kind: hydronic_pressure
       frontend_control: slider
       sql_placeholder: DP_MARGIN
+    pump_hi:
+      label: Pump high-speed threshold
+      default: 0.87
+      min: 0.5
+      max: 1.0
+      step: 0.01
+      unit: frac
+      kind: fraction
+      frontend_control: slider
+      sql_placeholder: PUMP_HI
   legacy_parameters:
     aliases: {}
-    retired:
-    - pump_hi
+    retired: []
     note: Boolean start/stop thresholds (fan_on_min and the like) are retired; a saved value is ignored (#1812).
 - rule_id: CHW-3
   equipment_kinds:
@@ -3937,6 +4326,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -3990,6 +4382,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4025,10 +4420,19 @@ rules:
       kind: volumetric_flow
       frontend_control: slider
       sql_placeholder: FLOW_HI
+    pump_hi:
+      label: Pump high-speed threshold
+      default: 0.87
+      min: 0.5
+      max: 1.0
+      step: 0.01
+      unit: frac
+      kind: fraction
+      frontend_control: slider
+      sql_placeholder: PUMP_HI
   legacy_parameters:
     aliases: {}
-    retired:
-    - pump_hi
+    retired: []
     note: Boolean start/stop thresholds (fan_on_min and the like) are retired; a saved value is ignored (#1812).
 - rule_id: CW-OPT-1
   equipment_kinds:
@@ -4051,6 +4455,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4118,6 +4525,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4180,6 +4590,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4248,6 +4661,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4306,6 +4722,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4340,15 +4758,17 @@ rules:
   description: Duct static trim advisory
   required_roles:
   - discharge_air_static_pressure
-  optional_roles:
-  - discharge_air_static_pressure_setpoint
   - discharge_air_static_pressure_reset_request_count
+  optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4413,6 +4833,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4478,6 +4901,9 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - active_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4543,6 +4969,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P0
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4701,6 +5129,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4740,6 +5170,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4789,6 +5221,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4828,6 +5262,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4867,6 +5303,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4906,6 +5344,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4955,6 +5395,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -4996,6 +5438,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5027,6 +5471,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5135,6 +5581,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5167,6 +5615,8 @@ rules:
   output_columns:
   - equipment_id
   - fault_hours
+  - covered_hours
+  - fault_pct
   priority: P1
   parity_status: sql_screening
   delete_python_candidate: false
@@ -5415,7 +5865,7 @@ rules:
   pandas_function: xs_copy
   description: Two temperature roles identical while changing (copied or wrongly bound signal)
   required_roles: []
-  optional_roles: [return_air_temperature, discharge_air_temperature, mixed_air_temperature, zone_air_temperature, terminal_unit_discharge_air_temperature]
+  optional_roles: [return_air_temperature, discharge_air_temperature, mixed_air_temperature, zone_air_temperature, terminal_unit_discharge_air_temperature, outdoor_air_intake_temperature, outdoor_air_intake_damper_position_command, heating_valve_position_command, cooling_valve_position_command]
   output_columns: [equipment_id, fault_hours, covered_hours, fault_pct, assessment]
   priority: P1
   parity_status: sql_screening
@@ -5452,6 +5902,36 @@ rules:
       kind: temperature_difference
       frontend_control: slider
       sql_placeholder: CHANGE_MIN
+    oa_dmp_min:
+      label: OA damper minimum for the MAT/RAT pair
+      default: 5.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: OA_DMP_MIN
+    rat_oat_min:
+      label: Minimum RAT to OAT difference for the MAT/RAT pair
+      default: 1.222222
+      min: 0.277778
+      max: 5.555556
+      step: 0.138889
+      unit: DEG_C
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: RAT_OAT_MIN
+    coil_open_min:
+      label: Coil valve open minimum for the discharge pairs
+      default: 5.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: COIL_OPEN_MIN
 - rule_id: XS-CLIP
   # #1780: a transmitter clipped at a round full scale; an instrumentation finding inside the hard range.
   equipment_kinds: [ahu, vav, zone_other]

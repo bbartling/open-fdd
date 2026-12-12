@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-fdd"
-version = "4.5.11"
+version = "4.6.0"
 description = "Open-FDD Python tools: pandas reference FDD rules (SI), Normal Framework data access for AI agents, reports and ECM workbooks."
 readme = "README.md"
 license = { text = "MIT" }
@@ -97,6 +97,16 @@ rdf = [
 # Offline SQL parity replay (borrowing sql/fdd on DuckDB); also the in-process DuckDB engine of the SQL analytics.
 duckdb = [
     "duckdb>=2.0.1",
+]
+# open_fdd.notebook (#1958): the SQL rules, their pandas twins and the SQL analytics as an API for notebooks (Kaggle, Colab, a clean venv);
+# the generated parity notebooks install this extra. pandas and numpy come from oracle, DuckDB from the duckdb extra. IPython draws the
+# tables, jinja2 styles them.
+notebook = [
+    "open-fdd[oracle]",
+    "open-fdd[duckdb]",
+    "matplotlib>=3.11.2",
+    "ipython>=9.10.0",
+    "jinja2>=3.1.6",
 ]
 # Standalone PostgreSQL parity driver.
 postgres = [

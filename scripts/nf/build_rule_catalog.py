@@ -68,6 +68,7 @@ def build() -> dict:
     if no_binding:
         raise SystemExit(f"roles/openfdd-roles.json lacks roles named in sql/fdd/role_map.json: {no_binding}")
     unbound = sorted(r for r in role_map if r not in UNBOUND_ROLES
+                     and not (contract_roles[r] or {}).get("explicit_only")
                      and not ((contract_roles[r] or {}).get("markers") or (contract_roles[r] or {}).get("classes")))
     if unbound:
         raise SystemExit(f"roles/openfdd-roles.json gives these mapped roles no haystack markers or classes, so no point "

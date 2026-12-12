@@ -31,7 +31,7 @@ RUN_PROOF_COLUMN = "operating_status"
 def spec(catalog: Mapping | None = None) -> dict:
     """The run-proof contract (``fdd-catalog.json`` -> ``operating_status``)."""
     if catalog is None:
-        from open_fdd.nf.model import load_catalog
+        from open_fdd.binding.model import load_catalog
 
         catalog = load_catalog()
     return dict(catalog["operating_status"])
@@ -135,7 +135,7 @@ def feeder_proof_points(model, catalog: Mapping | None = None, *, assume_single_
     Includes a VAV with no ``airRef`` when the site has exactly one AHU (``via`` ``assumedSingleAhu``).
     The point is the feeder's bound status or command. Callers fetch that history and stamp ``run-proof``.
     """
-    from open_fdd.nf.model import bind_roles, equip_pool, id_of, load_catalog
+    from open_fdd.binding.model import bind_roles, equip_pool, id_of, load_catalog
 
     cat = catalog or load_catalog()
     c = spec(cat)
@@ -158,8 +158,8 @@ def feeder_proof_points(model, catalog: Mapping | None = None, *, assume_single_
 
 
 def nodes_from_model(model, catalog: Mapping | None = None) -> list[ProofNode]:
-    """:class:`ProofNode` per equipment of an ``open_fdd.nf.model.Model`` (roles bound exactly like the rules bind them)."""
-    from open_fdd.nf.model import bind_roles, equip_kinds, equip_pool, id_of, load_catalog
+    """:class:`ProofNode` per equipment of an ``open_fdd.binding.model.Model`` (roles bound exactly like the rules bind them)."""
+    from open_fdd.binding.model import bind_roles, equip_kinds, equip_pool, id_of, load_catalog
 
     cat = catalog or load_catalog()
     c = spec(cat)
@@ -188,7 +188,7 @@ def nodes_from_graph(graph, catalog: Mapping | None = None) -> list[ProofNode]:
     """
     from rdflib import RDF, RDFS, URIRef
 
-    from open_fdd.nf.model import load_catalog
+    from open_fdd.binding.model import load_catalog
 
     cat = catalog or load_catalog()
     c = spec(cat)
@@ -292,7 +292,7 @@ def derive_run_proof(df, catalog: Mapping | None = None):
     """
     import pandas as pd
 
-    from open_fdd.nf.model import column_for
+    from open_fdd.binding.model import column_for
 
     c = spec(catalog)
     if RUN_PROOF_COLUMN in df.columns and df[RUN_PROOF_COLUMN].notna().any():
@@ -316,7 +316,7 @@ def proof_on(series, threshold: float | None = None):
 # ---------------------------------------------------------------------------- which rules are gated
 def run_proof_gated_ids() -> frozenset[str]:
     """Pandas rule ids that carry the run-proof gate (catalog ``operating_status: gated``; SQL ids mapped to their pandas twin)."""
-    from open_fdd.nf.model import load_catalog
+    from open_fdd.binding.model import load_catalog
     from open_fdd.parity.pandas_ref import PANDAS_ID
 
     return frozenset(PANDAS_ID.get(r["id"], r["id"]) for r in load_catalog()["rules"] if r.get("operating_status") == "gated")

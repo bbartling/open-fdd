@@ -44,8 +44,12 @@ def render_zscore_sql(
     *,
     site_id: str = DEFAULT_SITE,
     point_keys: Iterable[str] | None = None,
+    flagged_only: bool = False,
 ) -> str:
-    """Render the query with checked literals (no string from the caller reaches SQL unquoted)."""
+    """Render the query with checked literals (no string from the caller reaches SQL unquoted).
+
+    ``flagged_only`` returns only the flagged samples (``is_anomaly = 1``), computed in the database (#1962).
+    """
     window = int(window)
     if window < 2:
         raise ValueError("window must be at least 2 samples")
@@ -62,6 +66,7 @@ def render_zscore_sql(
     return body.format(
         site_id=_quote(site_id),
         point_filter=point_filter,
+        flag_filter=" WHERE is_anomaly = 1" if flagged_only else "",
         window=window,
         window_minus_1=window - 1,
         threshold=repr(threshold),
@@ -152,10 +157,14 @@ def run_zscore_sql(
     threshold: float = 3.0,
     site_id: str = DEFAULT_SITE,
     point_keys: Iterable[str] | None = None,
+    flagged_only: bool = False,
 ) -> list[dict]:
-    """Run the query on a connection that exposes the core; return one dict per scored sample (:data:`COLUMNS`)."""
+    """Run the query on a connection that exposes the core; return one dict per scored sample (:data:`COLUMNS`).
+
+    With ``flagged_only`` only the flagged samples come back (a stress-size run ships 7 k rows instead of 1.5 M).
+    """
     engine = normalize_engine(engine)
-    sql = render_zscore_sql(window, threshold, site_id=site_id, point_keys=point_keys)
+    sql = render_zscore_sql(window, threshold, site_id=site_id, point_keys=point_keys, flagged_only=flagged_only)
     if engine == "postgres":
         with conn.cursor() as cur:
             cur.execute(sql)
@@ -212,7 +221,7 @@ def zscore_flags_sql(frame, *, window: int, threshold: float = 3.0, engine: str 
     try:
         create_core(conn, engine)
         load_core(conn, engine, points, samples)
-        rows = run_zscore_sql(conn, engine, window=window, threshold=threshold)
+        rows = run_zscore_sql(conn, engine, window=window, threshold=threshold, flagged_only=True)
     finally:
         conn.close()
     out = pd.DataFrame(False, index=frame.index, columns=frame.columns)
