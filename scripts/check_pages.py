@@ -39,7 +39,7 @@ DEFAULT_BUDGET = 800  # prose words per published page (tables, code, link targe
 BUDGETS = {
     # generated reference: one structured entry per rule; the prose is the per-rule description and the intro
     "rules/sql-cookbook.md": 2850,   # honest count since #1769 (inequalities are prose; parity reasons live on parity.md); +3 zone comfort rules (#1991)
-    "rules/pandas-cookbook.md": 2700,  # +3 zone comfort rules (#1991)
+    "rules/pandas-cookbook.md": 2750,  # +3 zone comfort rules (#1991); +XS-COPY coil_open_min (#2015). Generated reference
 }
 TOTAL_BUDGET = 12350  # prose words across every published page
 

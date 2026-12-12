@@ -7,6 +7,8 @@
 -- The mixed/return pair is assessed only where the mixing is observable (#1997): with the outdoor-air damper at or below
 -- OA_DMP_MIN (percent) the unit recirculates and MAT equals RAT physically; with |RAT - OAT| below RAT_OAT_MIN the
 -- two are indistinguishable. An unbound damper or outdoor temperature is unknown (#1951): that pair is not assessed.
+-- The return/discharge and mixed/discharge pairs are assessed only with a coil valve open (#2015): with both valves at or
+-- below COIL_OPEN_MIN (percent) discharge equals mixed (and, on recirculation, return) air. Both valves unbound is unknown.
 -- Fault: any pair in a copy run, held for CONFIRM_SECONDS (hours, not a few samples). Both roles are named; blame is
 -- not assigned. No pair with both roles on any sample -> assessment 'no_pair': fault_hours NULL, covered_hours 0.
 WITH m AS (
@@ -14,8 +16,14 @@ WITH m AS (
     equipment_id,
     timestamp_utc,
     return_air_temperature, mixed_air_temperature, zone_air_temperature,
-    CASE WHEN return_air_temperature IS NOT NULL AND discharge_air_temperature IS NOT NULL THEN CASE WHEN ABS(return_air_temperature - discharge_air_temperature) <= {{COPY_TOL}} THEN 1 ELSE 0 END END AS m1,
-    CASE WHEN mixed_air_temperature IS NOT NULL AND discharge_air_temperature IS NOT NULL THEN CASE WHEN ABS(mixed_air_temperature - discharge_air_temperature) <= {{COPY_TOL}} THEN 1 ELSE 0 END END AS m2,
+    CASE WHEN return_air_temperature IS NOT NULL AND discharge_air_temperature IS NOT NULL
+              AND (heating_valve_position_command IS NOT NULL OR cooling_valve_position_command IS NOT NULL)
+              AND (COALESCE(heating_valve_position_command, 0) > {{COIL_OPEN_MIN}} OR COALESCE(cooling_valve_position_command, 0) > {{COIL_OPEN_MIN}})
+         THEN CASE WHEN ABS(return_air_temperature - discharge_air_temperature) <= {{COPY_TOL}} THEN 1 ELSE 0 END END AS m1,
+    CASE WHEN mixed_air_temperature IS NOT NULL AND discharge_air_temperature IS NOT NULL
+              AND (heating_valve_position_command IS NOT NULL OR cooling_valve_position_command IS NOT NULL)
+              AND (COALESCE(heating_valve_position_command, 0) > {{COIL_OPEN_MIN}} OR COALESCE(cooling_valve_position_command, 0) > {{COIL_OPEN_MIN}})
+         THEN CASE WHEN ABS(mixed_air_temperature - discharge_air_temperature) <= {{COPY_TOL}} THEN 1 ELSE 0 END END AS m2,
     CASE WHEN mixed_air_temperature IS NOT NULL AND return_air_temperature IS NOT NULL
               AND outdoor_air_intake_damper_position_command IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL
               AND outdoor_air_intake_damper_position_command > {{OA_DMP_MIN}}

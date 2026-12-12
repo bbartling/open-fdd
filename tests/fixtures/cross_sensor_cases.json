@@ -141,7 +141,8 @@
         "return_air_temperature": {
           "copy": "discharge_air_temperature",
           "plus": 0.005
-        }
+        },
+        "cooling_valve_position_command": 30.0
       },
       "expect": 6.083333
     },
@@ -166,6 +167,134 @@
       "expect": 6.083333
     },
     {
+      "id": "copy_mat_dat_valves_closed",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": {
+          "ramp": [
+            12.0,
+            0.1
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "discharge_air_temperature",
+          "plus": 0.0
+        },
+        "heating_valve_position_command": 0.0,
+        "cooling_valve_position_command": 0.0
+      },
+      "expect": "no_pair"
+    },
+    {
+      "id": "copy_mat_dat_cooling_open",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": {
+          "ramp": [
+            12.0,
+            0.1
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "discharge_air_temperature",
+          "plus": 0.0
+        },
+        "heating_valve_position_command": 0.0,
+        "cooling_valve_position_command": 30.0
+      },
+      "expect": 6.083333
+    },
+    {
+      "id": "copy_mat_dat_heating_open_only",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": {
+          "ramp": [
+            12.0,
+            0.1
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "discharge_air_temperature",
+          "plus": 0.0
+        },
+        "heating_valve_position_command": 30.0
+      },
+      "expect": 6.083333
+    },
+    {
+      "id": "copy_mat_dat_valves_unbound",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": {
+          "ramp": [
+            12.0,
+            0.1
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "discharge_air_temperature",
+          "plus": 0.0
+        }
+      },
+      "expect": "no_pair"
+    },
+    {
+      "id": "copy_mat_dat_valve_at_minimum",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": {
+          "ramp": [
+            12.0,
+            0.1
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "discharge_air_temperature",
+          "plus": 0.0
+        },
+        "cooling_valve_position_command": 5.0
+      },
+      "expect": "no_pair"
+    },
+    {
+      "id": "copy_mat_dat_valve_above_minimum",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": {
+          "ramp": [
+            12.0,
+            0.1
+          ]
+        },
+        "mixed_air_temperature": {
+          "copy": "discharge_air_temperature",
+          "plus": 0.0
+        },
+        "cooling_valve_position_command": 5.5
+      },
+      "expect": 6.083333
+    },
+    {
+      "id": "copy_rat_dat_valves_closed",
+      "rule": "XS-COPY",
+      "row": {
+        "discharge_air_temperature": {
+          "ramp": [
+            12.0,
+            0.1
+          ]
+        },
+        "return_air_temperature": {
+          "copy": "discharge_air_temperature",
+          "plus": 0.005
+        },
+        "heating_valve_position_command": 0.0,
+        "cooling_valve_position_command": 0.0
+      },
+      "expect": "no_pair"
+    },
+    {
       "id": "copy_mat_rat_damper_closed",
       "rule": "XS-COPY",
       "row": {
@@ -181,7 +310,8 @@
         "mixed_air_temperature": {
           "copy": "return_air_temperature",
           "plus": 0.0
-        }
+        },
+        "cooling_valve_position_command": 30.0
       },
       "expect": 0.0
     },
@@ -201,7 +331,8 @@
         "mixed_air_temperature": {
           "copy": "return_air_temperature",
           "plus": 0.0
-        }
+        },
+        "cooling_valve_position_command": 30.0
       },
       "expect": 0.0
     },
@@ -244,7 +375,8 @@
         "mixed_air_temperature": {
           "copy": "return_air_temperature",
           "plus": 0.0
-        }
+        },
+        "cooling_valve_position_command": 30.0
       },
       "expect": 0.0
     },
@@ -306,7 +438,8 @@
       "rule": "XS-COPY",
       "row": {
         "discharge_air_temperature": 13.0,
-        "return_air_temperature": 13.0
+        "return_air_temperature": 13.0,
+        "cooling_valve_position_command": 30.0
       },
       "expect": 0.0
     },
@@ -323,7 +456,8 @@
         "return_air_temperature": {
           "copy": "discharge_air_temperature",
           "plus": 0.03
-        }
+        },
+        "cooling_valve_position_command": 30.0
       },
       "expect": 0.0
     },
@@ -342,7 +476,8 @@
             22.0,
             -0.02
           ]
-        }
+        },
+        "cooling_valve_position_command": 30.0
       },
       "expect": 0.0
     },
@@ -366,7 +501,8 @@
             "copy": "discharge_air_temperature",
             "plus": 2.0
           }
-        }
+        },
+        "cooling_valve_position_command": 30.0
       },
       "expect": 0.0
     },
