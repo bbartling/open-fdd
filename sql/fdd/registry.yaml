@@ -1599,11 +1599,11 @@ rules:
   - mixed_air_temperature
   - return_air_temperature
   - outdoor_air_intake_temperature
-  - supply_fan_command
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
+  - outdoor_air_intake_minimum
   output_columns:
   - equipment_id
   - fault_hours
@@ -1635,6 +1635,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_PCT
+    oa_min_margin_pct:
+      label: Margin below the bound minimum OA (percentage points)
+      default: 5.0
+      min: 0.0
+      max: 20.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: OA_MIN_MARGIN_PCT
     oat_rat_delta_min:
       label: Min |RAT−OAT| for OA-fraction estimate (Δ°C)
       default: 1.222222
@@ -3274,6 +3284,7 @@ rules:
   - supply_fan_operating_status
   - supply_fan_command
   - operating_status
+  - outdoor_air_intake_minimum
   output_columns:
   - equipment_id
   - fault_hours
@@ -3315,6 +3326,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: MIN_OA_FRAC
+    oa_min_margin_pct:
+      label: Margin below the bound minimum OA (percentage points)
+      default: 5.0
+      min: 0.0
+      max: 20.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: OA_MIN_MARGIN_PCT
     oat_rat_guard:
       label: OAT/RAT guard
       default: 1.222222

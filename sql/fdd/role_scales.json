@@ -45,6 +45,7 @@
   "operating_mode_status": "boolean",
   "operating_status": "boolean",
   "outdoor_air_intake_damper_position_command": "PERCENT",
+  "outdoor_air_intake_minimum": "PERCENT",
   "outdoor_air_intake_relative_humidity": "PERCENT_RH",
   "outdoor_air_intake_temperature": "DEG_C",
   "preheat_heating_coil_outlet_air_temperature": "DEG_C",

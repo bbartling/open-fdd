@@ -188,6 +188,7 @@
             "equip_forbid": {"$ref": "#/$defs/markers"},
             "binding_scope": {"enum": ["own", "fed_by_air_handling_unit", "aggregate", "weather", "derived"]},
             "conformance": {"enum": ["standard", "nonstandard", "custom"]},
+            "explicit_only": {"type": "boolean"},
             "note": {"type": "string"}
           }
         },

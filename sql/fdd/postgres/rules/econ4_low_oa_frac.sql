@@ -19,6 +19,14 @@ h AS (
     mixed_air_temperature,
     return_air_temperature,
     outdoor_air_intake_temperature,
+    -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means
+    -- no minimum, so nothing is assessed; unbound, NULL or out of 0-100 falls back to the rule default for that sample.
+    CASE
+      WHEN outdoor_air_intake_minimum IS NULL OR outdoor_air_intake_minimum < 0 OR outdoor_air_intake_minimum > 100 THEN {{OA_MIN_PCT}}
+      WHEN outdoor_air_intake_minimum = 0 THEN NULL
+      WHEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}} > 0 THEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}}
+      ELSE 0.0
+    END AS oa_thr,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
@@ -52,7 +60,7 @@ base AS (
       -- #1642: fan = status when bound, else command (fan_on above), as pandas _fan
       WHEN fan_on = 1 AND mixed_air_temperature IS NOT NULL AND return_air_temperature IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL
        AND ABS(return_air_temperature - outdoor_air_intake_temperature) > {{OAT_RAT_DELTA_MIN}}
-       AND ((mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0)) * 100.0 < {{OA_MIN_PCT}}
+       AND ((mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0)) * 100.0 < oa_thr
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
