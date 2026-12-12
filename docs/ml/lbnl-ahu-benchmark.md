@@ -322,6 +322,8 @@ directly only against its command (`OA_DMPR` vs `OA_DMPR_DM`: more than 15 point
 `CHWC_VLV` vs `CHWC_VLV_DM`: 99.6 % for the stuck valve, 0.1 % in the control), and no AHU rule compares an actuator
 command with its feedback.
 
+**Minimum outside air limit.** The dataset's 10 % minimum is an OA damper position, which is about 1.6 % as an estimated OA fraction. ECON-4 and OA-1 compare an OA fraction, so their false alarms on the fault-free year remain (the optional `outdoor_air_intake_minimum` role cannot fix this: it is left unbound here). The fix is planned for 5.1.1 (#1999 stays open).
+
 ## References
 
 - Granderson, J., Lin, G., et al. (2022). LBNL FDD Data Sets, single-duct AHU. DOI 10.25984/1881324.

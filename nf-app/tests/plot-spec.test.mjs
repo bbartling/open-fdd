@@ -145,3 +145,19 @@ test("units.json conversions equal units.js on sample values, for every quantity
   }
   for (const n of ["inH2O", "psi", "cfm"]) assert.ok(doc.aliases.some((r) => r.names.includes(n)));
 });
+
+test("outdoor_air_intake_minimum is explicit-only: a min outside air sp point never binds it (fdd.js and plot-spec.js, #1999)", () => {
+  const vm = require("node:vm");
+  const def = catalog.roles.outdoor_air_intake_minimum;
+  assert.deepEqual([def.markers, def.classes], [[], []]);
+  const pt = { uuid: "m1", name: "min outside air sp", cls: "", tags: ["point", "his", "min", "outside", "air", "sp", "oaminfrac"] };
+  const ctx = vm.createContext({ console });
+  vm.runInContext(readFileSync(new URL("nf-app/static/fdd.js", root), "utf8") + "\nglobalThis.__bind = bindRoles;", Object.assign(ctx, {
+    has: (p, ...m) => m.every((x) => p.tags.includes(x)), markersOf: () => [], idOf: () => "",
+  }));
+  assert.deepEqual(ctx.__bind(["outdoor_air_intake_minimum"], [pt], catalog).outdoor_air_intake_minimum, []);
+  const src = readFileSync(new URL("nf-app/static/plot-spec.js", root), "utf8").replace("const api = {", "const api = { bindRoles,");
+  const sandbox = { console, module: { exports: {} } };
+  vm.runInContext(src, vm.createContext(sandbox));
+  assert.deepEqual(sandbox.module.exports.bindRoles(["outdoor_air_intake_minimum"], [pt], catalog).outdoor_air_intake_minimum, []);
+});

@@ -195,7 +195,10 @@ def check(doc: dict, nf_classes: set[str] | None = None) -> list[str]:
             errs.append(f"{where}: conformance is custom exactly when custom_markers are required")
         if (markers | custom) & forbid:
             errs.append(f"{where}: forbid overlaps markers: {sorted((markers | custom) & forbid)}")
-        if hs["binding_scope"] == "derived":
+        if hs.get("explicit_only"):
+            if markers or hs["classes"] or custom or alts:
+                errs.append(f"{where}: an explicit_only role has no markers, classes, custom markers or alt markers")
+        elif hs["binding_scope"] == "derived":
             if not r["derived"]:
                 errs.append(f"{where}: binding_scope derived needs derived true")
         else:
@@ -210,12 +213,12 @@ def check(doc: dict, nf_classes: set[str] | None = None) -> list[str]:
             for alt in alts:
                 if alt <= markers or markers <= alt:
                     errs.append(f"{where}: alt set {sorted(alt)} is redundant with markers {sorted(markers)}")
-        if "sp" in markers and not ({"s223:Aspect-Maximum", "s223:Aspect-Minimum"} & set(b.get("aspects", []))):
+        if not hs.get("explicit_only") and "sp" in markers and not ({"s223:Aspect-Maximum", "s223:Aspect-Minimum"} & set(b.get("aspects", []))):
             if not {"max", "min"} <= forbid:
                 errs.append(f"{where}: a setpoint must forbid max and min")
-        if "s223:Aspect-Maximum" in b.get("aspects", []) and ("max" not in markers or "min" not in forbid):
+        if not hs.get("explicit_only") and "s223:Aspect-Maximum" in b.get("aspects", []) and ("max" not in markers or "min" not in forbid):
             errs.append(f"{where}: a maximum needs marker max and forbids min")
-        if "s223:Aspect-Minimum" in b.get("aspects", []) and ("min" not in markers or "max" not in forbid):
+        if not hs.get("explicit_only") and "s223:Aspect-Minimum" in b.get("aspects", []) and ("min" not in markers or "max" not in forbid):
             errs.append(f"{where}: a minimum needs marker min and forbids max")
         if unit in units and hs["unit"] != units[unit]["haystack"]:
             errs.append(f"{where}: haystack.unit must be {units[unit]['haystack']!r}")
@@ -244,7 +247,7 @@ def check(doc: dict, nf_classes: set[str] | None = None) -> list[str]:
             errs.append(f"ingest {conv['from']!r}: target {conv['to']} is not in units")
 
     # Binding safety between roles.
-    roles = [r for r in doc["roles"] if r["haystack"]["binding_scope"] != "derived"]
+    roles = [r for r in doc["roles"] if r["haystack"]["binding_scope"] != "derived" and not r["haystack"].get("explicit_only")]
     for a in roles:
         ha = a["haystack"]
         for c in ha["classes"]:

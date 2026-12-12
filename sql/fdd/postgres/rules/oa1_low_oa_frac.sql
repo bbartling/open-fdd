@@ -17,6 +17,14 @@ h AS (
     equipment_id,
     timestamp_utc,
     mixed_air_temperature, return_air_temperature, outdoor_air_intake_temperature,
+    -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means
+    -- no minimum, so nothing is assessed; unbound, NULL or out of 0-100 falls back to the rule default for that sample.
+    CASE
+      WHEN outdoor_air_intake_minimum IS NULL OR outdoor_air_intake_minimum < 0 OR outdoor_air_intake_minimum > 100 THEN {{MIN_OA_FRAC}}
+      WHEN outdoor_air_intake_minimum = 0 THEN NULL
+      WHEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}} > 0 THEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}}
+      ELSE 0.0
+    END AS oa_thr,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
@@ -49,7 +57,7 @@ base AS (
       WHEN startup_ok = 0 THEN 0
       WHEN mixed_air_temperature IS NULL OR return_air_temperature IS NULL OR outdoor_air_intake_temperature IS NULL THEN 0
       WHEN ABS(return_air_temperature - outdoor_air_intake_temperature) <= {{OAT_RAT_GUARD}} THEN 0
-      WHEN 100.0 * (mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0) < {{MIN_OA_FRAC}}
+      WHEN 100.0 * (mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0) < oa_thr
        AND fan_on = 1 THEN 1   -- #1642: fan = status when bound, else command, as pandas _fan
       ELSE 0
     END AS INT) AS raw_fault,

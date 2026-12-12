@@ -1436,6 +1436,26 @@
       }
     },
     {
+      "iri": "urn:openfdd:role#outdoor_air_intake_minimum",
+      "name": "outdoor_air_intake_minimum",
+      "required": true,
+      "unit": "PERCENT",
+      "si": "%",
+      "value_type": "number",
+      "writable": "never",
+      "nf": {
+        "classes": [],
+        "markers": [],
+        "alt_markers": [],
+        "custom_markers": [],
+        "optional": [],
+        "forbid": [],
+        "equip_markers": [],
+        "equip_forbid": [],
+        "binding_scope": "own"
+      }
+    },
+    {
       "iri": "urn:openfdd:role#outdoor_air_intake_relative_humidity",
       "name": "outdoor_air_intake_relative_humidity",
       "required": true,
