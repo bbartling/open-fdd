@@ -64,7 +64,7 @@ function rcxBind(view, equips, model, catalog) {
   for (const rec of equips) {
     const kinds = equipKinds(rec, catalog);
     if (view.kinds.length && !view.kinds.some((k) => kinds.includes(k))) continue;
-    const bound = bindRoles([...view.roles.required, ...(view.roles.anyOf || []), ...view.roles.optional], equipPool(rec, model), catalog);
+    const bound = bindRoles([...view.roles.required, ...(view.roles.anyOf || []), ...view.roles.optional], equipPool(rec, model), catalog, rec);
     const any = !view.roles.anyOf || !view.roles.anyOf.length || view.roles.anyOf.some((r) => bound[r] && bound[r].length);
     if (any && view.roles.required.every((r) => bound[r] && bound[r].length)) {
       out.push({ rec, id: idOf(rec), name: equipLabel(rec), kinds, bound });
@@ -79,7 +79,7 @@ function rcxMissing(view, equips, model, catalog) {
   for (const rec of equips) {
     const kinds = equipKinds(rec, catalog);
     if (view.kinds.length && !view.kinds.some((k) => kinds.includes(k))) continue;
-    const bound = bindRoles([...view.roles.required, ...(view.roles.anyOf || [])], equipPool(rec, model), catalog);
+    const bound = bindRoles([...view.roles.required, ...(view.roles.anyOf || [])], equipPool(rec, model), catalog, rec);
     for (const r of view.roles.required) if (!bound[r].length) missing.add(r);
     const any = view.roles.anyOf || [];
     if (any.length && !any.some((r) => bound[r].length)) missing.add(any.join(" or "));
@@ -270,7 +270,7 @@ function rcxContext(view, equips, hours, model, catalog, range = null, siteTz = 
   const feeds = () => rcxAirFeeds(model, site, catalog);
   const feedingAhu = (eq) => feeds().get(eq.id) || null;
   const fanOf = (ahu) => {
-    const bound = bindRoles(["supply_fan_operating_status", "supply_fan_command"], equipPool(ahu.rec, model), catalog);
+    const bound = bindRoles(["supply_fan_operating_status", "supply_fan_command"], equipPool(ahu.rec, model), catalog, ahu.rec);
     const role = bound.supply_fan_operating_status.length ? "supply_fan_operating_status" : bound.supply_fan_command.length ? "supply_fan_command" : null;
     return role ? { role, p: bound[role][0] } : null;
   };

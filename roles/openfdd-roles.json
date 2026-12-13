@@ -635,6 +635,7 @@
    "total",
    "unocc",
    "valve",
+   "vav",
    "vfd",
    "water",
    "weather",
@@ -649,12 +650,18 @@
    "satisfied": "Haystack 4 has no satisfied marker. Marks the derived load-satisfied flags.",
    "preheat": "Haystack 4 has no preheat marker. Marks points of the first heating coil in the air stream."
   },
+  "equip_marker_implies": {
+   "vav": [
+    "airTerminalUnit"
+   ]
+  },
   "binding_rules": [
    "Read NF's class attr and its markers attr (one comma-separated string); split markers on commas and trim. Also accept a tags array and marker-valued attrs.",
    "A point carries exactly one function marker: sensor, sp or cmd. A role whose markers include one of them never binds a point that carries another; a role whose markers include none forbids the two it does not accept.",
    "A point binds a role when its NF class is in haystack.classes, or when it carries every marker in haystack.markers (or every marker of one haystack.alt_markers set) and custom_markers; in both cases it must carry none of haystack.forbid.",
    "binding_scope says which point is meant: own = a point of the equipment being assessed; fed_by_air_handling_unit = a point of the air handler named by the equipment's airRef; aggregate = a point of the equipment that sums its terminal units; weather = a point of the site weather equipment; derived = computed by the consumer, never bound from tags.",
-   "haystack.equip_markers, when present, must be carried by the parent equipment (equipRef). haystack.equip_forbid, when present, must be absent from that parent. Equipment markers never flow down to points. A shared NF class is a binding collision when those parent constraints can both hold.",
+   "haystack.equip_markers, when present, must be carried by the parent equipment (equipRef). haystack.equip_forbid, when present, must be absent from that parent. A parent marker in haystack.equip_marker_implies also counts as each marker it lists: vav counts as airTerminalUnit. Equipment markers never flow down to points. A shared NF class is a binding collision when those parent constraints can both hold.",
+   "A heating valve command binds one role. On a parent that counts as airTerminalUnit it is terminal_unit_heating_valve_position_command, including a point classed as a hot-water or steam heat valve command or tagged heat, valve and cmd. On any other parent it is heating_valve_position_command. The air-handler command and feedback roles forbid parent airTerminalUnit. The terminal command requires it. The two never both bind one point.",
    "haystack.optional never decides whether a point binds. When several points of one equipment bind the same role, the point carrying the most optional markers wins; a remaining tie leaves the role unbound and reported.",
    "If a point still matches several roles, the role whose markers are a strict superset wins; any remaining tie leaves the point unbound and reported. List order never decides.",
    "An unknown label never becomes a role. An unbound required input makes the consumer's rule or step not applicable."
@@ -2710,9 +2717,12 @@
     "forbid": [
      "reheat"
     ],
+    "equip_forbid": [
+     "airTerminalUnit"
+    ],
     "binding_scope": "own",
     "conformance": "standard",
-    "note": "NF class valve-sensor carries no cool/heat, so this role binds on markers only."
+    "note": "NF class valve-sensor carries no cool/heat, so this role binds on markers only. A parent that counts as airTerminalUnit does not bind it; there is no terminal-unit feedback role."
    },
    "rule_input": false,
    "consumers": {
@@ -2762,8 +2772,12 @@
     "forbid": [
      "reheat"
     ],
+    "equip_forbid": [
+     "airTerminalUnit"
+    ],
     "binding_scope": "own",
-    "conformance": "standard"
+    "conformance": "standard",
+    "note": "On a parent that counts as airTerminalUnit this command is terminal_unit_heating_valve_position_command, not this role."
    },
    "rule_input": true,
    "accepts_fallback": [
@@ -4521,18 +4535,29 @@
     "kind": "Number",
     "unit": "%",
     "classes": [
-     "reheat-cmd"
+     "reheat-cmd",
+     "hot-water-heat-valve-cmd",
+     "discharge-hot-water-heat-valve-cmd",
+     "discharge-steam-heat-valve-cmd"
     ],
     "markers": [
      "reheat",
      "cmd"
     ],
     "forbid": [],
+    "alt_markers": [
+     [
+      "heat",
+      "valve",
+      "cmd"
+     ]
+    ],
     "equip_markers": [
      "airTerminalUnit"
     ],
     "binding_scope": "own",
-    "conformance": "standard"
+    "conformance": "standard",
+    "note": "The reheat command on an air terminal, including a point tagged heat, valve, cmd or classed as a hot-water or steam heat valve command. An air handler or fan coil heating valve stays heating_valve_position_command."
    },
    "rule_input": true,
    "consumers": {

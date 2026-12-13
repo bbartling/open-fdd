@@ -3,6 +3,10 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.1.1 (unreleased)
+
+- Role binding honors parent equipment constraints in JS `bindRoles` and Python `bind_roles`: `vav` counts as `airTerminalUnit`, so a VAV discharge-air temperature binds only the terminal-unit role, and a VAV heating or reheat valve command binds only `terminal_unit_heating_valve_position_command`.
+
 ## 5.1.0 - 2026-12-11 (app) / open-fdd 4.6.0 (PyPI)
 
 ### Upgrade
