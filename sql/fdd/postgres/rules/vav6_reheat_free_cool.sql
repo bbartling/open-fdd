@@ -34,34 +34,7 @@ base AS (
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM h
 ),
-elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
-  SELECT
-    stepped.*,
-    CASE
-      WHEN stepped.dt_seconds IS NULL
-        OR stepped.dt_seconds <= 0.0
-        OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
-      THEN 0.0
-      ELSE stepped.dt_seconds
-    END AS held_seconds,
-    CASE
-      WHEN stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0) THEN 1
-      ELSE 0
-    END AS gap_after
-  FROM (
-    SELECT
-      src.*,
-      EXTRACT(EPOCH FROM (
-        LEAD(src.timestamp_utc) OVER (
-          PARTITION BY src.equipment_id ORDER BY src.timestamp_utc
-        ) - src.timestamp_utc
-      )) AS dt_seconds
-    FROM base src
-  ) stepped
-),
+{{> elapsed_hold}},
 lagged AS (
   SELECT
     *,

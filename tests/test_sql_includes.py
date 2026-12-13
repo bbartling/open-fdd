@@ -1,0 +1,52 @@
+"""5.1.1 PR 2: load_rule_source expands {{> fragment}} includes; rejects traversal, unknowns and nesting."""
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+import render_rule  # noqa: E402
+
+
+def test_load_rule_source_rejects_non_bare_names():
+    for bad in ("../elapsed_hold.sql", "postgres/rules/ahu_ducthi.sql", "ahu_ducthi.sql/../x.sql", "", "ahu_ducthi"):
+        with pytest.raises(ValueError, match="bare .sql file name"):
+            render_rule.load_rule_source(bad)
+
+
+def test_expand_includes_unknown_fragment(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    with pytest.raises(ValueError, match="unknown fragment 'missing'"):
+        render_rule._expand_includes("{{> missing}}", "probe.sql")
+
+
+def test_expand_includes_rejects_nested_fragment(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "outer.sql").write_text("{{> inner}}\n", encoding="utf-8")
+    (tmp_path / "inner.sql").write_text("SELECT 1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="nested include in fragment 'outer'"):
+        render_rule._expand_includes("{{> outer}}", "probe.sql")
+
+
+def test_expand_includes_rejects_malformed_markers():
+    for bad in ("{{> ../x}}", "{{>elapsed_hold-x}}", "{{> elapsed hold}}", "{{> }}"):
+        with pytest.raises(ValueError, match="malformed include"):
+            render_rule._expand_includes(f"SELECT 1,\n{bad},\nSELECT 2", "probe.sql")
+
+
+def test_expand_includes_rejects_unclosed_marker():
+    with pytest.raises(ValueError, match="unclosed or leftover include marker"):
+        render_rule._expand_includes("WITH x AS (SELECT 1),\n{{> elapsed_hold", "probe.sql")
+
+
+def test_elapsed_hold_include_expands_to_canonical_cte():
+    text = render_rule.load_rule_source("ahu_ducthi.sql")
+    assert "{{>" not in text
+    assert "elapsed_hold AS (" in text
+    # Leading fragment header is stripped; contract comments do not appear in expanded SQL.
+    assert "Shared forward sample-and-hold" not in text
+    # Untouched non-equivalent rules still inline their own CTE (no include).
+    raw = (render_rule.RULES_DIR / "zone_rh.sql").read_text(encoding="utf-8")
+    assert "{{> elapsed_hold}}" not in raw
+    assert "elapsed_hold AS (" in raw
