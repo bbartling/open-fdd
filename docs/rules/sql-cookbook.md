@@ -2117,7 +2117,7 @@ Reheat valve stuck / no temp rise
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#vav-reheat), except on stress-only data
+**Parity** [match](parity.html#vav-reheat)
 
 
 ### VAV-REHEAT-LEAK {#vav-reheat-leak}
@@ -2839,7 +2839,7 @@ High CW approach at full tower fan
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#cw-apr-1)
+**Parity** [match](parity.html#cw-apr-1)
 
 
 ### CW-FAN-1 {#cw-fan-1}
@@ -2880,7 +2880,7 @@ Excess tower fan energy vs wet-bulb limit
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#cw-fan-1)
+**Parity** [match](parity.html#cw-fan-1)
 
 
 ### CW-OPT-1 {#cw-opt-1}

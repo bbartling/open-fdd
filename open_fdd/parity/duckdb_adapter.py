@@ -166,6 +166,16 @@ class DuckDBAdapter:
         }
         return results
 
+    def sql(self, statement: str) -> list[dict]:
+        """Run one statement on the loaded connection (timeline SQL, correlation)."""
+        if self._conn is None:
+            raise RuntimeError("load(dataset) before sql()")
+        cur = self._conn.execute(statement)
+        if not cur.description:
+            return []
+        cols = [d[0] for d in cur.description]
+        return _sanitize_rows(cols, cur.fetchall())
+
     def close(self) -> None:
         if self._conn is not None:
             self._conn.close()

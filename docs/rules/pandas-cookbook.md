@@ -1929,7 +1929,7 @@ Air flowing AND reheat valve &gt; 30% AND box discharge temp rises &lt; 1.7 °C 
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#vav-reheat), except on stress-only data
+**Parity** [match](parity.html#vav-reheat)
 
 
 ### VAV-REHEAT-LEAK {#vav-reheat-leak}
@@ -2599,7 +2599,7 @@ At full tower fan speed, leaving CW − web wet-bulb exceeds approach_max (defau
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#cw-apr-1)
+**Parity** [match](parity.html#cw-apr-1)
 
 
 ### CW-FAN-1 {#cw-fan-1}
@@ -2636,7 +2636,7 @@ Tower fans at full speed while leaving CW is well above web wet-bulb + design ap
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#cw-fan-1)
+**Parity** [match](parity.html#cw-fan-1)
 
 
 ### CW-OPT-1 {#cw-opt-1}

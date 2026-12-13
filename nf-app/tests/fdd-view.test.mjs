@@ -31,6 +31,22 @@ test("statuses: fault, pass, skipped (no run proof, missing inputs, meter data),
   assert.deepEqual([of(row("H"), null).status, of(row("H"), null).reason], ["insufficient", "no result written yet"]);
 });
 
+test("a secondary symptom stays a fault, stays on screen, and sorts after a sensor fault with fewer hours", () => {
+  const of = (r, p) => get("fddEntryOf")(r, p);
+  const link = JSON.stringify({
+    kind: "secondary_symptom",
+    causes: [{ rule_id: "SV-RANGE", role: "zone_air_temperature", series_id: "zone-temp", overlap_start: "2026-01-05T00:00:00Z", overlap_end: "2026-01-05T01:00:00Z" }],
+  });
+  const symptom = of(row("ZONE-TEMP-SP"), result(7, { fddStatus: "fault", fddCorrelation: link }));
+  const cause = of(row("SV-RANGE"), result(1, { fddStatus: "fault" }));
+  assert.equal(symptom.status, "fault");
+  assert.equal(symptom.faultHours, 7);
+  assert.equal(get("fddSymptomText")(symptom.correlation), "Secondary symptom of SV-RANGE on zone_air_temperature");
+  assert.equal(cause.correlation, null);
+  const shown = get("fddVisibleEntries")([symptom, cause], {}).shown;
+  assert.deepEqual(Array.from(shown, (e) => e.ruleId), ["SV-RANGE", "ZONE-TEMP-SP"]);
+});
+
 test("faults first by fault hours; pass and skipped collapse behind show all; a chip filter shows one status", () => {
   const of = (r, p) => get("fddEntryOf")(r, p);
   const entries = [of(row("P"), result(0, { fddStatus: "ok" })), of(row("F1"), result(1, { fddStatus: "fault" })),

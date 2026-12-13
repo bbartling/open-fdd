@@ -25,6 +25,7 @@
     "/hooks/lib/duckdb-parquet.js": "hooks/lib/duckdb-parquet.js",
     "/hooks/lib/engine-build.js": "hooks/lib/engine-build.js",
     "/hooks/lib/engines.js": "hooks/lib/engines.js",
+    "/hooks/lib/fault-correlation.js": "hooks/lib/fault-correlation.js",
     "/hooks/lib/paging.js": "hooks/lib/paging.js",
     "/hooks/lib/role-limits.js": "hooks/lib/role-limits.js",
     "/hooks/lib/rule-tuning.js": "hooks/lib/rule-tuning.js",

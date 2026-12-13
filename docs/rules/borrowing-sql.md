@@ -94,6 +94,7 @@ Each release tag attaches `open-fdd-rules-<version>.zip` and its `.zip.sha256`. 
 | `rules/sqlite/<ID>.sql` | SQLite translation; register the UDFs in `sqlite_udfs` |
 | `helpers/postgres.sql`, `helpers/duckdb.sql` | The `fdd.*` helpers |
 | `schema/core.sql`, `schema/core.duckdb.sql` | `fdd.point`, `fdd.rule_result`, `fdd.rule_config` |
+| `schema/fault_correlation.sql` | Post-rule overlap links. Not a rule. |
 | `schema/input_sample.sql`, `schema/inputs.sql` | `fdd.input_sample` and the input tables below |
 | `templates/` | Unrendered templates and `render_rule.py`, to re-render with other parameters |
 
@@ -120,6 +121,16 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 
 Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/off commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
 (see the [units convention](sql-cookbook.html#units-convention)).
+
+## Fault correlation
+
+Each rule still runs on the raw readings and keeps its own fault hours. After the timelines exist,
+`sql/fdd/fault_correlation.sql` (the same text on PostgreSQL, Timescale and DuckDB) links a downstream
+fault to an overlapping `SV-RANGE`, `SV-FLATLINE` or `SV-SPIKE` fault on a role that rule reads. The
+join is `(equipment_id, role, half-open window)`. The downstream fault stays in the results and is
+marked a secondary symptom of that sensor fault. Fill `corr_timeline` from confirmed timeline rows
+(`[ts_epoch, ts_epoch + held_seconds)`) and `corr_rule_role` from the catalog inputs. The statement
+does not follow an equipment `feeds` link.
 
 ## If the numbers do not match pandas
 
