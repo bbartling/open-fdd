@@ -1,0 +1,1154 @@
+{
+ "version": 1,
+ "note": "PR 1 safety net (5.1.1). timeline_rules are the exact rule IDs whose chart timeline the pack builder must derive; no_timeline maps each other rule to why it has none on purpose. scripts/nf/build_sql_pack.py fails when the pack disagrees with this file. Update it in the same change that adds a rule or gives one a timeline.",
+ "timeline_rules": [
+  "AHU-DUCTHI",
+  "AHU-SATDEV",
+  "AHU-SIMUL",
+  "CHW-1",
+  "CHW-2",
+  "CHW-3",
+  "CHW-4",
+  "CHW-NOLOAD-1",
+  "CMD-1",
+  "COIL-PERF",
+  "CW-APR-1",
+  "CW-FAN-1",
+  "CW-OPT-1",
+  "DMP-1",
+  "ECON-1",
+  "ECON-2",
+  "ECON-3",
+  "ECON-4",
+  "ECON-5",
+  "ECON-6",
+  "ECON-7",
+  "FC1",
+  "FC10",
+  "FC11",
+  "FC12",
+  "FC13-SAT-HIGH",
+  "FC14",
+  "FC15",
+  "FC2",
+  "FC3",
+  "FC4",
+  "FC5",
+  "FC6",
+  "FC7",
+  "FC8",
+  "FC9",
+  "FCU-CLG-COIL",
+  "FCU-CO2-DAMPER",
+  "FCU-DAMPER-POS",
+  "FCU-HTG-COIL",
+  "FCU-VALVE-PASS-CLG",
+  "FCU-VALVE-PASS-HTG",
+  "FILTER-LOAD",
+  "HP-1",
+  "HW-OAT-1",
+  "MECH-OAT-1",
+  "OA-1",
+  "OAT-METEO",
+  "PID-HUNT-1",
+  "RESET-1",
+  "SCHED-1",
+  "SCHED-247",
+  "SCHED-MOTOR-OFFHRS",
+  "SHORT-CYCLE",
+  "SV-FLATLINE",
+  "SV-RANGE",
+  "SV-RATE",
+  "SV-SPIKE",
+  "SV-STALE",
+  "TRIM-1",
+  "TRIM-3",
+  "TRIM-4",
+  "VAV-1",
+  "VAV-2",
+  "VAV-3",
+  "VAV-4",
+  "VAV-5",
+  "VAV-6",
+  "VAV-7",
+  "VAV-AHU-LEAVE",
+  "VAV-REHEAT",
+  "VAV-REHEAT-LEAK",
+  "VLV-1",
+  "WX-1",
+  "XS-CLIP",
+  "XS-COPY",
+  "XS-MIX",
+  "ZONE-CO2-HI",
+  "ZONE-RH",
+  "ZONE-TEMP-SP"
+ ],
+ "no_timeline": {
+  "AVG-ZONE-TEMP": "Plain aggregate (average, min, max zone temperature); there is no per-sample fault flag.",
+  "FAN-RUNTIME-HOURS": "Runtime measurement (fan on-hours and total hours), not a fault; no per-sample fault flag.",
+  "FAULT-ELAPSED-HOURS": "Counts comfort fault samples and converts them to hours; the fault flag is the comfort rule's, so it has no timeline of its own.",
+  "FCU-DEADBAND": "Window statistic over setpoint pairs; the fault is a whole-window ratio, not a per-sample confirmed flag.",
+  "FCU-MODE-CYCLE": "Counts heat/cool mode changes in the window; the fault is a window count, not a per-sample confirmed flag.",
+  "FCU-SENSOR-NULL": "Whole-window null-fraction of the zone temperature; the fault is a window ratio, not a per-sample confirmed flag.",
+  "UTIL-INTERVAL": "Compares BAS energy with utility interval data over the window (MAE); an aggregate, not a per-sample confirmed flag.",
+  "UTIL-MONTHLY": "Compares monthly BAS kWh with utility bills; a monthly aggregate, not a per-sample confirmed flag.",
+  "ZONE-COMFORT-PCT": "Percent of samples inside the comfort band; a ratio, not a per-sample confirmed flag."
+ },
+ "baseline": {
+  "base_commit": "16b34032255f76fc4ff527c094c1b63f6f7085bd",
+  "rule_count": 89,
+  "timeline_count": 80,
+  "source_lines_total": 11369,
+  "source_lines_median": 133,
+  "distinct_output_column_lists": 12,
+  "rules": {
+   "AHU-DUCTHI": {
+    "sql_file": "ahu_ducthi.sql",
+    "source_lines": 103,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "AHU-SATDEV": {
+    "sql_file": "ahu_satdev.sql",
+    "source_lines": 135,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "AHU-SIMUL": {
+    "sql_file": "ahu_simul.sql",
+    "source_lines": 115,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "AVG-ZONE-TEMP": {
+    "sql_file": "avg_zone_temp.sql",
+    "source_lines": 11,
+    "output_columns": [
+     "equipment_id",
+     "avg_zone_temp",
+     "min_zone_temp",
+     "max_zone_temp"
+    ],
+    "timeline": false
+   },
+   "CHW-1": {
+    "sql_file": "chw1_low_dt.sql",
+    "source_lines": 144,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "CHW-2": {
+    "sql_file": "chw2_dp_low.sql",
+    "source_lines": 119,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "CHW-3": {
+    "sql_file": "chw3_supply_band.sql",
+    "source_lines": 136,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "CHW-4": {
+    "sql_file": "chw4_flow_high.sql",
+    "source_lines": 117,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "CHW-NOLOAD-1": {
+    "sql_file": "chw_noload_1.sql",
+    "source_lines": 128,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct",
+     "status"
+    ],
+    "timeline": true
+   },
+   "CMD-1": {
+    "sql_file": "cmd1_fan_mismatch.sql",
+    "source_lines": 90,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "COIL-PERF": {
+    "sql_file": "coil_perf.sql",
+    "source_lines": 168,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct",
+     "assessment"
+    ],
+    "timeline": true
+   },
+   "CW-APR-1": {
+    "sql_file": "cw_apr_1.sql",
+    "source_lines": 119,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "CW-FAN-1": {
+    "sql_file": "cw_fan_1.sql",
+    "source_lines": 119,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "CW-OPT-1": {
+    "sql_file": "cw_opt_1.sql",
+    "source_lines": 133,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "DMP-1": {
+    "sql_file": "dmp1_oa_damper_leak.sql",
+    "source_lines": 115,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ECON-1": {
+    "sql_file": "econ1_stuck_closed.sql",
+    "source_lines": 128,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ECON-2": {
+    "sql_file": "economizer_fault.sql",
+    "source_lines": 99,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ECON-3": {
+    "sql_file": "econ3_mech_without_econ.sql",
+    "source_lines": 194,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ECON-4": {
+    "sql_file": "econ4_low_oa_frac.sql",
+    "source_lines": 138,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ECON-5": {
+    "sql_file": "econ5_preheat_over.sql",
+    "source_lines": 136,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ECON-6": {
+    "sql_file": "econ6_econ_freezing.sql",
+    "source_lines": 162,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ECON-7": {
+    "sql_file": "econ7_ok_not_economizing.sql",
+    "source_lines": 221,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FAN-RUNTIME-HOURS": {
+    "sql_file": "fan_runtime_hours.sql",
+    "source_lines": 35,
+    "output_columns": [
+     "equipment_id",
+     "fan_runtime_hours",
+     "total_hours"
+    ],
+    "timeline": false
+   },
+   "FAULT-ELAPSED-HOURS": {
+    "sql_file": "fault_elapsed_hours.sql",
+    "source_lines": 42,
+    "output_columns": [
+     "equipment_id",
+     "fault_samples",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": false
+   },
+   "FC1": {
+    "sql_file": "fc1_duct_static_low.sql",
+    "source_lines": 144,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC10": {
+    "sql_file": "fc10_mat_oa_clg.sql",
+    "source_lines": 144,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC11": {
+    "sql_file": "fc11_oa_sat_sp_clg.sql",
+    "source_lines": 144,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC12": {
+    "sql_file": "fc12_sat_mat_clg.sql",
+    "source_lines": 144,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC13-SAT-HIGH": {
+    "sql_file": "sat_high_fault.sql",
+    "source_lines": 145,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC14": {
+    "sql_file": "fc14_chw_coil_dt_inactive.sql",
+    "source_lines": 147,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC15": {
+    "sql_file": "fc15_hw_coil_dt_inactive.sql",
+    "source_lines": 153,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC2": {
+    "sql_file": "fc2_mat_low.sql",
+    "source_lines": 141,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC3": {
+    "sql_file": "fc3_mat_high.sql",
+    "source_lines": 151,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC4": {
+    "sql_file": "fc4_os_hunting.sql",
+    "source_lines": 241,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC5": {
+    "sql_file": "fc5_sat_cold_heating.sql",
+    "source_lines": 153,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC6": {
+    "sql_file": "fc6_oa_frac_mismatch.sql",
+    "source_lines": 151,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC7": {
+    "sql_file": "fc7_sat_low_heating.sql",
+    "source_lines": 142,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC8": {
+    "sql_file": "fc8_sat_mat_econ.sql",
+    "source_lines": 154,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FC9": {
+    "sql_file": "fc9_oa_sat_sp_econ.sql",
+    "source_lines": 154,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FCU-CLG-COIL": {
+    "sql_file": "fcu_clg_coil.sql",
+    "source_lines": 72,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FCU-CO2-DAMPER": {
+    "sql_file": "fcu_co2_damper.sql",
+    "source_lines": 72,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FCU-DAMPER-POS": {
+    "sql_file": "fcu_damper_pos.sql",
+    "source_lines": 72,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FCU-DEADBAND": {
+    "sql_file": "fcu_deadband.sql",
+    "source_lines": 42,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": false
+   },
+   "FCU-HTG-COIL": {
+    "sql_file": "fcu_htg_coil.sql",
+    "source_lines": 72,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FCU-MODE-CYCLE": {
+    "sql_file": "fcu_mode_cycle.sql",
+    "source_lines": 64,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": false
+   },
+   "FCU-SENSOR-NULL": {
+    "sql_file": "fcu_sensor_null.sql",
+    "source_lines": 55,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": false
+   },
+   "FCU-VALVE-PASS-CLG": {
+    "sql_file": "fcu_valve_pass_clg.sql",
+    "source_lines": 72,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FCU-VALVE-PASS-HTG": {
+    "sql_file": "fcu_valve_pass_htg.sql",
+    "source_lines": 72,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "FILTER-LOAD": {
+    "sql_file": "filter_load.sql",
+    "source_lines": 255,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct",
+     "assessment",
+     "filter_path"
+    ],
+    "timeline": true
+   },
+   "HP-1": {
+    "sql_file": "hp1_discharge_cold.sql",
+    "source_lines": 136,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "HW-OAT-1": {
+    "sql_file": "hw_oat_1.sql",
+    "source_lines": 146,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct",
+     "assessment"
+    ],
+    "timeline": true
+   },
+   "MECH-OAT-1": {
+    "sql_file": "mech_oat_1.sql",
+    "source_lines": 141,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "OA-1": {
+    "sql_file": "oa1_low_oa_frac.sql",
+    "source_lines": 137,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "OAT-METEO": {
+    "sql_file": "oat_meteo_fault.sql",
+    "source_lines": 131,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "PID-HUNT-1": {
+    "sql_file": "pid_hunt_1.sql",
+    "source_lines": 280,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "RESET-1": {
+    "sql_file": "reset1_sat_oa_reset.sql",
+    "source_lines": 113,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "SCHED-1": {
+    "sql_file": "sched1_unoccupied_runtime.sql",
+    "source_lines": 101,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "SCHED-247": {
+    "sql_file": "sched247_always_on.sql",
+    "source_lines": 140,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct",
+     "window_hours",
+     "proven_on_hours",
+     "proven_off_hours",
+     "unknown_hours",
+     "assessment"
+    ],
+    "timeline": true
+   },
+   "SCHED-MOTOR-OFFHRS": {
+    "sql_file": "sched_motor_offhrs.sql",
+    "source_lines": 128,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "SHORT-CYCLE": {
+    "sql_file": "short_cycle.sql",
+    "source_lines": 218,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct",
+     "assessment"
+    ],
+    "timeline": true
+   },
+   "SV-FLATLINE": {
+    "sql_file": "sv_flatline.sql",
+    "source_lines": 200,
+    "output_columns": [
+     "equipment_id",
+     "series_id",
+     "sensor_role",
+     "fault_hours",
+     "covered_hours"
+    ],
+    "timeline": true
+   },
+   "SV-RANGE": {
+    "sql_file": "sv_range.sql",
+    "source_lines": 176,
+    "output_columns": [
+     "equipment_id",
+     "series_id",
+     "sensor_role",
+     "fault_hours",
+     "covered_hours"
+    ],
+    "timeline": true
+   },
+   "SV-RATE": {
+    "sql_file": "sv_rate.sql",
+    "source_lines": 178,
+    "output_columns": [
+     "equipment_id",
+     "series_id",
+     "sensor_role",
+     "fault_hours",
+     "covered_hours"
+    ],
+    "timeline": true
+   },
+   "SV-SPIKE": {
+    "sql_file": "sv_spike.sql",
+    "source_lines": 176,
+    "output_columns": [
+     "equipment_id",
+     "series_id",
+     "sensor_role",
+     "fault_hours",
+     "covered_hours"
+    ],
+    "timeline": true
+   },
+   "SV-STALE": {
+    "sql_file": "sv_stale.sql",
+    "source_lines": 99,
+    "output_columns": [
+     "equipment_id",
+     "series_id",
+     "sensor_role",
+     "fault_hours",
+     "covered_hours"
+    ],
+    "timeline": true
+   },
+   "TRIM-1": {
+    "sql_file": "trim1_duct_static.sql",
+    "source_lines": 110,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "TRIM-3": {
+    "sql_file": "trim3_hwst.sql",
+    "source_lines": 135,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "TRIM-4": {
+    "sql_file": "trim4_chw_reset.sql",
+    "source_lines": 135,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "UTIL-INTERVAL": {
+    "sql_file": "util_interval_fault.sql",
+    "source_lines": 57,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": false
+   },
+   "UTIL-MONTHLY": {
+    "sql_file": "util_monthly_fault.sql",
+    "source_lines": 59,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": false
+   },
+   "VAV-1": {
+    "sql_file": "vav1_comfort_fault.sql",
+    "source_lines": 114,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ZONE-CO2-HI": {
+    "sql_file": "zone_co2_hi.sql",
+    "source_lines": 113,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ZONE-RH": {
+    "sql_file": "zone_rh.sql",
+    "source_lines": 138,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "ZONE-TEMP-SP": {
+    "sql_file": "zone_temp_sp.sql",
+    "source_lines": 120,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-2": {
+    "sql_file": "vav2_night_setback.sql",
+    "source_lines": 93,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-3": {
+    "sql_file": "vav3_excessive_reheat.sql",
+    "source_lines": 114,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-4": {
+    "sql_file": "vav4_damper_full_open.sql",
+    "source_lines": 183,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-5": {
+    "sql_file": "vav5_airflow_bias.sql",
+    "source_lines": 113,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-6": {
+    "sql_file": "vav6_reheat_free_cool.sql",
+    "source_lines": 106,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-7": {
+    "sql_file": "vav7_min_airflow.sql",
+    "source_lines": 160,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-AHU-LEAVE": {
+    "sql_file": "vav_ahu_leave.sql",
+    "source_lines": 129,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-REHEAT": {
+    "sql_file": "vav_reheat.sql",
+    "source_lines": 115,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VAV-REHEAT-LEAK": {
+    "sql_file": "vav_reheat_leak.sql",
+    "source_lines": 116,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "VLV-1": {
+    "sql_file": "vlv1_clg_valve_leak.sql",
+    "source_lines": 118,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "WX-1": {
+    "sql_file": "wx1_oa_spike.sql",
+    "source_lines": 102,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct"
+    ],
+    "timeline": true
+   },
+   "XS-CLIP": {
+    "sql_file": "xs_clip.sql",
+    "source_lines": 147,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct",
+     "assessment"
+    ],
+    "timeline": true
+   },
+   "XS-COPY": {
+    "sql_file": "xs_copy.sql",
+    "source_lines": 159,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "fault_pct",
+     "assessment"
+    ],
+    "timeline": true
+   },
+   "XS-MIX": {
+    "sql_file": "xs_mix.sql",
+    "source_lines": 135,
+    "output_columns": [
+     "equipment_id",
+     "fault_hours",
+     "covered_hours",
+     "active_hours",
+     "fault_pct",
+     "assessment"
+    ],
+    "timeline": true
+   },
+   "ZONE-COMFORT-PCT": {
+    "sql_file": "zone_comfort_pct.sql",
+    "source_lines": 35,
+    "output_columns": [
+     "equipment_id",
+     "comfort_pct"
+    ],
+    "timeline": false
+   }
+  }
+ }
+}

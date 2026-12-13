@@ -3,6 +3,12 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.1.1 (unreleased)
+
+### Other changes
+
+- SQL authoring safety net: one loader (`render_rule.load_rule_source`) now reads every rule's source for the default render, the tuning templates and the release zip's `render_rule.py`. `sql/fdd/timeline_pin.json` pins the 80 rules that produce a chart timeline and gives the reason for the 9 that do not; `build_sql_pack.py --check` fails if a rule edit drops or adds a timeline. No rule, pack or fault-hour change: the generated pack is byte-identical to 5.1.0.
+
 ## 5.1.0 - 2026-12-11 (app) / open-fdd 4.6.0 (PyPI)
 
 ### Upgrade
