@@ -42,6 +42,8 @@ PAIRS = [
     # needs no checkout
     ("sql/fdd/generated/pack-postgres.json", "open_fdd/data/pack-postgres.json"),
     ("sql/fdd/tuning_catalog.json", "open_fdd/data/tuning_catalog.json"),
+    # post-rule sensor-fault correlation SELECT (open_fdd.correlation)
+    ("sql/fdd/fault_correlation.sql", "open_fdd/data/fault_correlation.sql"),
 ]
 
 

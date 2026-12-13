@@ -19,6 +19,7 @@ Bundle layout (every text file LF, UTF-8):
     schema/core.duckdb.sql     the same tables for DuckDB (jsonb -> JSON, no identity, no partial index)
     schema/input_sample.sql    fdd.input_sample reference table (the column signature of input_contract.json "sources")
     schema/inputs.sql          the tables the rules read: history, weather, sensor_history, ... (input_contract.sql)
+    schema/fault_correlation.sql  post-rule overlap links (sql/fdd/fault_correlation.sql); not a rule and not a mask
     roles/openfdd-roles.json   the canonical role vocabulary the input names and units come from (unchanged bytes)
     templates/...              the unrendered templates and their renderer at their repo paths, for hosts that
                                re-render with other parameters: python templates/sql/fdd/render_rule.py FC1 --params '{}'
@@ -231,6 +232,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
     files["schema/core.duckdb.sql"] = core_duckdb(core)
     files["schema/input_sample.sql"] = input_sample_sql(contract)
     files["schema/inputs.sql"] = _text(CONTRACT_SQL)
+    files["schema/fault_correlation.sql"] = _text(ROOT / "sql" / "fdd" / "fault_correlation.sql")
     for rel in TEMPLATE_FILES + sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob(TEMPLATE_GLOB)):
         files[f"templates/{rel}"] = _text(ROOT / rel)
     # The canonical role vocabulary itself, byte for byte (its sha256 is in "files" like every other entry).
@@ -260,6 +262,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
         "sqlite_udfs": [],
         "schema": {"core": "schema/core.sql", "core_duckdb": "schema/core.duckdb.sql",
                    "input_sample": "schema/input_sample.sql", "inputs": "schema/inputs.sql",
+                   "fault_correlation": "schema/fault_correlation.sql",
                    "helpers": {"postgresql": "helpers/postgres.sql", "timescaledb": "helpers/postgres.sql",
                                "duckdb": "helpers/duckdb.sql"}},
         "input_tables": pg["contract"],

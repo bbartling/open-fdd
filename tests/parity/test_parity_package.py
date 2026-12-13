@@ -220,7 +220,9 @@ def test_policy_no_coverage_sensor_row_keeps_its_existing_semantics():
 
 def test_known_differences_are_scoped_and_documented():
     allk, stress, edge = known_differences("all"), known_differences("stress_only"), known_differences("edge")
-    assert len(allk) == 4 and set(stress) == {"VAV-REHEAT"} and not set(allk) & set(stress)
+    # #1910: CW-APR-1, CW-FAN-1 left "all"; VAV-REHEAT left "stress_only". Remaining: CHW-NOLOAD-1 and SV-RATE (all),
+    # VAV-1 and FCU-VALVE-PASS-CLG (edge).
+    assert set(allk) == {"CHW-NOLOAD-1", "SV-RATE"} and stress == {} and not set(allk) & set(edge)
     assert all(reason for reason in {**allk, **stress, **edge}.values())
     assert set(Policy.default("basic", stress=True).known) == set(allk) | set(stress)
     assert set(Policy.default("basic", stress=False).known) == set(allk)

@@ -2,7 +2,9 @@
 """SQL portability check: every rule of the shipped pack must transpile from PostgreSQL to each target dialect.
 
 The rules are written once, in portable PostgreSQL (sql/fdd/postgres/rules, rendered into
-sql/fdd/generated/pack-postgres.json). This check parses each rendered rule with sqlglot and generates it for every
+sql/fdd/generated/pack-postgres.json). The same check covers ``fault_correlation_sql`` when the pack
+ships it (``sql/fdd/fault_correlation.sql``); its window keys are ``ts_start`` and ``ts_end``, already
+filtered ``IS NOT NULL``. This check parses each rendered rule with sqlglot and generates it for every
 target with ``unsupported_level=RAISE``, so a construct a target cannot express fails here instead of on a customer's
 warehouse. It proves the SQL translates. It does not prove that the translation runs or gives the same answer; that
 is the job of the execution legs (DuckDB, PostgreSQL, Timescale, and later SQLite and DataFusion). The deny-lists
@@ -71,6 +73,13 @@ NOT_NULL_ORDER_KEYS = {
     "asof_kind": "a literal 0/1 tag in the weather as-of union (weather 0, history 1; #1927)",
     "discharge_air_volume_flow_rate": "FILTER-LOAD ranks it only WHERE discharge_air_volume_flow_rate IS NOT NULL",
     "effort": "FILTER-LOAD ranks it only WHERE effort IS NOT NULL",
+}
+
+# fault_correlation.sql windows only the rows that already passed WHERE ts_start/ts_end IS NOT NULL.
+# These names stay off the global list so a rule that orders by a nullable ts_start still fails.
+CORRELATION_ORDER_KEYS = {
+    "ts_start": "fault_correlation.sql: the window reads bounded, which keeps ts_start IS NOT NULL",
+    "ts_end": "fault_correlation.sql: the window reads bounded, which keeps ts_end IS NOT NULL",
 }
 
 # Functions a target lacks, checked on the SQL printed for the target. Reasons cite each engine's function list.
@@ -189,64 +198,76 @@ def _target_nulls_first(dialect, desc: bool) -> bool:
     return small != bool(desc)
 
 
-def check(pack: dict) -> dict:
+def statement_errors(name: str, sql: str, not_null_keys: dict) -> tuple[dict, list[str]]:
+    """Parse one PostgreSQL statement and transpile it. Returns the report entry and the failure lines."""
     import sqlglot
     from sqlglot import exp
     from sqlglot.dialects.dialect import Dialect
     from sqlglot.errors import ErrorLevel
 
+    errors: list[str] = []
+    entry = {"helpers": [], "unknown_functions": [], "nullable_order_keys": [], "targets": {}}
+    try:
+        trees = [t for t in sqlglot.parse(sql, read="postgres") if t is not None]
+    except Exception as exc:  # noqa: BLE001 - report every parse failure, not just the first
+        entry["parse_error"] = f"{type(exc).__name__}: {str(exc).splitlines()[0]}"
+        errors.append(f"{name}: does not parse as PostgreSQL")
+        return entry, errors
+    names = sorted({a.name.lower() for t in trees for a in t.find_all(exp.Anonymous)})
+    entry["helpers"] = [n for n in names if n in HELPERS]
+    entry["unknown_functions"] = [n for n in names if n not in HELPERS]
+    for n in entry["unknown_functions"]:
+        errors.append(f"{name}: function {n}() is neither SQL that sqlglot knows nor a listed pack helper")
+    nullable = sorted({od.this.sql("postgres") for t in trees for w in t.find_all(exp.Window)
+                       if w.args.get("order") for od in w.args["order"].expressions
+                       if od.this.sql("postgres") not in not_null_keys})
+    entry["nullable_order_keys"] = nullable
+    # sqlglot is not a reliable guard here: for ROW_NUMBER it writes NULLS LAST, for a windowed SUM it only logs a
+    # warning and drops it. So any window ordered by a key that is not declared NOT NULL fails on its own.
+    for key in nullable:
+        errors.append(f"{name}: window ORDER BY {key}, which may be NULL; NULL order differs between engines "
+                      "(filter it IS NOT NULL and add it to NOT_NULL_ORDER_KEYS with the reason)")
+    errors += join_shape_errors(name, trees)
+    written = set().union(*(_function_names(t) for t in trees)) if trees else set()
+    for target in TARGETS:
+        dialect = Dialect.get_or_raise(target)
+        for fn, why in DENY_SOURCE.get(target, {}).items():
+            if fn in written:
+                errors.append(f"{name} -> {target}: {fn}() is not available ({why})")
+        try:
+            parts = []
+            for tree in trees:
+                tree = tree.copy()
+                for od in tree.find_all(exp.Ordered):
+                    if od.this.sql("postgres") in not_null_keys:
+                        od.set("nulls_first", _target_nulls_first(dialect, od.args.get("desc")))
+                parts.append(tree.sql(dialect=dialect, unsupported_level=ErrorLevel.RAISE))
+            entry["targets"][target] = "ok"
+            deny = DENY_TARGET.get(target, {})
+            if deny:
+                printed = set().union(*(_function_names(sqlglot.parse_one(p, read=dialect)) for p in parts))
+                for fn in sorted(printed & deny.keys()):
+                    entry["targets"][target] = f"denied: {fn}"
+                    errors.append(f"{name} -> {target}: {fn}() is not available ({deny[fn]})")
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+            entry["targets"][target] = f"{type(exc).__name__}: {msg}"
+            errors.append(f"{name} -> {target}: {msg}")
+    return entry, errors
+
+
+def check(pack: dict) -> dict:
+    import sqlglot
+
     out = {"sqlglot": sqlglot.__version__, "targets": list(TARGETS), "rules": {}, "errors": []}
     for rid in sorted(pack["rules"]):
-        sql = pack["rules"][rid]["sql"]
-        entry = {"helpers": [], "unknown_functions": [], "nullable_order_keys": [], "targets": {}}
-        try:
-            trees = [t for t in sqlglot.parse(sql, read="postgres") if t is not None]
-        except Exception as exc:  # noqa: BLE001 - report every parse failure, not just the first
-            entry["parse_error"] = f"{type(exc).__name__}: {str(exc).splitlines()[0]}"
-            out["rules"][rid] = entry
-            out["errors"].append(f"{rid}: does not parse as PostgreSQL")
-            continue
-        names = sorted({a.name.lower() for t in trees for a in t.find_all(exp.Anonymous)})
-        entry["helpers"] = [n for n in names if n in HELPERS]
-        entry["unknown_functions"] = [n for n in names if n not in HELPERS]
-        for n in entry["unknown_functions"]:
-            out["errors"].append(f"{rid}: function {n}() is neither SQL that sqlglot knows nor a listed pack helper")
-        nullable = sorted({od.this.sql("postgres") for t in trees for w in t.find_all(exp.Window)
-                           if w.args.get("order") for od in w.args["order"].expressions
-                           if od.this.sql("postgres") not in NOT_NULL_ORDER_KEYS})
-        entry["nullable_order_keys"] = nullable
-        # sqlglot is not a reliable guard here: for ROW_NUMBER it writes NULLS LAST, for a windowed SUM it only logs a
-        # warning and drops it. So any window ordered by a key that is not declared NOT NULL fails on its own.
-        for key in nullable:
-            out["errors"].append(f"{rid}: window ORDER BY {key}, which may be NULL; NULL order differs between engines "
-                                 "(filter it IS NOT NULL and add it to NOT_NULL_ORDER_KEYS with the reason)")
-        out["errors"] += join_shape_errors(rid, trees)
-        written = set().union(*(_function_names(t) for t in trees))
-        for target in TARGETS:
-            dialect = Dialect.get_or_raise(target)
-            for fn, why in DENY_SOURCE.get(target, {}).items():
-                if fn in written:
-                    out["errors"].append(f"{rid} -> {target}: {fn}() is not available ({why})")
-            try:
-                parts = []
-                for tree in trees:
-                    tree = tree.copy()
-                    for od in tree.find_all(exp.Ordered):
-                        if od.this.sql("postgres") in NOT_NULL_ORDER_KEYS:
-                            od.set("nulls_first", _target_nulls_first(dialect, od.args.get("desc")))
-                    parts.append(tree.sql(dialect=dialect, unsupported_level=ErrorLevel.RAISE))
-                entry["targets"][target] = "ok"
-                deny = DENY_TARGET.get(target, {})
-                if deny:
-                    printed = set().union(*(_function_names(sqlglot.parse_one(p, read=dialect)) for p in parts))
-                    for fn in sorted(printed & deny.keys()):
-                        entry["targets"][target] = f"denied: {fn}"
-                        out["errors"].append(f"{rid} -> {target}: {fn}() is not available ({deny[fn]})")
-            except Exception as exc:  # noqa: BLE001
-                msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
-                entry["targets"][target] = f"{type(exc).__name__}: {msg}"
-                out["errors"].append(f"{rid} -> {target}: {msg}")
+        entry, errors = statement_errors(rid, pack["rules"][rid]["sql"], NOT_NULL_ORDER_KEYS)
         out["rules"][rid] = entry
+        out["errors"] += errors
+    extra = pack.get("fault_correlation_sql")
+    if isinstance(extra, str) and extra.strip():
+        _, errors = statement_errors("fault_correlation", extra, {**NOT_NULL_ORDER_KEYS, **CORRELATION_ORDER_KEYS})
+        out["errors"] += errors
     return out
 
 

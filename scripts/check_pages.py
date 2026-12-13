@@ -38,10 +38,10 @@ FORBIDDEN_NAV = tuple(d + "/" for d in INTERNAL_DIRS)
 DEFAULT_BUDGET = 800  # prose words per published page (tables, code, link targets excluded)
 BUDGETS = {
     # generated reference: one structured entry per rule; the prose is the per-rule description and the intro
-    "rules/sql-cookbook.md": 2850,   # honest count since #1769 (inequalities are prose; parity reasons live on parity.md); +3 zone comfort rules (#1991)
+    "rules/sql-cookbook.md": 2860,   # honest count since #1769 (inequalities are prose; parity reasons live on parity.md); +3 zone comfort rules (#1991); +RESET-1 constant-SP note (#1998)
     "rules/pandas-cookbook.md": 2750,  # +3 zone comfort rules (#1991); +XS-COPY coil_open_min (#2015). Generated reference
 }
-TOTAL_BUDGET = 12380  # prose words across every published page; +30 for SV-FLATLINE #2000 params/summary
+TOTAL_BUDGET = 12460  # 12447 (#2010) + SV-FLATLINE #2000 params/summary (actual 12451 after merge)
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 

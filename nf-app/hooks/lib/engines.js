@@ -288,6 +288,11 @@ async function createTimescale(pack, opts = {}) {
       const numeric = new Set(res.fields.filter((f) => NUMERIC_OIDS.has(f.dataTypeID)).map((f) => f.name));
       return res.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, numeric.has(k) && v != null ? Number(v) : v])));
     },
+    /** One statement on this session (fault correlation temp tables and the correlation SELECT). */
+    async exec(sql) {
+      const res = await client.query(sql);
+      return res.rows || [];
+    },
     /** Newest sample (epoch ms | null) of these points in the source table, any age (read-only). */
     newestSample: (uuids) => ts.newestSample(client, uuids),
     resultRow: (a) => ts.toResultRow({ engine: "timescale", pollSeconds: pack.poll_seconds, ruleHash: ruleHash(pack, a.ruleId),
@@ -501,6 +506,10 @@ async function createDuckDb(pack, opts = {}) {
       const rule = pack.rules[ruleId] ? ruleOf(ruleId, sql) : null;
       if (!rule || !rule.timeline_sql) return [];
       return runSql(ruleId, rule.timeline_sql, "timeline");
+    },
+    /** One statement on this connection. Does not require load(); fault correlation uses temp tables. */
+    async exec(sql) {
+      return duckRows(await conn.runAndReadAll(sql));
     },
     /**
      * sql/analytics/zone_satisfied_fraction.sql on this connection: samples = [{ zone_key, ts_ms, value }] (degC, finite),

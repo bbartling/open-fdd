@@ -185,11 +185,11 @@ def test_elapsed_hold_fragment_ships_in_zip_and_renders_byte_identical(unpacked,
     """5.1.1 PR 2: the shared elapsed_hold fragment is in LOADER_FILES, present in the zip, and expands identically."""
     sys.path.insert(0, str(ROOT / "sql" / "fdd"))
     import render_rule
-    frag_rel = "sql/fdd/postgres/fragments/elapsed_hold.sql"
-    assert frag_rel in render_rule.LOADER_FILES
-    shipped = unpacked / "templates" / frag_rel
-    assert shipped.is_file()
-    assert shipped.read_bytes() == (ROOT / frag_rel).read_bytes()
+    for frag_rel in render_rule.LOADER_FILES:
+        assert frag_rel.startswith("sql/fdd/postgres/fragments/")
+        shipped = unpacked / "templates" / frag_rel
+        assert shipped.is_file(), frag_rel
+        assert shipped.read_bytes() == (ROOT / frag_rel).read_bytes()
     # A migrated rule still expands to the same SQL as the committed pack (include -> fragment).
     spec_r = importlib.util.spec_from_file_location("zip_render_rule", unpacked / "templates" / "sql" / "fdd" / "render_rule.py")
     zr = importlib.util.module_from_spec(spec_r)
@@ -202,3 +202,22 @@ def test_elapsed_hold_fragment_ships_in_zip_and_renders_byte_identical(unpacked,
     # Manifest template paths use RULES_REL, not a hard-coded string.
     ahu = next(r for r in manifest["rules"] if r["rule_id"] == "AHU-DUCTHI")
     assert ahu["template"] == f"templates/{render_rule.RULES_REL}/ahu_ducthi.sql"
+
+
+def test_pilot_fragments_ship_in_zip_and_match_pack(unpacked):
+    """5.1.1 template pilot: every LOADER_FILES fragment ships; FCU-DAMPER-POS / FC1 render match the pack."""
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule
+    for frag_rel in render_rule.LOADER_FILES:
+        shipped = unpacked / "templates" / frag_rel
+        assert shipped.is_file(), frag_rel
+        assert shipped.read_bytes() == (ROOT / frag_rel).read_bytes()
+    spec_r = importlib.util.spec_from_file_location("zip_render_rule", unpacked / "templates" / "sql" / "fdd" / "render_rule.py")
+    zr = importlib.util.module_from_spec(spec_r)
+    spec_r.loader.exec_module(zr)
+    pack = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
+    for rid in ("FCU-DAMPER-POS", "FC1"):
+        assert zr.render(rid) == pack["rules"][rid]["sql"]
+        assert "{{>" not in zr.load_rule_source(
+            "fcu_damper_pos.sql" if rid == "FCU-DAMPER-POS" else "fc1_duct_static_low.sql"
+        )

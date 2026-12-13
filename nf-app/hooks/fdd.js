@@ -33,6 +33,11 @@
 // (ratio / count / window-statistic rules) keeps only its per-run status sample.
 // The fault_pct point, its uuid and its meaning are unchanged (FDD table, BACnet export, 5.0.1/5.0.2 readers).
 //
+// FAULT CORRELATION (layer 1). After the timelines for one equipment are computed, a portable SQL statement
+// (pack.fault_correlation_sql) links a downstream fault to an overlapping SV-RANGE, SV-FLATLINE or SV-SPIKE fault
+// on a role that rule reads. The link is stored as fddCorrelation on the result point and as diagnostics.correlation
+// on fdd.rule_result. The downstream fault hours and timeline stay as the rule wrote them. No equipment feeds walk.
+//
 // OCCUPANCY (5.0.3). A runnable rule that lists occupancy_status as OPTIONAL (VAV-1, ...) and has no bound occupancy_status point gets
 // occupancy_status synthesized onto its history rows before the SQL runs, from the site's saved weekly occupancy calendar
 // (OCC-CALENDAR in fdd.rule_config, the Overview editor; #1636), else the app option `schedule` (the same document as
@@ -95,6 +100,7 @@ const ruleTuning = require('./lib/rule-tuning.js');
 const zoneBand = require('./lib/zone-band.js');
 const SA = require('./lib/sql-analytics.js');
 const engineBuild = require('./lib/engine-build.js');
+const faultCorrelation = require('./lib/fault-correlation.js');
 // ---- shared code with the UI ------------------------------------------------------
 /** model.js + fdd.js run unchanged in a sandbox: one binding implementation for UI and hook. */
 function loadShared() {
@@ -387,7 +393,7 @@ const sensorResultUuid = (key, ruleId, seriesId) => nameUuid(`${key}:${ruleId}:$
 const OFDD_RESULT_ATTRS = Object.freeze([
   'fddStatus', 'fddOutput', 'unit', 'fddLastRun', 'fddCoverageHours', 'fddSensorFaultHours',
   'fddOccSource', 'fddReason', 'fddWindowHours', 'equipUuid', 'sensorRef', 'roleRef', 'fddSummary',
-  'fddOutputSince',
+  'fddOutputSince', 'fddCorrelation',
 ]);
 
 const FAULT_COLS = ['fault_pct', 'fault_hours'];
@@ -827,6 +833,7 @@ function staleRecord(rec, reason, runIso) {
   const attrs = { ...Object.fromEntries(OFDD_RESULT_ATTRS.map((k) => [k, ''])), ...(rec.attrs || {}) };
   attrs.fddCoverageHours = '';
   attrs.fddSensorFaultHours = '';
+  attrs.fddCorrelation = '';
   attrs.fddStatus = 'stale'; attrs.fddReason = reason; attrs.fddLastRun = runIso;
   return { uuid: rec.uuid, name: rec.name, layer: 'model', attrs };
 }
@@ -1215,6 +1222,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   if (engineNote) log(engineNote);
   const shared = loadShared();
   const pack = packIn || loadPack(kind);
+  const correlationRoles = faultCorrelation.rolesFromCatalog(shared.catalog);
   const step = pack.poll_seconds;
   const windowHours = Number(config.windowHours) > 0 ? Number(config.windowHours) : 24;
   const to = Math.floor(now / (step * 1e3)) * step * 1e3;
@@ -1476,6 +1484,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         const records = [];
         const values = [];
         const timelines = [];         // { records, series } per fault rule with a timeline_sql
+        const corrIntervals = [];     // confirmed fault intervals for the post-rule correlation SELECT
         const dbRows = [];            // timescale: rows for fdd.rule_result
         tuning.forEquip(siteId, equipId);                         // keep SV-LIMITS summary counter / validation up to date
         for (const r of runnable) {
@@ -1572,6 +1581,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           if (out.kind === 'fault' && !noProof && !config.dryRun && engine.timeline && pack.rules[r.rule.id].timeline_sql) {
             try {
               const timelineRows = await engine.timeline(r.rule.id, tunedHere ? { sql: tunedHere.sql, timeline_sql: tunedHere.timeline_sql } : undefined);
+              corrIntervals.push(...faultCorrelation.intervalsFromTimeline(r.rule.id, timelineRows, equipId));
               const sensorTimelineRows = timelineRows?.some((x) => x.series_id) ? timelineRows : null;
               if (sensorTimelineRows) {
                 const timelineBySeries = new Map();
@@ -1633,6 +1643,15 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
               summary.errors++;
               log(`${equipId} ${r.rule.id} timeline: ${errText(e)}`);
             }
+          }
+        }
+        if (!config.dryRun && corrIntervals.length && typeof engine.exec === 'function' && pack.fault_correlation_sql) {
+          try {
+            const links = await faultCorrelation.correlate(engine, pack.fault_correlation_sql, corrIntervals, correlationRoles);
+            faultCorrelation.applyLinks(records, dbRows, links);
+          } catch (e) {
+            summary.errors++;
+            log(`${equipId} fault correlation: ${errText(e)}`);
           }
         }
         if (config.dryRun) continue;

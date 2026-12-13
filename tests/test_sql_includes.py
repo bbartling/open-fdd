@@ -46,7 +46,71 @@ def test_elapsed_hold_include_expands_to_canonical_cte():
     assert "elapsed_hold AS (" in text
     # Leading fragment header is stripped; contract comments do not appear in expanded SQL.
     assert "Shared forward sample-and-hold" not in text
-    # Untouched non-equivalent rules still inline their own CTE (no include).
-    raw = (render_rule.RULES_DIR / "zone_rh.sql").read_text(encoding="utf-8")
+    # A rule that still needs a non-equivalent hold keeps its own inline CTE (no include).
+    raw = (render_rule.RULES_DIR / "vav4_damper_full_open.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw
     assert "elapsed_hold AS (" in raw
+
+
+def test_pilot_rules_expand_shared_output_wrappers():
+    """5.1.1 template pilot (#1943): FCU-DAMPER-POS and FC1 expand fan-on / streak / output fragments."""
+    fcu = render_rule.load_rule_source("fcu_damper_pos.sql")
+    fc1 = render_rule.load_rule_source("fc1_duct_static_low.sql")
+    assert "{{>" not in fcu and "{{>" not in fc1
+    # Screening shape: ELSE 0 fan-on, confirm streak, simple final + SELECT.
+    assert "ELSE 0" in fcu and "END AS fan_on" in fcu
+    assert "ranked AS (" in fcu and "final AS (" in fcu
+    assert "FROM final" in fcu and "GROUP BY equipment_id" in fcu
+    assert "active_hours" not in fcu
+    # Gated shape: ELSE NULL fan-on, run-proof rp, mode_stable, gated cov SELECT.
+    assert "ELSE NULL" in fc1 and "END AS fan_on" in fc1
+    assert "rp AS (" in fc1 and "no_run_proof" in fc1
+    assert "MODE_DELAY_ROWS_PRECEDING" in fc1
+    assert "proof_active" in fc1 and "active_hours" in fc1
+    assert "FROM final f" in fc1
+    # Fragment headers stay out of expanded SQL.
+    assert "Shared fan-on CASE" not in fcu and "Shared fan-on CASE" not in fc1
+    assert "Shared fault-confirmation streak" not in fcu
+    # Every pilot fragment is registered for the rules zip.
+    names = (
+        "fan_on_else_0", "fan_on_else_null", "mode_stable", "confirm_streak", "run_proof_rp_fan",
+        "final_confirmed", "final_confirmed_proof_active", "output_simple", "output_gated_cov",
+        "require_occupied_off",
+    )
+    for name in names:
+        rel = f"{render_rule.FRAGMENTS_REL}/{name}.sql"
+        assert rel in render_rule.LOADER_FILES
+        assert (render_rule.FRAGMENTS_DIR / f"{name}.sql").is_file()
+
+
+def test_pilot_authored_sources_use_includes_not_inline_boilerplate():
+    fcu = (render_rule.RULES_DIR / "fcu_damper_pos.sql").read_text(encoding="utf-8")
+    fc1 = (render_rule.RULES_DIR / "fc1_duct_static_low.sql").read_text(encoding="utf-8")
+    for marker in ("{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_0}}", "{{> final_confirmed}}", "{{> output_simple}}"):
+        assert marker in fcu
+    for marker in (
+        "{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_null}}", "{{> mode_stable}}",
+        "{{> run_proof_rp_fan}}", "{{> final_confirmed_proof_active}}", "{{> output_gated_cov}}",
+    ):
+        assert marker in fc1
+    # Mechanical fault predicates stay in the rule file.
+    assert "dcmd - dpos > {{POSITION_ERROR}}" in fcu
+    assert "discharge_air_static_pressure < discharge_air_static_pressure_setpoint - {{EPS_DSP}}" in fc1
+
+
+def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate():
+    """#2026: ZONE-TEMP-SP / ZONE-CO2-HI / ZONE-RH expand the three shared fragments."""
+    for name in ("zone_temp_sp.sql", "zone_co2_hi.sql", "zone_rh.sql"):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert "{{> elapsed_hold}}" in raw
+        assert "{{> confirm_streak}}" in raw
+        assert "{{> require_occupied_off}}" in raw
+        expanded = render_rule.load_rule_source(name)
+        assert "{{>" not in expanded
+        assert "elapsed_hold AS (" in expanded
+        assert "lagged AS (" in expanded
+        assert "streak_elapsed" in expanded
+        assert "has_occupancy = 0" in expanded
+        assert "Shared forward sample-and-hold" not in expanded
+        assert "Shared fault-confirmation streak" not in expanded
+        assert "Shared occupied-gate arms" not in expanded

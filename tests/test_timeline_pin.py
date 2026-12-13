@@ -75,13 +75,25 @@ def test_check_timeline_pin_covers_every_branch(tmp_path):
 
 
 def test_renaming_fc1_final_cte_fails_the_build(tmp_path, monkeypatch):
+    """Renaming the shared final CTE (pilot fragment) must drop FC1's timeline and fail the pin."""
     scratch = tmp_path / "rules"
+    frags = tmp_path / "fragments"
     shutil.copytree(render_rule.RULES_DIR, scratch)
-    fc1 = scratch / "fc1_duct_static_low.sql"
-    text = fc1.read_text(encoding="utf-8")
-    assert text.count("final AS (") == 1 and "FROM final f" in text
-    fc1.write_text(text.replace("final AS (", "final_rows AS (").replace("FROM final f", "FROM final_rows f"), encoding="utf-8")
+    shutil.copytree(render_rule.FRAGMENTS_DIR, frags)
+    final_frag = frags / "final_confirmed_proof_active.sql"
+    out_frag = frags / "output_gated_cov.sql"
+    assert "final AS (" in final_frag.read_text(encoding="utf-8")
+    assert "FROM final f" in out_frag.read_text(encoding="utf-8")
+    final_frag.write_text(
+        final_frag.read_text(encoding="utf-8").replace("final AS (", "final_rows AS ("),
+        encoding="utf-8",
+    )
+    out_frag.write_text(
+        out_frag.read_text(encoding="utf-8").replace("FROM final f", "FROM final_rows f"),
+        encoding="utf-8",
+    )
     monkeypatch.setattr(render_rule, "RULES_DIR", scratch)
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", frags)
     with pytest.raises(bsp.BuildError) as err:
         bsp.build()
     assert "FC1: pinned timeline rule, but the parser found no timeline" in str(err.value)

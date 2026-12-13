@@ -751,11 +751,17 @@ def run_cookbook_rule(
             )
 
         if rule.id == "ZONE-RH":
-            # #1991: an air handler (return-air RH, no zone sensor) with no fan point bound cannot prove the fan: not assessed,
+            # #1991 / #2026: no humidity role at all → SKIPPED (SQL fault_hours NULL when SUM(assessed)=0).
+            # An air handler (return-air RH, no zone sensor) with no fan point bound cannot prove the fan: not assessed,
             # as the SQL (fault_hours NULL). A zone sensor path is unchanged.
             def _any(col):
                 return col in d.columns and bool(pd.to_numeric(d[col], errors="coerce").notna().any())
 
+            if not _any("zone_air_relative_humidity") and not _any("return_air_relative_humidity"):
+                return skipped(
+                    rule.id, equipment_id, ["zone_air_relative_humidity|return_air_relative_humidity"],
+                    site_id=sid, building_id=bid, equipment_type=eq_type, params_fingerprint=fp,
+                )
             if not _any("zone_air_relative_humidity") and _any("return_air_relative_humidity")                     and not _any("supply_fan_operating_status") and not _any("supply_fan_command"):
                 return skipped(
                     rule.id, equipment_id, ["supply_fan_operating_status|supply_fan_command"],

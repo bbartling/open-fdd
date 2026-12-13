@@ -190,9 +190,16 @@ const FAULTS = [
 for (const [eq, rule, fn] of FAULTS) {
   const e = equips.find((x) => x.id === eq);
   const uuid = uuidOf(`result/${eq}/${rule}`);
+  const symptom = eq === "AHU-1" && rule === "OAT-METEO" ? {
+    fddCorrelation: JSON.stringify({
+      kind: "secondary_symptom",
+      causes: [{ rule_id: "SV-RANGE", role: "outdoor_air_intake_temperature", series_id: "AHU-1.outdoor_air_intake_temperature",
+        overlap_start: "2026-01-05T08:00:00Z", overlap_end: "2026-01-05T10:00:00Z" }],
+    }),
+  } : {};
   records.push({ uuid, name: `${eq}/${rule}`, layer: "default", pointType: "POINT", attrs: {
     dis: `${eq} ${rule}`, markers: "point,his,fault,fdd", kind: "Number", unit: "%",
-    siteRef: sites[e.site].id, equipRef: eq, ruleRef: rule, fddWindowHours: "24" } });
+    siteRef: sites[e.site].id, equipRef: eq, ruleRef: rule, fddWindowHours: "24", ...symptom } });
   signals.set(uuid, (t) => fn(Math.floor(t / 3600e3) * 3600e3));
 }
 const withLatest = (r) => (signals.has(r.uuid) ? { ...r, latestValue: { ts: new Date(NOW).toISOString(), double: signals.get(r.uuid)(NOW) } } : r);
