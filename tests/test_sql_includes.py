@@ -29,10 +29,23 @@ def test_expand_includes_rejects_nested_fragment(tmp_path, monkeypatch):
         render_rule._expand_includes("{{> outer}}", "probe.sql")
 
 
+def test_expand_includes_rejects_malformed_markers():
+    for bad in ("{{> ../x}}", "{{>elapsed_hold-x}}", "{{> elapsed hold}}", "{{> }}"):
+        with pytest.raises(ValueError, match="malformed include"):
+            render_rule._expand_includes(f"SELECT 1,\n{bad},\nSELECT 2", "probe.sql")
+
+
+def test_expand_includes_rejects_unclosed_marker():
+    with pytest.raises(ValueError, match="unclosed or leftover include marker"):
+        render_rule._expand_includes("WITH x AS (SELECT 1),\n{{> elapsed_hold", "probe.sql")
+
+
 def test_elapsed_hold_include_expands_to_canonical_cte():
     text = render_rule.load_rule_source("ahu_ducthi.sql")
     assert "{{>" not in text
     assert "elapsed_hold AS (" in text
+    # Leading fragment header is stripped; contract comments do not appear in expanded SQL.
+    assert "Shared forward sample-and-hold" not in text
     # Untouched non-equivalent rules still inline their own CTE (no include).
     raw = (render_rule.RULES_DIR / "zone_rh.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw

@@ -566,6 +566,43 @@ def rule_tuning_templates(catalog, pg_rules):
                                     "note": r["legacy_parameters"].get("note", "")}
     return {"version": 1, "runtime_defaults": runtime_defaults, "rules": rules}
 
+def _no_timeline_duplicate_ids(pin_text, pin_ref):
+    """Problems for duplicate keys inside the no_timeline object only (JSON keeps the last otherwise)."""
+    marker = '"no_timeline"'
+    start = None
+    idx = 0
+    while True:
+        found = pin_text.find(marker, idx)
+        if found < 0:
+            break
+        colon = pin_text.find(":", found + len(marker))
+        if colon < 0:
+            break
+        pos = colon + 1
+        while pos < len(pin_text) and pin_text[pos] in " \t\r\n":
+            pos += 1
+        if pos < len(pin_text) and pin_text[pos] == "{":
+            start = pos
+            break
+        idx = found + len(marker)
+    if start is None:
+        return []
+    dups = []
+
+    def hook(pairs):
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                dups.append(key)
+            out[key] = value
+        return out
+
+    json.JSONDecoder(object_pairs_hook=hook).raw_decode(pin_text, start)
+    if not dups:
+        return []
+    return [f"duplicate id(s) in no_timeline of {pin_ref}: {', '.join(sorted(set(dups)))}"]
+
+
 def check_timeline_pin(pg_rules, pin_path=None):
     """Problems (strings) where the pack's timelines differ from sql/fdd/timeline_pin.json.
 
@@ -573,21 +610,9 @@ def check_timeline_pin(pg_rules, pin_path=None):
     (and the timeline parity test skips such rules). The pin makes that a build failure in both directions."""
     pin_file = Path(pin_path) if pin_path is not None else TIMELINE_PIN
     pin_ref = str(pin_file)
-    problems = []
-
-    def _pairs(pairs):
-        """Build a dict; record duplicate keys when the object is no_timeline (rule_id -> reason strings)."""
-        out, dups = {}, []
-        for key, value in pairs:
-            if key in out:
-                dups.append(key)
-            out[key] = value
-        # no_timeline is the only object whose values are all reason strings; other objects mix lists/objects.
-        if dups and out and all(isinstance(v, str) for v in out.values()):
-            problems.append(f"duplicate id(s) in no_timeline of {pin_ref}: {', '.join(sorted(set(dups)))}")
-        return out
-
-    pin = json.loads(pin_file.read_text(encoding="utf-8"), object_pairs_hook=_pairs)
+    pin_text = pin_file.read_text(encoding="utf-8")
+    pin = json.loads(pin_text)
+    problems = _no_timeline_duplicate_ids(pin_text, pin_ref)
     timeline_rules = pin["timeline_rules"]
     intentional = pin["no_timeline"]
     listed = set(timeline_rules)

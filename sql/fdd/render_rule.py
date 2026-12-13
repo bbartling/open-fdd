@@ -32,6 +32,8 @@ _SPIKE_SCALE = {"absolute_temperature": "{{SPIKE_SCALE_TEMPERATURE}}", "relative
 # (scripts/nf/build_sql_pack.py rule_tuning_templates) and the standalone renderer in the release zip (templates/ ships
 # this file plus RULE_SOURCE_GLOB and LOADER_FILES). It returns the structurally expanded SQL with every {{TOKEN}} still
 # in place. Structural includes use {{> name}} and expand from FRAGMENTS_DIR (one level; no nesting).
+# Authored rule .sql files with {{> ...}} / {{TOKEN}} are templates; the expanded SQL in the generated pack
+# (and render()/render_rule.py output) is the runnable form for DuckDB and PostgreSQL/Timescale.
 RULES_DIR = ROOT / 'postgres' / 'rules'
 RULES_REL = RULES_DIR.relative_to(REPO_ROOT).as_posix()           # single source for the rules directory path
 RULE_SOURCE_GLOB = f'{RULES_REL}/*.sql'                           # repo-relative, what the release zip ships under templates/
@@ -39,25 +41,45 @@ FRAGMENTS_DIR = ROOT / 'postgres' / 'fragments'
 FRAGMENTS_REL = FRAGMENTS_DIR.relative_to(REPO_ROOT).as_posix()
 # Repo-relative non-rule files the loader needs (shared SQL fragments). Tuple so callers cannot mutate it.
 LOADER_FILES = (f'{FRAGMENTS_REL}/elapsed_hold.sql',)
-_INCLUDE_RE = re.compile(r'\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}')
+# Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
+_INCLUDE_MARKER_RE = re.compile(r'\{\{>[^}]*\}\}')
+_INCLUDE_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 _BARE_NAME_RE = re.compile(r'^[A-Za-z0-9_]+\.sql$')
+
+def _fragment_sql(path):
+    """Fragment file body with a leading -- comment header stripped so docs do not change expanded SQL."""
+    lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped == '' or stripped.startswith('--'):
+            i += 1
+            continue
+        break
+    return ''.join(lines[i:]).rstrip('\n')
 
 def _expand_includes(text, source_name):
     """Replace each {{> fragment}} with the fragment body. Fragments may not include other fragments."""
     out, pos = [], 0
-    for match in _INCLUDE_RE.finditer(text):
+    for match in _INCLUDE_MARKER_RE.finditer(text):
         out.append(text[pos:match.start()])
-        name = match.group(1)
+        marker = match.group(0)
+        name = marker[3:-2].strip()  # between '{{>' and '}}'
+        if not _INCLUDE_NAME_RE.fullmatch(name):
+            raise ValueError(f'malformed include {marker!r} in {source_name}')
         path = FRAGMENTS_DIR / f'{name}.sql'
-        if path.name != f'{name}.sql' or not path.is_file():
+        if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
             raise ValueError(f'unknown fragment {name!r} included from {source_name}')
-        body = path.read_text(encoding='utf-8')
-        if _INCLUDE_RE.search(body):
+        body = _fragment_sql(path)
+        if _INCLUDE_MARKER_RE.search(body) or '{{>' in body:
             raise ValueError(f'nested include in fragment {name!r} (included from {source_name})')
-        out.append(body.rstrip('\n'))
+        out.append(body)
         pos = match.end()
     out.append(text[pos:])
-    return ''.join(out)
+    result = ''.join(out)
+    if '{{>' in result:
+        raise ValueError(f'unclosed or leftover include marker in {source_name}')
+    return result
 
 def load_rule_source(sql_file):
     """Structurally expanded SQL of one rule file (bare name under postgres/rules/), numeric tokens intact."""
