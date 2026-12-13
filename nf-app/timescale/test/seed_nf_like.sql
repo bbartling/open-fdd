@@ -33,6 +33,7 @@ CREATE TEMP TABLE roles (role text, unit text);
 INSERT INTO roles VALUES
   ('discharge_air_temperature', 'degF'), ('sat_aux', 'degF'), ('discharge_air_temperature_setpoint', 'degF'), ('return_air_temperature', 'degF'), ('mixed_air_temperature', 'degF'), ('outdoor_air_intake_temperature', 'degF'), ('outdoor_air_intake_relative_humidity', '%RH'),
   ('zone_air_temperature', 'degF'), ('discharge_air_static_pressure', 'in h₂0'), ('discharge_air_static_pressure_setpoint', 'inH2O'), ('supply_fan_operating_status', ''), ('supply_fan_command', '%'),
+  ('supply_fan_speed_command', '%'),
   ('outdoor_air_intake_damper_position_command', '%'), ('heating_valve_position_command', '%'), ('cooling_valve_position_command', '%');
 
 INSERT INTO public.points
@@ -55,6 +56,7 @@ SELECT md5('AHU-1/' || r.role)::uuid, g.t,
                                  ELSE 1.5 + s.nz * 0.03 END
     WHEN 'supply_fan_operating_status' THEN CASE WHEN s.fan_on THEN 1 ELSE 0 END
     WHEN 'supply_fan_command'    THEN CASE WHEN NOT s.fan_on THEN 0 WHEN g.d BETWEEN 10 AND 12 THEN 100 ELSE 60 + 10 * sin(g.d) END
+    WHEN 'supply_fan_speed_command' THEN CASE WHEN NOT s.fan_on THEN 0 WHEN g.d BETWEEN 10 AND 12 THEN 100 ELSE 60 + 10 * sin(g.d) END
     WHEN 'outdoor_air_intake_damper_position_command' THEN CASE WHEN NOT s.fan_on THEN 0 ELSE least(100, greatest(15, 20 + 80 * (s.oa - 50) / 30.0)) END
     WHEN 'heating_valve_position_command' THEN CASE WHEN s.fan_on AND s.oa < 50 THEN least(100, (55 - s.oa) * 4) ELSE 0 END
     WHEN 'cooling_valve_position_command' THEN CASE WHEN s.fan_on AND s.oa > 65 THEN least(100, (s.oa - 60) * 5)
