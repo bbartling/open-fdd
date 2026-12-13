@@ -11,6 +11,9 @@ const ts = require("../hooks/lib/timescale.js");
 test("coreInstallAction covers current, behind, modern-without-meta, and mixed", () => {
   assert.equal(ts.coreInstallAction(6, { core_version: 5, shape: "modern" }), "none");
   assert.equal(ts.coreInstallAction(6, { core_version: 5, shape: "legacy" }), "none");
+  assert.equal(ts.coreInstallAction(3, { core_version: 5, shape: "empty" }), "install");
+  assert.equal(ts.coreInstallAction(3, { core_version: 5, shape: "legacy" }), "install");
+  assert.equal(ts.coreInstallAction(3, { core_version: 5, shape: "mixed" }), "refuse");
   assert.equal(ts.coreInstallAction(4, { core_version: null, shape: "legacy" }), "install");
   assert.equal(ts.coreInstallAction(6, { core_version: null, shape: "modern" }), "core");
   assert.equal(ts.coreInstallAction(6, { core_version: null, shape: "empty" }), "core");
@@ -55,4 +58,32 @@ test("ensureTimescaleSchema applies core.sql for a current schema with no core_v
     return true;
   });
   assert.equal(mixed.sql.some((s) => s.includes("CREATE TABLE IF NOT EXISTS fdd.point")), false);
+});
+
+test("schema_version 3 with core_version 5 still runs install.sql and the version advances", async () => {
+  let version = 3;
+  const client = {
+    async query(text) {
+      const s = String(text);
+      if (s.includes("INSERT INTO openfdd.config (key, value) VALUES ('schema_version', to_jsonb(6))")) {
+        version = 6;
+        return { rows: [] };
+      }
+      if (s.includes("WHERE key IN ('job_registered'")) return { rows: [{ key: "schema_version", value: version }] };
+      if (s.includes("to_regclass('openfdd.config') AS r")) return { rows: [{ r: "openfdd.config" }] };
+      if (s.includes("WHERE key = 'schema_version'") && !s.includes("to_regprocedure")) {
+        return { rows: [{ value: version, schema_version: version }] };
+      }
+      if (s.includes("to_regprocedure")) {
+        return { rows: [{ fn: "fdd.core_migration_status()", conf: "openfdd.config", meta: "fdd.schema_meta", point: "fdd.point", cfg: "fdd.rule_config" }] };
+      }
+      if (s.includes("FROM fdd.core_migration_status()")) {
+        return { rows: [{ schema_version: version, core_version: 5, point_legacy: 0, point_modern: 0, config_legacy: 0, config_modern: 0, shape: "empty" }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const applied = await ts.ensureTimescaleSchema(client);
+  assert.equal(applied.action, "install");
+  assert.equal(await ts.schemaVersion(client), 6);
 });

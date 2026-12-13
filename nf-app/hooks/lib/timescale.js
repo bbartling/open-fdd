@@ -192,15 +192,16 @@ async function coreMigrationStatus(client) {
 }
 
 /**
- * What to run before a Timescale load. 'none' = core_version is already current.
- * 'refuse' = mixed rows, do not rescale. 'install' = schema_version is behind (full install.sql).
+ * What to run before a Timescale load. 'refuse' = mixed rows, do not rescale.
+ * 'install' = schema_version is behind (full install.sql), even when core_version is already 5.
+ * 'none' = schema is current and core_version is already current.
  * 'core' = schema is current but fdd.schema_meta is missing or older than core_version 5 (core.sql only).
  */
 function coreInstallAction(schemaVersion, status) {
   const core = status && status.core_version != null && status.core_version !== "" ? Number(status.core_version) : null;
-  if (core != null && core >= CORE_VERSION) return "none";
   if (status && status.shape === "mixed") return "refuse";
   if ((Number(schemaVersion) || 0) < SCHEMA_VERSION) return "install";
+  if (core != null && core >= CORE_VERSION) return "none";
   return "core";
 }
 
