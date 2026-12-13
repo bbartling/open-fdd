@@ -1422,7 +1422,7 @@ Low OA fraction
 
 ### RESET-1 {#reset-1}
 
-SAT reset not tracking outdoor air
+SAT reset not tracking outdoor air (constant SP = no reset; #1998)
 
 **Priority** P0 · **Equipment** `ahu` · **Confirm** 15 min · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/reset1_sat_oa_reset.sql) · [pandas twin](pandas-cookbook.html#reset-1)
 

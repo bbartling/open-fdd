@@ -6362,7 +6362,7 @@
     {
       "confirm_seconds": 900,
       "delete_python_candidate": false,
-      "description": "SAT reset not tracking outdoor air",
+      "description": "SAT reset not tracking outdoor air (constant SP = no reset; #1998)",
       "equipment_kinds": [
         "ahu"
       ],
