@@ -141,9 +141,10 @@ Data checks: oa_bias file minus fault-free OAT: median +0.00 °C; coi_bias_4 fil
 
 ## What the numbers say
 
-- **No method is good on its own.** The untuned rule pack flags 92 % of fault-free hours (design-level advisories that
-  fire on the healthy unit: RESET-1 for the fixed SAT setpoint, ECON-4 and OA-1 for the 10 % minimum OA), so its 90 %
-  TPR means nothing. Silencing those three (`rules (tuned)`) gives 3.1 % FPR and 36.4 % mean TPR.
+- **No method is good on its own.** The untuned rule pack flags most fault-free hours (design-level advisories that
+  fire on the healthy unit: ECON-4 and OA-1 for the 10 % minimum OA; RESET-1 was the same for a fixed SAT setpoint
+  until #1998, which treats a constant SP as no reset rather than a tracking fault), so its 90 % TPR means nothing.
+  Silencing the remaining false alarms (`rules (tuned)`) gives 3.1 % FPR and 36.4 % mean TPR.
 - **Gray-box residuals beat the tuned rules** at about the same FPR (3.2 % vs 3.1 %): 43.3 % mean TPR, much better on
   the damper stuck at 75 % (87.7 % vs 57.9 %) and the SAT bias -4 °C (100 % vs 44.9 %), but worse on the stuck valve
   (7.7 % vs 45.4 %), the damper stuck at minimum (41.9 % vs 44.8 %) and the OAT-bias file (2.3 % vs 12.2 %).
@@ -294,12 +295,13 @@ files that miss the strong tier are the slow ones: `oa_bias_4` (first run at 125
 | `coi_leakage_050` | Cooling valve leaking | yes | no | 174.58 | FC8 +70 | - | 0.9 % / 5.6 % |
 
 False alarms on the fault-free file, top 10 of 12 rules above 0 h (`Off-schedule` = fan running while `SYS_CTL` reads
-0, about 490 h a year in the simulation):
+0, about 490 h a year in the simulation). RESET-1 was 3071 h/yr (59.8 % of run hours, 315 episodes) before #1998;
+with the constant-SP gate it is 0 h on this file:
 
 | Rule | False-alarm h/yr | Episodes/yr | % of run hours | Off-schedule h |
 |---|---|---|---|---|
 | SV-FLATLINE | 3650 | 771 | 71.1 | 0 |
-| RESET-1 | 3071 | 315 | 59.8 | 0 |
+| RESET-1 | 0 | 0 | 0 | 0 |
 | ECON-4 | 2386 | 452 | 46.5 | 0 |
 | OA-1 | 2347 | 444 | 45.7 | 0 |
 | CMD-1 | 485 | 56 | 9.4 | 485 |
