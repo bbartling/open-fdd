@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "doc": "SV-FLATLINE control-context map (#2000). A flat window on a mapped sensor is exempt only when the setpoint is bound and |sensor-sp| stays within track_tol for the whole flatline window, and at least one mapped actuator is bound and moves by at least actuator_move (PERCENT) on the wide history timeline. Unbound setpoint or actuators never exempt (conservative). Roles absent from this map keep the span-only flatline test. flat_tol remains the orthogonal span tolerance (sensor resolution / deadband band).",
+  "sensors": {
+    "discharge_air_temperature": {
+      "setpoint": "discharge_air_temperature_setpoint",
+      "actuators": [
+        "cooling_valve_position_command",
+        "heating_valve_position_command",
+        "outdoor_air_intake_damper_position_command"
+      ]
+    },
+    "zone_air_temperature": {
+      "setpoint": "zone_air_temperature_setpoint",
+      "actuators": [
+        "terminal_unit_heating_valve_position_command",
+        "damper_position_command"
+      ]
+    },
+    "supply_chilled_water_temperature": {
+      "setpoint": "supply_chilled_water_temperature_setpoint",
+      "actuators": [
+        "cooling_valve_position_command"
+      ]
+    }
+  }
+}

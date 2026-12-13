@@ -123,7 +123,7 @@ def test_option_a_skip_is_registry_driven_and_shared():
     """#2008 Option A: skip_required expands COUNT(role)=0 from the catalog; occupancy when require_occupied is a parameter."""
     for name in (
         "vav1_comfort_fault.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql",
-        "trim1_duct_static.sql", "vav_reheat_leak.sql",
+        "trim1_duct_static.sql", "vav_reheat_leak.sql", "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql",
     ):
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         assert "{{> skip_required}}" in raw, name
@@ -139,3 +139,13 @@ def test_option_a_skip_is_registry_driven_and_shared():
     assert "COUNT(discharge_air_static_pressure_reset_request_count) = 0" in trim
     leak = render_rule.render("VAV-REHEAT-LEAK")
     assert "COUNT(discharge_air_volume_flow_rate) = 0" in leak
+    for rid in ("ECON-4", "OA-1"):
+        sql = render_rule.render(rid)
+        assert "COUNT(mixed_air_temperature) = 0" in sql
+        assert "COUNT(return_air_temperature) = 0" in sql
+        assert "COUNT(outdoor_air_intake_temperature) = 0" in sql
+        assert "skip_equipment" in sql
+    # SV-FLATLINE required_roles is empty: Option A does not apply (no skip CTE).
+    flat = (render_rule.RULES_DIR / "sv_flatline.sql").read_text(encoding="utf-8")
+    assert "{{> skip_required}}" not in flat
+    assert "skip_equipment" not in render_rule.render("SV-FLATLINE")

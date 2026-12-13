@@ -27,6 +27,7 @@ from open_fdd.rules.mode_delay import (
 )
 from open_fdd.rules.sensor_sweep_catalog import (
     ASSESSABLE_ROLES_BY_SWEEP,
+    FLATLINE_CONTROL_MAP,
     limits_for_haystack_role,
     quantity_for_haystack_role,
     stale_tolerance_for_role,
@@ -427,6 +428,27 @@ def _elapsed_segments(
     return out
 
 
+def _actuator_range_at(
+    actuator: pd.Series,
+    *,
+    times: np.ndarray,
+    current: float,
+    cutoff_width: float,
+) -> float | None:
+    """MAX-MIN of ``actuator`` over ``[current - cutoff_width, current]`` on its own timeline (#2000)."""
+    vals = pd.to_numeric(actuator, errors="coerce")
+    if not isinstance(vals.index, pd.DatetimeIndex) or not len(vals):
+        return None
+    act_times = _index_epoch_seconds(vals.index)
+    act_values = vals.to_numpy(dtype="float64")
+    lo = float(current) - float(cutoff_width)
+    mask = (act_times >= lo) & (act_times <= float(current)) & np.isfinite(act_values)
+    if not mask.any():
+        return None
+    window = act_values[mask]
+    return float(np.max(window) - np.min(window))
+
+
 def _window_flatline_mask(
     series: pd.Series,
     *,
@@ -435,8 +457,17 @@ def _window_flatline_mask(
     max_silence_hours: float,
     poll: float = 300.0,
     gate: pd.Series | None = None,
+    setpoint: pd.Series | None = None,
+    actuators: list[pd.Series] | None = None,
+    track_tol: float = 0.5,
+    actuator_move: float = 2.0,
 ) -> pd.Series:
-    """Detect stable values over elapsed sample-hold windows without crossing gaps."""
+    """Detect stable values over elapsed sample-hold windows without crossing gaps.
+
+    When ``setpoint`` and ``actuators`` are provided (mapped roles, #2000), a flat window that
+    tracks the setpoint within ``track_tol`` while at least one actuator moves by
+    ``actuator_move`` (PERCENT) on its own timeline is exempted (not a fault).
+    """
     s = pd.to_numeric(series, errors="coerce")
     result = _false(s.index)
     valid, times = _valid_series_times(s, poll)
@@ -446,6 +477,12 @@ def _window_flatline_mask(
     cutoff_width = max(0.0, float(hours)) * 3600.0
     max_silence = max(0.0, float(max_silence_hours)) * 3600.0
     gate_values = gate.reindex(valid.index).fillna(False).to_numpy(dtype=bool) if gate is not None else None
+    sp = pd.to_numeric(setpoint, errors="coerce") if setpoint is not None else None
+    if sp is not None:
+        sp = sp.reindex(valid.index)
+    act_list = list(actuators or [])
+    track_limit = float(track_tol)
+    move_limit = float(actuator_move)
     segment_start = 0
     left = 0
     flags = np.zeros(len(valid), dtype=bool)
@@ -468,8 +505,24 @@ def _window_flatline_mask(
         if lo > segment_start and first_epoch > cutoff and times[lo - 1] <= cutoff:
             window_values = np.concatenate(([values[lo - 1]], window_values))
         span = float(np.max(window_values) - np.min(window_values))
-        if span <= tolerance and (gate_values is None or bool(gate_values[i])):
-            flags[i] = True
+        if span > tolerance or (gate_values is not None and not bool(gate_values[i])):
+            continue
+        # In-control exemption (#2000): SP bound for every sample in the window, tracking
+        # within track_tol, and at least one mapped actuator moved on its own timeline.
+        if sp is not None and act_list:
+            sp_window = sp.iloc[lo:i + 1]
+            if sp_window.notna().all():
+                err = (pd.Series(values[lo:i + 1], index=sp_window.index) - sp_window).abs()
+                if float(err.max()) <= track_limit:
+                    moved = False
+                    for act in act_list:
+                        rng = _actuator_range_at(act, times=times, current=float(current), cutoff_width=cutoff_width)
+                        if rng is not None and rng >= move_limit:
+                            moved = True
+                            break
+                    if moved:
+                        continue
+        flags[i] = True
     result.loc[valid.index] = flags
     return result
 
@@ -708,6 +761,10 @@ class CookbookRule:
 OA_MIN_MARGIN_PARAM = lambda: CookbookParam(  # noqa: E731
     "oa_min_margin_pct", "Margin below the bound minimum OA (percentage points)", "PERCENT", 0.0, 20.0, 1.0, 5.0, direction="fewer"
 )
+# #1999: damper command (PERCENT 0-100) below this is intentional min-OA mode when outdoor_air_intake_minimum is unbound.
+MIN_OA_DAMPER_PARAM = lambda: CookbookParam(  # noqa: E731
+    "min_oa_damper_pct", "Damper below this is min-OA mode (unless min OA is bound)", "PERCENT", 0.0, 100.0, 1.0, 15.0, direction="fewer"
+)
 
 CONFIRM_PARAM = lambda default_min=5.0, mx=60.0: CookbookParam(  # noqa: E731
     "confirm_min",
@@ -818,6 +875,8 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     tol = _f(p, "flatline_tol", 0.055556)
     hours = _f(p, "flatline_hours", 1.0)
     max_silence = _f(p, "max_silence_hours", 0.5)
+    track_tol = _f(p, "track_tol", 0.5)
+    actuator_move = _f(p, "actuator_move", 2.0)
     # SV-FLATLINE SQL always requires an energized proof for ordinary samples;
     # preserve the legacy pandas-only knob in the catalog, but do not let it
     # diverge from SQL. Silence intervals are still accounted independently.
@@ -839,6 +898,17 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         role_gate = gate
         if role_gate is not None:
             role_gate = role_gate.reindex(s.index).fillna(False)
+        control = FLATLINE_CONTROL_MAP.get(role)
+        setpoint = actuators = None
+        if control is not None:
+            sp_role = str(control["setpoint"])
+            if sp_role in d.columns:
+                setpoint = pd.to_numeric(d[sp_role], errors="coerce")
+            actuators = [
+                pd.to_numeric(d[a], errors="coerce")
+                for a in control["actuators"]
+                if a in d.columns
+            ]
         role_mask = _window_flatline_mask(
             s,
             hours=hours,
@@ -846,6 +916,10 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
             max_silence_hours=max_silence,
             poll=poll,
             gate=role_gate,
+            setpoint=setpoint,
+            actuators=actuators,
+            track_tol=track_tol,
+            actuator_move=actuator_move,
         )
         per_role[role] = role_mask
     return _publish_elapsed_sweep(d, per_role, poll=poll, p=p, rule_tag="SV-FLATLINE")
@@ -1389,6 +1463,25 @@ def oa_min_threshold(d, default, margin):
     return thr.where(~(ok & (m == 0)), np.nan)
 
 
+def oa_mode_ok(d, min_oa_damper_pct):
+    """True when the sample may be assessed for low OA fraction (#1999; the SQL ``oa_mode_ok``).
+
+    A valid bound ``outdoor_air_intake_minimum`` (in (0, 100]) always allows assessment. Otherwise a damper command
+    below ``min_oa_damper_pct`` is intentional min-OA mode and is not assessed. An unbound damper leaves assessment on.
+    """
+    ok = pd.Series(True, index=d.index)
+    if "outdoor_air_intake_minimum" in d.columns:
+        m = pd.to_numeric(d["outdoor_air_intake_minimum"], errors="coerce")
+        role_drives = m.notna() & (m > 0) & (m <= 100)
+    else:
+        role_drives = pd.Series(False, index=d.index)
+    if "outdoor_air_intake_damper_position_command" not in d.columns:
+        return ok
+    dmp = pd.to_numeric(d["outdoor_air_intake_damper_position_command"], errors="coerce")
+    min_mode = dmp.notna() & (dmp < float(min_oa_damper_pct))
+    return ok.where(role_drives | ~min_mode, False)
+
+
 def econ4(d, p, poll):
     oa_min_pct = _f(p, "oa_min_pct", 21.0)
     oa_thr = oa_min_threshold(d, oa_min_pct, _f(p, "oa_min_margin_pct", 5.0))
@@ -1397,6 +1490,7 @@ def econ4(d, p, poll):
     oa_frac = (d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan) * 100.0
     return (
         (fan > FAN_ON_MIN) & d["mixed_air_temperature"].notna() & d["return_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna()
+        & oa_mode_ok(d, _f(p, "min_oa_damper_pct", 15.0))
         & ((d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs() > rat_oat_min) & (oa_frac < oa_thr)
     )
 
@@ -2171,6 +2265,7 @@ def oa1(d, p, poll):
     fan = _fan(d)
     return (
         (fan > FAN_ON_MIN) & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna() & d["mixed_air_temperature"].notna()
+        & oa_mode_ok(d, _f(p, "min_oa_damper_pct", 15.0))
         & ((d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs() > guard) & (oa_frac * 100.0 < oa_thr)
     )
 
@@ -2224,11 +2319,14 @@ RULES: list[CookbookRule] = [
     CookbookRule(
         "SV-FLATLINE", "Sensor flatline (stuck)", "sensor",
         ["ahu", "vav", "chiller", "boiler", "weather", "zone_other", "heatpump"], [],
-        "Sensor value unchanged (Δ ≤ tolerance) across the flatline window — stuck / frozen sensor.",
+        "Sensor value unchanged (Δ ≤ tolerance) across the flatline window — stuck / frozen sensor. "
+        "Mapped SAT / zone / CHW-supply roles that track SP while an actuator moves are exempt (#2000).",
         _sweep_flatline,
         params=[
             CookbookParam("flatline_tol", "Flatline tolerance", "°C", 0.011111, 0.555556, 0.011111, 0.055556, direction="stricter"),
             CookbookParam("flatline_hours", "Flatline window", "h", 0.25, 8.0, 0.25, 1.0, direction="fewer"),
+            CookbookParam("track_tol", "In-control tracking tol", "°C", 0.1, 2.0, 0.1, 0.5, direction="fewer"),
+            CookbookParam("actuator_move", "Actuator move to exempt", "%", 0.5, 20.0, 0.5, 2.0, direction="fewer"),
             CookbookParam("max_silence_hours", "Max sensor silence", "h", 0.25, 12.0, 0.25, 0.5),
             CookbookParam("require_operational_gate", "Require operational gate", "bool", 0.0, 1.0, 1.0, 1.0),
             CONFIRM_PARAM(),
@@ -2487,9 +2585,9 @@ RULES: list[CookbookRule] = [
         confirm_seconds=300,
     ),
     CookbookRule("ECON-4", "Low estimated OA fraction", "ahu", ["ahu"],
-        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Fan on, |RAT−OAT| > 1.2 Δ°C, estimated OA fraction < 21% (or below the bound AHU minimum less the margin).",
-        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "%", 5.0, 40.0, 1.0, 21.0, direction="stricter"), OA_MIN_MARGIN_PARAM(), CONFIRM_PARAM()],
-        optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum"], confirm_seconds=600),
+        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Fan on, |RAT−OAT| > 1.2 Δ°C, estimated OA fraction < 21% (or the bound AHU minimum less the margin). Skips min-OA damper mode unless a min OA is bound.",
+        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "%", 5.0, 40.0, 1.0, 21.0, direction="stricter"), OA_MIN_MARGIN_PARAM(), MIN_OA_DAMPER_PARAM(), CONFIRM_PARAM()],
+        optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=600),
     CookbookRule("ECON-5", "Preheat over-conditioning", "ahu", ["ahu"],
         ["preheat_heating_coil_outlet_air_temperature", "discharge_air_temperature_setpoint", "outdoor_air_intake_temperature", "heating_valve_position_command"], "Preheat leaving air > 1.2°C above target while preheat active.",
         econ5, params=[CookbookParam("preheat_over", "Preheat over ΔT", "Δ°C", 0.277778, 4.444444, 0.055556, 1.222222, direction="fewer"), CONFIRM_PARAM()], confirm_seconds=600),
@@ -3030,12 +3128,13 @@ RULES: list[CookbookRule] = [
         ["supply_fan_command", "supply_fan_operating_status"], "Fan command and proven status disagree.",
         cmd1, params=[CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("OA-1", "Low OA fraction", "ahu", ["ahu"],
-        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Estimated OA fraction < 15% with adequate OAT/RAT split.",
+        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Estimated OA fraction < 15% with adequate OAT/RAT split. Skips min-OA damper mode unless a min OA is bound.",
         oa1, params=[
             CookbookParam("min_oa_frac", "Min OA fraction", "frac", 0.05, 0.4, 0.01, 0.15, direction="stricter"),
             CookbookParam("oat_rat_guard", "Min |RAT−OAT| guard", "Δ°C", 0.277778, 3.333333, 0.055556, 1.222222, direction="fewer"),
             OA_MIN_MARGIN_PARAM(),
-            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum"], confirm_seconds=900),
+            MIN_OA_DAMPER_PARAM(),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=900),
     CookbookRule("DMP-1", "OA damper leakage", "ahu", ["ahu"],
         ["outdoor_air_intake_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command"], "Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.",
         dmp1, params=[CookbookParam("leak_delta", "Leak ΔT", "Δ°C", 0.277778, 3.333333, 0.277778, 1.111111), CONFIRM_PARAM()], confirm_seconds=900),
@@ -3061,7 +3160,7 @@ RULES: list[CookbookRule] = [
 # Curated one-sentence summaries (explicit field — UI/DOCX/MD must not fall back to equation).
 RULE_SUMMARY_OVERRIDES: dict[str, str] = {
     "SV-RANGE": "Flags any modeled sensor reading outside its physical hard range.",
-    "SV-FLATLINE": "Flags a sensor that stays stuck within a tiny band for too long.",
+    "SV-FLATLINE": "Flags a sensor stuck within a tiny band; in-control SAT/zone/CHW at SP is exempt.",
     "SV-SPIKE": "Flags an implausible sample-to-sample jump for the sensor type.",
     "SV-STALE": "Flags a sensor that sent no valid sample for longer than the stale threshold — missing data.",
     "SV-RATE": "Flags implausible sustained sensor rates of change using location- and state-aware thresholds.",

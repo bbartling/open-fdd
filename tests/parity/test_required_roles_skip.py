@@ -190,6 +190,52 @@ def test_zone_family_no_occupancy_source_is_the_skip_shape():
         _assert_skip(*_run(rule, ds), "NOT_ASSESSED_NO_OCCUPANCY")
 
 
+# ---- ECON-4 / OA-1 required temperatures ---------------------------------------------------------------------------
+
+def test_low_oa_all_null_required_temp_is_the_skip_shape():
+    """MAT and RAT have no weather fallback, so pandas skips with SQL.
+
+    An all-NULL outdoor_air_intake_temperature is still an SQL skip (the history column is a required role).
+    pandas inject_oa_t_for_physics copies web weather into that column and keeps assessing, so that case is not
+    a pandas skip.
+    """
+    for rule in ("ECON-4", "OA-1"):
+        for role in ("mixed_air_temperature", "return_air_temperature"):
+            ds = generate(0, 1, 1, "basic")
+            _, rows, ds = _clip(ds)
+            for r in rows:
+                r.update(FAN, outdoor_air_intake_damper_position_command=50.0)
+                r[role] = None
+            ds = dataclasses.replace(ds, history=rows)
+            _assert_skip(*_run(rule, ds), "SKIPPED_MISSING_ROLES")
+        ds = generate(0, 1, 1, "basic")
+        _, rows, ds = _clip(ds)
+        for r in rows:
+            r.update(FAN, outdoor_air_intake_damper_position_command=50.0)
+            r["outdoor_air_intake_temperature"] = None
+        ds = dataclasses.replace(ds, history=rows)
+        sql, ref, timeline = _run(rule, ds)
+        assert sql["fault_hours"] is None and float(sql["covered_hours"] or 0.0) == 0.0, (rule, sql)
+        assert timeline == []
+        assert ref["status"] == "PASS" and ref["pandas"] == 0.0, (rule, ref)
+
+
+def test_low_oa_one_null_temp_sample_stays_covered():
+    ds = generate(0, 1, 1, "basic")
+    _, rows, ds = _clip(ds)
+    for i, r in enumerate(rows):
+        r.update(FAN, outdoor_air_intake_damper_position_command=50.0)
+        if i == 0:
+            r["mixed_air_temperature"] = None
+    ds = dataclasses.replace(ds, history=rows)
+    for rule in ("ECON-4", "OA-1"):
+        sql, ref, timeline = _run(rule, ds)
+        assert sql["fault_hours"] is not None, (rule, sql)
+        assert float(sql["covered_hours"]) > 0, (rule, sql)
+        assert timeline
+        assert float(sql["fault_hours"]) == pytest.approx(float(ref["pandas"] or 0.0), abs=0.02)
+
+
 def test_vav_reheat_leak_zero_airflow_is_not_the_skip_shape():
     """COALESCE(flow, 0) still applies per sample: a bound zero-flow series is assessed, not skipped."""
     ds = generate(0, 1, 1, "basic")

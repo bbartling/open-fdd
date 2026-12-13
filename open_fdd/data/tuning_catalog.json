@@ -1776,7 +1776,8 @@
         "supply_fan_operating_status",
         "supply_fan_command",
         "operating_status",
-        "outdoor_air_intake_minimum"
+        "outdoor_air_intake_minimum",
+        "outdoor_air_intake_damper_position_command"
       ],
       "output_columns": [
         "equipment_id",
@@ -1800,6 +1801,21 @@
           "sql_placeholder": "CONFIRM_SECONDS",
           "step": 5.0,
           "unit": "MIN"
+        },
+        "min_oa_damper_pct": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "min_oa_damper_pct",
+          "kind": "percent",
+          "label": "Damper below this is min-OA mode (unless min OA is bound)",
+          "max": 100.0,
+          "min": 0.0,
+          "sql_placeholder": "MIN_OA_DAMPER_PCT",
+          "step": 1.0,
+          "unit": "PERCENT"
         },
         "oa_min_margin_pct": {
           "control": "slider",
@@ -1866,6 +1882,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "FAN_ON_MIN",
+        "MIN_OA_DAMPER_PCT",
         "OAT_RAT_DELTA_MIN",
         "OA_MIN_MARGIN_PCT",
         "OA_MIN_PCT",
@@ -5970,7 +5987,8 @@
         "supply_fan_operating_status",
         "supply_fan_command",
         "operating_status",
-        "outdoor_air_intake_minimum"
+        "outdoor_air_intake_minimum",
+        "outdoor_air_intake_damper_position_command"
       ],
       "output_columns": [
         "equipment_id",
@@ -5994,6 +6012,21 @@
           "sql_placeholder": "CONFIRM_SECONDS",
           "step": 5.0,
           "unit": "MIN"
+        },
+        "min_oa_damper_pct": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "min_oa_damper_pct",
+          "kind": "percent",
+          "label": "Damper below this is min-OA mode (unless min OA is bound)",
+          "max": 100.0,
+          "min": 0.0,
+          "sql_placeholder": "MIN_OA_DAMPER_PCT",
+          "step": 1.0,
+          "unit": "PERCENT"
         },
         "min_oa_frac": {
           "control": "slider",
@@ -6060,6 +6093,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "FAN_ON_MIN",
+        "MIN_OA_DAMPER_PCT",
         "MIN_OA_FRAC",
         "OAT_RAT_GUARD",
         "OA_MIN_MARGIN_PCT",
@@ -6841,6 +6875,14 @@
         "supply_hot_water_temperature",
         "return_hot_water_temperature",
         "outdoor_air_intake_relative_humidity",
+        "discharge_air_temperature_setpoint",
+        "zone_air_temperature_setpoint",
+        "supply_chilled_water_temperature_setpoint",
+        "cooling_valve_position_command",
+        "heating_valve_position_command",
+        "outdoor_air_intake_damper_position_command",
+        "terminal_unit_heating_valve_position_command",
+        "damper_position_command",
         "supply_fan_operating_status",
         "supply_fan_command",
         "pump_operating_status",
@@ -6857,6 +6899,21 @@
       ],
       "pandas_function": null,
       "parameters": {
+        "actuator_move": {
+          "control": "slider",
+          "default": 2.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "actuator_move",
+          "kind": "percent",
+          "label": "Actuator move to exempt",
+          "max": 20.0,
+          "min": 0.5,
+          "sql_placeholder": "ACTUATOR_MOVE",
+          "step": 0.5,
+          "unit": "PERCENT"
+        },
         "flatline_hours": {
           "control": "slider",
           "default": 1.0,
@@ -6901,16 +6958,33 @@
           "sql_placeholder": "REQUIRE_RUN_PROOF",
           "step": 1.0,
           "unit": "boolean"
+        },
+        "track_tol": {
+          "control": "slider",
+          "default": 0.5,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "track_tol",
+          "kind": "temperature_difference",
+          "label": "In-control tracking tol",
+          "max": 2.0,
+          "min": 0.1,
+          "sql_placeholder": "TRACK_TOL",
+          "step": 0.1,
+          "unit": "K"
         }
       },
       "parity_status": "sql_screening",
       "placeholders": [
+        "ACTUATOR_MOVE",
         "CONFIRM_ROWS",
         "FLATLINE_SECONDS",
         "FLATLINE_TOL",
         "MAX_SILENCE_HOURS",
         "MAX_SILENCE_SECONDS",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "TRACK_TOL"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",

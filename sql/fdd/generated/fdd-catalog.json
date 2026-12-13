@@ -2088,7 +2088,8 @@
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status",
-    "outdoor_air_intake_minimum"
+    "outdoor_air_intake_minimum",
+    "outdoor_air_intake_damper_position_command"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 600,
@@ -2096,6 +2097,7 @@
     "require_run_proof": 1.0,
     "oa_min_pct": 21.0,
     "oa_min_margin_pct": 5.0,
+    "min_oa_damper_pct": 15.0,
     "oat_rat_delta_min": 1.222222,
     "confirm_seconds": 600
    },
@@ -2185,6 +2187,14 @@
     "zone_air_relative_humidity",
     "mixed_air_relative_humidity",
     "discharge_air_relative_humidity",
+    "discharge_air_temperature_setpoint",
+    "zone_air_temperature_setpoint",
+    "supply_chilled_water_temperature_setpoint",
+    "cooling_valve_position_command",
+    "heating_valve_position_command",
+    "outdoor_air_intake_damper_position_command",
+    "terminal_unit_heating_valve_position_command",
+    "damper_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "pump_operating_status",
@@ -2198,7 +2208,9 @@
    "parameters": {
     "require_run_proof": 1.0,
     "flatline_tol": 0.055556,
-    "flatline_hours": 1.0
+    "flatline_hours": 1.0,
+    "track_tol": 0.5,
+    "actuator_move": 2.0
    },
    "operating_status": "gated"
   },
@@ -2795,7 +2807,8 @@
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status",
-    "outdoor_air_intake_minimum"
+    "outdoor_air_intake_minimum",
+    "outdoor_air_intake_damper_position_command"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 900,
@@ -2804,6 +2817,7 @@
     "confirm_seconds": 900.0,
     "min_oa_frac": 15.0,
     "oa_min_margin_pct": 5.0,
+    "min_oa_damper_pct": 15.0,
     "oat_rat_guard": 1.222222
    },
    "operating_status": "gated"

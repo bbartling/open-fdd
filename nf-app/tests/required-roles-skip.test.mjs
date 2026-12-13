@@ -67,6 +67,22 @@ test("FC14: all-null coil temperatures are the skip shape", async () => {
   assertSkip(skip, "FC14 all-null coil temps");
 });
 
+test("ECON-4 and OA-1: an all-null required temperature is the skip shape", async () => {
+  const base = {
+    operating_status: 1, supply_fan_operating_status: 1, supply_fan_command: 1,
+    mixed_air_temperature: 20, return_air_temperature: 22, outdoor_air_intake_temperature: 10,
+    outdoor_air_intake_damper_position_command: 50,
+  };
+  for (const rule of ["ECON-4", "OA-1"]) {
+    const skip = await run(rule, { ...base, mixed_air_temperature: null });
+    assertSkip(skip, `${rule} all-null mixed air`);
+    const ok = await run(rule, base);
+    assert.equal(typeof ok.row.fault_hours, "number", rule);
+    assert.ok(ok.row.covered_hours > 0, rule);
+    assert.ok(ok.tl.length > 0, rule);
+  }
+});
+
 test("TRIM-1: all-null request count is the skip shape", async () => {
   const skip = await run("TRIM-1", {
     operating_status: 1, supply_fan_operating_status: 1, supply_fan_command: 1,

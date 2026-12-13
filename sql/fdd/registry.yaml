@@ -1604,6 +1604,7 @@ rules:
   - supply_fan_command
   - operating_status
   - outdoor_air_intake_minimum
+  - outdoor_air_intake_damper_position_command
   output_columns:
   - equipment_id
   - fault_hours
@@ -1645,6 +1646,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_MARGIN_PCT
+    min_oa_damper_pct:
+      label: Damper below this is min-OA mode (unless min OA is bound)
+      default: 15.0
+      min: 0.0
+      max: 100.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: MIN_OA_DAMPER_PCT
     oat_rat_delta_min:
       label: Min |RAT−OAT| for OA-fraction estimate (Δ°C)
       default: 1.222222
@@ -1796,6 +1807,14 @@ rules:
   - zone_air_relative_humidity
   - mixed_air_relative_humidity
   - discharge_air_relative_humidity
+  - discharge_air_temperature_setpoint
+  - zone_air_temperature_setpoint
+  - supply_chilled_water_temperature_setpoint
+  - cooling_valve_position_command
+  - heating_valve_position_command
+  - outdoor_air_intake_damper_position_command
+  - terminal_unit_heating_valve_position_command
+  - damper_position_command
   - supply_fan_operating_status
   - supply_fan_command
   - pump_operating_status
@@ -1844,6 +1863,26 @@ rules:
       kind: dimensionless
       frontend_control: slider
       sql_placeholder: FLATLINE_HOURS
+    track_tol:
+      label: In-control tracking tol
+      default: 0.5
+      min: 0.1
+      max: 2.0
+      step: 0.1
+      unit: K
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: TRACK_TOL
+    actuator_move:
+      label: Actuator move to exempt
+      default: 2.0
+      min: 0.5
+      max: 20.0
+      step: 0.5
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: ACTUATOR_MOVE
 - rule_id: SV-SPIKE
   equipment_kinds:
   - ahu
@@ -3285,6 +3324,7 @@ rules:
   - supply_fan_command
   - operating_status
   - outdoor_air_intake_minimum
+  - outdoor_air_intake_damper_position_command
   output_columns:
   - equipment_id
   - fault_hours
@@ -3336,6 +3376,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_MARGIN_PCT
+    min_oa_damper_pct:
+      label: Damper below this is min-OA mode (unless min OA is bound)
+      default: 15.0
+      min: 0.0
+      max: 100.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: MIN_OA_DAMPER_PCT
     oat_rat_guard:
       label: OAT/RAT guard
       default: 1.222222
