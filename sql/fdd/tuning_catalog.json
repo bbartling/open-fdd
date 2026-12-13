@@ -3423,7 +3423,9 @@
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
       "required_roles": [
-        "cooling_valve_position_command"
+        "cooling_valve_position_command",
+        "cooling_coil_inlet_air_temperature",
+        "cooling_coil_outlet_air_temperature"
       ],
       "rule_id": "FC14",
       "sql_file": "fc14_chw_coil_dt_inactive.sql",
@@ -3656,7 +3658,13 @@
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
-      "required_roles": [],
+      "required_roles": [
+        "heating_coil_inlet_air_temperature",
+        "heating_coil_outlet_air_temperature",
+        "outdoor_air_intake_damper_position_command",
+        "cooling_valve_position_command",
+        "heating_valve_position_command"
+      ],
       "rule_id": "FC15",
       "sql_file": "fc15_hw_coil_dt_inactive.sql",
       "operating_status": "gated",
@@ -7611,7 +7619,8 @@
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
       "required_roles": [
-        "discharge_air_static_pressure"
+        "discharge_air_static_pressure",
+        "discharge_air_static_pressure_reset_request_count"
       ],
       "rule_id": "TRIM-1",
       "sql_file": "trim1_duct_static.sql",
@@ -7720,7 +7729,8 @@
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
       "required_roles": [
-        "supply_hot_water_temperature"
+        "supply_hot_water_temperature",
+        "hot_water_reset_request_count"
       ],
       "rule_id": "TRIM-3",
       "sql_file": "trim3_hwst.sql",
@@ -7832,7 +7842,8 @@
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
       "required_roles": [
-        "supply_chilled_water_temperature"
+        "supply_chilled_water_temperature",
+        "chilled_water_reset_request_count"
       ],
       "rule_id": "TRIM-4",
       "sql_file": "trim4_chw_reset.sql",

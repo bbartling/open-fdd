@@ -15,5 +15,6 @@ WITH normalized AS (
   FROM normalized
 ), {{> elapsed_hold}},
 {{> confirm_streak}},
+{{> skip_required}},
 {{> final_confirmed}}
 {{> output_simple}}

@@ -28,18 +28,23 @@ STEP_MS = 300_000
 BASE = dict(operating_status=1.0, supply_fan_command=1.0, supply_fan_operating_status=1.0, pump_operating_status=1.0,
             supply_hot_water_temperature=60.0, outdoor_air_intake_temperature=20.0,
             outdoor_air_intake_damper_position_command=10, cooling_valve_position_command=50)
+# ECON-4 / OA-1: no BAS outdoor air so the weather as-of is the effective OA (pandas oa_t_effective).
+LOW_OA = {**BASE, "outdoor_air_intake_temperature": None, "outdoor_air_intake_damper_position_command": 50}
 RULES = {
     "ECON-3": BASE,
+    "ECON-4": LOW_OA,
     "ECON-6": {**BASE, "outdoor_air_intake_damper_position_command": 60},
     "ECON-7": BASE,
     "HW-OAT-1": BASE,
     "MECH-OAT-1": BASE,
+    "OA-1": LOW_OA,
     "OAT-METEO": BASE,
 }
 # as-of CTE -> (relation it looks up, that relation's time column)
 ASOF = {
     "wx_web_oa_t_asof": ("wx_web_oa_t", "ref_ts"),
     "wx_web_oa_dp_asof": ("wx_web_oa_dp", "ref_ts"),
+    "wx_oa_asof": ("wx_oa_points", "ref_ts"),
     "web_intervals": ("web_dedup", "timestamp_utc"),
 }
 VALUES = [-10.0, 5.0, 18.0, 30.0, 12.0, 25.0, 2.0, 21.0]   # cycle: some in and some out of every rule's band

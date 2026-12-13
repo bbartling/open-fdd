@@ -1,6 +1,6 @@
 -- Run-proof + missing-fan skip gate (#1608, #1916). Emits rp.no_run_proof per equipment.
 -- Gate on and no proof bound, or neither supply-fan status nor command bound: SKIP (fault_hours NULL).
--- #2008 Option A will OR required-role-all-null into this same skip shape via the output wrapper.
+-- #2008 Option A ORs required-role-all-null into the output wrapper (skip.skip_equipment), not here.
 rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.

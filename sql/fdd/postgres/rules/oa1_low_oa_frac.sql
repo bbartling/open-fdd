@@ -1,6 +1,8 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- oa1_low_oa_frac.sql — Low OA fraction
+-- #2008 Option A: a required temperature NULL on every row of the equipment is the run-proof skip shape.
+-- Outdoor air is the effective value: the BAS role when any sample is bound, else web weather.
 WITH rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
@@ -11,36 +13,40 @@ WITH rp AS (
   FROM history
   GROUP BY equipment_id
 ),
+{{> wx_oa_asof}},
 h AS (
   SELECT
-    operating_status,
-    equipment_id,
-    timestamp_utc,
-    mixed_air_temperature, return_air_temperature, outdoor_air_intake_temperature,
-    outdoor_air_intake_damper_position_command,
+    h.operating_status,
+    h.equipment_id,
+    h.timestamp_utc,
+    h.mixed_air_temperature,
+    h.return_air_temperature,
+    {{> effective_oa}} AS outdoor_air_intake_temperature,
+    h.outdoor_air_intake_damper_position_command,
     -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means
     -- no minimum, so nothing is assessed; unbound, NULL or out of 0-100 falls back to the rule default for that sample.
     CASE
-      WHEN outdoor_air_intake_minimum IS NULL OR outdoor_air_intake_minimum < 0 OR outdoor_air_intake_minimum > 100 THEN {{MIN_OA_FRAC}}
-      WHEN outdoor_air_intake_minimum = 0 THEN NULL
-      WHEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}} > 0 THEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}}
+      WHEN h.outdoor_air_intake_minimum IS NULL OR h.outdoor_air_intake_minimum < 0 OR h.outdoor_air_intake_minimum > 100 THEN {{MIN_OA_FRAC}}
+      WHEN h.outdoor_air_intake_minimum = 0 THEN NULL
+      WHEN h.outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}} > 0 THEN h.outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}}
       ELSE 0.0
     END AS oa_thr,
     -- #1999: a bound design OA fraction (in 0-100, not the "0 = no minimum" case) always drives assessment. Otherwise a damper
     -- command below min_oa_damper_pct is intentional min-OA mode and is not assessed (damper stroke is not OA fraction).
     CASE
-      WHEN outdoor_air_intake_minimum IS NOT NULL AND outdoor_air_intake_minimum > 0 AND outdoor_air_intake_minimum <= 100 THEN 1
-      WHEN outdoor_air_intake_damper_position_command IS NOT NULL
-       AND outdoor_air_intake_damper_position_command < {{MIN_OA_DAMPER_PCT}} THEN 0
+      WHEN h.outdoor_air_intake_minimum IS NOT NULL AND h.outdoor_air_intake_minimum > 0 AND h.outdoor_air_intake_minimum <= 100 THEN 1
+      WHEN h.outdoor_air_intake_damper_position_command IS NOT NULL
+       AND h.outdoor_air_intake_damper_position_command < {{MIN_OA_DAMPER_PCT}} THEN 0
       ELSE 1
     END AS oa_mode_ok,
     CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN h.supply_fan_operating_status IS NOT NULL THEN CASE WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
+      WHEN h.supply_fan_command IS NOT NULL THEN CASE WHEN h.supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       ELSE NULL
     END AS fan_on
 
-  FROM history
+  FROM history h
+  LEFT JOIN wx_oa_asof wx_oa ON wx_oa.timestamp_utc = h.timestamp_utc
 ),
 started AS (
   -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on
@@ -102,6 +108,7 @@ ranked AS (
     ) AS streak_elapsed
   FROM grp
 ),
+{{> skip_required}},
 final AS (
   SELECT
     equipment_id,
@@ -110,11 +117,4 @@ final AS (
     CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
   FROM ranked
 )
-SELECT
-  equipment_id,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN NULL ELSE SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN 0.0 ELSE SUM(held_seconds) / 3600.0 END AS covered_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN 0.0 ELSE SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS active_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN NULL ELSE COALESCE(100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END), 0.0), 0.0) END AS fault_pct
-FROM final
-GROUP BY equipment_id;
+{{> output_gated}}

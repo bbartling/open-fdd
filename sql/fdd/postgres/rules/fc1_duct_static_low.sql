@@ -41,5 +41,6 @@ base AS (
 ),
 {{> elapsed_hold}},
 {{> confirm_streak}},
+{{> skip_required}},
 {{> final_confirmed_proof_active}},
 {{> output_gated_cov}}

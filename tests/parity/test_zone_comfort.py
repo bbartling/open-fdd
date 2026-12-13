@@ -115,7 +115,10 @@ def test_co2_unoccupied_is_not_assessed():
 
 
 def test_co2_without_an_occupancy_source_is_not_assessed():
-    _quiet("ZONE-CO2-HI", zone_air_co2=1500.0, occupancy_status=None)
+    """#2008 Option A: no occupancy source is the skip shape, never a 0 h clean pass."""
+    row, ref = _sql_row("ZONE-CO2-HI", zone_air_co2=1500.0, occupancy_status=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"] or 0.0) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "NOT_ASSESSED_NO_OCCUPANCY", ref
 
 
 def test_co2_missing_input_is_unknown_not_a_fault():
@@ -142,7 +145,10 @@ def test_rh_unoccupied_is_not_assessed():
 
 
 def test_rh_without_an_occupancy_source_is_not_assessed():
-    _quiet("ZONE-RH", zone_air_relative_humidity=75.0, occupancy_status=None)
+    """#2008 Option A: no occupancy source is the skip shape, never a 0 h clean pass."""
+    row, ref = _sql_row("ZONE-RH", zone_air_relative_humidity=75.0, occupancy_status=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"] or 0.0) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "NOT_ASSESSED_NO_OCCUPANCY", ref
 
 
 def test_rh_missing_input_is_unknown_not_a_fault():
@@ -232,7 +238,10 @@ def test_temp_unoccupied_is_not_assessed():
 
 
 def test_temp_without_an_occupancy_source_is_not_assessed():
-    _quiet("ZONE-TEMP-SP", zone_air_temperature=26.0, occupancy_status=None)
+    """#2008 Option A: no occupancy source is the skip shape, never a 0 h clean pass."""
+    row, ref = _sql_row("ZONE-TEMP-SP", zone_air_temperature=26.0, occupancy_status=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"] or 0.0) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "NOT_ASSESSED_NO_OCCUPANCY", ref
 
 
 def test_temp_missing_input_is_unknown_not_a_fault():

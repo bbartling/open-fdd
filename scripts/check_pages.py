@@ -41,7 +41,7 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2860,   # honest count since #1769 (inequalities are prose; parity reasons live on parity.md); +3 zone comfort rules (#1991); +RESET-1 constant-SP note (#1998)
     "rules/pandas-cookbook.md": 2750,  # +3 zone comfort rules (#1991); +XS-COPY coil_open_min (#2015). Generated reference
 }
-TOTAL_BUDGET = 12480  # 12460 from SV-FLATLINE #2000 plus ECON-4/OA-1 min-OA damper gate (#1999) (actual 12470 after merge)
+TOTAL_BUDGET = 12526  # prose words after the #2008 effective-OA skip note plus SV-FLATLINE #2000 and ECON-4/OA-1 #1999
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 

@@ -6,7 +6,8 @@
 -- return_air_relative_humidity, and only while its supply fan is proven running (status above FAN_ON_MIN, else command
 -- above FAN_ON_MIN, as pandas). A sample with no fan state at all (no zone sensor, no status, no command) is not assessed: it
 -- leaves the covered time, and an equipment with no fan point at all gives fault_hours NULL and covered_hours 0. Occupancy is VAV-1's: with no non-null occupancy_status for the equipment
--- the equipment is NOT_ASSESSED_NO_OCCUPANCY (raw_fault 0). has_occupancy spans every row of the equipment (not only rows
+-- the equipment is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0.
+-- has_occupancy spans every row of the equipment (not only rows
 -- with a known humidity), matching pandas vav1_occupied_mask's whole-column notna().any(). A missing humidity sample is
 -- unknown: never a fault. A NULL-humidity row stays on the
 -- timeline (raw_fault 0, so it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas) but is
@@ -56,6 +57,7 @@ base AS (
 ),
 {{> elapsed_hold}},
 {{> confirm_streak}},
+{{> skip_required}},
 final AS (
   SELECT
     equipment_id,
@@ -66,11 +68,15 @@ final AS (
   FROM ranked
 )
 SELECT
-  equipment_id,
-  CASE WHEN SUM(assessed) = 0 THEN NULL
-       ELSE SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
-  SUM(CASE WHEN assessed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS covered_hours,
-  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
-    / NULLIF(SUM(CASE WHEN assessed = 1 THEN held_seconds ELSE 0.0 END), 0.0) AS fault_pct
-FROM final
-GROUP BY equipment_id;
+  f.equipment_id,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
+       WHEN SUM(f.assessed) = 0 THEN NULL
+       ELSE SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN 0.0
+       ELSE SUM(CASE WHEN f.assessed = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS covered_hours,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
+       ELSE 100.0 * SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END)
+         / NULLIF(SUM(CASE WHEN f.assessed = 1 THEN f.held_seconds ELSE 0.0 END), 0.0) END AS fault_pct
+FROM final f
+LEFT JOIN skip sk ON f.equipment_id = sk.equipment_id
+GROUP BY f.equipment_id;
