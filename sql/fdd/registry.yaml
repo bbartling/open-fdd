@@ -4051,7 +4051,7 @@ rules:
   operating_status: gated
   sql_file: reset1_sat_oa_reset.sql
   pandas_function: reset1
-  description: SAT reset not tracking outdoor air
+  description: "SAT reset not tracking outdoor air (constant SP = no reset; #1998)"
   required_roles:
   - discharge_air_temperature_setpoint
   - outdoor_air_intake_temperature

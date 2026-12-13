@@ -5,8 +5,13 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.1.1 (unreleased)
 
+### Behavior changes
+
+- **RESET-1: constant SAT setpoint is no reset, not a tracking fault (#1998).** The OA-curve math is unchanged (`|SAT SP − expected| > reset_err` with the same defaults). The rule now also requires an expanding SAT SP span (max−min over samples seen so far) greater than `reset_err` before it can confirm a fault. A fixed setpoint (no reset implemented) therefore accumulates 0 fault hours instead of alarming for most of the year; once the SP has moved by more than `reset_err`, a later stuck SP that leaves the curve still faults. Same gate in SQL (DuckDB and PostgreSQL/Timescale pack) and pandas. LBNL SDAHU fault-free year (`AHU_annual.csv`, constant SP 12.9 °C): RESET-1 3071 h/yr → 0 h, SQL == pandas. Parity datasets (4x3, schedule SP still varies by 2.8 K): basic 71.9167 → 69.6667 h, edge 63.2389 → 57.6905 h, inject 91.6667 → 83.25 h, SQL == pandas. New `tests/parity/test_reset1_constant_sp.py` (constant SP, stuck after tracking, tracking control; PostgreSQL when configured).
+
 ### Other changes
 
+- Pages budget: `rules/sql-cookbook.md` 2850 to 2860 and the site total 12350 to 12370 for the RESET-1 constant-SP note (#1998).
 - SQL shared fragment `elapsed_hold` (#1943, Part of #2019): 66 rules include `{{> elapsed_hold}}` from `sql/fdd/postgres/fragments/elapsed_hold.sql` through `load_rule_source`; 7 non-equivalent copies stay inline. The expander matches every `{{> ...}}` marker and rejects malformed names (path traversal, hyphens, spaces, empty), unknown fragments, nested includes and unclosed markers. Generated packs stay byte-identical; no fault-hour change.
 - SQL authoring safety net: one loader (`render_rule.load_rule_source`) now reads every rule's source for the default render, the tuning templates and the release zip's `render_rule.py`. `sql/fdd/timeline_pin.json` pins the 80 rules that produce a chart timeline and gives the reason for the 9 that do not; `build_sql_pack.py --check` fails if a rule edit drops or adds a timeline. No rule, pack or fault-hour change: the generated pack is byte-identical to 5.1.0.
 - Role binding honors parent equipment constraints in JS `bindRoles` and Python `bind_roles`: `vav` counts as `airTerminalUnit`, so a VAV discharge-air temperature binds only the terminal-unit role, and a VAV heating or reheat valve command binds only `terminal_unit_heating_valve_position_command`.
