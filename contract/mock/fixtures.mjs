@@ -175,7 +175,19 @@ const notAssessed = (reason) => ({ status: "NOT_ASSESSED", reason });
 
 export const RESULTS = [];
 for (let day = 0; day < DAYS; day++) {
-  RESULTS.push(result("ahu-1", "FC1", day, assessed(day === 0 ? 1.5 : 0)));
+  const linked = day === 0 ? {
+    correlation: {
+      kind: "secondary_symptom",
+      causes: [{
+        rule_id: "SV-RANGE",
+        role: "discharge_air_static_pressure",
+        series_id: "ahu-1.discharge_air_static_pressure",
+        overlap_start: "2026-01-05T08:00:00Z",
+        overlap_end: "2026-01-05T10:00:00Z",
+      }],
+    },
+  } : {};
+  RESULTS.push(result("ahu-1", "FC1", day, { ...assessed(day === 0 ? 1.5 : 0), ...linked }));
   RESULTS.push(result("ahu-2", "FC1", day, assessed(0)));
   RESULTS.push(result("ahu-1", "FC8", day, assessed(0)));
   RESULTS.push(result("ahu-2", "FC8", day, notAssessed("unbound_input:cooling_valve_position_command")));
