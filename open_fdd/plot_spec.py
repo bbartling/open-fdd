@@ -30,6 +30,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from open_fdd.binding.model import equip_parent_markers, score_point
+
 SPEC_VERSION = 1
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
@@ -128,8 +130,6 @@ def _equip_kinds(equip_rec: Mapping[str, Any], catalog: Mapping[str, Any]) -> li
 
 def _role_score(p: Mapping[str, Any], role: str, definition: Mapping[str, Any], parent: set[str] | None = None) -> int:
     """How well point ``p`` fills ``role``: 2 NF class, 1 marker set, 0 not at all (fdd.js roleScore)."""
-    from open_fdd.binding.model import score_point
-
     return score_point(tags=p.get("tags") or [], cls=str(p.get("cls") or ""), weather=_has(p, "weather"),
                        role=role, definition=definition, parent=parent)
 
@@ -141,8 +141,6 @@ def _point_order(scored: tuple[int, Mapping[str, Any]]) -> tuple[int, str, str]:
 
 def _bind_roles(roles: Iterable[str], pool: list[Mapping[str, Any]], catalog: Mapping[str, Any],
                 equip_rec: Mapping[str, Any] | None = None) -> dict[str, list[Mapping[str, Any]]]:
-    from open_fdd.binding.model import equip_parent_markers
-
     parent = equip_parent_markers(equip_rec, catalog)
     out: dict[str, list[Mapping[str, Any]]] = {}
     for role in roles:
