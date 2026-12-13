@@ -761,6 +761,10 @@ class CookbookRule:
 OA_MIN_MARGIN_PARAM = lambda: CookbookParam(  # noqa: E731
     "oa_min_margin_pct", "Margin below the bound minimum OA (percentage points)", "PERCENT", 0.0, 20.0, 1.0, 5.0, direction="fewer"
 )
+# #1999: damper command (PERCENT 0-100) below this is intentional min-OA mode when outdoor_air_intake_minimum is unbound.
+MIN_OA_DAMPER_PARAM = lambda: CookbookParam(  # noqa: E731
+    "min_oa_damper_pct", "Damper below this is min-OA mode (unless min OA is bound)", "PERCENT", 0.0, 100.0, 1.0, 15.0, direction="fewer"
+)
 
 CONFIRM_PARAM = lambda default_min=5.0, mx=60.0: CookbookParam(  # noqa: E731
     "confirm_min",
@@ -1459,6 +1463,25 @@ def oa_min_threshold(d, default, margin):
     return thr.where(~(ok & (m == 0)), np.nan)
 
 
+def oa_mode_ok(d, min_oa_damper_pct):
+    """True when the sample may be assessed for low OA fraction (#1999; the SQL ``oa_mode_ok``).
+
+    A valid bound ``outdoor_air_intake_minimum`` (in (0, 100]) always allows assessment. Otherwise a damper command
+    below ``min_oa_damper_pct`` is intentional min-OA mode and is not assessed. An unbound damper leaves assessment on.
+    """
+    ok = pd.Series(True, index=d.index)
+    if "outdoor_air_intake_minimum" in d.columns:
+        m = pd.to_numeric(d["outdoor_air_intake_minimum"], errors="coerce")
+        role_drives = m.notna() & (m > 0) & (m <= 100)
+    else:
+        role_drives = pd.Series(False, index=d.index)
+    if "outdoor_air_intake_damper_position_command" not in d.columns:
+        return ok
+    dmp = pd.to_numeric(d["outdoor_air_intake_damper_position_command"], errors="coerce")
+    min_mode = dmp.notna() & (dmp < float(min_oa_damper_pct))
+    return ok.where(role_drives | ~min_mode, False)
+
+
 def econ4(d, p, poll):
     oa_min_pct = _f(p, "oa_min_pct", 21.0)
     oa_thr = oa_min_threshold(d, oa_min_pct, _f(p, "oa_min_margin_pct", 5.0))
@@ -1467,6 +1490,7 @@ def econ4(d, p, poll):
     oa_frac = (d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan) * 100.0
     return (
         (fan > FAN_ON_MIN) & d["mixed_air_temperature"].notna() & d["return_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna()
+        & oa_mode_ok(d, _f(p, "min_oa_damper_pct", 15.0))
         & ((d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs() > rat_oat_min) & (oa_frac < oa_thr)
     )
 
@@ -2241,6 +2265,7 @@ def oa1(d, p, poll):
     fan = _fan(d)
     return (
         (fan > FAN_ON_MIN) & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna() & d["mixed_air_temperature"].notna()
+        & oa_mode_ok(d, _f(p, "min_oa_damper_pct", 15.0))
         & ((d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs() > guard) & (oa_frac * 100.0 < oa_thr)
     )
 
@@ -2560,9 +2585,9 @@ RULES: list[CookbookRule] = [
         confirm_seconds=300,
     ),
     CookbookRule("ECON-4", "Low estimated OA fraction", "ahu", ["ahu"],
-        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Fan on, |RAT−OAT| > 1.2 Δ°C, estimated OA fraction < 21% (or below the bound AHU minimum less the margin).",
-        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "%", 5.0, 40.0, 1.0, 21.0, direction="stricter"), OA_MIN_MARGIN_PARAM(), CONFIRM_PARAM()],
-        optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum"], confirm_seconds=600),
+        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Fan on, |RAT−OAT| > 1.2 Δ°C, estimated OA fraction < 21% (or the bound AHU minimum less the margin). Skips min-OA damper mode unless a min OA is bound.",
+        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "%", 5.0, 40.0, 1.0, 21.0, direction="stricter"), OA_MIN_MARGIN_PARAM(), MIN_OA_DAMPER_PARAM(), CONFIRM_PARAM()],
+        optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=600),
     CookbookRule("ECON-5", "Preheat over-conditioning", "ahu", ["ahu"],
         ["preheat_heating_coil_outlet_air_temperature", "discharge_air_temperature_setpoint", "outdoor_air_intake_temperature", "heating_valve_position_command"], "Preheat leaving air > 1.2°C above target while preheat active.",
         econ5, params=[CookbookParam("preheat_over", "Preheat over ΔT", "Δ°C", 0.277778, 4.444444, 0.055556, 1.222222, direction="fewer"), CONFIRM_PARAM()], confirm_seconds=600),
@@ -3103,12 +3128,13 @@ RULES: list[CookbookRule] = [
         ["supply_fan_command", "supply_fan_operating_status"], "Fan command and proven status disagree.",
         cmd1, params=[CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("OA-1", "Low OA fraction", "ahu", ["ahu"],
-        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Estimated OA fraction < 15% with adequate OAT/RAT split.",
+        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Estimated OA fraction < 15% with adequate OAT/RAT split. Skips min-OA damper mode unless a min OA is bound.",
         oa1, params=[
             CookbookParam("min_oa_frac", "Min OA fraction", "frac", 0.05, 0.4, 0.01, 0.15, direction="stricter"),
             CookbookParam("oat_rat_guard", "Min |RAT−OAT| guard", "Δ°C", 0.277778, 3.333333, 0.055556, 1.222222, direction="fewer"),
             OA_MIN_MARGIN_PARAM(),
-            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum"], confirm_seconds=900),
+            MIN_OA_DAMPER_PARAM(),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=900),
     CookbookRule("DMP-1", "OA damper leakage", "ahu", ["ahu"],
         ["outdoor_air_intake_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command"], "Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.",
         dmp1, params=[CookbookParam("leak_delta", "Leak ΔT", "Δ°C", 0.277778, 3.333333, 0.277778, 1.111111), CONFIRM_PARAM()], confirm_seconds=900),

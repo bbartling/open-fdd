@@ -98,9 +98,9 @@ FAULT_RULES: dict[str, tuple[tuple[str, ...], str]] = {
         "OAT feeds the mixing envelope (FC2, FC3, XS-MIX), the economizer lockouts and OAT-vs-SAT-setpoint checks "
         "(FC9-FC11, ECON-1, ECON-2) and the OA-fraction estimate (ECON-4, OA-1) and DMP-1"),
     "OA damper stuck": (
-        ("ECON-1", "ECON-2", "ECON-4", "OA-1", "DMP-1", "FC10"),
-        "the damper position decides the OA fraction (ECON-4, OA-1), economizer behavior (ECON-1 stuck closed, ECON-2 "
-        "open when unfavorable), leakage (DMP-1) and MAT vs OAT at full economizer (FC10)"),
+        ("ECON-1", "ECON-2", "DMP-1", "FC10"),
+        "economizer behavior (ECON-1 stuck closed, ECON-2 open when unfavorable), leakage (DMP-1) and MAT vs OAT at "
+        "full economizer (FC10). ECON-4 / OA-1 skip min-OA damper mode unless a design OA fraction is bound (#1999)"),
     "Cooling valve stuck": (
         ("VLV-1", "FC14", "COIL-PERF", "FC12", "FC13", "AHU-SATDEV", "FC8"),
         "a valve held open (or part open) changes the coil delta-T against its command: VLV-1, FC14, COIL-PERF, SAT "

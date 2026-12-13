@@ -302,8 +302,8 @@ with the constant-SP gate it is 0 h on this file:
 |---|---|---|---|---|
 | SV-FLATLINE | 3650 | 771 | 71.1 | 0 |
 | RESET-1 | 0 | 0 | 0 | 0 |
-| ECON-4 | 2386 | 452 | 46.5 | 0 |
-| OA-1 | 2347 | 444 | 45.7 | 0 |
+| ECON-4 | 2386 → ~0 (#1999) | 452 → ~0 | 46.5 → ~0 | 0 |
+| OA-1 | 2347 → ~0 (#1999) | 444 → ~0 | 45.7 → ~0 | 0 |
 | CMD-1 | 485 | 56 | 9.4 | 485 |
 | XS-COPY | 425 | 48 | 8.3 | 370 |
 | AHU-SATDEV | 33 | 113 | 0.7 | 0 |
@@ -324,7 +324,7 @@ directly only against its command (`OA_DMPR` vs `OA_DMPR_DM`: more than 15 point
 `CHWC_VLV` vs `CHWC_VLV_DM`: 99.6 % for the stuck valve, 0.1 % in the control), and no AHU rule compares an actuator
 command with its feedback.
 
-**Minimum outside air limit.** The dataset's 10 % minimum is an OA damper position, which is about 1.6 % as an estimated OA fraction. ECON-4 and OA-1 compare an OA fraction, so their false alarms on the fault-free year remain (the optional `outdoor_air_intake_minimum` role cannot fix this: it is left unbound here). The fix is planned for 5.1.1 (#1999 stays open).
+**Minimum outside air limit (#1999).** The dataset's 10 % is an OA damper position (~1.6 % estimated OA fraction). ECON-4 / OA-1 skip samples where the damper is below `min_oa_damper_pct` (default 15 %) unless `outdoor_air_intake_minimum` is bound, so the fault-free year no longer raises ~2350 h/yr on those rules. Damper stuck at minimum is ECON-1 / FC10; low OA with the damper commanded open stays ECON-4 / OA-1.
 
 ## References
 

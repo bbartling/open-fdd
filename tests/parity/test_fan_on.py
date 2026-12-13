@@ -315,9 +315,14 @@ def test_oa1_does_not_require_a_fan_role():
 
 
 def test_oa1_command_without_status_is_assessed_in_both_engines():
-    """Repro (review 10): command 0.3, status NULL: SQL 3.33 h, pandas was SKIPPED_MISSING_ROLES."""
+    """Repro (review 10): command 0.3, status NULL. pandas used to skip as SKIPPED_MISSING_ROLES (SQL 3.33 h).
+
+    Those hours were the min-OA damper false alarm (#1999); with the damper gate they are 0 h, and both engines
+    still assess the rule (PASS), not SKIPPED_MISSING_ROLES.
+    """
     sql, pandas, status = _total("OA-1", _basic_4x3(supply_fan_operating_status=None, supply_fan_command=0.3))
-    assert sql > 0 and pandas is not None, (sql, pandas, status)
+    assert pandas is not None and "PASS" in status, (sql, pandas, status)
+    assert sql == pytest.approx(0.0, abs=0.02)
     assert sql == pytest.approx(pandas, abs=0.02)
     assert "SKIPPED_MISSING_ROLES" not in status
 

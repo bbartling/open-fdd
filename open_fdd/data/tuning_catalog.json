@@ -1776,7 +1776,8 @@
         "supply_fan_operating_status",
         "supply_fan_command",
         "operating_status",
-        "outdoor_air_intake_minimum"
+        "outdoor_air_intake_minimum",
+        "outdoor_air_intake_damper_position_command"
       ],
       "output_columns": [
         "equipment_id",
@@ -1800,6 +1801,21 @@
           "sql_placeholder": "CONFIRM_SECONDS",
           "step": 5.0,
           "unit": "MIN"
+        },
+        "min_oa_damper_pct": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "min_oa_damper_pct",
+          "kind": "percent",
+          "label": "Damper below this is min-OA mode (unless min OA is bound)",
+          "max": 100.0,
+          "min": 0.0,
+          "sql_placeholder": "MIN_OA_DAMPER_PCT",
+          "step": 1.0,
+          "unit": "PERCENT"
         },
         "oa_min_margin_pct": {
           "control": "slider",
@@ -1866,6 +1882,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "FAN_ON_MIN",
+        "MIN_OA_DAMPER_PCT",
         "OAT_RAT_DELTA_MIN",
         "OA_MIN_MARGIN_PCT",
         "OA_MIN_PCT",
@@ -5962,7 +5979,8 @@
         "supply_fan_operating_status",
         "supply_fan_command",
         "operating_status",
-        "outdoor_air_intake_minimum"
+        "outdoor_air_intake_minimum",
+        "outdoor_air_intake_damper_position_command"
       ],
       "output_columns": [
         "equipment_id",
@@ -5986,6 +6004,21 @@
           "sql_placeholder": "CONFIRM_SECONDS",
           "step": 5.0,
           "unit": "MIN"
+        },
+        "min_oa_damper_pct": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "min_oa_damper_pct",
+          "kind": "percent",
+          "label": "Damper below this is min-OA mode (unless min OA is bound)",
+          "max": 100.0,
+          "min": 0.0,
+          "sql_placeholder": "MIN_OA_DAMPER_PCT",
+          "step": 1.0,
+          "unit": "PERCENT"
         },
         "min_oa_frac": {
           "control": "slider",
@@ -6052,6 +6085,7 @@
       "placeholders": [
         "CONFIRM_ROWS",
         "FAN_ON_MIN",
+        "MIN_OA_DAMPER_PCT",
         "MIN_OA_FRAC",
         "OAT_RAT_GUARD",
         "OA_MIN_MARGIN_PCT",
