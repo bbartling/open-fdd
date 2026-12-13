@@ -31,14 +31,29 @@ def main() -> None:
 
     ds = generate(seed=0, equips=2, days=3, profile="basic")
     pack = json.loads(PACK.read_text(encoding="utf-8"))
-    history = pd.DataFrame(ds.to_engine_input()["history"])
+    engine_in = ds.to_engine_input()
+    history = pd.DataFrame(engine_in["history"])
     history["timestamp_utc"] = pd.to_datetime(history.pop("ts"), unit="ms", utc=True)
+    weather = pd.DataFrame(engine_in.get("weather") or [])
+    if len(weather):
+        weather["timestamp_utc"] = pd.to_datetime(weather.pop("ts"), unit="ms", utc=True)
 
     # Register the dataframe explicitly: no implicit variable lookup in DuckDB.
     with duckdb.connect(":memory:") as conn:
         conn.execute("SET TimeZone = 'UTC'")
         conn.register("history_dataframe", history)
         conn.execute("CREATE TABLE history AS SELECT * FROM history_dataframe")
+        # Rules with outdoor_air_intake_temperature as required (#2008) reference the weather table.
+        if len(weather):
+            conn.register("weather_dataframe", weather)
+            conn.execute("CREATE TABLE weather AS SELECT * FROM weather_dataframe")
+        else:
+            wcols = pack["contract"]["weather"]
+            wddl = ", ".join(
+                f'"{c["name"]}" {"TIMESTAMPTZ" if c["type"] == "timestamp" else "VARCHAR" if c["type"] == "text" else "DOUBLE"}'
+                for c in wcols
+            )
+            conn.execute(f"CREATE TABLE weather ({wddl})")
 
         failures = []
         for rule_id in args.rules:

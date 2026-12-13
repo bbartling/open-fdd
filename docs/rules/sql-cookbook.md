@@ -156,8 +156,8 @@ Duct static pressure high
 |---|---|---|---|---|---|---|---:|---|
 | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `discharge_air_static_pressure` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | -248.84 to 1990.72 | required |
 | `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `discharge_air_static_pressure_setpoint` | `PA` | Pressure | Pa | kPa, inH2O, psi, bar | - | required |
-| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | required |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
 

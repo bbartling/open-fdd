@@ -174,3 +174,15 @@ def test_option_a_skip_is_registry_driven_and_shared():
     flat = (render_rule.RULES_DIR / "sv_flatline.sql").read_text(encoding="utf-8")
     assert "{{> skip_required}}" not in flat
     assert "skip_equipment" not in render_rule.render("SV-FLATLINE")
+    # Rules with an empty required_roles list must not render a dead CASE WHEN FALSE skip.
+    for name, rid in (
+        ("coil_perf.sql", "COIL-PERF"),
+        ("filter_load.sql", "FILTER-LOAD"),
+        ("pid_hunt_1.sql", "PID-HUNT-1"),
+        ("sched_motor_offhrs.sql", "SCHED-MOTOR-OFFHRS"),
+    ):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert "{{> skip_required}}" not in raw, name
+        rendered = render_rule.render(rid)
+        assert "CASE WHEN FALSE" not in rendered, rid
+        assert "skip_equipment" not in rendered, rid
