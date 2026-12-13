@@ -5,6 +5,10 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.1.1 (unreleased)
 
+### Behavior changes
+
+- **SV-FLATLINE in-control exemption (#2000):** a flat window on a mapped sensor (`discharge_air_temperature`, `zone_air_temperature`, `supply_chilled_water_temperature`) is not a fault when its setpoint is bound and `|sensor − sp| ≤ track_tol` (K, default 0.5) for the whole flatline window, and at least one mapped actuator is bound and moves by at least `actuator_move` (PERCENT, default 2) on the wide history timeline. Actuator movement is measured with a rolling MIN/MAX over `flatline_hours` on history, then carried as-of to each sensor sample (same edge handling as the run-proof as-of). Unbound setpoint or actuators never exempt (conservative). Roles outside the map keep the span-only test; `flat_tol` remains the orthogonal span / resolution band. Map: `open_fdd/data/sv_flatline_control_map.json`. SQL and pandas agree. Directed cases: healthy SAT at SP with a moving cooling valve → 0 h; SAT frozen away from SP, at SP with a still valve, or with no SP → still faults. Part of #2019.
+
 ### Other changes
 
 - SQL shared fragment `elapsed_hold` (#1943, Part of #2019): 66 rules include `{{> elapsed_hold}}` from `sql/fdd/postgres/fragments/elapsed_hold.sql` through `load_rule_source`; 7 non-equivalent copies stay inline. The expander matches every `{{> ...}}` marker and rejects malformed names (path traversal, hyphens, spaces, empty), unknown fragments, nested includes and unclosed markers. Generated packs stay byte-identical; no fault-hour change.
