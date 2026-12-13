@@ -74,8 +74,8 @@ def test_pilot_rules_expand_shared_output_wrappers():
     # Every pilot fragment is registered for the rules zip.
     names = (
         "fan_on_else_0", "fan_on_else_null", "mode_stable", "confirm_streak", "run_proof_rp_fan",
-        "final_confirmed", "final_confirmed_proof_active", "output_simple", "output_gated_cov",
-        "require_occupied_off",
+        "final_confirmed", "final_confirmed_proof_active", "output_simple", "output_gated", "output_gated_cov",
+        "require_occupied_off", "skip_required",
     )
     for name in names:
         rel = f"{render_rule.FRAGMENTS_REL}/{name}.sql"
@@ -86,11 +86,11 @@ def test_pilot_rules_expand_shared_output_wrappers():
 def test_pilot_authored_sources_use_includes_not_inline_boilerplate():
     fcu = (render_rule.RULES_DIR / "fcu_damper_pos.sql").read_text(encoding="utf-8")
     fc1 = (render_rule.RULES_DIR / "fc1_duct_static_low.sql").read_text(encoding="utf-8")
-    for marker in ("{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_0}}", "{{> final_confirmed}}", "{{> output_simple}}"):
+    for marker in ("{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_0}}", "{{> skip_required}}", "{{> final_confirmed}}", "{{> output_simple}}"):
         assert marker in fcu
     for marker in (
         "{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_null}}", "{{> mode_stable}}",
-        "{{> run_proof_rp_fan}}", "{{> final_confirmed_proof_active}}", "{{> output_gated_cov}}",
+        "{{> run_proof_rp_fan}}", "{{> skip_required}}", "{{> final_confirmed_proof_active}}", "{{> output_gated_cov}}",
     ):
         assert marker in fc1
     # Mechanical fault predicates stay in the rule file.
@@ -105,6 +105,7 @@ def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate(
         assert "{{> elapsed_hold}}" in raw
         assert "{{> confirm_streak}}" in raw
         assert "{{> require_occupied_off}}" in raw
+        assert "{{> skip_required}}" in raw
         expanded = render_rule.load_rule_source(name)
         assert "{{>" not in expanded
         assert "elapsed_hold AS (" in expanded
@@ -114,3 +115,27 @@ def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate(
         assert "Shared forward sample-and-hold" not in expanded
         assert "Shared fault-confirmation streak" not in expanded
         assert "Shared occupied-gate arms" not in expanded
+        assert "skip AS (" in expanded
+        assert "skip_equipment" in expanded
+
+
+def test_option_a_skip_is_registry_driven_and_shared():
+    """#2008 Option A: skip_required expands COUNT(role)=0 from the catalog; occupancy when require_occupied is a parameter."""
+    for name in (
+        "vav1_comfort_fault.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql",
+        "trim1_duct_static.sql", "vav_reheat_leak.sql",
+    ):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert "{{> skip_required}}" in raw, name
+    fc14 = render_rule.render("FC14")
+    assert "{{REQUIRED_ROLES_ALL_NULL}}" not in fc14
+    assert "COUNT(cooling_coil_inlet_air_temperature) = 0" in fc14
+    assert "COUNT(cooling_coil_outlet_air_temperature) = 0" in fc14
+    assert "skip_equipment" in fc14
+    vav = render_rule.render("VAV-1")
+    assert "COUNT(zone_air_temperature) = 0" in vav
+    assert "COUNT(occupancy_status) = 0" in vav
+    trim = render_rule.render("TRIM-1")
+    assert "COUNT(discharge_air_static_pressure_reset_request_count) = 0" in trim
+    leak = render_rule.render("VAV-REHEAT-LEAK")
+    assert "COUNT(discharge_air_volume_flow_rate) = 0" in leak

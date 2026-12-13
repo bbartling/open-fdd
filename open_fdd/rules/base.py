@@ -298,7 +298,7 @@ def not_assessed_no_occupancy(
         equipment_type=equipment_type,
         status="NOT_ASSESSED_NO_OCCUPANCY",
         applicable=False,
-        fault_hours=0.0,
+        fault_hours=None,
         fault_pct=None,
         notes=(
             "NOT_ASSESSED_NO_OCCUPANCY — comfort band requires modeled occupancy_status "

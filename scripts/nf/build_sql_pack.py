@@ -343,20 +343,28 @@ def build_timeline_pg(pg_sql):
     #1631: a run-proof gated rule (an ``rp`` CTE with ``no_run_proof``) leaves equipment with no proof bound out of its
     timeline, the same answer as its summary row (SKIPPED: fault_hours NULL, covered_hours 0), instead of a timeline of
     held, never-confirmed rows that reads as assessed.
+    #2008 Option A: the same filter for ``skip.skip_equipment`` (a required role NULL on every row of the equipment).
     """
     tl = _build_timeline_pg(pg_sql)
-    if not re.search(r"\bno_run_proof\b", pg_sql) or not re.search(r"\brp AS \(", strip_comments(pg_sql)):
-        return tl
     last = tl.rstrip().rfind("\nSELECT ")
+    if last < 0:
+        return tl
     head, sel = tl[:last + 1], tl[last + 1:]
     col = "f.equipment_id" if re.search(r"\bFROM final f\b", sel) else "equipment_id"
-    cond = f"{col} NOT IN (SELECT rpx.equipment_id FROM rp rpx WHERE rpx.no_run_proof = 1)"
+    stripped = strip_comments(pg_sql)
+    conds = []
+    if re.search(r"\bno_run_proof\b", pg_sql) and re.search(r"\brp AS \(", stripped):
+        conds.append(f"{col} NOT IN (SELECT rpx.equipment_id FROM rp rpx WHERE rpx.no_run_proof = 1)")
+    if re.search(r"\bskip_equipment\b", pg_sql) and re.search(r"\bskip AS \(", stripped):
+        conds.append(f"{col} NOT IN (SELECT sk.equipment_id FROM skip sk WHERE sk.skip_equipment = 1)")
+    if not conds:
+        return tl
     k = sel.rfind("ORDER BY")
     if k < 0:
         raise NoTimeline("timeline select has no ORDER BY")
     before, after = sel[:k].rstrip(), sel[k:]
     joiner = " AND " if re.search(r"\bWHERE\b", before[before.rfind("FROM"):]) else " WHERE "
-    return head + before + joiner + cond + " " + after
+    return head + before + joiner + " AND ".join(conds) + " " + after
 
 
 def _build_timeline_pg(pg_sql):
@@ -489,6 +497,8 @@ def rule_tuning_templates(catalog, pg_rules):
     for r in catalog:
         rid = r["rule_id"]
         sql = render_rule.load_rule_source(r["sql_file"])
+        if "{{REQUIRED_ROLES_ALL_NULL}}" in sql:
+            sql = sql.replace("{{REQUIRED_ROLES_ALL_NULL}}", render_rule._required_roles_all_null_sql(r))
         if "{{ASSESSABLE_ROLES}}" in sql:
             names = sweep_roles[rid]
             allowed = ", ".join("'" + inverse[name].replace("'", "''") + "'" for name in names)

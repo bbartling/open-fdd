@@ -41,7 +41,7 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2860,   # honest count since #1769 (inequalities are prose; parity reasons live on parity.md); +3 zone comfort rules (#1991); +RESET-1 constant-SP note (#1998)
     "rules/pandas-cookbook.md": 2750,  # +3 zone comfort rules (#1991); +XS-COPY coil_open_min (#2015). Generated reference
 }
-TOTAL_BUDGET = 12447  # prose words across every published page; +77 borrowing-sql fault correlation (#2010)
+TOTAL_BUDGET = 12474  # prose words across every published page; +27 skip_required note on sql-rules.md (#2008)
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 

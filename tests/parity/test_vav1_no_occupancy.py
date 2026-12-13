@@ -41,9 +41,20 @@ def _hours(occupancy):
 
 
 def test_no_occupancy_point_is_not_assessed_in_sql_and_pandas():
-    sql, pandas = _hours(None)
-    assert pandas == 0.0
-    assert sql == 0.0
+    """#2008 Option A: no occupancy source is the skip shape (NULL hours), never a 0 h clean pass."""
+    ds = _dataset(None)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        rows = ad.run(["VAV-1"])
+    finally:
+        ad.close()
+    sql = rows["VAV-1"][0]
+    ref = reference(ds, ["VAV-1"])["VAV-1"][ds.equipment[0]["equipment_id"]]
+    assert sql["fault_hours"] is None
+    assert float(sql["covered_hours"] or 0.0) == 0.0
+    assert ref["pandas"] is None
+    assert ref["status"] == "NOT_ASSESSED_NO_OCCUPANCY"
 
 
 def test_occupied_zone_out_of_band_faults_in_sql_and_pandas():

@@ -49,11 +49,14 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/fan_on_else_null.sql',
     f'{FRAGMENTS_REL}/mode_stable.sql',
     f'{FRAGMENTS_REL}/run_proof_rp_fan.sql',
+    f'{FRAGMENTS_REL}/skip_required.sql',
     f'{FRAGMENTS_REL}/final_confirmed.sql',
     f'{FRAGMENTS_REL}/final_confirmed_proof_active.sql',
     f'{FRAGMENTS_REL}/output_simple.sql',
+    f'{FRAGMENTS_REL}/output_gated.sql',
     f'{FRAGMENTS_REL}/output_gated_cov.sql',
 )
+_SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
 _INCLUDE_MARKER_RE = re.compile(r'\{\{>[^}]*\}\}')
 _INCLUDE_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
@@ -93,6 +96,25 @@ def _expand_includes(text, source_name):
     if '{{>' in result:
         raise ValueError(f'unclosed or leftover include marker in {source_name}')
     return result
+
+def _required_roles_all_null_sql(rule):
+    """HAVING-style predicate: any required role is NULL on every row of the equipment (#2008 Option A).
+
+    Role names come from the registry (tuning catalog). Occupancy is optional at bind time (a calendar can
+    fill it); when the rule has ``require_occupied``, an all-NULL occupancy_status is the same skip.
+    """
+    parts, seen = [], set()
+    for name in rule.get('required_roles') or []:
+        if name in seen:
+            continue
+        seen.add(name)
+        if not _SQL_IDENT_RE.fullmatch(name):
+            raise ValueError(f'invalid required role {name!r} on {rule.get("rule_id")}')
+        parts.append(f'COUNT({name}) = 0')
+    if 'require_occupied' in (rule.get('parameters') or {}):
+        parts.append('({{REQUIRE_OCCUPIED}} >= 0.5 AND COUNT(occupancy_status) = 0)')
+    return ' OR '.join(parts) if parts else 'FALSE'
+
 
 def load_rule_source(sql_file):
     """Structurally expanded SQL of one rule file (bare name under postgres/rules/), numeric tokens intact."""
@@ -303,6 +325,8 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
             sql = sql.replace('{{' + key + '}}', sentinel(key) if sentinels else text)
     else:
         inverse = {}
+    if '{{REQUIRED_ROLES_ALL_NULL}}' in sql:
+        sql = sql.replace('{{REQUIRED_ROLES_ALL_NULL}}', _required_roles_all_null_sql(rule))
     # Substitution is numeric only; data scope/identifiers belong in bound application queries.
     def replace(match):
         key = match[1]

@@ -5,8 +5,8 @@
 -- while occupied. The rule runner synthesizes occupancy_status from the saved Overview
 -- calendar (session occupancy_schedule) when no modeled occupancy_status exists.
 -- With neither signal (no non-null occupancy_status for the equipment) the zone is
--- NOT_ASSESSED_NO_OCCUPANCY: raw_fault is 0, as pandas vav1_occupied_mask. Unoccupied
--- setback stays on VAV-2.
+-- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and
+-- covered_hours 0, never a clean pass. Unoccupied setback stays on VAV-2.
 -- OFDD-065: do not reference supply_fan_command here. Zone-only parquet schemas
 -- often lack supply_fan_command; the rule is then → SKIPPED_MISSING_ROLES.
 WITH h AS (
@@ -25,63 +25,13 @@ base AS (
     equipment_id,
     timestamp_utc,
     CAST(CASE
-      WHEN {{REQUIRE_OCCUPIED}} >= 0.5
-       AND has_occupancy = 0
-      THEN 0
-      WHEN {{REQUIRE_OCCUPIED}} >= 0.5
-       AND occupancy_status IS NOT NULL
-       AND (
-         LOWER(trim(CAST(occupancy_status AS VARCHAR))) IN
-           ('unoccupied','unocc','off','false','night','standby','setback','no')
-         OR (
-           fdd.try_double(trim(CAST(occupancy_status AS VARCHAR))) IS NOT NULL
-           AND fdd.try_double(trim(CAST(occupancy_status AS VARCHAR))) <= 0.05
-         )
-       )
-      THEN 0
+{{> require_occupied_off}}
       ELSE band_fault
     END AS INT) AS raw_fault
   FROM h
 ),
 {{> elapsed_hold}},
-lagged AS (
-  SELECT
-    *,
-    CASE
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-      THEN 0 ELSE 1
-    END AS is_new_streak
-  FROM elapsed_hold
-),
-grp AS (
-  SELECT
-    *,
-    SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
-  FROM lagged
-),
-ranked AS (
-  SELECT
-    *,
-    SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
-      ROWS UNBOUNDED PRECEDING
-    ) AS streak_elapsed
-  FROM grp
-),
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    timestamp_utc,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
-SELECT
-  equipment_id,
-  SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
-  SUM(held_seconds) / 3600.0 AS covered_hours,
-  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(held_seconds), 0.0) AS fault_pct
-FROM final
-GROUP BY equipment_id;
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed}}
+{{> output_simple}}
