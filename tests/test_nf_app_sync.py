@@ -181,12 +181,27 @@ def test_duplicate_host_guard_uses_last_case_sensitive_dsn_value():
     assert sync.timescale_connection_host("host=127.0.0.1 HOST=db.example") == "127.0.0.1"
 
 
+def _psql_status(status_line, sink=None):
+    """psql stand-in: the flags query sees every relation, the status query returns status_line."""
+    def run(args, **kwargs):
+        if sink is not None:
+            sink.setdefault("calls", []).append(args)
+            sink.update(kwargs)
+            sink["args"] = args
+        blob = " ".join(args)
+        if "to_regprocedure" in blob:
+            return SimpleNamespace(returncode=0, stdout="t|t|t|t|t\n", stderr="")
+        text = status_line if str(status_line).endswith("\n") else str(status_line) + "\n"
+        return SimpleNamespace(returncode=0, stdout=text, stderr="")
+    return run
+
+
 def test_explicit_loopback_dsn_override_allows_an_intentional_local_forward(monkeypatch):
     monkeypatch.setattr(sync.shutil, "which", lambda _: "psql-test")
     seen = {}
     def run(args, **kwargs):
         seen.update(kwargs)
-        return SimpleNamespace(returncode=0, stdout="3\n", stderr="")
+        return _psql_status("6|5|0|0|0|0|modern")(args, **kwargs)
     app = _app("timescale", json.dumps({"host": "127.0.0.1", "password": "hook-secret"}))
     level, message = sync.timescale_schema_check(
         app, {"NF_TIMESCALE_PREFLIGHT_DSN": "postgresql://forward-user@127.0.0.1:15432/fdd"}, runner=run)
@@ -195,16 +210,26 @@ def test_explicit_loopback_dsn_override_allows_an_intentional_local_forward(monk
     assert "PGPASSWORD" not in seen["env"]
 
 
-@pytest.mark.parametrize(("stdout", "expected"), [("3\n", "PASS"), ("2\n", "FAIL"), ("\n", "FAIL")])
+@pytest.mark.parametrize(("stdout", "expected"), [
+    ("6|5|0|0|0|0|modern\n", "PASS"),
+    ("2||1|0|0|0|legacy\n", "FAIL"),
+    ("\n", "FAIL"),
+    ("6||0|1|0|0|modern\n", "WARN"),
+    ("6||1|1|0|0|mixed\n", "FAIL"),
+])
 def test_timescale_schema_preflight_exact_version(stdout, expected, monkeypatch):
     monkeypatch.setattr(sync.shutil, "which", lambda _: "psql-test")
     seen = {}
     def run(args, **kwargs):
         seen.update(args=args, **kwargs)
+        seen.setdefault("calls", []).append(args)
+        blob = " ".join(args)
+        if "to_regprocedure" in blob:
+            return SimpleNamespace(returncode=0, stdout="t|t|t|t|t\n", stderr="secret should not escape")
         return SimpleNamespace(returncode=0, stdout=stdout, stderr="secret should not escape")
     app = _app("auto", "postgresql://alice:password@192.0.2.10/fdd?sslmode=require")
     level, message = sync.timescale_schema_check(app, {}, runner=run)
-    assert level == expected
+    assert level == expected, message
     assert "password" not in message
     assert "password" not in " ".join(seen["args"])
     assert "-w" in seen["args"]
@@ -214,8 +239,9 @@ def test_timescale_schema_preflight_exact_version(stdout, expected, monkeypatch)
     first_c = args.index("-c")
     assert args[first_c + 1] == "BEGIN TRANSACTION READ ONLY"
     assert args[first_c + 2] == "-c" and args[first_c + 4:] == ["-c", "ROLLBACK"]
-    assert "SELECT value" in args[first_c + 3]
+    assert "core_migration_status" in args[first_c + 3] or "to_regprocedure" in args[first_c + 3]
     assert seen["timeout"] == 10
+    assert any("to_regprocedure" in " ".join(call) for call in seen["calls"])
 
 
 def test_timescale_schema_preflight_uses_password_env_without_logging(monkeypatch):
@@ -223,7 +249,7 @@ def test_timescale_schema_preflight_uses_password_env_without_logging(monkeypatc
     seen = {}
     def run(args, **kwargs):
         seen.update(kwargs)
-        return SimpleNamespace(returncode=0, stdout="3\n", stderr="")
+        return _psql_status("6|5|0|0|0|0|modern")(args, **kwargs)
     raw = json.dumps({"host": "db.example", "database": "fdd", "passwordEnv": "DB_SECRET"})
     level, message = sync.timescale_schema_check(_app("timescale", raw), {"DB_SECRET": "top-secret"}, runner=run)
     assert level == "PASS" and "top-secret" not in message
@@ -240,7 +266,7 @@ def test_timescale_schema_preflight_uses_only_allowlisted_process_env_and_explic
         seen = {}
         def run(args, **kwargs):
             seen.update(kwargs)
-            return SimpleNamespace(returncode=0, stdout="3\n", stderr="")
+            return _psql_status("6|5|0|0|0|0|modern")(args, **kwargs)
         level, _ = sync.timescale_schema_check(_app("timescale", raw), supplied, runner=run)
         assert level == "PASS"
         assert seen["env"]["PATH"] == "process-path"
@@ -259,7 +285,7 @@ def test_timescale_schema_preflight_matches_structured_connection_defaults_and_t
     seen = {}
     def run(args, **kwargs):
         seen.update(kwargs)
-        return SimpleNamespace(returncode=0, stdout="3\n", stderr="")
+        return _psql_status("6|5|0|0|0|0|modern")(args, **kwargs)
     level, _ = sync.timescale_schema_check(_app("timescale", json.dumps(config)), {}, runner=run)
     assert level == "PASS"
     assert seen["env"]["PGDATABASE"] == ("fdd" if config.get("connectionString") else "postgres")
@@ -282,7 +308,7 @@ def test_timescale_dsn_override_replaces_hook_credentials_and_accepts_protected_
     seen = {}
     def run(args, **kwargs):
         seen.update(kwargs)
-        return SimpleNamespace(returncode=0, stdout="3\n", stderr="")
+        return _psql_status("6|5|0|0|0|0|modern")(args, **kwargs)
     raw = json.dumps({"host": "hook-db", "passwordEnv": "HOOK_PASSWORD", "ssl": {"ca": "embedded-cert"}})
     env = {"NF_TIMESCALE_PREFLIGHT_DSN": "host=cli-db dbname=fdd sslmode=verify-full sslrootcert=C:/secure/ca.pem",
            "HOOK_PASSWORD": "must-not-be-used"}

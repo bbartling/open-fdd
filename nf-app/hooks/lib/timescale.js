@@ -68,6 +68,8 @@ async function connect(config = {}) {
 
 /** schema_version of install.sql this release needs (4 = shared core schema: fdd.point / fdd.rule_result / fdd.rule_config). */
 const SCHEMA_VERSION = 6;   // 6 (5.0.21): status METRIC for statistic rules (#1707)
+/** fdd.schema_meta.core_version this release's core.sql stamps after the percent migration. */
+const CORE_VERSION = 5;
 
 /** Installed openfdd schema_version, 0 when the schema / config table / key is absent (pre-scoped release = 0). */
 async function schemaVersion(client) {
@@ -75,6 +77,156 @@ async function schemaVersion(client) {
   if (!have.rows[0].r) return 0;
   const { rows } = await client.query("SELECT value FROM openfdd.config WHERE key = 'schema_version'");
   return rows.length ? Number(rows[0].value) || 0 : 0;
+}
+
+/** legacy / modern / mixed / empty from the four live-row counts. Same CASE as fdd.core_migration_status. */
+function migrationShape(counts) {
+  const pl = Number(counts && counts.point_legacy) || 0;
+  const pm = Number(counts && counts.point_modern) || 0;
+  const cl = Number(counts && counts.config_legacy) || 0;
+  const cm = Number(counts && counts.config_modern) || 0;
+  if (pl === 0 && pm === 0 && cl === 0 && cm === 0) return "empty";
+  if ((pl > 0 || cl > 0) && (pm > 0 || cm > 0)) return "mixed";
+  if (pl > 0 || cl > 0) return "legacy";
+  return "modern";
+}
+
+function normalizeCoreStatus(row) {
+  const num = (v) => (v == null || v === "" ? null : Number(v));
+  const n0 = (v) => (v == null || v === "" ? 0 : Number(v));
+  const status = {
+    schema_version: num(row && row.schema_version),
+    core_version: num(row && row.core_version),
+    point_legacy: n0(row && row.point_legacy),
+    point_modern: n0(row && row.point_modern),
+    config_legacy: n0(row && row.config_legacy),
+    config_modern: n0(row && row.config_modern),
+    shape: row && row.shape ? String(row.shape) : "",
+  };
+  if (!status.shape) status.shape = migrationShape(status);
+  return status;
+}
+
+/** Text between the named markers in core.sql. */
+function coreSqlMarked(sql, kind) {
+  const m = String(sql).match(new RegExp(`-- <<${kind}>>\\n([\\s\\S]*?)\\n-- <<end ${kind}>>`));
+  if (!m) throw new Error(`core.sql is missing the ${kind} diagnostic`);
+  return m[1].trim();
+}
+
+function coreSqlList(sql, kind) {
+  const names = [...coreSqlMarked(sql, kind).matchAll(/'([^']+)'/g)].map((hit) => hit[1]);
+  if (!names.length) throw new Error(`core.sql ${kind} list is empty`);
+  return names;
+}
+
+/** The read-only point/config classification SELECTs embedded in core.sql (no writes). */
+function coreStatusFragment(kind) {
+  return coreSqlMarked(fs.readFileSync(path.join(SQL_DIR, "core.sql"), "utf8"), kind);
+}
+
+/**
+ * The same SELECT with the role lists and the caller's schema/point counts inlined.
+ * Placeholders are $1 legacy roles, $2 percent roles or percent keys, $3 schema_version,
+ * and for config rows $4 point_modern and $5 point_legacy.
+ */
+function boundCoreStatusSql(kind, ctx) {
+  const sql = fs.readFileSync(path.join(SQL_DIR, "core.sql"), "utf8");
+  const literal = (names) => `ARRAY[${names.map((name) => `'${String(name).replace(/'/g, "''")}'`).join(", ")}]::text[]`;
+  const schema = ctx && ctx.schema_version != null && ctx.schema_version !== ""
+    ? `${Number(ctx.schema_version)}::integer` : "NULL::integer";
+  let out = coreSqlMarked(sql, kind);
+  out = out.replaceAll("$1::text[]", literal(coreSqlList(sql, "legacy_roles")));
+  out = out.replaceAll("$2::text[]", literal(coreSqlList(sql, kind === "point_shape" ? "percent_roles" : "percent_keys")));
+  out = out.replaceAll("$3::integer", schema);
+  if (kind === "config_shape") {
+    out = out.replaceAll("$4::bigint", `${Number(ctx && ctx.point_modern) || 0}::bigint`);
+    out = out.replaceAll("$5::bigint", `${Number(ctx && ctx.point_legacy) || 0}::bigint`);
+  }
+  return out;
+}
+
+/**
+ * Read-only: openfdd.config schema_version, fdd.schema_meta core_version, and whether live
+ * fdd.point / fdd.rule_config rows look legacy, modern, mixed or empty. Prefers fdd.core_migration_status()
+ * when core.sql has installed it; otherwise runs the same classification SQL and only against relations that exist.
+ */
+async function coreMigrationStatus(client) {
+  const { rows } = await client.query(
+    `SELECT to_regprocedure('fdd.core_migration_status()') AS fn,
+            to_regclass('openfdd.config') AS conf,
+            to_regclass('fdd.schema_meta') AS meta,
+            to_regclass('fdd.point') AS point,
+            to_regclass('fdd.rule_config') AS cfg`);
+  const flags = rows[0] || {};
+  if (flags.fn) {
+    const got = await client.query(
+      "SELECT schema_version, core_version, point_legacy, point_modern, config_legacy, config_modern, shape FROM fdd.core_migration_status()");
+    return normalizeCoreStatus(got.rows[0]);
+  }
+  let schema_version = null;
+  let core_version = null;
+  if (flags.conf) {
+    const r = await client.query("SELECT (value #>> '{}')::integer AS schema_version FROM openfdd.config WHERE key = 'schema_version'");
+    schema_version = r.rows.length ? r.rows[0].schema_version : null;
+  }
+  if (flags.meta) {
+    const r = await client.query("SELECT core_version FROM fdd.schema_meta WHERE id = 1");
+    core_version = r.rows.length ? r.rows[0].core_version : null;
+  }
+  let point_legacy = 0;
+  let point_modern = 0;
+  let config_legacy = 0;
+  let config_modern = 0;
+  if (flags.point) {
+    const r = await client.query(boundCoreStatusSql("point_shape", { schema_version }));
+    point_legacy = r.rows[0].point_legacy;
+    point_modern = r.rows[0].point_modern;
+  }
+  if (flags.cfg) {
+    const r = await client.query(boundCoreStatusSql("config_shape", { schema_version, point_legacy, point_modern }));
+    config_legacy = r.rows[0].config_legacy;
+    config_modern = r.rows[0].config_modern;
+  }
+  return normalizeCoreStatus({ schema_version, core_version, point_legacy, point_modern, config_legacy, config_modern });
+}
+
+/**
+ * What to run before a Timescale load. 'refuse' = mixed rows, do not rescale.
+ * 'install' = schema_version is behind (full install.sql), even when core_version is already 5.
+ * 'none' = schema is current and core_version is already current.
+ * 'core' = schema is current but fdd.schema_meta is missing or older than core_version 5 (core.sql only).
+ */
+function coreInstallAction(schemaVersion, status) {
+  const core = status && status.core_version != null && status.core_version !== "" ? Number(status.core_version) : null;
+  if (status && status.shape === "mixed") return "refuse";
+  if ((Number(schemaVersion) || 0) < SCHEMA_VERSION) return "install";
+  if (core != null && core >= CORE_VERSION) return "none";
+  return "core";
+}
+
+function coreMigrationRefusal(status) {
+  const s = status || {};
+  const shown = (v) => (v == null || v === "" ? "null" : String(v));
+  const err = /** @type {any} */ (new Error(`fdd core migration refused: mixed legacy and modern rows (schema_version ${shown(s.schema_version)}, core_version ${shown(s.core_version)}, point_legacy ${shown(s.point_legacy)}, point_modern ${shown(s.point_modern)}, config_legacy ${shown(s.config_legacy)}, config_modern ${shown(s.config_modern)}). core.sql will not rescale.`));
+  err.code = "22000";
+  return err;
+}
+
+/** Runs core.sql only (the percent migration / core_version stamp). Installer role. */
+async function applyCore(client) {
+  await client.query(fs.readFileSync(path.join(SQL_DIR, "core.sql"), "utf8"));
+}
+
+/** Read-only status, then install.sql or core.sql when the database is behind. Throws on mixed rows. */
+async function ensureTimescaleSchema(client) {
+  const ver = await schemaVersion(client);
+  const status = await coreMigrationStatus(client);
+  const action = coreInstallAction(ver, status);
+  if (action === "refuse") throw coreMigrationRefusal(status);
+  if (action === "install") await install(client);
+  else if (action === "core") await applyCore(client);
+  return { schemaVersion: ver, status, action };
 }
 
 /** Install order: the core tables first (the adapter's view joins fdd.point), then the NF adapter, then policy + migration. */
@@ -692,7 +844,9 @@ const appendRoleLimitRevision = (client, { siteId, scopeKey, parameters, created
 const roleLimitRevision = (client, siteId, scopeKey, revision) => ruleConfigRevision(client, siteId, LIMITS_RULE_ID, scopeKey, revision);
 
 module.exports = {
-  connect, install, coreOk, schemaVersion, requireConfig, SCHEMA_VERSION, SQL_FILES, pointRows, syncPoints, loadHistory, runRules, toResultRow, writeResults,
+  connect, install, applyCore, ensureTimescaleSchema, coreOk, schemaVersion, coreMigrationStatus, coreInstallAction,
+  coreMigrationRefusal, migrationShape, normalizeCoreStatus, coreStatusFragment,
+  requireConfig, SCHEMA_VERSION, CORE_VERSION, SQL_FILES, pointRows, syncPoints, loadHistory, runRules, toResultRow, writeResults,
   maybeEnforceCap, retentionPreview, historyRoute, oldestRoute, siFactors, newestSample,
   LIMITS_RULE_ID, activeRuleConfigs, ruleConfigHistory, appendRuleConfigRevision, ruleConfigRevision,
   activeRoleLimitOverrides, roleLimitHistory, appendRoleLimitRevision, roleLimitRevision,

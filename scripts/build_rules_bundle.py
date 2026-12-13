@@ -72,7 +72,8 @@ CORE_DUCKDB_SUBS = [
     (r"\bjsonb\b", "JSON"),
     (r" GENERATED ALWAYS AS IDENTITY", ""),
     (r"CREATE UNIQUE INDEX IF NOT EXISTS rule_config_one_active [^\n]*\n", ""),
-    # Postgres migration (core_version 5). A fresh DuckDB schema already uses the role names, so the block is not loaded.
+    # Postgres migration status function and the core_version 5 block. A fresh DuckDB schema already uses the role names.
+    (r"CREATE OR REPLACE FUNCTION fdd\.core_migration_status\(\)[\s\S]*?\n\$fn\$;\n", ""),
     (r"DO \$\$[\s\S]*?END \$\$;\n", ""),
 ]
 SQL_TYPE = {"text": "text", "timestamp": "timestamptz", "double": "double precision"}
