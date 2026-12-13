@@ -571,21 +571,46 @@ def check_timeline_pin(pg_rules, pin_path=None):
 
     The timeline parser reads CTE names and SELECT text, so a rule edit can silently turn a chart into "no timeline"
     (and the timeline parity test skips such rules). The pin makes that a build failure in both directions."""
-    pin = json.loads((pin_path or TIMELINE_PIN).read_text(encoding="utf-8"))
-    listed, intentional = set(pin["timeline_rules"]), pin["no_timeline"]
+    pin_file = Path(pin_path) if pin_path is not None else TIMELINE_PIN
+    pin_ref = str(pin_file)
     problems = []
+
+    def _pairs(pairs):
+        """Build a dict; record duplicate keys when the object is no_timeline (rule_id -> reason strings)."""
+        out, dups = {}, []
+        for key, value in pairs:
+            if key in out:
+                dups.append(key)
+            out[key] = value
+        # no_timeline is the only object whose values are all reason strings; other objects mix lists/objects.
+        if dups and out and all(isinstance(v, str) for v in out.values()):
+            problems.append(f"duplicate id(s) in no_timeline of {pin_ref}: {', '.join(sorted(set(dups)))}")
+        return out
+
+    pin = json.loads(pin_file.read_text(encoding="utf-8"), object_pairs_hook=_pairs)
+    timeline_rules = pin["timeline_rules"]
+    intentional = pin["no_timeline"]
+    listed = set(timeline_rules)
+    if len(listed) != len(timeline_rules):
+        dups = sorted({rid for rid in timeline_rules if timeline_rules.count(rid) > 1})
+        problems.append(f"duplicate id(s) in timeline_rules of {pin_ref}: {', '.join(dups)}")
     for rid in sorted(listed & set(intentional)):
-        problems.append(f"{rid}: listed both as a timeline rule and as intentionally without one in {TIMELINE_PIN.name}")
+        problems.append(f"{rid}: listed both as a timeline rule and as intentionally without one in {pin_ref}")
     for rid in sorted((listed | set(intentional)) - set(pg_rules)):
-        problems.append(f"{rid}: named in {TIMELINE_PIN.name} but not in the pack")
+        problems.append(f"{rid}: named in {pin_ref} but not in the pack")
     for rid, rule in pg_rules.items():
         has = bool(rule["timeline_sql"])
         if rid in listed and not has:
             problems.append(f"{rid}: pinned timeline rule, but the parser found no timeline ({rule['timeline_reason']})")
         elif has and rid not in listed:
-            problems.append(f"{rid}: now produces a timeline; add it to timeline_rules in {TIMELINE_PIN.name}")
+            if rid in intentional:
+                problems.append(
+                    f"{rid}: now produces a timeline; remove it from no_timeline and add it to timeline_rules in {pin_ref}"
+                )
+            else:
+                problems.append(f"{rid}: now produces a timeline; add it to timeline_rules in {pin_ref}")
         elif not has and rid not in listed and not str(intentional.get(rid, "")).strip():
-            problems.append(f"{rid}: no timeline and no intentional reason in {TIMELINE_PIN.name}")
+            problems.append(f"{rid}: no timeline and no intentional reason in {pin_ref}")
     return problems
 
 

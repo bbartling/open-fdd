@@ -31,14 +31,42 @@ _SPIKE_SCALE = {"absolute_temperature": "{{SPIKE_SCALE_TEMPERATURE}}", "relative
 # One loader for every consumer of a rule's source SQL: the default render (_render), the tuning templates
 # (scripts/nf/build_sql_pack.py rule_tuning_templates) and the standalone renderer in the release zip (templates/ ships
 # this file plus RULE_SOURCE_GLOB and LOADER_FILES). It returns the structurally expanded SQL with every {{TOKEN}} still
-# in place. Today expansion is a pass-through (no includes exist); a later change adds it here, once.
+# in place. Structural includes use {{> name}} and expand from FRAGMENTS_DIR (one level; no nesting).
 RULES_DIR = ROOT / 'postgres' / 'rules'
-RULE_SOURCE_GLOB = 'sql/fdd/postgres/rules/*.sql'   # repo-relative, what the release zip ships under templates/
-LOADER_FILES = []                                   # repo-relative non-rule files the loader needs (none yet)
+RULES_REL = RULES_DIR.relative_to(REPO_ROOT).as_posix()           # single source for the rules directory path
+RULE_SOURCE_GLOB = f'{RULES_REL}/*.sql'                           # repo-relative, what the release zip ships under templates/
+FRAGMENTS_DIR = ROOT / 'postgres' / 'fragments'
+FRAGMENTS_REL = FRAGMENTS_DIR.relative_to(REPO_ROOT).as_posix()
+# Repo-relative non-rule files the loader needs (shared SQL fragments). Tuple so callers cannot mutate it.
+LOADER_FILES = (f'{FRAGMENTS_REL}/elapsed_hold.sql',)
+_INCLUDE_RE = re.compile(r'\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}')
+_BARE_NAME_RE = re.compile(r'^[A-Za-z0-9_]+\.sql$')
+
+def _expand_includes(text, source_name):
+    """Replace each {{> fragment}} with the fragment body. Fragments may not include other fragments."""
+    out, pos = [], 0
+    for match in _INCLUDE_RE.finditer(text):
+        out.append(text[pos:match.start()])
+        name = match.group(1)
+        path = FRAGMENTS_DIR / f'{name}.sql'
+        if path.name != f'{name}.sql' or not path.is_file():
+            raise ValueError(f'unknown fragment {name!r} included from {source_name}')
+        body = path.read_text(encoding='utf-8')
+        if _INCLUDE_RE.search(body):
+            raise ValueError(f'nested include in fragment {name!r} (included from {source_name})')
+        out.append(body.rstrip('\n'))
+        pos = match.end()
+    out.append(text[pos:])
+    return ''.join(out)
 
 def load_rule_source(sql_file):
-    """Structurally expanded SQL of one rule file (name under postgres/rules/), numeric tokens and sweep fragments intact."""
-    return (RULES_DIR / sql_file).read_text(encoding='utf-8')
+    """Structurally expanded SQL of one rule file (bare name under postgres/rules/), numeric tokens intact."""
+    if not isinstance(sql_file, str) or not _BARE_NAME_RE.fullmatch(sql_file):
+        raise ValueError(f'rule source must be a bare .sql file name, got {sql_file!r}')
+    path = RULES_DIR / sql_file
+    if not path.is_file():
+        raise ValueError(f'rule source not found: {sql_file}')
+    return _expand_includes(path.read_text(encoding='utf-8'), sql_file)
 
 def _num(value):
     """Six-decimal SI literal (half-up), e.g. 1.666667, 20.0, 870.94."""

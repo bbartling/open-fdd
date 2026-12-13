@@ -170,3 +170,35 @@ def test_unpacked_zip_renders_nondefault_tunes_like_the_loader(unpacked):
         assert got == repo.render(rid, poll, tune), rid
         assert got != repo.render(rid, poll), f"{rid}: the tune must change the SQL"
     assert zr.render_template("SV-RANGE", 300, {"range_scale_temperature": 1.5}) == repo.render_template("SV-RANGE", 300, {"range_scale_temperature": 1.5})
+
+
+def test_rules_dir_and_source_glob_stay_in_sync():
+    """RULES_DIR, RULE_SOURCE_GLOB and the manifest template prefix all name the same directory."""
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule
+    assert (render_rule.REPO_ROOT / render_rule.RULE_SOURCE_GLOB).parent == render_rule.RULES_DIR
+    assert render_rule.RULES_REL == render_rule.RULES_DIR.relative_to(render_rule.REPO_ROOT).as_posix()
+    assert isinstance(render_rule.LOADER_FILES, tuple)
+
+
+def test_elapsed_hold_fragment_ships_in_zip_and_renders_byte_identical(unpacked, manifest):
+    """5.1.1 PR 2: the shared elapsed_hold fragment is in LOADER_FILES, present in the zip, and expands identically."""
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule
+    frag_rel = "sql/fdd/postgres/fragments/elapsed_hold.sql"
+    assert frag_rel in render_rule.LOADER_FILES
+    shipped = unpacked / "templates" / frag_rel
+    assert shipped.is_file()
+    assert shipped.read_bytes() == (ROOT / frag_rel).read_bytes()
+    # A migrated rule still expands to the same SQL as the committed pack (include -> fragment).
+    spec_r = importlib.util.spec_from_file_location("zip_render_rule", unpacked / "templates" / "sql" / "fdd" / "render_rule.py")
+    zr = importlib.util.module_from_spec(spec_r)
+    spec_r.loader.exec_module(zr)
+    pack = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
+    assert zr.render("AHU-DUCTHI") == pack["rules"]["AHU-DUCTHI"]["sql"]
+    assert zr.load_rule_source("ahu_ducthi.sql") == render_rule.load_rule_source("ahu_ducthi.sql")
+    assert "{{> elapsed_hold}}" not in zr.load_rule_source("ahu_ducthi.sql")
+    assert "elapsed_hold AS (" in zr.load_rule_source("ahu_ducthi.sql")
+    # Manifest template paths use RULES_REL, not a hard-coded string.
+    ahu = next(r for r in manifest["rules"] if r["rule_id"] == "AHU-DUCTHI")
+    assert ahu["template"] == f"templates/{render_rule.RULES_REL}/ahu_ducthi.sql"

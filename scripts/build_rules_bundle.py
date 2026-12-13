@@ -212,7 +212,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
             "confirm_min": confirm_min,
             "confirm_min_tunable": "confirm_seconds" in cat.get("parameters", {}),
             "output_columns": prule["output_columns"],
-            "template": f"templates/sql/fdd/postgres/rules/{cat['sql_file']}",
+            "template": f"templates/{render_rule.RULES_REL}/{cat['sql_file']}",
             "dialects": {
                 "postgresql": {"file": pg_path, "helpers": uses_helpers},
                 "timescaledb": {"file": pg_path, "helpers": uses_helpers},
