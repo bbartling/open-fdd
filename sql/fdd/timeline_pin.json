@@ -98,7 +98,7 @@
   "base_commit": "16b34032255f76fc4ff527c094c1b63f6f7085bd",
   "rule_count": 89,
   "timeline_count": 80,
-  "source_lines_total": 11369,
+  "source_lines_total": 11336,
   "source_lines_median": 133,
   "distinct_output_column_lists": 12,
   "rules": {
@@ -234,7 +234,7 @@
    },
    "CW-APR-1": {
     "sql_file": "cw_apr_1.sql",
-    "source_lines": 119,
+    "source_lines": 108,
     "output_columns": [
      "equipment_id",
      "fault_hours",
@@ -246,7 +246,7 @@
    },
    "CW-FAN-1": {
     "sql_file": "cw_fan_1.sql",
-    "source_lines": 119,
+    "source_lines": 108,
     "output_columns": [
      "equipment_id",
      "fault_hours",
@@ -1058,7 +1058,7 @@
    },
    "VAV-REHEAT": {
     "sql_file": "vav_reheat.sql",
-    "source_lines": 115,
+    "source_lines": 104,
     "output_columns": [
      "equipment_id",
      "fault_hours",

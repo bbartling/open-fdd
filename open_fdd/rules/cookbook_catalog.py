@@ -2100,7 +2100,11 @@ def trim4(d, p, poll):
 
 
 def reset1(d, p, poll):
-    """SAT SP not tracking the OA reset curve."""
+    """SAT SP not tracking the OA reset curve.
+
+    #1998: a constant SAT SP (expanding max−min ≤ reset_err) is "no reset implemented",
+    not a tracking fault. Once SP has moved by more than reset_err, a later stuck SP still faults.
+    """
     err = _f(p, "reset_err", 1.666667)
     intercept = _f(p, "reset_sat_at_ref", 11.111111)
     slope = _f(p, "reset_slope", 0.25)
@@ -2108,12 +2112,23 @@ def reset1(d, p, poll):
     oat = pd.to_numeric(d["outdoor_air_intake_temperature"], errors="coerce")
     discharge_air_temperature_setpoint = pd.to_numeric(d["discharge_air_temperature_setpoint"], errors="coerce")
     expected = intercept + slope * (oat - oat_ref)
+    sat_sp_span = (
+        discharge_air_temperature_setpoint.expanding().max()
+        - discharge_air_temperature_setpoint.expanding().min()
+    )
+    reset_seen = sat_sp_span > err
     fan = pd.Series(True, index=d.index)
     if "supply_fan_operating_status" in d.columns and d["supply_fan_operating_status"].notna().any():
         fan = fan_status_on(d["supply_fan_operating_status"])
     elif "supply_fan_command" in d.columns:
         fan = fan_command_on(d["supply_fan_command"])
-    return discharge_air_temperature_setpoint.notna() & oat.notna() & fan.fillna(False) & ((discharge_air_temperature_setpoint - expected).abs() > err)
+    return (
+        discharge_air_temperature_setpoint.notna()
+        & oat.notna()
+        & fan.fillna(False)
+        & reset_seen.fillna(False)
+        & ((discharge_air_temperature_setpoint - expected).abs() > err)
+    )
 
 
 def sched1(d, p, poll):
@@ -3002,7 +3017,8 @@ RULES: list[CookbookRule] = [
     ),
     CookbookRule("RESET-1", "SAT reset not tracking outdoor air", "ahu", ["ahu"],
         ["discharge_air_temperature_setpoint", "outdoor_air_intake_temperature"],
-        "Fan on AND |SAT SP − (11.1 + 0.25×(OAT−18.3))| > 1.7 Δ°C.",
+        "Fan on AND expanding SAT SP span > reset_err AND |SAT SP − OA reset curve| > reset_err "
+        "(constant SP = no reset; #1998).",
         reset1, params=[
             CookbookParam("reset_err", "Reset error", "Δ°C", 0.277778, 5.555556, 0.277778, 1.666667),
             CookbookParam("reset_sat_at_ref", "SAT SP at the reset OAT reference", "°C", 7.222222, 18.333333, 0.277778, 11.111111),

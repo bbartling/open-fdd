@@ -182,7 +182,7 @@ Heating valve &gt; 10% AND cooling valve &gt; 10% at once.
 
 ### CMD-1 {#cmd-1}
 
-**Fan cmd/status mismatch** · `ahu` · [`cmd1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2146) · [SQL](sql-cookbook.html#cmd-1)
+**Fan cmd/status mismatch** · `ahu` · [`cmd1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2161) · [SQL](sql-cookbook.html#cmd-1)
 
 Fan command and proven status disagree.
 
@@ -262,7 +262,7 @@ Coil valve open, opposite valve shut, air temperature change below min_dt.
 
 ### DMP-1 {#dmp-1}
 
-**OA damper leakage** · `ahu` · [`dmp1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2163) · [SQL](sql-cookbook.html#dmp-1)
+**OA damper leakage** · `ahu` · [`dmp1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2178) · [SQL](sql-cookbook.html#dmp-1)
 
 Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.
 
@@ -1229,7 +1229,7 @@ Proven DX/chiller mechanical cooling while web dry-bulb &lt; 15.6 °C. Uses comp
 
 ### OA-1 {#oa-1}
 
-**Low OA fraction** · `ahu` · [`oa1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2151) · [SQL](sql-cookbook.html#oa-1)
+**Low OA fraction** · `ahu` · [`oa1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2166) · [SQL](sql-cookbook.html#oa-1)
 
 Estimated OA fraction &lt; 15% with adequate OAT/RAT split.
 
@@ -1270,7 +1270,7 @@ Estimated OA fraction &lt; 15% with adequate OAT/RAT split.
 
 **SAT reset not tracking outdoor air** · `ahu` · [`reset1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2102) · [SQL](sql-cookbook.html#reset-1)
 
-Fan on AND \|SAT SP − (11.1 + 0.25×(OAT−18.3))\| &gt; 1.7 Δ°C.
+Fan on AND expanding SAT SP span &gt; reset_err AND \|SAT SP − OA reset curve\| &gt; reset_err (constant SP = no reset; #1998).
 
 **Inputs**
 
@@ -1306,7 +1306,7 @@ Fan on AND \|SAT SP − (11.1 + 0.25×(OAT−18.3))\| &gt; 1.7 Δ°C.
 
 ### SCHED-1 {#sched-1}
 
-**Unoccupied runtime** · `ahu` · [`sched1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2119) · [SQL](sql-cookbook.html#sched-1)
+**Unoccupied runtime** · `ahu` · [`sched1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2134) · [SQL](sql-cookbook.html#sched-1)
 
 Fan running while occupancy is unoccupied (Overview calendar → occupancy_status). When zone_air_temperature is mapped, also require zone inside comfort_low…comfort_high (defaults 20.6–23.9 °C; synced from Overview zone band).
 
@@ -1461,7 +1461,7 @@ Duct static high (&gt; 336 Pa) while VAV pressure requests are low.
 
 ### VLV-1 {#vlv-1}
 
-**Cooling valve leakage** · `ahu` · [`vlv1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2169) · [SQL](sql-cookbook.html#vlv-1)
+**Cooling valve leakage** · `ahu` · [`vlv1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2184) · [SQL](sql-cookbook.html#vlv-1)
 
 Cooling valve ≤ 5% AND (SAT &lt; discharge_air_temperature_setpoint − sat_err OR SAT &lt; MAT − mat_leak_delta). Fan proven on when supply_fan_operating_status/supply_fan_command present (operational gate).
 
@@ -1925,7 +1925,7 @@ Air flowing AND reheat valve &gt; 30% AND box discharge temp rises &lt; 1.7 °C 
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#vav-reheat), except on stress-only data
+**Parity** [match](parity.html#vav-reheat)
 
 
 ### VAV-REHEAT-LEAK {#vav-reheat-leak}
@@ -2595,7 +2595,7 @@ At full tower fan speed, leaving CW − web wet-bulb exceeds approach_max (defau
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#cw-apr-1)
+**Parity** [match](parity.html#cw-apr-1)
 
 
 ### CW-FAN-1 {#cw-fan-1}
@@ -2632,7 +2632,7 @@ Tower fans at full speed while leaving CW is well above web wet-bulb + design ap
 | `active_hours` | h | covered time while the run proof was on (the fault_pct denominator of gated rules, #1631) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [known divergence](parity.html#cw-fan-1)
+**Parity** [match](parity.html#cw-fan-1)
 
 
 ### CW-OPT-1 {#cw-opt-1}

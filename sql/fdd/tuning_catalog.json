@@ -1034,7 +1034,8 @@
         "APPROACH_MAX",
         "CONFIRM_ROWS",
         "POLL_SECONDS",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -1054,6 +1055,9 @@
           "tower_fan_hi"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it. Boolean start/stop thresholds are retired; a saved value is ignored (#1812)."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {
@@ -1146,7 +1150,8 @@
         "CW_APPROACH",
         "EXCESS_BEYOND_APPROACH",
         "POLL_SECONDS",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -1166,6 +1171,9 @@
           "tower_fan_hi"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it. Boolean start/stop thresholds are retired; a saved value is ignored (#1812)."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {
@@ -6328,7 +6336,7 @@
     {
       "confirm_seconds": 900,
       "delete_python_candidate": false,
-      "description": "SAT reset not tracking outdoor air",
+      "description": "SAT reset not tracking outdoor air (constant SP = no reset; #1998)",
       "equipment_kinds": [
         "ahu"
       ],
@@ -9177,7 +9185,8 @@
         "MIN_RISE",
         "POLL_SECONDS",
         "REHEAT_CMD",
-        "REQUIRE_RUN_PROOF"
+        "REQUIRE_RUN_PROOF",
+        "STARTUP_DELAY_ROWS_PRECEDING"
       ],
       "port_status": "adapted_not_postgresql_execution_qualified",
       "priority": "P0",
@@ -9197,6 +9206,9 @@
           "startup_delay_min"
         ],
         "note": "#1671: one user-facing timer per rule. The startup and mode-change delays, the active-coverage floor, the retired operational gate, join and gap plumbing are fixed internal constants (internal_constants; the shipped defaults, so results do not change). A saved value for a retired key is ignored when read and reported as a migration; new saves reject it."
+      },
+      "internal_constants": {
+        "STARTUP_DELAY_MIN": 10.0
       }
     },
     {

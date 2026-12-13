@@ -46,8 +46,8 @@ def test_elapsed_hold_include_expands_to_canonical_cte():
     assert "elapsed_hold AS (" in text
     # Leading fragment header is stripped; contract comments do not appear in expanded SQL.
     assert "Shared forward sample-and-hold" not in text
-    # Untouched non-equivalent rules still inline their own CTE (no include).
-    raw = (render_rule.RULES_DIR / "zone_rh.sql").read_text(encoding="utf-8")
+    # A rule that still needs a non-equivalent hold keeps its own inline CTE (no include).
+    raw = (render_rule.RULES_DIR / "vav4_damper_full_open.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw
     assert "elapsed_hold AS (" in raw
 
@@ -70,11 +70,12 @@ def test_pilot_rules_expand_shared_output_wrappers():
     assert "FROM final f" in fc1
     # Fragment headers stay out of expanded SQL.
     assert "Shared fan-on CASE" not in fcu and "Shared fan-on CASE" not in fc1
-    assert "Confirm streak after elapsed_hold" not in fcu
+    assert "Shared fault-confirmation streak" not in fcu
     # Every pilot fragment is registered for the rules zip.
     names = (
         "fan_on_else_0", "fan_on_else_null", "mode_stable", "confirm_streak", "run_proof_rp_fan",
         "final_confirmed", "final_confirmed_proof_active", "output_simple", "output_gated_cov",
+        "require_occupied_off",
     )
     for name in names:
         rel = f"{render_rule.FRAGMENTS_REL}/{name}.sql"
@@ -95,3 +96,21 @@ def test_pilot_authored_sources_use_includes_not_inline_boilerplate():
     # Mechanical fault predicates stay in the rule file.
     assert "dcmd - dpos > {{POSITION_ERROR}}" in fcu
     assert "discharge_air_static_pressure < discharge_air_static_pressure_setpoint - {{EPS_DSP}}" in fc1
+
+
+def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate():
+    """#2026: ZONE-TEMP-SP / ZONE-CO2-HI / ZONE-RH expand the three shared fragments."""
+    for name in ("zone_temp_sp.sql", "zone_co2_hi.sql", "zone_rh.sql"):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert "{{> elapsed_hold}}" in raw
+        assert "{{> confirm_streak}}" in raw
+        assert "{{> require_occupied_off}}" in raw
+        expanded = render_rule.load_rule_source(name)
+        assert "{{>" not in expanded
+        assert "elapsed_hold AS (" in expanded
+        assert "lagged AS (" in expanded
+        assert "streak_elapsed" in expanded
+        assert "has_occupancy = 0" in expanded
+        assert "Shared forward sample-and-hold" not in expanded
+        assert "Shared fault-confirmation streak" not in expanded
+        assert "Shared occupied-gate arms" not in expanded

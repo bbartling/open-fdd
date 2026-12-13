@@ -1,5 +1,7 @@
--- Confirm streak after elapsed_hold: lagged -> grp -> ranked (streak_id, streak_elapsed).
--- Requires elapsed_hold with raw_fault, held_seconds and gap_after. Uses {{CONFIRM_SECONDS}} later in final/output.
+-- Shared fault-confirmation streak chain ({{> confirm_streak}}).
+-- Requires a prior CTE named elapsed_hold with equipment_id, timestamp_utc, raw_fault,
+-- held_seconds and gap_after. Adds lagged / grp / ranked (streak_elapsed). The leading
+-- header is stripped on expand so the pack stays byte-identical.
 lagged AS (
   SELECT
     *,

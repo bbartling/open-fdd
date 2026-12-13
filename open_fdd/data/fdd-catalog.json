@@ -3093,7 +3093,7 @@
   },
   {
    "id": "RESET-1",
-   "description": "SAT reset not tracking outdoor air",
+   "description": "SAT reset not tracking outdoor air (constant SP = no reset; #1998)",
    "sql_file": "reset1_sat_oa_reset.sql",
    "priority": "P0",
    "equipment_kinds": [

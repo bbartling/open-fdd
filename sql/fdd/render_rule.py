@@ -40,13 +40,14 @@ RULE_SOURCE_GLOB = f'{RULES_REL}/*.sql'                           # repo-relativ
 FRAGMENTS_DIR = ROOT / 'postgres' / 'fragments'
 FRAGMENTS_REL = FRAGMENTS_DIR.relative_to(REPO_ROOT).as_posix()
 # Repo-relative non-rule files the loader needs (shared SQL fragments). Tuple so callers cannot mutate it.
-# Keep sorted by dependency / rollout order; every fragment a rule may {{> include}} must be listed so the rules zip ships it.
+# Every fragment a rule may {{> include}} must be listed so the rules zip ships it.
 LOADER_FILES = (
     f'{FRAGMENTS_REL}/elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/confirm_streak.sql',
+    f'{FRAGMENTS_REL}/require_occupied_off.sql',
     f'{FRAGMENTS_REL}/fan_on_else_0.sql',
     f'{FRAGMENTS_REL}/fan_on_else_null.sql',
     f'{FRAGMENTS_REL}/mode_stable.sql',
-    f'{FRAGMENTS_REL}/confirm_streak.sql',
     f'{FRAGMENTS_REL}/run_proof_rp_fan.sql',
     f'{FRAGMENTS_REL}/final_confirmed.sql',
     f'{FRAGMENTS_REL}/final_confirmed_proof_active.sql',
