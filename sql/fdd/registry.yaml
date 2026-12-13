@@ -1604,6 +1604,7 @@ rules:
   - supply_fan_command
   - operating_status
   - outdoor_air_intake_minimum
+  - outdoor_air_intake_damper_position_command
   output_columns:
   - equipment_id
   - fault_hours
@@ -1645,6 +1646,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_MARGIN_PCT
+    min_oa_damper_pct:
+      label: Damper below this is min-OA mode (unless min OA is bound)
+      default: 15.0
+      min: 0.0
+      max: 100.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: MIN_OA_DAMPER_PCT
     oat_rat_delta_min:
       label: Min |RAT−OAT| for OA-fraction estimate (Δ°C)
       default: 1.222222
@@ -3285,6 +3296,7 @@ rules:
   - supply_fan_command
   - operating_status
   - outdoor_air_intake_minimum
+  - outdoor_air_intake_damper_position_command
   output_columns:
   - equipment_id
   - fault_hours
@@ -3336,6 +3348,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_MARGIN_PCT
+    min_oa_damper_pct:
+      label: Damper below this is min-OA mode (unless min OA is bound)
+      default: 15.0
+      min: 0.0
+      max: 100.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: MIN_OA_DAMPER_PCT
     oat_rat_guard:
       label: OAT/RAT guard
       default: 1.222222

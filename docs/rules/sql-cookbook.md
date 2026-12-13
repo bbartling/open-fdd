@@ -509,12 +509,14 @@ Low estimated OA fraction
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 
 **Parameters**
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 10 | 0 | 60 | min |
+| `min_oa_damper_pct` | Damper below this is min-OA mode (unless min OA is bound) | 15 | 0 | 100 | % |
 | `oa_min_margin_pct` | Margin below the bound minimum OA (percentage points) | 5 | 0 | 20 | % |
 | `oa_min_pct` | Min OA percent | 21 | 5 | 40 | % |
 | `oat_rat_delta_min` | Min \|RAT−OAT\| for OA-fraction estimate (Δ°C) | 1.22222 | 0.277778 | 5.55556 | K |
@@ -1392,12 +1394,14 @@ Low OA fraction
 | `supply_fan_command` | `supply_fan_command` | `supply_fan_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `outdoor_air_intake_minimum` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
+| `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 
 **Parameters**
 
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 15 | 0 | 60 | min |
+| `min_oa_damper_pct` | Damper below this is min-OA mode (unless min OA is bound) | 15 | 0 | 100 | % |
 | `min_oa_frac` | Min OA percent | 15 | 5 | 40 | % |
 | `oa_min_margin_pct` | Margin below the bound minimum OA (percentage points) | 5 | 0 | 20 | % |
 | `oat_rat_guard` | OAT/RAT guard | 1.22222 | 0.277778 | 3.33333 | K |

@@ -7,6 +7,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ### Other changes
 
+- **ECON-4 and OA-1 min-OA mode (#1999):** when `outdoor_air_intake_minimum` is unbound and the OA damper command is below `min_oa_damper_pct` (PERCENT, default 15, range 0-100), the sample is intentional min-OA mode and is not assessed (damper stroke is not OA fraction). A bound design OA fraction still sets the threshold (minimum less `oa_min_margin_pct`) and always assesses, including at min damper. Unbound damper keeps the previous default thresholds (ECON-4 21 %, OA-1 15 %). Same in SQL and pandas. ECON-4 and OA-1 stay separate rule IDs (near-duplicates; merge with an alias stays a follow-up). LBNL fault-free year (`AHU_annual.csv`): ECON-4 2386 → ~0 h/yr and OA-1 2347 → ~0 h/yr (the 10 % damper minimum sits under the gate; economizer hours still assess and pass). Directed parity: low estimated OA with damper at 10 % and no bound minimum → 0 h; damper open with OA below the default → fault; bound minimum 10 % with damper at 10 % and OA at 3 % → fault. Synthetic 4x3 (SQL == pandas): basic ECON-4 4.92 → 0 h, OA-1 3.33 → 0 h; edge 6.25 → 0 and 5.04 → 0; inject 6.92 → 0.25 and 5.00 → 0.08 (only open-damper windows remain).
 - SQL shared fragment `elapsed_hold` (#1943, Part of #2019): 66 rules include `{{> elapsed_hold}}` from `sql/fdd/postgres/fragments/elapsed_hold.sql` through `load_rule_source`; 7 non-equivalent copies stay inline. The expander matches every `{{> ...}}` marker and rejects malformed names (path traversal, hyphens, spaces, empty), unknown fragments, nested includes and unclosed markers. Generated packs stay byte-identical; no fault-hour change.
 - SQL authoring safety net: one loader (`render_rule.load_rule_source`) now reads every rule's source for the default render, the tuning templates and the release zip's `render_rule.py`. `sql/fdd/timeline_pin.json` pins the 80 rules that produce a chart timeline and gives the reason for the 9 that do not; `build_sql_pack.py --check` fails if a rule edit drops or adds a timeline. No rule, pack or fault-hour change: the generated pack is byte-identical to 5.1.0.
 - Role binding honors parent equipment constraints in JS `bindRoles` and Python `bind_roles`: `vav` counts as `airTerminalUnit`, so a VAV discharge-air temperature binds only the terminal-unit role, and a VAV heating or reheat valve command binds only `terminal_unit_heating_valve_position_command`.
@@ -31,7 +32,7 @@ Fault hours to expect:
 
 Parity: `open_fdd.parity.dataset.GENERATOR_VERSION` is 13 (the synthetic datasets changed, FC14 and FC15 test data among them). Anyone who pins parity dataset hashes must re-pin them.
 
-Known limitations: ECON-4 and OA-1 still alarm when only a damper minimum position is known (#1999), and a shared OAT sensor counts once per unit in OAT-METEO (#1949). The work moved out of 5.1.0 is planned in #2019 (5.1.1).
+Known limitations: a shared OAT sensor counts once per unit in OAT-METEO (#1949). The work moved out of 5.1.0 is planned in #2019 (5.1.1).
 
 ### Behavior changes
 

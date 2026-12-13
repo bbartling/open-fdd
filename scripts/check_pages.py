@@ -41,7 +41,7 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2850,   # honest count since #1769 (inequalities are prose; parity reasons live on parity.md); +3 zone comfort rules (#1991)
     "rules/pandas-cookbook.md": 2750,  # +3 zone comfort rules (#1991); +XS-COPY coil_open_min (#2015). Generated reference
 }
-TOTAL_BUDGET = 12350  # prose words across every published page
+TOTAL_BUDGET = 12400  # prose words across every published page; +50 for ECON-4/OA-1 min-OA damper gate (#1999)
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 

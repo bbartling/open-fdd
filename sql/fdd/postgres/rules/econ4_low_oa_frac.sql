@@ -19,6 +19,7 @@ h AS (
     mixed_air_temperature,
     return_air_temperature,
     outdoor_air_intake_temperature,
+    outdoor_air_intake_damper_position_command,
     -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means
     -- no minimum, so nothing is assessed; unbound, NULL or out of 0-100 falls back to the rule default for that sample.
     CASE
@@ -27,6 +28,14 @@ h AS (
       WHEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}} > 0 THEN outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}}
       ELSE 0.0
     END AS oa_thr,
+    -- #1999: a bound design OA fraction (in 0-100, not the "0 = no minimum" case) always drives assessment. Otherwise a damper
+    -- command below min_oa_damper_pct is intentional min-OA mode and is not assessed (damper stroke is not OA fraction).
+    CASE
+      WHEN outdoor_air_intake_minimum IS NOT NULL AND outdoor_air_intake_minimum > 0 AND outdoor_air_intake_minimum <= 100 THEN 1
+      WHEN outdoor_air_intake_damper_position_command IS NOT NULL
+       AND outdoor_air_intake_damper_position_command < {{MIN_OA_DAMPER_PCT}} THEN 0
+      ELSE 1
+    END AS oa_mode_ok,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
@@ -57,6 +66,7 @@ base AS (
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
       WHEN startup_ok = 0 THEN 0
+      WHEN oa_mode_ok = 0 THEN 0
       -- #1642: fan = status when bound, else command (fan_on above), as pandas _fan
       WHEN fan_on = 1 AND mixed_air_temperature IS NOT NULL AND return_air_temperature IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL
        AND ABS(return_air_temperature - outdoor_air_intake_temperature) > {{OAT_RAT_DELTA_MIN}}

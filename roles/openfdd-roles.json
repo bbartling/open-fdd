@@ -3338,7 +3338,7 @@
     "minimum_outside_air_fraction",
     "outdoor_air_fraction_minimum"
    ],
-   "note": "The AHU's minimum outdoor-air fraction, PERCENT 0-100 (10 = 10 %), never written. Optional on ECON-4 and OA-1: a sample's fault threshold is this minimum less oa_min_margin_pct, else the rule default. Where ventilation is reset (CO2 DCV) bind the effective current minimum if the controller publishes it; a static design value alarms legitimate resets. Not the damper minimum position. A bound minimum at or below the margin (5 points) floors the threshold at 0, so the rule never faults. Explicit-only: never auto-bound by markers (a min outside air sp point is usually a damper position or a flow). Bind it with the NF ofddRole attribute or a SPARQL ?role column."
+   "note": "The AHU's minimum outdoor-air fraction, PERCENT 0-100 (10 = 10 %), never written. Optional on ECON-4 and OA-1: a sample's fault threshold is this minimum less oa_min_margin_pct, else the rule default. When bound, assessment runs even if the OA damper is at its minimum stroke; when unbound, a damper command below min_oa_damper_pct is intentional min-OA mode and is not assessed (damper stroke is not OA fraction). Where ventilation is reset (CO2 DCV) bind the effective current minimum if the controller publishes it; a static design value alarms legitimate resets. Not the damper minimum position. A bound minimum at or below the margin (5 points) floors the threshold at 0, so the rule never faults. Explicit-only: never auto-bound by markers (a min outside air sp point is usually a damper position or a flow). Bind it with the NF ofddRole attribute or a SPARQL ?role column."
   },
   {
    "role": "outdoor_air_intake_relative_humidity",
