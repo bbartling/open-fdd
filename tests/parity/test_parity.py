@@ -219,37 +219,61 @@ def _fixture_frame(n, **cols):
     return df
 
 
-def _sql_confirmed_hours(raw, confirm_s):
-    """The SQL pack's confirmation model: forward sample-and-hold, a streak confirms once its elapsed seconds reach confirm_s."""
-    total, elapsed = 0.0, 0.0
-    for i, flag in enumerate(raw):
-        held = STEP_S if i + 1 < len(raw) else 0.0
-        elapsed = elapsed + held if flag else 0.0
-        if flag and elapsed >= confirm_s:
-            total += held
-    return total / 3600.0
-
-
-def test_vav_reheat_difference_is_exactly_the_startup_holdoff(monkeypatch):
+def test_vav_reheat_sql_matches_pandas_startup_holdoff(monkeypatch):
+    """#1910: VAV-REHEAT SQL now carries the 600 s fan startup holdoff; SQL == pandas. Without the pandas delay the
+    hours rise by one 5-minute sample (the old SQL-ahead gap)."""
     from dataclasses import replace
+    from types import SimpleNamespace
+
+    from adapters import DuckDBAdapter
+    from open_fdd.parity import reference
     from open_fdd.rules import operational_gate as og
 
+    pytest.importorskip("duckdb")
     n = 30
     fan = [0] * 4 + [1] * 26
     rise_bad = [0.5] * 22 + [2.5] * 8  # the fault is present from the first fan-on sample, then ends
-    df = _fixture_frame(n, **{"supply_fan_operating_status": fan, "discharge_air_volume_flow_rate": [50.0] * n, "terminal_unit_heating_valve_position_command": [70.0] * n,
-                              "terminal_unit_inlet_air_temperature": [15.0] * n,
-                              "terminal_unit_discharge_air_temperature": [15.0 + r for r in rise_bad]})
-    raw = [f == 1 and r < 1.666667 for f, r in zip(fan, rise_bad)]
-    sql_hours = _sql_confirmed_hours(raw, CATALOG_CONFIRM["VAV-REHEAT"])
-    pandas_hours, status = h.pandas_fault_hours("VAV-REHEAT", df.copy(), None)
-    assert status == "FAULT"
-    assert sql_hours - pandas_hours == pytest.approx(STEP_S / 3600)  # one sample later in pandas
-    # the 600 s startup holdoff is the whole difference: with it removed pandas equals the SQL confirmation model
+    values = {
+        "operating_status": 1.0,
+        "discharge_air_volume_flow_rate": 50.0,
+        "terminal_unit_heating_valve_position_command": 70.0,
+        "terminal_unit_inlet_air_temperature": 15.0,
+    }
+    t0 = 1767600000000
+    rows = []
+    for i, (f, r) in enumerate(zip(fan, rise_bad)):
+        rows.append({
+            "equipment_id": "E1",
+            "ts": t0 + i * STEP_S * 1000,
+            **values,
+            "supply_fan_operating_status": float(f),
+            "supply_fan_command": float(f),
+            "terminal_unit_discharge_air_temperature": 15.0 + r,
+        })
+    ds = SimpleNamespace(
+        history=rows,
+        history_columns=[{"name": c, "type": "double"} for c in (
+            "operating_status", "discharge_air_volume_flow_rate", "terminal_unit_heating_valve_position_command",
+            "terminal_unit_inlet_air_temperature", "terminal_unit_discharge_air_temperature",
+            "supply_fan_operating_status", "supply_fan_command",
+        )],
+        weather=[], sensor_history=[], utility_interval=[], utility_monthly=[], units={},
+        equipment=[{"equipment_id": "E1"}], step_seconds=STEP_S,
+    )
+    duck = DuckDBAdapter()
+    duck.load(ds)
+    try:
+        sql_hours = float(duck.run(["VAV-REHEAT"])["VAV-REHEAT"][0]["fault_hours"] or 0.0)
+    finally:
+        duck.close()
+    pandas_hours = float(reference(ds, ["VAV-REHEAT"], params={"require_run_proof": 0})["VAV-REHEAT"]["E1"]["pandas"] or 0.0)
+    assert sql_hours == pytest.approx(pandas_hours, abs=1e-9)
+    assert pandas_hours > 0.0
     gate = og.RULE_GATES["VAV-REHEAT"]
     assert gate.startup_delay_seconds == 600
     monkeypatch.setitem(og.RULE_GATES, "VAV-REHEAT", replace(gate, startup_delay_seconds=0.0))
-    assert h.pandas_fault_hours("VAV-REHEAT", df.copy(), None)[0] == pytest.approx(sql_hours)
+    no_delay = float(reference(ds, ["VAV-REHEAT"], params={"require_run_proof": 0})["VAV-REHEAT"]["E1"]["pandas"] or 0.0)
+    assert no_delay - pandas_hours == pytest.approx(STEP_S / 3600)
 
 
 def test_trim3_is_aligned_with_the_sql_contract():
@@ -267,10 +291,9 @@ def test_trim3_is_aligned_with_the_sql_contract():
     assert str(h.pandas_fault_hours("TRIM-3", df, None)[1]).startswith("SKIPPED")
 
 
-CATALOG_CONFIRM = {rid: h.CATALOG[rid]["parameters"]["confirm_min"]["default"] * 60 for rid in ("VAV-REHEAT",)}
-
 # #1758: the rules whose SQL carries the pandas operational-gate startup holdoff (STARTUP_DELAY_MIN internal constant).
 # FC3, FC8, FC9 and ECON-7 carry it too; their fixtures need economizer or weather inputs and the stress runs cover them.
+# CW-APR-1, CW-FAN-1 and VAV-REHEAT (#1910) are covered by tests/parity/test_startup_holdoff.py with directed fault frames.
 STARTUP_HOLDOFF_RULES = ("AHU-SATDEV", "CHW-1", "ECON-4", "FC5", "HP-1", "OA-1", "TRIM-3", "TRIM-4", "VAV-AHU-LEAVE")
 
 

@@ -52,8 +52,8 @@ A unit ventilator (Haystack `unitVent`) has the kind `zone_other`, which both fa
 | [**CHW-NOLOAD-1**](sql-cookbook.html#chw-noload-1) | Chiller running with no building load | chiller, chwPlant | 30 min | [pandas](pandas-cookbook.html#chw-noload-1) | known divergence |
 | [**CMD-1**](sql-cookbook.html#cmd-1) | Fan cmd/status mismatch | ahu | 10 min | [pandas](pandas-cookbook.html#cmd-1) | match |
 | [**COIL-PERF**](sql-cookbook.html#coil-perf) | Coil valve open but the air temperature changes less than min_dt | ahu | 15 min | [pandas](pandas-cookbook.html#coil-perf) | match |
-| [**CW-APR-1**](sql-cookbook.html#cw-apr-1) | High CW approach at full tower fan | chiller, cooling_tower, chwPlant | 15 min | [pandas](pandas-cookbook.html#cw-apr-1) | known divergence |
-| [**CW-FAN-1**](sql-cookbook.html#cw-fan-1) | Excess tower fan energy vs wet-bulb limit | chiller, cooling_tower, chwPlant | 15 min | [pandas](pandas-cookbook.html#cw-fan-1) | known divergence |
+| [**CW-APR-1**](sql-cookbook.html#cw-apr-1) | High CW approach at full tower fan | chiller, cooling_tower, chwPlant | 15 min | [pandas](pandas-cookbook.html#cw-apr-1) | match |
+| [**CW-FAN-1**](sql-cookbook.html#cw-fan-1) | Excess tower fan energy vs wet-bulb limit | chiller, cooling_tower, chwPlant | 15 min | [pandas](pandas-cookbook.html#cw-fan-1) | match |
 | [**CW-OPT-1**](sql-cookbook.html#cw-opt-1) | Condenser water not optimized vs wet-bulb | chiller, cooling_tower, chwPlant | 15 min | [pandas](pandas-cookbook.html#cw-opt-1) | match |
 | [**DMP-1**](sql-cookbook.html#dmp-1) | OA damper leakage | ahu | 15 min | [pandas](pandas-cookbook.html#dmp-1) | match |
 | [**ECON-1**](sql-cookbook.html#econ-1) | Economizer stuck closed when OAT favorable | ahu | 10 min | [pandas](pandas-cookbook.html#econ-1) | match |
