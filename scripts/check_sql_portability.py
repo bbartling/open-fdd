@@ -66,6 +66,7 @@ NOT_NULL_ORDER_KEYS = {
     "src.timestamp_utc": "the same column through an alias",
     "epoch_seconds": "derived from timestamp_utc",
     "epoch_s": "derived from timestamp_utc",
+    "history_epoch": "SV-FLATLINE: EXTRACT(EPOCH FROM timestamp_utc) after WHERE timestamp_utc IS NOT NULL",
     "stream_kind": "a literal 0/1 tag the sensor sweeps attach to each stream",
     "asof_kind": "a literal 0/1 tag in the weather as-of union (weather 0, history 1; #1927)",
     "discharge_air_volume_flow_rate": "FILTER-LOAD ranks it only WHERE discharge_air_volume_flow_rate IS NOT NULL",

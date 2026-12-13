@@ -23,8 +23,11 @@ WITH rp AS (
 base_proof_raw AS (
   SELECT h.*,
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN h.operating_status > 0.05 THEN 1 ELSE 0 END AS energized,
+    -- Precomputed epoch so RANGE windows ORDER BY a column (DuckDB rejects EXTRACT in the ORDER BY of a
+    -- numeric RANGE). timestamp_utc IS NOT NULL so history_epoch is never NULL (portability NOT_NULL_ORDER_KEYS).
     EXTRACT(EPOCH FROM timestamp_utc) AS history_epoch
   FROM history h
+  WHERE timestamp_utc IS NOT NULL
 ),
 base_proof AS (
   SELECT base_proof_raw.*,
