@@ -192,13 +192,15 @@ def test_zone_family_no_occupancy_source_is_the_skip_shape():
 
 # ---- ECON-4 / OA-1 required temperatures ---------------------------------------------------------------------------
 
-def test_low_oa_all_null_required_temp_is_the_skip_shape():
-    """MAT and RAT have no weather fallback, so pandas skips with SQL.
+def _null_weather(ds):
+    for w in ds.weather:
+        w["weather_service_air_temperature"] = None
+        w["outdoor_air_intake_temperature"] = None
+    return ds
 
-    An all-NULL outdoor_air_intake_temperature is still an SQL skip (the history column is a required role).
-    pandas inject_oa_t_for_physics copies web weather into that column and keeps assessing, so that case is not
-    a pandas skip.
-    """
+
+def test_low_oa_all_null_required_temp_is_the_skip_shape():
+    """MAT and RAT have no weather fallback. Outdoor air skips only when BAS and web weather are both absent."""
     for rule in ("ECON-4", "OA-1"):
         for role in ("mixed_air_temperature", "return_air_temperature"):
             ds = generate(0, 1, 1, "basic")
@@ -208,16 +210,37 @@ def test_low_oa_all_null_required_temp_is_the_skip_shape():
                 r[role] = None
             ds = dataclasses.replace(ds, history=rows)
             _assert_skip(*_run(rule, ds), "SKIPPED_MISSING_ROLES")
+
+
+def test_low_oa_no_oat_sensor_weather_present_matches_pandas():
+    """No BAS outdoor-air sensor, web weather present: both engines assess the effective OA value."""
+    for rule in ("ECON-4", "OA-1"):
+        ds = generate(0, 1, 1, "basic")
+        _, rows, ds = _clip(ds)
+        assert ds.weather and any(w.get("weather_service_air_temperature") is not None for w in ds.weather)
+        for r in rows:
+            r.update(FAN, outdoor_air_intake_damper_position_command=50.0)
+            r["outdoor_air_intake_temperature"] = None
+            r["weather_service_air_temperature"] = None
+        ds = dataclasses.replace(ds, history=rows)
+        sql, ref, timeline = _run(rule, ds)
+        assert ref["status"] != "SKIPPED_MISSING_ROLES", (rule, ref)
+        assert sql["fault_hours"] is not None, (rule, sql)
+        assert float(sql["covered_hours"]) > 0, (rule, sql)
+        assert timeline
+        assert float(sql["fault_hours"]) == pytest.approx(float(ref["pandas"] or 0.0), abs=0.02)
+
+
+def test_low_oa_no_oat_sensor_and_no_weather_is_the_skip_shape():
+    for rule in ("ECON-4", "OA-1"):
         ds = generate(0, 1, 1, "basic")
         _, rows, ds = _clip(ds)
         for r in rows:
             r.update(FAN, outdoor_air_intake_damper_position_command=50.0)
             r["outdoor_air_intake_temperature"] = None
-        ds = dataclasses.replace(ds, history=rows)
-        sql, ref, timeline = _run(rule, ds)
-        assert sql["fault_hours"] is None and float(sql["covered_hours"] or 0.0) == 0.0, (rule, sql)
-        assert timeline == []
-        assert ref["status"] == "PASS" and ref["pandas"] == 0.0, (rule, ref)
+            r["weather_service_air_temperature"] = None
+        ds = _null_weather(dataclasses.replace(ds, history=rows))
+        _assert_skip(*_run(rule, ds), "SKIPPED_MISSING_ROLES")
 
 
 def test_low_oa_one_null_temp_sample_stays_covered():

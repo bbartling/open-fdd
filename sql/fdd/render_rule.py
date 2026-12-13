@@ -50,6 +50,8 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/mode_stable.sql',
     f'{FRAGMENTS_REL}/run_proof_rp_fan.sql',
     f'{FRAGMENTS_REL}/skip_required.sql',
+    f'{FRAGMENTS_REL}/wx_oa_asof.sql',
+    f'{FRAGMENTS_REL}/effective_oa.sql',
     f'{FRAGMENTS_REL}/final_confirmed.sql',
     f'{FRAGMENTS_REL}/final_confirmed_proof_active.sql',
     f'{FRAGMENTS_REL}/output_simple.sql',
@@ -97,11 +99,27 @@ def _expand_includes(text, source_name):
         raise ValueError(f'unclosed or leftover include marker in {source_name}')
     return result
 
+# outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather
+# series does (history column, or a weather-table sample that as-of joins a history row of this
+# equipment within WEB_ASOF_BOUND_SECONDS). The skip CTE aliases history as h.
+_OA_EFFECTIVE_ALL_NULL = (
+    '(COUNT(outdoor_air_intake_temperature) = 0 AND COUNT(weather_service_air_temperature) = 0'
+    ' AND NOT EXISTS (SELECT 1 FROM weather w'
+    ' WHERE w.weather_service_air_temperature IS NOT NULL'
+    ' AND EXISTS (SELECT 1 FROM history h2'
+    ' WHERE h2.equipment_id = h.equipment_id'
+    ' AND w.timestamp_utc <= h2.timestamp_utc'
+    ' AND EXTRACT(EPOCH FROM (h2.timestamp_utc - w.timestamp_utc)) <= {{WEB_ASOF_BOUND_SECONDS}})))'
+)
+
+
 def _required_roles_all_null_sql(rule):
     """HAVING-style predicate: any required role is NULL on every row of the equipment (#2008 Option A).
 
-    Role names come from the registry (tuning catalog). Occupancy is optional at bind time (a calendar can
-    fill it); when the rule has ``require_occupied``, an all-NULL occupancy_status is the same skip.
+    Role names come from the registry (tuning catalog). ``outdoor_air_intake_temperature`` is the
+    effective value (BAS role, else the weather series), matching pandas ``oa_t_effective``.
+    Occupancy is optional at bind time (a calendar can fill it); when the rule has
+    ``require_occupied``, an all-NULL occupancy_status is the same skip.
     """
     parts, seen = [], set()
     for name in rule.get('required_roles') or []:
@@ -110,7 +128,10 @@ def _required_roles_all_null_sql(rule):
         seen.add(name)
         if not _SQL_IDENT_RE.fullmatch(name):
             raise ValueError(f'invalid required role {name!r} on {rule.get("rule_id")}')
-        parts.append(f'COUNT({name}) = 0')
+        if name == 'outdoor_air_intake_temperature':
+            parts.append(_OA_EFFECTIVE_ALL_NULL)
+        else:
+            parts.append(f'COUNT({name}) = 0')
     if 'require_occupied' in (rule.get('parameters') or {}):
         parts.append('({{REQUIRE_OCCUPIED}} >= 0.5 AND COUNT(occupancy_status) = 0)')
     return ' OR '.join(parts) if parts else 'FALSE'

@@ -60,7 +60,7 @@ def test_pilot_rules_expand_shared_output_wrappers():
     # Screening shape: ELSE 0 fan-on, confirm streak, simple final + SELECT.
     assert "ELSE 0" in fcu and "END AS fan_on" in fcu
     assert "ranked AS (" in fcu and "final AS (" in fcu
-    assert "FROM final" in fcu and "GROUP BY equipment_id" in fcu
+    assert "FROM final" in fcu and "GROUP BY h.equipment_id" in fcu
     assert "active_hours" not in fcu
     # Gated shape: ELSE NULL fan-on, run-proof rp, mode_stable, gated cov SELECT.
     assert "ELSE NULL" in fc1 and "END AS fan_on" in fc1
@@ -75,7 +75,7 @@ def test_pilot_rules_expand_shared_output_wrappers():
     names = (
         "fan_on_else_0", "fan_on_else_null", "mode_stable", "confirm_streak", "run_proof_rp_fan",
         "final_confirmed", "final_confirmed_proof_active", "output_simple", "output_gated", "output_gated_cov",
-        "require_occupied_off", "skip_required",
+        "require_occupied_off", "skip_required", "wx_oa_asof", "effective_oa",
     )
     for name in names:
         rel = f"{render_rule.FRAGMENTS_REL}/{name}.sql"
@@ -143,7 +143,10 @@ def test_option_a_skip_is_registry_driven_and_shared():
         sql = render_rule.render(rid)
         assert "COUNT(mixed_air_temperature) = 0" in sql
         assert "COUNT(return_air_temperature) = 0" in sql
-        assert "COUNT(outdoor_air_intake_temperature) = 0" in sql
+        assert "COUNT(outdoor_air_intake_temperature) = 0 AND COUNT(weather_service_air_temperature) = 0" in sql
+        assert "FROM weather w" in sql
+        assert "wx_oa_asof" in sql
+        assert "WEB_ASOF_BOUND_SECONDS" not in sql
         assert "skip_equipment" in sql
     # SV-FLATLINE required_roles is empty: Option A does not apply (no skip CTE).
     flat = (render_rule.RULES_DIR / "sv_flatline.sql").read_text(encoding="utf-8")
