@@ -90,8 +90,13 @@ damper and valve positions. The edge and functional-test apps already use percen
   use `sp`, actuatable properties use `cmd`, observable properties use `sensor`.
 - Setpoints forbid `max` and `min`. A maximum forbids `min`, and a minimum forbids `max`.
 - `equip_markers` are matched on the parent equipment. `equip_forbid` are markers the parent must not carry.
+  `haystack.equip_marker_implies` adds parent markers before that check: `vav` counts as `airTerminalUnit`.
   `binding_scope` says whose point is meant (own, the air handler that feeds it, an aggregate, weather, or derived).
   A shared NF class is a collision when those parent constraints can both hold.
+- A heating or reheat valve command binds one role. On a parent that counts as `airTerminalUnit` it is
+  `terminal_unit_heating_valve_position_command`, including a point tagged `heat`, `valve`, `cmd` or classed as a
+  hot-water or steam heat valve command. On an air handler or fan coil it is `heating_valve_position_command`.
+  The air-handler command and feedback roles forbid parent `airTerminalUnit`. The terminal command requires it.
 - If a point still matches more than one role, a strict superset of markers wins. Any remaining tie leaves the point
   unbound, and the app reports it.
 - `conformance`: `standard` uses Haystack 4 markers in a standard combination, `nonstandard` uses Haystack 4 markers in

@@ -6,7 +6,8 @@ Mirrors the NF app so a pandas run and the app's SQL run see the same inputs:
                           point of each site from the default layer, merged tags + latest value)
   * ``bind_equipment``  = ``nf-app/static/fdd.js`` ``bindRoles`` / ``equipPool`` / ``roleScore``
                           (site scoped; weather points only fill ``web_*`` roles; a class match
-                          ranks before a marker match)
+                          ranks before a marker match; the parent equipment gates ``equip_markers``
+                          and ``equip_forbid``, and ``vav`` counts as ``airTerminalUnit``)
   * ``equipment_frames``= ``nf-app/hooks/fdd.js`` ``siPlan`` (SI by unit, percent -> fraction for
                           fraction roles, booleans 0/1, unitless fraction roles skipped)
 

@@ -1,4 +1,4 @@
-"""5.1.1 PR 1: the pack builder pins which rules produce a chart timeline (sql/fdd/timeline_pin.json).
+"""5.1.1 PR 1/2: the pack builder pins which rules produce a chart timeline (sql/fdd/timeline_pin.json).
 
 A rule edit that makes the timeline parser give up must fail the build, not silently drop the chart."""
 import importlib.util
@@ -22,6 +22,7 @@ PIN = json.loads((ROOT / "sql" / "fdd" / "timeline_pin.json").read_text(encoding
 
 def test_pin_is_the_baseline_80_and_9():
     assert len(PIN["timeline_rules"]) == 80 and len(PIN["no_timeline"]) == 9
+    assert len(PIN["timeline_rules"]) == len(set(PIN["timeline_rules"]))
     assert not set(PIN["timeline_rules"]) & set(PIN["no_timeline"])
     assert all(reason.strip() for reason in PIN["no_timeline"].values())
 
@@ -31,15 +32,46 @@ def test_committed_pack_matches_the_pin():
     assert bsp.check_timeline_pin(pack["rules"]) == []
 
 
-def test_pin_catches_both_directions_and_a_missing_reason(tmp_path):
-    rules = {"A": {"timeline_sql": "", "timeline_reason": "parser gave up"}, "B": {"timeline_sql": "SELECT 1", "timeline_reason": ""},
+def test_check_timeline_pin_covers_every_branch(tmp_path):
+    """All six failure modes of check_timeline_pin, including the pin_path name in every message."""
+    pin = tmp_path / "custom-pin.json"
+    # 1) duplicate in timeline_rules
+    pin.write_text(json.dumps({"timeline_rules": ["A", "A"], "no_timeline": {}}), encoding="utf-8")
+    text = "\n".join(bsp.check_timeline_pin({"A": {"timeline_sql": "SELECT 1", "timeline_reason": ""}}, pin))
+    assert f"duplicate id(s) in timeline_rules of {pin}" in text
+    assert "A" in text
+
+    # 2) duplicate key in no_timeline (raw JSON; json.loads would keep the last)
+    pin.write_text('{"timeline_rules": [], "no_timeline": {"Z": "one", "Z": "two"}}\n', encoding="utf-8")
+    text = "\n".join(bsp.check_timeline_pin({"Z": {"timeline_sql": "", "timeline_reason": "x"}}, pin))
+    assert f"duplicate id(s) in no_timeline of {pin}" in text
+
+    # 3) listed in both timeline_rules and no_timeline
+    pin.write_text(json.dumps({"timeline_rules": ["A"], "no_timeline": {"A": "why"}}), encoding="utf-8")
+    text = "\n".join(bsp.check_timeline_pin({"A": {"timeline_sql": "SELECT 1", "timeline_reason": ""}}, pin))
+    assert f"A: listed both as a timeline rule and as intentionally without one in {pin}" in text
+
+    # 4) named in the pin but not in the pack
+    pin.write_text(json.dumps({"timeline_rules": ["GHOST"], "no_timeline": {}}), encoding="utf-8")
+    text = "\n".join(bsp.check_timeline_pin({}, pin))
+    assert f"GHOST: named in {pin} but not in the pack" in text
+
+    # 5) pinned timeline rule, but the parser found no timeline
+    # 6) now produces a timeline (unpinned)
+    # 7) no timeline and no intentional reason
+    rules = {"A": {"timeline_sql": "", "timeline_reason": "parser gave up"},
+             "B": {"timeline_sql": "SELECT 1", "timeline_reason": ""},
              "C": {"timeline_sql": "", "timeline_reason": "x"}}
-    pin = tmp_path / "pin.json"
     pin.write_text(json.dumps({"timeline_rules": ["A"], "no_timeline": {"C": " "}}), encoding="utf-8")
     text = "\n".join(bsp.check_timeline_pin(rules, pin))
-    assert "A: pinned timeline rule, but the parser found no timeline (parser gave up)" in text
-    assert "B: now produces a timeline" in text
-    assert "C: no timeline and no intentional reason" in text
+    assert f"A: pinned timeline rule, but the parser found no timeline (parser gave up)" in text
+    assert f"B: now produces a timeline; add it to timeline_rules in {pin}" in text
+    assert f"C: no timeline and no intentional reason in {pin}" in text
+
+    # Moving from no_timeline to producing a timeline: tell the author to remove it from no_timeline.
+    pin.write_text(json.dumps({"timeline_rules": [], "no_timeline": {"D": "was intentional"}}), encoding="utf-8")
+    text = "\n".join(bsp.check_timeline_pin({"D": {"timeline_sql": "SELECT 1", "timeline_reason": ""}}, pin))
+    assert f"D: now produces a timeline; remove it from no_timeline and add it to timeline_rules in {pin}" in text
 
 
 def test_renaming_fc1_final_cte_fails_the_build(tmp_path, monkeypatch):

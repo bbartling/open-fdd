@@ -1,0 +1,70 @@
+{
+  "_doc": "Shared AHU/VAV model for nf-app/static/fdd.js bindRoles and open_fdd.binding.bind_roles. Parent markers and point tags decide the role. Names never do. expect lists point ids, best match first (class before markers, then name). A parent marked vav counts as airTerminalUnit. A discharge-air temperature and a heating or reheat valve command each bind one role.",
+  "site": "site-1",
+  "roles": [
+    "discharge_air_temperature",
+    "terminal_unit_discharge_air_temperature",
+    "heating_valve_position_command",
+    "terminal_unit_heating_valve_position_command"
+  ],
+  "equipment": [
+    {
+      "id": "ahu-1",
+      "markers": "equip,ahu",
+      "points": [
+        {"id": "ahu-dat", "cls": "discharge-air-temp-sensor", "markers": ["point", "discharge", "air", "temp", "sensor"]},
+        {"id": "ahu-htg", "cls": "hot-water-heat-valve-cmd", "markers": ["point", "heat", "valve", "cmd"]},
+        {"id": "ahu-reheat", "cls": "reheat-cmd", "markers": ["point", "reheat", "cmd"]}
+      ],
+      "expect": {
+        "discharge_air_temperature": ["ahu-dat"],
+        "terminal_unit_discharge_air_temperature": [],
+        "heating_valve_position_command": ["ahu-htg"],
+        "terminal_unit_heating_valve_position_command": []
+      }
+    },
+    {
+      "id": "vav-1",
+      "markers": "equip,vav",
+      "points": [
+        {"id": "vav-dat", "cls": "discharge-air-temp-sensor", "markers": ["point", "discharge", "air", "temp", "sensor"]},
+        {"id": "vav-heat-cmd", "cls": "hot-water-heat-valve-cmd", "markers": ["point", "heat", "valve", "cmd"]},
+        {"id": "vav-reheat-cmd", "cls": "reheat-cmd", "markers": ["point", "reheat", "cmd"]}
+      ],
+      "expect": {
+        "discharge_air_temperature": [],
+        "terminal_unit_discharge_air_temperature": ["vav-dat"],
+        "heating_valve_position_command": [],
+        "terminal_unit_heating_valve_position_command": ["vav-heat-cmd", "vav-reheat-cmd"]
+      }
+    },
+    {
+      "id": "atu-1",
+      "markers": "equip,airTerminalUnit",
+      "points": [
+        {"id": "atu-dat", "cls": "discharge-air-temp-sensor", "markers": ["point", "discharge", "air", "temp", "sensor"]},
+        {"id": "atu-heat-cmd", "cls": "", "markers": ["point", "heat", "valve", "cmd"]}
+      ],
+      "expect": {
+        "discharge_air_temperature": [],
+        "terminal_unit_discharge_air_temperature": ["atu-dat"],
+        "heating_valve_position_command": [],
+        "terminal_unit_heating_valve_position_command": ["atu-heat-cmd"]
+      }
+    },
+    {
+      "id": "fcu-1",
+      "markers": "equip,fcu",
+      "points": [
+        {"id": "fcu-dat", "cls": "discharge-air-temp-sensor", "markers": ["point", "discharge", "air", "temp", "sensor"]},
+        {"id": "fcu-htg", "cls": "hot-water-heat-valve-cmd", "markers": ["point", "heat", "valve", "cmd"]}
+      ],
+      "expect": {
+        "discharge_air_temperature": ["fcu-dat"],
+        "terminal_unit_discharge_air_temperature": [],
+        "heating_valve_position_command": ["fcu-htg"],
+        "terminal_unit_heating_valve_position_command": []
+      }
+    }
+  ]
+}

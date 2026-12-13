@@ -349,9 +349,10 @@
    * The motor points of one equip with the role each is sent to the SQL under. A point can fill several roles (a chilled-water
    * pump status also fills pump_operating_status): it goes under the best one (class match, then the most markers). A role
    * only binds on equips that fit its equip_markers / equip_forbid (a tower fan command is not an AHU fan).
+   * vav counts as airTerminalUnit (equipParentMarkers).
    */
   function motorPoints(eq, catalog) {
-    const m = new Set(markersOf(eq.rec));
+    const m = equipParentMarkers(eq.rec, catalog) || new Set(markersOf(eq.rec));
     const best = new Map();
     for (const role of MOTOR_ROLES) {
       const def = catalog && catalog.roles && catalog.roles[role];

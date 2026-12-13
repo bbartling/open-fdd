@@ -591,7 +591,7 @@
         const cands = [];
         for (const rec of ctx.model.equips) {
           if (siteRefOf({ rec }) !== id || !equipKinds(rec, ctx.catalog).includes("meter")) continue;
-          const bound = bindRoles(["electric_power", "electric_energy"], equipPool(rec, ctx.model), ctx.catalog);
+          const bound = bindRoles(["electric_power", "electric_energy"], equipPool(rec, ctx.model), ctx.catalog, rec);
           const eq = { rec, bound, id: idOf(rec), name: (rec.attrs || {}).dis || rec.name };
           const m = meterPoint(ctx, eq);
           if (m) cands.push({ eq, ...m });

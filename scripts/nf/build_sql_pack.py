@@ -566,26 +566,76 @@ def rule_tuning_templates(catalog, pg_rules):
                                     "note": r["legacy_parameters"].get("note", "")}
     return {"version": 1, "runtime_defaults": runtime_defaults, "rules": rules}
 
+def _no_timeline_duplicate_ids(pin_text, pin_ref):
+    """Problems for duplicate keys inside the no_timeline object only (JSON keeps the last otherwise)."""
+    marker = '"no_timeline"'
+    start = None
+    idx = 0
+    while True:
+        found = pin_text.find(marker, idx)
+        if found < 0:
+            break
+        colon = pin_text.find(":", found + len(marker))
+        if colon < 0:
+            break
+        pos = colon + 1
+        while pos < len(pin_text) and pin_text[pos] in " \t\r\n":
+            pos += 1
+        if pos < len(pin_text) and pin_text[pos] == "{":
+            start = pos
+            break
+        idx = found + len(marker)
+    if start is None:
+        return []
+    dups = []
+
+    def hook(pairs):
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                dups.append(key)
+            out[key] = value
+        return out
+
+    json.JSONDecoder(object_pairs_hook=hook).raw_decode(pin_text, start)
+    if not dups:
+        return []
+    return [f"duplicate id(s) in no_timeline of {pin_ref}: {', '.join(sorted(set(dups)))}"]
+
+
 def check_timeline_pin(pg_rules, pin_path=None):
     """Problems (strings) where the pack's timelines differ from sql/fdd/timeline_pin.json.
 
     The timeline parser reads CTE names and SELECT text, so a rule edit can silently turn a chart into "no timeline"
     (and the timeline parity test skips such rules). The pin makes that a build failure in both directions."""
-    pin = json.loads((pin_path or TIMELINE_PIN).read_text(encoding="utf-8"))
-    listed, intentional = set(pin["timeline_rules"]), pin["no_timeline"]
-    problems = []
+    pin_file = Path(pin_path) if pin_path is not None else TIMELINE_PIN
+    pin_ref = str(pin_file)
+    pin_text = pin_file.read_text(encoding="utf-8")
+    pin = json.loads(pin_text)
+    problems = _no_timeline_duplicate_ids(pin_text, pin_ref)
+    timeline_rules = pin["timeline_rules"]
+    intentional = pin["no_timeline"]
+    listed = set(timeline_rules)
+    if len(listed) != len(timeline_rules):
+        dups = sorted({rid for rid in timeline_rules if timeline_rules.count(rid) > 1})
+        problems.append(f"duplicate id(s) in timeline_rules of {pin_ref}: {', '.join(dups)}")
     for rid in sorted(listed & set(intentional)):
-        problems.append(f"{rid}: listed both as a timeline rule and as intentionally without one in {TIMELINE_PIN.name}")
+        problems.append(f"{rid}: listed both as a timeline rule and as intentionally without one in {pin_ref}")
     for rid in sorted((listed | set(intentional)) - set(pg_rules)):
-        problems.append(f"{rid}: named in {TIMELINE_PIN.name} but not in the pack")
+        problems.append(f"{rid}: named in {pin_ref} but not in the pack")
     for rid, rule in pg_rules.items():
         has = bool(rule["timeline_sql"])
         if rid in listed and not has:
             problems.append(f"{rid}: pinned timeline rule, but the parser found no timeline ({rule['timeline_reason']})")
         elif has and rid not in listed:
-            problems.append(f"{rid}: now produces a timeline; add it to timeline_rules in {TIMELINE_PIN.name}")
+            if rid in intentional:
+                problems.append(
+                    f"{rid}: now produces a timeline; remove it from no_timeline and add it to timeline_rules in {pin_ref}"
+                )
+            else:
+                problems.append(f"{rid}: now produces a timeline; add it to timeline_rules in {pin_ref}")
         elif not has and rid not in listed and not str(intentional.get(rid, "")).strip():
-            problems.append(f"{rid}: no timeline and no intentional reason in {TIMELINE_PIN.name}")
+            problems.append(f"{rid}: no timeline and no intentional reason in {pin_ref}")
     return problems
 
 
