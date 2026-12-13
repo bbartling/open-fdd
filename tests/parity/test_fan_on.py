@@ -173,15 +173,23 @@ def test_no_sql_rule_hard_codes_a_fan_threshold():
 # ---- neither fan point bound: the fan state is unknown, so no fan-gated rule assesses it (#1916, #1951) -------------------
 
 def _fan_gated_sql_rules():
-    """Every SQL rule whose text carries the supply-fan CASE (status, else command)."""
+    """Every SQL rule whose expanded text carries the supply-fan CASE (status, else command).
+
+    Scan ``load_rule_source`` output so ``{{> fan_on_else_*}}`` includes (#1943) still count.
+    """
+    import sys
+
     import yaml
+
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule  # noqa: E402
 
     reg = yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
     reg = reg["rules"] if isinstance(reg, dict) and "rules" in reg else reg
     out = []
     for r in reg:
         if r.get("sql_file"):
-            text = (ROOT / "sql/fdd/postgres/rules" / r["sql_file"]).read_text(encoding="utf-8")
+            text = render_rule.load_rule_source(r["sql_file"])
             if "supply_fan_operating_status" in text and "{{FAN_ON_MIN}}" in text:
                 out.append(r["rule_id"])
     return sorted(out)
