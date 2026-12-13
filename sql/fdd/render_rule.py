@@ -40,7 +40,11 @@ RULE_SOURCE_GLOB = f'{RULES_REL}/*.sql'                           # repo-relativ
 FRAGMENTS_DIR = ROOT / 'postgres' / 'fragments'
 FRAGMENTS_REL = FRAGMENTS_DIR.relative_to(REPO_ROOT).as_posix()
 # Repo-relative non-rule files the loader needs (shared SQL fragments). Tuple so callers cannot mutate it.
-LOADER_FILES = (f'{FRAGMENTS_REL}/elapsed_hold.sql',)
+LOADER_FILES = (
+    f'{FRAGMENTS_REL}/elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/confirm_streak.sql',
+    f'{FRAGMENTS_REL}/require_occupied_off.sql',
+)
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
 _INCLUDE_MARKER_RE = re.compile(r'\{\{>[^}]*\}\}')
 _INCLUDE_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')

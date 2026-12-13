@@ -185,11 +185,11 @@ def test_elapsed_hold_fragment_ships_in_zip_and_renders_byte_identical(unpacked,
     """5.1.1 PR 2: the shared elapsed_hold fragment is in LOADER_FILES, present in the zip, and expands identically."""
     sys.path.insert(0, str(ROOT / "sql" / "fdd"))
     import render_rule
-    frag_rel = "sql/fdd/postgres/fragments/elapsed_hold.sql"
-    assert frag_rel in render_rule.LOADER_FILES
-    shipped = unpacked / "templates" / frag_rel
-    assert shipped.is_file()
-    assert shipped.read_bytes() == (ROOT / frag_rel).read_bytes()
+    for frag_rel in render_rule.LOADER_FILES:
+        assert frag_rel.startswith("sql/fdd/postgres/fragments/")
+        shipped = unpacked / "templates" / frag_rel
+        assert shipped.is_file(), frag_rel
+        assert shipped.read_bytes() == (ROOT / frag_rel).read_bytes()
     # A migrated rule still expands to the same SQL as the committed pack (include -> fragment).
     spec_r = importlib.util.spec_from_file_location("zip_render_rule", unpacked / "templates" / "sql" / "fdd" / "render_rule.py")
     zr = importlib.util.module_from_spec(spec_r)
