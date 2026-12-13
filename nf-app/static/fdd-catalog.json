@@ -2185,6 +2185,14 @@
     "zone_air_relative_humidity",
     "mixed_air_relative_humidity",
     "discharge_air_relative_humidity",
+    "discharge_air_temperature_setpoint",
+    "zone_air_temperature_setpoint",
+    "supply_chilled_water_temperature_setpoint",
+    "cooling_valve_position_command",
+    "heating_valve_position_command",
+    "outdoor_air_intake_damper_position_command",
+    "terminal_unit_heating_valve_position_command",
+    "damper_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "pump_operating_status",
@@ -2198,7 +2206,9 @@
    "parameters": {
     "require_run_proof": 1.0,
     "flatline_tol": 0.055556,
-    "flatline_hours": 1.0
+    "flatline_hours": 1.0,
+    "track_tol": 0.5,
+    "actuator_move": 2.0
    },
    "operating_status": "gated"
   },

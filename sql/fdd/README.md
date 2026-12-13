@@ -76,7 +76,9 @@ an assessed role without a limits entry) is rejected when the file is loaded.
 - `spike_delta`: SV-SPIKE sample-to-sample delta (a real consecutive-sample difference within `max_silence_hours`, not a rate).
 - `flat_tol`: SV-FLATLINE span tolerance. Empty on a temperature role means "follow the rule tuner" (`flatline_tol` 0.055556
   delta-degC); a value equal to that default also follows the tuner. Humidity roles carry their own %RH value. `stale_tol` is retired
-  (#1673: SV-STALE has no value test); it stays readable in the file and in saved overrides, and no rule uses it.
+  (#1673: SV-STALE has no value test); it stays readable in the file and in saved overrides, and no rule uses it. Separately,
+  #2000 exempts a mapped SAT / zone / CHW-supply flat window that tracks its setpoint within `track_tol` while a mapped
+  actuator moves by `actuator_move` (see `open_fdd/data/sv_flatline_control_map.json`); unbound control context never exempts.
 - `rate_per_h`: SV-RATE threshold per hour (portable SQL rule only; see KNOWN_DIFFERENCES.md). Empty or equal to the default
   3.333333 follows the `steady_fault_per_hour` tuner.
 - Window lengths (`flat_s` 3600; `stale_s` 1800 = the SV-STALE `stale_after_hours` default, used by the UI's estimated lane) and the 5 minute confirmation are global defaults, recorded in the file's
