@@ -50,3 +50,48 @@ def test_elapsed_hold_include_expands_to_canonical_cte():
     raw = (render_rule.RULES_DIR / "zone_rh.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw
     assert "elapsed_hold AS (" in raw
+
+
+def test_pilot_rules_expand_shared_output_wrappers():
+    """5.1.1 template pilot (#1943): FCU-DAMPER-POS and FC1 expand fan-on / streak / output fragments."""
+    fcu = render_rule.load_rule_source("fcu_damper_pos.sql")
+    fc1 = render_rule.load_rule_source("fc1_duct_static_low.sql")
+    assert "{{>" not in fcu and "{{>" not in fc1
+    # Screening shape: ELSE 0 fan-on, confirm streak, simple final + SELECT.
+    assert "ELSE 0" in fcu and "END AS fan_on" in fcu
+    assert "ranked AS (" in fcu and "final AS (" in fcu
+    assert "FROM final" in fcu and "GROUP BY equipment_id" in fcu
+    assert "active_hours" not in fcu
+    # Gated shape: ELSE NULL fan-on, run-proof rp, mode_stable, gated cov SELECT.
+    assert "ELSE NULL" in fc1 and "END AS fan_on" in fc1
+    assert "rp AS (" in fc1 and "no_run_proof" in fc1
+    assert "MODE_DELAY_ROWS_PRECEDING" in fc1
+    assert "proof_active" in fc1 and "active_hours" in fc1
+    assert "FROM final f" in fc1
+    # Fragment headers stay out of expanded SQL.
+    assert "Shared fan-on CASE" not in fcu and "Shared fan-on CASE" not in fc1
+    assert "Confirm streak after elapsed_hold" not in fcu
+    # Every pilot fragment is registered for the rules zip.
+    names = (
+        "fan_on_else_0", "fan_on_else_null", "mode_stable", "confirm_streak", "run_proof_rp_fan",
+        "final_confirmed", "final_confirmed_proof_active", "output_simple", "output_gated_cov",
+    )
+    for name in names:
+        rel = f"{render_rule.FRAGMENTS_REL}/{name}.sql"
+        assert rel in render_rule.LOADER_FILES
+        assert (render_rule.FRAGMENTS_DIR / f"{name}.sql").is_file()
+
+
+def test_pilot_authored_sources_use_includes_not_inline_boilerplate():
+    fcu = (render_rule.RULES_DIR / "fcu_damper_pos.sql").read_text(encoding="utf-8")
+    fc1 = (render_rule.RULES_DIR / "fc1_duct_static_low.sql").read_text(encoding="utf-8")
+    for marker in ("{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_0}}", "{{> final_confirmed}}", "{{> output_simple}}"):
+        assert marker in fcu
+    for marker in (
+        "{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_null}}", "{{> mode_stable}}",
+        "{{> run_proof_rp_fan}}", "{{> final_confirmed_proof_active}}", "{{> output_gated_cov}}",
+    ):
+        assert marker in fc1
+    # Mechanical fault predicates stay in the rule file.
+    assert "dcmd - dpos > {{POSITION_ERROR}}" in fcu
+    assert "discharge_air_static_pressure < discharge_air_static_pressure_setpoint - {{EPS_DSP}}" in fc1
