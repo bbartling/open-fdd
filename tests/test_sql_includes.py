@@ -46,7 +46,25 @@ def test_elapsed_hold_include_expands_to_canonical_cte():
     assert "elapsed_hold AS (" in text
     # Leading fragment header is stripped; contract comments do not appear in expanded SQL.
     assert "Shared forward sample-and-hold" not in text
-    # Untouched non-equivalent rules still inline their own CTE (no include).
-    raw = (render_rule.RULES_DIR / "zone_rh.sql").read_text(encoding="utf-8")
+    # A rule that still needs a non-equivalent hold keeps its own inline CTE (no include).
+    raw = (render_rule.RULES_DIR / "vav4_damper_full_open.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw
     assert "elapsed_hold AS (" in raw
+
+
+def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate():
+    """#2026: ZONE-TEMP-SP / ZONE-CO2-HI / ZONE-RH expand the three shared fragments."""
+    for name in ("zone_temp_sp.sql", "zone_co2_hi.sql", "zone_rh.sql"):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert "{{> elapsed_hold}}" in raw
+        assert "{{> confirm_streak}}" in raw
+        assert "{{> require_occupied_off}}" in raw
+        expanded = render_rule.load_rule_source(name)
+        assert "{{>" not in expanded
+        assert "elapsed_hold AS (" in expanded
+        assert "lagged AS (" in expanded
+        assert "streak_elapsed" in expanded
+        assert "has_occupancy = 0" in expanded
+        assert "Shared forward sample-and-hold" not in expanded
+        assert "Shared fault-confirmation streak" not in expanded
+        assert "Shared occupied-gate arms" not in expanded
