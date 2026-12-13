@@ -32,7 +32,8 @@ requirements explicit in the SQL.
 
 ## Add or change a rule
 
-1. Edit or add `sql/fdd/postgres/rules/<rule>.sql`.
+1. Edit or add `sql/fdd/postgres/rules/<rule>.sql`. Prefer `{{> name}}` under
+   `sql/fdd/postgres/fragments/` (`LOADER_FILES`; #1943: `FCU-DAMPER-POS`, `FC1`).
 2. Declare the rule, equipment kinds, required and optional roles, parameters, units, confirmation time, and output
    columns in `sql/fdd/registry.yaml` and `sql/fdd/tuning_catalog.json`.
 3. Add any new role in `roles/openfdd-roles.json` and `sql/fdd/role_map.json`, and its scale/type in `sql/fdd/input_contract.json`.
