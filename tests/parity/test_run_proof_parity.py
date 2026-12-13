@@ -59,8 +59,12 @@ def runs(ds):
 def _legacy_toggle_in_sql(rule: str) -> bool:
     """The rule's own gate also answers to the switch in SQL. Since #1631 no GL36 template does (they keep their fan
     condition, holdoff and coverage floor, as pandas: require_run_proof=0 leaves the rule's own gate alone); only the
-    sensor sweeps, which are not compared here, still use the switch more than twice."""
-    sql = (ROOT / "sql/fdd/postgres/rules" / SQL_FILE[rule]).read_text(encoding="utf-8")
+    sensor sweeps, which are not compared here, still use the switch more than twice.
+
+    Count after ``{{> fragment}}`` expansion (#1943): run-proof lives in ``run_proof_rp_*`` fragments, so the
+    authored rule file alone under-counts.
+    """
+    sql = render_rule.load_rule_source(SQL_FILE[rule])
     return sql.count("{{REQUIRE_RUN_PROOF}}") > 2
 
 

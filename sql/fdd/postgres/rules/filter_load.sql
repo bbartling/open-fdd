@@ -16,14 +16,7 @@
 -- Neither path -> assessment 'no_filter_inputs': fault_hours NULL, covered_hours 0 (never a silent pass).
 -- Percentiles are the lowest value whose 1-based rank r satisfies r x 10 >= n x k (portable; no PERCENTILE_CONT).
 -- Run-proof gated like the other air-side rules (#1608).
-WITH rp AS (
-  -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
-  -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
-  SELECT equipment_id,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
-  FROM history
-  GROUP BY equipment_id
-),
+WITH {{> run_proof_rp_status}},
 h AS (
   SELECT
     operating_status,
@@ -173,56 +166,28 @@ base AS (
   LEFT JOIN bins b ON b.equipment_id = e.equipment_id AND b.flow_bin = e.flow_bin
 ),
 {{> elapsed_hold}},
-lagged AS (
-  SELECT
-    *,
-    CASE
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-      THEN 0 ELSE 1
-    END AS is_new_streak
-  FROM elapsed_hold
-),
-grp AS (
-  SELECT
-    *,
-    SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
-  FROM lagged
-),
-ranked AS (
-  SELECT
-    *,
-    SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
-      ROWS UNBOUNDED PRECEDING
-    ) AS streak_elapsed
-  FROM grp
-),
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    proof_active,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed_proof_active}}
 SELECT
-  equipment_id,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT ax.assessment FROM assess ax WHERE ax.equipment_id = final.equipment_id) <> 'assessed' THEN NULL
-       ELSE SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT ax.assessment FROM assess ax WHERE ax.equipment_id = final.equipment_id) <> 'assessed' THEN 0.0
-       ELSE SUM(held_seconds) / 3600.0 END AS covered_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT ax.assessment FROM assess ax WHERE ax.equipment_id = final.equipment_id) <> 'assessed' THEN 0.0
-       ELSE SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS active_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT ax.assessment FROM assess ax WHERE ax.equipment_id = final.equipment_id) <> 'assessed' THEN NULL
-       ELSE COALESCE(100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
-                     / NULLIF(SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END), 0.0), 0.0) END AS fault_pct,
-  (SELECT ax.assessment FROM assess ax WHERE ax.equipment_id = final.equipment_id) AS assessment,
-  (SELECT ax.path FROM assess ax WHERE ax.equipment_id = final.equipment_id) AS filter_path
-FROM final
-GROUP BY equipment_id;
+  f.equipment_id,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(ax.assessment) <> 'assessed' THEN NULL
+       ELSE SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(ax.assessment) <> 'assessed' THEN 0.0
+       ELSE SUM(f.held_seconds) / 3600.0 END AS covered_hours,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(ax.assessment) <> 'assessed' THEN 0.0
+       ELSE SUM(CASE WHEN f.proof_active = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS active_hours,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(ax.assessment) <> 'assessed' THEN NULL
+       ELSE COALESCE(100.0 * SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END)
+                     / NULLIF(SUM(CASE WHEN f.proof_active = 1 THEN f.held_seconds ELSE 0.0 END), 0.0), 0.0) END AS fault_pct,
+  MAX(ax.assessment) AS assessment,
+  MAX(ax.path) AS filter_path
+FROM final f
+LEFT JOIN skip sk ON f.equipment_id = sk.equipment_id
+LEFT JOIN rp rpx ON f.equipment_id = rpx.equipment_id
+LEFT JOIN assess ax ON f.equipment_id = ax.equipment_id
+GROUP BY f.equipment_id;

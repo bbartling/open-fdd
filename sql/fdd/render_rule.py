@@ -49,6 +49,7 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/fan_on_else_null.sql',
     f'{FRAGMENTS_REL}/mode_stable.sql',
     f'{FRAGMENTS_REL}/run_proof_rp_fan.sql',
+    f'{FRAGMENTS_REL}/run_proof_rp_status.sql',
     f'{FRAGMENTS_REL}/skip_required.sql',
     f'{FRAGMENTS_REL}/wx_oa_asof.sql',
     f'{FRAGMENTS_REL}/effective_oa.sql',
@@ -113,6 +114,16 @@ _OA_EFFECTIVE_ALL_NULL = (
 )
 
 
+# Fan-state rules (open_fdd.rules.cookbook_catalog.FAN_STATE_RULES): status OR command is a known
+# fan state. An all-NULL supply_fan_command alone is not a required-role skip when status is bound
+# (pandas _missing_roles); FC6 still reads the command itself. CMD-1 and AHU-DUCTHI are not in this set.
+_FAN_STATE_RULE_IDS = frozenset({
+    'FC1', 'FC2', 'FC3', 'FC4', 'FC5', 'FC6', 'FC7', 'FC8', 'FC9', 'FC10', 'FC11', 'FC12', 'FC13', 'FC14', 'FC15',
+    'AHU-SATDEV', 'AHU-SIMUL', 'ECON-1', 'ECON-3', 'ECON-4', 'ECON-5', 'ECON-6', 'ECON-7', 'DMP-1', 'VLV-1', 'OA-1',
+    'RESET-1', 'HP-1', 'COIL-PERF', 'PID-HUNT-1',
+})
+
+
 def _required_roles_all_null_sql(rule):
     """HAVING-style predicate: any required role is NULL on every row of the equipment (#2008 Option A).
 
@@ -120,16 +131,21 @@ def _required_roles_all_null_sql(rule):
     effective value (BAS role, else the weather series), matching pandas ``oa_t_effective``.
     Occupancy is optional at bind time (a calendar can fill it); when the rule has
     ``require_occupied``, an all-NULL occupancy_status is the same skip.
+    For fan-state rules (not FC6), ``supply_fan_command`` skips only when neither status nor command
+    is bound — the same as pandas FAN_STATE_RULES / ``run_proof_rp_fan``.
     """
     parts, seen = [], set()
+    rid = rule.get('rule_id')
     for name in rule.get('required_roles') or []:
         if name in seen:
             continue
         seen.add(name)
         if not _SQL_IDENT_RE.fullmatch(name):
-            raise ValueError(f'invalid required role {name!r} on {rule.get("rule_id")}')
+            raise ValueError(f'invalid required role {name!r} on {rid}')
         if name == 'outdoor_air_intake_temperature':
             parts.append(_OA_EFFECTIVE_ALL_NULL)
+        elif name == 'supply_fan_command' and rid in _FAN_STATE_RULE_IDS and rid != 'FC6':
+            parts.append('COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0')
         else:
             parts.append(f'COUNT({name}) = 0')
     if 'require_occupied' in (rule.get('parameters') or {}):

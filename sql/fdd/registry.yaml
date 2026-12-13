@@ -2801,7 +2801,6 @@ rules:
   required_roles:
   - discharge_air_static_pressure
   - discharge_air_static_pressure_setpoint
-  - supply_fan_command
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command

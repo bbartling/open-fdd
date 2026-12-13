@@ -74,6 +74,7 @@ def test_pilot_rules_expand_shared_output_wrappers():
     # Every pilot fragment is registered for the rules zip.
     names = (
         "fan_on_else_0", "fan_on_else_null", "mode_stable", "confirm_streak", "run_proof_rp_fan",
+        "run_proof_rp_status",
         "final_confirmed", "final_confirmed_proof_active", "output_simple", "output_gated", "output_gated_cov",
         "require_occupied_off", "skip_required", "wx_oa_asof", "effective_oa",
     )
@@ -81,6 +82,26 @@ def test_pilot_rules_expand_shared_output_wrappers():
         rel = f"{render_rule.FRAGMENTS_REL}/{name}.sql"
         assert rel in render_rule.LOADER_FILES
         assert (render_rule.FRAGMENTS_DIR / f"{name}.sql").is_file()
+
+
+def test_remaining_families_use_shared_output_and_skip_fragments():
+    """#1943: remaining standard families include confirm/output/skip (or run-proof) fragments."""
+    samples = {
+        "fc2_mat_low.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated_cov"),
+        "ahu_satdev.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated"),
+        "chw1_low_dt.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
+        "fcu_htg_coil.sql": ("fan_on_else_0", "confirm_streak", "skip_required", "output_simple"),
+        "trim3_hwst.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
+        "econ6_econ_freezing.sql": ("run_proof_rp_fan", "wx_oa_asof", "confirm_streak", "skip_required", "output_gated"),
+        "vav_reheat.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
+    }
+    for name, markers in samples.items():
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        for marker in markers:
+            assert f"{{{{> {marker}}}}}" in raw, (name, marker)
+        expanded = render_rule.load_rule_source(name)
+        assert "{{>" not in expanded
+        assert "skip AS (" in expanded and "skip_equipment" in expanded
 
 
 def test_pilot_authored_sources_use_includes_not_inline_boilerplate():
@@ -124,6 +145,7 @@ def test_option_a_skip_is_registry_driven_and_shared():
     for name in (
         "vav1_comfort_fault.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql",
         "trim1_duct_static.sql", "vav_reheat_leak.sql", "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql",
+        "fc2_mat_low.sql", "ahu_satdev.sql", "chw1_low_dt.sql", "fcu_htg_coil.sql", "vav_reheat.sql",
     ):
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         assert "{{> skip_required}}" in raw, name

@@ -275,3 +275,47 @@ def test_vav_reheat_leak_zero_airflow_is_not_the_skip_shape():
     assert float(sql["fault_hours"]) == pytest.approx(float(ref["pandas"] or 0.0), abs=0.02)
     assert float(sql["fault_hours"]) == 0.0
     assert timeline
+
+
+# ---- Remaining families moved onto shared fragments (#1943) ---------------------------------------------------------
+# One directed case per family: null every sample of one required role → SQL skip shape == pandas SKIPPED_MISSING_ROLES.
+
+@pytest.mark.parametrize(
+    "rule,role,extra",
+    [
+        ("AHU-SATDEV", "discharge_air_temperature", FAN),
+        ("CHW-1", "supply_chilled_water_temperature", FAN),
+        ("CW-OPT-1", "supply_condenser_water_temperature", FAN),
+        ("DMP-1", "outdoor_air_intake_damper_position_command", FAN),
+        ("ECON-1", "outdoor_air_intake_damper_position_command", FAN),
+        ("FC2", "mixed_air_temperature", FAN),
+        ("FCU-HTG-COIL", "discharge_air_temperature", FAN),
+        ("HP-1", "discharge_air_temperature", FAN),
+        ("RESET-1", "discharge_air_temperature_setpoint", FAN),
+        ("TRIM-3", "supply_hot_water_temperature", FAN),
+        ("VAV-5", "discharge_air_volume_flow_rate", FAN),
+        ("VAV-7", "discharge_air_volume_flow_rate", FAN),
+        ("VAV-REHEAT", "terminal_unit_heating_valve_position_command", {
+            **FAN,
+            "terminal_unit_discharge_air_temperature": 20.0,
+            "terminal_unit_inlet_air_temperature": 13.0,
+            "discharge_air_volume_flow_rate": 200.0,
+        }),
+        ("VLV-1", "cooling_valve_position_command", FAN),
+        ("AHU-SIMUL", "heating_valve_position_command", FAN),
+        ("XS-MIX", "mixed_air_temperature", FAN),
+        ("CMD-1", "supply_fan_operating_status", {"supply_fan_command": 1.0, **{k: FAN[k] for k in ("operating_status", "operating_mode_status")}}),
+        ("SCHED-1", "occupancy_status", {"supply_fan_operating_status": 1.0}),
+        ("AHU-DUCTHI", "discharge_air_static_pressure_setpoint", FAN),
+        ("FC4", "outdoor_air_intake_damper_position_command", FAN),
+        ("FCU-CLG-COIL", "zone_air_temperature", FAN),
+    ],
+)
+def test_remaining_family_all_null_required_role_is_the_skip_shape(rule, role, extra):
+    ds = generate(0, 1, 1, "basic")
+    _, rows, ds = _clip(ds)
+    for r in rows:
+        r.update(extra)
+        r[role] = None
+    ds = dataclasses.replace(ds, history=rows)
+    _assert_skip(*_run(rule, ds), "SKIPPED_MISSING_ROLES")

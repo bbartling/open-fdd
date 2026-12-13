@@ -15,16 +15,7 @@
 -- supply_fan_command) and, where discharge_air_volume_flow_rate is bound, airflow above FLOW_ON_MIN.
 -- No coil valve or no temperature pair on any sample -> assessment 'no_coil_valve' / 'no_temperature_pair':
 -- fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated like the other air-side rules (#1608).
-WITH rp AS (
-  -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
-  -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
-  -- Likewise with no supply-fan status and no supply-fan command bound at all (#1916): the fan state is unknown, never assumed on.
-  SELECT equipment_id,
-    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
-           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0 THEN 1 ELSE 0 END AS no_run_proof
-  FROM history
-  GROUP BY equipment_id
-),
+WITH {{> run_proof_rp_fan}},
 h AS (
   SELECT
     operating_status,
@@ -35,11 +26,7 @@ h AS (
     heating_valve_position_command,
     terminal_unit_heating_valve_position_command,
     discharge_air_volume_flow_rate,
-    CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
-      ELSE NULL
-    END AS fan_on,
+    {{> fan_on_else_null}} AS fan_on,
     CASE
       WHEN heating_coil_outlet_air_temperature IS NOT NULL AND heating_coil_inlet_air_temperature IS NOT NULL THEN heating_coil_outlet_air_temperature - heating_coil_inlet_air_temperature
       WHEN discharge_air_temperature IS NOT NULL AND mixed_air_temperature IS NOT NULL THEN discharge_air_temperature - mixed_air_temperature
@@ -87,55 +74,27 @@ base AS (
   FROM h
 ),
 {{> elapsed_hold}},
-lagged AS (
-  SELECT
-    *,
-    CASE
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-      THEN 0 ELSE 1
-    END AS is_new_streak
-  FROM elapsed_hold
-),
-grp AS (
-  SELECT
-    *,
-    SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
-  FROM lagged
-),
-ranked AS (
-  SELECT
-    *,
-    SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
-      ROWS UNBOUNDED PRECEDING
-    ) AS streak_elapsed
-  FROM grp
-),
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    proof_active,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed_proof_active}}
 SELECT
-  equipment_id,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT px.no_pair FROM pairs px WHERE px.equipment_id = final.equipment_id) = 1 THEN NULL
-       ELSE SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT px.no_pair FROM pairs px WHERE px.equipment_id = final.equipment_id) = 1 THEN 0.0
-       ELSE SUM(held_seconds) / 3600.0 END AS covered_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT px.no_pair FROM pairs px WHERE px.equipment_id = final.equipment_id) = 1 THEN 0.0
-       ELSE SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS active_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1
-         OR (SELECT px.no_pair FROM pairs px WHERE px.equipment_id = final.equipment_id) = 1 THEN NULL
-       ELSE COALESCE(100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
-                     / NULLIF(SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END), 0.0), 0.0) END AS fault_pct,
-  (SELECT px.assessment FROM pairs px WHERE px.equipment_id = final.equipment_id) AS assessment
-FROM final
-GROUP BY equipment_id;
+  f.equipment_id,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(COALESCE(px.no_pair, 0)) = 1 THEN NULL
+       ELSE SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(COALESCE(px.no_pair, 0)) = 1 THEN 0.0
+       ELSE SUM(f.held_seconds) / 3600.0 END AS covered_hours,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(COALESCE(px.no_pair, 0)) = 1 THEN 0.0
+       ELSE SUM(CASE WHEN f.proof_active = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS active_hours,
+  CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1
+         OR MAX(COALESCE(px.no_pair, 0)) = 1 THEN NULL
+       ELSE COALESCE(100.0 * SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END)
+                     / NULLIF(SUM(CASE WHEN f.proof_active = 1 THEN f.held_seconds ELSE 0.0 END), 0.0), 0.0) END AS fault_pct,
+  MAX(px.assessment) AS assessment
+FROM final f
+LEFT JOIN skip sk ON f.equipment_id = sk.equipment_id
+LEFT JOIN rp rpx ON f.equipment_id = rpx.equipment_id
+LEFT JOIN pairs px ON f.equipment_id = px.equipment_id
+GROUP BY f.equipment_id;
