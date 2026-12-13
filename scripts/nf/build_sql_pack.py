@@ -696,8 +696,13 @@ def build():
     head = {"poll_seconds": POLL_SECONDS}
     # #1645: the DuckDB engine runs these same Postgres rules; its fdd.* helpers are the macros in duckdb_helpers.sql.
     duckdb_helpers = (SQL_DIR / "duckdb" / "duckdb_helpers.sql").read_text(encoding="utf-8")
+    # Layer 1 fault correlation. The statement is not a rule: both engines run it after the rules, over timelines.
+    correlation_sql = (SQL_DIR / "fault_correlation.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
+    if "corr_timeline" not in correlation_sql or "SV-RANGE" not in correlation_sql:
+        problems.append("fault_correlation.sql is missing the timeline join")
     pg_pack = {**head, "dialect": "postgres", "helpers_sql": helpers, "duckdb_helpers_sql": duckdb_helpers,
                "contract": contract, "rules": pg_rules,
+               "fault_correlation_sql": correlation_sql,
                "role_limit_templates": role_limit_templates(pg_rules),
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}
     sqlite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),

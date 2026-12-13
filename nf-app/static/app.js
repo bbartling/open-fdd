@@ -61,7 +61,9 @@ function renderFddList(entries) {
         <span class="fdd-title">${fddRuleCellHtml(e.rule)} <span class="sub">${esc(e.rule.description || "")}</span></span>
         <span class="fdd-hours">${e.status === "fault" || e.status === "pass" ? `${formatFaultNumber(e.faultHours ?? 0)} h` : e.status === "metric" ? esc(fddMetricText(e, unitSystem())) : ""}</span>
         ${e.reason ? `<span class="fdd-reason">${esc(e.reason)}</span>` : ""}
-      </button><div class="fdd-slot"></div></div>`).join("")
+      </button>
+      ${e.correlation ? `<details class="fdd-symptom"><summary>${esc(fddSymptomText(e.correlation))}</summary>${e.correlation.causes.map((c) => `<p>${esc(c.rule_id)} on ${esc(c.role)}${c.series_id ? ` (${esc(c.series_id)})` : ""}</p>`).join("")}</details>` : ""}
+      <div class="fdd-slot"></div></div>`).join("")
     || `<p class="sub">${!tabEquip() ? "Pick an equipment to see its rules." : fddView.filter ? `No ${esc(FDD_STATUS_LABELS[fddView.filter].toLowerCase())} rules on this equipment.` : "No faults or data problems on this equipment. Use show all for metric, passing and skipped rules."}</p>`;
   const openItem = shown.find(isOpen);
   if (fddView.open && !openItem) closeRulePlot();

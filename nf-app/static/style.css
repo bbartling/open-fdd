@@ -120,6 +120,9 @@ tr.clickable:hover td { background: var(--panel2); }
 .fdd-row:hover { background: var(--row-hover); border-radius: 10px; }
 .fdd-hours { font-variant-numeric: tabular-nums; font-weight: 600; }
 .fdd-reason { grid-column: 2 / 4; color: var(--muted); font-size: 12px; }
+.fdd-symptom { margin: 0 12px 8px; color: var(--muted); font-size: 12px; }
+.fdd-symptom summary { cursor: pointer; }
+.fdd-symptom p { margin: 4px 0 0; }
 .fdd-badge { justify-self: start; font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--panel2); color: var(--muted); }
 .fdd-badge.fault { background: color-mix(in srgb, var(--hot) 18%, transparent); color: var(--hot); }
 .fdd-badge.pass { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
