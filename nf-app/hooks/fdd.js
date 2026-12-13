@@ -723,7 +723,7 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
       /** @type {{ uuid: string, convert: (v: number) => number, ahu: string | null }[]} */
       const zones = [];
       for (const equipRec of vavs) {
-        const point = shared.bindRoles([ZONE_TEMP_ROLE], shared.equipPool(equipRec, model), shared.catalog)[ZONE_TEMP_ROLE][0];
+        const point = shared.bindRoles([ZONE_TEMP_ROLE], shared.equipPool(equipRec, model), shared.catalog, equipRec)[ZONE_TEMP_ROLE][0];
         if (!point) { out.unbound++; continue; }
         const plan = siPlan({ [ZONE_TEMP_ROLE]: point }, shared.catalog, log, warned);
         if (plan.skipped.has(ZONE_TEMP_ROLE)) { out.skipped++; continue; }   // unknown unit: logged by siPlan, never guessed
@@ -1282,7 +1282,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
       try {
         const bound = shared.equipRules(equipRec, model, shared.catalog).filter((r) => pack.rules[r.rule.id]);
         if (bound.some((r) => [...r.required, ...r.optional].includes('weather_service_air_temperature'))) {
-          const localOat = shared.bindRoles(['outdoor_air_intake_temperature'], shared.equipPool(equipRec, model), shared.catalog).outdoor_air_intake_temperature[0] || null;
+          const localOat = shared.bindRoles(['outdoor_air_intake_temperature'], shared.equipPool(equipRec, model), shared.catalog, equipRec).outdoor_air_intake_temperature[0] || null;
           const oat = applyOatPolicy(bound, { localOat, weatherOn, canSubstitute: kind !== 'timescale' });
           summary.oat[oat.source]++;
           if (oat.local) {

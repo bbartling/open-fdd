@@ -144,7 +144,7 @@ def feeder_proof_points(model, catalog: Mapping | None = None, *, assume_single_
     bound_of: dict[tuple[str, str], dict] = {}
     for e in model.equips:
         a = e.get("attrs") or {}
-        bound = bind_roles(wanted, equip_pool(e, model), cat)
+        bound = bind_roles(wanted, equip_pool(e, model), cat, e)
         bound_of[(a.get("siteRef", ""), id_of(e))] = {r: pts[0] for r, pts in bound.items() if pts}
     out: dict[tuple[str, str], tuple[Any, str, str]] = {}
     for node in nodes:
@@ -167,7 +167,7 @@ def nodes_from_model(model, catalog: Mapping | None = None) -> list[ProofNode]:
     out = []
     for e in model.equips:
         a = e.get("attrs") or {}
-        bound = bind_roles(wanted, equip_pool(e, model), cat)
+        bound = bind_roles(wanted, equip_pool(e, model), cat, e)
         out.append(ProofNode(
             id=id_of(e), site=a.get("siteRef", ""),
             aliases=tuple(x for x in (e.get("name"), e.get("uuid"), a.get("dis")) if x),

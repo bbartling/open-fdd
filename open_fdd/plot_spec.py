@@ -7,9 +7,11 @@ display only (``open_fdd/data/units.json``). The JS twin ``nf-app/static/plot-sp
 for the same model (``to_json``), which the golden tests pin.
 
 Selection follows the NF app's binding (``nf-app/static/fdd.js``): a point fills a catalog role when its NF
-class is listed for the role (score 2) or it carries every marker of the role (score 1); weather points fill
-only ``web_*`` roles. No point names, name regexes or role-to-key maps are used. Rule ids may be matched by
-family (``SV-*`` sweeps, ``ECON-*``) because rule ids are part of the contract, not site data.
+class is listed for the role (score 2) or it carries every marker of the role or one ``alt_markers`` set
+(score 1); weather points fill only ``web_*`` roles. The parent equipment gates ``equip_markers`` and
+``equip_forbid`` (``vav`` counts as ``airTerminalUnit``). No point names, name regexes or role-to-key maps
+are used. Rule ids may be matched by family (``SV-*`` sweeps, ``ECON-*``) because rule ids are part of the
+contract, not site data.
 
 Model shape (the same one ``nf-app/static/model.js`` builds)::
 
@@ -28,13 +30,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from open_fdd.binding.model import equip_parent_markers, score_point
+
 SPEC_VERSION = 1
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 # Markers every point carries; left out of the spec's tags and of the sort name (model.js GENERIC).
 GENERIC_MARKERS = frozenset({"point", "his", "cur", "writable"})
-# Catalog roles that only weather points fill start with this prefix (fdd.js isWebRole).
-WEB_ROLE_PREFIX = "weather_service_"
 # Rule-id families (rule ids are part of the contract): per-sensor sweeps and economizer rules.
 SWEEP_RULE_PATTERN = r"^SV-(RATE|RANGE|FLATLINE|SPIKE|STALE)$"
 ECON_RULE_PATTERN = r"^ECON-[1-7]$"
@@ -126,23 +128,10 @@ def _equip_kinds(equip_rec: Mapping[str, Any], catalog: Mapping[str, Any]) -> li
     return [kind for kind, ms in catalog["equipment_kinds"].items() if any(has(m) for m in ms)]
 
 
-def _is_web_role(role: str, definition: Mapping[str, Any] | None = None) -> bool:
-    if definition and definition.get("binding_scope") == "weather":
-        return True
-    return role.startswith(WEB_ROLE_PREFIX) or role.startswith("web_")
-
-
-def _role_score(p: Mapping[str, Any], role: str, definition: Mapping[str, Any]) -> int:
+def _role_score(p: Mapping[str, Any], role: str, definition: Mapping[str, Any], parent: set[str] | None = None) -> int:
     """How well point ``p`` fills ``role``: 2 NF class, 1 marker set, 0 not at all (fdd.js roleScore)."""
-    if _is_web_role(role, definition) != _has(p, "weather"):
-        return 0
-    tags = p.get("tags") or []
-    if any(m in tags for m in (definition.get("forbid") or [])):
-        return 0
-    if p.get("cls") and p["cls"] in definition["classes"]:
-        return 2
-    markers = definition["markers"]
-    return 1 if markers and all(m in tags for m in markers) else 0
+    return score_point(tags=p.get("tags") or [], cls=str(p.get("cls") or ""), weather=_has(p, "weather"),
+                       role=role, definition=definition, parent=parent)
 
 
 def _point_order(scored: tuple[int, Mapping[str, Any]]) -> tuple[int, str, str]:
@@ -150,14 +139,16 @@ def _point_order(scored: tuple[int, Mapping[str, Any]]) -> tuple[int, str, str]:
     return (-scored[0], str(scored[1].get("name") or ""), str(scored[1].get("uuid") or ""))
 
 
-def _bind_roles(roles: Iterable[str], pool: list[Mapping[str, Any]], catalog: Mapping[str, Any]) -> dict[str, list[Mapping[str, Any]]]:
+def _bind_roles(roles: Iterable[str], pool: list[Mapping[str, Any]], catalog: Mapping[str, Any],
+                equip_rec: Mapping[str, Any] | None = None) -> dict[str, list[Mapping[str, Any]]]:
+    parent = equip_parent_markers(equip_rec, catalog)
     out: dict[str, list[Mapping[str, Any]]] = {}
     for role in roles:
         definition = catalog["roles"].get(role)
         if not definition:
             out[role] = []
             continue
-        scored = [(_role_score(p, role, definition), p) for p in pool]
+        scored = [(_role_score(p, role, definition, parent), p) for p in pool]
         out[role] = [p for _, p in sorted((s for s in scored if s[0] > 0), key=_point_order)]
     return out
 
@@ -431,7 +422,7 @@ def build_rule_spec(model: Mapping[str, Any], rule_id: str, equip: Any, window: 
     optional = [r for r in dict.fromkeys(rule.get("optional_roles") or []) if r not in required and r != resolved]
     roles = required + optional
     pool = _equip_pool(equip_rec, model)
-    bound = _bind_roles(roles + [ECON_EXTRA_ROLE], pool, catalog)
+    bound = _bind_roles(roles + [ECON_EXTRA_ROLE], pool, catalog, equip_rec)
     if _ECON_RULE.fullmatch(str(rule_id).strip().upper()) and ECON_EXTRA_ROLE not in roles and bound[ECON_EXTRA_ROLE]:
         roles.append(ECON_EXTRA_ROLE)
     sweep = bool(_SWEEP_RULE.fullmatch(str(rule_id)))
@@ -505,7 +496,7 @@ def build_preset_spec(model: Mapping[str, Any], preset_id: str, equips: Iterable
         if kinds_wanted and not any(k in kinds for k in kinds_wanted):
             continue
         pool = _equip_pool(rec, model)
-        bound = _bind_roles([s["role"] for s in selectors if "role" in s], pool, catalog)
+        bound = _bind_roles([s["role"] for s in selectors if "role" in s], pool, catalog, rec)
         found = []
         unbound = []
         for sel in selectors:

@@ -50,7 +50,7 @@ function runProofCommandProblem(point) {
 function ownRunProof(equipRec, model, catalog, refused = []) {
   const own = catalog.operating_status.own;
   const roles = [...own.status, ...own.command];
-  const bound = bindRoles(roles, equipPool(equipRec, model), catalog);
+  const bound = bindRoles(roles, equipPool(equipRec, model), catalog, equipRec);
   for (const source of ["status", "command"]) {
     for (const role of own[source]) {
       for (const point of bound[role] || []) {

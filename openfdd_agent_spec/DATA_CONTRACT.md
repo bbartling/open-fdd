@@ -75,10 +75,17 @@ Rules and charts need **roles** (for example `discharge_air_temperature`, `zone_
 `sql/fdd/generated/fdd-catalog.json` carries them to `fdd.js`. `fdd.js` binds a point to a role when:
 
 1. its NF `class` is in the role's class list (best match), else
-2. it carries every marker of the role.
+2. it carries every marker of the role, or every marker of one `alt_markers` set.
+
+The parent equipment gates the role: every `equip_markers` entry must be present and every `equip_forbid` entry
+absent. `equip_marker_implies` in the catalog applies first: `vav` counts as `airTerminalUnit`. A discharge-air
+temperature on that parent binds `terminal_unit_discharge_air_temperature` only. A heating or reheat valve command
+on that parent binds `terminal_unit_heating_valve_position_command` only (a `reheat` `cmd` point, or a `heat`
+`valve` `cmd` point, or a hot-water or steam heat valve class). The same command on any other parent binds
+`heating_valve_position_command` only. The two roles do not both bind one point.
 
 Weather-service points (marker `weather`) fill only `web_*` roles; equipment sensors never do. Equipment kinds come
-from the equip's own markers.
+from the equip's own markers. Pass the equipment record into `bindRoles` / `bind_roles` so the parent gate runs.
 
 Hard rules (GitHub #1537, #1538; tests in `nf-app/tests/binding-issues.test.mjs`):
 

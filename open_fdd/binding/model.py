@@ -142,26 +142,73 @@ def _is_web(role: str, definition: Mapping | None = None) -> bool:
     return role.startswith("web_") or role.startswith("weather_service_")
 
 
-def role_score(p: Point, role: str, definition: Mapping) -> int:
-    """How well ``p`` fills ``role`` (0 = not at all): class match 2, all markers 1."""
-    if _is_web(role, definition) != p.has("weather"):
+def equip_parent_markers(equip: Mapping[str, Any] | None, catalog: Mapping | None = None) -> set[str] | None:
+    """Markers of the parent equipment, plus ``equip_marker_implies`` (``vav`` counts as ``airTerminalUnit``).
+
+    ``None`` when no equipment was passed: the point-only score, for a lookup that is not one equip.
+    """
+    if equip is None:
+        return None
+    raw = set(markers_of(equip))
+    implies = ((catalog or {}).get("equip_marker_implies") or {})
+    out = set(raw)
+    for marker in raw:
+        out.update(implies.get(marker) or [])
+    return out
+
+
+def parent_allows(definition: Mapping, parent: set[str] | None) -> bool:
+    """``equip_markers`` must all be on the parent; ``equip_forbid`` must all be absent. No parent skips the check."""
+    if parent is None:
+        return True
+    if any(not has_kind_marker(parent, marker) for marker in (definition.get("equip_markers") or [])):
+        return False
+    return not any(has_kind_marker(parent, marker) for marker in (definition.get("equip_forbid") or []))
+
+
+def marker_sets_match(tags: Iterable[str], definition: Mapping) -> bool:
+    """True when ``tags`` carries every marker of the role, or every marker of one ``alt_markers`` set."""
+    have = set(tags)
+    sets = [definition.get("markers") or []]
+    sets.extend(definition.get("alt_markers") or [])
+    return any(bool(need) and all(marker in have for marker in need) for need in sets)
+
+
+def score_point(*, tags: Iterable[str], cls: str, weather: bool, role: str, definition: Mapping,
+                parent: set[str] | None = None) -> int:
+    """How well a point fills ``role``: 2 NF class, 1 marker set, 0 not at all.
+
+    ``parent`` is the expanded parent-equipment marker set. Omit it only for a lookup that is not one equip.
+    """
+    if _is_web(role, definition) != weather:
         return 0
-    forbid = definition.get("forbid") or []
-    if forbid and any(tag in p.tags for tag in forbid):
+    if not parent_allows(definition, parent):
         return 0
-    if p.cls and p.cls in definition["classes"]:
+    have = list(tags)
+    if any(marker in have for marker in (definition.get("forbid") or [])):
+        return 0
+    if cls and cls in (definition.get("classes") or []):
         return 2
-    marks = definition["markers"]
-    return 1 if marks and all(m in p.tags for m in marks) else 0
+    return 1 if marker_sets_match(have, definition) else 0
 
 
-def bind_roles(roles: Iterable[str], pool: list[Point], catalog: Mapping | None = None) -> dict[str, list[Point]]:
-    """Points of ``pool`` that fill each role, best first (class before markers, then by name)."""
+def role_score(p: Point, role: str, definition: Mapping, parent: set[str] | None = None) -> int:
+    """How well ``p`` fills ``role`` (0 = not at all): class match 2, all markers 1."""
+    return score_point(tags=p.tags, cls=p.cls, weather=p.has("weather"), role=role, definition=definition, parent=parent)
+
+
+def bind_roles(roles: Iterable[str], pool: list[Point], catalog: Mapping | None = None,
+               equip: Mapping[str, Any] | None = None) -> dict[str, list[Point]]:
+    """Points of ``pool`` that fill each role, best first (class before markers, then by name).
+
+    ``equip`` is the parent equipment. Its markers gate ``equip_markers`` / ``equip_forbid``.
+    """
     cat = catalog or load_catalog()
+    parent = equip_parent_markers(equip, cat)
     out: dict[str, list[Point]] = {}
     for role in roles:
         d = cat["roles"].get(role)
-        scored = [] if not d else [(role_score(p, role, d), p) for p in pool]
+        scored = [] if not d else [(role_score(p, role, d, parent), p) for p in pool]
         out[role] = [p for s, p in sorted(((s, p) for s, p in scored if s > 0),
                                           key=lambda sp: (-sp[0], sp[1].name))]
     return out
@@ -225,7 +272,7 @@ def bind_equipment(model: Model, roles: Iterable[str] | None = None, site: str |
             continue
         kinds = equip_kinds(e, cat)
         candidate_roles = want_roles or roles_for_kinds(kinds, cat)
-        bound = bind_roles(candidate_roles, equip_pool(e, model), cat)
+        bound = bind_roles(candidate_roles, equip_pool(e, model), cat, e)
         out.append(EquipBinding(e_site, id_of(e), a.get("dis") or e.get("name") or id_of(e), kinds, e,
                                 {r: pts for r, pts in bound.items() if pts}))
     return out

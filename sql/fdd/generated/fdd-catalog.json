@@ -62,6 +62,11 @@
    "equip"
   ]
  },
+ "equip_marker_implies": {
+  "vav": [
+   "airTerminalUnit"
+  ]
+ },
  "roles": {
   "air_handling_unit_discharge_air_temperature": {
    "name": "air_handling_unit_discharge_air_temperature",
@@ -637,6 +642,9 @@
    "forbid": [
     "reheat"
    ],
+   "equip_forbid": [
+    "airTerminalUnit"
+   ],
    "binding_scope": "own",
    "scale": "PERCENT"
   },
@@ -1083,11 +1091,21 @@
   "terminal_unit_heating_valve_position_command": {
    "name": "terminal_unit_heating_valve_position_command",
    "classes": [
-    "reheat-cmd"
+    "reheat-cmd",
+    "hot-water-heat-valve-cmd",
+    "discharge-hot-water-heat-valve-cmd",
+    "discharge-steam-heat-valve-cmd"
    ],
    "markers": [
     "reheat",
     "cmd"
+   ],
+   "alt_markers": [
+    [
+     "heat",
+     "valve",
+     "cmd"
+    ]
    ],
    "equip_markers": [
     "airTerminalUnit"

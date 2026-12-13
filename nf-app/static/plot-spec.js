@@ -3,7 +3,8 @@
 // and draws them in SI, converting for display only (units.json). toJson() emits canonical JSON that is byte-identical to the
 // Python producer's for the same model (tests/fixtures/plot_spec/golden).
 //
-// Selection follows fdd.js: NF class = score 2, marker set = score 1, weather points fill only web_* roles. No point names,
+// Selection follows fdd.js: NF class = score 2, marker set (or one alt_markers set) = score 1, weather points fill only
+// web_* roles. The parent equipment gates equip_markers and equip_forbid (vav counts as airTerminalUnit). No point names,
 // name regexes or role-to-key maps. Rule ids may be matched by family (SV-* sweeps, ECON-*): rule ids are part of the contract.
 //
 //   ofddPlotSpec.buildRuleSpec(model, ruleId, equip, { from, to }, { tz, catalog })
@@ -81,21 +82,43 @@
 
   const isWebRole = (role, def) => role.startsWith(WEB_ROLE_PREFIX) || role.startsWith("web_") || !!(def && def.binding_scope === "weather");
 
-  function roleScore(p, role, def) {
+  function equipParentMarkers(equipRec, catalog) {
+    if (!equipRec) return null;
+    const raw = new Set(markersOf(equipRec));
+    const implies = (catalog && catalog.equip_marker_implies) || {};
+    const out = new Set(raw);
+    for (const marker of raw) for (const extra of implies[marker] || []) out.add(extra);
+    return out;
+  }
+
+  function parentAllowsRole(def, parent) {
+    if (!parent) return true;
+    if ((def.equip_markers || []).some((k) => !hasKindMarker(parent, k))) return false;
+    return !(def.equip_forbid || []).some((k) => hasKindMarker(parent, k));
+  }
+
+  function markerSetsMatch(tags, def) {
+    const sets = [def.markers || [], ...(def.alt_markers || [])];
+    return sets.some((set) => set.length > 0 && set.every((m) => tags.includes(m)));
+  }
+
+  function roleScore(p, role, def, parent) {
     if (isWebRole(role, def) !== has(p, "weather")) return 0;
+    if (!parentAllowsRole(def, parent)) return 0;
     const tags = p.tags || [];
     if ((def.forbid || []).some((m) => tags.includes(m))) return 0;
-    if (p.cls && def.classes.includes(p.cls)) return 2;
-    return def.markers.length > 0 && def.markers.every((m) => tags.includes(m)) ? 1 : 0;
+    if (p.cls && (def.classes || []).includes(p.cls)) return 2;
+    return markerSetsMatch(tags, def) ? 1 : 0;
   }
 
   const pointOrder = (a, b) => b[0] - a[0] || cmp(String(a[1].name || ""), String(b[1].name || "")) || cmp(String(a[1].uuid || ""), String(b[1].uuid || ""));
 
-  function bindRoles(roles, pool, catalog) {
+  function bindRoles(roles, pool, catalog, equipRec) {
+    const parent = equipParentMarkers(equipRec, catalog);
     const out = {};
     for (const role of roles) {
       const def = catalog.roles[role];
-      out[role] = !def ? [] : pool.map((p) => [roleScore(p, role, def), p]).filter(([s]) => s > 0).sort(pointOrder).map(([, p]) => p);
+      out[role] = !def ? [] : pool.map((p) => [roleScore(p, role, def, parent), p]).filter(([s]) => s > 0).sort(pointOrder).map(([, p]) => p);
     }
     return out;
   }
@@ -289,7 +312,7 @@
     const resolved = catalog.operating_status && catalog.operating_status.role;   // operating_status is resolved from the model, never plotted as an input
     const optional = [...new Set(rule.optional_roles || [])].filter((r) => !required.includes(r) && r !== resolved);
     const roles = [...required, ...optional];
-    const bound = bindRoles([...roles, ECON_EXTRA_ROLE], equipPool(equipRec, model), catalog);
+    const bound = bindRoles([...roles, ECON_EXTRA_ROLE], equipPool(equipRec, model), catalog, equipRec);
     if (ECON_RULE_PATTERN.test(String(ruleId).trim().toUpperCase()) && !roles.includes(ECON_EXTRA_ROLE) && bound[ECON_EXTRA_ROLE].length) roles.push(ECON_EXTRA_ROLE);
     const sweep = SWEEP_RULE_PATTERN.test(String(ruleId));
     const siteSite = findSite(model, site.ref), siteDis = attrsOf(siteSite).dis || site.ref;
@@ -334,7 +357,7 @@
     for (const rec of recs) {
       const kinds = equipKinds(rec, catalog);
       if (kindsWanted.length && !kindsWanted.some((k) => kinds.includes(k))) continue;
-      const bound = bindRoles(selectors.filter((s) => "role" in s).map((s) => s.role), equipPool(rec, model), catalog);
+      const bound = bindRoles(selectors.filter((s) => "role" in s).map((s) => s.role), equipPool(rec, model), catalog, rec);
       const found = [], unbound = [];
       for (const sel of selectors) {
         const points = "role" in sel ? bound[sel.role] : markerPoints(sel, rec, model);

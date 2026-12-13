@@ -342,7 +342,7 @@ async function resolve_equipment_roles(sb, args) {
   const { g, model } = sb;
   const rec = resolveOne(g, model, scopeOf(args));
   const catalog = g.catalog;
-  const bound = g('bindRoles')(Object.keys(catalog.roles), g('equipPool')(rec, model), catalog);
+  const bound = g('bindRoles')(Object.keys(catalog.roles), g('equipPool')(rec, model), catalog, rec);
   const roles = {};
   for (const [role, pts] of Object.entries(bound)) {
     if (!pts || !pts.length) continue;
@@ -364,7 +364,7 @@ async function explain_missing_rcx_view(sb, args) {
   const catalog = g.catalog, req = view.roles.required, opt = view.roles.optional;
   const per = equips.map((rec) => {
     const kinds = g('equipKinds')(rec, catalog);
-    const bound = g('bindRoles')([...req, ...opt], g('equipPool')(rec, model), catalog);
+    const bound = g('bindRoles')([...req, ...opt], g('equipPool')(rec, model), catalog, rec);
     const kindOk = !view.kinds.length || view.kinds.some((k) => kinds.includes(k));
     const missing = req.filter((r) => !(bound[r] && bound[r].length));
     return { rec, kinds, bound, kindOk, missing, status: !kindOk ? 'kind_mismatch' : missing.length ? 'missing_roles' : 'ready', noData: /** @type {string[]} */ ([]) };

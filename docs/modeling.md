@@ -29,10 +29,12 @@ of the role's classes, or when it carries every marker of the role. Class wins b
 - The role-to-class and marker map is the `haystack` binding of each role in `roles/openfdd-roles.json`; the generated
   `sql/fdd/generated/fdd-catalog.json` carries it to the rules. The [rule catalog](rules/) and
   [cookbooks](rules/sql-cookbook.html) list each rule's roles.
-- **Run proof** is the one role no point fills by class: it is resolved from the model. An equipment proves itself by its own fan,
-  pump, chiller or compressor status, then command; otherwise by the equipment that feeds it, through `airRef` (a VAV to its AHU),
-  `chilledWaterRef` or `hotWaterRef` (a water loop to its pump), or RDF `brick:isFedBy` / `brick:feeds`. With none, rules that
-  need proof are skipped with `no_run_proof`. See the [run proof gate](rules/sql-cookbook.html#run-proof).
+- Parent equipment gates a role: every `equip_markers` entry must be present and every `equip_forbid` entry absent.
+  `vav` counts as `airTerminalUnit`. A VAV discharge-air temperature binds `terminal_unit_discharge_air_temperature`
+  only. A heating or reheat valve command on that parent binds `terminal_unit_heating_valve_position_command` only,
+  including a point tagged `heat`, `valve`, `cmd`. The same command on an air handler or fan coil binds
+  `heating_valve_position_command`.
+- **Run proof** is resolved from the model, else from the equipment that feeds it. See the [run proof gate](rules/sql-cookbook.html#run-proof).
 - The FDD and RCx pages show missing required roles. Fix the class or markers in NF, check the point has history and a unit, reload.
 
 ## ASHRAE 223P

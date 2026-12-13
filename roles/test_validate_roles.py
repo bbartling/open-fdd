@@ -100,6 +100,21 @@ class RealFile(unittest.TestCase):
         self.assertIn("s223:FanCoilUnit", generic["s223"]["applies_to"])
         self.assertFalse(v.parent_constraints_overlap(generic["haystack"], terminal["haystack"]))
 
+    def test_vav_counts_as_an_air_terminal_and_reheat_binds_one_role(self):
+        implies = DOC["haystack"]["equip_marker_implies"]
+        self.assertEqual(implies["vav"], ["airTerminalUnit"])
+        self.assertIn("vav", DOC["haystack"]["markers"])
+        ahu = role(DOC, "heating_valve_position_command")["haystack"]
+        terminal = role(DOC, "terminal_unit_heating_valve_position_command")["haystack"]
+        feedback = role(DOC, "heating_valve_position")["haystack"]
+        self.assertIn("airTerminalUnit", ahu["equip_forbid"])
+        self.assertIn("airTerminalUnit", feedback["equip_forbid"])
+        self.assertEqual(terminal["equip_markers"], ["airTerminalUnit"])
+        self.assertIn(["heat", "valve", "cmd"], terminal["alt_markers"])
+        for cls in ahu["classes"]:
+            self.assertIn(cls, terminal["classes"])
+        self.assertFalse(v.parent_constraints_overlap(ahu, terminal))
+
     def test_boiler_run_sensor_does_not_bind_the_supply_fan(self):
         """Class run-sensor plus boiler,run,sensor on a boiler parent is only the boiler role."""
         fan = role(DOC, "supply_fan_operating_status")["haystack"]
