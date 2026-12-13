@@ -26,52 +26,6 @@
    }
   },
   {
-   "rule": "CW-APR-1",
-   "scope": "all",
-   "reason": "pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 2.9167,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 0.5,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 2.5669,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 0.6836,
-     "tol": 0.01
-    }
-   }
-  },
-  {
-   "rule": "CW-FAN-1",
-   "scope": "all",
-   "reason": "pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 2.5,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 0.3333,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 2.3242,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 0.6836,
-     "tol": 0.01
-    }
-   }
-  },
-  {
    "rule": "SV-RATE",
    "scope": "all",
    "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",
@@ -90,29 +44,6 @@
     },
     "edge/0/4/3": {
      "hours": 41.7525,
-     "tol": 0.01
-    }
-   }
-  },
-  {
-   "rule": "VAV-REHEAT",
-   "scope": "stress_only",
-   "reason": "pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1910).",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 0.1667,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 0.0,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 0.1019,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 0.0,
      "tol": 0.01
     }
    }
