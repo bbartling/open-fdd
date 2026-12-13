@@ -8,7 +8,7 @@ that only ever touches Open-FDD's own tables (unless you opt a source table in).
 
 | File | Purpose |
 | --- | --- |
-| `core.sql` | Generated copy of `sql/fdd/schema/core.sql` (`scripts/nf/build_core_schema.py`): `fdd.point`, `fdd.rule_result`, `fdd.rule_config`. Runs first |
+| `core.sql` | Generated copy of `sql/fdd/schema/core.sql` (`scripts/nf/build_core_schema.py`): `fdd.point`, `fdd.rule_result`, `fdd.rule_config`, `fdd.schema_meta`. Runs first. `fdd.core_migration_status()` is read-only and classifies live rows as legacy, modern, mixed or empty before any percent rescale |
 | `adapter_nf.sql` | The ONLY file that knows NF's DDL: views `openfdd.nf_samples(point_uuid text, ts timestamptz, value double precision)` (native units) and `fdd.input_sample(site_id, point_key, ts, value)` (SI, joined to `fdd.point`) |
 | `install.sql` | Schema `openfdd`: `config`, `fdd.rule_result` hypertable, scoped retention (`retention_scope()`, `enforce_size_cap()`, `retention_preview()`, `size_cap_job()` + daily job; last result in `config.retention_last`), `history_buckets()`. v4 copies `openfdd.fdd_results` into `fdd.rule_result` (row-count guarded) and drops it and `retention_log`. Re-run to upgrade |
 | `../hooks/lib/timescale.js` | `connect`, `install`, `pointRows`, `syncPoints`, `loadHistory`, `runRules`, `writeResults`, `maybeEnforceCap`, `retentionPreview`, `historyRoute` |

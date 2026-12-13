@@ -234,6 +234,9 @@ Use the named failure to choose the next check.
 - **timescale schema** `schema probe not installed yet; install will bootstrap it` is a WARN, not a failure: the app
   predates the schema hook, and `install` pushes just the probe first (`install --dry-run` previews it). If `install`
   stops with "the NF-side schema probe could not run", install the app dependencies (`pg`) or use the `psql` route above.
+  The same check reads `fdd.schema_meta` `core_version` and whether saved point and tuning rows look legacy, modern,
+  mixed or empty. Mixed rows fail the check: `core.sql` does not multiply percent scales by 100. A modern database
+  with no `core_version` is stamped 5 and is not rescaled.
 - **tls** means the server certificate is not trusted. Use the installer CA-file or certificate-pin option.
 - **auth** means NF rejected the console credentials. Verify the local console login before changing credentials.
 - **fdd freshness** compares output age with raw history. If raw history is current, read the latest `fdd` hook run

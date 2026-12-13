@@ -3,6 +3,10 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.1.1 (unreleased)
+
+- **Timescale core migration no longer rescales a modern database.** `sql/fdd/schema/core.sql` used to insert `fdd.schema_meta.core_version` 4 whenever the row was missing, so applying it to a database already at `openfdd.config` `schema_version` 6 multiplied percent `si_scale` and saved tuning by 100 again. `fdd.core_migration_status()` is read-only and reports `schema_version`, `core_version` and whether `fdd.point` / `fdd.rule_config` rows look legacy, modern, mixed or empty. Only legacy rows are migrated. Modern or empty data is stamped `core_version` 5 and not rescaled. Mixed rows are refused. A second run is a no-op. The schema probe, `doctor` and the Timescale engine read that status; a current `schema_version` with no `core_version` still applies `core.sql`.
+
 ## 5.1.0 - 2026-12-11 (app) / open-fdd 4.6.0 (PyPI)
 
 ### Upgrade

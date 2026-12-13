@@ -1459,7 +1459,7 @@ def cmd_install(c, m: dict, a, clock=time.monotonic, sleep=time.sleep) -> int:
         return EXIT_FAILED
     if lvl == "DRYRUN":
         print(f"install: dry run: {message}")
-    elif lvl == "PASS" and message:
+    elif lvl in ("PASS", "WARN") and message:
         print(f"install: Timescale schema preflight: {message}")
     if bootstrapped:
         prior = c.app(app_id) or prior     # the snapshot below must include the bootstrapped probe
@@ -1980,8 +1980,68 @@ def schema_probe(c, app: dict, app_id: str, clock=time.monotonic, sleep=time.sle
     return None if got is None else probe_verdict(got)
 
 
+CORE_VERSION = 5
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def required_openfdd_schema() -> int:
+    """SCHEMA_VERSION from this release's hooks/lib/timescale.js."""
+    text = (_repo_root() / "nf-app/hooks/lib/timescale.js").read_text(encoding="utf-8")
+    found = re.search(r"^const SCHEMA_VERSION = (\d+);", text, re.M)
+    if not found:
+        raise RuntimeError("SCHEMA_VERSION missing from hooks/lib/timescale.js")
+    return int(found.group(1))
+
+
+def core_status_verdict(schema_version, core_version, shape: str) -> tuple[str, str]:
+    """('PASS'|'FAIL'|'WARN', text) for a read-only schema_version / core_version / row-shape reading."""
+    want = required_openfdd_schema()
+    detail = (f"Timescale schema version {schema_version if schema_version is not None else 'missing'}, "
+              f"fdd.schema_meta core_version {core_version if core_version is not None else 'missing'}, rows {shape}")
+    if schema_version is None or schema_version < want:
+        return "FAIL", (f"{detail}; this release requires schema {want}. "
+                        "Run nf-app/timescale/install.sql as installer/owner")
+    if shape == "mixed" and not _core_current(core_version):
+        return "FAIL", (f"{detail}. Mixed legacy and modern fdd rows: core.sql will not rescale. "
+                        "Repair the rows, or set fdd.schema_meta.core_version to 5 when the stored values are already "
+                        "percent, then run nf-app/timescale/core.sql as installer/owner")
+    if not _core_current(core_version):
+        action = " and migrates legacy rows once" if shape == "legacy" else " without rescaling percent scales"
+        return "WARN", f"{detail}. Applying core.sql stamps core_version {CORE_VERSION}{action}"
+    if shape == "mixed":
+        return "WARN", f"{detail}. core_version is already current, so core.sql will not rescale"
+    return "PASS", detail
+
+
+def migration_shape(point_legacy: int, point_modern: int, config_legacy: int, config_modern: int) -> str:
+    """legacy / modern / mixed / empty. Same CASE as fdd.core_migration_status."""
+    if point_legacy == point_modern == config_legacy == config_modern == 0:
+        return "empty"
+    if (point_legacy or config_legacy) and (point_modern or config_modern):
+        return "mixed"
+    if point_legacy or config_legacy:
+        return "legacy"
+    return "modern"
+
+
+def core_status_fragment(kind: str) -> str:
+    """Read-only classification SELECT copied out of nf-app/timescale/core.sql."""
+    text = (_repo_root() / "nf-app/timescale/core.sql").read_text(encoding="utf-8")
+    found = re.search(rf"-- <<{re.escape(kind)}>>\n(.*)\n-- <<end {re.escape(kind)}>>", text, re.S)
+    if not found:
+        raise RuntimeError(f"core.sql is missing the {kind} diagnostic")
+    return found.group(1).strip()
+
+
+def _core_current(core) -> bool:
+    return isinstance(core, int) and not isinstance(core, bool) and core >= CORE_VERSION
+
+
 def probe_verdict(got: dict) -> tuple[str, str]:
-    """('PASS'|'FAIL'|'SKIP', text) for a probe answer."""
+    """('PASS'|'FAIL'|'WARN'|'SKIP', text) for a probe answer."""
     if got.get("skipped"):
         return "SKIP", ""
     required = got.get("required")
@@ -1989,8 +2049,25 @@ def probe_verdict(got: dict) -> tuple[str, str]:
         # the hook could not read the schema (error text is already redacted inside NF)
         return "FAIL", f"the NF-side schema probe could not read the Timescale schema: {str(got.get('error') or 'unknown error')[:200]}"
     installed = got.get("installed")
+    shape = got.get("core_shape")
+    core = got.get("core_version")
+    extra = ""
+    if "core_version" in got or "core_shape" in got:
+        extra = (f", fdd.schema_meta core_version {core if _core_current(core) or isinstance(core, int) else 'missing'}"
+                 f", rows {shape or 'unknown'}")
+    if shape == "mixed" and not _core_current(core):
+        return "FAIL", (f"Timescale schema version {installed}{extra}. Mixed legacy and modern fdd rows: "
+                        "core.sql will not rescale. Repair the rows, or set fdd.schema_meta.core_version to 5 when the "
+                        "stored values are already percent, then run nf-app/timescale/core.sql as installer/owner")
     if got.get("ok") is True:
-        return "PASS", f"Timescale schema version {installed} (read by the NF-side probe)"
+        if "core_version" in got and not _core_current(core):
+            action = " and migrates legacy rows once" if shape == "legacy" else " without rescaling percent scales"
+            return "WARN", (f"Timescale schema version {installed} (read by the NF-side probe){extra}. "
+                            f"Applying core.sql stamps core_version {CORE_VERSION}{action}")
+        if shape == "mixed":
+            return "WARN", (f"Timescale schema version {installed} (read by the NF-side probe){extra}. "
+                            "core_version is already current, so core.sql will not rescale")
+        return "PASS", f"Timescale schema version {installed} (read by the NF-side probe){extra}"
     return "FAIL", (f"Timescale schema version {installed}; this release requires {required}. "
                     "Run nf-app/timescale/install.sql as installer/owner")
 
@@ -2290,23 +2367,63 @@ def timescale_schema_check(app: dict, environ=None, runner=subprocess.run) -> tu
         if not password:
             return "FAIL", "configured Timescale password environment variable is unavailable; set NF_TIMESCALE_PREFLIGHT_DSN instead"
         child_env["PGPASSWORD"] = password
-    sql = "SELECT value #>> '{}' FROM openfdd.config WHERE key='schema_version'"
-    try:
-        proc = runner([psql, "-X", "-w", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1",
+    flags_sql = (
+        "SELECT to_regclass('openfdd.config') IS NOT NULL, to_regclass('fdd.schema_meta') IS NOT NULL, "
+        "to_regclass('fdd.point') IS NOT NULL, to_regclass('fdd.rule_config') IS NOT NULL, "
+        "to_regprocedure('fdd.core_migration_status()') IS NOT NULL")
+
+    def run_readonly(sql: str):
+        return runner([psql, "-X", "-w", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1",
                        "-c", "BEGIN TRANSACTION READ ONLY", "-c", sql, "-c", "ROLLBACK"],
                       env=child_env, capture_output=True, text=True, timeout=10)
+
+    try:
+        flags = run_readonly(flags_sql)
+    except Exception:
+        return "FAIL", "could not connect to Timescale for a read-only schema check (connection details redacted)"
+    if flags.returncode:
+        return "FAIL", "Timescale schema is missing or unreachable (connection details redacted); run nf-app/timescale/install.sql as installer/owner"
+    flag_row = [part.strip() for part in next((line.strip() for line in flags.stdout.splitlines() if line.strip()), "").split("|")]
+    if len(flag_row) != 5:
+        return "FAIL", "could not read the Timescale schema (connection details redacted)"
+    has_config, has_meta, has_point, has_rule_config, has_fn = [part == "t" for part in flag_row]
+    if has_fn:
+        status_sql = ("SELECT schema_version, core_version, point_legacy, point_modern, config_legacy, config_modern, shape "
+                      "FROM fdd.core_migration_status()")
+    else:
+        schema_expr = ("(SELECT (value #>> '{}')::integer FROM openfdd.config WHERE key = 'schema_version')"
+                       if has_config else "NULL::integer")
+        core_expr = "(SELECT core_version FROM fdd.schema_meta WHERE id = 1)" if has_meta else "NULL::integer"
+        point_sql = (f"({core_status_fragment('point_shape')})" if has_point
+                     else "SELECT 0::bigint AS point_legacy, 0::bigint AS point_modern")
+        config_sql = (f"({core_status_fragment('config_shape')})" if has_rule_config
+                      else "SELECT 0::bigint AS config_legacy, 0::bigint AS config_modern")
+        status_sql = (f"SELECT {schema_expr} AS schema_version, {core_expr} AS core_version, "
+                      "p.point_legacy, p.point_modern, c.config_legacy, c.config_modern "
+                      f"FROM {point_sql} AS p, {config_sql} AS c")
+    try:
+        proc = run_readonly(status_sql)
     except Exception:
         return "FAIL", "could not connect to Timescale for a read-only schema check (connection details redacted)"
     if proc.returncode:
         return "FAIL", "Timescale schema is missing or unreachable (connection details redacted); run nf-app/timescale/install.sql as installer/owner"
-    vals = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    try:
-        got = int(vals[-1]) if vals else 0
-    except ValueError:
-        got = 0
-    if got != 3:
-        return "FAIL", f"Timescale schema version {got}; this release requires 3. Run nf-app/timescale/install.sql as installer/owner"
-    return "PASS", "Timescale schema version 3"
+    cells = [part.strip() for part in next((line.strip() for line in proc.stdout.splitlines() if line.strip()), "").split("|")]
+    if len(cells) < 6:
+        return "FAIL", "could not read the Timescale schema (connection details redacted)"
+
+    def opt_int(cell: str):
+        if not cell:
+            return None
+        try:
+            return int(cell)
+        except ValueError:
+            return None
+
+    schema_version = opt_int(cells[0])
+    core_version = opt_int(cells[1])
+    counts = [opt_int(cell) or 0 for cell in cells[2:6]]
+    shape = cells[6] if len(cells) > 6 and cells[6] else migration_shape(*counts)
+    return core_status_verdict(schema_version, core_version, shape)
 
 
 def extra_files_line(c, m: dict) -> tuple[str, str, str]:

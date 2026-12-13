@@ -197,12 +197,13 @@ async function createTimescale(pack, opts = {}) {
   const client = opts.client || (await ts.connect(opts.config));
   const owned = !opts.client;
   try {
-    // The v4 core tables (fdd.point / fdd.rule_result) must exist before any sync or result write.
-    const ver = await ts.schemaVersion(client);
-    if (ver < ts.SCHEMA_VERSION) {
-      try { await ts.install(client); } catch (e) {
-        throw new Error(`openfdd schema upgrade not applied (${e.message}); run timescale/install.sql as the installer role`);
-      }
+    // schema_version >= 6 is not enough: a database can be at v6 with no fdd.schema_meta. core.sql
+    // classifies live rows and refuses mixed data instead of rescaling percent values again.
+    try {
+      await ts.ensureTimescaleSchema(client);
+    } catch (e) {
+      if (String(e && e.message || e).includes("mixed legacy and modern")) throw e;
+      throw new Error(`openfdd schema upgrade not applied (${e.message}); run timescale/core.sql then timescale/install.sql as the installer role`);
     }
   } catch (e) { if (owned) await client.end(); throw e; }
   return {
