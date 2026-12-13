@@ -73,10 +73,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS rule_config_one_active ON fdd.rule_config (sit
 
 -- core_version 5 (#1812): rename stored roles through legacy_keys and scale saved fraction
 -- thresholds once. Read-only classification (fdd.core_migration_status) decides which databases
--- are safe to touch. A point row is legacy when its role is still a legacy key, or when a percent
--- role still has si_scale 0.01 (the pre-v5 percent-to-fraction factor). Any other stored role is
--- modern: a canonical percent role with si_scale 1 is already percent and must not be multiplied
--- by 100. A saved percent tuning value in (0, 1] is legacy; a value above 1 is already percent.
+-- are safe to touch. A point is legacy when its role is still a legacy key, or when a percent
+-- role still has si_scale 0.01 (the pre-v5 percent-to-fraction factor). A role the rename map
+-- never touched is not modern evidence, so a pre-v5 database that already stores that name
+-- stays legacy and the migration still runs.
+-- Modern evidence is positive: a percent role with si_scale 100, or, when schema_version is
+-- at least 6, a percent role with si_scale 1 that is not a legacy key (the current hook writes
+-- si_scale 1 for a percent unit).
+-- A saved percent value in (0, 1] is legacy only when schema_version is below 6 and no modern
+-- point is present. schema_version >= 6, or a modern percent role, leaves 0.5 and 1 alone.
+-- A value above 1 is modern only when no legacy role key and no legacy fraction value is
+-- present, so a pre-v5 mix of 0.05 and 2 stays legacy. On schema_version >= 6 the legacy path
+-- still renames role keys and does not multiply percent tuning.
 -- Empty data is stamped core_version 5 and not rescaled, the same as modern data.
 -- Mixed legacy and modern rows raise and change nothing.
 -- A second run sees core_version >= 5 and changes nothing. NF history samples are not rewritten.
@@ -99,6 +107,51 @@ LANGUAGE plpgsql
 STABLE
 AS $fn$
 DECLARE
+  legacy_roles text[] :=
+-- <<legacy_roles>>
+ARRAY[
+    'ahu_sat', 'ahu_test_mode_command', 'boiler_run_status', 'boiler_status', 'building_ahu_load_satisfied',
+    'building_air_handling_unit_load_satisfied', 'building_zone_load_satisfied', 'chilled_water_differential_pressure',
+    'chilled_water_differential_pressure_setpoint', 'chilled_water_flow', 'chilled_water_pump_run_status',
+    'chilled_water_return_temperature', 'chilled_water_supply_temperature', 'chilled_water_supply_temperature_setpoint',
+    'chiller_amps', 'chiller_cmd', 'chiller_current', 'chiller_electric_current_magnitude', 'chiller_power',
+    'chiller_run_status', 'chiller_status', 'chw_dp', 'chw_dp_sp', 'chw_flow', 'chw_pump_cmd', 'chw_pump_status',
+    'chw_reset_request_sum', 'chw_return_t', 'chw_supply_sp', 'chw_supply_t', 'clg_available', 'clg_valve_pct',
+    'compressor_run_status', 'compressor_status', 'condenser_water_return_temperature', 'condenser_water_supply_temperature',
+    'control_loop_enabled', 'cooling_air_flow_maximum', 'cooling_air_flow_setpoint', 'cooling_available', 'cooling_coil_entering_temp',
+    'cooling_coil_entering_temperature', 'cooling_coil_leaving_temp', 'cooling_coil_leaving_temperature', 'cooling_sp',
+    'cooling_temperature_setpoint', 'cooling_valve_command', 'cw_pump_cmd', 'cw_return_t', 'cw_supply_t', 'damper_cmd',
+    'damper_command', 'damper_pct', 'discharge_air_damper_position', 'discharge_air_flow', 'discharge_air_volumetric_flow',
+    'duct_static', 'duct_static_pressure', 'duct_static_pressure_reset_request_count', 'duct_static_pressure_setpoint',
+    'duct_static_sp', 'electric_kw', 'electric_kwh', 'equipment_run_proof', 'fan_cmd', 'fan_elec_power', 'fan_power',
+    'fan_status', 'filter_diff_pressure', 'filter_differential_pressure', 'filter_dp', 'flush_mode_command',
+    'freeze_protection_status', 'heating_coil_entering_temp', 'heating_coil_entering_temperature', 'heating_coil_leaving_temp',
+    'heating_coil_leaving_temperature', 'heating_sp', 'heating_temperature_setpoint', 'heating_valve_command',
+    'hot_water_return_temperature', 'hot_water_supply_temperature', 'htg_valve_pct', 'hw_reset_request_sum',
+    'hw_return_t', 'hw_supply_t', 'kwh', 'loop_enabled', 'ma_h', 'mat', 'min_flow_sp', 'minimum_airflow_setpoint',
+    'oa_damper_pct', 'oa_h', 'oa_t', 'occ_mode', 'occupancy_mode', 'outside_air_damper_command', 'outside_air_humidity',
+    'outside_air_relative_humidity', 'outside_air_temperature', 'preheat_leave_t', 'preheat_leaving_air_temperature',
+    'pump_run_status', 'pump_status', 'ra_h', 'rat', 'reheat_valve_command', 'reheat_valve_pct', 'reheat_valve_position',
+    'return_air_damper_command', 'return_air_damper_position', 'return_fan', 'run_proof', 'run_status', 'sa_h',
+    'sat', 'sat_sp', 'smoke_alarm_status', 'static_reset_request', 'supply_air_relative_humidity', 'supply_fan_power',
+    'supply_fan_run_status', 'terminal_units_total_airflow', 'tower_fan_cmd', 'utility_electric_energy', 'vav_discharge_t',
+    'vav_inlet_t', 'vav_max_cooling_mode_command', 'vav_total_flow', 'weather_service_outside_air_dewpoint_temperature',
+    'weather_service_outside_air_relative_humidity', 'weather_service_outside_air_temperature', 'weather_service_outside_air_wetbulb_temperature',
+    'web_oa_dp', 'web_oa_h', 'web_oa_t', 'web_wb_t', 'zone_air_co2_concentration', 'zone_air_temp_sp', 'zone_air_volumetric_flow',
+    'zone_airflow', 'zone_airflow_setpoint', 'zone_airflow_sp', 'zone_co2', 'zone_flow', 'zone_rh', 'zone_t'
+  ]
+-- <<end legacy_roles>>
+;
+  percent_roles text[] :=
+-- <<percent_roles>>
+ARRAY['cooling_valve_position', 'cooling_valve_position_command', 'damper_position', 'damper_position_command', 'heating_valve_position', 'heating_valve_position_command', 'outdoor_air_intake_damper_position', 'outdoor_air_intake_damper_position_command', 'return_damper_position', 'return_damper_position_command', 'supply_fan_speed_command', 'terminal_unit_heating_valve_position_command']
+-- <<end percent_roles>>
+;
+  percent_keys text[] :=
+-- <<percent_keys>>
+ARRAY['always_on_pct', 'clg_full_min', 'clg_inactive_max', 'clg_on_min', 'clg_open_min', 'command_min', 'damper_closed_max', 'damper_low', 'econ1_damper_max', 'econ2_damper', 'econ3_damper_hi', 'econ6_damper_max', 'econ7_damper_min', 'econ_full_open', 'econ_min_pos', 'eps_airflow', 'eps_vfd_spd', 'full_open_pct', 'htg_full_min', 'htg_on_min', 'htg_open_min', 'min_oa_frac', 'mode_valve_min', 'null_fraction', 'oa_damper_econ_low', 'position_error', 'reheat_cmd', 'reheat_pct', 'reset_slope', 'valve_open', 'valve_open_pct', 'valve_shut']
+-- <<end percent_keys>>
+;
   v_schema integer;
   v_core integer;
   v_point_legacy bigint := 0;
@@ -107,7 +160,7 @@ DECLARE
   v_config_modern bigint := 0;
   v_shape text;
 BEGIN
-  -- Read-only. Missing relations contribute no rows; this function never inserts or updates.
+  -- Read-only. Missing relations contribute no rows; this function never writes.
   IF to_regclass('openfdd.config') IS NOT NULL THEN
     EXECUTE $q$SELECT (value #>> '{}')::integer FROM openfdd.config WHERE key = 'schema_version'$q$
       INTO v_schema;
@@ -124,81 +177,30 @@ SELECT
 FROM (
   SELECT
     (
-      role = ANY (ARRAY[
-    'ahu_sat', 'ahu_test_mode_command', 'boiler_run_status', 'boiler_status', 'building_ahu_load_satisfied',
-    'building_air_handling_unit_load_satisfied', 'building_zone_load_satisfied', 'chilled_water_differential_pressure',
-    'chilled_water_differential_pressure_setpoint', 'chilled_water_flow', 'chilled_water_pump_run_status',
-    'chilled_water_return_temperature', 'chilled_water_supply_temperature', 'chilled_water_supply_temperature_setpoint',
-    'chiller_amps', 'chiller_cmd', 'chiller_current', 'chiller_electric_current_magnitude', 'chiller_power',
-    'chiller_run_status', 'chiller_status', 'chw_dp', 'chw_dp_sp', 'chw_flow', 'chw_pump_cmd', 'chw_pump_status',
-    'chw_reset_request_sum', 'chw_return_t', 'chw_supply_sp', 'chw_supply_t', 'clg_available', 'clg_valve_pct',
-    'compressor_run_status', 'compressor_status', 'condenser_water_return_temperature', 'condenser_water_supply_temperature',
-    'control_loop_enabled', 'cooling_air_flow_maximum', 'cooling_air_flow_setpoint', 'cooling_available', 'cooling_coil_entering_temp',
-    'cooling_coil_entering_temperature', 'cooling_coil_leaving_temp', 'cooling_coil_leaving_temperature', 'cooling_sp',
-    'cooling_temperature_setpoint', 'cooling_valve_command', 'cw_pump_cmd', 'cw_return_t', 'cw_supply_t', 'damper_cmd',
-    'damper_command', 'damper_pct', 'discharge_air_damper_position', 'discharge_air_flow', 'discharge_air_volumetric_flow',
-    'duct_static', 'duct_static_pressure', 'duct_static_pressure_reset_request_count', 'duct_static_pressure_setpoint',
-    'duct_static_sp', 'electric_kw', 'electric_kwh', 'equipment_run_proof', 'fan_cmd', 'fan_elec_power', 'fan_power',
-    'fan_status', 'filter_diff_pressure', 'filter_differential_pressure', 'filter_dp', 'flush_mode_command',
-    'freeze_protection_status', 'heating_coil_entering_temp', 'heating_coil_entering_temperature', 'heating_coil_leaving_temp',
-    'heating_coil_leaving_temperature', 'heating_sp', 'heating_temperature_setpoint', 'heating_valve_command',
-    'hot_water_return_temperature', 'hot_water_supply_temperature', 'htg_valve_pct', 'hw_reset_request_sum',
-    'hw_return_t', 'hw_supply_t', 'kwh', 'loop_enabled', 'ma_h', 'mat', 'min_flow_sp', 'minimum_airflow_setpoint',
-    'oa_damper_pct', 'oa_h', 'oa_t', 'occ_mode', 'occupancy_mode', 'outside_air_damper_command', 'outside_air_humidity',
-    'outside_air_relative_humidity', 'outside_air_temperature', 'preheat_leave_t', 'preheat_leaving_air_temperature',
-    'pump_run_status', 'pump_status', 'ra_h', 'rat', 'reheat_valve_command', 'reheat_valve_pct', 'reheat_valve_position',
-    'return_air_damper_command', 'return_air_damper_position', 'return_fan', 'run_proof', 'run_status', 'sa_h',
-    'sat', 'sat_sp', 'smoke_alarm_status', 'static_reset_request', 'supply_air_relative_humidity', 'supply_fan_power',
-    'supply_fan_run_status', 'terminal_units_total_airflow', 'tower_fan_cmd', 'utility_electric_energy', 'vav_discharge_t',
-    'vav_inlet_t', 'vav_max_cooling_mode_command', 'vav_total_flow', 'weather_service_outside_air_dewpoint_temperature',
-    'weather_service_outside_air_relative_humidity', 'weather_service_outside_air_temperature', 'weather_service_outside_air_wetbulb_temperature',
-    'web_oa_dp', 'web_oa_h', 'web_oa_t', 'web_wb_t', 'zone_air_co2_concentration', 'zone_air_temp_sp', 'zone_air_volumetric_flow',
-    'zone_airflow', 'zone_airflow_setpoint', 'zone_airflow_sp', 'zone_co2', 'zone_flow', 'zone_rh', 'zone_t'
-  ])
-      OR (role = ANY (ARRAY['cooling_valve_position', 'cooling_valve_position_command', 'damper_position', 'damper_position_command', 'heating_valve_position', 'heating_valve_position_command', 'outdoor_air_intake_damper_position', 'outdoor_air_intake_damper_position_command', 'return_damper_position', 'return_damper_position_command', 'supply_fan_speed_command', 'terminal_unit_heating_valve_position_command']) AND abs(si_scale - 0.01) < 1e-9)
+      role = ANY ($1::text[])
+      OR (
+        role = ANY ($2::text[])
+        AND abs(si_scale - 0.01) < 1e-9
+      )
     ) AS is_legacy,
     (
-      role IS NOT NULL AND btrim(role) <> ''
-      AND NOT (
-        role = ANY (ARRAY[
-    'ahu_sat', 'ahu_test_mode_command', 'boiler_run_status', 'boiler_status', 'building_ahu_load_satisfied',
-    'building_air_handling_unit_load_satisfied', 'building_zone_load_satisfied', 'chilled_water_differential_pressure',
-    'chilled_water_differential_pressure_setpoint', 'chilled_water_flow', 'chilled_water_pump_run_status',
-    'chilled_water_return_temperature', 'chilled_water_supply_temperature', 'chilled_water_supply_temperature_setpoint',
-    'chiller_amps', 'chiller_cmd', 'chiller_current', 'chiller_electric_current_magnitude', 'chiller_power',
-    'chiller_run_status', 'chiller_status', 'chw_dp', 'chw_dp_sp', 'chw_flow', 'chw_pump_cmd', 'chw_pump_status',
-    'chw_reset_request_sum', 'chw_return_t', 'chw_supply_sp', 'chw_supply_t', 'clg_available', 'clg_valve_pct',
-    'compressor_run_status', 'compressor_status', 'condenser_water_return_temperature', 'condenser_water_supply_temperature',
-    'control_loop_enabled', 'cooling_air_flow_maximum', 'cooling_air_flow_setpoint', 'cooling_available', 'cooling_coil_entering_temp',
-    'cooling_coil_entering_temperature', 'cooling_coil_leaving_temp', 'cooling_coil_leaving_temperature', 'cooling_sp',
-    'cooling_temperature_setpoint', 'cooling_valve_command', 'cw_pump_cmd', 'cw_return_t', 'cw_supply_t', 'damper_cmd',
-    'damper_command', 'damper_pct', 'discharge_air_damper_position', 'discharge_air_flow', 'discharge_air_volumetric_flow',
-    'duct_static', 'duct_static_pressure', 'duct_static_pressure_reset_request_count', 'duct_static_pressure_setpoint',
-    'duct_static_sp', 'electric_kw', 'electric_kwh', 'equipment_run_proof', 'fan_cmd', 'fan_elec_power', 'fan_power',
-    'fan_status', 'filter_diff_pressure', 'filter_differential_pressure', 'filter_dp', 'flush_mode_command',
-    'freeze_protection_status', 'heating_coil_entering_temp', 'heating_coil_entering_temperature', 'heating_coil_leaving_temp',
-    'heating_coil_leaving_temperature', 'heating_sp', 'heating_temperature_setpoint', 'heating_valve_command',
-    'hot_water_return_temperature', 'hot_water_supply_temperature', 'htg_valve_pct', 'hw_reset_request_sum',
-    'hw_return_t', 'hw_supply_t', 'kwh', 'loop_enabled', 'ma_h', 'mat', 'min_flow_sp', 'minimum_airflow_setpoint',
-    'oa_damper_pct', 'oa_h', 'oa_t', 'occ_mode', 'occupancy_mode', 'outside_air_damper_command', 'outside_air_humidity',
-    'outside_air_relative_humidity', 'outside_air_temperature', 'preheat_leave_t', 'preheat_leaving_air_temperature',
-    'pump_run_status', 'pump_status', 'ra_h', 'rat', 'reheat_valve_command', 'reheat_valve_pct', 'reheat_valve_position',
-    'return_air_damper_command', 'return_air_damper_position', 'return_fan', 'run_proof', 'run_status', 'sa_h',
-    'sat', 'sat_sp', 'smoke_alarm_status', 'static_reset_request', 'supply_air_relative_humidity', 'supply_fan_power',
-    'supply_fan_run_status', 'terminal_units_total_airflow', 'tower_fan_cmd', 'utility_electric_energy', 'vav_discharge_t',
-    'vav_inlet_t', 'vav_max_cooling_mode_command', 'vav_total_flow', 'weather_service_outside_air_dewpoint_temperature',
-    'weather_service_outside_air_relative_humidity', 'weather_service_outside_air_temperature', 'weather_service_outside_air_wetbulb_temperature',
-    'web_oa_dp', 'web_oa_h', 'web_oa_t', 'web_wb_t', 'zone_air_co2_concentration', 'zone_air_temp_sp', 'zone_air_volumetric_flow',
-    'zone_airflow', 'zone_airflow_setpoint', 'zone_airflow_sp', 'zone_co2', 'zone_flow', 'zone_rh', 'zone_t'
-  ])
-        OR (role = ANY (ARRAY['cooling_valve_position', 'cooling_valve_position_command', 'damper_position', 'damper_position_command', 'heating_valve_position', 'heating_valve_position_command', 'outdoor_air_intake_damper_position', 'outdoor_air_intake_damper_position_command', 'return_damper_position', 'return_damper_position_command', 'supply_fan_speed_command', 'terminal_unit_heating_valve_position_command']) AND abs(si_scale - 0.01) < 1e-9)
+      (
+        role = ANY ($2::text[])
+        AND abs(si_scale - 100) < 1e-6
+      )
+      OR (
+        COALESCE($3::integer, 0) >= 6
+        AND role = ANY ($2::text[])
+        AND NOT (role = ANY ($1::text[]))
+        AND abs(si_scale - 1) < 1e-9
       )
     ) AS is_modern
   FROM fdd.point
 ) AS s
 -- <<end point_shape>>
 $point$
-      INTO v_point_legacy, v_point_modern;
+    USING legacy_roles, percent_roles, v_schema
+    INTO v_point_legacy, v_point_modern;
   END IF;
   IF to_regclass('fdd.rule_config') IS NOT NULL THEN
     EXECUTE $config$
@@ -211,86 +213,47 @@ FROM (
     (
       EXISTS (
         SELECT 1
-          FROM jsonb_each(c.parameters) AS e(key, value)
-         WHERE e.key = ANY (ARRAY['always_on_pct', 'clg_full_min', 'clg_inactive_max', 'clg_on_min', 'clg_open_min', 'command_min', 'damper_closed_max', 'damper_low', 'econ1_damper_max', 'econ2_damper', 'econ3_damper_hi', 'econ6_damper_max', 'econ7_damper_min', 'econ_full_open', 'econ_min_pos', 'eps_airflow', 'eps_vfd_spd', 'full_open_pct', 'htg_full_min', 'htg_on_min', 'htg_open_min', 'min_oa_frac', 'mode_valve_min', 'null_fraction', 'oa_damper_econ_low', 'position_error', 'reheat_cmd', 'reheat_pct', 'reset_slope', 'valve_open', 'valve_open_pct', 'valve_shut'])
-           AND jsonb_typeof(e.value) = 'number'
-           AND (e.value #>> '{}')::double precision > 1e-12
-           AND (e.value #>> '{}')::double precision <= 1
-      )
-      OR EXISTS (
-        SELECT 1
           FROM jsonb_each(COALESCE(c.parameters -> 'roles', '{}'::jsonb)) AS r(key, value)
-         WHERE r.key = ANY (ARRAY[
-    'ahu_sat', 'ahu_test_mode_command', 'boiler_run_status', 'boiler_status', 'building_ahu_load_satisfied',
-    'building_air_handling_unit_load_satisfied', 'building_zone_load_satisfied', 'chilled_water_differential_pressure',
-    'chilled_water_differential_pressure_setpoint', 'chilled_water_flow', 'chilled_water_pump_run_status',
-    'chilled_water_return_temperature', 'chilled_water_supply_temperature', 'chilled_water_supply_temperature_setpoint',
-    'chiller_amps', 'chiller_cmd', 'chiller_current', 'chiller_electric_current_magnitude', 'chiller_power',
-    'chiller_run_status', 'chiller_status', 'chw_dp', 'chw_dp_sp', 'chw_flow', 'chw_pump_cmd', 'chw_pump_status',
-    'chw_reset_request_sum', 'chw_return_t', 'chw_supply_sp', 'chw_supply_t', 'clg_available', 'clg_valve_pct',
-    'compressor_run_status', 'compressor_status', 'condenser_water_return_temperature', 'condenser_water_supply_temperature',
-    'control_loop_enabled', 'cooling_air_flow_maximum', 'cooling_air_flow_setpoint', 'cooling_available', 'cooling_coil_entering_temp',
-    'cooling_coil_entering_temperature', 'cooling_coil_leaving_temp', 'cooling_coil_leaving_temperature', 'cooling_sp',
-    'cooling_temperature_setpoint', 'cooling_valve_command', 'cw_pump_cmd', 'cw_return_t', 'cw_supply_t', 'damper_cmd',
-    'damper_command', 'damper_pct', 'discharge_air_damper_position', 'discharge_air_flow', 'discharge_air_volumetric_flow',
-    'duct_static', 'duct_static_pressure', 'duct_static_pressure_reset_request_count', 'duct_static_pressure_setpoint',
-    'duct_static_sp', 'electric_kw', 'electric_kwh', 'equipment_run_proof', 'fan_cmd', 'fan_elec_power', 'fan_power',
-    'fan_status', 'filter_diff_pressure', 'filter_differential_pressure', 'filter_dp', 'flush_mode_command',
-    'freeze_protection_status', 'heating_coil_entering_temp', 'heating_coil_entering_temperature', 'heating_coil_leaving_temp',
-    'heating_coil_leaving_temperature', 'heating_sp', 'heating_temperature_setpoint', 'heating_valve_command',
-    'hot_water_return_temperature', 'hot_water_supply_temperature', 'htg_valve_pct', 'hw_reset_request_sum',
-    'hw_return_t', 'hw_supply_t', 'kwh', 'loop_enabled', 'ma_h', 'mat', 'min_flow_sp', 'minimum_airflow_setpoint',
-    'oa_damper_pct', 'oa_h', 'oa_t', 'occ_mode', 'occupancy_mode', 'outside_air_damper_command', 'outside_air_humidity',
-    'outside_air_relative_humidity', 'outside_air_temperature', 'preheat_leave_t', 'preheat_leaving_air_temperature',
-    'pump_run_status', 'pump_status', 'ra_h', 'rat', 'reheat_valve_command', 'reheat_valve_pct', 'reheat_valve_position',
-    'return_air_damper_command', 'return_air_damper_position', 'return_fan', 'run_proof', 'run_status', 'sa_h',
-    'sat', 'sat_sp', 'smoke_alarm_status', 'static_reset_request', 'supply_air_relative_humidity', 'supply_fan_power',
-    'supply_fan_run_status', 'terminal_units_total_airflow', 'tower_fan_cmd', 'utility_electric_energy', 'vav_discharge_t',
-    'vav_inlet_t', 'vav_max_cooling_mode_command', 'vav_total_flow', 'weather_service_outside_air_dewpoint_temperature',
-    'weather_service_outside_air_relative_humidity', 'weather_service_outside_air_temperature', 'weather_service_outside_air_wetbulb_temperature',
-    'web_oa_dp', 'web_oa_h', 'web_oa_t', 'web_wb_t', 'zone_air_co2_concentration', 'zone_air_temp_sp', 'zone_air_volumetric_flow',
-    'zone_airflow', 'zone_airflow_setpoint', 'zone_airflow_sp', 'zone_co2', 'zone_flow', 'zone_rh', 'zone_t'
-  ])
+         WHERE r.key = ANY ($1::text[])
+      )
+      OR (
+        NOT (COALESCE($3::integer, 0) >= 6 OR COALESCE($4::bigint, 0) > 0)
+        AND EXISTS (
+          SELECT 1
+            FROM jsonb_each(c.parameters) AS e(key, value)
+           WHERE e.key = ANY ($2::text[])
+             AND jsonb_typeof(e.value) = 'number'
+             AND (e.value #>> '{}')::double precision > 1e-12
+             AND (e.value #>> '{}')::double precision <= 1
+        )
       )
     ) AS legacy_hit,
     (
-      EXISTS (
+      COALESCE($5::bigint, 0) = 0
+      AND NOT EXISTS (
+        SELECT 1
+          FROM fdd.rule_config AS c2,
+               jsonb_each(COALESCE(c2.parameters -> 'roles', '{}'::jsonb)) AS r(key, value)
+         WHERE r.key = ANY ($1::text[])
+      )
+      AND NOT (
+        NOT (COALESCE($3::integer, 0) >= 6 OR COALESCE($4::bigint, 0) > 0)
+        AND EXISTS (
+          SELECT 1
+            FROM fdd.rule_config AS c3,
+                 jsonb_each(c3.parameters) AS e(key, value)
+           WHERE e.key = ANY ($2::text[])
+             AND jsonb_typeof(e.value) = 'number'
+             AND (e.value #>> '{}')::double precision > 1e-12
+             AND (e.value #>> '{}')::double precision <= 1
+        )
+      )
+      AND EXISTS (
         SELECT 1
           FROM jsonb_each(c.parameters) AS e(key, value)
-         WHERE e.key = ANY (ARRAY['always_on_pct', 'clg_full_min', 'clg_inactive_max', 'clg_on_min', 'clg_open_min', 'command_min', 'damper_closed_max', 'damper_low', 'econ1_damper_max', 'econ2_damper', 'econ3_damper_hi', 'econ6_damper_max', 'econ7_damper_min', 'econ_full_open', 'econ_min_pos', 'eps_airflow', 'eps_vfd_spd', 'full_open_pct', 'htg_full_min', 'htg_on_min', 'htg_open_min', 'min_oa_frac', 'mode_valve_min', 'null_fraction', 'oa_damper_econ_low', 'position_error', 'reheat_cmd', 'reheat_pct', 'reset_slope', 'valve_open', 'valve_open_pct', 'valve_shut'])
+         WHERE e.key = ANY ($2::text[])
            AND jsonb_typeof(e.value) = 'number'
            AND (e.value #>> '{}')::double precision > 1
-      )
-      OR EXISTS (
-        SELECT 1
-          FROM jsonb_each(COALESCE(c.parameters -> 'roles', '{}'::jsonb)) AS r(key, value)
-         WHERE r.key = ANY (ARRAY[
-    'air_handling_unit_discharge_air_temperature', 'air_handling_unit_load_satisfied_status', 'air_smoke_alarm_status',
-    'air_temperature_low_limit_alarm_status', 'boiler_operating_status', 'chilled_water_pressure_delta', 'chilled_water_pressure_delta_setpoint',
-    'chilled_water_pump_command', 'chilled_water_pump_operating_status', 'chilled_water_reset_request_count',
-    'chilled_water_volume_flow_rate', 'chiller_command', 'chiller_electric_current', 'chiller_electric_power',
-    'chiller_operating_status', 'compressor_operating_status', 'condenser_water_pump_command', 'cooling_coil_inlet_air_temperature',
-    'cooling_coil_outlet_air_temperature', 'cooling_operating_mode_status', 'cooling_tower_fan_command', 'cooling_valve_position',
-    'cooling_valve_position_command', 'damper_position', 'damper_position_command', 'discharge_air_relative_humidity',
-    'discharge_air_static_pressure', 'discharge_air_static_pressure_reset_request_count', 'discharge_air_static_pressure_setpoint',
-    'discharge_air_temperature', 'discharge_air_temperature_setpoint', 'discharge_air_volume_flow_rate', 'discharge_air_volume_flow_rate_maximum',
-    'discharge_air_volume_flow_rate_minimum', 'discharge_air_volume_flow_rate_setpoint', 'electric_energy',
-    'electric_power', 'filter_air_pressure_delta', 'heating_coil_inlet_air_temperature', 'heating_coil_outlet_air_temperature',
-    'heating_valve_position', 'heating_valve_position_command', 'hot_water_reset_request_count', 'maximum_cooling_operating_mode_command',
-    'mixed_air_relative_humidity', 'mixed_air_temperature', 'occupancy_status', 'operating_mode_status', 'operating_status',
-    'outdoor_air_intake_damper_position', 'outdoor_air_intake_damper_position_command', 'outdoor_air_intake_relative_humidity',
-    'outdoor_air_intake_temperature', 'preheat_heating_coil_outlet_air_temperature', 'pump_operating_status',
-    'purge_operating_mode_command', 'return_air_relative_humidity', 'return_air_temperature', 'return_chilled_water_temperature',
-    'return_condenser_water_temperature', 'return_damper_position', 'return_damper_position_command', 'return_fan_command',
-    'return_hot_water_temperature', 'supply_chilled_water_temperature', 'supply_chilled_water_temperature_setpoint',
-    'supply_condenser_water_temperature', 'supply_fan_command', 'supply_fan_electric_power', 'supply_fan_operating_status',
-    'supply_fan_speed_command', 'supply_hot_water_temperature', 'terminal_unit_discharge_air_temperature',
-    'terminal_unit_discharge_air_total_volume_flow_rate', 'terminal_unit_heating_valve_position_command', 'terminal_unit_inlet_air_temperature',
-    'test_operating_mode_command', 'weather_service_air_dew_point_temperature', 'weather_service_air_relative_humidity',
-    'weather_service_air_temperature', 'weather_service_air_wet_bulb_temperature', 'zone_air_co2', 'zone_air_relative_humidity',
-    'zone_air_temperature', 'zone_air_temperature_setpoint', 'zone_cooling_air_temperature_setpoint', 'zone_heating_air_temperature_setpoint',
-    'zone_load_satisfied_status'
-  ])
       )
     ) AS modern_hit
   FROM fdd.rule_config AS c
@@ -298,7 +261,8 @@ FROM (
 ) AS s
 -- <<end config_shape>>
 $config$
-      INTO v_config_legacy, v_config_modern;
+    USING legacy_roles, percent_keys, v_schema, v_point_modern, v_point_legacy
+    INTO v_config_legacy, v_config_modern;
   END IF;
   v_shape := CASE
     WHEN v_point_legacy = 0 AND v_point_modern = 0 AND v_config_legacy = 0 AND v_config_modern = 0 THEN 'empty'
@@ -656,6 +620,9 @@ BEGIN
          e.key,
          CASE
            WHEN e.key = ANY(percent_keys) AND jsonb_typeof(e.value) = 'number'
+             AND (st.schema_version IS NULL OR st.schema_version < 6)
+             AND (e.value #>> '{}')::double precision > 1e-12
+             AND (e.value #>> '{}')::double precision <= 1
              THEN to_jsonb((e.value #>> '{}')::double precision * 100)
            WHEN e.key = 'roles' AND jsonb_typeof(e.value) = 'object' THEN (
              SELECT COALESCE(jsonb_object_agg(COALESCE(m.role, r.key), r.value), '{}'::jsonb)

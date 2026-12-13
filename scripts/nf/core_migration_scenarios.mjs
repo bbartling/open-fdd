@@ -80,6 +80,7 @@ await scenario("legacy once, then a second run", async () => {
   const db = await fresh();
   try {
     await clearMeta(db);
+    await db.exec("UPDATE openfdd.config SET value = to_jsonb(4) WHERE key = 'schema_version'");
     await db.exec(`
       INSERT INTO fdd.point (site_id, point_key, role, si_scale) VALUES
         ('s', 'valve', 'clg_valve_pct', 1),
@@ -88,10 +89,11 @@ await scenario("legacy once, then a second run", async () => {
       INSERT INTO fdd.rule_config (site_id, rule_id, scope_key, revision, parameters, created_by)
       VALUES ('s', 'ECON-1', 'site', 1, '{"econ1_damper_max": 0.05, "roles": {"sat": "x"}}'::jsonb, 'test');
     `);
+    const before = await pointsOf(db);
     const seen = await statusOf(db);
     assert.equal(seen.shape, "legacy", JSON.stringify(seen));
+    assert.equal(num(seen.schema_version), 4);
     assert.equal(seen.core_version, null);
-    const before = await pointsOf(db);
     assert.deepEqual(await pointsOf(db), before);
     await db.exec(coreSql);
     assert.deepEqual(await pointsOf(db), [
@@ -111,6 +113,30 @@ await scenario("legacy once, then a second run", async () => {
       { point_key: "valve", role: "cooling_valve_position_command", si_scale: 100 },
     ]);
     assert.equal(num((await paramsOf(db))[0].econ1_damper_max), 5);
+  } finally { await db.close(); }
+});
+
+await scenario("schema 6 renames a legacy role and does not rescale tuning", async () => {
+  const db = await fresh();
+  try {
+    await clearMeta(db);
+    await db.exec(`
+      INSERT INTO fdd.point (site_id, point_key, role, si_scale) VALUES
+        ('s', 'fan', 'fan_cmd', 1);
+      INSERT INTO fdd.rule_config (site_id, rule_id, scope_key, revision, parameters, created_by)
+      VALUES ('s', 'ECON-1', 'site', 1, '{"econ1_damper_max": 0.05, "roles": {"sat": "x"}}'::jsonb, 'test');
+    `);
+    const seen = await statusOf(db);
+    assert.equal(seen.shape, "legacy", JSON.stringify(seen));
+    assert.equal(num(seen.schema_version), 6);
+    await db.exec(coreSql);
+    assert.deepEqual(await pointsOf(db), [
+      { point_key: "fan", role: "supply_fan_command", si_scale: 1 },
+    ]);
+    const params = (await paramsOf(db))[0];
+    assert.equal(num(params.econ1_damper_max), 0.05);
+    assert.equal(params.roles.discharge_air_temperature, "x");
+    assert.equal(params.roles.sat, undefined);
   } finally { await db.close(); }
 });
 
@@ -136,6 +162,81 @@ await scenario("already-modern schema 6 without schema_meta", async () => {
     ]);
     assert.equal(num((await paramsOf(db))[0].econ1_damper_max), 5);
     assert.equal(num((await statusOf(db)).core_version), 5);
+  } finally { await db.close(); }
+});
+
+await scenario("pre-v5 unrenamed role and a percent value above 1 stay legacy", async () => {
+  const db = await fresh();
+  try {
+    await clearMeta(db);
+    await db.exec("UPDATE openfdd.config SET value = to_jsonb(4) WHERE key = 'schema_version'");
+    await db.exec(`
+      INSERT INTO fdd.point (site_id, point_key, role, si_scale) VALUES
+        ('s', 'sat', 'sat', 1),
+        ('s', 'dat', 'discharge_air_temperature', 1),
+        ('s', 'valve', 'cooling_valve_position_command', 1);
+      INSERT INTO fdd.rule_config (site_id, rule_id, scope_key, revision, parameters, created_by)
+      VALUES ('s', 'ECON-1', 'site', 1, '{"econ1_damper_max": 0.05, "reset_slope": 2}'::jsonb, 'test');
+    `);
+    const seen = await statusOf(db);
+    assert.equal(seen.shape, "legacy", JSON.stringify(seen));
+    assert.equal(num(seen.schema_version), 4);
+    assert.equal(num(seen.point_modern), 0);
+    await db.exec(coreSql);
+    assert.deepEqual(await pointsOf(db), [
+      { point_key: "dat", role: "discharge_air_temperature", si_scale: 1 },
+      { point_key: "sat", role: "discharge_air_temperature", si_scale: 1 },
+      { point_key: "valve", role: "cooling_valve_position_command", si_scale: 100 },
+    ]);
+    const params = (await paramsOf(db))[0];
+    assert.equal(num(params.econ1_damper_max), 5);
+    assert.equal(num(params.reset_slope), 2);
+    await db.exec(coreSql);
+    assert.equal(num((await paramsOf(db))[0].reset_slope), 2);
+    assert.equal(num((await pointsOf(db)).find((row) => row.point_key === "valve").si_scale), 100);
+  } finally { await db.close(); }
+});
+
+await scenario("modern schema 6 keeps a percent tuning value of 1 or below", async () => {
+  const db = await fresh();
+  try {
+    await clearMeta(db);
+    await db.exec(`
+      INSERT INTO fdd.point (site_id, point_key, role, unit, si_scale) VALUES
+        ('s', 'valve', 'cooling_valve_position_command', 'PERCENT', 1);
+      INSERT INTO fdd.rule_config (site_id, rule_id, scope_key, revision, parameters, created_by)
+      VALUES ('s', 'ECON-1', 'site', 1, '{"econ1_damper_max": 0.5, "reset_slope": 1}'::jsonb, 'test');
+    `);
+    const seen = await statusOf(db);
+    assert.equal(seen.shape, "modern", JSON.stringify(seen));
+    assert.equal(num(seen.schema_version), 6);
+    assert.equal(seen.core_version, null);
+    await db.exec(coreSql);
+    assert.equal(num((await pointsOf(db))[0].si_scale), 1);
+    const params = (await paramsOf(db))[0];
+    assert.equal(num(params.econ1_damper_max), 0.5);
+    assert.equal(num(params.reset_slope), 1);
+    assert.equal(num((await statusOf(db)).core_version), 5);
+  } finally { await db.close(); }
+});
+
+await scenario("modern percent scale keeps a small tuning value when schema_version is still 4", async () => {
+  const db = await fresh();
+  try {
+    await clearMeta(db);
+    await db.exec("UPDATE openfdd.config SET value = to_jsonb(4) WHERE key = 'schema_version'");
+    await db.exec(`
+      INSERT INTO fdd.point (site_id, point_key, role, unit, si_scale) VALUES
+        ('s', 'speed', 'supply_fan_speed_command', 'PERCENT', 100);
+      INSERT INTO fdd.rule_config (site_id, rule_id, scope_key, revision, parameters, created_by)
+      VALUES ('s', 'ECON-1', 'site', 1, '{"econ1_damper_max": 0.5}'::jsonb, 'test');
+    `);
+    const seen = await statusOf(db);
+    assert.equal(seen.shape, "modern", JSON.stringify(seen));
+    assert.equal(num(seen.schema_version), 4);
+    await db.exec(coreSql);
+    assert.equal(num((await pointsOf(db))[0].si_scale), 100);
+    assert.equal(num((await paramsOf(db))[0].econ1_damper_max), 0.5);
   } finally { await db.close(); }
 });
 

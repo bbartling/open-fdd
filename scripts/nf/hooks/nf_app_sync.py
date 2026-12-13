@@ -2027,13 +2027,48 @@ def migration_shape(point_legacy: int, point_modern: int, config_legacy: int, co
     return "modern"
 
 
-def core_status_fragment(kind: str) -> str:
-    """Read-only classification SELECT copied out of nf-app/timescale/core.sql."""
-    text = (_repo_root() / "nf-app/timescale/core.sql").read_text(encoding="utf-8")
-    found = re.search(rf"-- <<{re.escape(kind)}>>\n(.*)\n-- <<end {re.escape(kind)}>>", text, re.S)
+def _core_sql_text() -> str:
+    return (_repo_root() / "nf-app/timescale/core.sql").read_text(encoding="utf-8")
+
+
+def _core_marked(kind: str, text: str | None = None) -> str:
+    """Text between the named markers in nf-app/timescale/core.sql."""
+    body = _core_sql_text() if text is None else text
+    found = re.search(rf"-- <<{re.escape(kind)}>>\n(.*)\n-- <<end {re.escape(kind)}>>", body, re.S)
     if not found:
         raise RuntimeError(f"core.sql is missing the {kind} diagnostic")
     return found.group(1).strip()
+
+
+def _core_array_literal(kind: str, text: str) -> str:
+    names = re.findall(r"'([^']+)'", _core_marked(kind, text))
+    if not names:
+        raise RuntimeError(f"core.sql {kind} list is empty")
+    quoted = ", ".join("'" + name.replace("'", "''") + "'" for name in names)
+    return f"ARRAY[{quoted}]::text[]"
+
+
+def core_status_fragment(kind: str, schema_version=None, point_modern: int = 0, point_legacy: int = 0,
+                         schema_sql: str | None = None, point_modern_sql: str | None = None,
+                         point_legacy_sql: str | None = None) -> str:
+    """Read-only classification SELECT copied out of nf-app/timescale/core.sql, with lists inlined.
+
+    $1 is the legacy role list, $2 the percent-role or percent-key list, $3 schema_version.
+    Config rows also take $4 point_modern and $5 point_legacy. Pass schema_sql to keep the
+    schema read inside this statement (the doctor fallback runs one query).
+    """
+    text = _core_sql_text()
+    second = "percent_roles" if kind == "point_shape" else "percent_keys"
+    schema_slot = schema_sql if schema_sql is not None else (
+        "NULL::integer" if schema_version is None else f"{int(schema_version)}::integer")
+    sql = _core_marked(kind, text)
+    sql = sql.replace("$1::text[]", _core_array_literal("legacy_roles", text))
+    sql = sql.replace("$2::text[]", _core_array_literal(second, text))
+    sql = sql.replace("$3::integer", schema_slot)
+    if kind == "config_shape":
+        sql = sql.replace("$4::bigint", point_modern_sql or f"{int(point_modern)}::bigint")
+        sql = sql.replace("$5::bigint", point_legacy_sql or f"{int(point_legacy)}::bigint")
+    return sql
 
 
 def _core_current(core) -> bool:
@@ -2394,13 +2429,13 @@ def timescale_schema_check(app: dict, environ=None, runner=subprocess.run) -> tu
         schema_expr = ("(SELECT (value #>> '{}')::integer FROM openfdd.config WHERE key = 'schema_version')"
                        if has_config else "NULL::integer")
         core_expr = "(SELECT core_version FROM fdd.schema_meta WHERE id = 1)" if has_meta else "NULL::integer"
-        point_sql = (f"({core_status_fragment('point_shape')})" if has_point
+        point_sql = (f"({core_status_fragment('point_shape', schema_sql=schema_expr)})" if has_point
                      else "SELECT 0::bigint AS point_legacy, 0::bigint AS point_modern")
-        config_sql = (f"({core_status_fragment('config_shape')})" if has_rule_config
-                      else "SELECT 0::bigint AS config_legacy, 0::bigint AS config_modern")
+        config_sql = (f"({core_status_fragment('config_shape', schema_sql=schema_expr, point_modern_sql='p.point_modern', point_legacy_sql='p.point_legacy')})"
+                      if has_rule_config else "SELECT 0::bigint AS config_legacy, 0::bigint AS config_modern")
         status_sql = (f"SELECT {schema_expr} AS schema_version, {core_expr} AS core_version, "
                       "p.point_legacy, p.point_modern, c.config_legacy, c.config_modern "
-                      f"FROM {point_sql} AS p, {config_sql} AS c")
+                      f"FROM {point_sql} AS p, LATERAL {config_sql} AS c")
     try:
         proc = run_readonly(status_sql)
     except Exception:

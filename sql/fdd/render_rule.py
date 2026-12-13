@@ -28,6 +28,18 @@ _RANGE_SCALE = {"absolute_temperature": "{{RANGE_SCALE_TEMPERATURE}}", "relative
 _SPIKE_SCALE = {"absolute_temperature": "{{SPIKE_SCALE_TEMPERATURE}}", "relative_humidity": "{{SPIKE_SCALE_HUMIDITY}}",
                 "air_pressure": "{{SPIKE_SCALE_PRESSURE}}"}
 
+# One loader for every consumer of a rule's source SQL: the default render (_render), the tuning templates
+# (scripts/nf/build_sql_pack.py rule_tuning_templates) and the standalone renderer in the release zip (templates/ ships
+# this file plus RULE_SOURCE_GLOB and LOADER_FILES). It returns the structurally expanded SQL with every {{TOKEN}} still
+# in place. Today expansion is a pass-through (no includes exist); a later change adds it here, once.
+RULES_DIR = ROOT / 'postgres' / 'rules'
+RULE_SOURCE_GLOB = 'sql/fdd/postgres/rules/*.sql'   # repo-relative, what the release zip ships under templates/
+LOADER_FILES = []                                   # repo-relative non-rule files the loader needs (none yet)
+
+def load_rule_source(sql_file):
+    """Structurally expanded SQL of one rule file (name under postgres/rules/), numeric tokens and sweep fragments intact."""
+    return (RULES_DIR / sql_file).read_text(encoding='utf-8')
+
 def _num(value):
     """Six-decimal SI literal (half-up), e.g. 1.666667, 20.0, 870.94."""
     return repr(float(Decimal(repr(float(value))).quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)))
@@ -207,8 +219,7 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
     # OAT-METEO joins web weather as-of: bound = web cadence + margin (same as central's renderer).
     if 'WEB_CADENCE_SECONDS' in values and 'WEB_ASOF_MARGIN_SECONDS' in values:
         values['WEB_ASOF_BOUND_SECONDS'] = round(values['WEB_CADENCE_SECONDS'] + values['WEB_ASOF_MARGIN_SECONDS'])
-    folder = ROOT / 'postgres' / 'rules'
-    sql = (folder / rule['sql_file']).read_text(encoding='utf-8')
+    sql = load_rule_source(rule['sql_file'])
     if '{{ASSESSABLE_ROLES}}' in sql:
         sweep_roles = json.loads(SWEEP_ROLE_SOURCE.read_text(encoding='utf-8'))
         role_map = json.loads(ROLE_MAP_SOURCE.read_text(encoding='utf-8'))

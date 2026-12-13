@@ -27,17 +27,17 @@ def test_status_queries_use_the_same_role_and_tuning_sets_as_the_migration():
     pair_sets = [set(re.findall(r"\('([^']+)', '([^']+)'\)", block)) for block in blocks]
     assert pair_sets[0] == pair_sets[1]
     old = {a for a, _b in pair_sets[0]}
-    new = {b for _a, b in pair_sets[0]}
+    do_roles = re.findall(r"percent_roles text\[\] := (ARRAY\[.*?\]);", CORE, re.S)
+    do_keys = re.findall(r"percent_keys text\[\] := (ARRAY\[.*?\]);", CORE, re.S)
+    assert old == _array(_marked("legacy_roles"))
+    assert len(do_roles) == 1 and _array(do_roles[0]) == _array(_marked("percent_roles"))
+    assert len(do_keys) == 1 and _array(do_keys[0]) == _array(_marked("percent_keys"))
     point = _marked("point_shape")
     config = _marked("config_shape")
-    assert old <= _array(point)
-    percent_roles = _array(re.search(r"percent_roles text\[\] := (ARRAY\[.*?\]);", CORE, re.S).group(1))
-    percent_keys = _array(re.search(r"percent_keys text\[\] := (ARRAY\[.*?\]);", CORE, re.S).group(1))
-    assert percent_roles <= _array(point)
-    assert percent_keys <= _array(config)
-    assert old <= _array(config)
-    assert new <= _array(config)
-    assert percent_roles <= _array(config)
+    assert "$1::text[]" in point and "$2::text[]" in point and "$3::integer" in point
+    assert "$4::bigint" in config and "$5::bigint" in config
+    fn = CORE.split("CREATE OR REPLACE FUNCTION fdd.core_migration_status()", 1)[1].split("\n$fn$;", 1)[0]
+    assert fn.count("'sat'") == 1
     assert "SELECT 1, 4" not in CORE
 
 

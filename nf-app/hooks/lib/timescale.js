@@ -107,12 +107,43 @@ function normalizeCoreStatus(row) {
   return status;
 }
 
-/** The read-only point/config classification SELECTs embedded in core.sql (no writes). */
-function coreStatusFragment(kind) {
-  const sql = fs.readFileSync(path.join(SQL_DIR, "core.sql"), "utf8");
-  const m = sql.match(new RegExp(`-- <<${kind}>>\\n([\\s\\S]*?)\\n-- <<end ${kind}>>`));
+/** Text between the named markers in core.sql. */
+function coreSqlMarked(sql, kind) {
+  const m = String(sql).match(new RegExp(`-- <<${kind}>>\\n([\\s\\S]*?)\\n-- <<end ${kind}>>`));
   if (!m) throw new Error(`core.sql is missing the ${kind} diagnostic`);
   return m[1].trim();
+}
+
+function coreSqlList(sql, kind) {
+  const names = [...coreSqlMarked(sql, kind).matchAll(/'([^']+)'/g)].map((hit) => hit[1]);
+  if (!names.length) throw new Error(`core.sql ${kind} list is empty`);
+  return names;
+}
+
+/** The read-only point/config classification SELECTs embedded in core.sql (no writes). */
+function coreStatusFragment(kind) {
+  return coreSqlMarked(fs.readFileSync(path.join(SQL_DIR, "core.sql"), "utf8"), kind);
+}
+
+/**
+ * The same SELECT with the role lists and the caller's schema/point counts inlined.
+ * Placeholders are $1 legacy roles, $2 percent roles or percent keys, $3 schema_version,
+ * and for config rows $4 point_modern and $5 point_legacy.
+ */
+function boundCoreStatusSql(kind, ctx) {
+  const sql = fs.readFileSync(path.join(SQL_DIR, "core.sql"), "utf8");
+  const literal = (names) => `ARRAY[${names.map((name) => `'${String(name).replace(/'/g, "''")}'`).join(", ")}]::text[]`;
+  const schema = ctx && ctx.schema_version != null && ctx.schema_version !== ""
+    ? `${Number(ctx.schema_version)}::integer` : "NULL::integer";
+  let out = coreSqlMarked(sql, kind);
+  out = out.replaceAll("$1::text[]", literal(coreSqlList(sql, "legacy_roles")));
+  out = out.replaceAll("$2::text[]", literal(coreSqlList(sql, kind === "point_shape" ? "percent_roles" : "percent_keys")));
+  out = out.replaceAll("$3::integer", schema);
+  if (kind === "config_shape") {
+    out = out.replaceAll("$4::bigint", `${Number(ctx && ctx.point_modern) || 0}::bigint`);
+    out = out.replaceAll("$5::bigint", `${Number(ctx && ctx.point_legacy) || 0}::bigint`);
+  }
+  return out;
 }
 
 /**
@@ -148,12 +179,12 @@ async function coreMigrationStatus(client) {
   let config_legacy = 0;
   let config_modern = 0;
   if (flags.point) {
-    const r = await client.query(coreStatusFragment("point_shape"));
+    const r = await client.query(boundCoreStatusSql("point_shape", { schema_version }));
     point_legacy = r.rows[0].point_legacy;
     point_modern = r.rows[0].point_modern;
   }
   if (flags.cfg) {
-    const r = await client.query(coreStatusFragment("config_shape"));
+    const r = await client.query(boundCoreStatusSql("config_shape", { schema_version, point_legacy, point_modern }));
     config_legacy = r.rows[0].config_legacy;
     config_modern = r.rows[0].config_modern;
   }
@@ -176,7 +207,9 @@ function coreInstallAction(schemaVersion, status) {
 function coreMigrationRefusal(status) {
   const s = status || {};
   const shown = (v) => (v == null || v === "" ? "null" : String(v));
-  return `fdd core migration refused: mixed legacy and modern rows (schema_version ${shown(s.schema_version)}, core_version ${shown(s.core_version)}, point_legacy ${shown(s.point_legacy)}, point_modern ${shown(s.point_modern)}, config_legacy ${shown(s.config_legacy)}, config_modern ${shown(s.config_modern)}). core.sql will not rescale.`;
+  const err = /** @type {any} */ (new Error(`fdd core migration refused: mixed legacy and modern rows (schema_version ${shown(s.schema_version)}, core_version ${shown(s.core_version)}, point_legacy ${shown(s.point_legacy)}, point_modern ${shown(s.point_modern)}, config_legacy ${shown(s.config_legacy)}, config_modern ${shown(s.config_modern)}). core.sql will not rescale.`));
+  err.code = "22000";
+  return err;
 }
 
 /** Runs core.sql only (the percent migration / core_version stamp). Installer role. */
@@ -189,7 +222,7 @@ async function ensureTimescaleSchema(client) {
   const ver = await schemaVersion(client);
   const status = await coreMigrationStatus(client);
   const action = coreInstallAction(ver, status);
-  if (action === "refuse") throw new Error(coreMigrationRefusal(status));
+  if (action === "refuse") throw coreMigrationRefusal(status);
   if (action === "install") await install(client);
   else if (action === "core") await applyCore(client);
   return { schemaVersion: ver, status, action };

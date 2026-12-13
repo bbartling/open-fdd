@@ -41,6 +41,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "nf"))
 import docs_units  # noqa: E402  (stdlib-only shared parity facts)
+sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+import render_rule  # noqa: E402  (the one rule loader; the zip ships it and what it reads)
 
 PACK_PG = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
 CATALOG = ROOT / "sql" / "fdd" / "generated" / "fdd-catalog.json"
@@ -53,10 +55,11 @@ DUCK_HELPERS = ROOT / "sql" / "fdd" / "duckdb" / "duckdb_helpers.sql"
 VERSION_FILE = ROOT / "VERSION"
 DIST = ROOT / "dist"
 # What sql/fdd/render_rule.py reads, shipped at the same relative paths under templates/.
-TEMPLATE_FILES = ["sql/fdd/render_rule.py", "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
+# The loader (render_rule.py) names its own rule-source glob and extra files, so the zip cannot drift from it.
+TEMPLATE_FILES = ["sql/fdd/render_rule.py", *render_rule.LOADER_FILES, "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
                   "sql/fdd/role_map.json", "open_fdd/rules/sensor_sweep_catalog.py", "open_fdd/analytics/zone_band.py",
                   "open_fdd/data/sensor_sweep_roles.json", "open_fdd/data/sensor_sweep_limits.json"]
-TEMPLATE_GLOB = "sql/fdd/postgres/rules/*.sql"
+TEMPLATE_GLOB = render_rule.RULE_SOURCE_GLOB
 
 MANIFEST_VERSION = 2
 CONFIRM_MIN_DEFAULT = 15

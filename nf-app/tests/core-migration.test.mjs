@@ -49,6 +49,10 @@ test("ensureTimescaleSchema applies core.sql for a current schema with no core_v
   assert.equal(applied.status.shape, "modern");
   assert.ok(modern.sql.some((s) => s.includes("CREATE TABLE IF NOT EXISTS fdd.point")));
   const mixed = client({ point_legacy: 1, point_modern: 1, config_legacy: 0, config_modern: 0 });
-  await assert.rejects(ts.ensureTimescaleSchema(mixed), /mixed legacy and modern/);
+  await assert.rejects(ts.ensureTimescaleSchema(mixed), (err) => {
+    assert.equal(err.code, "22000");
+    assert.match(err.message, /mixed legacy and modern/);
+    return true;
+  });
   assert.equal(mixed.sql.some((s) => s.includes("CREATE TABLE IF NOT EXISTS fdd.point")), false);
 });

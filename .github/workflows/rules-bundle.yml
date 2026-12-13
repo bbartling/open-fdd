@@ -7,6 +7,7 @@ on:
     paths:
       - "scripts/build_rules_bundle.py"
       - "tests/test_rules_bundle.py"
+      - "tests/test_timeline_pin.py"
       - "sql/fdd/**"
       - "roles/openfdd-roles.json"
       - "sql/fdd/generated/pack-*.json"
@@ -44,7 +45,7 @@ jobs:
       - name: Offline DuckDB test of the built bundle
         run: |
           export RULES_BUNDLE_ZIP="$(ls dist/open-fdd-rules-*.zip)"
-          python -m pytest tests/test_rules_bundle.py -q
+          python -m pytest tests/test_rules_bundle.py tests/test_timeline_pin.py -q
       - uses: actions/setup-node@v7
         with:
           node-version: "22"

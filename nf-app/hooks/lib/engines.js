@@ -202,7 +202,8 @@ async function createTimescale(pack, opts = {}) {
     try {
       await ts.ensureTimescaleSchema(client);
     } catch (e) {
-      if (String(e && e.message || e).includes("mixed legacy and modern")) throw e;
+      // data_exception (22000) is the mixed-row refusal from core.sql and from coreMigrationRefusal.
+      if (e && (e.code === "22000" || e.code === "data_exception")) throw e;
       throw new Error(`openfdd schema upgrade not applied (${e.message}); run timescale/core.sql then timescale/install.sql as the installer role`);
     }
   } catch (e) { if (owned) await client.end(); throw e; }

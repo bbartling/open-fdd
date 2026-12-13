@@ -151,3 +151,22 @@ def test_every_rule_runs_offline_on_duckdb_and_matches_the_pinned_parity(unpacke
     verdict = compare(results, reference(ds), Policy.default("basic", stress=True))
     assert {k: verdict.to_dict()[k] for k in pinned["verdict"]} == pinned["verdict"], verdict.summary()
     assert verdict.ok
+
+
+def test_unpacked_zip_renders_nondefault_tunes_like_the_loader(unpacked):
+    """5.1.1 PR 1: default, tuned and zip rendering all go through render_rule.load_rule_source. An equipment tune, a
+    sweep tune and a sweep template rendered from the unpacked zip equal the repo's render, byte for byte."""
+    spec_r = importlib.util.spec_from_file_location("zip_render_rule", unpacked / "templates" / "sql" / "fdd" / "render_rule.py")
+    zr = importlib.util.module_from_spec(spec_r)
+    spec_r.loader.exec_module(zr)
+    repo = importlib.import_module("render_rule") if "render_rule" in sys.modules else None
+    if repo is None:
+        sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+        repo = importlib.import_module("render_rule")
+    cases = [("FC1", 600, {"confirm_min": 10, "eps_dsp": 40.0, "require_run_proof": 0}),
+             ("SV-RANGE", 300, {"range_scale_temperature": 1.5, "confirm_min": 15})]
+    for rid, poll, tune in cases:
+        got = zr.render(rid, poll, tune)
+        assert got == repo.render(rid, poll, tune), rid
+        assert got != repo.render(rid, poll), f"{rid}: the tune must change the SQL"
+    assert zr.render_template("SV-RANGE", 300, {"range_scale_temperature": 1.5}) == repo.render_template("SV-RANGE", 300, {"range_scale_temperature": 1.5})
