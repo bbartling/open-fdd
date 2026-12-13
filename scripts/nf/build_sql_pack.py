@@ -52,6 +52,8 @@ OUT_DIR = SQL_DIR / "generated"
 #: Byte-identical copies shipped by the NF app (the plugin reads its own tree).
 COPY_DIRS = (ROOT / "nf-app" / "rules",)
 POLL_SECONDS = 300
+#: Exact rule IDs that must produce a chart timeline, and why each other rule has none (5.1.1).
+TIMELINE_PIN = SQL_DIR / "timeline_pin.json"
 
 sys.path.insert(0, str(SQL_DIR))
 import render_rule  # noqa: E402
@@ -486,7 +488,7 @@ def rule_tuning_templates(catalog, pg_rules):
     rules = {}
     for r in catalog:
         rid = r["rule_id"]
-        sql = (SQL_DIR / "postgres" / "rules" / r["sql_file"]).read_text(encoding="utf-8")
+        sql = render_rule.load_rule_source(r["sql_file"])
         if "{{ASSESSABLE_ROLES}}" in sql:
             names = sweep_roles[rid]
             allowed = ", ".join("'" + inverse[name].replace("'", "''") + "'" for name in names)
@@ -564,6 +566,29 @@ def rule_tuning_templates(catalog, pg_rules):
                                     "note": r["legacy_parameters"].get("note", "")}
     return {"version": 1, "runtime_defaults": runtime_defaults, "rules": rules}
 
+def check_timeline_pin(pg_rules, pin_path=None):
+    """Problems (strings) where the pack's timelines differ from sql/fdd/timeline_pin.json.
+
+    The timeline parser reads CTE names and SELECT text, so a rule edit can silently turn a chart into "no timeline"
+    (and the timeline parity test skips such rules). The pin makes that a build failure in both directions."""
+    pin = json.loads((pin_path or TIMELINE_PIN).read_text(encoding="utf-8"))
+    listed, intentional = set(pin["timeline_rules"]), pin["no_timeline"]
+    problems = []
+    for rid in sorted(listed & set(intentional)):
+        problems.append(f"{rid}: listed both as a timeline rule and as intentionally without one in {TIMELINE_PIN.name}")
+    for rid in sorted((listed | set(intentional)) - set(pg_rules)):
+        problems.append(f"{rid}: named in {TIMELINE_PIN.name} but not in the pack")
+    for rid, rule in pg_rules.items():
+        has = bool(rule["timeline_sql"])
+        if rid in listed and not has:
+            problems.append(f"{rid}: pinned timeline rule, but the parser found no timeline ({rule['timeline_reason']})")
+        elif has and rid not in listed:
+            problems.append(f"{rid}: now produces a timeline; add it to timeline_rules in {TIMELINE_PIN.name}")
+        elif not has and rid not in listed and not str(intentional.get(rid, "")).strip():
+            problems.append(f"{rid}: no timeline and no intentional reason in {TIMELINE_PIN.name}")
+    return problems
+
+
 def load_registry():
     data = yaml.safe_load((SQL_DIR / "registry.yaml").read_text(encoding="utf-8"))
     return {x["rule_id"]: x for x in data["rules"]}
@@ -627,6 +652,7 @@ def build():
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}
     sqlite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),
                  "contract": contract, "rules": sqlite_rules, "skipped": skipped, "notes": notes}
+    problems += check_timeline_pin(pg_rules)
     if problems:
         raise BuildError(f"build_sql_pack: {len(problems)} rule(s) failed the SQL check:"
                          + "".join("\n  " + x for x in problems))
