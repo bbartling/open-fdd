@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 15
+GENERATOR_VERSION = 16
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -211,10 +211,22 @@ class _Signals:
         if col == "outdoor_air_intake_damper_position_command":
             if not occ: return 0
             return 10 if sick else 15 + 80 * abs(w(i, 200))
+        if col == "discharge_air_static_pressure_reset_request_count":
+            return _js_round(3 * abs(w(i, 160)))
+        if col == "discharge_air_static_pressure_setpoint":
+            if sick:
+                return 373.26
+            req = _js_round(3 * abs(w(i, 160)))
+            return 323.452 - 6.221 * req   # the setpoint trims with the VAV request sum (#1989)
         if col == "discharge_air_static_pressure":
-            return 149.304 + 49.768 * w(i, 30) if sick else 373.26 + 24.884 * w(i, 45)
-        if col == "discharge_air_static_pressure_setpoint": return 373.26
-        if col == "discharge_air_static_pressure_reset_request_count": return _js_round(3 * abs(w(i, 160)))
+            if sick:
+                return 149.304 + 49.768 * w(i, 30)
+            req = _js_round(3 * abs(w(i, 160)))
+            sp = 323.452 - 6.221 * req
+            # when few boxes are requesting, static must stay under duct_hi; otherwise it may run high while trimming
+            if req <= 1:
+                return min(sp + 4.9884 * w(i, 45), 335.934 - 12.442)
+            return sp + 24.884 * abs(w(i, 45))
         if col == "cooling_valve_position_command":
             if sick: return 30 + 60 * abs(w(i, 110))
             return 40 * abs(w(i, 220)) if occ else 0
@@ -783,6 +795,8 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     ("AHU-DUCTHI", 0, 1.0, 2.0, {**_FAN, "discharge_air_static_pressure": 500.0}),
     ("FC13-SAT-HIGH", 0, 3.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "discharge_air_temperature": 18.0,
                                      "discharge_air_temperature_setpoint": 12.777778, "outdoor_air_intake_damper_position_command": 0}),
+    ("TRIM-1", 0, 4.0, 2.0, {**_FAN, "discharge_air_static_pressure": 500.0, "discharge_air_static_pressure_setpoint": 373.26,
+                              "discharge_air_static_pressure_reset_request_count": 0}),
     ("ECON-5", 0, 6.5, 2.0, {**_FAN, "heating_valve_position_command": 50, "outdoor_air_intake_temperature": 15.0,
                               "discharge_air_temperature_setpoint": 12.777778, "preheat_heating_coil_outlet_air_temperature": 20.0}),
     ("FCU-CLG-COIL", 0, 12.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "heating_valve_position_command": 0,
