@@ -2,7 +2,7 @@
   "_doc": "Canonical engine-independent scratch input contract. Role names and units are roles/openfdd-roles.json (QUDT local names). Values are SI on the wire: temperatures DEG_C, pressure PA, flow L-PER-SEC, damper/valve/fan-speed PERCENT 0-100, start/stop commands boolean 0/1. legacy_keys resolve old names. supply_fan_speed_command is read by FC1 and is not a rule_input in 1.1.0.",
   "version": 3,
   "history_grain": {
-    "_doc": "Scratch history is one row per (equipment_id, timestamp_utc). Loaders collapse duplicate rows before rules run (#1904, ADR-015).",
+    "_doc": "Scratch history is one row per (equipment_id, timestamp_utc). Loaders collapse duplicate rows before rules run (#1904, ADR-016).",
     "keys": [
       "equipment_id",
       "timestamp_utc"
