@@ -16,12 +16,11 @@ base AS (
       WHEN cmd IS NOT NULL AND pos IS NOT NULL
         AND CASE WHEN cmd >= pos THEN cmd ELSE pos END >= {{COMMAND_MIN}}
         AND ABS(cmd - pos) > {{POSITION_ERROR}} THEN 1
-      ELSE 0 END AS INT) AS raw_fault,
-    CASE WHEN fan_on IS NULL THEN 0 ELSE 1 END AS proof_active
+      ELSE 0 END AS INT) AS raw_fault
   FROM normalized
 ),
 {{> elapsed_hold}},
 {{> confirm_streak}},
 {{> skip_required}},
-{{> final_confirmed_proof_active}}
-{{> output_gated}}
+{{> final_confirmed}}
+{{> output_simple_rp_fan}}

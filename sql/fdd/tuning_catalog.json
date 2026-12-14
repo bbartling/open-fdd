@@ -296,7 +296,6 @@
         "equipment_id",
         "fault_hours",
         "covered_hours",
-        "active_hours",
         "fault_pct"
       ],
       "pandas_function": "ahu_oa_damper_pos",
@@ -363,6 +362,9 @@
       "rule_id": "AHU-OA-DMP-POS",
       "sql_file": "ahu_oa_damper_pos.sql",
       "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
       "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
     },
     {
@@ -381,7 +383,6 @@
         "equipment_id",
         "fault_hours",
         "covered_hours",
-        "active_hours",
         "fault_pct"
       ],
       "pandas_function": "ahu_clg_valve_pos",
@@ -448,6 +449,9 @@
       "rule_id": "AHU-CLG-VLV-POS",
       "sql_file": "ahu_clg_valve_pos.sql",
       "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
       "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
     },
     {
@@ -466,7 +470,6 @@
         "equipment_id",
         "fault_hours",
         "covered_hours",
-        "active_hours",
         "fault_pct"
       ],
       "pandas_function": "ahu_htg_valve_pos",
@@ -533,6 +536,9 @@
       "rule_id": "AHU-HTG-VLV-POS",
       "sql_file": "ahu_htg_valve_pos.sql",
       "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
       "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
     },
     {

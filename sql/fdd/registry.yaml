@@ -3409,11 +3409,12 @@ rules:
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
+  internal_constants:
+    REQUIRE_RUN_PROOF: 0
   output_columns:
   - equipment_id
   - fault_hours
   - covered_hours
-  - active_hours
   - fault_pct
   priority: P1
   parity_status: match
@@ -3454,11 +3455,12 @@ rules:
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
+  internal_constants:
+    REQUIRE_RUN_PROOF: 0
   output_columns:
   - equipment_id
   - fault_hours
   - covered_hours
-  - active_hours
   - fault_pct
   priority: P1
   parity_status: match
@@ -3499,11 +3501,12 @@ rules:
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
+  internal_constants:
+    REQUIRE_RUN_PROOF: 0
   output_columns:
   - equipment_id
   - fault_hours
   - covered_hours
-  - active_hours
   - fault_pct
   priority: P1
   parity_status: match
