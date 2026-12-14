@@ -2443,7 +2443,10 @@
    "parameters": {
     "require_run_proof": 1.0,
     "confirm_seconds": 3600.0,
-    "delta_os_max": 5.0
+    "delta_os_max": 5.0,
+    "econ_min_pos": 5.0,
+    "clg_inactive_max": 10.0,
+    "htg_on_min": 1.0
    },
    "operating_status": "gated"
   },

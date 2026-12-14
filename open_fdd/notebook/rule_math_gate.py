@@ -47,7 +47,8 @@ for _r in ("FC3", "FC8", "FC9"):
 G("FC5", f"{FAN_U} {MODE} {HOLD_FAN} {COV}")
 G("FC6", f"{FAN_U} {MODE} The first sample of the series never counts. The supply fan command must also be bound. {COV}",
   "The pandas twin clips a negative estimated outdoor-air fraction to 0 before the comparison; the SQL uses the raw fraction.")
-G("FC4", "Only run-proven samples enter the state sequence. The fan must be on (its status above 0.05, else its command above 0.05; with neither bound the state is unknown and the rule is not assessed), "
+G("FC4", "Five GL36 operating states (minimum OA, economizer, economizer + mechanical, mechanical only, heating) plus fan off (not counted); SQL and pandas share the same thresholds econ_min_pos, clg_inactive_max and htg_on_min. "
+   "Only run-proven samples enter the state sequence. The fan must be on (its status above 0.05, else its command above 0.05; with neither bound the state is unknown and the rule is not assessed), "
   "otherwise the sample is the fan-off state, which is never counted as an entry. No mode delay or startup holdoff. "
   "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, "
   "then the sample is not assessed (no fault, not covered time). " + COV)
