@@ -16,25 +16,21 @@ h AS (
   SELECT
     h.equipment_id,
     h.timestamp_utc,
-    oe.has_occupancy,
-    oa.occ_known,
-    oa.occ_unoccupied,
-    za.zt_known,
-    za.zone_air_temperature,
-    CAST(CASE WHEN za.zt_known = 0 OR za.zone_air_temperature IS NULL THEN 0
-      WHEN za.zone_air_temperature < {{ZONE_T_LO}} OR za.zone_air_temperature > {{ZONE_T_HI}} THEN 1
+    he.has_occupancy,
+    ha.occ_known,
+    ha.occ_unoccupied,
+    ha.zt_known AS zt_known,
+    ha.zone_air_temperature,
+    CAST(CASE WHEN ha.zt_known = 0 OR ha.zone_air_temperature IS NULL THEN 0
+      WHEN ha.zone_air_temperature < {{ZONE_T_LO}} OR ha.zone_air_temperature > {{ZONE_T_HI}} THEN 1
       ELSE 0
     END AS INT) AS band_fault
   FROM history h
-  LEFT JOIN occ_equip oe ON oe.equipment_id = h.equipment_id
-  LEFT JOIN occ_asof oa ON oa.equipment_id = h.equipment_id AND oa.timestamp_utc = h.timestamp_utc
-  LEFT JOIN zt_asof za ON za.equipment_id = h.equipment_id AND za.timestamp_utc = h.timestamp_utc
+  LEFT JOIN hold_equip he ON he.equipment_id = h.equipment_id
+  LEFT JOIN hold_asof ha ON ha.equipment_id = h.equipment_id AND ha.timestamp_utc = h.timestamp_utc
 ),
 base AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    zt_known AS cov_known,
+  SELECT equipment_id, timestamp_utc, zt_known AS cov_known,
     CAST(CASE
 {{> require_occupied_off_hold}}
       ELSE band_fault

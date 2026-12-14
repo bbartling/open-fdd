@@ -1575,6 +1575,16 @@ def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
     return _unoccupied_series(d[col])
 
 
+def _occupied_from_schedule(d: pd.DataFrame, params: dict | None) -> tuple[pd.Series, str] | None:
+    sched = params.get("occupancy_schedule") if isinstance(params, dict) else None
+    if isinstance(sched, dict) and isinstance(d.index, pd.DatetimeIndex):
+        from open_fdd.analytics.occupancy import OccupancySchedule, occupied_mask
+
+        mask = occupied_mask(d.index, OccupancySchedule.from_dict(sched))
+        return mask.reindex(d.index).fillna(False), "occupancy_schedule"
+    return None
+
+
 def zone_comfort_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
     """Occupied samples for ZONE-CO2-HI / ZONE-RH / ZONE-TEMP-SP (NULL occupancy is not unoccupied)."""
     params = p or {}
@@ -1583,12 +1593,9 @@ def zone_comfort_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[
     occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
     if occ_col is not None:
         return (~_unoccupied_series(d[occ_col])).fillna(False), occ_col
-    sched = params.get("occupancy_schedule") if isinstance(params, dict) else None
-    if isinstance(sched, dict) and isinstance(d.index, pd.DatetimeIndex):
-        from open_fdd.analytics.occupancy import OccupancySchedule, occupied_mask
-
-        mask = occupied_mask(d.index, OccupancySchedule.from_dict(sched))
-        return mask.reindex(d.index).fillna(False), "occupancy_schedule"
+    sched = _occupied_from_schedule(d, params)
+    if sched is not None:
+        return sched
     return pd.Series(False, index=d.index), "ungated_no_occ"
 
 
@@ -1605,12 +1612,9 @@ def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Serie
         if state is not None:
             known, carried = state
             return (known & ~_unoccupied_series(carried)).fillna(False), occ_col
-    sched = params.get("occupancy_schedule") if isinstance(params, dict) else None
-    if isinstance(sched, dict) and isinstance(d.index, pd.DatetimeIndex):
-        from open_fdd.analytics.occupancy import OccupancySchedule, occupied_mask
-
-        mask = occupied_mask(d.index, OccupancySchedule.from_dict(sched))
-        return mask.reindex(d.index).fillna(False), "occupancy_schedule"
+    sched = _occupied_from_schedule(d, params)
+    if sched is not None:
+        return sched
     return pd.Series(False, index=d.index), "ungated_no_occ"
 
 

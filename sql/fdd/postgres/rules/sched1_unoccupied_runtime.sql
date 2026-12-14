@@ -16,29 +16,15 @@ base AS (
     CAST(CASE
           WHEN h.occupancy_status IS NULL OR h.supply_fan_operating_status IS NULL THEN 0
           WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}}
+            AND {{> portable_unoccupied}}
             AND (
-              LOWER(trim(CAST(h.occupancy_status AS VARCHAR))) IN
-                ('unoccupied','unocc','off','false','night','standby','setback','no')
+              ze.has_reading = 0
               OR (
-                fdd.try_double(trim(CAST(h.occupancy_status AS VARCHAR))) IS NOT NULL
-                AND fdd.try_double(trim(CAST(h.occupancy_status AS VARCHAR))) <= 0.05
+                za.zt_known = 1
+                AND za.zone_air_temperature >= {{ZONE_T_LO}}
+                AND za.zone_air_temperature <= {{ZONE_T_HI}}
               )
             )
-            AND ze.has_reading = 0
-          THEN 1
-          WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}}
-            AND (
-              LOWER(trim(CAST(h.occupancy_status AS VARCHAR))) IN
-                ('unoccupied','unocc','off','false','night','standby','setback','no')
-              OR (
-                fdd.try_double(trim(CAST(h.occupancy_status AS VARCHAR))) IS NOT NULL
-                AND fdd.try_double(trim(CAST(h.occupancy_status AS VARCHAR))) <= 0.05
-              )
-            )
-            AND ze.has_reading > 0
-            AND za.zt_known = 1
-            AND za.zone_air_temperature >= {{ZONE_T_LO}}
-            AND za.zone_air_temperature <= {{ZONE_T_HI}}
           THEN 1
           ELSE 0
         END AS INT) AS raw_fault
