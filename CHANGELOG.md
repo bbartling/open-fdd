@@ -18,6 +18,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ### Other changes
 
+- **Weekly SQL bench at 16×28 and 32×28 (#1892).** `sql-bench.yml` runs Python DuckDB, DuckDB over Parquet and PostgreSQL at those sizes (best of 2), downloads the last successful weekly artifact on `master`, and appends regression warnings to the report when a rule’s time ratio is ≥ 1.15 or its scaling Δ is ≥ 0.15 (warnings only, not a gate).
 - **SQLite execution leg on the portability check (#1896).** After sqlglot transpiles a rule to SQLite, `scripts/check_sql_portability.py` runs that SQL on an in-memory database with empty scratch tables. Only `no such function` and `no such aggregate` errors fail the check; syntax and type errors are ignored. The deny-lists for `BOOL_OR`, `BOOL_AND`, `EVERY` and aggregate `FILTER` stay. The shipped pack still passes.
 - **#2003:** LBNL valve-leak study; ``mat_leak_delta`` ship default stays 1.11 K (tune toward 0.6 K only after a quiet fault-free year). Test: ``tests/parity/test_vlv1_cooling_leak_lbnl.py`` (skips without LBNL cache).
 - Pages budget: `rules/sql-cookbook.md`, `rules/pandas-cookbook.md` and the site total for three AHU actuator cmd/fb rule entries (#2002).
