@@ -518,7 +518,8 @@ class Dataset:
         return {"historyColumns": self.history_columns, "history": self.history, "weather": self.weather,
                 "authorizedSeries": self.authorized_series, "sensorHistory": self.sensor_history,
                 "equipment": self.equipment, "utilityMonthly": self.utility_monthly,
-                "utilityInterval": self.utility_interval, **({"sweepSeries": self.sweep_series} if self.sweep_series else {})}
+                "utilityInterval": self.utility_interval, "inputPoint": self.input_point,
+                **({"sweepSeries": self.sweep_series} if self.sweep_series else {})}
 
     def to_loader_json(self) -> dict:
         """Compact engine input: ``sensorHistory`` is replaced by ``series`` (the loader expands it from ``history``)."""
