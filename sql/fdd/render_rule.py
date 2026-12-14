@@ -6,7 +6,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parents[1]
-from hold_asof_fragments import GENERATED_HOLD_FRAGMENTS  # noqa: E402
+_haf_spec = importlib.util.spec_from_file_location("_hold_asof_fragments", ROOT / "hold_asof_fragments.py")
+_haf_mod = importlib.util.module_from_spec(_haf_spec)
+sys.modules.setdefault("_hold_asof_fragments", _haf_mod)
+_haf_spec.loader.exec_module(_haf_mod)
+GENERATED_HOLD_FRAGMENTS = _haf_mod.GENERATED_HOLD_FRAGMENTS
 SWEEP_ROLE_SOURCE = REPO_ROOT / "open_fdd" / "data" / "sensor_sweep_roles.json"
 ROLE_MAP_SOURCE = ROOT / "role_map.json"
 
