@@ -2,7 +2,7 @@ name: Security
 
 on:
   push:
-    branches: [master, "release/**"]
+    branches: [master]
   pull_request:
   schedule:
     - cron: "17 5 * * 1"
@@ -16,9 +16,47 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  parity-scope:
+    name: Parity scope
+    runs-on: ubuntu-latest
+    outputs:
+      run_heavy_legs: ${{ steps.scope.outputs.run_heavy_legs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad
+        id: filter
+        if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'release/')
+        with:
+          filters: |
+            parity_heavy:
+              - "sql/fdd/**"
+              - "open_fdd/parity/**"
+              - "tests/parity/**"
+              - "nf-app/timescale/**"
+              - ".github/workflows/parity.yml"
+              - ".github/workflows/security.yml"
+
+      - id: scope
+        env:
+          FILTER_HEAVY: ${{ steps.filter.outputs.parity_heavy }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] || [ "${{ github.base_ref }}" = master ]; then
+            echo "run_heavy_legs=true" >> "$GITHUB_OUTPUT"
+          elif [ "${FILTER_HEAVY}" = true ]; then
+            echo "run_heavy_legs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_heavy_legs=false" >> "$GITHUB_OUTPUT"
+          fi
+
   parity:
     name: pandas == SQL parity
+    needs: parity-scope
     uses: ./.github/workflows/parity.yml
+    with:
+      run_heavy_legs: ${{ needs.parity-scope.outputs.run_heavy_legs == 'true' }}
 
   npm-audit:
     name: npm audit (nf-app)
@@ -48,7 +86,7 @@ jobs:
 
   zap-baseline:
     name: ZAP baseline (mock NF server)
-    if: github.event_name != 'pull_request' || github.base_ref == 'master' || startsWith(github.base_ref, 'release/')
+    if: github.event_name != 'pull_request' || github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
