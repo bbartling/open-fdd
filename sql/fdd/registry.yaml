@@ -3413,6 +3413,7 @@ rules:
   - equipment_id
   - fault_hours
   - covered_hours
+  - active_hours
   - fault_pct
   priority: P1
   parity_status: match
@@ -3457,6 +3458,7 @@ rules:
   - equipment_id
   - fault_hours
   - covered_hours
+  - active_hours
   - fault_pct
   priority: P1
   parity_status: match
@@ -3501,6 +3503,7 @@ rules:
   - equipment_id
   - fault_hours
   - covered_hours
+  - active_hours
   - fault_pct
   priority: P1
   parity_status: match

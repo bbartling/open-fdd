@@ -116,8 +116,7 @@ jobs:
 
       - name: Install oracle (pandas), DuckDB, Postgres driver, and nf-app dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,duckdb,postgres]"
           cd nf-app && npm ci

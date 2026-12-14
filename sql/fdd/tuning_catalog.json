@@ -296,6 +296,7 @@
         "equipment_id",
         "fault_hours",
         "covered_hours",
+        "active_hours",
         "fault_pct"
       ],
       "pandas_function": "ahu_oa_damper_pos",
@@ -380,6 +381,7 @@
         "equipment_id",
         "fault_hours",
         "covered_hours",
+        "active_hours",
         "fault_pct"
       ],
       "pandas_function": "ahu_clg_valve_pos",
@@ -464,6 +466,7 @@
         "equipment_id",
         "fault_hours",
         "covered_hours",
+        "active_hours",
         "fault_pct"
       ],
       "pandas_function": "ahu_htg_valve_pos",
