@@ -37,6 +37,21 @@ R("AHU-SIMUL",
   r"""c(t)=h(t)>v_{on}\ \land\ k(t)>v_{on}""",
   [("h, k", "heating and cooling valve commands, %"), ("v_{on}", "valve open threshold", "valve_open_pct")])
 
+R("AHU-OA-DMP-POS",
+  "On the air handler, the outdoor-air damper position feedback should follow its command while the supply fan is on. A sustained large gap means a stuck damper, bad actuator or wrong feedback.",
+  r"""c(t)=F\ \land\ \max(d_{cmd},d_{pos})\ge c_{min}\ \land\ \lvert d_{cmd}-d_{pos}\rvert>e""",
+  [("d_{cmd}, d_{pos}", "outdoor-air damper command and position feedback, %"), ("F", "fan on"), ("c_{min}", "ignore command and feedback below this", "command_min"), ("e", "allowed position error", "position_error")])
+
+R("AHU-CLG-VLV-POS",
+  "The cooling valve position feedback should follow its command while the supply fan is on. A sustained large gap means a stuck valve, bad actuator or wrong feedback.",
+  r"""c(t)=F\ \land\ \max(v_{cmd},v_{pos})\ge c_{min}\ \land\ \lvert v_{cmd}-v_{pos}\rvert>e""",
+  [("v_{cmd}, v_{pos}", "cooling valve command and position feedback, %"), ("F", "fan on"), ("c_{min}", "ignore command and feedback below this", "command_min"), ("e", "allowed position error", "position_error")])
+
+R("AHU-HTG-VLV-POS",
+  "The heating valve position feedback should follow its command while the supply fan is on. A sustained large gap means a stuck valve, bad actuator or wrong feedback.",
+  r"""c(t)=F\ \land\ \max(v_{cmd},v_{pos})\ge c_{min}\ \land\ \lvert v_{cmd}-v_{pos}\rvert>e""",
+  [("v_{cmd}, v_{pos}", "heating valve command and position feedback, %"), ("F", "fan on"), ("c_{min}", "ignore command and feedback below this", "command_min"), ("e", "allowed position error", "position_error")])
+
 R("CMD-1",
   "The supply fan command and the proven fan status should agree. A command with no running fan (failed drive, tripped breaker) or a running fan with no command (hand mode, wrong point) is a controls fault.",
   r"""c(t)=\big(u_{cmd}(t)>0.05\big)\ \ne\ \big(s(t)>0.05\big)""",
