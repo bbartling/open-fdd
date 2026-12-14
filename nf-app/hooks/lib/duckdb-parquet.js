@@ -350,11 +350,22 @@ async function loadWindow(conn, api, pack, input, cfg, helpers) {
   const cols = helpers.tableColumns(pack, input);
   const equipmentIds = [];
   const seenEquip = new Set();
-  for (const row of input.history || []) {
-    const id = row.equipment_id || input.equipId;
-    if (id && !seenEquip.has(id)) { seenEquip.add(id); equipmentIds.push(String(id)); }
+  const addEquip = (id) => {
+    const s = id && String(id);
+    if (s && !seenEquip.has(s)) { seenEquip.add(s); equipmentIds.push(s); }
+  };
+  for (const row of input.history || []) addEquip(row.equipment_id || input.equipId);
+  if (!equipmentIds.length && input.equipId) addEquip(input.equipId);
+  // #1949: include every unit that shares this run's outdoor-air point so OAT-METEO compares once per point_id.
+  const oatRole = "outdoor_air_intake_temperature";
+  const bindings = input.inputPoint || [];
+  const myBind = bindings.find((b) => b.role === oatRole && (b.equipment_id === input.equipId
+    || equipmentIds.includes(String(b.equipment_id))));
+  if (myBind) {
+    for (const b of bindings) {
+      if (b.role === oatRole && b.point_id === myBind.point_id) addEquip(b.equipment_id);
+    }
   }
-  if (!equipmentIds.length && input.equipId) equipmentIds.push(String(input.equipId));
   await viewHistory(conn, cols.history || [], equipmentIds, helpers.quoteId);
   await viewWeather(conn, cols.weather || [], helpers.quoteId);
   await viewSensor(conn, equipmentIds);

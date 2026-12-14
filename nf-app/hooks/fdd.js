@@ -308,6 +308,25 @@ function roleInputs(rows) {
   return roles;
 }
 
+/** Site-wide ``input_point`` rows for every bound role on runnable rules (#1949). */
+function siteInputPoint(model, shared, pack) {
+  const rows = [];
+  const seen = new Set();
+  for (const equipRec of model.equips) {
+    const equipId = shared.idOf(equipRec);
+    const bound = shared.equipRules(equipRec, model, shared.catalog).filter((r) => pack.rules[r.rule.id]);
+    const roles = roleInputs(bound);
+    for (const [role, p] of Object.entries(roles)) {
+      if (!p || !p.uuid) continue;
+      const key = `${equipId}\0${role}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({ equipment_id: equipId, role, point_id: p.uuid });
+    }
+  }
+  return rows;
+}
+
 /** Engine input for one equip: history on the grid, weather, unit catalog for the SV rules. */
 function buildInput({ equipId, siteId, roles, hist, grid, pack, si, occ, zsf }) {
   si = si || siPlan(roles, null);
@@ -1271,6 +1290,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   try {
     const tuning = await loadRoleLimitOverrides({ engine, pack, log, scheduleOption });
     summary.role_limits = tuning.summary;
+    const siteBindings = siteInputPoint(model, shared, pack);
     for (const equipRec of model.equips) {
       const equipId = shared.idOf(equipRec);
       if (only && !only.has(equipId)) continue;
@@ -1414,7 +1434,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
             .map((p) => [p.uuid, { name: p.name, dis: p.dis, kind: p.kind }]));
           loadedRows = await engine.load({ equipId, siteId, roleToUuid, unitsByUuid, pointMeta,
             sensorSeries: sensorPlan.sensorSeries, fractionRoles: [...si.scaled], booleanRoles: [...si.bool],
-            percentRoles: [...si.percent], raisedRoles: [...si.raised], from, to, stepSec: step });
+            percentRoles: [...si.percent], raisedRoles: [...si.raised], from, to, stepSec: step, inputPoint: siteBindings });
           declaredSweep = sensorPlan.sensorSeries.length;   // the engine also fills sweep_series over [from, to) (#1673)
           if (loadedRows && occ && engine.occupancy) await engine.occupancy(equipId, occ.at);   // #1636: same occupancy_status as the other engines
           if (loadedRows && zsf && engine.zoneFraction) {   // the site zone fraction, same values as DuckDB
@@ -1454,6 +1474,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
             sensor_role: role, unit, window_start: from, window_end: to }));
           declaredSweep = input.sweepSeries.length;
           input.pointIds = Object.fromEntries(Object.entries(roles).map(([role, p]) => [role, p.uuid]));
+          input.inputPoint = siteBindings;
           input.siteId = siteId;
           input.equipId = equipId;
           input.window = { from, to };
@@ -1559,6 +1580,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           summary.status[out.status]++;
           if (out.status !== 'not-assessed') {
             summary.results.push({ site: siteId, equip: equipId, rule: r.rule.id, value: out.value, unit: out.unit, fault: out.fault, status: out.status,
+              ...(row && row.subject_point_id ? { subject_point_id: row.subject_point_id, shared_point: !!row.shared_point } : {}),
               ...(sensorFaultHours ? { sensor_fault_hours: sensorFaultHours } : {}) });
             if (engine.resultRow && !perSensor.length) dbRows.push(engine.resultRow({ runTs: to, equip: equipId, site: siteId, ruleId: r.rule.id, row, windowStart: from, windowEnd: to, ...tuned }));
           } else if (noProof && engine.resultRow && !perSensor.length) {
@@ -1710,6 +1732,15 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
     if (typeof global.gc === 'function') global.gc();
   }
   const faults = summary.results.filter((r) => r.fault && r.value > 0);
+  const sharedKeys = new Set();
+  summary.fault_hours_deduped = faults.reduce((sum, r) => {
+    if (r.shared_point && r.subject_point_id) {
+      const key = `${r.rule}:${r.subject_point_id}`;
+      if (sharedKeys.has(key)) return sum;
+      sharedKeys.add(key);
+    }
+    return sum + (Number(r.value) || 0);
+  }, 0);
   if (config.bacnet && config.bacnet.enabled && !config.dryRun) {
     try {
       summary.bacnet = await exportToBacnet(http, summary.results, config.bacnet, log);

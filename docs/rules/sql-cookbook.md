@@ -3642,6 +3642,8 @@ Equipment OAT vs weather-staged wx OAT
 | Output | Unit | Meaning |
 |---|---|---|
 | `equipment_id` | - | equipment the row describes |
+| `subject_point_id` | - | NF uuid of the physical point the rule assessed (outdoor-air binding for OAT-METEO) |
+| `shared_point` | 0/1 | 1 when more than one equipment_id binds the same subject_point_id (#1949) |
 | `fault_hours` | h | confirmed fault time |
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |

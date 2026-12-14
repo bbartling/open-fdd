@@ -793,6 +793,20 @@
           "type": "timestamp"
         }
       }
+    },
+    "input_point": {
+      "_doc": "#1949: which NF point (uuid) feeds each equipment role binding. Populated site-wide by the plugin and parity adapters. Rules that compare a physical sensor once per point (OAT-METEO) join it; aggregators use (rule_id, subject_point_id) to count shared sensors once in site rollups.",
+      "columns": {
+        "equipment_id": {
+          "type": "text"
+        },
+        "role": {
+          "type": "text"
+        },
+        "point_id": {
+          "type": "text"
+        }
+      }
     }
   }
 }

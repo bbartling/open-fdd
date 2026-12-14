@@ -400,6 +400,15 @@ class Dataset:
     #: the declared SV-STALE series (``generate(declared_series=True)``): ``{equipment_id, series_id, sensor_role, unit,
     #: window_start, window_end}`` with epoch-ms windows. Empty on the published profiles (the fallback path).
     sweep_series: list[dict] = field(default_factory=list)
+    #: Role bindings for rules that need point identity (#1949). Empty list -> one distinct outdoor-air point per equipment.
+    input_point: list[dict] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.input_point:
+            self.input_point = [
+                {"equipment_id": e["equipment_id"], "role": "outdoor_air_intake_temperature", "point_id": f"oat-{e['equipment_id']}"}
+                for e in self.equipment
+            ]
 
     # -- views --------------------------------------------------------------------------------------------------------
     @cached_property

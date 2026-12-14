@@ -112,6 +112,7 @@ const TABLE_INPUT_KEY = {
   utility_monthly: "utilityMonthly",
   sensor_history: "sensorHistory",
   sweep_series: "sweepSeries",   // #1673: expected sweep series + requested window (SV-STALE)
+  input_point: "inputPoint",     // #1949: site-wide role binding uuids
 };
 // Which input key feeds a contract column (timestamp_utc is fed from `ts`, epoch ms).
 const inputKey = (col) => (col === "timestamp_utc" ? "ts" : col);

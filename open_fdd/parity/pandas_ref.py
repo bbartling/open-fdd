@@ -135,6 +135,9 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     """Run the pandas twin of every (or each given) SQL rule on every equipment of ``ds`` (``params``: extra parameters for
     every rule, e.g. ``{"require_run_proof": 0}``)."""
     frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"], ingest) for e in ds.equipment}
+    if frames:
+        for f in frames.values():
+            f.attrs["input_point"] = ds.input_point
     return reference_from_frames(frames, weather_frame(ds), float(ds.step_seconds), rules, params)
 
 
@@ -151,6 +154,20 @@ def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: floa
         if wanted is not None and rule not in wanted:
             continue
         per: dict[str, dict] = {}
+        if rule == "OAT-METEO":
+            from open_fdd.rules.oat_meteo_point import run_oat_meteo_with_bindings
+
+            ip = getattr(next(iter(frames.values()), None), "attrs", {}).get("input_point")
+            oat = run_oat_meteo_with_bindings(frames, input_point=ip, poll_seconds=poll_seconds, params=params, weather=weather)
+            for e in equips:
+                ph, status, res = oat.get(e, (None, "ERROR", None))
+                item = {"pandas": None if ph is None else float(ph), "status": status}
+                if res is not None and (res.metrics or {}).get("subject_point_id"):
+                    item["subject_point_id"] = res.metrics["subject_point_id"]
+                    item["shared_point"] = bool(res.metrics.get("shared_point"))
+                per[e] = item
+            out[rule] = per
+            continue
         for e in equips:
             try:
                 # fresh copy per run: rules stash evidence/units in df.attrs and must not leak into each other

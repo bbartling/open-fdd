@@ -5,17 +5,33 @@
 -- Web OAT per sample (#1936): the equipment's own weather_service_air_temperature, else the site weather joined as-of (carry the
 -- last web sample forward up to WEB_ASOF_BOUND_SECONDS = web cadence + margin from registry). The equipment column is never shared
 -- across equipment. Beyond the bound with no own value the sample is not compared (not-assessed seconds, never a no-fault).
+-- Physical OAT (#1949): several units may bind the same outdoor_air_intake_temperature point. The |Δ| compare and confirm streak
+-- run once per bound point_id (input_point), not once per equipment_id; every user receives the same fault_hours with shared_point set
+-- when more than one equipment_id maps to that point_id. Site rollups dedupe on (rule_id, subject_point_id).
 -- Targeting is registry equipment_kinds (ahu) plus the package stamp applied
 -- after this query. This file does not filter equipment_id by prefix or LIKE.
-WITH web_dedup AS (
+WITH oat_role AS (
+  SELECT equipment_id, point_id
+  FROM input_point
+  WHERE role = 'outdoor_air_intake_temperature'
+),
+equip_point AS (
+  SELECT DISTINCT h.equipment_id, COALESCE(b.point_id, h.equipment_id) AS point_id
+  FROM history h
+  LEFT JOIN oat_role b USING (equipment_id)
+),
+share AS (
+  SELECT point_id, COUNT(*)::INT AS n_equip
+  FROM equip_point
+  GROUP BY point_id
+),
+web_dedup AS (
   SELECT timestamp_utc, MAX(weather_service_air_temperature) AS ref_val
   FROM weather
   WHERE weather_service_air_temperature IS NOT NULL
   GROUP BY timestamp_utc
 ),
 web_pos AS (
-  -- Window as-of (#1927): web times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the
-  -- latest web time at or before each history time (the old range join, without the nested loop).
   SELECT timestamp_utc, asof_kind, MAX(CASE WHEN asof_kind = 0 THEN timestamp_utc END) OVER (ORDER BY timestamp_utc, asof_kind ROWS UNBOUNDED PRECEDING) AS ref_ts
   FROM (
     SELECT timestamp_utc, 0 AS asof_kind FROM web_dedup
@@ -29,26 +45,33 @@ web_intervals AS (
   JOIN web_dedup w ON w.timestamp_utc = p.ref_ts
   WHERE p.asof_kind = 1
 ),
+point_samples AS (
+  SELECT ep.point_id, h.timestamp_utc,
+    MAX(h.outdoor_air_intake_temperature) AS outdoor_air_intake_temperature,
+    MAX(h.weather_service_air_temperature) AS weather_service_air_temperature
+  FROM history h
+  JOIN equip_point ep ON ep.equipment_id = h.equipment_id
+  GROUP BY ep.point_id, h.timestamp_utc
+),
 joined AS (
   SELECT
-    h.equipment_id,
-    h.timestamp_utc,
-    h.outdoor_air_intake_temperature,
-    CAST(COALESCE(h.weather_service_air_temperature,
-      CASE WHEN EXTRACT(EPOCH FROM (h.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END) AS double precision) AS ref_oa_t,
+    ps.point_id,
+    ps.timestamp_utc,
+    ps.outdoor_air_intake_temperature,
+    CAST(COALESCE(ps.weather_service_air_temperature,
+      CASE WHEN EXTRACT(EPOCH FROM (ps.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END) AS double precision) AS ref_oa_t,
     CASE
-      WHEN h.outdoor_air_intake_temperature IS NULL THEN false
-      WHEN COALESCE(h.weather_service_air_temperature,
-        CASE WHEN EXTRACT(EPOCH FROM (h.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END) IS NULL THEN false
+      WHEN ps.outdoor_air_intake_temperature IS NULL THEN false
+      WHEN COALESCE(ps.weather_service_air_temperature,
+        CASE WHEN EXTRACT(EPOCH FROM (ps.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END) IS NULL THEN false
       ELSE true
     END AS assessable
-  FROM history h
-  LEFT JOIN web_intervals wi
-    ON wi.timestamp_utc = h.timestamp_utc
+  FROM point_samples ps
+  LEFT JOIN web_intervals wi ON wi.timestamp_utc = ps.timestamp_utc
 ),
 base AS (
   SELECT
-    equipment_id,
+    point_id,
     timestamp_utc,
     assessable,
     CAST(CASE
@@ -77,7 +100,7 @@ elapsed_hold AS (
       src.*,
       EXTRACT(EPOCH FROM (
         LEAD(src.timestamp_utc) OVER (
-          PARTITION BY src.equipment_id ORDER BY src.timestamp_utc
+          PARTITION BY src.point_id ORDER BY src.timestamp_utc
         ) - src.timestamp_utc
       )) AS dt_seconds
     FROM base src
@@ -88,9 +111,9 @@ lagged AS (
     *,
     CASE
       WHEN NOT assessable THEN 1
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-       AND COALESCE(LAG(assessable) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), false)
+      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY point_id ORDER BY timestamp_utc)
+       AND COALESCE(LAG(gap_after) OVER (PARTITION BY point_id ORDER BY timestamp_utc), 0) = 0
+       AND COALESCE(LAG(assessable) OVER (PARTITION BY point_id ORDER BY timestamp_utc), false)
       THEN 0 ELSE 1
     END AS is_new_streak
   FROM elapsed_hold
@@ -99,33 +122,51 @@ grp AS (
   SELECT
     *,
     SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
+      OVER (PARTITION BY point_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
   FROM lagged
 ),
 ranked AS (
   SELECT
     *,
     SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
+      PARTITION BY point_id, streak_id ORDER BY timestamp_utc
       ROWS UNBOUNDED PRECEDING
     ) AS streak_elapsed
   FROM grp
 ),
-final AS (
+scored AS (
   SELECT
-    equipment_id,
+    point_id,
+    timestamp_utc,
     held_seconds,
     CASE
       WHEN assessable AND raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1
       ELSE 0
     END AS confirmed
   FROM ranked
+),
+point_scores AS (
+  SELECT
+    point_id,
+    SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
+    SUM(held_seconds) / 3600.0 AS covered_hours,
+    100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
+      / NULLIF(SUM(held_seconds), 0.0) AS fault_pct
+  FROM scored
+  GROUP BY point_id
+),
+final AS (
+  SELECT ep.equipment_id, s.timestamp_utc, s.held_seconds, s.confirmed
+  FROM scored s
+  JOIN equip_point ep ON ep.point_id = s.point_id
 )
 SELECT
-  equipment_id,
-  SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
-  SUM(held_seconds) / 3600.0 AS covered_hours,
-  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
-    / NULLIF(SUM(held_seconds), 0.0) AS fault_pct
-FROM final
-GROUP BY equipment_id;
+  ep.equipment_id,
+  ep.point_id AS subject_point_id,
+  CASE WHEN s.n_equip > 1 THEN 1 ELSE 0 END AS shared_point,
+  ps.fault_hours,
+  ps.covered_hours,
+  ps.fault_pct
+FROM equip_point ep
+JOIN share s ON s.point_id = ep.point_id
+LEFT JOIN point_scores ps ON ps.point_id = ep.point_id;

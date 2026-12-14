@@ -1,0 +1,60 @@
+"""#1949: one physical outdoor-air point bound to several units is compared once per point_id (SQL == pandas)."""
+from __future__ import annotations
+
+import dataclasses
+
+import pytest
+
+pytest.importorskip("duckdb")
+pytest.importorskip("pandas")
+
+from adapters import DuckDBAdapter  # noqa: E402
+from open_fdd.parity import generate  # noqa: E402
+from open_fdd.parity.pandas_ref import reference  # noqa: E402
+
+HOURS = 4
+SITE = 10.0
+BAS = 20.0
+SHARED = "00000000-0000-4000-8000-oat-shared01"
+
+
+def _shared_dataset(n_units: int = 4):
+    ds = generate(0, n_units, 1, "basic")
+    ids = [e["equipment_id"] for e in ds.equipment[:n_units]]
+    n = HOURS * 3600 // ds.step_seconds
+    rows = []
+    for eid in ids:
+        for r in [dict(r) for r in ds.history if r["equipment_id"] == eid][:n]:
+            r["outdoor_air_intake_temperature"] = BAS
+            rows.append(r)
+    weather = [{**w, "weather_service_air_temperature": SITE} for w in ds.weather]
+    ip = [{"equipment_id": eid, "role": "outdoor_air_intake_temperature", "point_id": SHARED} for eid in ids]
+    return dataclasses.replace(
+        ds,
+        history=rows,
+        weather=weather,
+        equipment=ds.equipment[:n_units],
+        input_point=ip,
+    ), ids
+
+
+def test_shared_oat_fault_hours_match_across_units_and_pandas():
+    ds, ids = _shared_dataset(4)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_rows = ad.run(["OAT-METEO"])["OAT-METEO"]
+    finally:
+        ad.close()
+    assert ad.stats["errors"] == {}, ad.stats["errors"]
+    sql = {r["equipment_id"]: r for r in sql_rows}
+    pandas = reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"]
+    hours = [float(sql[e]["fault_hours"] or 0.0) for e in ids]
+    assert len(set(round(h, 2) for h in hours)) == 1, hours
+    assert hours[0] > 3.0
+    for e in ids:
+        assert sql[e]["subject_point_id"] == SHARED
+        assert int(sql[e]["shared_point"]) == 1
+        assert float(pandas[e]["pandas"] or 0.0) == pytest.approx(hours[0], abs=0.02)
+    assert sum(hours) > hours[0]  # per-equipment rows still list each user
+    assert hours[0] == pytest.approx(sum(hours) / len(hours), abs=0.01)

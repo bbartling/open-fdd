@@ -438,6 +438,8 @@ rules:
   - weather_service_air_temperature
   output_columns:
   - equipment_id
+  - subject_point_id
+  - shared_point
   - fault_hours
   - covered_hours
   - fault_pct

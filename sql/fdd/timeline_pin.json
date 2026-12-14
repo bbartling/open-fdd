@@ -731,9 +731,11 @@
    },
    "OAT-METEO": {
     "sql_file": "oat_meteo_fault.sql",
-    "source_lines": 131,
+    "source_lines": 140,
     "output_columns": [
      "equipment_id",
+     "subject_point_id",
+     "shared_point",
      "fault_hours",
      "covered_hours",
      "fault_pct"
