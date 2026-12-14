@@ -111,7 +111,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="trim-4"></a>[TRIM-4](sql-cookbook.html#trim-4) | match |  |
 | <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | SQL only | aggregate or utility analytic, no pandas function |
 | <a id="util-monthly"></a>[UTIL-MONTHLY](sql-cookbook.html#util-monthly) | SQL only | aggregate or utility analytic, no pandas function |
-| <a id="vav-1"></a>[VAV-1](sql-cookbook.html#vav-1) | match | match; differs only on edge data: Two input-handling differences: (1) NULL zone_air_temperature cells: SQL drops NULL rows (WHERE zone_air_temperature IS NOT NULL) and holds the previous sample's state across the null run, pandas scores a NULL as not faulted; (2) planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks it OUT_OF_RANGE and excludes it, SQL scores the value as given. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832). |
+| <a id="vav-1"></a>[VAV-1](sql-cookbook.html#vav-1) | match |  |
 | <a id="vav-2"></a>[VAV-2](sql-cookbook.html#vav-2) | match |  |
 | <a id="vav-3"></a>[VAV-3](sql-cookbook.html#vav-3) | match |  |
 | <a id="vav-4"></a>[VAV-4](sql-cookbook.html#vav-4) | match |  |
@@ -143,7 +143,6 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 | [CHW-NOLOAD-1](#chw-noload-1) | all | 13.1667 h &plusmn; 0.01 | 4.5 h &plusmn; 0.01 |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
-| [VAV-1](#vav-1) | edge | - | - |
 
 Known differences: [KNOWN_DIFFERENCES.md](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/KNOWN_DIFFERENCES.md). Wider SI stress run: `python tests/parity/stress.py --equips 8 --days 7`.
 

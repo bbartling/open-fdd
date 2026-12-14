@@ -14,40 +14,7 @@ rps AS (
 ),
 -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
 -- fan-restart holdoff and active-coverage floor (as pandas: the operational gate is not the run-proof gate).
-mode_obs AS (
-  -- #1922: operating_mode_status as-of window (as #1929). A missing mode sample is UNKNOWN, not off and not on: the last
-  -- known mode carries forward for MODE_HOLD_SECONDS, then the sample is not assessable (no fault, not covered time).
-  -- Portable: the running MAX of the timestamp where the mode is known, joined back on equality.
-  SELECT equipment_id, timestamp_utc, MAX(operating_mode_status) AS mode_value
-  FROM history
-  WHERE operating_mode_status IS NOT NULL
-  GROUP BY equipment_id, timestamp_utc
-),
-mode_seen AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    MAX(CASE WHEN operating_mode_status IS NOT NULL THEN timestamp_utc END) OVER (
-      PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING
-    ) AS mode_ts,
-    MAX(operating_mode_status) OVER (PARTITION BY equipment_id) AS mode_any
-  FROM history
-),
-mode_asof AS (
-  -- mode_known 1 = assessable (not bound at all, or a mode sample at most MODE_HOLD_SECONDS old); mode_on is the carried mode.
-  -- One row per timestamp (the aggregates fold duplicate history rows).
-  SELECT
-    ms.equipment_id,
-    ms.timestamp_utc,
-    MAX(CASE WHEN ms.mode_any IS NULL THEN 1
-             WHEN ms.mode_ts IS NOT NULL AND EXTRACT(EPOCH FROM (ms.timestamp_utc - ms.mode_ts)) <= {{MODE_HOLD_SECONDS}} THEN 1
-             ELSE 0 END) AS mode_known,
-    MAX(CASE WHEN ms.mode_any IS NULL THEN 1
-             WHEN mo.mode_value > 0.05 THEN 1
-             ELSE 0 END) AS mode_on
-  FROM mode_seen ms
-  LEFT JOIN mode_obs mo ON mo.equipment_id = ms.equipment_id AND mo.timestamp_utc = ms.mode_ts
-  GROUP BY ms.equipment_id, ms.timestamp_utc),
+{{> mode_hold_asof}},
 h AS (
   SELECT
     history.equipment_id,

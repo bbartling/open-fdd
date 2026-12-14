@@ -6,6 +6,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parents[1]
+_haf_spec = importlib.util.spec_from_file_location("_hold_asof_fragments", ROOT / "hold_asof_fragments.py")
+_haf_mod = importlib.util.module_from_spec(_haf_spec)
+sys.modules.setdefault("_hold_asof_fragments", _haf_mod)
+_haf_spec.loader.exec_module(_haf_mod)
+GENERATED_HOLD_FRAGMENTS = _haf_mod.GENERATED_HOLD_FRAGMENTS
 SWEEP_ROLE_SOURCE = REPO_ROOT / "open_fdd" / "data" / "sensor_sweep_roles.json"
 ROLE_MAP_SOURCE = ROOT / "role_map.json"
 
@@ -60,6 +65,13 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/output_gated.sql',
     f'{FRAGMENTS_REL}/output_gated_cov.sql',
     f'{FRAGMENTS_REL}/fc4_operating_state.sql',
+    f'{FRAGMENTS_REL}/mode_hold_asof.sql',
+    f'{FRAGMENTS_REL}/zone_temp_hold_asof.sql',
+    f'{FRAGMENTS_REL}/zone_occ_hold_asof.sql',
+    f'{FRAGMENTS_REL}/portable_unoccupied.sql',
+    f'{FRAGMENTS_REL}/require_occupied_off_hold.sql',
+    f'{FRAGMENTS_REL}/final_confirmed_cov.sql',
+    f'{FRAGMENTS_REL}/output_simple_cov.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
@@ -88,10 +100,13 @@ def _expand_includes(text, source_name):
         name = marker[3:-2].strip()  # between '{{>' and '}}'
         if not _INCLUDE_NAME_RE.fullmatch(name):
             raise ValueError(f'malformed include {marker!r} in {source_name}')
-        path = FRAGMENTS_DIR / f'{name}.sql'
-        if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
-            raise ValueError(f'unknown fragment {name!r} included from {source_name}')
-        body = _fragment_sql(path)
+        if name in GENERATED_HOLD_FRAGMENTS:
+            body = GENERATED_HOLD_FRAGMENTS[name]()
+        else:
+            path = FRAGMENTS_DIR / f'{name}.sql'
+            if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
+                raise ValueError(f'unknown fragment {name!r} included from {source_name}')
+            body = _fragment_sql(path)
         if _INCLUDE_MARKER_RE.search(body) or '{{>' in body:
             raise ValueError(f'nested include in fragment {name!r} (included from {source_name})')
         out.append(body)

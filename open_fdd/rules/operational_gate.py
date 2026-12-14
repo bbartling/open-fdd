@@ -158,32 +158,50 @@ def _series_on(series: pd.Series, *, threshold: float = FAN_ON_MIN) -> pd.Series
     return as_bool(series)
 
 
-def control_loop_mode_state(
+def held_input_state(
     df: pd.DataFrame,
+    column: str,
     *,
     poll_seconds: float = 300.0,
     hold_seconds: float | None = None,
 ) -> tuple[pd.Series, pd.Series] | None:
-    """(known, on) of ``operating_mode_status`` for the control-loop gate (#1922), or None when the mode is not bound.
+    """(known, carried_value) for a scalar input column (ADR-015), or None when the role is not bound.
 
-    A missing sample is UNKNOWN, never off and never on: the last known mode carries forward for ``hold_seconds`` (the
-    twin of the SQL as-of window: the latest sample at or before it, no older than the bound), then the sample is not
-    assessable (``known`` False; ``on`` is False there too, but callers must read ``known`` first). A column with no
-    value at all is a role that is not bound (None), the same as an absent column.
+    A missing sample is UNKNOWN: the last known value carries forward for ``hold_seconds`` (3600 s by default, equal to
+    ``MODE_HOLD_SECONDS`` and ``MAX_GAP_HOURS``), then ``known`` is False. Callers must read ``known`` before interpreting
+    ``carried_value``. A column with no non-null value at all is not bound (``None``), same as a missing column (#1946).
     """
-    if "operating_mode_status" not in df.columns:
+    if column not in df.columns:
         return None
-    num = pd.to_numeric(df["operating_mode_status"], errors="coerce")
-    if not num.notna().any():
+    values = df[column]
+    num = pd.to_numeric(values, errors="coerce")
+    has_text = values.notna() & num.isna()
+    if not num.notna().any() and not has_text.any():
         return None
     hold = MODE_HOLD_SECONDS if hold_seconds is None else float(hold_seconds)
     if isinstance(df.index, pd.DatetimeIndex):
         t = pd.Series((df.index - df.index[0]).total_seconds().astype("float64"), index=df.index)
     else:
         t = pd.Series(np.arange(len(df), dtype="float64") * max(poll_seconds, 1.0), index=df.index)
-    last_t = t.where(num.notna()).ffill()
+    observed = num.notna() | has_text
+    last_t = t.where(observed).ffill()
     known = (last_t.notna() & ((t - last_t) <= hold)).fillna(False).astype(bool)
-    on = (num.ffill() > MODE_ON_MIN).fillna(False).astype(bool)
+    carried = values.ffill()
+    return known, carried
+
+
+def control_loop_mode_state(
+    df: pd.DataFrame,
+    *,
+    poll_seconds: float = 300.0,
+    hold_seconds: float | None = None,
+) -> tuple[pd.Series, pd.Series] | None:
+    """(known, on) of ``operating_mode_status`` for the control-loop gate (#1922), or None when the mode is not bound."""
+    state = held_input_state(df, "operating_mode_status", poll_seconds=poll_seconds, hold_seconds=hold_seconds)
+    if state is None:
+        return None
+    known, carried = state
+    on = (pd.to_numeric(carried, errors="coerce") > MODE_ON_MIN).fillna(False).astype(bool)
     return known, on & known
 
 
@@ -264,11 +282,14 @@ def resolve_conditional(
 ) -> tuple[pd.Series, str]:
     """Point/context-aware gates for CONDITIONAL rules."""
     params = params or {}
-    if rule_id in ZONE_OCCUPIED_RULES:
-        # Comfort band only. Unoccupied setback is VAV-2; do not also require fan/flow.
+    if rule_id == "VAV-1":
         from open_fdd.rules.cookbook_catalog import vav1_occupied_mask
 
         return vav1_occupied_mask(df, params)
+    if rule_id in ("ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP"):
+        from open_fdd.rules.cookbook_catalog import zone_comfort_occupied_mask
+
+        return zone_comfort_occupied_mask(df, params)
     if rule_id == "DMP-1":
         fan, src = resolve_fan_running(df)
         if "outdoor_air_intake_damper_position_command" in df.columns:
