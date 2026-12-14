@@ -17,7 +17,10 @@ after(async () => { await releaseDuckDb(); });
 const calendarRow = (zb, revision = 3, site = "S") => ({ site_id: site, rule_id: "OCC-CALENDAR", scope_key: "site", revision, parameters: { version: 1, calendar: { timezone: "America/Chicago", days: {}, ...(zb === undefined ? {} : { zone_band: zb }) } } });
 const ruleRow = (ruleId, scope, params, revision = 7, site = "S") => ({ site_id: site, rule_id: ruleId, scope_key: scope, revision, parameters: { version: 1, params } });
 const tuningOf = (rows) => fdd.loadRoleLimitOverrides({ engine: { ruleConfigOverrides: async () => rows }, pack, log: () => {} });
-const sqlBand = (sql) => { const m = /zone_air_temperature < ([-0-9.e+]+) OR zone_air_temperature > ([-0-9.e+]+)/.exec(sql); return m ? [Number(m[1]), Number(m[2])] : null; };
+const sqlBand = (sql) => {
+  const m = /(?:\w+\.)?zone_air_temperature < ([-0-9.e+]+) OR (?:\w+\.)?zone_air_temperature > ([-0-9.e+]+)/.exec(sql);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+};
 
 test("VAV-1: the saved band becomes ZONE_T_LO / ZONE_T_HI in the rendered SQL, recorded in the run's parameters", async () => {
   const t = await tuningOf([calendarRow({ lo_c: 20, hi_c: 25 })]);

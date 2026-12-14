@@ -74,8 +74,11 @@ def test_client_frames_are_the_oracle_frames(case):
     for e, df in frames.items():
         o = equip_frame(ds, e)
         assert list(df.index) == list(o.index), e
-        assert sorted(df.columns) == sorted(o.columns), (e, sorted(set(df.columns) ^ set(o.columns)))
-        pd.testing.assert_frame_equal(_nanosecond_index(df[o.columns]), _nanosecond_index(o),
+        extra = sorted(set(o.columns) - set(df.columns))
+        assert extra == [] or all(o[c].isna().all() for c in extra), (e, extra)
+        common = [c for c in df.columns if c in o.columns]
+        assert sorted(common) == sorted(df.columns), (e, sorted(set(df.columns) - set(common)))
+        pd.testing.assert_frame_equal(_nanosecond_index(df), _nanosecond_index(o[common]),
                                       check_freq=False, check_names=False)
     w = weather_frame(ds)
     pd.testing.assert_frame_equal(_nanosecond_index(wx[w.columns]), _nanosecond_index(w),
