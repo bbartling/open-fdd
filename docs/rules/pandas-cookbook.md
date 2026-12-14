@@ -1763,7 +1763,7 @@ Zone temp outside zone_lo–zone_hi (default 20.6–23.9 °C) during occupied ho
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#vav-1), except on edge data
+**Parity** [match](parity.html#vav-1)
 
 
 ### VAV-2 {#vav-2}

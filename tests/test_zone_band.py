@@ -103,7 +103,19 @@ def test_occupancy_document_carries_the_band():
 
 
 def _band_in_sql(sql: str, rule_pair=("zone_air_temperature < ", " OR zone_air_temperature > ")):
-    m = re.search(r"zone_air_temperature < ([-0-9.e+]+) OR zone_air_temperature > ([-0-9.e+]+)", sql)
+    m = re.search(
+        r"(?:\w+\.)?zone_air_temperature < ([-0-9.e+]+) OR (?:\w+\.)?zone_air_temperature > ([-0-9.e+]+)",
+        sql,
+    )
+    return (float(m[1]), float(m[2])) if m else None
+
+
+def _in_band_sql(sql: str):
+    m = re.search(
+        r"(?:\w+\.)?zone_air_temperature >= ([-0-9.e+]+).*?(?:\w+\.)?zone_air_temperature <= ([-0-9.e+]+)",
+        sql,
+        flags=re.S,
+    )
     return (float(m[1]), float(m[2])) if m else None
 
 
@@ -119,8 +131,8 @@ def test_render_rule_vav1_and_sched1_use_the_saved_band_and_explicit_tuning_wins
     assert _band_in_sql(rr.render("VAV-1", overrides={"zone_t_hi": 26.5}, zone_band={"lo_c": 20, "hi_c": 25})) == (20.0, 26.5)
     assert _band_in_sql(rr.render("VAV-1", overrides={"zone_t_lo": 19, "zone_t_hi": 27}, zone_band={"lo_c": 20, "hi_c": 25})) == (19.0, 27.0)
     sched = rr.render("SCHED-1", zone_band={"lo_c": 20, "hi_c": 25})
-    assert "zone_air_temperature >= 20 AND zone_air_temperature <= 25" in sched and sched != rr.render("SCHED-1")
-    assert "zone_air_temperature >= 19 AND zone_air_temperature <= 25" in rr.render("SCHED-1", overrides={"comfort_low": 19}, zone_band={"lo_c": 20, "hi_c": 25})
+    assert _in_band_sql(sched) == (20.0, 25.0) and sched != rr.render("SCHED-1")
+    assert _in_band_sql(rr.render("SCHED-1", overrides={"comfort_low": 19}, zone_band={"lo_c": 20, "hi_c": 25})) == (19.0, 25.0)
 
 
 def test_render_rule_cli_and_js_hook_render_the_same_sql_for_the_same_band():
