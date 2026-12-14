@@ -135,9 +135,10 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     """Run the pandas twin of every (or each given) SQL rule on every equipment of ``ds`` (``params``: extra parameters for
     every rule, e.g. ``{"require_run_proof": 0}``)."""
     frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"], ingest) for e in ds.equipment}
-    if frames:
+    ip = getattr(ds, "input_point", None) or []
+    if frames and ip:
         for f in frames.values():
-            f.attrs["input_point"] = ds.input_point
+            f.attrs["input_point"] = ip
     return reference_from_frames(frames, weather_frame(ds), float(ds.step_seconds), rules, params)
 
 

@@ -168,7 +168,7 @@ class PostgresAdapter:
                     "sweep_series": getattr(self._dataset, "sweep_series", []),
                     "utility_interval": self._dataset.utility_interval,
                     "utility_monthly": self._dataset.utility_monthly,
-                    "input_point": self._dataset.input_point,
+                    "input_point": getattr(self._dataset, "input_point", None) or [],
                 }
                 pg_type = {"double": "DOUBLE PRECISION", "text": "VARCHAR", "timestamp": "TIMESTAMPTZ"}
                 for table, spec in cols.items():
