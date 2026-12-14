@@ -135,7 +135,7 @@ jobs:
   # Timescale backend on real TimescaleDB (disposable service DB). Must not skip: a skipped run fails.
   timescale:
     name: TimescaleDB integration (retention scope, history bounds, rule parity)
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       tsdb:
@@ -170,7 +170,7 @@ jobs:
           PGURL: postgres://postgres:example@localhost:5432/postgres
         run: |
           set -o pipefail
-          # ubuntu-latest (26.04) has no lxml wheel pip will use; python-docx builds it from source.
+          # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
           bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --quiet -e ".[oracle,test]"
           python -m pytest tests/parity/test_timescale_parity.py -q -rs 2>&1 | tee "$RUNNER_TEMP/parity.log"
