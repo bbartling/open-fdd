@@ -115,7 +115,7 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 | Table | Content |
 |---|---|
 | `history` | One row per `equipment_id` and `timestamp_utc` (UTC), one `DOUBLE PRECISION` column per role |
-| `weather` | As-of weather: `timestamp_utc`, `outdoor_air_intake_temperature`, `weather_service_air_temperature`, `weather_service_air_dew_point_temperature`. ECON-3 and ECON-7 pair dry-bulb and dew point from one source row per sample ([ADR-015](../architecture/adr-015-economizer-weather-same-source-row.html)). |
+| `weather` | As-of weather: `timestamp_utc`, `outdoor_air_intake_temperature`, `weather_service_air_temperature`, `weather_service_air_dew_point_temperature`. ECON-3 and ECON-7 pair dry-bulb and dew point from one source row per sample (ADR-015 in repo `docs/architecture/`). |
 | `sensor_history` | Long form for the sensor sweeps: `equipment_id`, `series_id`, `sensor_role`, `unit`, `timestamp_utc`, `value` |
 | `utility_interval`, `utility_monthly` | Only for the `UTIL-*` rules |
 
