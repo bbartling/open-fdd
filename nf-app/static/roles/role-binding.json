@@ -566,7 +566,7 @@
     {
       "iri": "urn:openfdd:role#cooling_valve_position",
       "name": "cooling_valve_position",
-      "required": false,
+      "required": true,
       "unit": "PERCENT",
       "si": "%",
       "value_type": "number",
@@ -1116,7 +1116,7 @@
     {
       "iri": "urn:openfdd:role#heating_valve_position",
       "name": "heating_valve_position",
-      "required": false,
+      "required": true,
       "unit": "PERCENT",
       "si": "%",
       "value_type": "number",
@@ -1391,7 +1391,7 @@
     {
       "iri": "urn:openfdd:role#outdoor_air_intake_damper_position",
       "name": "outdoor_air_intake_damper_position",
-      "required": false,
+      "required": true,
       "unit": "PERCENT",
       "si": "%",
       "value_type": "number",
