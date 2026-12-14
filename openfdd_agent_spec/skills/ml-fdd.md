@@ -8,6 +8,8 @@ Guide and results: `docs/ml/lbnl-ahu-benchmark.md`. Tool list: `docs/pypi-agent-
 
 1. **Benchmark first.** `open-fdd-ml download` (LBNL single-duct AHU subset, CC BY 4.0, into
    `$OPENFDD_ML_CACHE` or `~/.cache/open-fdd/lbnl`; never commit it), then `open-fdd-ml benchmark --out b.md --json b.json`.
+   The LBNL harness feeds logged `OA_TEMP` as site weather (**local OAT as weather**, #2004) so dry-bulb economizer rules
+   run; it is harness-only, not an NF deploy pattern.
    A new detector merges only with a benchmark row and its fault-free FPR. If it loses to `rules (tuned)`, say so.
 2. **Detect on a device folder** (`history_wide.csv` in SI + `column_map.json`, same as `open-fdd-anomaly`; build one
    with `open-fdd-ml make-folder CSV --map ROLE=COLUMN ... --out DIR`, `--from-lbnl FILE` or `--example`):

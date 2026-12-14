@@ -138,7 +138,10 @@ def run_benchmark(
 
     if "rules" in methods:
         t0 = time.time()
-        runs: dict[str, RulePackRun] = {name: run_rule_pack(frame) for name, frame in frames.items()}
+        runs: dict[str, RulePackRun] = {
+            name: run_rule_pack(frame, weather=lbnl.local_oat_weather_frame(frame))
+            for name, frame in frames.items()
+        }
         result.rule_status = runs[normal_name].status
         for rule, mask in runs[normal_name].flags.items():
             dec = window_decisions(mask, actives[normal_name], window=window, persistence=persistence, cadence=cadence)
