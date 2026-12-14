@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 pytest.importorskip("pandas")
+import pandas as pd
 
 from open_fdd.ml import lbnl, lbnl_control as ctl, lbnl_parity  # noqa: E402
 from open_fdd.ml.baseline import run_rule_pack  # noqa: E402
@@ -80,25 +81,52 @@ def test_fault_free_fc4_stays_low(lbnl_runs):
     assert h < 200.0, f"FC4 false alarm on fault-free year: {h:.1f} h"
 
 
-def test_other_faults_do_not_dominate_fc4(lbnl_other_runs):
-    base = _fault_hours(lbnl_other_runs["AHU_annual.csv"])
-    paths, missing = _cache_paths(["AHU_annual.csv"])
-    if missing:
-        pytest.skip("LBNL cache not present")
-    on = ctl.running(lbnl_parity.with_run_proof(lbnl.load_sdahu_csv(paths["AHU_annual.csv"], profile="rules")))
-    run_h = ctl.hours(on, STEP_H)
+def test_other_faults_do_not_false_attribute_fc4(lbnl_other_runs):
+    """No faulted file ≥24 h above control on common run hours with a ≥1 h attributable run (#1907)."""
+    cache = lbnl.default_cache_dir()
+    min_samples = max(1, int(round(1.0 / STEP_H)))
+    path_ff = cache / lbnl.FAULT_FREE
+    frame_ff = lbnl_parity.with_run_proof(lbnl.load_sdahu_csv(path_ff, profile="rules"))
+    on_ff = ctl.running(frame_ff)
+    base_flags = lbnl_other_runs[lbnl.FAULT_FREE]
     for name, flags in lbnl_other_runs.items():
-        if name == "AHU_annual.csv":
+        if name == lbnl.FAULT_FREE:
             continue
-        delta = _fault_hours(flags) - base
-        share = delta / run_h if run_h else 0.0
-        assert share < 0.5, f"{name}: FC4 delta share {share:.2%} looks like false attribution"
+        path = cache / name
+        frame = lbnl_parity.with_run_proof(lbnl.load_sdahu_csv(path, profile="rules"))
+        on_f = ctl.running(frame)
+        idx = on_ff.index.intersection(on_f.index)
+        common = ctl._bool(on_f, idx) & ctl._bool(on_ff, idx)
+        base_mask = base_flags.get(RULE)
+        fault_mask = flags.get(RULE)
+        b = (
+            ctl._bool(base_mask, idx) & common
+            if base_mask is not None
+            else pd.Series(False, index=idx)
+        )
+        f = (
+            ctl._bool(fault_mask, idx) & common
+            if fault_mask is not None
+            else pd.Series(False, index=idx)
+        )
+        attr = f & ~b
+        delta = ctl.hours(f, STEP_H) - ctl.hours(b, STEP_H)
+        if delta >= 24 and ctl.run_starts(attr, min_samples):
+            pytest.fail(f"{name}: FC4 false attribution Δ={delta:.1f} h with ≥1 h run")
 
 
-def test_lbnl_evidence_table_for_pr(lbnl_runs):
-    base = _fault_hours(lbnl_runs["AHU_annual.csv"])
-    rows = ["\n| File | FC4 fault h | Δh vs fault-free |", "| --- | ---: | ---: |"]
-    for name in sorted(lbnl_runs):
-        h = _fault_hours(lbnl_runs[name])
-        rows.append(f"| `{name}` | {h:.1f} | {h - base:.1f} |")
+@pytest.fixture(scope="module")
+def lbnl_all_runs(lbnl_other_runs):
+    return lbnl_other_runs
+
+
+def test_lbnl_evidence_table_for_pr(lbnl_all_runs):
+    base = _fault_hours(lbnl_all_runs[lbnl.FAULT_FREE])
+    rows = [
+        "\n| File | FC4 fault h (branch) | Δh vs fault-free |",
+        "| --- | ---: | ---: |",
+    ]
+    for lf in lbnl.SDAHU_SUBSET:
+        h = _fault_hours(lbnl_all_runs[lf.name])
+        rows.append(f"| `{lf.name}` | {h:.1f} | {h - base:.1f} |")
     print("\n".join(rows))

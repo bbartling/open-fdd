@@ -14,5 +14,6 @@ CASE
   WHEN COALESCE(htg, 0) <= {{HTG_ON_MIN}}
        AND COALESCE(clg, 0) >= {{CLG_INACTIVE_MAX}}
        AND COALESCE(oa_d, 0) <= {{ECON_MIN_POS}} THEN 4
+  -- Overlap samples (heating plus cooling, or heating with damper open) count as state 1 on purpose.
   ELSE 1
 END

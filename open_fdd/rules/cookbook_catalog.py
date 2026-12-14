@@ -799,6 +799,9 @@ CLG_ON_PARAM = lambda: CookbookParam(  # noqa: E731
 CLG_INACTIVE_PARAM = lambda: CookbookParam(  # noqa: E731
     "clg_inactive_max", "Cooling-command inactive ceiling", "frac", 0.0, 0.5, 0.01, 0.10, direction="fewer"
 )
+HTG_ON_MIN_PARAM = lambda: CookbookParam(  # noqa: E731
+    "htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01
+)
 LEGACY_MIX_PARAM = lambda: CookbookParam(  # noqa: E731
     "mix_tol", "Legacy master sensor tolerance (sets all ε values)", "Δ°C", 0.0, 5.555556, 0.138889, MIX_TOL, direction="fewer"
 )
@@ -2485,7 +2488,7 @@ RULES: list[CookbookRule] = [
         fc4, params=[
             CookbookParam("delta_os_max", "Max mode changes/hr ΔOSmax (GL36 default 7)", "count", 1, 30, 1, 5, direction="fewer"),
             ECON_MIN_PARAM(), CLG_INACTIVE_PARAM(),
-            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            HTG_ON_MIN_PARAM(),
             MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=3600,
         optional_roles=["operating_mode_status"]),
     CookbookRule("FC5", "SAT cold when heating commanded (GL36 D)", "ahu", ["ahu"],
@@ -2495,7 +2498,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_sat", "SAT sensor error εSAT"),
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             DELTA_TSF_PARAM(),
-            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            HTG_ON_MIN_PARAM(),
             LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC6", "Estimated OA fraction mismatch", "ahu", ["ahu"],
         ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature", "terminal_unit_discharge_air_total_volume_flow_rate", "supply_fan_command"],
@@ -2569,7 +2572,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_ccet", "Cooling-coil entering sensor error εCCET"),
             EPS_TEMP_PARAM("eps_cclt", "Cooling-coil leaving sensor error εCCLT"),
             DELTA_TSF_PARAM(), ECON_MIN_PARAM(), CLG_INACTIVE_PARAM(),
-            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            HTG_ON_MIN_PARAM(),
             LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC15", "HW coil ΔT when inactive (GL36 M)", "ahu", ["ahu"],
         ["heating_coil_inlet_air_temperature", "heating_coil_outlet_air_temperature", "outdoor_air_intake_damper_position_command", "cooling_valve_position_command", "heating_valve_position_command"],
@@ -2579,7 +2582,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_hclt", "Heating-coil leaving sensor error εHCLT"),
             DELTA_TSF_PARAM(), ECON_MIN_PARAM(), ECON_FULL_PARAM(),
             CLG_INACTIVE_PARAM(), CLG_ON_PARAM(),
-            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            HTG_ON_MIN_PARAM(),
             LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
 
     # --- AHU additional patterns ---
