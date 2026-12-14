@@ -2226,8 +2226,9 @@ def oat_vs_meteo(d, p, poll):
     if not isinstance(d.index, pd.DatetimeIndex):
         web = pd.to_numeric(d[web_role], errors="coerce")
         return bas.notna() & web.notna() & (bas.sub(web).abs() > err)
-    # #1936: per sample, the equipment's own web OAT, else the site weather as-of within the bound (SQL COALESCE). The equipment
-    # column is never shared across equipment. #1950: both come from explicit columns (merge_weather), not DataFrame.attrs, which a
+    # #1936/#1952: per sample, the equipment's own web weather row when dry-bulb is bound, else the same site weather row as-of
+    # within the bound (not a per-variable COALESCE). The equipment column is never shared across equipment. #1950: OAT-METEO inputs
+    # come from explicit columns (merge_weather), not DataFrame.attrs, which a
     # copy / concat / merge drops; without them the column already filled with the default bound is the only source.
     if WEB_OAT_OWN_COL in d.columns:
         own = pd.to_numeric(d[WEB_OAT_OWN_COL], errors="coerce")

@@ -138,6 +138,8 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
     from open_fdd.analytics.weather_psychrometrics import dewpoint_c_from_db_rh, enrich_weather_frame, wetbulb_c_stull
     from open_fdd.analytics.weather_resolver import apply_effective_oat_columns
 
+    import numpy as np
+
     out = df.copy()
     if weather is not None and not weather.empty:
         wx_full = enrich_weather_frame(weather)
@@ -148,15 +150,22 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
                                     else pd.Series(float("nan"), index=out.index))
             out[WEB_OAT_SITE_COL], out[WEB_OAT_SITE_AGE_COL] = _asof_value_age(wx_full[_WEB_OAT_ROLE], out.index)
         wx = _weather_asof(wx_full, out.index)   # #1642: as-of, as SQL (an exact match is always within the bound)
+        roles = _weather_role_names()
+        own_oat = (pd.to_numeric(out[_WEB_OAT_ROLE], errors="coerce") if _WEB_OAT_ROLE in out.columns
+                   else pd.Series(float("nan"), index=out.index))
+        use_own = own_oat.notna()   # #1952: one weather source per sample (equipment row when dry-bulb is bound, else the site as-of row)
         for col in wx.columns:
             if col not in out.columns:
-                out[col] = wx[col]
+                if col in roles:
+                    blank = pd.Series(np.nan, index=out.index, dtype=float)
+                    out[col] = blank.where(use_own, wx[col])
+                else:
+                    out[col] = wx[col]
             elif col.startswith("wx_") and out[col].notna().sum() == 0:
                 out[col] = wx[col]
-            elif col in _weather_role_names() and out[col].isna().any():
-                # #1923/#1952: per sample and per weather role (roles contract, not a column-name prefix), the equipment web column, else
-                # the site weather as-of value: the SQL COALESCE of each variable on its own (economizer rules, oat_meteo_fault.sql)
-                out[col] = out[col].where(out[col].notna(), wx[col])
+            elif col in roles:
+                own = pd.to_numeric(out[col], errors="coerce") if out[col].dtype.kind in "fiu" else out[col]
+                out[col] = own.where(use_own, wx[col])
     # Derive dewpoint / wet-bulb on the equipment frame when RH landed
     if ("weather_service_air_dew_point_temperature" not in out.columns or out["weather_service_air_dew_point_temperature"].notna().sum() == 0) and {
         "weather_service_air_temperature",
