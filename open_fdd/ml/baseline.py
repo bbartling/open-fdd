@@ -31,8 +31,13 @@ class RulePackRun:
         return out
 
 
-def run_rule_pack(frame: pd.DataFrame, *, poll_seconds: float = 300.0, rules: list[str] | None = None) -> RulePackRun:
-    """Run every AHU rule (or ``rules``) on one SI role frame; keep each rule's confirmed-fault mask."""
+def run_rule_pack(frame: pd.DataFrame, *, poll_seconds: float = 300.0, rules: list[str] | None = None,
+                  weather: pd.DataFrame | None = None) -> RulePackRun:
+    """Run every AHU rule (or ``rules``) on one SI role frame; keep each rule's confirmed-fault mask.
+
+    ``weather`` is the optional site weather sidecar (epoch-aligned UTC index), as the LBNL harness supplies via
+    :func:`open_fdd.ml.lbnl.local_oat_weather_frame`.
+    """
     import copy
 
     from open_fdd.parity.pandas_ref import pandas_rule_result
@@ -41,11 +46,13 @@ def run_rule_pack(frame: pd.DataFrame, *, poll_seconds: float = 300.0, rules: li
     frame = frame.copy()
     frame.attrs.setdefault("equipment_id", "AHU-1")
     frame.attrs.setdefault("role_units", {})
+    if weather is not None and weather.attrs.get("source"):
+        frame.attrs.setdefault("weather_source_label", weather.attrs["source"])
     for rule in rules or ahu_rule_ids():
         df = frame.copy()
         df.attrs = copy.deepcopy(frame.attrs)
         try:
-            _hours, status, res = pandas_rule_result(rule, df, None, poll_seconds)
+            _hours, status, res = pandas_rule_result(rule, df, weather, poll_seconds)
         except Exception as exc:  # noqa: BLE001 - a broken rule is reported, never hidden
             run.status[rule] = f"ERROR {type(exc).__name__}: {exc}"
             continue

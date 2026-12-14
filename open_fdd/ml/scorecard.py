@@ -759,7 +759,7 @@ def lbnl_benchmark(cache_dir: str | Path | None = None, files=None, rules: list[
     runs, status, on, occupied = {}, {}, {}, {}
     for f in files:
         frame = lbnl.load_sdahu_csv(paths[f.name], profile=profile)
-        run = run_rule_pack(frame, poll_seconds=300.0, rules=rules)
+        run = run_rule_pack(frame, poll_seconds=300.0, rules=rules, weather=lbnl.local_oat_weather_frame(frame))
         runs[f.name], status[f.name] = run.flags, run.status
         on[f.name] = ctl.running(frame)
         occupied[f.name] = frame["occupancy_status"] > 0.5 if "occupancy_status" in frame else None

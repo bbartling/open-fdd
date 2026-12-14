@@ -51,7 +51,12 @@ Only the data sheet's "basic" BAS points are used, the points a real AHU usually
 | `SYS_CTL` | `occupied` | 0/1 |
 
 No heating valve, coil entering/leaving temperatures or airflow totals are mapped, so the rules that need them
-(FC5-FC7, FC14, FC15, AHU-SIMUL, ECON-3, ECON-5 and others) skip.
+(FC5-FC7, FC14, FC15, AHU-SIMUL, ECON-5 and others) skip. The public LBNL files have no weather-service sidecar; the
+ML harness and scorecard copy the logged outdoor-air sensor (`OA_TEMP` → `outside-air-temp`) into the site weather role
+as **local OAT as weather** (#2004) so dry-bulb rules (ECON-6, MECH-OAT-1, OAT-METEO, and others) can run. ECON-3 /
+ECON-7 still need web dewpoint or relative humidity, which the harness does not invent. OAT-METEO compares BAS OAT to
+that same series on LBNL, so it assesses agreement only (it does not catch an OAT sensor bias that does not appear in
+the log).
 
 Published-data quirks found while mapping, and how they are handled:
 
