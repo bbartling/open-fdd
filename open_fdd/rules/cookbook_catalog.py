@@ -1557,11 +1557,8 @@ def _vav_air_on(d: pd.DataFrame, flow_min: float) -> pd.Series:
     return pd.Series(True, index=d.index)
 
 
-def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
-    col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns), None)
-    if col is None:
-        return _false(d.index)
-    occ_raw = d[col]
+def _unoccupied_series(occ_raw: pd.Series) -> pd.Series:
+    """Portable unoccupied test on one occupancy column (labels or numeric <= 0.05)."""
     occ_str = occ_raw.astype(str).str.strip().str.lower()
     label_unocc = occ_str.isin(
         {"unoccupied", "unocc", "off", "false", "night", "standby", "setback", "no"}
@@ -1571,25 +1568,53 @@ def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
     return label_unocc | numeric_unocc
 
 
-def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
-    """Samples where the comfort band may be scored.
+def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
+    col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns), None)
+    if col is None:
+        return _false(d.index)
+    return _unoccupied_series(d[col])
 
-    ``require_occupied`` defaults on. A mapped occupancy column or an Overview
-    weekly calendar (``occupancy_schedule``) keeps unoccupied hours off this
-    rule so night setback stays on VAV-2. With neither signal, the rule is not
-    assessed (``ungated_no_occ``).
-    """
-    params = p or {}
-    if _f(params, "require_occupied", 1.0) < 0.5:
-        return pd.Series(True, index=d.index), "require_occupied_off"
-    if any(c in d.columns and d[c].notna().any() for c in ("occupancy_status", "occ_mode", "occ-mode")):
-        return (~_unoccupied_mask(d)).fillna(False), "occupancy_status"
+
+def _occupied_from_schedule(d: pd.DataFrame, params: dict | None) -> tuple[pd.Series, str] | None:
     sched = params.get("occupancy_schedule") if isinstance(params, dict) else None
     if isinstance(sched, dict) and isinstance(d.index, pd.DatetimeIndex):
         from open_fdd.analytics.occupancy import OccupancySchedule, occupied_mask
 
         mask = occupied_mask(d.index, OccupancySchedule.from_dict(sched))
         return mask.reindex(d.index).fillna(False), "occupancy_schedule"
+    return None
+
+
+def zone_comfort_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
+    """Occupied samples for ZONE-CO2-HI / ZONE-RH / ZONE-TEMP-SP (NULL occupancy is not unoccupied)."""
+    params = p or {}
+    if _f(params, "require_occupied", 1.0) < 0.5:
+        return pd.Series(True, index=d.index), "require_occupied_off"
+    occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
+    if occ_col is not None:
+        return (~_unoccupied_series(d[occ_col])).fillna(False), occ_col
+    sched = _occupied_from_schedule(d, params)
+    if sched is not None:
+        return sched
+    return pd.Series(False, index=d.index), "ungated_no_occ"
+
+
+def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
+    """Occupied samples for VAV-1 with occupancy hold-asof (ADR-015 partial gaps are unknown)."""
+    params = p or {}
+    if _f(params, "require_occupied", 1.0) < 0.5:
+        return pd.Series(True, index=d.index), "require_occupied_off"
+    from open_fdd.rules.operational_gate import held_input_state
+
+    occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
+    if occ_col is not None:
+        state = held_input_state(d, occ_col)
+        if state is not None:
+            known, carried = state
+            return (known & ~_unoccupied_series(carried)).fillna(False), occ_col
+    sched = _occupied_from_schedule(d, params)
+    if sched is not None:
+        return sched
     return pd.Series(False, index=d.index), "ungated_no_occ"
 
 
@@ -1602,11 +1627,17 @@ def _zone_comfort_band(p: dict | None, role_units: dict | None = None) -> tuple[
 
 def vav1(d, p, poll):
     """Comfort band during occupied hours when a schedule or occ column is set."""
+    from open_fdd.rules.operational_gate import held_input_state
+
     lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 20.555556))
     hi = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_hi", 23.888889))
-    zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll)
+    if state is None:
+        return _false(d.index)
+    known, zt = state
+    zt = pd.to_numeric(zt, errors="coerce")
     occupied, _src = vav1_occupied_mask(d, p)
-    return zt.notna() & ((zt < lo) | (zt > hi)) & occupied
+    return known & ((zt < lo) | (zt > hi)) & occupied
 
 
 def _num_col(d: pd.DataFrame, name: str) -> pd.Series:
@@ -1619,7 +1650,7 @@ def _num_col(d: pd.DataFrame, name: str) -> pd.Series:
 def zone_co2_hi(d, p, poll):
     """ZONE-CO2-HI: zone CO2 above the indicator level while occupied (the VAV-1 occupancy rule)."""
     co2 = _num_col(d, "zone_air_co2")
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return co2.notna() & (co2 > _f(p, "co2_high_ppm", 1000.0)) & occupied
 
 
@@ -1633,7 +1664,7 @@ def zone_rh(d, p, poll):
     command = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else status * float("nan")
     fan_on = (status > FAN_ON_MIN).where(status.notna(), command > FAN_ON_MIN)
     judged = zone.notna() | fan_on.fillna(False).astype(bool)
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return rh.notna() & judged & ((rh < _f(p, "rh_lo", 30.0)) | (rh > _f(p, "rh_hi", 60.0))) & occupied
 
 
@@ -1647,7 +1678,7 @@ def zone_temp_sp(d, p, poll):
     lo = _num_col(d, "zone_heating_air_temperature_setpoint")
     hi = hi.where(hi.notna(), single)
     lo = lo.where(lo.notna(), single)
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return zt.notna() & ((zt > hi + tol) | (zt < lo - tol)) & occupied
 
 
@@ -2300,12 +2331,16 @@ def sched1(d, p, poll):
     numeric_unocc = occ_num.notna() & (occ_num <= 0.05)
     unoccupied = label_unocc | numeric_unocc
     base = unoccupied & fan_status_on(d["supply_fan_operating_status"])
-    if "zone_air_temperature" not in d.columns or d["zone_air_temperature"].notna().sum() == 0:
+    from open_fdd.rules.operational_gate import held_input_state
+
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll)
+    if state is None:
         return base
+    known, zt = state
+    zt = pd.to_numeric(zt, errors="coerce")
     lo = _f(p, "comfort_low", 20.555556)
     hi = _f(p, "comfort_high", 23.888889)
-    zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
-    in_band = zt.isna() | ((zt >= lo) & (zt <= hi))   # a NULL sample is unknown, not outside the band (as the SQL)
+    in_band = known & (zt >= lo) & (zt <= hi)
     return base & in_band
 
 

@@ -37,6 +37,14 @@ EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_orde
 SITE_ID = "site-1"
 STEP_SECONDS = 300
 
+# Healthy duct-static trim loop (#1989); keep in sync with ``nf-app/tests/fixtures/synthetic_dataset.js``.
+_DUCT_SP_NOM = 323.452          # nominal setpoint (Pa), below TRIM-1 ``duct_hi`` default
+_DUCT_SP_TRIM_PER_REQ = 6.221   # setpoint decrease per reset-request count unit (Pa)
+_DUCT_HI_DEFAULT = 335.934      # TRIM-1 tuning default ``duct_hi`` (Pa)
+_DUCT_HI_CAP_MARGIN = 12.442    # cap measured static to ``duct_hi`` minus this when req ≤ 1 (Pa)
+_DUCT_STATIC_TRACK = 4.9884     # tracking ripple when capped (Pa)
+_DUCT_STATIC_TRIM_RIPPLE = 24.884  # ripple while boxes are requesting trim (Pa)
+
 # ---- the input contract's scales (mirror of the constants in synthetic_dataset.js) ------------------------------------
 _STATUS = frozenset(["supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status", "compressor_operating_status", "cooling_operating_mode_status",
                      "operating_mode_status", "air_handling_unit_load_satisfied_status", "zone_load_satisfied_status",
@@ -217,16 +225,15 @@ class _Signals:
             if sick:
                 return 373.26
             req = _js_round(3 * abs(w(i, 160)))
-            return 323.452 - 6.221 * req   # the setpoint trims with the VAV request sum (#1989)
+            return _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
         if col == "discharge_air_static_pressure":
             if sick:
                 return 149.304 + 49.768 * w(i, 30)
             req = _js_round(3 * abs(w(i, 160)))
-            sp = 323.452 - 6.221 * req
-            # when few boxes are requesting, static must stay under duct_hi; otherwise it may run high while trimming
+            sp = _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
             if req <= 1:
-                return min(sp + 4.9884 * w(i, 45), 335.934 - 12.442)
-            return sp + 24.884 * abs(w(i, 45))
+                return min(sp + _DUCT_STATIC_TRACK * w(i, 45), _DUCT_HI_DEFAULT - _DUCT_HI_CAP_MARGIN)
+            return sp + _DUCT_STATIC_TRIM_RIPPLE * abs(w(i, 45))
         if col == "cooling_valve_position_command":
             if sick: return 30 + 60 * abs(w(i, 110))
             return 40 * abs(w(i, 220)) if occ else 0

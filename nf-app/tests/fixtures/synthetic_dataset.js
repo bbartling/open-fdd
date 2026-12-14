@@ -15,6 +15,14 @@
 
 const T0 = Date.UTC(2026, 0, 5, 0, 0, 0); // Monday 00:00 UTC
 
+// Healthy duct-static trim loop (#1989); mirror open_fdd/parity/dataset.py.
+const DUCT_SP_NOM = 323.452;
+const DUCT_SP_TRIM_PER_REQ = 6.221;
+const DUCT_HI_DEFAULT = 335.934;       // TRIM-1 tuning default duct_hi (Pa)
+const DUCT_HI_CAP_MARGIN = 12.442;
+const DUCT_STATIC_TRACK = 4.9884;
+const DUCT_STATIC_TRIM_RIPPLE = 24.884;
+
 // Input contract: STATUS and start/stop commands are 0/1. Damper, valve and fan-speed roles are PERCENT 0-100.
 // Humidity is %RH 0-100. Everything else is physical SI. percentSignal() writes command waves in 0-100;
 // baseSignal() turns a start/stop command into 0/1 (at or above 50) and leaves PERCENT columns in 0-100.
@@ -112,14 +120,14 @@ function percentSignal(col, e, i, h, occ, step) {
     case "discharge_air_static_pressure_setpoint": {
       if (sick) return 373.26;
       const req = Math.round(3 * Math.abs(wave(i, 160)));
-      return 323.452 - 6.221 * req;
+      return DUCT_SP_NOM - DUCT_SP_TRIM_PER_REQ * req;
     }
     case "discharge_air_static_pressure": {
       if (sick) return 149.304 + 49.768 * wave(i, 30);
       const req = Math.round(3 * Math.abs(wave(i, 160)));
-      const sp = 323.452 - 6.221 * req;
-      if (req <= 1) return Math.min(sp + 4.9884 * wave(i, 45), 335.934 - 12.442);
-      return sp + 24.884 * Math.abs(wave(i, 45));
+      const sp = DUCT_SP_NOM - DUCT_SP_TRIM_PER_REQ * req;
+      if (req <= 1) return Math.min(sp + DUCT_STATIC_TRACK * wave(i, 45), DUCT_HI_DEFAULT - DUCT_HI_CAP_MARGIN);
+      return sp + DUCT_STATIC_TRIM_RIPPLE * Math.abs(wave(i, 45));
     }
     case "cooling_valve_position_command": return sick ? 30 + 60 * Math.abs(wave(i, 110)) : (occ ? 40 * Math.abs(wave(i, 220)) : 0);
     case "heating_valve_position_command": return occ ? 30 * Math.max(0, wave(i, 260, 3)) : (sick ? 25 : 0);

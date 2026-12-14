@@ -1080,7 +1080,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "VAV-1"
+   "known_difference": null
   },
   "VAV-2": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-2]",

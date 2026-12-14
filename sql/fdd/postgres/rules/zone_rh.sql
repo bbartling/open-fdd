@@ -19,6 +19,7 @@ WITH j AS (
     timestamp_utc,
     occupancy_status,
     COALESCE(zone_air_relative_humidity, return_air_relative_humidity) AS rh,
+    MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
     CASE
       WHEN zone_air_relative_humidity IS NOT NULL THEN 1
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
@@ -39,8 +40,8 @@ h AS (
     equipment_id,
     timestamp_utc,
     occupancy_status,
+    has_occupancy,
     assessed,
-    MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
     CAST(CASE WHEN judged = 1 AND (rh < {{RH_LO}} OR rh > {{RH_HI}}) THEN 1 ELSE 0 END AS INT) AS band_fault
   FROM j
 ),

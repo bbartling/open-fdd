@@ -7,25 +7,32 @@
 -- With neither signal (no non-null occupancy_status for the equipment) the zone is
 -- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and
 -- covered_hours 0, never a clean pass. Unoccupied setback stays on VAV-2.
+-- Partial occupancy and zone temperature gaps use hold-asof (ADR-015); unknown samples are
+-- not faulted and not covered time (output_simple_cov).
 -- OFDD-065: do not reference supply_fan_command here. Zone-only parquet schemas
 -- often lack supply_fan_command; the rule is then → SKIPPED_MISSING_ROLES.
-WITH h AS (
+WITH {{> zone_occ_hold_asof}},
+h AS (
   SELECT
-    equipment_id,
-    timestamp_utc,
-    zone_air_temperature,
-    occupancy_status,
-    MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
-    CAST(CASE WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN 1 ELSE 0 END AS INT) AS band_fault
-  FROM history
-  WHERE zone_air_temperature IS NOT NULL
+    h.equipment_id,
+    h.timestamp_utc,
+    he.has_occupancy,
+    ha.occ_known,
+    ha.occ_unoccupied,
+    ha.zt_known AS zt_known,
+    ha.zone_air_temperature,
+    CAST(CASE WHEN ha.zt_known = 0 OR ha.zone_air_temperature IS NULL THEN 0
+      WHEN ha.zone_air_temperature < {{ZONE_T_LO}} OR ha.zone_air_temperature > {{ZONE_T_HI}} THEN 1
+      ELSE 0
+    END AS INT) AS band_fault
+  FROM history h
+  LEFT JOIN hold_equip he ON he.equipment_id = h.equipment_id
+  LEFT JOIN hold_asof ha ON ha.equipment_id = h.equipment_id AND ha.timestamp_utc = h.timestamp_utc
 ),
 base AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
+  SELECT equipment_id, timestamp_utc, zt_known AS cov_known,
     CAST(CASE
-{{> require_occupied_off}}
+{{> require_occupied_off_hold}}
       ELSE band_fault
     END AS INT) AS raw_fault
   FROM h
@@ -33,5 +40,5 @@ base AS (
 {{> elapsed_hold}},
 {{> confirm_streak}},
 {{> skip_required}},
-{{> final_confirmed}}
-{{> output_simple}}
+{{> final_confirmed_cov}}
+{{> output_simple_cov}}
