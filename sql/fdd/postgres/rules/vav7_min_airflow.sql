@@ -2,25 +2,8 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- vav7_min_airflow.sql — three pandas branches: under-min, fixed-high flow, high min SP.
 -- The under-min branch has no airflow floor (#1912): a box starved below its minimum is the fault, as in pandas.
--- Duplicate (equipment_id, timestamp_utc) rows are collapsed first (CTE d), as the pandas reference does.
 -- Rolling windows use poll-derived {{FIXED_FLOW_ROWS}} (1h sample count), matching pandas.
 WITH {{> run_proof_rp_status}},
-d AS (
-  -- One row per (equipment_id, timestamp_utc): the input contract is one row per timestamp, and the pandas reference
-  -- de-duplicates (keeps the last delivered row). SQL has no delivery order, so duplicate rows collapse per column
-  -- with MAX. Exact duplicate rows (a re-delivered poll, what the edge profile generates) give the same row as the
-  -- reference. MAX ignores NULLs, so a NULL in one copy takes the other copy's value.
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    MAX(operating_status) AS operating_status,
-    MAX(discharge_air_volume_flow_rate) AS discharge_air_volume_flow_rate,
-    MAX(discharge_air_volume_flow_rate_minimum) AS discharge_air_volume_flow_rate_minimum,
-    MAX(supply_fan_command) AS supply_fan_command,
-    MAX(supply_fan_operating_status) AS supply_fan_operating_status
-  FROM history
-  GROUP BY equipment_id, timestamp_utc
-),
 h AS (
   SELECT
     operating_status,
@@ -37,7 +20,7 @@ h AS (
       WHEN discharge_air_volume_flow_rate IS NOT NULL AND discharge_air_volume_flow_rate > {{VAV_AIRFLOW_PROOF_LPS}} THEN 1
       ELSE 0
     END AS fan_on
-  FROM d
+  FROM history
 ),
 rolled AS (
   SELECT

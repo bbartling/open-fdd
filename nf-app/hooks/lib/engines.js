@@ -498,6 +498,11 @@ async function createDuckDb(pack, opts = {}) {
           app.flushSync();
         } finally { app.closeSync(); }
       }
+      const { replaceHistoryDedup } = require("./history-dedup");
+      await replaceHistoryDedup(conn, cols, {
+        run: (sql) => conn.run(sql),
+        hasSensor: Boolean((input[TABLE_INPUT_KEY.sensor_history] || []).length),
+      });
       loaded = true;
     },
     /** sql: optional { sql, timeline_sql } re-rendered with tuning overrides (#1589); default the pack's. */

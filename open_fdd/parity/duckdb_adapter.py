@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
+from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql
+
 PACK_PG_PATH = Path(__file__).resolve().parents[1] / "data" / "pack-postgres.json"
 
 
@@ -120,6 +122,12 @@ class DuckDBAdapter:
                 columns = [[_cell_value(row, c) for row in rows] for c in spec]
                 unnest = ", ".join(f"UNNEST(${i + 1}::{duck_type[c['type']]}[])" for i, c in enumerate(spec))
                 self._conn.execute(f"INSERT INTO {table} ({names}) SELECT {unnest}", columns)
+            if table == "history" and rows:
+                select_sql = dedup_select_sql(spec)
+                self._conn.execute(f"CREATE OR REPLACE TABLE {table} AS {select_sql}")
+            elif table == "sensor_history" and rows:
+                select_sql = dedup_sensor_select_sql(spec)
+                self._conn.execute(f"CREATE OR REPLACE TABLE {table} AS {select_sql}")
             if self.parquet:
                 import tempfile
 
