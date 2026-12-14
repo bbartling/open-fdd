@@ -9458,7 +9458,7 @@
         },
         "mat_leak_delta": {
           "control": "slider",
-          "default": 1.111111,
+          "default": 0.5,
           "effect": "branch_sensitive",
           "effect_in_sql": true,
           "frontend_control": "slider",

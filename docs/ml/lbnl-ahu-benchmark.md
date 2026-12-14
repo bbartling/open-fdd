@@ -292,7 +292,7 @@ files that miss the strong tier are the slow ones: `oa_bias_4` (first run at 125
 | `damper_stuck_010` | OA damper stuck | yes | yes | 3.17 | ECON-4 +1692, OA-1 +1685, FC10 +1655 | FC11 | 37.0 % / 54.1 % |
 | `damper_stuck_075` | OA damper stuck | yes | no | 366.33 | FC10 +588 | AHU-SATDEV, FC11, FC8, SV-RATE, VLV-1 | 7.6 % / 10.2 % |
 | `coi_stuck_050` | Cooling valve stuck | yes | yes | 3.08 | FC8 +1696, VLV-1 +1558, FC14 +1412 | AHU-DUCTHI, FC9 | 37.1 % / 36.4 % |
-| `coi_leakage_050` | Cooling valve leaking | yes | no | 174.58 | FC8 +70 | - | 0.9 % / 5.6 % |
+| `coi_leakage_050` | Cooling valve leaking | yes | yes | 3.17 | VLV-1 +81, FC14 +42, FC8 +70 | - | 0.9 % / 5.6 % |
 
 False alarms on the fault-free file, top 10 of 12 rules above 0 h (`Off-schedule` = fan running while `SYS_CTL` reads
 0, about 490 h a year in the simulation). RESET-1 was 3071 h/yr (59.8 % of run hours, 315 episodes) before #1998;
