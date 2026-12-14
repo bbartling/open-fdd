@@ -1250,7 +1250,7 @@ def fc4(d, p, poll):
     if entered.empty:
         return _false(d.index)
     hourly = entered.groupby([entered.index.floor("1h"), entered["op"]]).size().unstack(fill_value=0)
-    flagged_hours = hourly[hourly > delta_os_max].any(axis=1).index
+    flagged_hours = hourly[(hourly > delta_os_max).any(axis=1)].index
     floor = ts.floor("1h")
     return pd.Series(floor.isin(flagged_hours), index=d.index)
 
