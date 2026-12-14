@@ -1712,8 +1712,9 @@
     "conformance": "standard",
     "note": "NF class valve-sensor carries no cool/heat, so this role binds on markers only."
    },
-   "rule_input": false,
+   "rule_input": true,
    "consumers": {
+    "open-fdd": "read",
     "nf-hvac-functional-test": "read"
    },
    "legacy_keys": [],
@@ -2723,8 +2724,9 @@
     "conformance": "standard",
     "note": "NF class valve-sensor carries no cool/heat, so this role binds on markers only. A parent that counts as airTerminalUnit does not bind it; there is no terminal-unit feedback role."
    },
-   "rule_input": false,
+   "rule_input": true,
    "consumers": {
+    "open-fdd": "read",
     "nf-hvac-functional-test": "read"
    },
    "legacy_keys": [],
@@ -3227,8 +3229,9 @@
     "binding_scope": "own",
     "conformance": "standard"
    },
-   "rule_input": false,
+   "rule_input": true,
    "consumers": {
+    "open-fdd": "read",
     "nf-hvac-functional-test": "read"
    },
    "legacy_keys": [],

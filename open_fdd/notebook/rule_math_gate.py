@@ -30,6 +30,8 @@ G("AHU-DUCTHI", "Not gated by run proof. The fan state is the status above 0.05,
   "unknown and the pressure itself must prove the fan runs (the third case of the equation).")
 G("AHU-SATDEV", f"{FAN_0} {HOLD_FAN}")
 G("AHU-SIMUL", FAN_U)
+for _r in ("AHU-OA-DMP-POS", "AHU-CLG-VLV-POS", "AHU-HTG-VLV-POS"):
+    G(_r, f"{FAN_0} Not gated by run proof.")
 G("CMD-1", "Not gated by run proof or by the fan: the command/status mismatch is itself the signal. Both points must be present at the sample.")
 G("COIL-PERF", FAN_U)
 G("FILTER-LOAD", "The supply fan must be on: its status above 0.05, else its command above 0.05; with neither point bound the fan is assumed on. "

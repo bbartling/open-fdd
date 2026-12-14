@@ -78,6 +78,10 @@
    "type": "double"
   },
   {
+   "name": "cooling_valve_position",
+   "type": "double"
+  },
+  {
    "name": "cooling_valve_position_command",
    "type": "double"
   },
@@ -146,6 +150,10 @@
    "type": "double"
   },
   {
+   "name": "heating_valve_position",
+   "type": "double"
+  },
+  {
    "name": "heating_valve_position_command",
    "type": "double"
   },
@@ -171,6 +179,10 @@
   },
   {
    "name": "operating_status",
+   "type": "double"
+  },
+  {
+   "name": "outdoor_air_intake_damper_position",
    "type": "double"
   },
   {
@@ -319,7 +331,10 @@
   }
  ],
  "confirm_min": {
+  "AHU-CLG-VLV-POS": 15.0,
   "AHU-DUCTHI": 5.0,
+  "AHU-HTG-VLV-POS": 15.0,
+  "AHU-OA-DMP-POS": 15.0,
   "AHU-SATDEV": 10.0,
   "AHU-SIMUL": 5.0,
   "AVG-ZONE-TEMP": 0.0,

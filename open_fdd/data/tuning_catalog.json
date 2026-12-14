@@ -281,6 +281,267 @@
       }
     },
     {
+      "confirm_seconds": 900,
+      "controls_without_sql_effect": [],
+      "delete_python_candidate": false,
+      "description": "OA damper command/feedback mismatch",
+      "equipment_kinds": [
+        "ahu"
+      ],
+      "optional_roles": [
+        "supply_fan_operating_status",
+        "supply_fan_command"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
+      ],
+      "pandas_function": "ahu_oa_damper_pos",
+      "parameters": {
+        "command_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "command_min",
+          "kind": "percent",
+          "label": "Minimum command or feedback",
+          "max": 100,
+          "min": 0,
+          "sql_placeholder": "COMMAND_MIN",
+          "step": 5.0,
+          "unit": "PERCENT"
+        },
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 120.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 1.0,
+          "unit": "MIN"
+        },
+        "position_error": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "position_error",
+          "kind": "percent",
+          "label": "Position error",
+          "max": 50.0,
+          "min": 5.0,
+          "sql_placeholder": "POSITION_ERROR",
+          "step": 5.0,
+          "unit": "PERCENT"
+        }
+      },
+      "parity_status": "match",
+      "placeholders": [
+        "COMMAND_MIN",
+        "CONFIRM_ROWS",
+        "FAN_ON_MIN",
+        "POLL_SECONDS",
+        "POSITION_ERROR"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [
+        "outdoor_air_intake_damper_position_command",
+        "outdoor_air_intake_damper_position"
+      ],
+      "rule_id": "AHU-OA-DMP-POS",
+      "sql_file": "ahu_oa_damper_pos.sql",
+      "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
+      "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
+    },
+    {
+      "confirm_seconds": 900,
+      "controls_without_sql_effect": [],
+      "delete_python_candidate": false,
+      "description": "Cooling valve command/feedback mismatch",
+      "equipment_kinds": [
+        "ahu"
+      ],
+      "optional_roles": [
+        "supply_fan_operating_status",
+        "supply_fan_command"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
+      ],
+      "pandas_function": "ahu_clg_valve_pos",
+      "parameters": {
+        "command_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "command_min",
+          "kind": "percent",
+          "label": "Minimum command or feedback",
+          "max": 100,
+          "min": 0,
+          "sql_placeholder": "COMMAND_MIN",
+          "step": 5.0,
+          "unit": "PERCENT"
+        },
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 120.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 1.0,
+          "unit": "MIN"
+        },
+        "position_error": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "position_error",
+          "kind": "percent",
+          "label": "Position error",
+          "max": 50.0,
+          "min": 5.0,
+          "sql_placeholder": "POSITION_ERROR",
+          "step": 5.0,
+          "unit": "PERCENT"
+        }
+      },
+      "parity_status": "match",
+      "placeholders": [
+        "COMMAND_MIN",
+        "CONFIRM_ROWS",
+        "FAN_ON_MIN",
+        "POLL_SECONDS",
+        "POSITION_ERROR"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [
+        "cooling_valve_position_command",
+        "cooling_valve_position"
+      ],
+      "rule_id": "AHU-CLG-VLV-POS",
+      "sql_file": "ahu_clg_valve_pos.sql",
+      "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
+      "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
+    },
+    {
+      "confirm_seconds": 900,
+      "controls_without_sql_effect": [],
+      "delete_python_candidate": false,
+      "description": "Heating valve command/feedback mismatch",
+      "equipment_kinds": [
+        "ahu"
+      ],
+      "optional_roles": [
+        "supply_fan_operating_status",
+        "supply_fan_command"
+      ],
+      "output_columns": [
+        "equipment_id",
+        "fault_hours",
+        "covered_hours",
+        "fault_pct"
+      ],
+      "pandas_function": "ahu_htg_valve_pos",
+      "parameters": {
+        "command_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "command_min",
+          "kind": "percent",
+          "label": "Minimum command or feedback",
+          "max": 100,
+          "min": 0,
+          "sql_placeholder": "COMMAND_MIN",
+          "step": 5.0,
+          "unit": "PERCENT"
+        },
+        "confirm_min": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "key": "confirm_min",
+          "kind": "duration_minutes",
+          "label": "Fault confirm delay",
+          "max": 120.0,
+          "min": 0.0,
+          "sql_placeholder": "CONFIRM_SECONDS",
+          "step": 1.0,
+          "unit": "MIN"
+        },
+        "position_error": {
+          "control": "slider",
+          "default": 15.0,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
+          "frontend_control": "slider",
+          "key": "position_error",
+          "kind": "percent",
+          "label": "Position error",
+          "max": 50.0,
+          "min": 5.0,
+          "sql_placeholder": "POSITION_ERROR",
+          "step": 5.0,
+          "unit": "PERCENT"
+        }
+      },
+      "parity_status": "match",
+      "placeholders": [
+        "COMMAND_MIN",
+        "CONFIRM_ROWS",
+        "FAN_ON_MIN",
+        "POLL_SECONDS",
+        "POSITION_ERROR"
+      ],
+      "port_status": "adapted_not_postgresql_execution_qualified",
+      "priority": "P1",
+      "required_roles": [
+        "heating_valve_position_command",
+        "heating_valve_position"
+      ],
+      "rule_id": "AHU-HTG-VLV-POS",
+      "sql_file": "ahu_htg_valve_pos.sql",
+      "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
+      "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
+    },
+    {
       "confirm_seconds": 0,
       "delete_python_candidate": false,
       "description": "Average zone temperature per equipment",

@@ -98,13 +98,15 @@ FAULT_RULES: dict[str, tuple[tuple[str, ...], str]] = {
         "OAT feeds the mixing envelope (FC2, FC3, XS-MIX), the economizer lockouts and OAT-vs-SAT-setpoint checks "
         "(FC9-FC11, ECON-1, ECON-2) and the OA-fraction estimate (ECON-4, OA-1) and DMP-1"),
     "OA damper stuck": (
-        ("ECON-1", "ECON-2", "DMP-1", "FC10"),
-        "economizer behavior (ECON-1 stuck closed, ECON-2 open when unfavorable), leakage (DMP-1) and MAT vs OAT at "
-        "full economizer (FC10). ECON-4 / OA-1 skip min-OA damper mode unless a design OA fraction is bound (#1999)"),
+        ("AHU-OA-DMP-POS", "ECON-1", "ECON-2", "DMP-1", "FC10"),
+        "command versus feedback when both are bound (AHU-OA-DMP-POS), plus economizer behavior (ECON-1 stuck closed, "
+        "ECON-2 open when unfavorable), leakage (DMP-1) and MAT vs OAT at full economizer (FC10). ECON-4 / OA-1 skip "
+        "min-OA damper mode unless a design OA fraction is bound (#1999)"),
     "Cooling valve stuck": (
-        ("VLV-1", "FC14", "COIL-PERF", "FC12", "FC13", "AHU-SATDEV", "FC8"),
-        "a valve held open (or part open) changes the coil delta-T against its command: VLV-1, FC14, COIL-PERF, SAT "
-        "against the blend (FC8, FC12) and against setpoint (FC13, AHU-SATDEV)"),
+        ("AHU-CLG-VLV-POS", "VLV-1", "FC14", "COIL-PERF", "FC12", "FC13", "AHU-SATDEV", "FC8"),
+        "command versus feedback when both are bound (AHU-CLG-VLV-POS), plus a valve held open (or part open) changing "
+        "coil delta-T against its command: VLV-1, FC14, COIL-PERF, SAT against the blend (FC8, FC12) and setpoint "
+        "(FC13, AHU-SATDEV)"),
     "Cooling valve leaking": (
         ("VLV-1", "FC14", "FC8"),
         "water through a closed valve cools the air with the command at 0: VLV-1 and FC14 (coil delta-T with the "

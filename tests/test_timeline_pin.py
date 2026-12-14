@@ -20,8 +20,9 @@ render_rule = bsp.render_rule
 PIN = json.loads((ROOT / "sql" / "fdd" / "timeline_pin.json").read_text(encoding="utf-8"))
 
 
-def test_pin_is_the_baseline_80_and_9():
-    assert len(PIN["timeline_rules"]) == 80 and len(PIN["no_timeline"]) == 9
+def test_pin_is_the_baseline_83_and_9():
+    # 80 + three AHU actuator cmd/fb rules (#2002).
+    assert len(PIN["timeline_rules"]) == 83 and len(PIN["no_timeline"]) == 9
     assert len(PIN["timeline_rules"]) == len(set(PIN["timeline_rules"]))
     assert not set(PIN["timeline_rules"]) & set(PIN["no_timeline"])
     assert all(reason.strip() for reason in PIN["no_timeline"].values())

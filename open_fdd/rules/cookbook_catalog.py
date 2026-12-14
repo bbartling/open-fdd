@@ -1075,8 +1075,8 @@ def fan_command_on(command: pd.Series) -> pd.Series:
 #: proof is the feeding unit's and the airflow proxy; the FCU rules never assumed a fan on.
 FAN_STATE_RULES = frozenset({
     "FC1", "FC2", "FC3", "FC4", "FC5", "FC6", "FC7", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13", "FC14", "FC15",
-    "AHU-SATDEV", "AHU-SIMUL", "ECON-1", "ECON-3", "ECON-4", "ECON-5", "ECON-6", "ECON-7", "DMP-1", "VLV-1", "OA-1",
-    "RESET-1", "HP-1", "COIL-PERF", "PID-HUNT-1",
+    "AHU-SATDEV", "AHU-SIMUL", "AHU-OA-DMP-POS", "AHU-CLG-VLV-POS", "AHU-HTG-VLV-POS", "ECON-1", "ECON-3", "ECON-4",
+    "ECON-5", "ECON-6", "ECON-7", "DMP-1", "VLV-1", "OA-1", "RESET-1", "HP-1", "COIL-PERF", "PID-HUNT-1",
 })
 
 
@@ -1938,6 +1938,31 @@ def fcu_damper_pos(d, p, poll):
     cmd = norm_cmd(d["damper_position_command"])
     pos = norm_cmd(d["damper_position"])
     return _fcu_fan_on(d) & (cmd >= _f(p, "command_min", 0.15)) & ((cmd - pos) > _f(p, "position_error", 0.15))
+
+
+def _ahu_actuator_cmd_fb_mismatch(d: pd.DataFrame, p: dict, poll: float, cmd_col: str, pos_col: str) -> pd.Series:
+    cmd = norm_cmd(d[cmd_col])
+    pos = norm_cmd(d[pos_col])
+    both = cmd.notna() & pos.notna()
+    peak = pd.concat([cmd, pos], axis=1).max(axis=1)
+    err = _f(p, "position_error", 0.15)
+    cmin = _f(p, "command_min", 0.15)
+    active = fan_on_mask(d) & both
+    return active & (peak >= cmin) & ((cmd - pos).abs() > err)
+
+
+def ahu_oa_damper_pos(d, p, poll):
+    return _ahu_actuator_cmd_fb_mismatch(
+        d, p, poll, "outdoor_air_intake_damper_position_command", "outdoor_air_intake_damper_position"
+    )
+
+
+def ahu_clg_valve_pos(d, p, poll):
+    return _ahu_actuator_cmd_fb_mismatch(d, p, poll, "cooling_valve_position_command", "cooling_valve_position")
+
+
+def ahu_htg_valve_pos(d, p, poll):
+    return _ahu_actuator_cmd_fb_mismatch(d, p, poll, "heating_valve_position_command", "heating_valve_position")
 
 
 def fcu_co2_damper(d, p, poll):
@@ -3135,6 +3160,27 @@ RULES: list[CookbookRule] = [
             OA_MIN_MARGIN_PARAM(),
             MIN_OA_DAMPER_PARAM(),
             CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=900),
+    CookbookRule("AHU-OA-DMP-POS", "AHU OA damper command/feedback mismatch", "ahu", ["ahu"],
+        ["outdoor_air_intake_damper_position_command", "outdoor_air_intake_damper_position"],
+        "Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; |command − feedback| > 15 percentage points.",
+        ahu_oa_damper_pos, params=[
+            CookbookParam("command_min", "Minimum command or feedback", "frac", 0.0, 1.0, 0.05, 0.15),
+            CookbookParam("position_error", "Position error", "frac", 0.05, 0.5, 0.05, 0.15),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
+    CookbookRule("AHU-CLG-VLV-POS", "AHU cooling valve command/feedback mismatch", "ahu", ["ahu"],
+        ["cooling_valve_position_command", "cooling_valve_position"],
+        "Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; |command − feedback| > 15 percentage points.",
+        ahu_clg_valve_pos, params=[
+            CookbookParam("command_min", "Minimum command or feedback", "frac", 0.0, 1.0, 0.05, 0.15),
+            CookbookParam("position_error", "Position error", "frac", 0.05, 0.5, 0.05, 0.15),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
+    CookbookRule("AHU-HTG-VLV-POS", "AHU heating valve command/feedback mismatch", "ahu", ["ahu"],
+        ["heating_valve_position_command", "heating_valve_position"],
+        "Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; |command − feedback| > 15 percentage points.",
+        ahu_htg_valve_pos, params=[
+            CookbookParam("command_min", "Minimum command or feedback", "frac", 0.0, 1.0, 0.05, 0.15),
+            CookbookParam("position_error", "Position error", "frac", 0.05, 0.5, 0.05, 0.15),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
     CookbookRule("DMP-1", "OA damper leakage", "ahu", ["ahu"],
         ["outdoor_air_intake_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command"], "Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.",
         dmp1, params=[CookbookParam("leak_delta", "Leak ΔT", "Δ°C", 0.277778, 3.333333, 0.277778, 1.111111), CONFIRM_PARAM()], confirm_seconds=900),

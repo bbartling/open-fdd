@@ -56,6 +56,7 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/final_confirmed.sql',
     f'{FRAGMENTS_REL}/final_confirmed_proof_active.sql',
     f'{FRAGMENTS_REL}/output_simple.sql',
+    f'{FRAGMENTS_REL}/output_simple_rp_fan.sql',
     f'{FRAGMENTS_REL}/output_gated.sql',
     f'{FRAGMENTS_REL}/output_gated_cov.sql',
 )
