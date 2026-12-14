@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 14
+GENERATOR_VERSION = 15
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -810,7 +810,8 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     ("CW-OPT-1", 0, 38.0, 2.0, {**_PLANT, "supply_condenser_water_temperature": 10.0, "weather_service_air_wet_bulb_temperature": 10.0}),
     ("FILTER-LOAD", 0, 41.0, 2.0, {**_FAN, "filter_air_pressure_delta": 400.0, "discharge_air_volume_flow_rate": 150.0}),
     # AHU-3, day 1
-    ("FC4", 2, 1.0, 3.0, {**_FAN, "outdoor_air_intake_damper_position_command": 0, "cooling_valve_position_command": _alt(0, 15)}),
+    ("FC4", 2, 1.0, 3.0, {**_FAN, "outdoor_air_intake_damper_position_command": 0, "cooling_valve_position_command": 0,
+                          "heating_valve_position_command": _alt(0, 50)}),
     ("PID-HUNT-1", 2, 5.5, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": _alt(20, 80)}),
     ("SHORT-CYCLE", 2, 9.0, 2.0, {"boiler_operating_status": _alt(1, 0), "heating_coil_outlet_air_temperature": 12.777778}),
     ("XS-COPY", 2, 12.0, 4.0, {**_FAN, "return_air_temperature": _ramp(21.0, 23.0, 24)}),

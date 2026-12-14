@@ -2277,6 +2277,36 @@ rules:
       kind: count
       frontend_control: slider
       sql_placeholder: DELTA_OS_MAX
+    econ_min_pos:
+      label: Economizer OA damper minimum (percent)
+      default: 5.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: ECON_MIN_POS
+    clg_inactive_max:
+      label: Cooling valve inactive max (percent)
+      default: 10.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: CLG_INACTIVE_MAX
+    htg_on_min:
+      label: Heating-command ON threshold
+      default: 1.0
+      min: 0.0
+      max: 25.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: HTG_ON_MIN
   legacy_parameters:
     aliases: {}
     retired:

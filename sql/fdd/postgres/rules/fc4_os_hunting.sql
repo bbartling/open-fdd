@@ -4,8 +4,8 @@
 -- ΔOS > ΔOSmax during the clock hour: count how many times the AHU *enters* each
 -- operating state within the hour and flag the whole hour when any state is
 -- entered more than DELTA_OS_MAX times.
--- Operating states: 1 = min OA, 2 = economizer, 3 = mechanical cooling, 4 = heating (#1907)
--- (0 = fan off, not counted).
+-- Operating states: 1 = min OA, 2 = economizer, 3 = economizer + mechanical, 4 = mechanical only, 5 = heating (#1907).
+-- (0 = fan off, not counted). Classification: postgres/fragments/fc4_operating_state.sql (same test as pandas fc4).
 WITH {{> run_proof_rp_fan}},
 rps AS (
   SELECT equipment_id, timestamp_utc, MAX(operating_status) AS operating_status
@@ -67,13 +67,7 @@ modes AS (
     h.equipment_id,
     h.timestamp_utc,
     DATE_TRUNC('hour', h.timestamp_utc) AS clock_hour,
-    CASE
-      WHEN COALESCE(fan_on, 0) = 0 THEN 0
-      WHEN clg IS NOT NULL AND clg > 0.1 THEN 3
-      WHEN oa_d IS NOT NULL AND oa_d > 0.5 THEN 2
-      WHEN htg IS NOT NULL AND htg > 0 THEN 4
-      ELSE 1
-    END AS op_mode,
+    {{> fc4_operating_state}} AS op_mode,
     mode_known,
     mode_on,
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN rps.operating_status > 0.05 THEN 1 ELSE 0 END AS proven
@@ -103,8 +97,9 @@ hourly_counts AS (
     clock_hour,
     SUM(CASE WHEN is_entry = 1 AND op_mode = 1 THEN 1 ELSE 0 END) AS entries_min_oa,
     SUM(CASE WHEN is_entry = 1 AND op_mode = 2 THEN 1 ELSE 0 END) AS entries_econ,
-    SUM(CASE WHEN is_entry = 1 AND op_mode = 3 THEN 1 ELSE 0 END) AS entries_mech,
-    SUM(CASE WHEN is_entry = 1 AND op_mode = 4 THEN 1 ELSE 0 END) AS entries_htg
+    SUM(CASE WHEN is_entry = 1 AND op_mode = 3 THEN 1 ELSE 0 END) AS entries_econ_mech,
+    SUM(CASE WHEN is_entry = 1 AND op_mode = 4 THEN 1 ELSE 0 END) AS entries_mech,
+    SUM(CASE WHEN is_entry = 1 AND op_mode = 5 THEN 1 ELSE 0 END) AS entries_htg
   FROM entries
   GROUP BY equipment_id, clock_hour
 ),
@@ -116,6 +111,7 @@ hourly AS (
     m.mode_on,
     COALESCE(hc.entries_min_oa, 0) AS entries_min_oa,
     COALESCE(hc.entries_econ, 0) AS entries_econ,
+    COALESCE(hc.entries_econ_mech, 0) AS entries_econ_mech,
     COALESCE(hc.entries_mech, 0) AS entries_mech,
     COALESCE(hc.entries_htg, 0) AS entries_htg
   FROM modes m
@@ -132,6 +128,7 @@ base AS (
       WHEN mode_on = 0 THEN 0
       WHEN entries_min_oa > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_econ > {{DELTA_OS_MAX}} THEN 1
+      WHEN entries_econ_mech > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_mech > {{DELTA_OS_MAX}} THEN 1
       WHEN entries_htg > {{DELTA_OS_MAX}} THEN 1
       ELSE 0

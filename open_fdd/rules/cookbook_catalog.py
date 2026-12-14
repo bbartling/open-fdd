@@ -1187,18 +1187,42 @@ def fc3(d, p, poll):
     return _gl36_fault(raw, d, p, poll)
 
 
-def fc4(d, p, poll):
-    """PID hunting — operating-state entry transitions per hour."""
-    delta_os_max = _f(p, "delta_os_max", 5.0)
+def _fc4_operating_state(d: pd.DataFrame, p: dict) -> pd.Series:
+    """GL36 FC4 state id per sample (0 fan off; 1–5 assessed states). Twin of fc4_operating_state.sql."""
+    econ_min = _f(p, "econ_min_pos", AHU_MIN_OA_DPR)
+    clg_inactive = _f(p, "clg_inactive_max", 0.1)
+    htg_on = _f(p, "htg_on_min", 0.01)
     htg = norm_cmd(d["heating_valve_position_command"]).fillna(0) if "heating_valve_position_command" in d else pd.Series(0.0, index=d.index)
     clg = norm_cmd(d["cooling_valve_position_command"]).fillna(0) if "cooling_valve_position_command" in d else pd.Series(0.0, index=d.index)
     fan = _fan(d)
     econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0) if "outdoor_air_intake_damper_position_command" in d else pd.Series(0.0, index=d.index)
-    modes = pd.DataFrame(index=d.index)
-    modes["heating"] = ((htg > 0) & (clg == 0) & (fan > 0) & (econ <= AHU_MIN_OA_DPR)).astype(int)
-    modes["econ_only"] = ((htg == 0) & (clg == 0) & (fan > 0) & (econ > AHU_MIN_OA_DPR)).astype(int)
-    modes["econ_mech"] = ((htg == 0) & (clg > 0) & (fan > 0) & (econ > AHU_MIN_OA_DPR)).astype(int)
-    modes["mech_only"] = ((htg == 0) & (clg > 0) & (fan > 0) & (econ <= AHU_MIN_OA_DPR)).astype(int)
+    on = fan > FAN_ON_MIN
+    htg_active = htg > htg_on
+    htg_inactive = htg <= htg_on
+    clg_active = clg >= clg_inactive
+    clg_inactive_mask = clg < clg_inactive
+    econ_hi = econ > econ_min
+    econ_lo = econ <= econ_min
+    return pd.Series(
+        np.select(
+            [
+                ~on,
+                on & htg_active & clg_inactive_mask & econ_lo,
+                on & htg_inactive & clg_inactive_mask & econ_hi,
+                on & htg_inactive & clg_active & econ_hi,
+                on & htg_inactive & clg_active & econ_lo,
+            ],
+            [0, 5, 2, 3, 4],
+            default=1,
+        ),
+        index=d.index,
+        dtype=int,
+    )
+
+
+def fc4(d, p, poll):
+    """PID hunting — operating-state entry transitions per hour."""
+    delta_os_max = _f(p, "delta_os_max", 5.0)
     # Loader moves timestamp into the DatetimeIndex — prefer index over a column.
     if isinstance(d.index, pd.DatetimeIndex):
         ts = pd.DatetimeIndex(d.index)
@@ -1208,6 +1232,7 @@ def fc4(d, p, poll):
         ts = pd.DatetimeIndex(to_utc_datetime(d["timestamp"], errors="coerce"))
     else:
         return _false(d.index)
+    op = _fc4_operating_state(d, p)
     proven = pd.Series(True, index=d.index)
     if float(p.get("require_run_proof", 1.0)) >= 0.5:
         # #1631: entries are counted over proven samples only (twin of fc4_os_hunting.sql): the sequence skips unproven
@@ -1217,11 +1242,15 @@ def fc4(d, p, poll):
         proof, _src = derive_run_proof(d)
         if proof is not None:
             proven = proof_on(proof).reindex(d.index).fillna(False).astype(bool)
-    sub = modes[proven.values]
-    entries = (sub.eq(1) & sub.shift().ne(1)).reindex(modes.index, fill_value=False)
-    entries.index = ts
-    hourly = entries.resample("1h").sum()
-    flagged_hours = hourly[(hourly > delta_os_max).any(axis=1)].index
+    op_proven = op.where(proven, np.nan)
+    prev = op_proven.shift()
+    is_entry = (op_proven != 0) & prev.notna() & (op_proven != prev)
+    tmp = pd.DataFrame({"entry": is_entry, "op": op_proven}, index=ts)
+    entered = tmp[tmp["entry"]]
+    if entered.empty:
+        return _false(d.index)
+    hourly = entered.groupby([entered.index.floor("1h"), entered["op"]]).size().unstack(fill_value=0)
+    flagged_hours = hourly[hourly > delta_os_max].any(axis=1).index
     floor = ts.floor("1h")
     return pd.Series(floor.isin(flagged_hours), index=d.index)
 
@@ -2455,6 +2484,8 @@ RULES: list[CookbookRule] = [
         "ΔOS > ΔOSmax during the prior 60-minute moving window.",
         fc4, params=[
             CookbookParam("delta_os_max", "Max mode changes/hr ΔOSmax (GL36 default 7)", "count", 1, 30, 1, 5, direction="fewer"),
+            ECON_MIN_PARAM(), CLG_INACTIVE_PARAM(),
+            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
             MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=3600,
         optional_roles=["operating_mode_status"]),
     CookbookRule("FC5", "SAT cold when heating commanded (GL36 D)", "ahu", ["ahu"],

@@ -1,4 +1,4 @@
-"""#1907: FC4 counts heating as an operating state in SQL, as pandas does (the SQL folded heating into minimum OA)."""
+"""#1907: FC4 GL36 operating-state classification matches in SQL and pandas (including heating vs minimum OA)."""
 from __future__ import annotations
 
 import dataclasses
