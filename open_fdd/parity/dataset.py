@@ -463,6 +463,12 @@ class Dataset:
             add({"site_id": site_id, "point_key": s["series_id"], "equipment_id": s["equipment_id"], "role": s["role"],
                  "kind": "numeric", "unit": s["unit"], "si_unit": _unit_for(scale), "scale": scale, "series": True},
                 by_equip.get(s["equipment_id"], []), s["role"])
+        if samples:
+            # Edge profile may repeat a stamp per point; SQL analytics joins on (point_key, t) once, as equip_frame ingest.
+            by_key: dict[tuple[str, str, int], tuple[str, str, int, float]] = {}
+            for row in samples:
+                by_key[(row[0], row[1], row[2])] = row
+            samples = sorted(by_key.values(), key=lambda r: (r[1], r[2]))
         return points, samples
 
     def to_engine_input(self) -> dict:
