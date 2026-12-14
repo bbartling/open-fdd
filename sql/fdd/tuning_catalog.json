@@ -76,8 +76,7 @@
       "priority": "P0",
       "required_roles": [
         "discharge_air_static_pressure",
-        "discharge_air_static_pressure_setpoint",
-        "supply_fan_command"
+        "discharge_air_static_pressure_setpoint"
       ],
       "rule_id": "AHU-DUCTHI",
       "sql_file": "ahu_ducthi.sql",

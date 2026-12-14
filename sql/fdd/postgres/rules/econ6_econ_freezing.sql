@@ -2,51 +2,16 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- econ6_econ_freezing.sql — Economizing in freezing weather
 -- Web dry-bulb: prefer equipment weather_service_air_temperature; else weather sidecar. Never BAS outdoor_air_intake_temperature.
-WITH rp AS (
-  -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
-  -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
-  -- Likewise with no supply-fan status and no supply-fan command bound at all (#1916): the fan state is unknown, never assumed on.
-  SELECT equipment_id,
-    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
-           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0 THEN 1 ELSE 0 END AS no_run_proof
-  FROM history
-  GROUP BY equipment_id
-),
--- #1642: the weather sidecar is joined as-of, per variable: the latest web sample at or before the history row, used for at
--- most WEB_ASOF_BOUND_SECONDS (web cadence + margin; the OAT-METEO join and pandas weather_on_grid). An exact timestamp
--- join left 2 of 3 rows without weather on a 5-min grid with 15-min weather, and those rows broke confirmation.
-wx_web_oa_t AS (
-  SELECT timestamp_utc AS ref_ts, ref_val
-  FROM (
-    SELECT timestamp_utc, MAX(weather_service_air_temperature) AS ref_val
-    FROM weather
-    WHERE weather_service_air_temperature IS NOT NULL
-    GROUP BY timestamp_utc
-  ) wx_web_oa_t_points
-),
-wx_web_oa_t_pos AS (
-  -- Window as-of (#1927): weather times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the
-  -- latest weather time at or before each history time (the old range join, without the nested loop).
-  SELECT timestamp_utc, asof_kind, MAX(CASE WHEN asof_kind = 0 THEN timestamp_utc END) OVER (ORDER BY timestamp_utc, asof_kind ROWS UNBOUNDED PRECEDING) AS ref_ts
-  FROM (
-    SELECT ref_ts AS timestamp_utc, 0 AS asof_kind FROM wx_web_oa_t
-    UNION ALL
-    SELECT DISTINCT timestamp_utc, 1 AS asof_kind FROM history
-  ) wx_web_oa_t_times
-),
-wx_web_oa_t_asof AS (
-  SELECT p.timestamp_utc, w.ref_ts, w.ref_val
-  FROM wx_web_oa_t_pos p
-  JOIN wx_web_oa_t w ON w.ref_ts = p.ref_ts
-  WHERE p.asof_kind = 1
-),
+WITH {{> run_proof_rp_fan}},
+{{> wx_oa_asof}},
+
 h AS (
   SELECT
     operating_status,
     h.equipment_id,
     h.timestamp_utc,
     COALESCE(h.weather_service_air_temperature,
-      CASE WHEN EXTRACT(EPOCH FROM (h.timestamp_utc - wx_web_oa_t.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wx_web_oa_t.ref_val END) AS weather_service_air_temperature,
+      CASE WHEN EXTRACT(EPOCH FROM (h.timestamp_utc - wx_oa.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wx_oa.ref_val END) AS weather_service_air_temperature,
     h.outdoor_air_intake_damper_position_command AS oa_d,
     h.supply_fan_command,
     h.supply_fan_operating_status,
@@ -56,8 +21,7 @@ h AS (
       ELSE NULL
     END AS fan_on
   FROM history h
-  LEFT JOIN wx_web_oa_t_asof wx_web_oa_t
-    ON wx_web_oa_t.timestamp_utc = h.timestamp_utc
+  LEFT JOIN wx_oa_asof wx_oa ON wx_oa.timestamp_utc = h.timestamp_utc
 ),
 started AS (
   -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only
@@ -91,45 +55,7 @@ base AS (
   FROM started
 ),
 {{> elapsed_hold}},
-lagged AS (
-  SELECT
-    *,
-    CASE
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-      THEN 0 ELSE 1
-    END AS is_new_streak
-  FROM elapsed_hold
-),
-grp AS (
-  SELECT
-    *,
-    SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
-  FROM lagged
-),
-ranked AS (
-  SELECT
-    *,
-    SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
-      ROWS UNBOUNDED PRECEDING
-    ) AS streak_elapsed
-  FROM grp
-),
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    proof_active,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
-SELECT
-  equipment_id,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN NULL ELSE SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN 0.0 ELSE SUM(held_seconds) / 3600.0 END AS covered_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN 0.0 ELSE SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS active_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN NULL ELSE COALESCE(100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END), 0.0), 0.0) END AS fault_pct
-FROM final
-GROUP BY equipment_id;
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed_proof_active}}
+{{> output_gated}}
