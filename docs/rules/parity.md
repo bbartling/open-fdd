@@ -17,8 +17,8 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 |---|---:|
 | SQL rules | **92** |
 | With a pandas twin | **86** |
-| Match on the synthetic suite | **84** |
-| Known divergence | **2** |
+| Match on the synthetic suite | **85** |
+| Known divergence | **1** |
 | SQL only (no twin) | **6** |
 
 **Units.** Parity is checked in SI. Imperial input is converted to SI at ingest, so SQL on imperial input equals SQL on SI input by
@@ -49,7 +49,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="chw-2"></a>[CHW-2](sql-cookbook.html#chw-2) | match |  |
 | <a id="chw-3"></a>[CHW-3](sql-cookbook.html#chw-3) | match |  |
 | <a id="chw-4"></a>[CHW-4](sql-cookbook.html#chw-4) | match |  |
-| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | known divergence | Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type); the SQL run signal is chiller or pump status or command above 0.05, and zone satisfaction comes from the zone when bound, else the AHU, above 0.5. It never reads a valve. Tracked in #1915 and #1916. |
+| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | match |  |
 | <a id="cmd-1"></a>[CMD-1](sql-cookbook.html#cmd-1) | match |  |
 | <a id="coil-perf"></a>[COIL-PERF](sql-cookbook.html#coil-perf) | match |  |
 | <a id="cw-apr-1"></a>[CW-APR-1](sql-cookbook.html#cw-apr-1) | match |  |
@@ -140,7 +140,6 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 
 | Rule | Scope | 4 equip x 3 d | 8 equip x 7 d (CI stress size) |
 |---|---|---|---|
-| [CHW-NOLOAD-1](#chw-noload-1) | all | 13.1667 h &plusmn; 0.01 | 4.5 h &plusmn; 0.01 |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
 

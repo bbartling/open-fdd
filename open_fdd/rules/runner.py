@@ -254,10 +254,9 @@ def _missing_rule_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
         return []
     if rule.id == "CHW-NOLOAD-1":
         from open_fdd.analytics.load_satisfaction import AHU_SAT_COL, ZONE_SAT_COL
-        from open_fdd.rules.economizer_weather import mechanical_proof_mask
+        from open_fdd.rules.economizer_weather import CHW_NOLOAD_PROOF_ROLES
 
-        run, kind = mechanical_proof_mask(df, equipment_type="CHILLER")
-        if not kind:
+        if not any(r in df.columns and df[r].notna().any() for r, _ in CHW_NOLOAD_PROOF_ROLES):
             return ["chiller_or_pump_proof"]
         has_zone = ZONE_SAT_COL in df.columns and df[ZONE_SAT_COL].notna().any()
         has_ahu = AHU_SAT_COL in df.columns and df[AHU_SAT_COL].notna().any()

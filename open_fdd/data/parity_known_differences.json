@@ -3,29 +3,6 @@
  "version": 1,
  "differences": [
   {
-   "rule": "CHW-NOLOAD-1",
-   "scope": "all",
-   "reason": "Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type); the SQL run signal is chiller or pump status or command above 0.05, and zone satisfaction comes from the zone when bound, else the AHU, above 0.5. It never reads a valve. Tracked in #1915 and #1916.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 4.5,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 13.1667,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 12.3794,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 10.0925,
-     "tol": 0.01
-    }
-   }
-  },
-  {
    "rule": "SV-RATE",
    "scope": "all",
    "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",
