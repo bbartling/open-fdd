@@ -26,7 +26,7 @@ def test_every_role_has_a_typed_history_column_and_scale():
 def test_contract_declares_metadata_relations_and_every_rule_relation():
     contract = load_contract()
     assert set(contract) == {
-        "history", "weather", "utility_interval", "utility_monthly", "sensor_history", "sweep_series",
+        "history", "input_point", "weather", "utility_interval", "utility_monthly", "sensor_history", "sweep_series",
     }
     # every declared relation is read by some rule, and no rule reads a relation the contract does not declare
     # (authorized_series / equipment were dropped in contract version 2: 0 of 77 rules read them)

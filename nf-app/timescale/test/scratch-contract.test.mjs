@@ -90,6 +90,7 @@ test("scratch DDL prepares and executes every PostgreSQL rule with SI fixtures",
   await insertRow("weather", { timestamp_utc: "2026-10-01T00:00:00Z", outdoor_air_intake_temperature: 20, weather_service_air_temperature: 20, weather_service_air_dew_point_temperature: 10 });
   await insertRow("utility_interval", { timestamp_utc: "2026-10-01T00:00:00Z", electric_energy: 1 });
   await insertRow("utility_monthly", { billing_period: "2026-10", electric_energy: 1 });
+  await insertRow("input_point", { equipment_id: "fixture-equipment", role: "outdoor_air_intake_temperature", point_id: "oat-fixture-1" });
   for (const [series_id, values] of [["sensor-1", [20, 20, 20]], ["sensor-2", [20, 75, 75]]]) {
     for (const [index, timestamp_utc] of ["00:00:00Z", "00:05:00Z", "00:10:00Z"].entries()) {
       await insertRow("sensor_history", {
