@@ -1635,7 +1635,7 @@ Cooling valve leakage
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 15 | 0 | 60 | min |
-| `mat_leak_delta` | SAT vs MAT leak ΔT | 0.5 | 0.277778 | 6.66667 | K |
+| `mat_leak_delta` | SAT vs MAT leak ΔT | 1.11111 | 0.277778 | 6.66667 | K |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
 | `sat_err` | SAT vs SP leak ΔT | 1.11111 | 0.277778 | 4.44444 | K |
 

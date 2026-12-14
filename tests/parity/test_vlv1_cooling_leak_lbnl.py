@@ -2,12 +2,15 @@
 
 Shipped default stays 1.11 K; lowering ``mat_leak_delta`` toward the leak signal on ``coi_leakage_050``
 can credit VLV-1 but also false-attributes ``oa_bias_4`` (MAT/SAT separation from mixing, not a leak).
+
+Tests skip when the LBNL SDAHU cache is missing (``open-fdd-ml download``).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from open_fdd.ml import lbnl, lbnl_control as ctl
@@ -48,7 +51,7 @@ def _leak_credited(mat_delta: float) -> bool:
         mask = (
             res.confirmed_fault.reindex(frame.index).fillna(False)
             if status == "FAULT" and res.confirmed_fault is not None
-            else __import__("pandas").Series(False, index=frame.index)
+            else pd.Series(False, index=frame.index)
         )
         runs[name] = {RULE: mask}
         on[name] = ctl.running(frame)
@@ -64,8 +67,6 @@ def _leak_credited(mat_delta: float) -> bool:
 
 def _false_attrib_vs_control(mat_delta: float, fault_file: str) -> bool:
     """≥24 h more than control on common run hours with a ≥1 h attributable run (not an expected rule for OAT bias)."""
-    import pandas as pd
-
     cache = _cache()
     step_h = 5 / 60
     min_samples = max(1, int(round(1.0 / step_h)))
