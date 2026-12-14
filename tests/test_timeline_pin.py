@@ -21,6 +21,7 @@ PIN = json.loads((ROOT / "sql" / "fdd" / "timeline_pin.json").read_text(encoding
 
 
 def test_pin_is_the_baseline_83_and_9():
+    # 80 + three AHU actuator cmd/fb rules (#2002).
     assert len(PIN["timeline_rules"]) == 83 and len(PIN["no_timeline"]) == 9
     assert len(PIN["timeline_rules"]) == len(set(PIN["timeline_rules"]))
     assert not set(PIN["timeline_rules"]) & set(PIN["no_timeline"])
