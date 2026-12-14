@@ -62,6 +62,12 @@ def test_every_survives_transpile_and_fails_on_sqlite():
     assert any(e.startswith("R -> sqlite: EVERY()") for e in rep["errors"]), rep["errors"]
 
 
+def test_sqlite_execute_probe_catches_a_function_sqlglot_leaves():
+    # Transpile is clean for SQLite; only executing the printed SQL shows GENERATE_SERIES is missing (#1896).
+    rep = port.check(_pack("SELECT GENERATE_SERIES(1, 2)"))
+    assert any("sqlite" in e and "GENERATE_SERIES" in e.upper() for e in rep["errors"]), rep["errors"]
+
+
 def test_deny_list_reads_the_ast_not_the_text():
     rep = port.check(_pack("SELECT 'BOOL_OR(x)' AS note /* BOOL_OR(x) */ FROM history"))
     assert rep["errors"] == []
