@@ -16,7 +16,7 @@
 // The weather table is a site-level input outside the core tables: the harness feeds the dataset's weather (as the PGlite
 // run does) so the verdict isolates the point / sample / result path.
 // Input JSON: { site_id, window: {from_ms, to_ms}, step_seconds, points, samples: {point_key: [[ts_ms], [value]]},
-//               si_history: {equipment_id: [rows]}, weather: [rows], history_columns }.
+//               si_history: {equipment_id: [rows]}, weather: [rows], input_point: [rows], history_columns }.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -244,6 +244,15 @@ try {
     await db.query(`DELETE FROM pg_temp.${table}`);
     await db.query(`INSERT INTO pg_temp.${table} (${cols.map((c) => `"${c.name}"`).join(", ")})
       SELECT ${cols.map(expr).join(", ")} FROM jsonb_array_elements($1::jsonb) r`, [JSON.stringify(rows)]);
+  }
+  const bindings = input.input_point || [];
+  if (pack.contract.input_point && bindings.length) {
+    await db.query("DELETE FROM pg_temp.input_point");
+    await db.query(
+      `INSERT INTO pg_temp.input_point (equipment_id, role, point_id)
+       SELECT equipment_id, role, point_id FROM jsonb_to_recordset($1::jsonb) AS r(equipment_id text, role text, point_id text)`,
+      [JSON.stringify(bindings)],
+    );
   }
   await db.query("ANALYZE pg_temp.history");
   const run = await ts.runRules(db, pack, ruleIds);
