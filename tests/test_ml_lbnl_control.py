@@ -8,8 +8,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from pathlib import Path
+
 from open_fdd.ml import lbnl, lbnl_control as ctl, lbnl_parity
 from open_fdd.ml.baseline import ahu_rule_ids
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "lbnl_sdahu"
+NORMAL_CSV = FIXTURE / "AHU_annual_2018-07-03_10.csv"
 
 STEP_H = 5 / 60
 IDX = pd.date_range("2018-01-01 00:00", periods=288 * 4, freq="5min", tz="UTC")  # 4 days
@@ -215,6 +220,27 @@ def test_dataset_from_frames_rows_and_series():
     assert ds.history[1].get("discharge_air_temperature") is None
     assert {s["role"] for s in ds.series} == {"discharge_air_temperature"}
     assert ds.history[1]["ts"] - ds.history[0]["ts"] == 300_000
+
+
+def test_dataset_from_frames_local_oat_weather_labeled():
+    frame = pd.DataFrame({"outdoor_air_intake_temperature": [5.0, 6.0], "supply_fan_command": [1.0, 1.0]}, index=IDX[:2])
+    ds = lbnl_parity.dataset_from_frames({"AHU-X": lbnl_parity.with_run_proof(frame)})
+    assert len(ds.weather) == 2
+    assert ds.meta.get("lbnl", {}).get("weather") == lbnl.LOCAL_OAT_AS_WEATHER_LABEL
+    assert "weather_service_air_temperature" in ds.weather[0]
+
+
+def test_local_oat_weather_enables_web_weather_rules_on_fixture():
+    from open_fdd.ml.baseline import run_rule_pack
+
+    frame = lbnl.load_sdahu_csv(NORMAL_CSV, profile="rules")
+    wx = lbnl.local_oat_weather_frame(frame)
+    assert wx is not None and wx.attrs["source"] == lbnl.LOCAL_OAT_AS_WEATHER_LABEL
+    without = run_rule_pack(frame)
+    with_wx = run_rule_pack(frame, weather=wx)
+    assert without.status.get("MECH-OAT-1", "").startswith("SKIPPED")
+    assert with_wx.status.get("MECH-OAT-1") in {"PASS", "FAULT"}
+    assert "web-outside-air-temp" not in with_wx.status.get("OAT-METEO", "")
 
 
 def test_cli_skip_sweeps_drops_the_four_slow_sweeps(monkeypatch, tmp_path, capsys):
