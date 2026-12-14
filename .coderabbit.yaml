@@ -1,0 +1,28 @@
+# CodeRabbit V2 (omit version or set version: 2). See https://docs.coderabbit.ai/reference/configuration
+reviews:
+  auto_review:
+    enabled: true
+    base_branches:
+      - "^release/.*$"
+  path_instructions:
+    - path: "sql/**"
+      instructions: |
+        Open-FDD fault rules (SQL is primary; pandas must stay in parity).
+        - Keep each rule body short and standalone; put long shared plumbing in reusable SQL fragments, not duplicated inline in every rule.
+        - Rules are data-model driven: inputs come from 223P role bindings (roles/openfdd-roles.json). Do not add site names, equipment names, point names, UUIDs, or LIKE filters on labels in rule SQL.
+        - Do not mask bad sensors: missing or unknown inputs must not be silently treated as passing; gaps should skip assessment or surface explicitly, not hide faults.
+        - SI math only inside rules; thresholds and outputs stay in SI per input_contract.json.
+        - Portable SQL only: no engine-specific forks; the same pack runs on DuckDB and Timescale.
+    - path: "**/*.ipynb"
+      instructions: |
+        Notebooks under docs or elsewhere should match project docs style: short, plain, no customer names.
+        - Examples that show rule SQL should use readable, pinned standalone .sql snippets where possible, not opaque generated-only references.
+        - Any pandas examples that mirror FDD rules must match the SQL twin (same semantics, SI units, and missing-data handling).
+        - Do not teach patterns that mask missing sensors or use site-specific point naming in rule logic.
+    - path: "docs/**"
+      instructions: |
+        Published docs (GitHub Pages): short, link instead of repeat; tables and examples preferred.
+        - Rule documentation is generated from sql/fdd via scripts/nf; do not suggest hand-editing generated rule pages under docs/rules/.
+        - Standalone .sql examples in docs should be readable and self-contained; cite SI units for thresholds and outputs.
+        - Align with AGENTS.md priorities: rules first, data model second; no stale versions or dead links.
+        - FDD content should reflect data-model-driven roles, no site-specific names in examples, and honest missing-data behavior (not silent pass).
