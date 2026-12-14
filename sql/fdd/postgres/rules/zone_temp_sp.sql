@@ -12,14 +12,12 @@
 -- A missing temperature or setpoint is unknown: never a fault. A NULL temperature row stays on the timeline (raw_fault 0, so
 -- it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas) but is not covered time.
 -- An equipment with no known temperature sample at all returns fault_hours NULL (pandas SKIPPED_MISSING_ROLES).
-WITH {{> occupancy_hold_asof}},
-h AS (
+WITH h AS (
   SELECT
     h.equipment_id,
     h.timestamp_utc,
-    oe.has_occupancy,
-    oa.occ_known,
-    oa.occ_unoccupied,
+    h.occupancy_status,
+    MAX(CASE WHEN h.occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY h.equipment_id) AS has_occupancy,
     h.zone_air_temperature,
     CASE WHEN h.zone_air_temperature IS NOT NULL THEN 1 ELSE 0 END AS temp_known,
     h.zone_cooling_air_temperature_setpoint,
@@ -28,8 +26,6 @@ h AS (
     CAST(CASE WHEN h.zone_air_temperature > COALESCE(h.zone_cooling_air_temperature_setpoint, h.zone_air_temperature_setpoint) + {{TEMP_TOL}}
      OR h.zone_air_temperature < COALESCE(h.zone_heating_air_temperature_setpoint, h.zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1 ELSE 0 END AS INT) AS band_fault
   FROM history h
-  LEFT JOIN occ_equip oe ON oe.equipment_id = h.equipment_id
-  LEFT JOIN occ_asof oa ON oa.equipment_id = h.equipment_id AND oa.timestamp_utc = h.timestamp_utc
 ),
 base AS (
   SELECT

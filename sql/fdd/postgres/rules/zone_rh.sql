@@ -13,12 +13,13 @@
 -- timeline (raw_fault 0, so it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas) but is
 -- not assessed, so not covered time. An equipment with no known humidity sample at all returns fault_hours NULL
 -- (pandas SKIPPED_MISSING_ROLES).
-WITH {{> occupancy_hold_asof}},
-j AS (
+WITH j AS (
   SELECT
     equipment_id,
     timestamp_utc,
+    occupancy_status,
     COALESCE(zone_air_relative_humidity, return_air_relative_humidity) AS rh,
+    MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
     CASE
       WHEN zone_air_relative_humidity IS NOT NULL THEN 1
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
@@ -36,16 +37,13 @@ j AS (
 ),
 h AS (
   SELECT
-    j.equipment_id,
-    j.timestamp_utc,
-    oe.has_occupancy,
-    oa.occ_known,
-    oa.occ_unoccupied,
-    j.assessed,
-    CAST(CASE WHEN j.judged = 1 AND (j.rh < {{RH_LO}} OR j.rh > {{RH_HI}}) THEN 1 ELSE 0 END AS INT) AS band_fault
+    equipment_id,
+    timestamp_utc,
+    occupancy_status,
+    has_occupancy,
+    assessed,
+    CAST(CASE WHEN judged = 1 AND (rh < {{RH_LO}} OR rh > {{RH_HI}}) THEN 1 ELSE 0 END AS INT) AS band_fault
   FROM j
-  LEFT JOIN occ_equip oe ON oe.equipment_id = j.equipment_id
-  LEFT JOIN occ_asof oa ON oa.equipment_id = j.equipment_id AND oa.timestamp_utc = j.timestamp_utc
 ),
 base AS (
   SELECT

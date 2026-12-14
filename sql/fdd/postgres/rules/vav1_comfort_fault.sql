@@ -7,12 +7,11 @@
 -- With neither signal (no non-null occupancy_status for the equipment) the zone is
 -- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and
 -- covered_hours 0, never a clean pass. Unoccupied setback stays on VAV-2.
--- has_occupancy and occupancy gaps use occupancy_hold_asof (ADR-015). Zone temperature gaps
--- use zone_temp_hold_asof; unknown samples are not faulted and not covered time.
+-- Partial occupancy and zone temperature gaps use hold-asof (ADR-015); unknown samples are
+-- not faulted and not covered time (output_simple_cov).
 -- OFDD-065: do not reference supply_fan_command here. Zone-only parquet schemas
 -- often lack supply_fan_command; the rule is then → SKIPPED_MISSING_ROLES.
-WITH {{> occupancy_hold_asof}},
-{{> zone_temp_hold_asof}},
+WITH {{> zone_occ_hold_asof}},
 h AS (
   SELECT
     h.equipment_id,
@@ -22,8 +21,7 @@ h AS (
     oa.occ_unoccupied,
     za.zt_known,
     za.zone_air_temperature,
-    CAST(CASE
-      WHEN za.zt_known = 0 OR za.zone_air_temperature IS NULL THEN 0
+    CAST(CASE WHEN za.zt_known = 0 OR za.zone_air_temperature IS NULL THEN 0
       WHEN za.zone_air_temperature < {{ZONE_T_LO}} OR za.zone_air_temperature > {{ZONE_T_HI}} THEN 1
       ELSE 0
     END AS INT) AS band_fault
@@ -36,9 +34,9 @@ base AS (
   SELECT
     equipment_id,
     timestamp_utc,
-    zt_known,
+    zt_known AS cov_known,
     CAST(CASE
-{{> require_occupied_off}}
+{{> require_occupied_off_hold}}
       ELSE band_fault
     END AS INT) AS raw_fault
   FROM h
@@ -46,25 +44,5 @@ base AS (
 {{> elapsed_hold}},
 {{> confirm_streak}},
 {{> skip_required}},
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    zt_known,
-    timestamp_utc,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
-SELECT
-  f.equipment_id,
-  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
-       WHEN SUM(f.zt_known) = 0 THEN NULL
-       ELSE SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
-  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN 0.0
-       ELSE SUM(CASE WHEN f.zt_known = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS covered_hours,
-  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
-       ELSE 100.0 * SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END)
-         / NULLIF(SUM(CASE WHEN f.zt_known = 1 THEN f.held_seconds ELSE 0.0 END), 0.0) END AS fault_pct
-FROM final f
-LEFT JOIN skip sk ON f.equipment_id = sk.equipment_id
-GROUP BY f.equipment_id;
+{{> final_confirmed_cov}}
+{{> output_simple_cov}}

@@ -71,12 +71,8 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
     if ingest == "sorted":
         df = df.sort_index(kind="stable")
         df = df[~df.index.duplicated(keep="last")]
-    # Declared history roles stay on the frame when all-NULL: bound-but-unknown (ADR-015), not a missing column.
-    # Weather may still supply web_* roles that are absent from equipment history.
-    declared = {rmap.get(c["name"], c["name"]) for c in ds.history_columns}
-    extra = [c for c in df.columns if c not in declared and not df[c].notna().any()]
-    if extra:
-        df = df.drop(columns=extra)
+    # an all-NULL column is a missing role (SQL carries it as typed NULL); weather may then supply web_* roles
+    df = df.loc[:, df.notna().any()]
     df.attrs["equipment_id"] = equip
     if any(c["name"] == "operating_status" for c in ds.history_columns):
         df.attrs["run_proof_resolved"] = True   # the dataset carries the resolved proof column (NULL = none bound)

@@ -1575,14 +1575,25 @@ def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
     return _unoccupied_series(d[col])
 
 
-def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
-    """Samples where the comfort band may be scored.
+def zone_comfort_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
+    """Occupied samples for ZONE-CO2-HI / ZONE-RH / ZONE-TEMP-SP (NULL occupancy is not unoccupied)."""
+    params = p or {}
+    if _f(params, "require_occupied", 1.0) < 0.5:
+        return pd.Series(True, index=d.index), "require_occupied_off"
+    occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
+    if occ_col is not None:
+        return (~_unoccupied_series(d[occ_col])).fillna(False), occ_col
+    sched = params.get("occupancy_schedule") if isinstance(params, dict) else None
+    if isinstance(sched, dict) and isinstance(d.index, pd.DatetimeIndex):
+        from open_fdd.analytics.occupancy import OccupancySchedule, occupied_mask
 
-    ``require_occupied`` defaults on. A mapped occupancy column or an Overview
-    weekly calendar (``occupancy_schedule``) keeps unoccupied hours off this
-    rule so night setback stays on VAV-2. With neither signal, the rule is not
-    assessed (``ungated_no_occ``).
-    """
+        mask = occupied_mask(d.index, OccupancySchedule.from_dict(sched))
+        return mask.reindex(d.index).fillna(False), "occupancy_schedule"
+    return pd.Series(False, index=d.index), "ungated_no_occ"
+
+
+def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
+    """Occupied samples for VAV-1 with occupancy hold-asof (ADR-015 partial gaps are unknown)."""
     params = p or {}
     if _f(params, "require_occupied", 1.0) < 0.5:
         return pd.Series(True, index=d.index), "require_occupied_off"
@@ -1590,7 +1601,7 @@ def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Serie
 
     occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
     if occ_col is not None:
-        state = held_input_state(d, occ_col, bound_when_all_null=True)
+        state = held_input_state(d, occ_col)
         if state is not None:
             known, carried = state
             return (known & ~_unoccupied_series(carried)).fillna(False), occ_col
@@ -1616,7 +1627,7 @@ def vav1(d, p, poll):
 
     lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 20.555556))
     hi = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_hi", 23.888889))
-    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll, bound_when_all_null=True)
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll)
     if state is None:
         return _false(d.index)
     known, zt = state
@@ -1635,7 +1646,7 @@ def _num_col(d: pd.DataFrame, name: str) -> pd.Series:
 def zone_co2_hi(d, p, poll):
     """ZONE-CO2-HI: zone CO2 above the indicator level while occupied (the VAV-1 occupancy rule)."""
     co2 = _num_col(d, "zone_air_co2")
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return co2.notna() & (co2 > _f(p, "co2_high_ppm", 1000.0)) & occupied
 
 
@@ -1649,7 +1660,7 @@ def zone_rh(d, p, poll):
     command = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else status * float("nan")
     fan_on = (status > FAN_ON_MIN).where(status.notna(), command > FAN_ON_MIN)
     judged = zone.notna() | fan_on.fillna(False).astype(bool)
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return rh.notna() & judged & ((rh < _f(p, "rh_lo", 30.0)) | (rh > _f(p, "rh_hi", 60.0))) & occupied
 
 
@@ -1663,7 +1674,7 @@ def zone_temp_sp(d, p, poll):
     lo = _num_col(d, "zone_heating_air_temperature_setpoint")
     hi = hi.where(hi.notna(), single)
     lo = lo.where(lo.notna(), single)
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return zt.notna() & ((zt > hi + tol) | (zt < lo - tol)) & occupied
 
 
@@ -2318,7 +2329,7 @@ def sched1(d, p, poll):
     base = unoccupied & fan_status_on(d["supply_fan_operating_status"])
     from open_fdd.rules.operational_gate import held_input_state
 
-    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll, bound_when_all_null=True)
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll)
     if state is None:
         return base
     known, zt = state

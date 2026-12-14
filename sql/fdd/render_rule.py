@@ -62,7 +62,10 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/fc4_operating_state.sql',
     f'{FRAGMENTS_REL}/mode_hold_asof.sql',
     f'{FRAGMENTS_REL}/zone_temp_hold_asof.sql',
-    f'{FRAGMENTS_REL}/occupancy_hold_asof.sql',
+    f'{FRAGMENTS_REL}/zone_occ_hold_asof.sql',
+    f'{FRAGMENTS_REL}/require_occupied_off_hold.sql',
+    f'{FRAGMENTS_REL}/final_confirmed_cov.sql',
+    f'{FRAGMENTS_REL}/output_simple_cov.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

@@ -285,19 +285,15 @@ def test_temp_sp_null_run_after_a_fault_ends_the_hold_at_the_null():
 
 
 def test_has_occupancy_spans_rows_with_null_readings():
-    """#2026 / #1951: equipment has occupancy history, but a gap after the hold window is unknown (not occupied).
-
-    ``has_occupancy`` stays 1 for the equipment. CO2 above threshold only faults while ``occ_known`` still carries
-    the last occupied sample within ``MODE_HOLD_SECONDS``.
-    """
+    """#2026: occupancy present only on NULL-input rows still counts as has_occupancy (SQL partition == pandas column-wide)."""
     per_hour = 3600 // 300
 
     def row(i):
-        # first hour: occupied but reading NULL; rest: high reading but occupancy missing
+        # first hour: occupied but reading NULL; rest: high reading but occupancy unbound
         if i < per_hour:
             return {"zone_air_co2": None, "occupancy_status": 1.0}
         return {"zone_air_co2": 1500.0, "occupancy_status": None}
 
     sql, pandas = _hours("ZONE-CO2-HI", per_row=row)
-    # After one hour without a new occupancy sample, high CO2 is no longer scored as occupied.
-    assert sql == pytest.approx(pandas, abs=0.02) and sql < 2.0, (sql, pandas)
+    # occupancy exists somewhere on the equipment, so the high-CO2 hours are assessed (and fault after confirm)
+    assert sql > 2.0 and sql == pytest.approx(pandas, abs=0.02), (sql, pandas)
