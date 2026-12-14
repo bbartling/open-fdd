@@ -3395,6 +3395,138 @@ rules:
       kind: temperature_difference
       frontend_control: slider
       sql_placeholder: OAT_RAT_GUARD
+- rule_id: AHU-OA-DMP-POS
+  equipment_kinds:
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'fan-gated screening; supply_fan_operating_status or supply_fan_command optional'
+  sql_file: ahu_oa_damper_pos.sql
+  pandas_function: ahu_oa_damper_pos
+  description: OA damper command/feedback mismatch
+  required_roles:
+  - outdoor_air_intake_damper_position_command
+  - outdoor_air_intake_damper_position
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: match
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    command_min:
+      label: Minimum command or feedback
+      default: 15.0
+      min: 0
+      max: 100
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: COMMAND_MIN
+    position_error:
+      label: Position error
+      default: 15.0
+      min: 5.0
+      max: 50.0
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: POSITION_ERROR
+- rule_id: AHU-CLG-VLV-POS
+  equipment_kinds:
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'fan-gated screening; supply_fan_operating_status or supply_fan_command optional'
+  sql_file: ahu_clg_valve_pos.sql
+  pandas_function: ahu_clg_valve_pos
+  description: Cooling valve command/feedback mismatch
+  required_roles:
+  - cooling_valve_position_command
+  - cooling_valve_position
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: match
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    command_min:
+      label: Minimum command or feedback
+      default: 15.0
+      min: 0
+      max: 100
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: COMMAND_MIN
+    position_error:
+      label: Position error
+      default: 15.0
+      min: 5.0
+      max: 50.0
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: POSITION_ERROR
+- rule_id: AHU-HTG-VLV-POS
+  equipment_kinds:
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'fan-gated screening; supply_fan_operating_status or supply_fan_command optional'
+  sql_file: ahu_htg_valve_pos.sql
+  pandas_function: ahu_htg_valve_pos
+  description: Heating valve command/feedback mismatch
+  required_roles:
+  - heating_valve_position_command
+  - heating_valve_position
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: match
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    command_min:
+      label: Minimum command or feedback
+      default: 15.0
+      min: 0
+      max: 100
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: COMMAND_MIN
+    position_error:
+      label: Position error
+      default: 15.0
+      min: 5.0
+      max: 50.0
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: POSITION_ERROR
 - rule_id: DMP-1
   equipment_kinds:
   - ahu

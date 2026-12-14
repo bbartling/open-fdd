@@ -334,6 +334,17 @@
    "binding_scope": "own",
    "scale": "boolean"
   },
+  "cooling_valve_position": {
+   "name": "cooling_valve_position",
+   "classes": [],
+   "markers": [
+    "cool",
+    "valve",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
   "cooling_valve_position_command": {
    "name": "cooling_valve_position_command",
    "classes": [
@@ -627,6 +638,23 @@
    "binding_scope": "own",
    "scale": "DEG_C"
   },
+  "heating_valve_position": {
+   "name": "heating_valve_position",
+   "classes": [],
+   "markers": [
+    "heat",
+    "valve",
+    "sensor"
+   ],
+   "forbid": [
+    "reheat"
+   ],
+   "equip_forbid": [
+    "airTerminalUnit"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
   "heating_valve_position_command": {
    "name": "heating_valve_position_command",
    "classes": [
@@ -730,6 +758,22 @@
    "markers": [],
    "binding_scope": "derived",
    "scale": "boolean"
+  },
+  "outdoor_air_intake_damper_position": {
+   "name": "outdoor_air_intake_damper_position",
+   "classes": [
+    "outside-damper-sensor"
+   ],
+   "markers": [
+    "outside",
+    "damper",
+    "sensor"
+   ],
+   "optional": [
+    "air"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
   },
   "outdoor_air_intake_damper_position_command": {
    "name": "outdoor_air_intake_damper_position_command",
@@ -2820,6 +2864,81 @@
     "oat_rat_guard": 1.222222
    },
    "operating_status": "gated"
+  },
+  {
+   "id": "AHU-OA-DMP-POS",
+   "description": "OA damper command/feedback mismatch",
+   "sql_file": "ahu_oa_damper_pos.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_damper_position_command",
+    "outdoor_air_intake_damper_position"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "command_min": 15.0,
+    "position_error": 15.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
+  },
+  {
+   "id": "AHU-CLG-VLV-POS",
+   "description": "Cooling valve command/feedback mismatch",
+   "sql_file": "ahu_clg_valve_pos.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "cooling_valve_position_command",
+    "cooling_valve_position"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "command_min": 15.0,
+    "position_error": 15.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
+  },
+  {
+   "id": "AHU-HTG-VLV-POS",
+   "description": "Heating valve command/feedback mismatch",
+   "sql_file": "ahu_htg_valve_pos.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "heating_valve_position_command",
+    "heating_valve_position"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "command_min": 15.0,
+    "position_error": 15.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
   },
   {
    "id": "DMP-1",

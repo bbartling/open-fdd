@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 13
+GENERATOR_VERSION = 14
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -788,6 +788,10 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     ("FCU-CLG-COIL", 0, 12.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "heating_valve_position_command": 0,
                                     "discharge_air_temperature": 24.0, "zone_air_temperature": 22.0}),
     ("FCU-DAMPER-POS", 0, 15.5, 2.0, {**_FAN, "damper_position_command": 80, "damper_position": 20}),
+    ("AHU-OA-DMP-POS", 0, 16.0, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": 80,
+                                       "outdoor_air_intake_damper_position": 20}),
+    ("AHU-CLG-VLV-POS", 0, 16.5, 2.0, {**_FAN, "cooling_valve_position_command": 80, "cooling_valve_position": 20}),
+    ("AHU-HTG-VLV-POS", 0, 17.0, 2.0, {**_FAN, "heating_valve_position_command": 80, "heating_valve_position": 20}),
     ("FCU-VALVE-PASS-HTG", 0, 18.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
                                           "discharge_air_temperature": 24.0, "zone_air_temperature": 20.0}),
     ("FC15", 0, 21.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,

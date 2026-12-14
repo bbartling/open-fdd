@@ -15,9 +15,9 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 
 | | Rules |
 |---|---:|
-| SQL rules | **89** |
-| With a pandas twin | **83** |
-| Match on the synthetic suite | **81** |
+| SQL rules | **92** |
+| With a pandas twin | **86** |
+| Match on the synthetic suite | **84** |
 | Known divergence | **2** |
 | SQL only (no twin) | **6** |
 
@@ -38,7 +38,10 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 
 | Rule | pandas SI vs SQL SI | Note |
 |---|---|---|
+| <a id="ahu-clg-vlv-pos"></a>[AHU-CLG-VLV-POS](sql-cookbook.html#ahu-clg-vlv-pos) | match |  |
 | <a id="ahu-ducthi"></a>[AHU-DUCTHI](sql-cookbook.html#ahu-ducthi) | match |  |
+| <a id="ahu-htg-vlv-pos"></a>[AHU-HTG-VLV-POS](sql-cookbook.html#ahu-htg-vlv-pos) | match |  |
+| <a id="ahu-oa-dmp-pos"></a>[AHU-OA-DMP-POS](sql-cookbook.html#ahu-oa-dmp-pos) | match |  |
 | <a id="ahu-satdev"></a>[AHU-SATDEV](sql-cookbook.html#ahu-satdev) | match |  |
 | <a id="ahu-simul"></a>[AHU-SIMUL](sql-cookbook.html#ahu-simul) | match |  |
 | <a id="avg-zone-temp"></a>[AVG-ZONE-TEMP](sql-cookbook.html#avg-zone-temp) | SQL only | aggregate or utility analytic, no pandas function |

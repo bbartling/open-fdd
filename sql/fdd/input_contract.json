@@ -108,6 +108,10 @@
       "scale": "boolean",
       "type": "double"
     },
+    "cooling_valve_position": {
+      "scale": "PERCENT",
+      "type": "double"
+    },
     "cooling_valve_position_command": {
       "scale": "PERCENT",
       "type": "double"
@@ -176,6 +180,10 @@
       "scale": "DEG_C",
       "type": "double"
     },
+    "heating_valve_position": {
+      "scale": "PERCENT",
+      "type": "double"
+    },
     "heating_valve_position_command": {
       "scale": "PERCENT",
       "type": "double"
@@ -202,6 +210,10 @@
     },
     "operating_status": {
       "scale": "boolean",
+      "type": "double"
+    },
+    "outdoor_air_intake_damper_position": {
+      "scale": "PERCENT",
       "type": "double"
     },
     "outdoor_air_intake_damper_position_command": {
@@ -434,6 +446,10 @@
           "type": "double",
           "role": "cooling_tower_fan_command"
         },
+        "cooling_valve_position": {
+          "type": "double",
+          "role": "cooling_valve_position"
+        },
         "cooling_valve_position_command": {
           "type": "double",
           "role": "cooling_valve_position_command"
@@ -502,6 +518,10 @@
           "type": "double",
           "role": "heating_coil_outlet_air_temperature"
         },
+        "heating_valve_position": {
+          "type": "double",
+          "role": "heating_valve_position"
+        },
         "heating_valve_position_command": {
           "type": "double",
           "role": "heating_valve_position_command"
@@ -529,6 +549,10 @@
         "operating_status": {
           "type": "double",
           "role": "operating_status"
+        },
+        "outdoor_air_intake_damper_position": {
+          "type": "double",
+          "role": "outdoor_air_intake_damper_position"
         },
         "outdoor_air_intake_damper_position_command": {
           "type": "double",

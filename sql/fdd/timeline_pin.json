@@ -2,7 +2,10 @@
  "version": 1,
  "note": "PR 1 safety net (5.1.1). timeline_rules are the exact rule IDs whose chart timeline the pack builder must derive; no_timeline maps each other rule to why it has none on purpose. scripts/nf/build_sql_pack.py fails when the pack disagrees with this file. Update it in the same change that adds a rule or gives one a timeline.",
  "timeline_rules": [
+  "AHU-CLG-VLV-POS",
   "AHU-DUCTHI",
+  "AHU-HTG-VLV-POS",
+  "AHU-OA-DMP-POS",
   "AHU-SATDEV",
   "AHU-SIMUL",
   "CHW-1",
@@ -96,8 +99,8 @@
  },
  "baseline": {
   "base_commit": "16b34032255f76fc4ff527c094c1b63f6f7085bd",
-  "rule_count": 89,
-  "timeline_count": 80,
+  "rule_count": 92,
+  "timeline_count": 83,
   "source_lines_total": 11336,
   "source_lines_median": 133,
   "distinct_output_column_lists": 12,
@@ -1149,6 +1152,41 @@
     ],
     "timeline": false
    }
+  }
+ },
+ "rules": {
+  "AHU-OA-DMP-POS": {
+   "sql_file": "ahu_oa_damper_pos.sql",
+   "source_lines": 22,
+   "output_columns": [
+    "equipment_id",
+    "fault_hours",
+    "covered_hours",
+    "fault_pct"
+   ],
+   "timeline": true
+  },
+  "AHU-CLG-VLV-POS": {
+   "sql_file": "ahu_clg_valve_pos.sql",
+   "source_lines": 22,
+   "output_columns": [
+    "equipment_id",
+    "fault_hours",
+    "covered_hours",
+    "fault_pct"
+   ],
+   "timeline": true
+  },
+  "AHU-HTG-VLV-POS": {
+   "sql_file": "ahu_htg_valve_pos.sql",
+   "source_lines": 22,
+   "output_columns": [
+    "equipment_id",
+    "fault_hours",
+    "covered_hours",
+    "fault_pct"
+   ],
+   "timeline": true
   }
  }
 }
