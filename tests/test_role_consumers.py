@@ -261,7 +261,7 @@ def test_every_rule_input_in_the_shipped_catalog_resolves():
     catalog = _json("nf-app/static/fdd-catalog.json")
     contract = _json("sql/fdd/input_contract.json")["roles"]
     rules = catalog["rules"]
-    assert len(rules) == 89
+    assert len(rules) == 92
     assert [r["id"] for r in rules] == [r["id"] for r in _json("sql/fdd/generated/fdd-catalog.json")["rules"]]
     names: set[str] = set()
     for rule in rules:
@@ -319,8 +319,13 @@ def test_units_py_supply_fan_command_is_boolean():
     assert DEFAULT_ROLE_UNITS["supply_fan_command"] == "bool"
 
 
-def test_box_plot_heating_valve_position_is_a_contract_only_feedback_role():
-    """BOX_ROLES reads history by role. heating_valve_position is a roles-file feedback role (PERCENT), not a rule
-    input, so it is not an input_contract column and needs no exemption."""
-    assert "heating_valve_position" in roles_by_name()
-    assert "heating_valve_position" not in _json("sql/fdd/input_contract.json")["roles"]
+def test_ahu_actuator_feedback_roles_are_rule_inputs():
+    """#2002: OA damper, cooling and heating valve position feedback roles drive AHU cmd/fb rules."""
+    contract = _json("sql/fdd/input_contract.json")["roles"]
+    for role in (
+        "outdoor_air_intake_damper_position",
+        "cooling_valve_position",
+        "heating_valve_position",
+    ):
+        assert role in roles_by_name()
+        assert role in contract
