@@ -1,6 +1,6 @@
 # SQL portability gate: every rule of the shipped pack must transpile from PostgreSQL to DuckDB, SQLite, Spark,
 # Databricks, Snowflake, BigQuery, Trino, ClickHouse and SQL Server (scripts/check_sql_portability.py, sqlglot pinned).
-# It proves the SQL translates, not that it runs; the execution legs are the parity workflows.
+# It proves the SQL translates; SQLite also runs the transpiled SQL for missing-function errors (#1896).
 name: SQL portability
 
 on:

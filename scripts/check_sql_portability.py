@@ -6,9 +6,11 @@ sql/fdd/generated/pack-postgres.json). The same check covers ``fault_correlation
 ships it (``sql/fdd/fault_correlation.sql``); its window keys are ``ts_start`` and ``ts_end``, already
 filtered ``IS NOT NULL``. This check parses each rendered rule with sqlglot and generates it for every
 target with ``unsupported_level=RAISE``, so a construct a target cannot express fails here instead of on a customer's
-warehouse. It proves the SQL translates. It does not prove that the translation runs or gives the same answer; that
-is the job of the execution legs (DuckDB, PostgreSQL, Timescale, and later SQLite and DataFusion). The deny-lists
-below close the cheapest part of that gap: functions a target is known to lack.
+warehouse. It proves the SQL translates. It does not prove that the translation gives the same answer; parity does.
+Targets in ``EXECUTE_TARGETS`` also run the transpiled SQL on an in-memory engine with empty scratch tables. Only
+``no such function`` / ``no such aggregate`` failures count (#1896); syntax and type errors are ignored because that
+leg is not a second transpile gate. The deny-lists below still catch functions a target is known to lack when sqlglot
+prints them without complaining.
 
     python scripts/check_sql_portability.py            # report and exit 1 on any failure
     python scripts/check_sql_portability.py --md out.md
@@ -43,6 +45,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import sqlite3
 import sys
 from collections import Counter
 from pathlib import Path
@@ -56,6 +60,11 @@ SQLGLOT_VERSION = "30.33.0"
 # Parquet, ClickHouse the column store, SQL Server the Microsoft shops, and DuckDB and SQLite the embedded engines.
 # MySQL is out of scope (owner, 2026-12-03).
 TARGETS = ("duckdb", "sqlite", "spark", "databricks", "snowflake", "bigquery", "trino", "clickhouse", "tsql")
+
+# After a clean sqlglot transpile, run the printed SQL here to catch functions the engine lacks that
+# sqlglot still prints (#1896). Only SQLite uses the stdlib driver in CI; extend when another target is cheap.
+EXECUTE_TARGETS = frozenset({"sqlite"})
+SQLITE_EXECUTE_MIN_VERSION = (3, 30, 0)
 
 HELPERS = {
     "try_double": "numeric cast that yields NULL instead of failing (helpers_sql); TRY_CAST(x AS DOUBLE) on most targets",
@@ -169,6 +178,37 @@ def check_analytics(folder: Path = ANALYTICS) -> list[str]:
     return errors
 
 
+def _pack_helper_sql_name(name: str) -> bool:
+    """True when SQLite reports a missing function the pack defines in helpers_sql (target must install it)."""
+    base = name.strip('"').lower().rsplit(".", 1)[-1]
+    return base in HELPERS
+
+
+def _sqlite_execute_probe(sql: str, contract: dict) -> str | None:
+    """Run sqlglot's SQLite SQL on empty scratch tables; return text when the engine lacks a function."""
+    if sqlite3.sqlite_version_info < SQLITE_EXECUTE_MIN_VERSION:
+        return None
+    db = sqlite3.connect(":memory:")
+    try:
+        for table, cols in contract.items():
+            decl = ", ".join(f'"{c["name"]}" {"TEXT" if c["type"] == "text" else "REAL"}' for c in cols)
+            db.execute(f"CREATE TABLE {table} ({decl})")
+        db.execute(sql)
+    except sqlite3.Error as exc:
+        msg = str(exc)
+        lower = msg.lower()
+        if "no such function" not in lower and "no such aggregate" not in lower:
+            return None
+        m = re.search(r"no such (?:aggregate )?function: ([^:]+)", msg, re.I)
+        fn = m.group(1).strip() if m else ""
+        if fn and _pack_helper_sql_name(fn):
+            return None
+        return msg
+    finally:
+        db.close()
+    return None
+
+
 def _function_names(tree) -> set[str]:
     """Function names (upper case) in a parsed statement; ``FILTER`` for an aggregate FILTER clause."""
     from sqlglot import exp
@@ -198,7 +238,7 @@ def _target_nulls_first(dialect, desc: bool) -> bool:
     return small != bool(desc)
 
 
-def statement_errors(name: str, sql: str, not_null_keys: dict) -> tuple[dict, list[str]]:
+def statement_errors(name: str, sql: str, not_null_keys: dict, contract: dict | None = None) -> tuple[dict, list[str]]:
     """Parse one PostgreSQL statement and transpile it. Returns the report entry and the failure lines."""
     import sqlglot
     from sqlglot import exp
@@ -249,6 +289,15 @@ def statement_errors(name: str, sql: str, not_null_keys: dict) -> tuple[dict, li
                 for fn in sorted(printed & deny.keys()):
                     entry["targets"][target] = f"denied: {fn}"
                     errors.append(f"{name} -> {target}: {fn}() is not available ({deny[fn]})")
+            if (
+                target in EXECUTE_TARGETS
+                and contract is not None
+                and entry["targets"].get(target) == "ok"
+            ):
+                run_err = _sqlite_execute_probe("\n".join(parts), contract) if target == "sqlite" else None
+                if run_err:
+                    entry["targets"][target] = f"execute: {run_err.splitlines()[0]}"
+                    errors.append(f"{name} -> {target}: {run_err.splitlines()[0]}")
         except Exception as exc:  # noqa: BLE001
             msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
             entry["targets"][target] = f"{type(exc).__name__}: {msg}"
@@ -259,14 +308,17 @@ def statement_errors(name: str, sql: str, not_null_keys: dict) -> tuple[dict, li
 def check(pack: dict) -> dict:
     import sqlglot
 
+    contract = pack.get("contract") or {}
     out = {"sqlglot": sqlglot.__version__, "targets": list(TARGETS), "rules": {}, "errors": []}
     for rid in sorted(pack["rules"]):
-        entry, errors = statement_errors(rid, pack["rules"][rid]["sql"], NOT_NULL_ORDER_KEYS)
+        entry, errors = statement_errors(rid, pack["rules"][rid]["sql"], NOT_NULL_ORDER_KEYS, contract)
         out["rules"][rid] = entry
         out["errors"] += errors
     extra = pack.get("fault_correlation_sql")
     if isinstance(extra, str) and extra.strip():
-        _, errors = statement_errors("fault_correlation", extra, {**NOT_NULL_ORDER_KEYS, **CORRELATION_ORDER_KEYS})
+        _, errors = statement_errors(
+            "fault_correlation", extra, {**NOT_NULL_ORDER_KEYS, **CORRELATION_ORDER_KEYS}, contract,
+        )
         out["errors"] += errors
     return out
 
