@@ -171,8 +171,7 @@ jobs:
         run: |
           set -o pipefail
           # ubuntu-latest (26.04) has no lxml wheel pip will use; python-docx builds it from source.
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --quiet -e ".[oracle,test]"
           python -m pytest tests/parity/test_timescale_parity.py -q -rs 2>&1 | tee "$RUNNER_TEMP/parity.log"
           if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/parity.log"; then echo "parity tests skipped: failing the lane"; exit 1; fi
