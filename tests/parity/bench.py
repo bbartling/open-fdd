@@ -31,8 +31,11 @@ from open_fdd.parity import generate  # noqa: E402
 
 DEFAULT_ENGINES = "duckdb-py,duckdb-parquet"
 DEFAULT_SIZES = "4x7,16x7,16x28"
+WEEKLY_SIZES = "16x28,32x28"
 TIMED_ENGINES = ("duckdb-py", "duckdb-parquet", "postgres")
 SCALING_FLAG = 1.5
+REGRESSION_TIME_RATIO = 1.15
+REGRESSION_SCALING_DELTA = 0.15
 
 
 def parse_sizes(text: str) -> list[tuple[int, int]]:
@@ -135,6 +138,126 @@ def markdown(report: dict, rows: list[dict], top: int) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _size_index(report: dict) -> dict[str, dict]:
+    return {s["label"]: s for s in report["sizes"]}
+
+
+def _rule_rows(report: dict) -> list[dict]:
+    if "rules" in report:
+        return report["rules"]
+    return summarize(report)
+
+
+def regression_warnings(
+    baseline: dict,
+    current: dict,
+    *,
+    time_ratio: float = REGRESSION_TIME_RATIO,
+    scaling_delta: float = REGRESSION_SCALING_DELTA,
+) -> list[dict]:
+    """Rules whose per-size time or end-to-end scaling rose beyond the thresholds (warnings only)."""
+    if baseline.get("profile") != current.get("profile") or baseline.get("seed") != current.get("seed"):
+        return [{
+            "kind": "meta",
+            "message": "baseline profile/seed differs from this run; times are not compared.",
+        }]
+    base_sizes = _size_index(baseline)
+    cur_sizes = _size_index(current)
+    warnings: list[dict] = []
+    for label in sorted(set(base_sizes) & set(cur_sizes)):
+        if base_sizes[label].get("dataset_hash") != cur_sizes[label].get("dataset_hash"):
+            warnings.append({
+                "kind": "meta",
+                "message": f"size {label}: dataset hash changed; per-rule times skipped for this size.",
+            })
+            continue
+        for engine in set(baseline.get("engines", [])) & set(current.get("engines", [])):
+            b_eng = base_sizes[label]["engines"].get(engine, {})
+            c_eng = cur_sizes[label]["engines"].get(engine, {})
+            rules = set(b_eng.get("rule_ms", {})) & set(c_eng.get("rule_ms", {}))
+            for rid in rules:
+                prev_ms = b_eng["rule_ms"][rid]
+                curr_ms = c_eng["rule_ms"][rid]
+                if prev_ms <= 0 or curr_ms <= 0:
+                    continue
+                ratio = curr_ms / prev_ms
+                if ratio >= time_ratio:
+                    warnings.append({
+                        "kind": "time",
+                        "engine": engine,
+                        "rule": rid,
+                        "size": label,
+                        "prev_ms": round(prev_ms, 1),
+                        "curr_ms": round(curr_ms, 1),
+                        "ratio": round(ratio, 3),
+                    })
+    base_rows = {(r["engine"], r["rule"]): r for r in _rule_rows(baseline)}
+    for row in _rule_rows(current):
+        key = (row["engine"], row["rule"])
+        prev = base_rows.get(key)
+        if not prev:
+            continue
+        p_sc, c_sc = prev.get("scaling"), row.get("scaling")
+        if p_sc is None or c_sc is None:
+            continue
+        delta = c_sc - p_sc
+        if delta >= scaling_delta:
+            warnings.append({
+                "kind": "scaling",
+                "engine": row["engine"],
+                "rule": row["rule"],
+                "prev_scaling": p_sc,
+                "curr_scaling": c_sc,
+                "delta": round(delta, 2),
+            })
+    warnings.sort(key=lambda w: (w.get("kind", ""), w.get("engine", ""), w.get("rule", ""), w.get("size", "")))
+    return warnings
+
+
+def regression_markdown(baseline: dict, current: dict, warnings: list[dict]) -> str:
+    lines = [
+        "## Regression vs previous weekly run",
+        "",
+        f"Baseline generated {baseline.get('generated', '?')}. This run {current.get('generated', '?')}.",
+        f"Time warning when ms ratio ≥ {REGRESSION_TIME_RATIO}; scaling when the smallest→largest ratio "
+        f"rises by ≥ {REGRESSION_SCALING_DELTA}. Warnings do not fail the job.",
+        "",
+    ]
+    meta = [w for w in warnings if w["kind"] == "meta"]
+    time_w = [w for w in warnings if w["kind"] == "time"]
+    scale_w = [w for w in warnings if w["kind"] == "scaling"]
+    if meta:
+        lines += ["**Notes**", *[f"- {w['message']}" for w in meta], ""]
+    if not time_w and not scale_w:
+        lines.append("No per-rule time or scaling regressions above the thresholds.")
+        return "\n".join(lines) + "\n"
+    if time_w:
+        lines += [
+            "### Slower rule times",
+            "",
+            "| Engine | Rule | Size | Prev ms | Curr ms | Ratio |",
+            "|---|---|---|---|---|---|",
+        ]
+        for w in time_w:
+            lines.append(
+                f"| {w['engine']} | {w['rule']} | {w['size']} | {w['prev_ms']} | {w['curr_ms']} | {w['ratio']} |"
+            )
+        lines.append("")
+    if scale_w:
+        lines += [
+            "### Worse scaling (smallest→largest size)",
+            "",
+            "| Engine | Rule | Prev | Curr | Δ |",
+            "|---|---|---|---|---|",
+        ]
+        for w in scale_w:
+            lines.append(
+                f"| {w['engine']} | {w['rule']} | {w['prev_scaling']} | {w['curr_scaling']} | {w['delta']} |"
+            )
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engines", default=DEFAULT_ENGINES, help=f"subset of {', '.join(TIMED_ENGINES)}")
@@ -145,6 +268,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--top", type=int, default=15, help="rules listed per engine in the markdown")
     ap.add_argument("--out", type=Path, help="write the JSON report here")
     ap.add_argument("--md", type=Path, help="write the markdown summary here (default: stdout)")
+    ap.add_argument("--baseline", type=Path, help="previous bench.json; append regression warnings to --md")
+    ap.add_argument(
+        "--regression-time-ratio",
+        type=float,
+        default=REGRESSION_TIME_RATIO,
+        help="warn when rule ms grows by this factor vs baseline (default: %(default)s)",
+    )
+    ap.add_argument(
+        "--regression-scaling-delta",
+        type=float,
+        default=REGRESSION_SCALING_DELTA,
+        help="warn when scaling rises by at least this much vs baseline (default: %(default)s)",
+    )
     args = ap.parse_args(argv)
 
     engines = [e.strip() for e in args.engines.split(",") if e.strip()]
@@ -181,6 +317,29 @@ def main(argv: list[str] | None = None) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     md = markdown(report, rows, args.top)
+    if args.baseline and args.baseline.is_file():
+        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+        warns = regression_warnings(
+            baseline,
+            report,
+            time_ratio=args.regression_time_ratio,
+            scaling_delta=args.regression_scaling_delta,
+        )
+        reg = regression_markdown(baseline, report, warns)
+        md += "\n" + reg
+        for w in warns:
+            if w["kind"] == "time":
+                print(
+                    f"REGRESSION time {w['engine']} {w['rule']} @{w['size']}: "
+                    f"{w['prev_ms']} -> {w['curr_ms']} ms (x{w['ratio']})",
+                    file=sys.stderr,
+                )
+            elif w["kind"] == "scaling":
+                print(
+                    f"REGRESSION scaling {w['engine']} {w['rule']}: "
+                    f"{w['prev_scaling']} -> {w['curr_scaling']} (Δ{w['delta']})",
+                    file=sys.stderr,
+                )
     if args.md:
         args.md.parent.mkdir(parents=True, exist_ok=True)
         args.md.write_text(md, encoding="utf-8")

@@ -36,6 +36,21 @@ def _report():
     }
 
 
+def test_regression_warns_on_slower_time_and_worse_scaling():
+    base = _report()
+    cur = _report()
+    cur["sizes"][0]["engines"]["duckdb-py"]["rule_ms"]["A"] = 1.0
+    cur["sizes"][1]["engines"]["duckdb-py"]["rule_ms"]["A"] = 40.0
+    cur["rules"] = bench.summarize(cur)
+    warns = bench.regression_warnings(base, cur, time_ratio=1.5, scaling_delta=0.1)
+    kinds = {w["kind"] for w in warns}
+    assert "scaling" in kinds
+    cur["sizes"][1]["engines"]["duckdb-py"]["rule_ms"]["B"] = 30.0
+    warns = bench.regression_warnings(base, cur, time_ratio=1.15, scaling_delta=10.0)
+    time_b = [w for w in warns if w["kind"] == "time" and w["rule"] == "B"]
+    assert time_b and time_b[0]["size"] == "4x1"
+
+
 def test_summary_orders_by_largest_time_and_flags_superlinear_rules():
     rep = _report()
     rows = bench.summarize(rep)
