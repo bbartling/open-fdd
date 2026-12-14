@@ -2873,7 +2873,7 @@
     "require_run_proof": 1.0,
     "confirm_seconds": 900.0,
     "sat_err": 1.111111,
-    "mat_leak_delta": 0.5
+    "mat_leak_delta": 1.111111
    },
    "operating_status": "gated"
   },

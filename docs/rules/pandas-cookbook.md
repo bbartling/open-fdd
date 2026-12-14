@@ -1485,7 +1485,7 @@ Cooling valve ≤ 5% AND (SAT &lt; discharge_air_temperature_setpoint − sat_er
 | Parameter | Label | Default | Min | Max | SI unit |
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 15 | 0 | 60 | min |
-| `mat_leak_delta` | SAT vs MAT leak ΔT | 0.5 | 0.277778 | 6.66667 | Δ°C |
+| `mat_leak_delta` | SAT vs MAT leak ΔT | 1.11111 | 0.277778 | 6.66667 | Δ°C |
 | `sat_err` | SAT vs SP leak ΔT | 1.11111 | 0.277778 | 4.44444 | Δ°C |
 
 **Outputs**

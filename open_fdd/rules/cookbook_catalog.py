@@ -2282,7 +2282,7 @@ def vlv1(d, p, poll):
     Fan proven-on is enforced by the VLV-1 operational gate when supply_fan_operating_status/supply_fan_command exist.
     """
     sat_err = _f(p, "sat_err", 1.111111)
-    mat_delta = _f(p, "mat_leak_delta", 0.5)
+    mat_delta = _f(p, "mat_leak_delta", 1.111111)
     clg = norm_cmd(d["cooling_valve_position_command"]).fillna(0)
     closed = clg <= 0.05
     discharge_air_temperature = pd.to_numeric(d["discharge_air_temperature"], errors="coerce")
@@ -3149,7 +3149,7 @@ RULES: list[CookbookRule] = [
         vlv1,
         params=[
             CookbookParam("sat_err", "SAT vs SP leak ΔT", "Δ°C", 0.277778, 4.444444, 0.277778, 1.111111),
-            CookbookParam("mat_leak_delta", "SAT vs MAT leak ΔT", "Δ°C", 0.277778, 6.666667, 0.277778, 0.5),
+            CookbookParam("mat_leak_delta", "SAT vs MAT leak ΔT", "Δ°C", 0.277778, 6.666667, 0.277778, 1.111111),
             CONFIRM_PARAM(),
         ],
         optional_roles=["mixed_air_temperature", "supply_fan_operating_status", "supply_fan_command"],

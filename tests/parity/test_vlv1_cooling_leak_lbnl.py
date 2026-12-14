@@ -1,8 +1,7 @@
-"""VLV-1 default vs LBNL cooling-valve leak (#2003).
+"""VLV-1 mat_leak_delta study on LBNL data (#2003).
 
-The SDAHU ``coi_leakage_*`` files model a 10-50 % leak with the valve command at zero. The MAT-SAT
-separation is often under 1 K, so the old 2 °F (1.11 K) ``mat_leak_delta`` default missed long
-attributable runs; 0.5 K catches the leak with no false alarms on the fault-free year.
+Shipped default stays 1.11 K; lowering ``mat_leak_delta`` toward the leak signal on ``coi_leakage_050``
+can credit VLV-1 but also false-attributes ``oa_bias_4`` (MAT/SAT separation from mixing, not a leak).
 """
 
 from __future__ import annotations
@@ -15,9 +14,9 @@ from open_fdd.ml import lbnl, lbnl_control as ctl
 from open_fdd.parity.pandas_ref import pandas_rule_result
 
 RULE = "VLV-1"
-FILES = ("AHU_annual.csv", "coi_leakage_050_annual.csv")
+FILES = ("AHU_annual.csv", "coi_leakage_050_annual.csv", "oa_bias_4_annual.csv")
 OLD_MAT = 1.111111
-NEW_MAT = 0.5
+TUNE_LOW = 0.6
 
 
 def _cache() -> Path:
@@ -28,26 +27,21 @@ def _cache() -> Path:
     return cache
 
 
-def _hours(mat_delta: float) -> dict[str, float]:
+def _hours(mat_delta: float, name: str) -> float:
     cache = _cache()
-    out = {}
-    for name in FILES:
-        frame = lbnl.load_sdahu_csv(cache / name, profile="rules")
-        frame.attrs["equipment_id"] = "AHU-1"
-        h, status, res = pandas_rule_result(
-            RULE, frame, None, 300.0, {"mat_leak_delta": mat_delta},
-        )
-        out[name] = float(h or 0.0)
-        if name != FILES[0]:
-            assert status == "FAULT" and res.confirmed_fault is not None
-    return out
+    frame = lbnl.load_sdahu_csv(cache / name, profile="rules")
+    frame.attrs["equipment_id"] = "AHU-1"
+    h, status, res = pandas_rule_result(RULE, frame, None, 300.0, {"mat_leak_delta": mat_delta})
+    if name != "AHU_annual.csv":
+        assert status == "FAULT" and res.confirmed_fault is not None
+    return float(h or 0.0)
 
 
-def _credited(mat_delta: float) -> bool:
+def _leak_credited(mat_delta: float) -> bool:
     cache = _cache()
     runs, on = {}, {}
     params = {"mat_leak_delta": mat_delta}
-    for name in FILES:
+    for name in ("AHU_annual.csv", "coi_leakage_050_annual.csv"):
         frame = lbnl.load_sdahu_csv(cache / name, profile="rules")
         frame.attrs["equipment_id"] = "AHU-1"
         _, status, res = pandas_rule_result(RULE, frame, None, 300.0, params)
@@ -68,11 +62,40 @@ def _credited(mat_delta: float) -> bool:
     return bool(row["credited"])
 
 
-def test_lbnl_leak_mat_default_credits_expected_rule():
-    old = _hours(OLD_MAT)
-    new = _hours(NEW_MAT)
-    assert old["AHU_annual.csv"] == 0.0
-    assert new["AHU_annual.csv"] == 0.0
-    assert new["coi_leakage_050_annual.csv"] - new["AHU_annual.csv"] > old["coi_leakage_050_annual.csv"] - old["AHU_annual.csv"]
-    assert not _credited(OLD_MAT)
-    assert _credited(NEW_MAT)
+def _false_attrib_vs_control(mat_delta: float, fault_file: str) -> bool:
+    """≥24 h more than control on common run hours with a ≥1 h attributable run (not an expected rule for OAT bias)."""
+    import pandas as pd
+
+    cache = _cache()
+    step_h = 5 / 60
+    min_samples = max(1, int(round(1.0 / step_h)))
+    masks = {}
+    on = {}
+    for name in ("AHU_annual.csv", fault_file):
+        frame = lbnl.load_sdahu_csv(cache / name, profile="rules")
+        frame.attrs["equipment_id"] = "AHU-1"
+        _, status, res = pandas_rule_result(RULE, frame, None, 300.0, {"mat_leak_delta": mat_delta})
+        masks[name] = (
+            res.confirmed_fault.reindex(frame.index).fillna(False)
+            if status == "FAULT" and res.confirmed_fault is not None
+            else pd.Series(False, index=frame.index)
+        )
+        on[name] = ctl.running(frame)
+    idx = on["AHU_annual.csv"].index.intersection(on[fault_file].index)
+    common = ctl._bool(on[fault_file], idx) & ctl._bool(on["AHU_annual.csv"], idx)
+    f = ctl._bool(masks[fault_file], idx) & common
+    b = ctl._bool(masks["AHU_annual.csv"], idx) & common
+    attr = f & ~b
+    delta = ctl.hours(f, step_h) - ctl.hours(b, step_h)
+    return bool(delta >= 24 and ctl.run_starts(attr, min_samples))
+
+
+def test_shipped_default_does_not_credit_leak_on_lbnl():
+    assert _hours(OLD_MAT, "AHU_annual.csv") == 0.0
+    assert not _leak_credited(OLD_MAT)
+
+
+def test_site_tuning_can_credit_leak_but_oat_bias_false_attrib():
+    assert _leak_credited(TUNE_LOW)
+    assert not _false_attrib_vs_control(OLD_MAT, "oa_bias_4_annual.csv")
+    assert _false_attrib_vs_control(TUNE_LOW, "oa_bias_4_annual.csv")
