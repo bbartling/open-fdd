@@ -7,13 +7,8 @@
        AND has_occupancy = 0
       THEN 0
       WHEN {{REQUIRE_OCCUPIED}} >= 0.5
-       AND occupancy_status IS NOT NULL
-       AND (
-         LOWER(trim(CAST(occupancy_status AS VARCHAR))) IN
-           ('unoccupied','unocc','off','false','night','standby','setback','no')
-         OR (
-           fdd.try_double(trim(CAST(occupancy_status AS VARCHAR))) IS NOT NULL
-           AND fdd.try_double(trim(CAST(occupancy_status AS VARCHAR))) <= 0.05
-         )
-       )
+       AND occ_known = 0
+      THEN 0
+      WHEN {{REQUIRE_OCCUPIED}} >= 0.5
+       AND occ_unoccupied = 1
       THEN 0

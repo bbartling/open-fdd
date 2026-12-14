@@ -87,8 +87,8 @@ def test_mode_off_is_clear_in_sql_and_pandas(rule):
 
 @pytest.mark.parametrize("rule", sorted(FAULT))
 def test_mode_not_bound_is_ungated(rule):
-    # also the whole-column-missing case: an all-NULL column is no bound role in either engine (the pandas frame drops it,
-    # SQL sees only NULL), so the fan alone gates
+    # also the whole-column-null case: an all-NULL operating_mode_status column is not a bound role in either engine,
+    # so the fan alone gates (#1946; equip_frame keeps declared all-NULL roles, sched1/zone rules read them as unknown)
     sql, covered, pandas, _ = _agree(rule, lambda k: None)
     assert pandas > 0 and sql > 0
 

@@ -12,20 +12,24 @@
 -- A missing temperature or setpoint is unknown: never a fault. A NULL temperature row stays on the timeline (raw_fault 0, so
 -- it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas) but is not covered time.
 -- An equipment with no known temperature sample at all returns fault_hours NULL (pandas SKIPPED_MISSING_ROLES).
-WITH h AS (
+WITH {{> occupancy_hold_asof}},
+h AS (
   SELECT
-    equipment_id,
-    timestamp_utc,
-    occupancy_status,
-    zone_air_temperature,
-    CASE WHEN zone_air_temperature IS NOT NULL THEN 1 ELSE 0 END AS temp_known,
-    zone_cooling_air_temperature_setpoint,
-    zone_heating_air_temperature_setpoint,
-    zone_air_temperature_setpoint,
-    MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
-    CAST(CASE WHEN zone_air_temperature > COALESCE(zone_cooling_air_temperature_setpoint, zone_air_temperature_setpoint) + {{TEMP_TOL}}
-     OR zone_air_temperature < COALESCE(zone_heating_air_temperature_setpoint, zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1 ELSE 0 END AS INT) AS band_fault
-  FROM history
+    h.equipment_id,
+    h.timestamp_utc,
+    oe.has_occupancy,
+    oa.occ_known,
+    oa.occ_unoccupied,
+    h.zone_air_temperature,
+    CASE WHEN h.zone_air_temperature IS NOT NULL THEN 1 ELSE 0 END AS temp_known,
+    h.zone_cooling_air_temperature_setpoint,
+    h.zone_heating_air_temperature_setpoint,
+    h.zone_air_temperature_setpoint,
+    CAST(CASE WHEN h.zone_air_temperature > COALESCE(h.zone_cooling_air_temperature_setpoint, h.zone_air_temperature_setpoint) + {{TEMP_TOL}}
+     OR h.zone_air_temperature < COALESCE(h.zone_heating_air_temperature_setpoint, h.zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1 ELSE 0 END AS INT) AS band_fault
+  FROM history h
+  LEFT JOIN occ_equip oe ON oe.equipment_id = h.equipment_id
+  LEFT JOIN occ_asof oa ON oa.equipment_id = h.equipment_id AND oa.timestamp_utc = h.timestamp_utc
 ),
 base AS (
   SELECT

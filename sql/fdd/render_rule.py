@@ -60,6 +60,9 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/output_gated.sql',
     f'{FRAGMENTS_REL}/output_gated_cov.sql',
     f'{FRAGMENTS_REL}/fc4_operating_state.sql',
+    f'{FRAGMENTS_REL}/mode_hold_asof.sql',
+    f'{FRAGMENTS_REL}/zone_temp_hold_asof.sql',
+    f'{FRAGMENTS_REL}/occupancy_hold_asof.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

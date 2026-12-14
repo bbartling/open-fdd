@@ -6,30 +6,34 @@
 -- (zone already satisfied → optimal-start / bad schedule signal).
 -- When zone_air_temperature is absent from history, the runner injects NULL zone_air_temperature (optional role)
 -- so behavior matches pandas “no zone → base only”.
+-- A NULL zone sample is unknown (ADR-015): hold the last reading for MODE_HOLD_SECONDS, then not assessed.
 -- Portable occupancy: literal 'unoccupied' OR numeric/boolean falsey (0 / 0.0 / false).
-WITH base AS (
+WITH {{> zone_temp_hold_asof}},
+base AS (
   SELECT
-    equipment_id,
-    timestamp_utc,
-        CAST(CASE
-          WHEN occupancy_status IS NULL OR supply_fan_operating_status IS NULL THEN 0
-          WHEN supply_fan_operating_status > {{FAN_ON_MIN}}
+    h.equipment_id,
+    h.timestamp_utc,
+    CAST(CASE
+          WHEN h.occupancy_status IS NULL OR h.supply_fan_operating_status IS NULL THEN 0
+          WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}}
             AND (
-              LOWER(trim(CAST(occupancy_status AS VARCHAR))) IN
+              LOWER(trim(CAST(h.occupancy_status AS VARCHAR))) IN
                 ('unoccupied','unocc','off','false','night','standby','setback','no')
               OR (
-                fdd.try_double(trim(CAST(occupancy_status AS VARCHAR))) IS NOT NULL
-                AND fdd.try_double(trim(CAST(occupancy_status AS VARCHAR))) <= 0.05
+                fdd.try_double(trim(CAST(h.occupancy_status AS VARCHAR))) IS NOT NULL
+                AND fdd.try_double(trim(CAST(h.occupancy_status AS VARCHAR))) <= 0.05
               )
             )
-            AND (
-              zone_air_temperature IS NULL
-              OR (zone_air_temperature >= {{ZONE_T_LO}} AND zone_air_temperature <= {{ZONE_T_HI}})
-            )
+            AND ze.has_reading > 0
+            AND za.zt_known = 1
+            AND za.zone_air_temperature >= {{ZONE_T_LO}}
+            AND za.zone_air_temperature <= {{ZONE_T_HI}}
           THEN 1
           ELSE 0
         END AS INT) AS raw_fault
-  FROM history
+  FROM history h
+  LEFT JOIN zt_equip ze ON ze.equipment_id = h.equipment_id
+  LEFT JOIN zt_asof za ON za.equipment_id = h.equipment_id AND za.timestamp_utc = h.timestamp_utc
 ),
 {{> elapsed_hold}},
 {{> confirm_streak}},

@@ -1557,11 +1557,8 @@ def _vav_air_on(d: pd.DataFrame, flow_min: float) -> pd.Series:
     return pd.Series(True, index=d.index)
 
 
-def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
-    col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns), None)
-    if col is None:
-        return _false(d.index)
-    occ_raw = d[col]
+def _unoccupied_series(occ_raw: pd.Series) -> pd.Series:
+    """Portable unoccupied test on one occupancy column (labels or numeric <= 0.05)."""
     occ_str = occ_raw.astype(str).str.strip().str.lower()
     label_unocc = occ_str.isin(
         {"unoccupied", "unocc", "off", "false", "night", "standby", "setback", "no"}
@@ -1569,6 +1566,13 @@ def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
     occ_num = pd.to_numeric(occ_raw, errors="coerce")
     numeric_unocc = occ_num.notna() & (occ_num <= 0.05)
     return label_unocc | numeric_unocc
+
+
+def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
+    col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns), None)
+    if col is None:
+        return _false(d.index)
+    return _unoccupied_series(d[col])
 
 
 def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
@@ -1582,8 +1586,14 @@ def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Serie
     params = p or {}
     if _f(params, "require_occupied", 1.0) < 0.5:
         return pd.Series(True, index=d.index), "require_occupied_off"
-    if any(c in d.columns and d[c].notna().any() for c in ("occupancy_status", "occ_mode", "occ-mode")):
-        return (~_unoccupied_mask(d)).fillna(False), "occupancy_status"
+    from open_fdd.rules.operational_gate import held_input_state
+
+    occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
+    if occ_col is not None:
+        state = held_input_state(d, occ_col, bound_when_all_null=True)
+        if state is not None:
+            known, carried = state
+            return (known & ~_unoccupied_series(carried)).fillna(False), occ_col
     sched = params.get("occupancy_schedule") if isinstance(params, dict) else None
     if isinstance(sched, dict) and isinstance(d.index, pd.DatetimeIndex):
         from open_fdd.analytics.occupancy import OccupancySchedule, occupied_mask
@@ -1602,11 +1612,17 @@ def _zone_comfort_band(p: dict | None, role_units: dict | None = None) -> tuple[
 
 def vav1(d, p, poll):
     """Comfort band during occupied hours when a schedule or occ column is set."""
+    from open_fdd.rules.operational_gate import held_input_state
+
     lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 20.555556))
     hi = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_hi", 23.888889))
-    zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll, bound_when_all_null=True)
+    if state is None:
+        return _false(d.index)
+    known, zt = state
+    zt = pd.to_numeric(zt, errors="coerce")
     occupied, _src = vav1_occupied_mask(d, p)
-    return zt.notna() & ((zt < lo) | (zt > hi)) & occupied
+    return known & ((zt < lo) | (zt > hi)) & occupied
 
 
 def _num_col(d: pd.DataFrame, name: str) -> pd.Series:
@@ -2300,12 +2316,16 @@ def sched1(d, p, poll):
     numeric_unocc = occ_num.notna() & (occ_num <= 0.05)
     unoccupied = label_unocc | numeric_unocc
     base = unoccupied & fan_status_on(d["supply_fan_operating_status"])
-    if "zone_air_temperature" not in d.columns or d["zone_air_temperature"].notna().sum() == 0:
+    from open_fdd.rules.operational_gate import held_input_state
+
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll, bound_when_all_null=True)
+    if state is None:
         return base
+    known, zt = state
+    zt = pd.to_numeric(zt, errors="coerce")
     lo = _f(p, "comfort_low", 20.555556)
     hi = _f(p, "comfort_high", 23.888889)
-    zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
-    in_band = zt.isna() | ((zt >= lo) & (zt <= hi))   # a NULL sample is unknown, not outside the band (as the SQL)
+    in_band = known & (zt >= lo) & (zt <= hi)
     return base & in_band
 
 

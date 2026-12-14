@@ -9,16 +9,20 @@
 -- fault, not covered time. A NULL row stays on the timeline
 -- (raw_fault 0, so it breaks the streak and ends the previous sample's hold at its own timestamp, as pandas).
 -- An equipment with no known CO2 sample at all returns fault_hours NULL (pandas SKIPPED_MISSING_ROLES).
-WITH h AS (
+WITH {{> occupancy_hold_asof}},
+h AS (
   SELECT
-    equipment_id,
-    timestamp_utc,
-    occupancy_status,
-    zone_air_co2,
-    CASE WHEN zone_air_co2 IS NOT NULL THEN 1 ELSE 0 END AS co2_known,
-    MAX(CASE WHEN occupancy_status IS NOT NULL THEN 1 ELSE 0 END) OVER (PARTITION BY equipment_id) AS has_occupancy,
-    CAST(CASE WHEN zone_air_co2 > {{CO2_HIGH_PPM}} THEN 1 ELSE 0 END AS INT) AS band_fault
-  FROM history
+    h.equipment_id,
+    h.timestamp_utc,
+    oe.has_occupancy,
+    oa.occ_known,
+    oa.occ_unoccupied,
+    h.zone_air_co2,
+    CASE WHEN h.zone_air_co2 IS NOT NULL THEN 1 ELSE 0 END AS co2_known,
+    CAST(CASE WHEN h.zone_air_co2 > {{CO2_HIGH_PPM}} THEN 1 ELSE 0 END AS INT) AS band_fault
+  FROM history h
+  LEFT JOIN occ_equip oe ON oe.equipment_id = h.equipment_id
+  LEFT JOIN occ_asof oa ON oa.equipment_id = h.equipment_id AND oa.timestamp_utc = h.timestamp_utc
 ),
 base AS (
   SELECT

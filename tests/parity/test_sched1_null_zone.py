@@ -1,8 +1,4 @@
-"""#1924: SCHED-1 with a NULL zone temperature scores the same in SQL and pandas.
-
-The unoccupied-runtime test (unoccupied and fan on) does not need the zone temperature. The comfort band only
-narrows it where a zone reading exists, so a NULL reading (the whole series, or single samples) never clears it.
-"""
+"""#1951 / #1924: SCHED-1 with NULL or partial zone temperature is not assessed (unknown), SQL == pandas."""
 from __future__ import annotations
 
 import dataclasses
@@ -45,14 +41,21 @@ def _hours(zone):
     return sql, float(pandas or 0.0)
 
 
-def test_whole_series_null_zone_faults_in_both():
+def test_whole_series_null_zone_is_not_assessed_in_both():
     sql, pandas = _hours(lambda i: None)
-    assert pandas > 0 and sql > 0
+    assert sql == 0.0 and pandas == 0.0
+
+
+def test_some_null_zone_samples_are_not_assessed_in_both():
+    """NULL samples are not in-band; only contiguous known in-band unoccupied fan time can fault."""
+    sql_cont, pandas_cont = _hours(lambda i: IN_BAND)
+    sql, pandas = _hours(lambda i: None if i % 3 == 0 else IN_BAND)
     assert sql == pytest.approx(pandas, abs=0.02)
+    assert sql < sql_cont and pandas < pandas_cont
 
 
-def test_some_null_zone_samples_still_fault_in_both():
-    sql, pandas = _hours(lambda i: None if i % 3 == 0 else IN_BAND)   # a NULL sample is unknown, not outside the band
+def test_continuous_in_band_unoccupied_fan_still_faults_in_both():
+    sql, pandas = _hours(lambda i: IN_BAND)
     assert pandas > 0 and sql > 0
     assert sql == pytest.approx(pandas, abs=0.02)
 
