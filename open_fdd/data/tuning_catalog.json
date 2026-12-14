@@ -362,6 +362,9 @@
       "rule_id": "AHU-OA-DMP-POS",
       "sql_file": "ahu_oa_damper_pos.sql",
       "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
       "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
     },
     {
@@ -446,6 +449,9 @@
       "rule_id": "AHU-CLG-VLV-POS",
       "sql_file": "ahu_clg_valve_pos.sql",
       "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
       "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
     },
     {
@@ -530,6 +536,9 @@
       "rule_id": "AHU-HTG-VLV-POS",
       "sql_file": "ahu_htg_valve_pos.sql",
       "operating_status": "exempt",
+      "internal_constants": {
+        "REQUIRE_RUN_PROOF": 0
+      },
       "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
     },
     {
