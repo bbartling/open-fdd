@@ -64,17 +64,23 @@ def _oat_series(df: pd.DataFrame) -> pd.Series | None:
     return None
 
 
-def _reference_equipment(bindings: dict[str, str], frames: Mapping[str, pd.DataFrame], point_id: str) -> str | None:
-    """Binder with the most history rows for ``point_id`` (tie: lexicographic equipment_id)."""
-    counts: list[tuple[int, str]] = []
-    for eid, pid in bindings.items():
-        if pid != point_id or eid not in frames:
-            continue
-        counts.append((len(frames[eid]), eid))
-    if not counts:
-        return None
-    counts.sort(key=lambda x: (-x[0], x[1]))
-    return counts[0][1]
+def _active_binders(
+    bindings: dict[str, str],
+    frames: Mapping[str, pd.DataFrame],
+    point_id: str,
+    *,
+    n_equip: int,
+) -> list[str]:
+    """Equipment whose history for ``point_id`` includes at least one non-NULL OAT sample."""
+    bound = [eid for eid, pid in bindings.items() if pid == point_id and eid in frames]
+    if n_equip <= 1:
+        return bound
+    active = []
+    for eid in bound:
+        oat = _oat_series(frames[eid])
+        if oat is not None and oat.notna().any():
+            active.append(eid)
+    return active if active else bound
 
 
 def point_frame_for_oat(
@@ -85,15 +91,12 @@ def point_frame_for_oat(
     weather: pd.DataFrame | None = None,
     n_equip: int = 1,
 ) -> pd.DataFrame | None:
-    """One UTC-indexed frame for ``point_id``: merged timestamps from every bound equipment, OAT from each row."""
+    """One UTC-indexed frame for ``point_id``: merged timestamps from active bound equipment."""
     oat_parts: list[pd.Series] = []
     own_web_parts: list[pd.Series] = []
     index_parts: list[pd.Index] = []
-    ref_eid = _reference_equipment(bindings, frames, point_id) if n_equip > 1 else None
-    ref_index: pd.Index | None = frames[ref_eid].index if ref_eid else None
-    for eid, pid in sorted(bindings.items()):
-        if pid != point_id or eid not in frames:
-            continue
+    use_eids = _active_binders(bindings, frames, point_id, n_equip=n_equip)
+    for eid in sorted(use_eids):
         df = frames[eid]
         index_parts.append(df.index)
         oat = _oat_series(df)
@@ -103,24 +106,15 @@ def point_frame_for_oat(
             own_web_parts.append(pd.to_numeric(df[WEB_ROLE], errors="coerce"))
     if not oat_parts or not index_parts:
         return None
-    combined = pd.concat(oat_parts, axis=1)
+    combined = pd.concat(oat_parts, axis=1, sort=True)
     oa = combined.max(axis=1, skipna=True)
-    if n_equip > 1:
-        n_reporting = pd.concat(
-            [pd.Series(1, index=s.index, dtype="float64") for s in oat_parts], axis=1,
-        ).sum(axis=1, min_count=0)
-        on_ref = oa.index.isin(ref_index) if ref_index is not None else pd.Series(False, index=oa.index)
-        keep = oa.notna() | (n_reporting > 1) | (oa.isna() & on_ref)
-        oa = oa[keep]
-        if oa.empty:
-            return None
-    else:
+    if n_equip <= 1:
         full_index = index_parts[0]
         for idx in index_parts[1:]:
             full_index = full_index.union(idx)
         oa = oa.reindex(full_index.sort_values())
-        if oa.notna().sum() == 0:
-            return None
+    if oa.notna().sum() == 0:
+        return None
     out = pd.DataFrame({OAT_ROLE: oa})
     if n_equip <= 1 and own_web_parts:
         out[WEB_ROLE] = pd.concat(own_web_parts, axis=1).max(axis=1)

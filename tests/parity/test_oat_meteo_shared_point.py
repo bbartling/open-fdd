@@ -161,7 +161,90 @@ def test_shared_oat_offset_grid_peer_null_oat_sql_matches_pandas():
         ad.close()
     pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][ids[0]]["pandas"] or 0.0)
     assert sql_h == pytest.approx(pandas_h, abs=0.02)
-    assert sql_h > 3.0
+    assert sql_h == pytest.approx(3.75, abs=0.02)
+
+
+@pytest.mark.parametrize("valued_first", [True, False])
+def test_shared_oat_offset_peer_null_independent_of_equipment_id_order(valued_first):
+    """NULL-only offset peer must not shrink fault hours; id order must not matter."""
+    ds, ids = _shared_dataset(2)
+    half = ds.step_seconds // 2
+    if valued_first:
+        valued, peer = ids[0], ids[1]
+    else:
+        valued, peer = ids[1], ids[0]
+    rows_v = [dict(r) for r in ds.history if r["equipment_id"] == valued]
+    rows_p = [
+        {
+            "equipment_id": peer,
+            "ts": r["ts"] + half,
+            "outdoor_air_intake_temperature": None,
+            "weather_service_air_temperature": r.get("weather_service_air_temperature"),
+        }
+        for r in rows_v
+    ]
+    ds = dataclasses.replace(ds, history=rows_v + rows_p)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_h = float(ad.run(["OAT-METEO"])["OAT-METEO"][0]["fault_hours"] or 0.0)
+    finally:
+        ad.close()
+    pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][valued]["pandas"] or 0.0)
+    assert sql_h == pytest.approx(pandas_h, abs=0.02)
+    assert sql_h == pytest.approx(3.75, abs=0.02)
+
+
+def test_shared_oat_offset_peer_null_denser_grid_sql_matches_pandas():
+    """Four× denser offset peer rows with only NULL must not change SQL vs pandas fault hours."""
+    ds, ids = _shared_dataset(2)
+    quarter = ds.step_seconds // 4
+    rows_a = [dict(r) for r in ds.history if r["equipment_id"] == ids[0]]
+    rows_b = []
+    for r in rows_a:
+        for k in range(1, 4):
+            rows_b.append({
+                "equipment_id": ids[1],
+                "ts": r["ts"] + quarter * k,
+                "outdoor_air_intake_temperature": None,
+                "weather_service_air_temperature": r.get("weather_service_air_temperature"),
+            })
+    ds = dataclasses.replace(ds, history=rows_a + rows_b)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_h = float(ad.run(["OAT-METEO"])["OAT-METEO"][0]["fault_hours"] or 0.0)
+    finally:
+        ad.close()
+    pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][ids[0]]["pandas"] or 0.0)
+    assert sql_h == pytest.approx(pandas_h, abs=0.02)
+    assert sql_h == pytest.approx(3.75, abs=0.02)
+
+
+def test_shared_oat_offset_grid_ahu2_null_on_own_offset_samples_breaks_streak():
+    """Offset peer reports NULL on its own offset samples; streak must break (~1.167 h)."""
+    ds, ids = _shared_dataset(2)
+    half = ds.step_seconds // 2
+    rows_a = [dict(r) for r in ds.history if r["equipment_id"] == ids[0]]
+    rows_b = []
+    for i, r in enumerate(rows_a):
+        oa = None if 10 <= i <= 40 and i % 2 == 1 else BAS
+        rows_b.append({
+            "equipment_id": ids[1],
+            "ts": r["ts"] + half,
+            "outdoor_air_intake_temperature": oa,
+            "weather_service_air_temperature": r.get("weather_service_air_temperature"),
+        })
+    ds = dataclasses.replace(ds, history=rows_a + rows_b)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_h = float(ad.run(["OAT-METEO"])["OAT-METEO"][0]["fault_hours"] or 0.0)
+    finally:
+        ad.close()
+    pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][ids[0]]["pandas"] or 0.0)
+    assert sql_h == pytest.approx(pandas_h, abs=0.02)
+    assert sql_h == pytest.approx(1.167, abs=0.02)
 
 
 def test_shared_oat_null_peer_timestamp_sql_matches_pandas():

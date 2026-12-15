@@ -7,21 +7,28 @@
 WITH {{> oat_meteo_bindings}},
 {{> wx_oa_asof}},
 {{> oat_meteo_point_timeline}},
-{{> oat_meteo_point_hold_confirm}},
-point_scores AS (
+base AS (
   SELECT
-    point_id,
-    SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
-    SUM(held_seconds) / 3600.0 AS covered_hours,
-    100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
-      / NULLIF(SUM(held_seconds), 0.0) AS fault_pct
-  FROM scored
-  GROUP BY point_id
+    point_id AS equipment_id,
+    timestamp_utc,
+    cov_known,
+    CAST(CASE
+      WHEN cov_known = 0 THEN 0
+      WHEN ABS(outdoor_air_intake_temperature - ref_oa_t) > {{OAT_ERR}} THEN 1
+      ELSE 0
+    END AS INT) AS raw_fault
+  FROM joined
 ),
+{{> elapsed_hold}},
+{{> confirm_streak}},
 final AS (
-  SELECT ep.equipment_id, s.timestamp_utc, s.held_seconds, s.confirmed
-  FROM scored s
-  JOIN equip_point ep ON ep.point_id = s.point_id
+  SELECT
+    equipment_id,
+    timestamp_utc,
+    held_seconds,
+    cov_known,
+    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
+  FROM ranked
 )
 SELECT
   ep.equipment_id,
@@ -32,4 +39,13 @@ SELECT
   ps.fault_pct
 FROM equip_point ep
 LEFT JOIN share sh ON sh.point_id = ep.point_id
-LEFT JOIN point_scores ps ON ps.point_id = ep.point_id;
+LEFT JOIN (
+  SELECT
+    equipment_id AS point_id,
+    SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
+    SUM(CASE WHEN cov_known = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS covered_hours,
+    100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
+      / NULLIF(SUM(CASE WHEN cov_known = 1 THEN held_seconds ELSE 0.0 END), 0.0) AS fault_pct
+  FROM final
+  GROUP BY equipment_id
+) ps ON ps.point_id = ep.point_id;
