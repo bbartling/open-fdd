@@ -108,7 +108,11 @@ function equipPool(equipRec, model) {
   // Equip ids are only unique within a site: a point belongs to this equip only if both its
   // equipRef and its siteRef match (GitHub #1538: never bind across sites).
   const sameSite = (p) => !siteRef || p.siteRef === siteRef;
-  const servesEquip = (p) => p.equipRef === eid || (Array.isArray(p.equipRefs) && p.equipRefs.includes(eid));
+  const servesEquip = (p) => {
+    const refs = Array.isArray(p.equipRefs) ? p.equipRefs : [];
+    if (refs.length > 1) return refs.includes(eid);
+    return p.equipRef === eid;
+  };
   return model.points.filter((p) => has(p, "point") && sameSite(p) && (servesEquip(p) || has(p, "weather")));
 }
 
