@@ -280,7 +280,7 @@ async function viewHistory(conn, columns, equipmentIds, quoteId) {
     GROUP BY equipment_id, ts_ms`);
 }
 
-async function viewWeather(conn, columns, quoteId) {
+async function viewWeather(conn, columns, quoteId, siteId) {
   const roles = columns.filter((c) => c.name !== "timestamp_utc").map((c) => c.name);
   const names = roles.length ? roles : [
     "outdoor_air_intake_temperature",
@@ -288,9 +288,11 @@ async function viewWeather(conn, columns, quoteId) {
     "weather_service_air_dew_point_temperature",
   ];
   const aggs = names.map((name) => `max(CASE WHEN role = ${sqlStr(name)} THEN value END) AS ${quoteId(name)}`);
+  const site = siteId == null ? "" : String(siteId);
+  const siteClause = site ? ` AND site_id = ${sqlStr(site)}` : "";
   await conn.run(`CREATE OR REPLACE TEMP VIEW weather AS
     SELECT CAST(to_timestamp(ts_ms / 1000.0) AS TIMESTAMPTZ) AS timestamp_utc, ${aggs.join(", ")}
-    FROM openfdd_window WHERE kind = 'weather'
+    FROM openfdd_window WHERE kind = 'weather'${siteClause}
     GROUP BY ts_ms`);
 }
 
@@ -367,7 +369,7 @@ async function loadWindow(conn, api, pack, input, cfg, helpers) {
     }
   }
   await viewHistory(conn, cols.history || [], equipmentIds, helpers.quoteId);
-  await viewWeather(conn, cols.weather || [], helpers.quoteId);
+  await viewWeather(conn, cols.weather || [], helpers.quoteId, input.siteId);
   await viewSensor(conn, equipmentIds);
   for (const [table, spec] of Object.entries(cols)) {
     if (PARQUET_TABLES.has(table)) continue;

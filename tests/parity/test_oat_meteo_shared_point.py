@@ -57,8 +57,8 @@ def test_shared_oat_web_ref_ignores_per_equip_history_column():
     ds, ids = _shared_dataset(2)
     rows = [dict(r) for r in ds.history]
     for r in rows:
-        if r["equipment_id"] == ids[0]:
-            r["weather_service_air_temperature"] = 10.0  # would cancel fault if MAX'd with site
+        if r["equipment_id"] in ids:
+            r["weather_service_air_temperature"] = 20.0 if r["equipment_id"] == ids[1] else 10.0
     ds = dataclasses.replace(ds, history=rows)
     ad = DuckDBAdapter()
     ad.load(ds)
@@ -67,6 +67,30 @@ def test_shared_oat_web_ref_ignores_per_equip_history_column():
     finally:
         ad.close()
     assert float(sql_rows[0]["fault_hours"] or 0.0) > 3.0
+
+
+def test_shared_oat_null_peer_timestamp_sql_matches_pandas():
+    """Peer history rows with no OAT must not lengthen the SQL streak beyond pandas (#1949)."""
+    ds, ids = _shared_dataset(2)
+    bas_rows = [r for r in ds.history if r["equipment_id"] == ids[0]]
+    peer_only = []
+    for r in bas_rows[::3]:
+        peer_only.append({
+            "equipment_id": ids[1],
+            "ts": r["ts"],
+            "outdoor_air_intake_temperature": None,
+            "weather_service_air_temperature": r.get("weather_service_air_temperature"),
+        })
+    rows = [dict(r) for r in ds.history] + peer_only
+    ds = dataclasses.replace(ds, history=rows)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_h = float(ad.run(["OAT-METEO"])["OAT-METEO"][0]["fault_hours"] or 0.0)
+    finally:
+        ad.close()
+    pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][ids[0]]["pandas"] or 0.0)
+    assert sql_h == pytest.approx(pandas_h, abs=0.02)
 
 
 def test_shared_oat_fault_hours_match_across_units_and_pandas():

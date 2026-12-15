@@ -97,15 +97,16 @@ test("pager: duplicate point uuids with different equipRef merge instead of bein
   assert.deepEqual(oat._openfddEquipRefs, ["AHU-1", "AHU-2"]);
 });
 
-test("pager: re-seeing an equipRef already merged does not inflate totalCount (#1949)", async () => {
+test("pager: redundant same-equipRef duplicate does not fake a complete read (#1949)", async () => {
   const shared = "00000000-0000-4000-8000-0000000a0101";
   const dup = (equipRef) => ({
     uuid: shared, name: shared, layer: "default", pointType: "POINT",
     attrs: { siteRef: "site-a", equipRef, markers: "point,sensor,outside,air,temp", dis: `OAT ${equipRef}` },
   });
-  const all = await paging.queryPoints(httpOf(offsetServer([dup("AHU-1"), dup("AHU-2"), dup("AHU-2"), rec("wx")])), { layer: "default" });
-  assert.equal(all.length, 2);
-  assert.equal(all.totalCount, 4);
+  await assert.rejects(
+    paging.queryPoints(httpOf(offsetServer([dup("AHU-1"), dup("AHU-2"), dup("AHU-2"), rec("wx")])), { layer: "default" }),
+    /pages overlapped/,
+  );
 });
 
 test("pager: an exact multiple of the page size and an empty result both end cleanly", async () => {

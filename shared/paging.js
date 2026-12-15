@@ -108,12 +108,7 @@ async function pageAll(fetchPage, opts = {}) {
       const id = identity(r);
       if (seen.has(id)) {
         const kept = byId.get(id);
-        if (kept) {
-          if (mergeDupEquipRef(kept, r)) { added += 1; dupMerged += 1; }
-          else if (String((r && r.attrs && r.attrs.equipRef) || '').trim()) {
-            dupMerged += 1;   // redundant NF row for the same equip binding (still one totalCount slot)
-          }
-        }
+        if (kept && mergeDupEquipRef(kept, r)) { added += 1; dupMerged += 1; }
         continue;
       }
       seen.add(id);

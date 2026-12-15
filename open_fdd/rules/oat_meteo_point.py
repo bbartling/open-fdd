@@ -79,6 +79,9 @@ def point_frame_for_oat(
     if not bas_parts:
         return None
     oa = pd.concat(bas_parts, axis=1).max(axis=1)
+    oa = oa[oa.notna()]
+    if oa.empty:
+        return None
     out = pd.DataFrame({OAT_ROLE: oa})
     if n_equip <= 1 and own_web_parts:
         out[WEB_ROLE] = pd.concat(own_web_parts, axis=1).max(axis=1)

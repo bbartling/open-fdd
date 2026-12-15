@@ -341,11 +341,11 @@ function inputPointForSite(siteBindings, siteId) {
 function oatMeteoTuningForEquip(siteBindings, siteId, equipId, roles, tuning, log) {
   const tuned = tuning.forRule(siteId, equipId, 'OAT-METEO');
   const oat = roles.outdoor_air_intake_temperature;
-  if (!oat || !oat.uuid) return { tuning: tuned, conflict: false };
+  if (!oat || !oat.uuid) return { tuning: tuned, conflict: false, shared: false };
   const peers = siteBindings.filter((b) => (b.site_id || '') === (siteId || '')
     && b.role === 'outdoor_air_intake_temperature' && b.point_id === oat.uuid);
   const equipIds = [...new Set(peers.map((p) => p.equipment_id))].sort();
-  if (equipIds.length <= 1) return { tuning: tuned, conflict: false };
+  if (equipIds.length <= 1) return { tuning: tuned, conflict: false, shared: false };
   const canonical = equipIds[0];
   const hashes = new Set(equipIds.map((id) => {
     const t = tuning.forRule(siteId, id, 'OAT-METEO');
@@ -356,8 +356,8 @@ function oatMeteoTuningForEquip(siteBindings, siteId, equipId, roles, tuning, lo
     log(`${siteId || 'site'} OAT-METEO: ${equipIds.length} AHUs share point ${oat.uuid} but use different tuning; `
       + `running the render from ${canonical}`);
   }
-  const pick = canonical === equipId ? tuned : tuning.forRule(siteId, canonical, 'OAT-METEO');
-  return { tuning: pick || tuned, conflict };
+  const canonicalTuning = tuning.forRule(siteId, canonical, 'OAT-METEO');
+  return { tuning: equipId === canonical ? tuned : canonicalTuning, conflict, shared: true };
 }
 
 /** Engine input for one equip: history on the grid, weather, unit catalog for the SV rules. */
@@ -1545,7 +1545,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           let tunedHere = tuning.forRule(siteId, equipId, r.rule.id);
           if (r.rule.id === 'OAT-METEO') {
             const oatTune = oatMeteoTuningForEquip(siteBindings, siteId, equipId, roles, tuning, log);
-            if (oatTune.tuning) tunedHere = oatTune.tuning;
+            if (oatTune.shared) tunedHere = oatTune.tuning;
             if (oatTune.conflict) summary.shared_oat_tuning_conflicts = (summary.shared_oat_tuning_conflicts || 0) + 1;
           }
           const zb = tunedHere && tunedHere.parameters && tunedHere.parameters.zone_band;
@@ -1772,8 +1772,13 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
     // Small edges: hand freed engine memory back now rather than at the next GC.
     if (typeof global.gc === 'function') global.gc();
   }
+  const faultHoursOf = (r) => {
+    if (r.fault_hours != null && Number.isFinite(Number(r.fault_hours))) return Number(r.fault_hours);
+    if (r.unit === 'h') return Number(r.value) || 0;
+    return 0;
+  };
   const faults = summary.results.filter((r) => r.fault && r.value > 0);
-  summary.fault_hours = faults.reduce((sum, r) => sum + (Number(r.value) || 0), 0);
+  summary.fault_hours = faults.reduce((sum, r) => sum + faultHoursOf(r), 0);
   const sharedOatKeys = new Set();
   summary.fault_hours_deduped = faults.reduce((sum, r) => {
     const v = r.fault_hours != null && Number.isFinite(Number(r.fault_hours))
