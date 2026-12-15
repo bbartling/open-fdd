@@ -3219,7 +3219,7 @@ BAS OAT sensor differs from Open-Meteo dry bulb by more than 2.8 Δ°C. The unit
 | Output | Unit | Meaning |
 |---|---|---|
 | `equipment_id` | - | equipment the row describes |
-| `subject_point_id` | - | NF uuid of the physical point the rule assessed (outdoor-air binding for OAT-METEO) |
+| `subject_point_id` | - | NF uuid of the physical point the rule assessed (outdoor-air binding for OAT-METEO); when no input_point binding exists, parity fixtures and SQL fall back to equipment_id (e.g. oat-AHU-1), not a uuid |
 | `shared_point` | 0/1 | 1 when more than one equipment_id binds the same subject_point_id (#1949) |
 | `fault_hours` | h | confirmed fault time |
 | `covered_hours` | h | time with data the rule could read (data coverage) |

@@ -110,8 +110,10 @@ async function pageAll(fetchPage, opts = {}) {
       if (seen.has(id)) {
         const kept = byId.get(id);
         if (kept) {
-          if (mergeDupEquipRef(kept, r)) added += 1;
-          dupMerged += 1;   // duplicate uuid row (new binding or not) still matches one NF totalCount slot
+          if (mergeDupEquipRef(kept, r)) { added += 1; dupMerged += 1; }
+          else if (String((r && r.attrs && r.attrs.equipRef) || '').trim()) {
+            dupMerged += 1;   // redundant NF row for the same equip binding (still one totalCount slot)
+          }
         }
         continue;
       }
