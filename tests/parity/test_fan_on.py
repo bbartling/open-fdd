@@ -346,8 +346,9 @@ def test_econ2_agrees_for_a_fan_at_a_fraction(status, command):
 
 def test_econ2_consistent_frame_pins_19_hours():
     """#1984: ECON-2 on basic 4×3 with fan status NULL and run proof from command (> FAN_ON_MIN → 1, else 0): SQL == pandas.
-    Pin is 19.0 h at GENERATOR_VERSION 16 with #1969 signed-load dampers (was 43.0 h before load gating; inconsistent
-    status-sourced proof frames still diverge)."""
+
+    Pin is 43.0 h at ``GENERATOR_VERSION`` 17 with release-style OA dampers and dominant-valve exclusivity (#1969 /
+    #2056). The earlier 19.0 h pin came from load-gated 18 % minimum OA (#2056 Grok); restore release economizer hours."""
     ds = generate(0, 4, 3, "basic")
     rows = []
     for r in ds.history:
@@ -355,5 +356,5 @@ def test_econ2_consistent_frame_pins_19_hours():
         proof = None if cmd is None else (1.0 if cmd > FAN_ON_MIN else 0.0)
         rows.append(dict(r, supply_fan_operating_status=None, operating_status=proof))
     sql, pandas, _ = _total("ECON-2", dataclasses.replace(ds, history=rows))
-    assert sql == pytest.approx(19.0, abs=0.01)
-    assert pandas == pytest.approx(19.0, abs=0.01)
+    assert sql == pytest.approx(43.0, abs=0.01)
+    assert pandas == pytest.approx(43.0, abs=0.01)

@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 16
+GENERATOR_VERSION = 17
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -98,15 +98,19 @@ def _square(i: int, period: int, duty: float = 0.5) -> int:
 
 
 def _healthy_ahu_signed_load(i: int) -> float:
-    """Occupied healthy load wave: positive = cooling, negative = heating (#1969)."""
+    """Sick-unit load wave (#1969): positive = cooling, negative = heating."""
     return _wave(i, 220, 0)
 
 
-def _healthy_ahu_damper_percent(i: int, *, base: float, amp: float, period: int) -> float:
-    """OA / mixed damper when occupied and healthy: minimum position at low |load|, else modulated (#1969)."""
-    if _healthy_ahu_signed_load(i) <= 0.25:
-        return 18.0
-    return base + amp * abs(_wave(i, period))
+def _healthy_occupied_valves(i: int) -> tuple[float, float]:
+    """Release valve waves with #1969 exclusivity: not both above 5 % at once."""
+    clg = 40 * abs(_wave(i, 220))
+    htg = 30 * max(0.0, _wave(i, 260, 3))
+    if clg > 5:
+        htg = 0.0
+    elif htg > 5:
+        clg = 0.0
+    return clg, htg
 
 
 def _hash_code(s: str, salt: int) -> int:
@@ -202,27 +206,12 @@ class _Signals:
         if col == "zone_cooling_air_temperature_setpoint": return 23.888888888889
         if col == "zone_heating_air_temperature_setpoint": return 20.555555555556
         if col == "mixed_air_temperature":
-            base = (0.3 * oa + 0.7 * (22.222222222222 + 0.444444444444 * w(i, 40))
+            return (0.3 * oa + 0.7 * (22.222222222222 + 0.444444444444 * w(i, 40))
                     + (3.333333333333 * _square(i, 90, 0.3) if sick else 0))
-            if not sick and occ:
-                clg = self.percent("cooling_valve_position_command", e, i, h, occ, step) or 0
-                htg = self.percent("heating_valve_position_command", e, i, h, occ, step) or 0
-                if htg > 1 and clg <= 5:
-                    sp = self.percent("discharge_air_temperature_setpoint", e, i, h, occ, step)
-                    return sp + 0.555555555556 + 0.111111111111 * w(i, 41)
-            return base
         if col == "discharge_air_temperature":
             if sick:
                 return 12.777777777778 + 5.555555555556 * w(i, 70) + 2.222222222222 * w(i, 7)
-            # Healthy SAT follows the active coil; economizing (high OA damper, cooling off) tracks MAT (#1969).
-            clg = self.percent("cooling_valve_position_command", e, i, h, occ, step) or 0
-            htg = self.percent("heating_valve_position_command", e, i, h, occ, step) or 0
-            sp = self.percent("discharge_air_temperature_setpoint", e, i, h, occ, step)
-            if clg > 10:
-                return self.percent("cooling_coil_outlet_air_temperature", e, i, h, occ, step)
-            if htg > 1:
-                return sp + 0.277777777778 * w(i, 52)
-            return sp + 0.666666666667 * w(i, 50)
+            return 12.777777777778 + 0.666666666667 * w(i, 50)
         if col == "discharge_air_temperature_setpoint": return 12.777777777778 if occ else 15.555555555556
         if col == "air_handling_unit_discharge_air_temperature": return 12.777777777778 + 0.555555555556 * w(i, 55)
         if col == "preheat_heating_coil_outlet_air_temperature": return 10 + 2.777777777778 * w(i, 90)
@@ -245,11 +234,15 @@ class _Signals:
                 return 0
             if sick:
                 return 10
+            cmd = 20 + 70 * abs(w(i, 180)) if col == "damper_position_command" else None
             if col == "damper_position_command":
-                return _healthy_ahu_damper_percent(i, base=20, amp=70, period=180)
+                return cmd
             if col == "damper_position":
-                return _healthy_ahu_damper_percent(i, base=20, amp=68, period=180)
-            return _healthy_ahu_damper_percent(i, base=15, amp=80, period=200)
+                return 20 + 68 * abs(w(i, 180))
+            oa_cmd = 15 + 80 * abs(w(i, 200))
+            if col == "outdoor_air_intake_damper_position_command":
+                return oa_cmd
+            return oa_cmd  # feedback follows command (#1969, AHU-OA-DMP-POS)
         if col == "discharge_air_static_pressure_reset_request_count":
             return _js_round(3 * abs(w(i, 160)))
         if col == "discharge_air_static_pressure_setpoint":
@@ -266,15 +259,16 @@ class _Signals:
                 return min(sp + _DUCT_STATIC_TRACK * w(i, 45), _DUCT_HI_DEFAULT - _DUCT_HI_CAP_MARGIN)
             return sp + _DUCT_STATIC_TRIM_RIPPLE * abs(w(i, 45))
         if col in ("cooling_valve_position_command", "heating_valve_position_command"):
-            load = _healthy_ahu_signed_load(i)   # one signed load: cooling when positive, heating when negative (#1969)
-            if col == "cooling_valve_position_command":
-                if sick:
+            load = _healthy_ahu_signed_load(i)
+            if sick:
+                if col == "cooling_valve_position_command":
                     return (30 + 60 * load) if load > 0 else 0
-                return 40 * max(0, load) if occ else 0
-            if not occ:
-                # sick unoccupied: min heat only when signed load is not calling for cooling (#1969)
-                return 25 if sick and load <= 0 else 0
-            return 30 * max(0, -load)
+                if not occ:
+                    return 25 if load <= 0 else 0
+                return 30 * max(0, -load)
+            if col == "cooling_valve_position_command":
+                return _healthy_occupied_valves(i)[0] if occ else 0
+            return _healthy_occupied_valves(i)[1] if occ else 0
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))
         if col == "terminal_unit_inlet_air_temperature":
