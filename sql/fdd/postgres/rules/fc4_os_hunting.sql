@@ -7,11 +7,6 @@
 -- Operating states: 1 = min OA, 2 = economizer, 3 = economizer + mechanical, 4 = mechanical only, 5 = heating (#1907).
 -- (0 = fan off, not counted). Classification: postgres/fragments/fc4_operating_state.sql (same test as pandas fc4).
 WITH {{> run_proof_rp_fan}},
-rps AS (
-  SELECT equipment_id, timestamp_utc, MAX(operating_status) AS operating_status
-  FROM history
-  GROUP BY equipment_id, timestamp_utc
-),
 -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
 -- fan-restart holdoff and active-coverage floor (as pandas: the operational gate is not the run-proof gate).
 {{> mode_hold_asof}},
@@ -19,6 +14,7 @@ h AS (
   SELECT
     history.equipment_id,
     history.timestamp_utc,
+    history.operating_status,
     outdoor_air_intake_damper_position_command AS oa_d,
     cooling_valve_position_command AS clg,
     heating_valve_position_command AS htg,
@@ -33,13 +29,13 @@ modes AS (
   SELECT
     h.equipment_id,
     h.timestamp_utc,
+    h.operating_status,
     DATE_TRUNC('hour', h.timestamp_utc) AS clock_hour,
     {{> fc4_operating_state}} AS op_mode,
     mode_known,
     mode_on,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN rps.operating_status > 0.05 THEN 1 ELSE 0 END AS proven
+    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN h.operating_status > 0.05 THEN 1 ELSE 0 END AS proven
   FROM h
-  LEFT JOIN rps USING (equipment_id, timestamp_utc)
 ),
 -- #1631: entries are counted over PROVEN samples only (the sequence skips unproven time, so a transition across
 -- unproven time is not an entry and an unproven flap cannot reach the hourly count); pandas fc4 does the same.
@@ -74,6 +70,7 @@ hourly AS (
   SELECT
     m.equipment_id,
     m.timestamp_utc,
+    m.operating_status,
     m.mode_known,
     m.mode_on,
     COALESCE(hc.entries_min_oa, 0) AS entries_min_oa,
@@ -104,7 +101,6 @@ base AS (
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM hourly
-  LEFT JOIN rps USING (equipment_id, timestamp_utc)
 ),
 elapsed_hold AS (
   -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:

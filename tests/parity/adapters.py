@@ -50,6 +50,7 @@ def node() -> str:
 
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
     DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
+from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql  # noqa: E402
 
 
 class DuckDBAdapter(_PkgDuckDBAdapter):
@@ -182,6 +183,14 @@ class PostgresAdapter:
                                 f"INSERT INTO {table} ({names}) VALUES ({placeholders})",
                                 [tuple(_cell_value(row, c) for c in spec) for row in rows],
                             )
+                if input_map.get("history"):
+                    for stmt in apply_history_dedup_sql("history", dedup_select_sql(cols["history"])):
+                        conn.execute(stmt)
+                if input_map.get("sensor_history"):
+                    for stmt in apply_history_dedup_sql(
+                        "sensor_history", dedup_sensor_select_sql(cols["sensor_history"])
+                    ):
+                        conn.execute(stmt)
                 conn.execute("CREATE INDEX IF NOT EXISTS history_eq_ts ON history(equipment_id, timestamp_utc)")
                 conn.execute("ANALYZE history")
                 timing["postgres_load_ms"] = int((time.time() - t0) * 1000)

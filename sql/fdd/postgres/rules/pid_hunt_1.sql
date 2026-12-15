@@ -10,11 +10,6 @@
 -- and variation thresholds are percent points; do not scale the column again.
 -- exactly here, once, because the *_PCT parameters (span, deadband, total variation) are percent points.
 WITH {{> run_proof_rp_fan}},
-rps AS (
-  SELECT equipment_id, timestamp_utc, MAX(operating_status) AS operating_status
-  FROM history
-  GROUP BY equipment_id, timestamp_utc
-),
 {{> mode_hold_asof}},
 hb AS (
   SELECT
@@ -146,7 +141,7 @@ per_out AS (
     END AS INT) AS raw_fault,
     mode_known
   FROM win
-  LEFT JOIN rps USING (equipment_id, timestamp_utc)
+  LEFT JOIN history USING (equipment_id, timestamp_utc)
 ),
 base AS (
   -- OR across outputs: a sample faults when any bound output is hunting.
@@ -156,9 +151,9 @@ base AS (
     MAX(po.raw_fault) AS raw_fault,
     MAX(po.mode_known) AS mode_known,
     -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN MAX(r.operating_status) > 0.05 THEN 1 ELSE 0 END AS proof_active
+    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN MAX(history.operating_status) > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM per_out po
-  LEFT JOIN rps r ON r.equipment_id = po.equipment_id AND r.timestamp_utc = po.timestamp_utc
+  LEFT JOIN history ON history.equipment_id = po.equipment_id AND history.timestamp_utc = po.timestamp_utc
   GROUP BY po.equipment_id, po.timestamp_utc
 ),
 elapsed_hold AS (
