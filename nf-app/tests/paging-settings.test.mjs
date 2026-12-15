@@ -86,7 +86,7 @@ test("pager: a server that caps pageSize below the request is still read to tota
 });
 
 test("pager: duplicate point uuids with different equipRef merge instead of being dropped (#1949)", async () => {
-  const shared = "00000000-0000-4000-8000-oat-shared01";
+  const shared = "00000000-0000-4000-8000-0000000a0101";
   const dup = (equipRef) => ({
     uuid: shared, name: shared, layer: "default", pointType: "POINT",
     attrs: { siteRef: "site-a", equipRef, markers: "point,sensor,outside,air,temp", dis: `OAT ${equipRef}` },
