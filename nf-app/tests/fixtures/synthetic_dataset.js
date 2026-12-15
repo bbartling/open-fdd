@@ -22,6 +22,7 @@ const DUCT_HI_DEFAULT = 335.934;       // TRIM-1 tuning default duct_hi (Pa)
 const DUCT_HI_CAP_MARGIN = 12.442;
 const DUCT_STATIC_TRACK = 4.9884;
 const DUCT_STATIC_TRIM_RIPPLE = 24.884;
+const DELTA_SUPPLY_FAN = 0.3055555556;
 
 // Input contract: STATUS and start/stop commands are 0/1. Damper, valve and fan-speed roles are PERCENT 0-100.
 // Humidity is %RH 0-100. Everything else is physical SI. percentSignal() writes command waves in 0-100;
@@ -36,6 +37,11 @@ const HUMIDITY = new Set(["outdoor_air_intake_relative_humidity", "return_air_re
 
 const wave = (i, period, phase = 0) => Math.sin((2 * Math.PI * i) / period + phase);
 const square = (i, period, duty = 0.5) => ((i % period) / period < duty ? 1 : 0);
+
+function healthyAhuSignedLoad(i) { return wave(i, 220, 0); }
+function healthyAhuDamperPercent(i, base, amp, period) {
+  return healthyAhuSignedLoad(i) <= 0.25 ? 18 : base + amp * Math.abs(wave(i, period));
+}
 
 function hashCode(s) { let h = 7; for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) % 100003; return h; }
 
@@ -102,17 +108,29 @@ function percentSignal(col, e, i, h, occ, step) {
     case "zone_air_temperature_setpoint": return occ ? 22.222222222222 : 18.888888888889;
     case "zone_cooling_air_temperature_setpoint": return 23.888888888889;
     case "zone_heating_air_temperature_setpoint": return 20.555555555556;
-    case "mixed_air_temperature": return 0.3 * oa + 0.7 * (22.222222222222 + 0.444444444444 * wave(i, 40)) + (sick ? 3.333333333333 * square(i, 90, 0.3) : 0);
+    case "mixed_air_temperature": {
+      const base = 0.3 * oa + 0.7 * (22.222222222222 + 0.444444444444 * wave(i, 40)) + (sick ? 3.333333333333 * square(i, 90, 0.3) : 0);
+      if (!sick && occ) {
+        const clg = percentSignal("cooling_valve_position_command", e, i, h, occ, step) || 0;
+        const htg = percentSignal("heating_valve_position_command", e, i, h, occ, step) || 0;
+        if (clg <= 5 && (htg > 1 || healthyAhuSignedLoad(i) <= 0.25)) {
+          const sp = percentSignal("discharge_air_temperature_setpoint", e, i, h, occ, step);
+          return sp + 0.555555555556 + 0.111111111111 * wave(i, 41);
+        }
+      }
+      return base;
+    }
     case "discharge_air_temperature": {
       if (sick) return 12.777777777778 + 5.555555555556 * wave(i, 70) + 2.222222222222 * wave(i, 7);
       const clg = percentSignal("cooling_valve_position_command", e, i, h, occ, step) || 0;
       const htg = percentSignal("heating_valve_position_command", e, i, h, occ, step) || 0;
-      const oaD = percentSignal("outdoor_air_intake_damper_position_command", e, i, h, occ, step) || 0;
-      const mat = percentSignal("mixed_air_temperature", e, i, h, occ, step);
       const sp = percentSignal("discharge_air_temperature_setpoint", e, i, h, occ, step);
       if (clg > 10) return percentSignal("cooling_coil_outlet_air_temperature", e, i, h, occ, step);
-      if (htg > 1) return Math.max(mat, sp) + 1.111111111111 * (htg / 100) + 0.277777777778 * wave(i, 52);
-      if (clg <= 5 && oaD > 25) return mat + 0.277777777778 * wave(i, 52);
+      if (htg > 1) return sp + 0.277777777778 * wave(i, 52);
+      if (clg <= 5 && healthyAhuSignedLoad(i) <= 0.25) {
+        const mat = percentSignal("mixed_air_temperature", e, i, h, occ, step);
+        return mat + DELTA_SUPPLY_FAN + 0.111111111111 * wave(i, 51);
+      }
       return sp + 0.666666666667 * wave(i, 50);
     }
     case "discharge_air_temperature_setpoint": return occ ? 12.777777777778 : 15.555555555556;
@@ -128,17 +146,18 @@ function percentSignal(col, e, i, h, occ, step) {
     case "damper_position_command": {
       if (!occ) return 0;
       if (sick) return 10;
-      return wave(i, 220, 0) <= 0.25 ? 4 : 20 + 70 * Math.abs(wave(i, 180));
+      return healthyAhuDamperPercent(i, 20, 70, 180);
     }
     case "damper_position": {
       if (!occ) return 0;
       if (sick) return 10;
-      return wave(i, 220, 0) <= 0.25 ? 4 : 20 + 68 * Math.abs(wave(i, 180));
+      return healthyAhuDamperPercent(i, 20, 68, 180);
     }
-    case "outdoor_air_intake_damper_position_command": {
+    case "outdoor_air_intake_damper_position_command":
+    case "outdoor_air_intake_damper_position": {
       if (!occ) return 0;
       if (sick) return 10;
-      return wave(i, 220, 0) <= 0.25 ? 4 : 15 + 80 * Math.abs(wave(i, 200));
+      return healthyAhuDamperPercent(i, 15, 80, 200);
     }
     case "discharge_air_static_pressure_reset_request_count": return Math.round(3 * Math.abs(wave(i, 160)));
     case "discharge_air_static_pressure_setpoint": {
@@ -155,7 +174,7 @@ function percentSignal(col, e, i, h, occ, step) {
     }
     case "cooling_valve_position_command":
     case "heating_valve_position_command": {
-      const load = wave(i, 220, 0); // one signed load: cooling when positive, heating when negative (#1969)
+      const load = healthyAhuSignedLoad(i); // one signed load: cooling when positive, heating when negative (#1969)
       if (col === "cooling_valve_position_command") return sick ? (load > 0 ? 30 + 60 * load : 0) : (occ ? 40 * Math.max(0, load) : 0);
       if (!occ) return sick ? (load <= 0 ? 25 : 0) : 0;
       return 30 * Math.max(0, -load);
