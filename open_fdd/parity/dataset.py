@@ -30,12 +30,20 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 15
+GENERATOR_VERSION = 16
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
 SITE_ID = "site-1"
 STEP_SECONDS = 300
+
+# Healthy duct-static trim loop (#1989); keep in sync with ``nf-app/tests/fixtures/synthetic_dataset.js``.
+_DUCT_SP_NOM = 323.452          # nominal setpoint (Pa), below TRIM-1 ``duct_hi`` default
+_DUCT_SP_TRIM_PER_REQ = 6.221   # setpoint decrease per reset-request count unit (Pa)
+_DUCT_HI_DEFAULT = 335.934      # TRIM-1 tuning default ``duct_hi`` (Pa)
+_DUCT_HI_CAP_MARGIN = 12.442    # cap measured static to ``duct_hi`` minus this when req ≤ 1 (Pa)
+_DUCT_STATIC_TRACK = 4.9884     # tracking ripple when capped (Pa)
+_DUCT_STATIC_TRIM_RIPPLE = 24.884  # ripple while boxes are requesting trim (Pa)
 
 # ---- the input contract's scales (mirror of the constants in synthetic_dataset.js) ------------------------------------
 _STATUS = frozenset(["supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status", "compressor_operating_status", "cooling_operating_mode_status",
@@ -211,10 +219,21 @@ class _Signals:
         if col == "outdoor_air_intake_damper_position_command":
             if not occ: return 0
             return 10 if sick else 15 + 80 * abs(w(i, 200))
+        if col == "discharge_air_static_pressure_reset_request_count":
+            return _js_round(3 * abs(w(i, 160)))
+        if col == "discharge_air_static_pressure_setpoint":
+            if sick:
+                return 373.26
+            req = _js_round(3 * abs(w(i, 160)))
+            return _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
         if col == "discharge_air_static_pressure":
-            return 149.304 + 49.768 * w(i, 30) if sick else 373.26 + 24.884 * w(i, 45)
-        if col == "discharge_air_static_pressure_setpoint": return 373.26
-        if col == "discharge_air_static_pressure_reset_request_count": return _js_round(3 * abs(w(i, 160)))
+            if sick:
+                return 149.304 + 49.768 * w(i, 30)
+            req = _js_round(3 * abs(w(i, 160)))
+            sp = _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
+            if req <= 1:
+                return min(sp + _DUCT_STATIC_TRACK * w(i, 45), _DUCT_HI_DEFAULT - _DUCT_HI_CAP_MARGIN)
+            return sp + _DUCT_STATIC_TRIM_RIPPLE * abs(w(i, 45))
         if col == "cooling_valve_position_command":
             if sick: return 30 + 60 * abs(w(i, 110))
             return 40 * abs(w(i, 220)) if occ else 0
@@ -783,6 +802,8 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     ("AHU-DUCTHI", 0, 1.0, 2.0, {**_FAN, "discharge_air_static_pressure": 500.0}),
     ("FC13-SAT-HIGH", 0, 3.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "discharge_air_temperature": 18.0,
                                      "discharge_air_temperature_setpoint": 12.777778, "outdoor_air_intake_damper_position_command": 0}),
+    ("TRIM-1", 0, 4.0, 2.0, {**_FAN, "discharge_air_static_pressure": 500.0, "discharge_air_static_pressure_setpoint": 373.26,
+                              "discharge_air_static_pressure_reset_request_count": 0}),
     ("ECON-5", 0, 6.5, 2.0, {**_FAN, "heating_valve_position_command": 50, "outdoor_air_intake_temperature": 15.0,
                               "discharge_air_temperature_setpoint": 12.777778, "preheat_heating_coil_outlet_air_temperature": 20.0}),
     ("FCU-CLG-COIL", 0, 12.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "heating_valve_position_command": 0,
