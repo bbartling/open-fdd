@@ -38,7 +38,7 @@ concurrency:
 jobs:
   test:
     name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +60,7 @@ jobs:
 
       - name: Install package, test deps and nf-app engines
         run: |
-          # ubuntu-latest (26.04) has no lxml wheel pip will use; python-docx builds it from source.
+          # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
           bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,dev,notebook]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
