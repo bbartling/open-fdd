@@ -42,8 +42,7 @@ RULES = {
 }
 # as-of CTE -> (relation it looks up, that relation's time column)
 ASOF = {
-    "wx_web_oa_t_asof": ("wx_web_oa_t", "ref_ts"),
-    "wx_web_oa_dp_asof": ("wx_web_oa_dp", "ref_ts"),
+    "wx_web_oa_t_asof": ("wx_web_oa_t", "ref_ts"),   # HW-OAT-1 still inlines this name
     "wx_oa_asof": ("wx_oa_points", "ref_ts"),
     "web_intervals": ("web_dedup", "timestamp_utc"),
 }
