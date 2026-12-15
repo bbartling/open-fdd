@@ -15,14 +15,6 @@
 
 const T0 = Date.UTC(2026, 0, 5, 0, 0, 0); // Monday 00:00 UTC
 
-// Healthy duct-static trim loop (#1989); mirror open_fdd/parity/dataset.py.
-const DUCT_SP_NOM = 323.452;
-const DUCT_SP_TRIM_PER_REQ = 6.221;
-const DUCT_HI_DEFAULT = 335.934;       // TRIM-1 tuning default duct_hi (Pa)
-const DUCT_HI_CAP_MARGIN = 12.442;
-const DUCT_STATIC_TRACK = 4.9884;
-const DUCT_STATIC_TRIM_RIPPLE = 24.884;
-
 // Input contract: STATUS and start/stop commands are 0/1. Damper, valve and fan-speed roles are PERCENT 0-100.
 // Humidity is %RH 0-100. Everything else is physical SI. percentSignal() writes command waves in 0-100;
 // baseSignal() turns a start/stop command into 0/1 (at or above 50) and leaves PERCENT columns in 0-100.
@@ -120,25 +112,32 @@ function percentSignal(col, e, i, h, occ, step) {
     case "discharge_air_static_pressure_setpoint": {
       if (sick) return 373.26;
       const req = Math.round(3 * Math.abs(wave(i, 160)));
-      return DUCT_SP_NOM - DUCT_SP_TRIM_PER_REQ * req;
+      return 323.452 - 6.221 * req;
     }
     case "discharge_air_static_pressure": {
       if (sick) return 149.304 + 49.768 * wave(i, 30);
       const req = Math.round(3 * Math.abs(wave(i, 160)));
-      const sp = DUCT_SP_NOM - DUCT_SP_TRIM_PER_REQ * req;
-      if (req <= 1) return Math.min(sp + DUCT_STATIC_TRACK * wave(i, 45), DUCT_HI_DEFAULT - DUCT_HI_CAP_MARGIN);
-      return sp + DUCT_STATIC_TRIM_RIPPLE * Math.abs(wave(i, 45));
+      const sp = 323.452 - 6.221 * req;
+      if (req <= 1) return Math.min(sp + 4.9884 * wave(i, 45), 335.934 - 12.442);
+      return sp + 24.884 * Math.abs(wave(i, 45));
     }
-    case "cooling_valve_position_command": return sick ? 30 + 60 * Math.abs(wave(i, 110)) : (occ ? 40 * Math.abs(wave(i, 220)) : 0);
-    case "heating_valve_position_command": return occ ? 30 * Math.max(0, wave(i, 260, 3)) : (sick ? 25 : 0);
+    case "cooling_valve_position_command":
+    case "heating_valve_position_command": {
+      const load = wave(i, 220, 0); // one signed load: cooling when positive, heating when negative (#1969)
+      if (col === "cooling_valve_position_command") return sick ? (load > 0 ? 30 + 60 * load : 0) : (occ ? 40 * Math.max(0, load) : 0);
+      if (!occ) return sick ? 25 : 0;
+      return 30 * Math.max(0, -load);
+    }
     case "terminal_unit_heating_valve_position_command": return sick ? 70 * square(i, 96, 0.5) : 20 * Math.max(0, wave(i, 150));
-    case "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
-    case "terminal_unit_inlet_air_temperature": {
-      const inlet = 12.777777777778 + 1.111111111111 * wave(i, 70);
-      const discharge = 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
-      // a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise (#1992)
-      if ((percentSignal("terminal_unit_heating_valve_position_command", e, i, h, occ, step) || 0) <= 5 && discharge - inlet > 1.0) return discharge - 0.5 + 0.277777777778 * wave(i, 67);
-      return inlet;
+    case "terminal_unit_inlet_air_temperature":
+      // upstream duct air from the parent AHU (#2011): independent of box discharge
+      return 12.777777777778 + 1.111111111111 * wave(i, 70);
+    case "terminal_unit_discharge_air_temperature": {
+      const inlet = percentSignal("terminal_unit_inlet_air_temperature", e, i, h, occ, step);
+      const reheat = percentSignal("terminal_unit_heating_valve_position_command", e, i, h, occ, step) || 0;
+      // discharge = inlet + reheat rise (valve fraction) + sensor noise; shut valve leaves inlet + noise only (#1992, #2011)
+      const gain = reheat > 5 ? 11.111111111111 * (reheat / 100) : 0;
+      return inlet + gain + 0.277777777778 * wave(i, 67);
     }
     case "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * wave(i, 100);
     case "discharge_air_volume_flow_rate": return sick ? 56.63364 + 14.15841 * wave(i, 90) : 117.98675 + 37.75576 * wave(i, 130);

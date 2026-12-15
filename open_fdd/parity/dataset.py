@@ -37,14 +37,6 @@ EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_orde
 SITE_ID = "site-1"
 STEP_SECONDS = 300
 
-# Healthy duct-static trim loop (#1989); keep in sync with ``nf-app/tests/fixtures/synthetic_dataset.js``.
-_DUCT_SP_NOM = 323.452          # nominal setpoint (Pa), below TRIM-1 ``duct_hi`` default
-_DUCT_SP_TRIM_PER_REQ = 6.221   # setpoint decrease per reset-request count unit (Pa)
-_DUCT_HI_DEFAULT = 335.934      # TRIM-1 tuning default ``duct_hi`` (Pa)
-_DUCT_HI_CAP_MARGIN = 12.442    # cap measured static to ``duct_hi`` minus this when req ≤ 1 (Pa)
-_DUCT_STATIC_TRACK = 4.9884     # tracking ripple when capped (Pa)
-_DUCT_STATIC_TRIM_RIPPLE = 24.884  # ripple while boxes are requesting trim (Pa)
-
 # ---- the input contract's scales (mirror of the constants in synthetic_dataset.js) ------------------------------------
 _STATUS = frozenset(["supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status", "compressor_operating_status", "cooling_operating_mode_status",
                      "operating_mode_status", "air_handling_unit_load_satisfied_status", "zone_load_satisfied_status",
@@ -225,32 +217,36 @@ class _Signals:
             if sick:
                 return 373.26
             req = _js_round(3 * abs(w(i, 160)))
-            return _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
+            return 323.452 - 6.221 * req   # the setpoint trims with the VAV request sum (#1989)
         if col == "discharge_air_static_pressure":
             if sick:
                 return 149.304 + 49.768 * w(i, 30)
             req = _js_round(3 * abs(w(i, 160)))
-            sp = _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
+            sp = 323.452 - 6.221 * req
+            # when few boxes are requesting, static must stay under duct_hi; otherwise it may run high while trimming
             if req <= 1:
-                return min(sp + _DUCT_STATIC_TRACK * w(i, 45), _DUCT_HI_DEFAULT - _DUCT_HI_CAP_MARGIN)
-            return sp + _DUCT_STATIC_TRIM_RIPPLE * abs(w(i, 45))
-        if col == "cooling_valve_position_command":
-            if sick: return 30 + 60 * abs(w(i, 110))
-            return 40 * abs(w(i, 220)) if occ else 0
-        if col == "heating_valve_position_command":
-            if occ: return 30 * max(0, w(i, 260, 3))
-            return 25 if sick else 0
+                return min(sp + 4.9884 * w(i, 45), 335.934 - 12.442)
+            return sp + 24.884 * abs(w(i, 45))
+        if col in ("cooling_valve_position_command", "heating_valve_position_command"):
+            load = w(i, 220, 0)   # one signed load: cooling when positive, heating when negative (#1969)
+            if col == "cooling_valve_position_command":
+                if sick:
+                    return (30 + 60 * load) if load > 0 else 0
+                return 40 * max(0, load) if occ else 0
+            if not occ:
+                return 25 if sick else 0
+            return 30 * max(0, -load)
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))
-        if col == "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
         if col == "terminal_unit_inlet_air_temperature":
-            inlet = 12.777777777778 + 1.111111111111 * w(i, 70)
-            discharge = 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
-            # a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise, under the
-            # VAV-REHEAT-LEAK tolerance. The discharge keeps its shape (VAV-AHU-LEAVE reads it); the inlet moves to it (#1992)
-            if (self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) <= 5 and discharge - inlet > 1.0):
-                return discharge - 0.5 + 0.277777777778 * w(i, 67)
-            return inlet
+            # upstream duct air from the parent AHU (#2011): independent of box discharge
+            return 12.777777777778 + 1.111111111111 * w(i, 70)
+        if col == "terminal_unit_discharge_air_temperature":
+            inlet = self.percent("terminal_unit_inlet_air_temperature", e, i, h, occ, step)
+            reheat = self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) or 0
+            # discharge = inlet + reheat rise (valve fraction) + sensor noise; shut valve leaves inlet + noise only (#1992, #2011)
+            gain = 11.111111111111 * (reheat / 100.0) if reheat > 5 else 0.0
+            return inlet + gain + 0.277777777778 * w(i, 67)
         if col == "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * w(i, 100)
         if col == "discharge_air_volume_flow_rate":
             return 56.63364 + 14.15841 * w(i, 90) if sick else 117.98675 + 37.75576 * w(i, 130)
