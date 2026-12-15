@@ -85,6 +85,18 @@ test("pager: a server that caps pageSize below the request is still read to tota
   assert.equal(log.length, 10);
 });
 
+test("pager: duplicate point uuids with different equipRef merge instead of being dropped (#1949)", async () => {
+  const shared = "00000000-0000-4000-8000-oat-shared01";
+  const dup = (equipRef) => ({
+    uuid: shared, name: shared, layer: "default", pointType: "POINT",
+    attrs: { siteRef: "site-a", equipRef, markers: "point,sensor,outside,air,temp", dis: `OAT ${equipRef}` },
+  });
+  const all = await paging.queryPoints(httpOf(offsetServer([dup("AHU-1"), dup("AHU-2"), rec("wx")])), { layer: "default" });
+  assert.equal(all.length, 2, "one merged OAT row plus the weather point");
+  const oat = all.find((r) => r.uuid === shared);
+  assert.deepEqual(oat._openfddEquipRefs, ["AHU-1", "AHU-2"]);
+});
+
 test("pager: an exact multiple of the page size and an empty result both end cleanly", async () => {
   assert.equal((await paging.queryPoints(httpOf(offsetServer(filler("k", 1000))), {})).length, 1000);
   assert.equal((await paging.queryPoints(httpOf(offsetServer([])), {})).length, 0);

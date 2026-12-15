@@ -130,10 +130,14 @@ function isDeviceRecord(r) {
 function toPoint(r) {
   const a = r.attrs || {};
   const tags = markersOf(r);
+  const equipRefs = Array.isArray(r._openfddEquipRefs) && r._openfddEquipRefs.length
+    ? [...r._openfddEquipRefs]
+    : (a.equipRef ? [String(a.equipRef)] : []);
   return {
     uuid: r.uuid, tags, dis: a.dis || r.name, units: a.unit || "", kind: a.kind || "Number",
     name: tags.filter((t) => !GENERIC.has(t) && t !== "sensor").join(" ") || r.name,
-    equipRef: a.equipRef || "", weatherStationRef: a.weatherStationRef || "", siteRef: a.siteRef || "",
+    equipRef: a.equipRef || equipRefs[0] || "", equipRefs,
+    weatherStationRef: a.weatherStationRef || "", siteRef: a.siteRef || "",
     deviceRef: a.deviceRef || "", objectId: a.object_id || "", bacnet: a.bacnet_object || "",
     cls: a.class || "", latest: r.latestValue, rec: r,
   };
