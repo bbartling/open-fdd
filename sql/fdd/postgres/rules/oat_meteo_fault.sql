@@ -20,9 +20,10 @@ equip_point AS (
   FROM history h
   LEFT JOIN oat_role b USING (equipment_id)
 ),
+-- Plugin loads history one equipment at a time; sharing comes from site-wide input_point, not history rows.
 share AS (
   SELECT point_id, COUNT(*)::INT AS n_equip
-  FROM equip_point
+  FROM oat_role
   GROUP BY point_id
 ),
 web_dedup AS (
@@ -155,6 +156,7 @@ point_scores AS (
   FROM scored
   GROUP BY point_id
 ),
+-- Per-equipment timeline rows; the summary SELECT below reads point_scores instead.
 final AS (
   SELECT ep.equipment_id, s.timestamp_utc, s.held_seconds, s.confirmed
   FROM scored s
@@ -163,10 +165,10 @@ final AS (
 SELECT
   ep.equipment_id,
   ep.point_id AS subject_point_id,
-  CASE WHEN s.n_equip > 1 THEN 1 ELSE 0 END AS shared_point,
+  CASE WHEN COALESCE(sh.n_equip, 1) > 1 THEN 1 ELSE 0 END AS shared_point,
   ps.fault_hours,
   ps.covered_hours,
   ps.fault_pct
 FROM equip_point ep
-JOIN share s ON s.point_id = ep.point_id
+LEFT JOIN share sh ON sh.point_id = ep.point_id
 LEFT JOIN point_scores ps ON ps.point_id = ep.point_id;

@@ -118,6 +118,7 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 | `weather` | As-of weather: `timestamp_utc`, `outdoor_air_intake_temperature`, `weather_service_air_temperature`, `weather_service_air_dew_point_temperature`. ECON-3 and ECON-7 pair dry-bulb and dew point from one source row per sample (ADR-017 in repo `docs/architecture/`). |
 | `sensor_history` | Long form for the sensor sweeps: `equipment_id`, `series_id`, `sensor_role`, `unit`, `timestamp_utc`, `value` |
 | `utility_interval`, `utility_monthly` | Only for the `UTIL-*` rules |
+| `input_point` | Site-wide role bindings: `(equipment_id, role, point_id)` point uuids. Required for **OAT-METEO** (#1949) so `shared_point` reflects every unit that binds the same physical outdoor-air sensor, even when `history` holds one equipment at a time. Populate it for the whole site before you run the rule. |
 
 Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/off commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
 (see the [units convention](sql-cookbook.html#units-convention)).

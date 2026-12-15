@@ -38,6 +38,20 @@ def _shared_dataset(n_units: int = 4):
     ), ids
 
 
+def test_shared_oat_shared_point_when_only_one_equipment_loaded():
+    """Plugin loads one equip at a time; sharing must still come from input_point (#1949)."""
+    ds, ids = _shared_dataset(4)
+    one = dataclasses.replace(ds, equipment=ds.equipment[:1], history=[r for r in ds.history if r["equipment_id"] == ids[0]])
+    ad = DuckDBAdapter()
+    ad.load(one)
+    try:
+        row = ad.run(["OAT-METEO"])["OAT-METEO"][0]
+    finally:
+        ad.close()
+    assert int(row["shared_point"]) == 1
+    assert row["subject_point_id"] == SHARED
+
+
 def test_shared_oat_fault_hours_match_across_units_and_pandas():
     ds, ids = _shared_dataset(4)
     ad = DuckDBAdapter()

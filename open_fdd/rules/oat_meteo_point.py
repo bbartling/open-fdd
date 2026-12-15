@@ -27,8 +27,17 @@ def _bindings(input_point: list[dict] | None, equipment_ids: list[str]) -> dict[
     return out
 
 
-def _share_counts(bindings: dict[str, str]) -> dict[str, int]:
+def _share_counts(input_point: list[dict] | None, bindings: dict[str, str]) -> dict[str, int]:
+    """Site-wide oat bindings (input_point), not the per-equipment frames list (#1949 / NF plugin)."""
     counts: dict[str, int] = {}
+    for row in input_point or []:
+        if row.get("role") != "outdoor_air_intake_temperature":
+            continue
+        pid = row.get("point_id")
+        if pid:
+            counts[str(pid)] = counts.get(str(pid), 0) + 1
+    if counts:
+        return counts
     for pid in bindings.values():
         counts[pid] = counts.get(pid, 0) + 1
     return counts
@@ -110,7 +119,7 @@ def run_oat_meteo_with_bindings(
     """Run OAT-METEO for every equipment using point-level compare (SQL parity for #1949)."""
     equips = list(frames)
     bindings = _bindings(input_point, equips)
-    shares = _share_counts(bindings)
+    shares = _share_counts(input_point, bindings)
     params = dict(params or {})
     merged = {e: merge_weather(frames[e].copy(), weather) for e in equips}
     out: dict[str, tuple[float | None, str, Any]] = {}

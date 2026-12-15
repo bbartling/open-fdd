@@ -1732,14 +1732,15 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
     if (typeof global.gc === 'function') global.gc();
   }
   const faults = summary.results.filter((r) => r.fault && r.value > 0);
-  const sharedKeys = new Set();
+  summary.fault_hours = faults.reduce((sum, r) => sum + (Number(r.value) || 0), 0);
+  const sharedOatKeys = new Set();
   summary.fault_hours_deduped = faults.reduce((sum, r) => {
-    if (r.shared_point && r.subject_point_id) {
-      const key = `${r.rule}:${r.subject_point_id}`;
-      if (sharedKeys.has(key)) return sum;
-      sharedKeys.add(key);
+    const v = Number(r.value) || 0;
+    if (r.rule === 'OAT-METEO' && r.shared_point && r.subject_point_id) {
+      if (sharedOatKeys.has(r.subject_point_id)) return sum;
+      sharedOatKeys.add(r.subject_point_id);
     }
-    return sum + (Number(r.value) || 0);
+    return sum + v;
   }, 0);
   if (config.bacnet && config.bacnet.enabled && !config.dryRun) {
     try {
@@ -1817,6 +1818,10 @@ function runReport(s, windowHours) {
     `open-fdd counts: eligible ${s.eligible}, evaluated ${s.equips}, written ${s.written}, skipped ${s.skipped.length}, stale ${s.reported_stale ?? s.status.stale} (equipment ${s.status.stale}, sensor ${s.sensor_results.stale || 0}); `
     + `skipped by reason: ${tally(s.skipped, (x) => x.kind)}; stale by reason: ${Object.entries(s.stale_reasons).map(([k, n]) => `${k} x${n}`).join('; ') || 'none'}`,
   ];
+  if (typeof s.fault_hours === 'number' && typeof s.fault_hours_deduped === 'number') {
+    lines.push(`open-fdd fault hours: ${s.fault_hours.toFixed(3)} h per-equipment roll-up; `
+      + `${s.fault_hours_deduped.toFixed(3)} h with shared OAT-METEO outdoor-air sensors counted once`);
+  }
   if (s.assumed_feeders) lines.push(`open-fdd run proof: ${s.assumed_feeders} VAVs use the site's only AHU (no airRef)`);
   if (s.airref_hint) lines.push(`open-fdd run proof: ${s.airref_hint}`);
   for (const x of s.skipped.slice(0, 20)) lines.push(`open-fdd skipped ${x.site ? `${x.site}/` : ''}${x.equip}: ${x.detail}`);
