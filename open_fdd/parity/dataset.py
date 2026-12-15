@@ -44,7 +44,6 @@ _DUCT_HI_DEFAULT = 335.934      # TRIM-1 tuning default ``duct_hi`` (Pa)
 _DUCT_HI_CAP_MARGIN = 12.442    # cap measured static to ``duct_hi`` minus this when req ≤ 1 (Pa)
 _DUCT_STATIC_TRACK = 4.9884     # tracking ripple when capped (Pa)
 _DUCT_STATIC_TRIM_RIPPLE = 24.884  # ripple while boxes are requesting trim (Pa)
-_DELTA_SUPPLY_FAN = 0.3055555556  # GL36 FC8 default ΔTSF (K)
 
 # ---- the input contract's scales (mirror of the constants in synthetic_dataset.js) ------------------------------------
 _STATUS = frozenset(["supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status", "compressor_operating_status", "cooling_operating_mode_status",
@@ -208,7 +207,7 @@ class _Signals:
             if not sick and occ:
                 clg = self.percent("cooling_valve_position_command", e, i, h, occ, step) or 0
                 htg = self.percent("heating_valve_position_command", e, i, h, occ, step) or 0
-                if clg <= 5 and (htg > 1 or _healthy_ahu_signed_load(i) <= 0.25):
+                if htg > 1 and clg <= 5:
                     sp = self.percent("discharge_air_temperature_setpoint", e, i, h, occ, step)
                     return sp + 0.555555555556 + 0.111111111111 * w(i, 41)
             return base
@@ -223,9 +222,6 @@ class _Signals:
                 return self.percent("cooling_coil_outlet_air_temperature", e, i, h, occ, step)
             if htg > 1:
                 return sp + 0.277777777778 * w(i, 52)
-            if clg <= 5 and _healthy_ahu_signed_load(i) <= 0.25:
-                mat = self.percent("mixed_air_temperature", e, i, h, occ, step)
-                return mat + _DELTA_SUPPLY_FAN + 0.111111111111 * w(i, 51)
             return sp + 0.666666666667 * w(i, 50)
         if col == "discharge_air_temperature_setpoint": return 12.777777777778 if occ else 15.555555555556
         if col == "air_handling_unit_discharge_air_temperature": return 12.777777777778 + 0.555555555556 * w(i, 55)

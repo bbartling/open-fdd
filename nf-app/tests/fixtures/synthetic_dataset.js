@@ -22,7 +22,6 @@ const DUCT_HI_DEFAULT = 335.934;       // TRIM-1 tuning default duct_hi (Pa)
 const DUCT_HI_CAP_MARGIN = 12.442;
 const DUCT_STATIC_TRACK = 4.9884;
 const DUCT_STATIC_TRIM_RIPPLE = 24.884;
-const DELTA_SUPPLY_FAN = 0.3055555556;
 
 // Input contract: STATUS and start/stop commands are 0/1. Damper, valve and fan-speed roles are PERCENT 0-100.
 // Humidity is %RH 0-100. Everything else is physical SI. percentSignal() writes command waves in 0-100;
@@ -113,7 +112,7 @@ function percentSignal(col, e, i, h, occ, step) {
       if (!sick && occ) {
         const clg = percentSignal("cooling_valve_position_command", e, i, h, occ, step) || 0;
         const htg = percentSignal("heating_valve_position_command", e, i, h, occ, step) || 0;
-        if (clg <= 5 && (htg > 1 || healthyAhuSignedLoad(i) <= 0.25)) {
+        if (htg > 1 && clg <= 5) {
           const sp = percentSignal("discharge_air_temperature_setpoint", e, i, h, occ, step);
           return sp + 0.555555555556 + 0.111111111111 * wave(i, 41);
         }
@@ -127,10 +126,6 @@ function percentSignal(col, e, i, h, occ, step) {
       const sp = percentSignal("discharge_air_temperature_setpoint", e, i, h, occ, step);
       if (clg > 10) return percentSignal("cooling_coil_outlet_air_temperature", e, i, h, occ, step);
       if (htg > 1) return sp + 0.277777777778 * wave(i, 52);
-      if (clg <= 5 && healthyAhuSignedLoad(i) <= 0.25) {
-        const mat = percentSignal("mixed_air_temperature", e, i, h, occ, step);
-        return mat + DELTA_SUPPLY_FAN + 0.111111111111 * wave(i, 51);
-      }
       return sp + 0.666666666667 * wave(i, 50);
     }
     case "discharge_air_temperature_setpoint": return occ ? 12.777777777778 : 15.555555555556;

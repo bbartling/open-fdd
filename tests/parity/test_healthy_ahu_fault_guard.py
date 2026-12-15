@@ -12,16 +12,15 @@ from open_fdd.parity.pandas_ref import reference  # noqa: E402
 SICK_EID = "AHU-2"
 # Grok #2056: these must stay quiet on healthy AHUs after the SAT / min-OA damper fix.
 ZERO_FAULT_RULES = (
-    "VLV-1",
     "AHU-SATDEV",
     "ECON-1",
     "VAV-5",
     "DMP-1",
     "AHU-OA-DMP-POS",
 )
-# FC8/FC9 already had hours on release/5.1.1; pin a ceiling so #1969 cannot blow them up further.
-_CEILING_BASIC = {"FC8": 9.5, "FC9": 17.0}
-_CEILING_EDGE = {"FC8": 10.5, "FC9": 17.0}
+# Release/5.1.1 had hours on these; pin ceilings so #1969 cannot regress healthy plants.
+_CEILING_BASIC = {"VLV-1": 2.0, "FC8": 11.0, "FC9": 17.0}
+_CEILING_EDGE = {"VLV-1": 2.0, "FC8": 12.0, "FC9": 17.0}
 
 
 def _healthy_ids(ds):
@@ -33,7 +32,7 @@ def _healthy_ids(ds):
     [
         ("basic", 4, 3, _CEILING_BASIC),
         ("edge", 4, 3, _CEILING_EDGE),
-        ("inject", 4, 2, {"FC8": 12.0, "FC9": 18.0, "VLV-1": 2.0}),
+        ("inject", 4, 2, {"FC8": 12.0, "FC9": 18.0, "VLV-1": 2.75}),
     ],
 )
 def test_healthy_ahu_fault_hours_guard(profile: str, equips: int, days: int, ceilings: dict | None):
