@@ -2786,8 +2786,9 @@ RULES: list[CookbookRule] = [
         ],
         optional_roles=[
             "chiller_operating_status",
+            "chiller_command",
             "chilled_water_pump_operating_status",
-            "compressor_operating_status",
+            "chilled_water_pump_command",
             "zone_load_satisfied_status",
             "air_handling_unit_load_satisfied_status",
         ],

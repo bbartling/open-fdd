@@ -84,9 +84,7 @@ G("CHW-3", _CHW_PROOF.replace(" No startup holdoff.", "") + " Startup holdoff of
   "The pandas twin also requires a chilled-water pump command above 0.01.")
 G("CHW-4", _CHW_PROOF.replace("chilled-water flow (above 0.063 L/s), ", "") + " The pump command must also be at least 0.5.",
   "The pandas twin uses 0.87 as 'pump at maximum' (`pump_hi`), not 0.5.")
-G("CHW-NOLOAD-1", "Not gated by run proof; the running proof is part of the condition. Equipment with neither satisfaction signal is reported not assessed.",
-  "Listed known difference: the pandas twin proves the chiller from typed mechanical-proof roles (status, current, power) instead of "
-  "the status-or-command test above.")
+G("CHW-NOLOAD-1", "Not gated by run proof; the running proof is part of the condition. Plant running means chiller or chilled-water pump status or command above 0.05. Equipment with neither satisfaction signal is reported not assessed.")
 _CW = ("Plant proof: the first bound of pump status, chiller status, chilled-water flow (above 0.063 L/s) and chilled-water pump command (above 0.5) "
        "must be on; with none bound the sample counts. No startup holdoff.")
 G("CW-APR-1", _CW.replace(" No startup holdoff.", "") + " The tower fan command must be present. Startup holdoff of 10 min: the pump or chiller proof (else the run proof) must have been on at this sample and the previous one (the first sample of the series never counts).")

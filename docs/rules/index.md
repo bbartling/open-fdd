@@ -52,7 +52,7 @@ A unit ventilator (Haystack `unitVent`) has the kind `zone_other`, which both fa
 | [**CHW-2**](sql-cookbook.html#chw-2) | DP below SP at max pump speed | chiller, chwPlant | 5 min | [pandas](pandas-cookbook.html#chw-2) | match |
 | [**CHW-3**](sql-cookbook.html#chw-3) | Plant supply temp outside deadband | chiller, chwPlant | 5 min | [pandas](pandas-cookbook.html#chw-3) | match |
 | [**CHW-4**](sql-cookbook.html#chw-4) | Flow high at max pump | chiller, chwPlant | 5 min | [pandas](pandas-cookbook.html#chw-4) | match |
-| [**CHW-NOLOAD-1**](sql-cookbook.html#chw-noload-1) | Chiller running with no building load | chiller, chwPlant | 30 min | [pandas](pandas-cookbook.html#chw-noload-1) | known divergence |
+| [**CHW-NOLOAD-1**](sql-cookbook.html#chw-noload-1) | Chiller running with no building load | chiller, chwPlant | 30 min | [pandas](pandas-cookbook.html#chw-noload-1) | match |
 | [**CMD-1**](sql-cookbook.html#cmd-1) | Fan cmd/status mismatch | ahu | 10 min | [pandas](pandas-cookbook.html#cmd-1) | match |
 | [**COIL-PERF**](sql-cookbook.html#coil-perf) | Coil valve open but the air temperature changes less than min_dt | ahu | 15 min | [pandas](pandas-cookbook.html#coil-perf) | match |
 | [**CW-APR-1**](sql-cookbook.html#cw-apr-1) | High CW approach at full tower fan | chiller, cooling_tower, chwPlant | 15 min | [pandas](pandas-cookbook.html#cw-apr-1) | match |

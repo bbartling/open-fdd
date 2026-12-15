@@ -2638,7 +2638,7 @@ Pump ≥ 87% AND CHW flow &gt; 69.4 L/s.
 
 ### CHW-NOLOAD-1 {#chw-noload-1}
 
-**Chiller running with no building load** · `chiller` · [`chw_noload1_compute`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/economizer_weather.py#L186) · [SQL](sql-cookbook.html#chw-noload-1)
+**Chiller running with no building load** · `chiller` · [`chw_noload1_compute`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/economizer_weather.py#L231) · [SQL](sql-cookbook.html#chw-noload-1)
 
 Chiller/plant proven running while building load is satisfied: all mapped zones inside comfort band OR all mapped AHU SAT within sat_band of setpoint. Default confirm 30 min.
 
@@ -2647,8 +2647,9 @@ Chiller/plant proven running while building load is satisfied: all mapped zones 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `chiller_operating_status` | `chiller_operating_status` | `chiller_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chiller_command` | `chiller_command` | `chiller_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
-| `compressor_operating_status` | `compressor_operating_status` | `compressor_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
+| `chilled_water_pump_command` | `chilled_water_pump_command` | `chilled_water_pump_command` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `zone_load_satisfied_status` | `zone_load_satisfied_status` | `zone_load_satisfied_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 | `air_handling_unit_load_satisfied_status` | `air_handling_unit_load_satisfied_status` | `air_handling_unit_load_satisfied_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
@@ -2671,7 +2672,7 @@ Chiller/plant proven running while building load is satisfied: all mapped zones 
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 | `status` | - | assessment status text |
 
-**Parity** [known divergence](parity.html#chw-noload-1)
+**Parity** [match](parity.html#chw-noload-1)
 
 
 ### CW-APR-1 {#cw-apr-1}

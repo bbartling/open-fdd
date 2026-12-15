@@ -2907,7 +2907,7 @@ Chiller running with no building load
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 | `status` | - | assessment status text |
 
-**Parity** [known divergence](parity.html#chw-noload-1)
+**Parity** [match](parity.html#chw-noload-1)
 
 
 ### CW-APR-1 {#cw-apr-1}
