@@ -98,6 +98,46 @@ def test_shared_oat_aligned_null_on_both_grids_breaks_streak():
     assert sql_c == pytest.approx(2.667, abs=0.02)
 
 
+def test_shared_oat_offset_grid_own_null_breaks_streak():
+    """Offset peer grid but NULL on reference unit's own samples breaks confirm (~1.17 h)."""
+    ds, ids = _shared_dataset(2)
+    step = ds.step_seconds
+    half = step // 2
+    rows_a = [dict(r) for r in ds.history if r["equipment_id"] == ids[0]]
+    counters = {ids[0]: 0}
+    for row in rows_a:
+        i = counters[ids[0]]
+        counters[ids[0]] += 1
+        if 10 <= i <= 40 and i % 2 == 1:
+            row["outdoor_air_intake_temperature"] = None
+        else:
+            row["outdoor_air_intake_temperature"] = BAS
+    rows_b = []
+    for r in rows_a:
+        rows_b.append({
+            "equipment_id": ids[1],
+            "ts": r["ts"] + half,
+            "outdoor_air_intake_temperature": BAS,
+            "weather_service_air_temperature": r.get("weather_service_air_temperature"),
+        })
+    ds = dataclasses.replace(ds, history=rows_a + rows_b)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_row = ad.run(["OAT-METEO"])["OAT-METEO"][0]
+        sql_h = float(sql_row["fault_hours"] or 0.0)
+        sql_c = float(sql_row["covered_hours"] or 0.0)
+    finally:
+        ad.close()
+    pandas_h = float(
+        reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][ids[0]]["pandas"] or 0.0
+    )
+    assert sql_h == pytest.approx(pandas_h, abs=0.02)
+    assert sql_h == pytest.approx(1.167, abs=0.02)
+    assert sql_h < 2.0
+    assert sql_c > 3.0  # peer offset non-NULL samples still contribute covered time
+
+
 def test_shared_oat_offset_grid_peer_null_oat_sql_matches_pandas():
     """Peer rows half-step off the grid with NULL OAT must not shrink the shared-point streak (#2054)."""
     ds, ids = _shared_dataset(2)

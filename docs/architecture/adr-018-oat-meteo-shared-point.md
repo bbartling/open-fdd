@@ -20,6 +20,8 @@ On **2026-12-10** we briefly scoped #1949 as **aggregator-only**: keep the rule 
 
 3. Attribution (b): every sharing unit keeps the fault on its equipment result; the run log and `summary.fault_hours_deduped` count shared **OAT-METEO** `(subject_point_id)` once while other rules still sum per equipment.
 
+4. Build the compare series from long-format `(point_id, timestamp_utc, outdoor_air_intake_temperature)` readings, not wide peer rows alone (ADR-015). A **recorded NULL** on the reference binder cadence is **not assessable** and breaks the confirm streak. Drop timestamps that appear only on a peer's offset grid with NULL OAT and no real sample on the reference cadence; aligned NULL on multiple binders still breaks the streak.
+
 ## Consequences
 
 - Parity harnesses must ship `input_point`; default generated data uses one distinct oat point per equipment unless a test overrides bindings.

@@ -1,15 +1,38 @@
--- OAT-METEO: one BAS OAT series per bound point_id; web reference per sample (#1936/#1949).
-point_oat AS (
-  SELECT ep.point_id, h.timestamp_utc,
-    MAX(h.outdoor_air_intake_temperature) AS outdoor_air_intake_temperature,
-    CAST(COUNT(DISTINCT h.equipment_id) AS INT) AS n_reporting
+-- OAT-METEO: long-format point readings and timeline; web reference per sample (#1936/#1949).
+point_readings AS (
+  SELECT ep.point_id, h.equipment_id, h.timestamp_utc,
+    h.outdoor_air_intake_temperature
   FROM history h
   JOIN equip_point ep ON ep.equipment_id = h.equipment_id
-  GROUP BY ep.point_id, h.timestamp_utc
 ),
--- Shared points: keep NULL when multiple binders reported the same timestamp (aligned grids).
--- Drop timestamps only one peer reported with NULL OAT (offset-grid phantom samples).
--- Unshared points keep every NULL on the unit timeline.
+read_counts AS (
+  SELECT point_id, equipment_id, COUNT(*) AS n_rows
+  FROM point_readings
+  GROUP BY point_id, equipment_id
+),
+ref_equip AS (
+  SELECT point_id, equipment_id
+  FROM (
+    SELECT point_id, equipment_id,
+      ROW_NUMBER() OVER (PARTITION BY point_id ORDER BY n_rows DESC, equipment_id) AS rn
+    FROM read_counts
+  ) ranked
+  WHERE rn = 1
+),
+reference_ts AS (
+  SELECT DISTINCT pr.point_id, pr.timestamp_utc
+  FROM point_readings pr
+  JOIN ref_equip re ON re.point_id = pr.point_id AND re.equipment_id = pr.equipment_id
+),
+point_oat AS (
+  SELECT point_id, timestamp_utc,
+    MAX(outdoor_air_intake_temperature) AS outdoor_air_intake_temperature,
+    CAST(COUNT(DISTINCT equipment_id) AS INT) AS n_reporting
+  FROM point_readings
+  GROUP BY point_id, timestamp_utc
+),
+-- Shared points: keep non-NULL, aligned multi-binder NULL (n_reporting>1), and NULL on the
+-- reference binder cadence (real sensor sample). Drop peer-only offset timestamps with NULL only.
 point_timeline AS (
   SELECT po.point_id, po.timestamp_utc, po.outdoor_air_intake_temperature
   FROM point_oat po
@@ -17,6 +40,13 @@ point_timeline AS (
   WHERE COALESCE(sh.n_equip, 1) <= 1
      OR po.outdoor_air_intake_temperature IS NOT NULL
      OR po.n_reporting > 1
+     OR (
+       po.outdoor_air_intake_temperature IS NULL
+       AND EXISTS (
+         SELECT 1 FROM reference_ts rt
+         WHERE rt.point_id = po.point_id AND rt.timestamp_utc = po.timestamp_utc
+       )
+     )
 ),
 point_own_web AS (
   SELECT ep.point_id, h.timestamp_utc, MAX(h.weather_service_air_temperature) AS own_web
