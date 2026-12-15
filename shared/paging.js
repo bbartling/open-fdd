@@ -53,7 +53,8 @@ function mergeDupEquipRef(kept, r) {
   } else if (newEq === prevEq) return false;
   const list = Array.isArray(kept._openfddEquipRefs) ? [...kept._openfddEquipRefs] : (prevEq ? [prevEq] : []);
   if (prevEq && !list.includes(prevEq)) list.push(prevEq);
-  if (!list.includes(newEq)) list.push(newEq);
+  if (list.includes(newEq)) return false;
+  list.push(newEq);
   kept._openfddEquipRefs = list;
   return true;
 }
@@ -107,7 +108,10 @@ async function pageAll(fetchPage, opts = {}) {
       const id = identity(r);
       if (seen.has(id)) {
         const kept = byId.get(id);
-        if (kept && mergeDupEquipRef(kept, r)) { added += 1; dupMerged += 1; }
+        if (kept) {
+          if (mergeDupEquipRef(kept, r)) added += 1;
+          dupMerged += 1;   // duplicate uuid row (new binding or not) still matches one NF totalCount slot
+        }
         continue;
       }
       seen.add(id);

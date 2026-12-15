@@ -22,7 +22,7 @@ equip_point AS (
 ),
 -- Plugin loads history one equipment at a time; sharing comes from site-wide input_point, not history rows.
 share AS (
-  SELECT point_id, COUNT(*)::INT AS n_equip
+  SELECT point_id, CAST(COUNT(DISTINCT equipment_id) AS INT) AS n_equip
   FROM oat_role
   GROUP BY point_id
 ),
@@ -46,29 +46,41 @@ web_intervals AS (
   JOIN web_dedup w ON w.timestamp_utc = p.ref_ts
   WHERE p.asof_kind = 1
 ),
-point_samples AS (
+point_oat AS (
   SELECT ep.point_id, h.timestamp_utc,
-    MAX(h.outdoor_air_intake_temperature) AS outdoor_air_intake_temperature,
-    MAX(h.weather_service_air_temperature) AS weather_service_air_temperature
+    MAX(h.outdoor_air_intake_temperature) AS outdoor_air_intake_temperature
   FROM history h
   JOIN equip_point ep ON ep.equipment_id = h.equipment_id
   GROUP BY ep.point_id, h.timestamp_utc
 ),
+point_own_web AS (
+  SELECT ep.point_id, h.timestamp_utc, MAX(h.weather_service_air_temperature) AS own_web
+  FROM history h
+  JOIN equip_point ep ON ep.equipment_id = h.equipment_id
+  WHERE h.weather_service_air_temperature IS NOT NULL
+  GROUP BY ep.point_id, h.timestamp_utc
+),
 joined AS (
   SELECT
-    ps.point_id,
-    ps.timestamp_utc,
-    ps.outdoor_air_intake_temperature,
-    CAST(COALESCE(ps.weather_service_air_temperature,
-      CASE WHEN EXTRACT(EPOCH FROM (ps.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END) AS double precision) AS ref_oa_t,
+    po.point_id,
+    po.timestamp_utc,
+    po.outdoor_air_intake_temperature,
+    CAST(COALESCE(
+      CASE WHEN COALESCE(sh.n_equip, 1) <= 1 THEN pown.own_web END,
+      CASE WHEN EXTRACT(EPOCH FROM (po.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END
+    ) AS double precision) AS ref_oa_t,
     CASE
-      WHEN ps.outdoor_air_intake_temperature IS NULL THEN false
-      WHEN COALESCE(ps.weather_service_air_temperature,
-        CASE WHEN EXTRACT(EPOCH FROM (ps.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END) IS NULL THEN false
+      WHEN po.outdoor_air_intake_temperature IS NULL THEN false
+      WHEN COALESCE(
+        CASE WHEN COALESCE(sh.n_equip, 1) <= 1 THEN pown.own_web END,
+        CASE WHEN EXTRACT(EPOCH FROM (po.timestamp_utc - wi.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wi.ref_val END
+      ) IS NULL THEN false
       ELSE true
     END AS assessable
-  FROM point_samples ps
-  LEFT JOIN web_intervals wi ON wi.timestamp_utc = ps.timestamp_utc
+  FROM point_oat po
+  LEFT JOIN share sh ON sh.point_id = po.point_id
+  LEFT JOIN point_own_web pown ON pown.point_id = po.point_id AND pown.timestamp_utc = po.timestamp_utc
+  LEFT JOIN web_intervals wi ON wi.timestamp_utc = po.timestamp_utc
 ),
 base AS (
   SELECT

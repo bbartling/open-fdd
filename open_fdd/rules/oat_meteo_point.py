@@ -7,16 +7,19 @@ from typing import Any, Mapping
 import pandas as pd
 
 from open_fdd.rules.base import hours_true, RuleResult
-from open_fdd.rules import cookbook_catalog as cb
 from open_fdd.rules import RULES_BY_ID
-from open_fdd.rules.runner import WEB_OAT_OWN_COL, WEB_OAT_SITE_AGE_COL, WEB_OAT_SITE_COL, merge_weather, run_cookbook_rule
+from open_fdd.rules.runner import merge_weather, run_cookbook_rule
+
+OAT_ROLE = "outdoor_air_intake_temperature"
+OAT_ALIASES = (OAT_ROLE, "oa_t", "outside_air_temperature")
+WEB_ROLE = "weather_service_air_temperature"
 
 
 def _bindings(input_point: list[dict] | None, equipment_ids: list[str]) -> dict[str, str]:
     """equipment_id -> point_id for outdoor_air_intake_temperature."""
     out: dict[str, str] = {}
     for row in input_point or []:
-        if row.get("role") != "outdoor_air_intake_temperature":
+        if row.get("role") != OAT_ROLE:
             continue
         eid = row.get("equipment_id")
         pid = row.get("point_id")
@@ -28,56 +31,68 @@ def _bindings(input_point: list[dict] | None, equipment_ids: list[str]) -> dict[
 
 
 def _share_counts(input_point: list[dict] | None, bindings: dict[str, str]) -> dict[str, int]:
-    """Site-wide oat bindings (input_point), not the per-equipment frames list (#1949 / NF plugin)."""
-    counts: dict[str, int] = {}
+    """Distinct equipment_id per point_id (input_point when present)."""
+    counts: dict[str, set[str]] = {}
     for row in input_point or []:
-        if row.get("role") != "outdoor_air_intake_temperature":
+        if row.get("role") != OAT_ROLE:
             continue
-        pid = row.get("point_id")
-        if pid:
-            counts[str(pid)] = counts.get(str(pid), 0) + 1
+        pid, eid = row.get("point_id"), row.get("equipment_id")
+        if pid and eid:
+            counts.setdefault(str(pid), set()).add(str(eid))
     if counts:
-        return counts
+        return {pid: len(eqs) for pid, eqs in counts.items()}
+    flat: dict[str, int] = {}
     for pid in bindings.values():
-        counts[pid] = counts.get(pid, 0) + 1
-    return counts
+        flat[pid] = flat.get(pid, 0) + 1
+    return flat
+
+
+def _bas_series(df: pd.DataFrame) -> pd.Series | None:
+    for col in OAT_ALIASES:
+        if col in df.columns:
+            s = pd.to_numeric(df[col], errors="coerce")
+            if s.notna().any():
+                return s
+    return None
 
 
 def point_frame_for_oat(
     frames: Mapping[str, pd.DataFrame],
     bindings: dict[str, str],
     point_id: str,
+    *,
+    weather: pd.DataFrame | None = None,
+    n_equip: int = 1,
 ) -> pd.DataFrame | None:
     """One UTC-indexed frame for ``point_id``: merged timestamps from every bound equipment, OAT from each row."""
-    parts: list[pd.DataFrame] = []
-    role = "outdoor_air_intake_temperature"
-    web_role = "weather_service_air_temperature"
-    for eid, pid in bindings.items():
+    bas_parts: list[pd.Series] = []
+    own_web_parts: list[pd.Series] = []
+    for eid, pid in sorted(bindings.items()):
         if pid != point_id or eid not in frames:
             continue
         df = frames[eid]
-        use = pd.DataFrame(index=df.index)
-        if role in df.columns:
-            use[role] = df[role]
-        if web_role in df.columns:
-            use[web_role] = df[web_role]
-        for col in (WEB_OAT_OWN_COL, WEB_OAT_SITE_COL, WEB_OAT_SITE_AGE_COL):
-            if col in df.columns:
-                use[col] = df[col]
-        parts.append(use)
-    if not parts:
+        bas = _bas_series(df)
+        if bas is not None:
+            bas_parts.append(bas)
+        if n_equip <= 1 and WEB_ROLE in df.columns:
+            own_web_parts.append(pd.to_numeric(df[WEB_ROLE], errors="coerce"))
+    if not bas_parts:
         return None
-    merged = pd.concat(parts).sort_index(kind="stable")
-    merged = merged[~merged.index.duplicated(keep="last")]
-    return merged
+    oa = pd.concat(bas_parts, axis=1).max(axis=1)
+    out = pd.DataFrame({OAT_ROLE: oa})
+    if n_equip <= 1 and own_web_parts:
+        out[WEB_ROLE] = pd.concat(own_web_parts, axis=1).max(axis=1)
+    out = merge_weather(out, weather)
+    return out
 
 
 def _oat_compare_frame(df: pd.DataFrame) -> pd.DataFrame:
     """Columns the OAT-METEO runner expects for BAS-vs-web availability checks."""
     out = df.copy()
-    if "outdoor_air_intake_temperature" in out.columns and "bas-outside-air-temp" not in out.columns:
-        out["bas-outside-air-temp"] = out["outdoor_air_intake_temperature"]
-    out.attrs["has_bas_oat"] = True
+    bas = _bas_series(out)
+    if bas is not None and "bas-outside-air-temp" not in out.columns:
+        out["bas-outside-air-temp"] = bas
+    out.attrs["has_bas_oat"] = bool(bas is not None and bas.notna().any())
     return out
 
 
@@ -121,12 +136,13 @@ def run_oat_meteo_with_bindings(
     bindings = _bindings(input_point, equips)
     shares = _share_counts(input_point, bindings)
     params = dict(params or {})
-    merged = {e: merge_weather(frames[e].copy(), weather) for e in equips}
+    merged = {e: frames[e].copy() for e in equips}
     out: dict[str, tuple[float | None, str, Any]] = {}
     rule = RULES_BY_ID["OAT-METEO"]
     for eid in equips:
         pid = bindings[eid]
-        pf = point_frame_for_oat(merged, bindings, pid)
+        n_equip = shares.get(pid, 1)
+        pf = point_frame_for_oat(merged, bindings, pid, weather=weather, n_equip=n_equip)
         if pf is None or pf.empty:
             out[eid] = (None, "SKIPPED_MISSING_ROLES", None)
             continue
@@ -134,7 +150,7 @@ def run_oat_meteo_with_bindings(
             pf,
             equipment_id=eid,
             point_id=pid,
-            shared=shares.get(pid, 1) > 1,
+            shared=n_equip > 1,
             poll_seconds=poll_seconds,
             params={**params, "confirm_min": params.get("confirm_min", rule.confirm_seconds / 60.0)},
         )

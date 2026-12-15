@@ -159,7 +159,15 @@ def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: floa
             from open_fdd.rules.oat_meteo_point import run_oat_meteo_with_bindings
 
             ip = getattr(next(iter(frames.values()), None), "attrs", {}).get("input_point")
-            oat = run_oat_meteo_with_bindings(frames, input_point=ip, poll_seconds=poll_seconds, params=params, weather=weather)
+            try:
+                oat = run_oat_meteo_with_bindings(
+                    frames, input_point=ip, poll_seconds=poll_seconds, params=params, weather=weather,
+                )
+            except Exception as exc:  # noqa: BLE001 - same boundary as per-equipment rules below
+                for e in equips:
+                    per[e] = {"pandas": None, "status": f"ERROR {type(exc).__name__}: {exc}"}
+                out[rule] = per
+                continue
             for e in equips:
                 ph, status, res = oat.get(e, (None, "ERROR", None))
                 item = {"pandas": None if ph is None else float(ph), "status": status}

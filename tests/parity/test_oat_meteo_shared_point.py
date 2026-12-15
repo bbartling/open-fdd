@@ -52,6 +52,23 @@ def test_shared_oat_shared_point_when_only_one_equipment_loaded():
     assert row["subject_point_id"] == SHARED
 
 
+def test_shared_oat_web_ref_ignores_per_equip_history_column():
+    """Shared points use site weather only; MAX(own web) across AHUs must not change the compare (#1949)."""
+    ds, ids = _shared_dataset(2)
+    rows = [dict(r) for r in ds.history]
+    for r in rows:
+        if r["equipment_id"] == ids[0]:
+            r["weather_service_air_temperature"] = 10.0  # would cancel fault if MAX'd with site
+    ds = dataclasses.replace(ds, history=rows)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_rows = ad.run(["OAT-METEO"])["OAT-METEO"]
+    finally:
+        ad.close()
+    assert float(sql_rows[0]["fault_hours"] or 0.0) > 3.0
+
+
 def test_shared_oat_fault_hours_match_across_units_and_pandas():
     ds, ids = _shared_dataset(4)
     ad = DuckDBAdapter()
