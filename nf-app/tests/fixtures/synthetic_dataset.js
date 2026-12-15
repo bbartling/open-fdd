@@ -103,7 +103,18 @@ function percentSignal(col, e, i, h, occ, step) {
     case "zone_cooling_air_temperature_setpoint": return 23.888888888889;
     case "zone_heating_air_temperature_setpoint": return 20.555555555556;
     case "mixed_air_temperature": return 0.3 * oa + 0.7 * (22.222222222222 + 0.444444444444 * wave(i, 40)) + (sick ? 3.333333333333 * square(i, 90, 0.3) : 0);
-    case "discharge_air_temperature": return sick ? 12.777777777778 + 5.555555555556 * wave(i, 70) + 2.222222222222 * wave(i, 7) : 12.777777777778 + 0.666666666667 * wave(i, 50);
+    case "discharge_air_temperature": {
+      if (sick) return 12.777777777778 + 5.555555555556 * wave(i, 70) + 2.222222222222 * wave(i, 7);
+      const clg = percentSignal("cooling_valve_position_command", e, i, h, occ, step) || 0;
+      const htg = percentSignal("heating_valve_position_command", e, i, h, occ, step) || 0;
+      const oaD = percentSignal("outdoor_air_intake_damper_position_command", e, i, h, occ, step) || 0;
+      const mat = percentSignal("mixed_air_temperature", e, i, h, occ, step);
+      const sp = percentSignal("discharge_air_temperature_setpoint", e, i, h, occ, step);
+      if (clg > 10) return percentSignal("cooling_coil_outlet_air_temperature", e, i, h, occ, step);
+      if (htg > 1) return Math.max(mat, sp) + 1.111111111111 * (htg / 100) + 0.277777777778 * wave(i, 52);
+      if (clg <= 5 && oaD > 25) return mat + 0.277777777778 * wave(i, 52);
+      return sp + 0.666666666667 * wave(i, 50);
+    }
     case "discharge_air_temperature_setpoint": return occ ? 12.777777777778 : 15.555555555556;
     case "air_handling_unit_discharge_air_temperature": return 12.777777777778 + 0.555555555556 * wave(i, 55);
     case "preheat_heating_coil_outlet_air_temperature": return 10 + 2.777777777778 * wave(i, 90);
@@ -114,9 +125,21 @@ function percentSignal(col, e, i, h, occ, step) {
       if (!occ) return sick && i % 288 > 40 && i % 288 < 70 ? 1 : 0; // running while the schedule says off
       return sick && i % 288 > 130 && i % 288 < 190 ? 0 : 1; // commanded on, proven off
     }
-    case "damper_position_command": return occ ? (sick ? 10 : 20 + 70 * Math.abs(wave(i, 180))) : 0;
-    case "damper_position": return occ ? (sick ? 10 : 20 + 68 * Math.abs(wave(i, 180))) : 0;
-    case "outdoor_air_intake_damper_position_command": return occ ? (sick ? 10 : 15 + 80 * Math.abs(wave(i, 200))) : 0;
+    case "damper_position_command": {
+      if (!occ) return 0;
+      if (sick) return 10;
+      return wave(i, 220, 0) <= 0.25 ? 4 : 20 + 70 * Math.abs(wave(i, 180));
+    }
+    case "damper_position": {
+      if (!occ) return 0;
+      if (sick) return 10;
+      return wave(i, 220, 0) <= 0.25 ? 4 : 20 + 68 * Math.abs(wave(i, 180));
+    }
+    case "outdoor_air_intake_damper_position_command": {
+      if (!occ) return 0;
+      if (sick) return 10;
+      return wave(i, 220, 0) <= 0.25 ? 4 : 15 + 80 * Math.abs(wave(i, 200));
+    }
     case "discharge_air_static_pressure_reset_request_count": return Math.round(3 * Math.abs(wave(i, 160)));
     case "discharge_air_static_pressure_setpoint": {
       if (sick) return 373.26;

@@ -195,7 +195,20 @@ class _Signals:
         if col == "discharge_air_temperature":
             if sick:
                 return 12.777777777778 + 5.555555555556 * w(i, 70) + 2.222222222222 * w(i, 7)
-            return 12.777777777778 + 0.666666666667 * w(i, 50)
+            # Healthy SAT follows the active coil; economizing (high OA damper, cooling off) tracks MAT (#1969).
+            clg = self.percent("cooling_valve_position_command", e, i, h, occ, step) or 0
+            htg = self.percent("heating_valve_position_command", e, i, h, occ, step) or 0
+            oa_d = self.percent("outdoor_air_intake_damper_position_command", e, i, h, occ, step) or 0
+            mat = self.percent("mixed_air_temperature", e, i, h, occ, step)
+            sp = self.percent("discharge_air_temperature_setpoint", e, i, h, occ, step)
+            if clg > 10:
+                return self.percent("cooling_coil_outlet_air_temperature", e, i, h, occ, step)
+            if htg > 1:
+                warm = max(mat, sp) + 1.111111111111 * (htg / 100.0)
+                return warm + 0.277777777778 * w(i, 52)
+            if clg <= 5 and oa_d > 25:
+                return mat + 0.277777777778 * w(i, 52)
+            return sp + 0.666666666667 * w(i, 50)
         if col == "discharge_air_temperature_setpoint": return 12.777777777778 if occ else 15.555555555556
         if col == "air_handling_unit_discharge_air_temperature": return 12.777777777778 + 0.555555555556 * w(i, 55)
         if col == "preheat_heating_coil_outlet_air_temperature": return 10 + 2.777777777778 * w(i, 90)
@@ -214,13 +227,19 @@ class _Signals:
             return 0 if sick and 130 < d < 190 else 1
         if col == "damper_position_command":
             if not occ: return 0
-            return 10 if sick else 20 + 70 * abs(w(i, 180))
+            if sick: return 10
+            load = w(i, 220, 0)
+            return 4 if load <= 0.25 else 20 + 70 * abs(w(i, 180))
         if col == "damper_position":
             if not occ: return 0
-            return 10 if sick else 20 + 68 * abs(w(i, 180))
+            if sick: return 10
+            load = w(i, 220, 0)
+            return 4 if load <= 0.25 else 20 + 68 * abs(w(i, 180))
         if col == "outdoor_air_intake_damper_position_command":
             if not occ: return 0
-            return 10 if sick else 15 + 80 * abs(w(i, 200))
+            if sick: return 10
+            load = w(i, 220, 0)
+            return 4 if load <= 0.25 else 15 + 80 * abs(w(i, 200))
         if col == "discharge_air_static_pressure_reset_request_count":
             return _js_round(3 * abs(w(i, 160)))
         if col == "discharge_air_static_pressure_setpoint":
