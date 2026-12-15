@@ -11,12 +11,6 @@ base_proof AS (
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN h.operating_status > 0.05 THEN 1 ELSE 0 END AS energized
   FROM history h
 ),
-base_history AS (
-  SELECT base_proof.*,
-    MAX(EXTRACT(EPOCH FROM timestamp_utc)) OVER (PARTITION BY equipment_id) AS observed_end_epoch,
-    100.0 * AVG(energized) OVER (PARTITION BY equipment_id) AS coverage_pct
-  FROM base_proof
-),
 equipment_summary AS (
   SELECT equipment_id,
     MAX(EXTRACT(EPOCH FROM timestamp_utc)) AS observed_end_epoch,

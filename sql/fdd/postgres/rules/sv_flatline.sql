@@ -45,12 +45,6 @@ base_proof AS (
     RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW
   )
 ),
-base_history AS (
-  SELECT base_proof.*,
-    MAX(history_epoch) OVER (PARTITION BY equipment_id) AS observed_end_epoch,
-    100.0 * AVG(energized) OVER (PARTITION BY equipment_id) AS coverage_pct
-  FROM base_proof
-),
 equipment_summary AS (
   SELECT equipment_id,
     MAX(history_epoch) AS observed_end_epoch,
