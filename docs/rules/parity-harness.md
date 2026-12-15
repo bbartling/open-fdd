@@ -70,7 +70,7 @@ Each tier fails on unexpected disagreement under the pinned known-difference pol
 | PR | unit-level parity tests (Node DuckDB, Parquet through DuckDB) | every PR | `parity.yml` / `pandas oracle vs SQL pack` (required on `master`) |
 | PR | 2x3 `basic` and `edge`, three-way | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
 | PR | 2x3, standalone PostgreSQL | same as SPARQL-client | `parity.yml` / `standalone PostgreSQL parity (no Timescale)` |
-| Large | 4x3 and 8x7, `basic` and `edge`, three-way (Parquet too) and standalone PostgreSQL | nightly on `master` and the newest open `release/*` PR head; before each release | `parity-stress.yml` |
+| Large | 4x3 and 8x7, `basic` and `edge`, three-way (Parquet too) and standalone PostgreSQL | nightly on `master` and the newest-updated `release/*` branch on origin; before each release | `parity-stress.yml` |
 | Speed | per-rule time at 16x28 and 32x28 on Python DuckDB, Parquet and PostgreSQL (`tests/parity/bench.py`); regression diff vs last weekly artifact | weekly; on demand | `sql-bench.yml` (report, not a gate) |
 
 Before a release, run `gh workflow run parity-stress.yml -f ref=<branch>` and link the green run.

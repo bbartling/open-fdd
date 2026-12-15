@@ -32,7 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_call' && (inputs.ref != '' && inputs.ref || github.ref) || github.ref }}
+          # Caller event is schedule/workflow_dispatch (not workflow_call); honor inputs.ref when set.
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
           persist-credentials: false
 
       - uses: actions/setup-node@v7
