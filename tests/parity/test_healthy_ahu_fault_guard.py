@@ -29,6 +29,7 @@ _RELEASE_BASIC = {
     "FC9": 4.0,
     "ECON-7": 13.08,
     "FCU-MODE-CYCLE": 18.58,
+    "AHU-HTG-VLV-POS": 35.5,
 }
 _RELEASE_EDGE = {
     "VLV-1": 2.54,
@@ -36,6 +37,7 @@ _RELEASE_EDGE = {
     "FC9": 4.52,
     "ECON-7": 10.26,
     "FCU-MODE-CYCLE": 23.53,
+    "AHU-HTG-VLV-POS": 35.75,
 }
 _RELEASE_INJECT = {
     "FC8": 5.92,
@@ -43,6 +45,8 @@ _RELEASE_INJECT = {
     "ECON-7": 6.92,
     "FCU-MODE-CYCLE": 8.0,
     "VLV-1": 12.0,
+    "AHU-HTG-VLV-POS": 37.42,
+    "VAV-REHEAT": 1.83,
 }
 
 

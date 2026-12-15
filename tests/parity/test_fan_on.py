@@ -344,7 +344,7 @@ def test_econ2_agrees_for_a_fan_at_a_fraction(status, command):
     assert sql == pytest.approx(pandas, abs=0.02)
 
 
-def test_econ2_consistent_frame_pins_19_hours():
+def test_econ2_consistent_frame_pins_43_hours():
     """#1984: ECON-2 on basic 4×3 with fan status NULL and run proof from command (> FAN_ON_MIN → 1, else 0): SQL == pandas.
 
     Pin is 43.0 h at ``GENERATOR_VERSION`` 17 with release-style OA dampers and dominant-valve exclusivity (#1969 /

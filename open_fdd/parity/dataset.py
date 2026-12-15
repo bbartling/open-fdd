@@ -152,9 +152,9 @@ class _Signals:
                 return 100
             if col == "mixed_air_temperature":
                 return v - 8.333333333333
-            if col == "heating_valve_position_command":
+            if col in ("heating_valve_position_command", "heating_valve_position"):
                 return 100
-            if col == "cooling_valve_position_command":
+            if col in ("cooling_valve_position_command", "cooling_valve_position"):
                 return 0
             if col == "discharge_air_temperature":
                 return v - 6.666666666667
@@ -269,6 +269,10 @@ class _Signals:
             if col == "cooling_valve_position_command":
                 return _healthy_occupied_valves(i)[0] if occ else 0
             return _healthy_occupied_valves(i)[1] if occ else 0
+        if col == "heating_valve_position":
+            return self.percent("heating_valve_position_command", e, i, h, occ, step)
+        if col == "cooling_valve_position":
+            return self.percent("cooling_valve_position_command", e, i, h, occ, step)
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))
         if col == "terminal_unit_inlet_air_temperature":

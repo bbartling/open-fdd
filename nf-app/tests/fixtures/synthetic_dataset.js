@@ -65,8 +65,10 @@ function signal(col, e, i, h, occ, step) {
       case "supply_fan_command": return 1;
       case "supply_fan_speed_command": return 100;
       case "mixed_air_temperature": return v - 8.333333333333;
-      case "heating_valve_position_command": return 100;
-      case "cooling_valve_position_command": return 0;
+      case "heating_valve_position_command":
+      case "heating_valve_position": return 100;
+      case "cooling_valve_position_command":
+      case "cooling_valve_position": return 0;
       case "discharge_air_temperature": return v - 6.666666666667;
       case "return_chilled_water_temperature": return baseSignal("supply_chilled_water_temperature", e, i, h, occ, step) + 0.555555555556;
       case "chilled_water_pump_operating_status": case "pump_operating_status": case "chilled_water_pump_command": return 1;
@@ -166,6 +168,10 @@ function percentSignal(col, e, i, h, occ, step) {
       if (col === "cooling_valve_position_command") return occ ? healthyOccupiedValves(i)[0] : 0;
       return occ ? healthyOccupiedValves(i)[1] : 0;
     }
+    case "heating_valve_position":
+      return percentSignal("heating_valve_position_command", e, i, h, occ, step);
+    case "cooling_valve_position":
+      return percentSignal("cooling_valve_position_command", e, i, h, occ, step);
     case "terminal_unit_heating_valve_position_command": return sick ? 70 * square(i, 96, 0.5) : 20 * Math.max(0, wave(i, 150));
     case "terminal_unit_inlet_air_temperature":
       // upstream duct air from the parent AHU (#2011)
