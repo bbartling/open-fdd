@@ -37,24 +37,29 @@ jobs:
           persist-credentials: false
 
       - id: set
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_REF: ${{ github.event.inputs.ref }}
+          DEFAULT_REF: ${{ github.ref_name }}
         run: |
-          case "${{ github.event_name }}" in
+          case "$EVENT_NAME" in
             workflow_dispatch)
-              ref="${{ github.event.inputs.ref }}"
-              if [ -z "$ref" ]; then ref="${{ github.ref_name }}"; fi
-              printf 'refs_json=["%s"]\n' "$ref" >> "$GITHUB_OUTPUT"
+              ref="$DISPATCH_REF"
+              if [ -z "$ref" ]; then ref="$DEFAULT_REF"; fi
+              refs_json=$(jq -n --arg r "$ref" '[$r]')
               ;;
             schedule)
               # Active release line on origin (not an open PR head named release/*).
               git fetch origin '+refs/heads/release/*:refs/remotes/origin/release/*'
               release=$(git for-each-ref --sort=-committerdate --format='%(refname:short)' refs/remotes/origin/release/* 2>/dev/null | head -1 | sed 's|^origin/||')
               if [ -n "$release" ]; then
-                printf 'refs_json=["master","%s"]\n' "$release" >> "$GITHUB_OUTPUT"
+                refs_json=$(jq -n --arg r "$release" '["master", $r]')
               else
-                echo 'refs_json=["master"]' >> "$GITHUB_OUTPUT"
+                refs_json='["master"]'
               fi
               ;;
           esac
+          echo "refs_json=$refs_json" >> "$GITHUB_OUTPUT"
 
   three-way:
     name: three-way ${{ matrix.ref }} ${{ matrix.size }} ${{ matrix.profile }} seed ${{ matrix.seed }}
@@ -65,12 +70,14 @@ jobs:
       fail-fast: false
       matrix:
         ref: ${{ fromJSON(needs.resolve.outputs.refs_json) }}
-        size: ["4x3"]
+        size: ["4x3", "8x7"]
         profile: [basic, edge]
         seed: [0, 1, 2, 3, 4]
-        include:
-          - {size: "8x7", profile: basic, seed: 0}
-          - {size: "8x7", profile: edge, seed: 0}
+        exclude:
+          - {size: "8x7", seed: 1}
+          - {size: "8x7", seed: 2}
+          - {size: "8x7", seed: 3}
+          - {size: "8x7", seed: 4}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -94,13 +101,14 @@ jobs:
           cd nf-app && npm ci
       - name: SI pandas == SQL (Node DuckDB) == SPARQL client
         env:
+          MATRIX_REF: ${{ matrix.ref }}
           SIZE: ${{ matrix.size }}
           PROFILE: ${{ matrix.profile }}
           SEED: ${{ matrix.seed }}
           ANALYTICS: ${{ matrix.seed == 0 && '--analytics' || '' }}
         run: |
           set -o pipefail
-          echo "Reproduce: ref=${{ matrix.ref }} profile=$PROFILE seed=$SEED size=$SIZE"
+          echo "Reproduce: ref=$MATRIX_REF profile=$PROFILE seed=$SEED size=$SIZE"
           # $ANALYTICS (seed 0 only): every sql/analytics query on DuckDB, SQL == pandas, with per-query times in the job summary
           python tests/parity/stress.py --engines duckdb,duckdb-parquet --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" --sparql $ANALYTICS --out "$RUNNER_TEMP/stress.json"
       - name: Inject profile, every silent rule fires and pandas == SQL (once per run)
