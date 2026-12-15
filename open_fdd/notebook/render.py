@@ -14,6 +14,8 @@ import re
 from open_fdd.notebook import _data
 
 _PLACEHOLDER = re.compile(r"\{\{([A-Z_0-9]+)\}\}")
+_INCLUDE = re.compile(r"\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+_BOILER_HEADS = ("PostgreSQL adaptation", "Inputs must be scoped", "Render numeric template")
 
 
 def _fmt(value) -> str:
@@ -37,15 +39,15 @@ def render_sql(rule_id: str, tuning: dict | None = None, which: str = "sql", pol
     return _fill(rule_id, tuning, which, poll_seconds)
 
 
-def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 300.0) -> str:
-    """The template of ``rule_id`` filled with ``tuning`` (also with an empty one: it then equals the shipped SQL)."""
+def _placeholder_values(rule_id: str, tuning: dict | None, poll_seconds: float = 300.0) -> dict:
+    """Numeric ``{{TOKEN}}`` replacements for one rule (shipped defaults plus ``tuning`` overrides)."""
     tpl = _data.pack()["rule_tuning_templates"]
     rule = tpl["rules"][rule_id]
     if not tunable(rule_id):
         raise ValueError(f"{rule_id}: the sensor sweeps take per-role limits, not tuning= (see the app's sensor limits)")
     controls = rule["controls"]
     cat = parameters(rule_id)
-    overrides = dict(tuning)
+    overrides = dict(tuning or {})
     legacy = rule.get("legacy") or {}
     for old, new in (legacy.get("aliases") or {}).items():
         if old in overrides and old not in controls and new in controls:
@@ -89,10 +91,53 @@ def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 
         values[prefix + "_ROWS_PRECEDING"] = rows - 1
     if "WEB_CADENCE_SECONDS" in values and "WEB_ASOF_MARGIN_SECONDS" in values:
         values["WEB_ASOF_BOUND_SECONDS"] = round(values["WEB_CADENCE_SECONDS"] + values["WEB_ASOF_MARGIN_SECONDS"])
+    return values
 
+
+def _apply_placeholders(text: str, values: dict, rule_id: str, *, strict: bool = True) -> str:
     def fill(match):
-        if match[1] not in values:
-            raise ValueError(f"unresolved placeholder {match[1]} in {rule_id}")
-        return _fmt(values[match[1]])
+        key = match.group(1)
+        if key not in values:
+            if strict:
+                raise ValueError(f"unresolved placeholder {key} in {rule_id}")
+            return match.group(0)
+        return _fmt(values[key])
 
-    return _PLACEHOLDER.sub(fill, rule[which] or "")
+    return _PLACEHOLDER.sub(fill, text)
+
+
+def _strip_authored_boilerplate(text: str) -> str:
+    """Drop the two-line PostgreSQL pack header; keep the rule's own ``-- file.sql`` comment."""
+    out = []
+    for line in text.splitlines():
+        st = line.strip()
+        if st.startswith("--") and any(h in st for h in _BOILER_HEADS):
+            continue
+        out.append(line)
+    return "\n".join(out).strip("\n")
+
+
+def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
+    """Authored rule SQL for readers: defaults filled, each ``{{> fragment}}`` is a one-line comment."""
+    raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
+    text = _INCLUDE.sub(lambda m: f"-- include: {m.group(1)}", raw)
+    if tuning:
+        tunable(rule_id)  # validate keys early
+    if tunable(rule_id):
+        values = _placeholder_values(rule_id, tuning, poll_seconds)
+        text = _apply_placeholders(text, values, rule_id)
+    else:
+        tpl = _data.pack()["rule_tuning_templates"]
+        values = dict(tpl["runtime_defaults"])
+        values.update(tpl["rules"][rule_id].get("internal") or {})
+        present = {k: v for k, v in values.items() if "{{" + k + "}}" in text}
+        text = _apply_placeholders(text, present, rule_id, strict=False)
+    return text + "\n"
+
+
+def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 300.0) -> str:
+    """The template of ``rule_id`` filled with ``tuning`` (also with an empty one: it then equals the shipped SQL)."""
+    tpl = _data.pack()["rule_tuning_templates"]
+    rule = tpl["rules"][rule_id]
+    values = _placeholder_values(rule_id, tuning, poll_seconds)
+    return _apply_placeholders(rule[which] or "", values, rule_id)

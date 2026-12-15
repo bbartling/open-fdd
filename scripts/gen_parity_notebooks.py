@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT))      # this checkout wins over an installed open_f
 import nbformat  # noqa: E402
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook  # noqa: E402
 
-SEED, EQUIPS, DAYS = 0, 2, 7
+SEED, EQUIPS, DAYS, PROFILE = 0, 4, 7, "inject"
 PUBLISHED = "https://github.com/bbartling/open-fdd/blob/notebooks/"
 VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT", "PANDAS ERROR", "SQL ERROR", "NOT COMPARED"]
 OK_VERDICTS = {"MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"}      # any other verdict fails the build
@@ -149,9 +149,9 @@ def anchor(text: str) -> str:
 HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
-    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, the **authored** rule SQL file "
-    "(the short standalone source linked from the docs cookbook; shared plumbing stays in ``{{> }}`` fragment includes), the pandas twin beside it, "
-    "the comparison (verdict and fault time; engines run the expanded SQL, not pasted here) and a plot. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
+    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, a two-column **SQL algorithm view** "
+    "(defaults filled; fragment includes as one-line comments) beside the pandas twin, the comparison (verdict and fault time; engines run expanded pack SQL) "
+    "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
     "panels show the rule's inputs in SI, then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "
     "*Run proof*: evidence that the equipment is really running (a status point, else a command or current); a rule that uses it ignores off time. "
@@ -200,7 +200,10 @@ def fault_notebook(slug, ids):
         new_code_cell(INSTALL),
         new_markdown_cell("## Setup\n\n`open_fdd.notebook` loads the SQL pack, the rule text and the pandas rules from the installed package. "
                           "`nb.dataset` generates the data: the same arguments always give the same data."),
-        new_code_cell(f"from open_fdd import notebook as nb\n\ndata = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED})   # SI data, 5-minute samples\ndata"),
+        new_code_cell(
+            f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
+            f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
+        ),
         new_markdown_cell("## Scoreboard\n\nFault time is summed over the equipment; the difference is pandas minus SQL."),
         new_code_cell(f"nb.scoreboard({ids!r}, data)"),
         new_markdown_cell("## How to read a rule\n\n" + HOW_TO_READ),
@@ -208,14 +211,12 @@ def fault_notebook(slug, ids):
     ]
     for r in rules:
         cells.append(new_markdown_cell(head_md(r)))
-        cells.append(new_code_cell(f'r = nb.rule("{r.id}")\nr.math      # the fault condition, with SI units and defaults'))
-        cells.append(new_code_cell("r.authored_sql   # authored rule .sql (docs cookbook link); compare() runs the expanded pack SQL"))
-        if r.pandas is not None:
-            cells.append(new_code_cell(f"r.pandas_source      # the pandas twin, {r.pandas_name}"))
-        else:
-            cells.append(new_markdown_cell("*pandas: none. This rule is SQL only (see `open_fdd.parity.pandas_ref.twin_rule_ids`).*"))
-        cells.append(new_code_cell("res = r.compare(data)      # SQL (DuckDB) and pandas on the same data\nres                       # the verdict and the fault time"))
-        cells.append(new_code_cell("res.plot()      # signals, then the pandas and SQL fault lanes (0/1) at the bottom"))
+        cells.append(new_code_cell(
+            f'r = nb.rule("{r.id}")\nr.math      # the fault condition, with SI units and defaults\n'
+            "r.side_by_side()      # SQL algorithm view + pandas twin\n"
+            "res = r.compare(data)      # engines run expanded SQL\nres\n"
+            "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
+        ))
     return new_notebook(cells=cells, metadata=_meta())
 
 
@@ -238,7 +239,10 @@ def analytics_notebook():
         new_code_cell(INSTALL),
         new_markdown_cell("## Setup\n\n`nb.dataset` generates deterministic synthetic SI data; the queries read it as the NF app's core tables "
                           "(`fdd.point`, `fdd.input_sample`) on in-process DuckDB."),
-        new_code_cell(f"from open_fdd import notebook as nb\n\ndata = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED})   # SI data, 5-minute samples\ndata"),
+        new_code_cell(
+            f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
+            f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
+        ),
         new_markdown_cell("## Stress verdict\n\nThe nightly run (`tests/parity/stress.py --analytics`) repeats every query on the generated parity dataset at 4 and 8 "
                           "equipment, 3 and 7 days, on DuckDB and PostgreSQL. Here the same leg runs at a small size on DuckDB: a verdict and the SQL time per query."),
         new_code_cell("rep = nb.analytics_stress(equips=2, days=2)"),
@@ -329,7 +333,7 @@ def main() -> int:
         ap.error(f"--only: one of {', '.join(FAMILIES)}, analytics, all")
     global STAMP
     STAMP = args.stamp
-    os.environ.setdefault("MPLBACKEND", "Agg")      # headless; the library does not set a backend
+    os.environ["MPLBACKEND"] = "module://matplotlib_inline.backend_inline" if not args.no_execute else "Agg"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()

@@ -1,7 +1,7 @@
 # Release 5.0.21 cycle ledger
 
 Internal; excluded from the Pages site (`docs/_config.yml` excludes `plans/**`). Procedure:
-`C:\Users\ben\Documents\prompts\2026-11-17-openfdd-issue-validation-and-closure.md`.
+`docs/prompts/` (issue validation and closure procedure; excluded from the Pages site).
 
 States: `OPEN -> OWNED -> PR READY -> INDEPENDENTLY VERIFIED -> INTEGRATED -> RELEASED -> CLOSED`.
 Issues stay open after integration (READY FOR RELEASE); Grok posts closure receipts after the default-branch merge.
@@ -130,7 +130,7 @@ Issues stay open after integration (READY FOR RELEASE); Grok posts closure recei
 | Field | Value |
 |---|---|
 | Current writer | Claude |
-| Checkout | `C:\Users\ben\Documents\open-fdd` |
+| Checkout | repository root (`open-fdd`) |
 | Branch in checkout | see the latest checkpoint below |
 | Claimed paths | `.github/workflows/**`, `plans/**`, `sql/fdd/**`, `open_fdd/rules/sensor_sweep_catalog.py`, `nf-app/hooks/lib/engines.js`, `tests/parity/**`, `open_fdd/data/units.json` |
 | Handoff | Grok may triage read-only; ask in this file before taking the slot |
@@ -256,7 +256,7 @@ Owner C = Claude, G = Grok. "Next" is the next concrete action.
 
 - 5-hour window at 78%: checkpointed instead of starting #1671. Session-only merge sweep scheduled 04:47 local.
 - Opened #1706 (#1636): saved calendar > NF schedule > default on every engine; pandas overnight-shift mask fixed.
-- Resume prompt: `C:\Users\ben\Documents\prompts\2026-11-18-openfdd-5.0.21-resume-checkpoint-2.md`.
+- Resume prompt: `docs/prompts/` (5.0.21 resume checkpoint; excluded from the Pages site).
 
 ### 2026-11-18 ~04:50 local (Claude): merge sweep 1
 

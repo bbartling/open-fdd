@@ -9,7 +9,7 @@ import pandas as pd
 
 from open_fdd.notebook import _data, figures, style as st_
 from open_fdd.notebook.data import Data, current
-from open_fdd.notebook.render import parameters, render_sql
+from open_fdd.notebook.render import algorithm_sql, parameters, render_sql
 from open_fdd.notebook.style import fmt_delta, fmt_duration
 from open_fdd.notebook.text import Math, math_for, title as rule_title
 
@@ -98,13 +98,13 @@ class Rule:
 
     # ---------------------------------------------------------------- code
     @property
-    def authored_sql(self) -> Source:
-        """The authored rule file (short standalone logic; fragment includes stay as ``{{> name}}``)."""
-        return Source(_data.authored_rule_sql(self.id), "sql")
+    def algorithm_sql(self) -> Source:
+        """Authored fault logic for readers: tuning defaults filled, fragments as ``-- include: name`` comments."""
+        return Source(algorithm_sql(self.id, self.tuning), "sql")
 
     @property
     def sql(self) -> Source:
-        """Expanded, tuning-rendered SQL the engines execute (not shown in parity notebooks; use ``authored_sql``)."""
+        """Expanded SQL the engines execute (parity ``compare()`` uses this; notebooks show ``algorithm_sql``)."""
         return Source(render_sql(self.id, self.tuning), "sql")
 
     @property
@@ -137,6 +137,25 @@ class Rule:
         """The source of the pandas twin, or None."""
         fn = self.pandas
         return None if fn is None else Source(inspect.getsource(fn), "python")
+
+    def side_by_side(self) -> None:
+        """SQL algorithm view and the pandas twin in a two-column layout (IPython / Jupyter)."""
+        from IPython.display import HTML, display
+
+        sql = str(self.algorithm_sql).rstrip()
+        py = str(self.pandas_source).rstrip() if self.pandas_source else None
+        esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;")
+        py_block = (
+            f'<pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(py)}</pre>'
+            if py
+            else "<p><em>SQL only — no pandas twin.</em></p>"
+        )
+        html = (
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start">'
+            f'<div><p><b>SQL</b> (algorithm view)</p><pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(sql)}</pre></div>'
+            f"<div><p><b>pandas</b></p>{py_block}</div></div>"
+        )
+        display(HTML(html))
 
     # ---------------------------------------------------------------- compare
     def compare(self, data=None, tuning: dict | None = None) -> "Result":
@@ -235,8 +254,7 @@ class Result:
             print("No equipment was assessed on this dataset.")
             return
         if self.verdict == "NO FAULT":
-            print("No fault on this dataset (both sides agree), so there is nothing to plot.")
-            return
+            print("No fault hours on this dataset (both sides agree); parity lanes are still drawn.")
         hrs = self.ev.hours
         equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0)))
         print(f"Plotted: {equip}" + (", the equipment with most fault time" if len(hrs) > 1 else ""))

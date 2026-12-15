@@ -5,7 +5,8 @@
     data = nb.dataset(equips=2, days=7)        # deterministic synthetic SI data
     r = nb.rule("FC15")                        # a rule id of the shipped catalog
     r.math                                     # the fault condition: equation, symbols, SI units and defaults
-    r.authored_sql                             # the short authored rule .sql (fragment includes intact)
+    r.algorithm_sql                            # authored SQL: defaults filled, fragments as comments
+    r.side_by_side()                           # SQL + pandas in two columns
     r.sql                                      # expanded executed SQL (``tuning=`` applies overrides)
     r.pandas_source                            # the pandas twin (``r.pandas`` is the function)
     res = r.compare(data)                      # SQL (DuckDB) and pandas on the same data: verdict and fault hours

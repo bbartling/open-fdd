@@ -85,7 +85,7 @@ def test_every_code_cell_compiles_without_warnings(built):
             if cell.cell_type == "code":
                 compile_clean(code_of(cell), f"{path.name} cell {i}")
                 n += 1
-    assert n > 400
+    assert n > 180   # one merged cell per rule (math, side_by_side, compare, plot)
 
 
 def test_notebooks_need_no_checkout(built):
@@ -140,16 +140,45 @@ def test_tuning_changes_the_sql_and_rejects_bad_keys():
         nb.rule("NO-SUCH-RULE")
 
 
-def test_authored_sql_is_the_docs_rule_file():
-    """Notebooks show the authored postgres/rules file, not the expanded pack SQL (#2036)."""
+def test_algorithm_sql_is_compact_with_include_comments():
+    """Notebooks show the algorithm view, not expanded pack SQL (#2036 / Grok)."""
     from open_fdd import notebook as nb
+
+    for rid in ("FC15", "FCU-CLG-COIL"):
+        alg = str(nb.rule(rid).algorithm_sql)
+        assert "{{>" not in alg
+        assert "-- include:" in alg
+        assert len(alg) < len(str(nb.rule(rid).sql))
+    sweep = str(nb.rule("SV-RANGE").algorithm_sql)
+    assert "{{>" not in sweep
+    assert "PostgreSQL adaptation" not in sweep
+
+
+def test_executed_rule_cells_emit_plot_png(gen, tmp_path, monkeypatch):
+    """Plot cells must leave image/png outputs when executed with the inline backend."""
+    import nbformat
+    from nbconvert.preprocessors import ExecutePreprocessor
+
+    monkeypatch.setenv("MPLBACKEND", "module://matplotlib_inline.backend_inline")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH", "")) if p))
     from open_fdd.notebook import _data
 
-    for rid in ("FC15", "FCU-CLG-COIL", "SV-RANGE"):
-        meta = _data.authored_sql_by_rule()[rid]
-        repo = (ROOT / "sql/fdd/postgres/rules" / meta["file"]).read_text(encoding="utf-8").replace("\r\n", "\n")
-        assert str(nb.rule(rid).authored_sql) == repo
-        assert len(str(nb.rule(rid).authored_sql)) <= len(str(nb.rule(rid).sql))
+    gen.self_checks()
+    fam = gen.family_rules(_data.rule_ids())
+    nb = gen.fault_notebook("operation", ["SHORT-CYCLE"])
+    for cell in nb.cells:
+        if cell.cell_type == "code":
+            cell.source = cell.source.replace("days=7", "days=2")
+            if cell.source.lstrip().startswith("%pip"):
+                cell.source = "pass"
+    work = tmp_path / "nb"
+    work.mkdir()
+    ExecutePreprocessor(timeout=300, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(work)}})
+    plot_cells = [c for c in nb.cells if c.cell_type == "code" and "res.plot()" in c.source]
+    assert plot_cells
+    for cell in plot_cells:
+        imgs = [o for o in cell.get("outputs", []) if o.get("data", {}).get("image/png")]
+        assert imgs, "plot cell produced no image/png output"
 
 
 def test_package_copies_and_tables_are_current():

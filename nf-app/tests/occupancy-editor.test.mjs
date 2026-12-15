@@ -87,7 +87,7 @@ function setup({ engine = "", apps = null } = {}) {
 test("Overview occupancy editor draws a calendar without throwing on .disabled", async () => {
   const { host, ctx } = setup();
   await assert.doesNotReject(() => ctx.ofddOccupancyEditor.render({
-    site: "acme",
+    site: "site-a",
     timezone: "America/Chicago",
     onChange: () => {},
   }));
@@ -106,7 +106,7 @@ test("Overview occupancy editor draws a calendar without throwing on .disabled",
 
 const appsWith = (opts) => ({ applications: [{ id: "open-fdd", options: Object.entries(opts).map(([name, v]) => ({ name, value: { string: v } })) }] });
 const draw = async (env) => {
-  await env.ctx.ofddOccupancyEditor.render({ site: "acme", timezone: "America/Chicago", onChange: () => {} });
+  await env.ctx.ofddOccupancyEditor.render({ site: "site-a", timezone: "America/Chicago", onChange: () => {} });
   return walk(env.host);
 };
 const jsonOf = (nodes) => nodes.find((n) => n.id === "occOptionJson");
@@ -125,14 +125,14 @@ test("DuckDB build without Timescale: the calendar is the schedule app option, r
   assert.deepEqual(shown.zone_band, { lo_c: 20, hi_c: 24 });
   assert.ok(nodes.find((n) => n.id === "occSave").hidden && nodes.find((n) => n.id === "zbSave").hidden, "no Save: read only");
   assert.match(statusOf(nodes).textContent, /Using the `schedule` app option/);
-  assert.deepEqual(env.ctx.ofddOccCalendars.acme.days.sat.occupied, false, "the charts follow the option");
+  assert.deepEqual(env.ctx.ofddOccCalendars.site-a.days.sat.occupied, false, "the charts follow the option");
 });
 
 test("DuckDB build, schedule option blank: the default shows with a note to set the option; charts keep the NF schedule", async () => {
   const env = setup({ engine: "duckdb", apps: appsWith({ schedule: "" }) });
   const nodes = await draw(env);
   assert.match(statusOf(nodes).textContent, /No `schedule` app option set.*58 h\/week/);
-  assert.equal(env.ctx.ofddOccCalendars.acme, undefined);
+  assert.equal(env.ctx.ofddOccCalendars.site-a, undefined);
   assert.equal(JSON.parse(jsonOf(nodes).value).days.mon.end, "17:00");
 });
 
@@ -140,7 +140,7 @@ test("DuckDB build, schedule option invalid: the reason is shown and the default
   const env = setup({ engine: "duckdb", apps: appsWith({ schedule: '{"days":{"mon":{"start":"25:00"}}}' }) });
   const nodes = await draw(env);
   assert.match(statusOf(nodes).textContent, /not usable.*mon\.start/);
-  assert.equal(env.ctx.ofddOccCalendars.acme, undefined);
+  assert.equal(env.ctx.ofddOccCalendars.site-a, undefined);
 });
 
 test("DuckDB build with a Timescale option set: the tuning hook path is kept", async () => {

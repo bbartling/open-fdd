@@ -26,11 +26,9 @@ no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers 
 | `analytics_sql_vs_pandas` | the 22 SQL analytics queries |
 
 **Per rule:** polished in-notebook navigation (contents link, scoreboard, then each rule); the fault equation and symbols;
-the **authored** rule `.sql` file (the same short standalone source linked from the [SQL cookbook](sql-cookbook.html));
-the pandas twin source beside it; `compare()` on shared synthetic SI data; and a plot of inputs plus SQL and pandas fault lanes.
+the **SQL algorithm view** beside the pandas twin (two columns); `compare()` on the **`inject`** profile synthetic data (4 equipment × 7 days, every rule fires for plots); and `image/png` outputs from the parity lane figures.
 
-Shared SQL plumbing stays in fragment includes (`{{> …}}` in the authored file). The parity run expands those fragments
-with the shipped tuning defaults; the notebook does not paste the expanded SQL.
+Shared SQL plumbing stays in [SQL fragment](sql-fragments.html) includes ({% raw %}`{{> …}}`{% endraw %} in the authored file). Notebooks show an **algorithm view** (defaults filled; each include is a `-- include: name` comment). The parity run still executes the expanded pack SQL.
 
 Regenerate locally:
 
