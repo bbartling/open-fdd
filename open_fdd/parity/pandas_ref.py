@@ -139,11 +139,20 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     if frames and ip:
         for f in frames.values():
             f.attrs["input_point"] = ip
-    return reference_from_frames(frames, weather_frame(ds), float(ds.step_seconds), rules, params)
+    return reference_from_frames(
+        frames, weather_frame(ds), float(ds.step_seconds), rules, params, input_point=ip,
+    )
 
 
-def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: float,
-                          rules: Iterable[str] | None = None, params: dict | None = None) -> dict[str, dict[str, dict]]:
+def reference_from_frames(
+    frames: Mapping[str, Any],
+    weather,
+    poll_seconds: float,
+    rules: Iterable[str] | None = None,
+    params: dict | None = None,
+    *,
+    input_point: list[dict] | None = None,
+) -> dict[str, dict[str, dict]]:
     """``reference`` for frames built elsewhere (``{equipment_id: frame}``; e.g. by the SPARQL data client): the same
     pandas twin of every SQL rule, run the same way, so any difference comes from the frames alone."""
     twins, _ = twin_rule_ids()
@@ -158,7 +167,9 @@ def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: floa
         if rule == "OAT-METEO":
             from open_fdd.rules.oat_meteo_point import run_oat_meteo_with_bindings
 
-            ip = getattr(next(iter(frames.values()), None), "attrs", {}).get("input_point")
+            ip = input_point
+            if ip is None:
+                ip = getattr(next(iter(frames.values()), None), "attrs", {}).get("input_point")
             try:
                 oat = run_oat_meteo_with_bindings(
                     frames, input_point=ip, poll_seconds=poll_seconds, params=params, weather=weather,

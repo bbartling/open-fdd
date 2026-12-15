@@ -75,6 +75,9 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/require_occupied_off_hold.sql',
     f'{FRAGMENTS_REL}/final_confirmed_cov.sql',
     f'{FRAGMENTS_REL}/output_simple_cov.sql',
+    f'{FRAGMENTS_REL}/oat_meteo_bindings.sql',
+    f'{FRAGMENTS_REL}/oat_meteo_point_timeline.sql',
+    f'{FRAGMENTS_REL}/oat_meteo_point_hold_confirm.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

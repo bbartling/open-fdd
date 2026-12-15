@@ -95,7 +95,6 @@ def _oat_compare_frame(df: pd.DataFrame) -> pd.DataFrame:
     bas = _bas_series(out)
     if bas is not None and "bas-outside-air-temp" not in out.columns:
         out["bas-outside-air-temp"] = bas
-    out.attrs["has_bas_oat"] = bool(bas is not None and bas.notna().any())
     return out
 
 
