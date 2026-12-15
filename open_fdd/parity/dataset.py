@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 16
+GENERATOR_VERSION = 17
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -97,6 +97,22 @@ def _square(i: int, period: int, duty: float = 0.5) -> int:
     return 1 if (i % period) / period < duty else 0
 
 
+def _healthy_ahu_signed_load(i: int) -> float:
+    """Sick-unit load wave (#1969): positive = cooling, negative = heating."""
+    return _wave(i, 220, 0)
+
+
+def _healthy_occupied_valves(i: int) -> tuple[float, float]:
+    """Release valve waves with #1969 exclusivity: not both above 5 % at once."""
+    clg = 40 * abs(_wave(i, 220))
+    htg = 30 * max(0.0, _wave(i, 260, 3))
+    if clg > 5:
+        htg = 0.0
+    elif htg > 5:
+        clg = 0.0
+    return clg, htg
+
+
 def _hash_code(s: str, salt: int) -> int:
     h = (7 + 1009 * salt) % 100003
     for ch in s:
@@ -136,8 +152,10 @@ class _Signals:
                 return 100
             if col == "mixed_air_temperature":
                 return v - 8.333333333333
-            if col == "heating_valve_position_command":
+            if col in ("heating_valve_position_command", "heating_valve_position"):
                 return 100
+            if col in ("cooling_valve_position_command", "cooling_valve_position"):
+                return 0
             if col == "discharge_air_temperature":
                 return v - 6.666666666667
             if col == "return_chilled_water_temperature":
@@ -210,15 +228,21 @@ class _Signals:
             if not occ:
                 return 1 if sick and 40 < d < 70 else 0
             return 0 if sick and 130 < d < 190 else 1
-        if col == "damper_position_command":
-            if not occ: return 0
-            return 10 if sick else 20 + 70 * abs(w(i, 180))
-        if col == "damper_position":
-            if not occ: return 0
-            return 10 if sick else 20 + 68 * abs(w(i, 180))
-        if col == "outdoor_air_intake_damper_position_command":
-            if not occ: return 0
-            return 10 if sick else 15 + 80 * abs(w(i, 200))
+        if col in ("damper_position_command", "damper_position", "outdoor_air_intake_damper_position_command",
+                   "outdoor_air_intake_damper_position"):
+            if not occ:
+                return 0
+            if sick:
+                return 10
+            cmd = 20 + 70 * abs(w(i, 180)) if col == "damper_position_command" else None
+            if col == "damper_position_command":
+                return cmd
+            if col == "damper_position":
+                return 20 + 68 * abs(w(i, 180))
+            oa_cmd = 15 + 80 * abs(w(i, 200))
+            if col == "outdoor_air_intake_damper_position_command":
+                return oa_cmd
+            return oa_cmd  # feedback follows command (#1969, AHU-OA-DMP-POS)
         if col == "discharge_air_static_pressure_reset_request_count":
             return _js_round(3 * abs(w(i, 160)))
         if col == "discharge_air_static_pressure_setpoint":
@@ -234,23 +258,32 @@ class _Signals:
             if req <= 1:
                 return min(sp + _DUCT_STATIC_TRACK * w(i, 45), _DUCT_HI_DEFAULT - _DUCT_HI_CAP_MARGIN)
             return sp + _DUCT_STATIC_TRIM_RIPPLE * abs(w(i, 45))
-        if col == "cooling_valve_position_command":
-            if sick: return 30 + 60 * abs(w(i, 110))
-            return 40 * abs(w(i, 220)) if occ else 0
-        if col == "heating_valve_position_command":
-            if occ: return 30 * max(0, w(i, 260, 3))
-            return 25 if sick else 0
+        if col in ("cooling_valve_position_command", "heating_valve_position_command"):
+            load = _healthy_ahu_signed_load(i)
+            if sick:
+                if col == "cooling_valve_position_command":
+                    return (30 + 60 * load) if load > 0 else 0
+                if not occ:
+                    return 25 if load <= 0 else 0
+                return 30 * max(0, -load)
+            if col == "cooling_valve_position_command":
+                return _healthy_occupied_valves(i)[0] if occ else 0
+            return _healthy_occupied_valves(i)[1] if occ else 0
+        if col == "heating_valve_position":
+            return self.percent("heating_valve_position_command", e, i, h, occ, step)
+        if col == "cooling_valve_position":
+            return self.percent("cooling_valve_position_command", e, i, h, occ, step)
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))
-        if col == "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
         if col == "terminal_unit_inlet_air_temperature":
-            inlet = 12.777777777778 + 1.111111111111 * w(i, 70)
-            discharge = 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
-            # a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise, under the
-            # VAV-REHEAT-LEAK tolerance. The discharge keeps its shape (VAV-AHU-LEAVE reads it); the inlet moves to it (#1992)
-            if (self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) <= 5 and discharge - inlet > 1.0):
-                return discharge - 0.5 + 0.277777777778 * w(i, 67)
-            return inlet
+            # upstream duct air from the parent AHU (#2011): independent of box discharge
+            return 12.777777777778 + 1.111111111111 * w(i, 70)
+        if col == "terminal_unit_discharge_air_temperature":
+            inlet = self.percent("terminal_unit_inlet_air_temperature", e, i, h, occ, step)
+            reheat = self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) or 0
+            # discharge = inlet + reheat rise (valve fraction) + sensor noise; shut valve leaves inlet + noise only (#1992, #2011)
+            gain = 11.111111111111 * (reheat / 100.0) if reheat > 5 else 0.0
+            return inlet + gain + 0.277777777778 * w(i, 67)
         if col == "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * w(i, 100)
         if col == "discharge_air_volume_flow_rate":
             return 56.63364 + 14.15841 * w(i, 90) if sick else 117.98675 + 37.75576 * w(i, 130)

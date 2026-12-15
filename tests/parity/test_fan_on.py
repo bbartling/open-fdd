@@ -345,9 +345,10 @@ def test_econ2_agrees_for_a_fan_at_a_fraction(status, command):
 
 
 def test_econ2_consistent_frame_pins_43_hours():
-    """Grok review 10 (#1984): ECON-2 on the basic 4x3 data with the fan status NULL everywhere and the run proof resolved from
-    the command (1.0 above FAN_ON_MIN, 0.0 at or below, NULL where the command is NULL): SQL == pandas == 43.0 h. (Leaving
-    operating_status as resolved from the old status is an inconsistent frame: 33.5 h SQL, 28.67 h pandas.)"""
+    """#1984: ECON-2 on basic 4×3 with fan status NULL and run proof from command (> FAN_ON_MIN → 1, else 0): SQL == pandas.
+
+    Pin is 43.0 h at ``GENERATOR_VERSION`` 17 with release-style OA dampers and dominant-valve exclusivity (#1969 /
+    #2056). The earlier 19.0 h pin came from load-gated 18 % minimum OA (#2056 Grok); restore release economizer hours."""
     ds = generate(0, 4, 3, "basic")
     rows = []
     for r in ds.history:
