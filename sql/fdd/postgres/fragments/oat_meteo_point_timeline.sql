@@ -8,16 +8,19 @@ point_readings AS (
 read_counts AS (
   SELECT point_id, equipment_id, COUNT(*) AS n_rows
   FROM point_readings
+  WHERE equipment_id IS NOT NULL
   GROUP BY point_id, equipment_id
 ),
+max_rows AS (
+  SELECT point_id, MAX(n_rows) AS n_rows
+  FROM read_counts
+  GROUP BY point_id
+),
 ref_equip AS (
-  SELECT point_id, equipment_id
-  FROM (
-    SELECT point_id, equipment_id,
-      ROW_NUMBER() OVER (PARTITION BY point_id ORDER BY n_rows DESC, equipment_id) AS rn
-    FROM read_counts
-  ) ranked
-  WHERE rn = 1
+  SELECT rc.point_id, MIN(rc.equipment_id) AS equipment_id
+  FROM read_counts rc
+  JOIN max_rows mx ON mx.point_id = rc.point_id AND mx.n_rows = rc.n_rows
+  GROUP BY rc.point_id
 ),
 reference_ts AS (
   SELECT DISTINCT pr.point_id, pr.timestamp_utc
