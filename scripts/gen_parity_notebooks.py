@@ -149,8 +149,9 @@ def anchor(text: str) -> str:
 HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
-    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, the SQL, the pandas twin, "
-    "the comparison (verdict and fault time) and a plot. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
+    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, the **authored** rule SQL file "
+    "(the short standalone source linked from the docs cookbook; shared plumbing stays in ``{{> }}`` fragment includes), the pandas twin beside it, "
+    "the comparison (verdict and fault time; engines run the expanded SQL, not pasted here) and a plot. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
     "panels show the rule's inputs in SI, then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "
     "*Run proof*: evidence that the equipment is really running (a status point, else a command or current); a rule that uses it ignores off time. "
@@ -208,7 +209,7 @@ def fault_notebook(slug, ids):
     for r in rules:
         cells.append(new_markdown_cell(head_md(r)))
         cells.append(new_code_cell(f'r = nb.rule("{r.id}")\nr.math      # the fault condition, with SI units and defaults'))
-        cells.append(new_code_cell("r.sql       # the SQL rule, as shipped: PostgreSQL text that also runs on DuckDB"))
+        cells.append(new_code_cell("r.authored_sql   # authored rule .sql (docs cookbook link); compare() runs the expanded pack SQL"))
         if r.pandas is not None:
             cells.append(new_code_cell(f"r.pandas_source      # the pandas twin, {r.pandas_name}"))
         else:

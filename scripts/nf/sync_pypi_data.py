@@ -65,7 +65,28 @@ def parity_contract() -> bytes:
     return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
 
 
-DERIVED = [("open_fdd/data/parity_contract.json", parity_contract)]
+def rule_authored_sql() -> bytes:
+    """Per-rule authored ``postgres/rules/*.sql`` text (includes intact) for notebooks and docs links (#2036)."""
+    rules_dir = ROOT / "sql" / "fdd" / "postgres" / "rules"
+    tuning = json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))
+    rules: dict[str, dict] = {}
+    for r in sorted(tuning["rules"], key=lambda x: x["rule_id"]):
+        rid, fname = r["rule_id"], r["sql_file"]
+        path = rules_dir / fname
+        if not path.is_file():
+            raise SystemExit(f"missing authored SQL for {rid}: sql/fdd/postgres/rules/{fname}")
+        rules[rid] = {"file": fname, "sql": path.read_text(encoding="utf-8").replace("\r\n", "\n")}
+    doc = {
+        "_doc": "Derived by scripts/nf/sync_pypi_data.py. rules[id].sql is the authored postgres/rules file ({{> includes}} intact).",
+        "rules": rules,
+    }
+    return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
+
+
+DERIVED = [
+    ("open_fdd/data/parity_contract.json", parity_contract),
+    ("open_fdd/data/rule_authored_sql.json", rule_authored_sql),
+]
 
 
 def main(argv: list[str] | None = None) -> int:

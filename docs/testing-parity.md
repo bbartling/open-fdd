@@ -1,7 +1,7 @@
 ---
 title: Testing and parity
 parent: Rules
-nav_order: 6
+nav_order: 8
 ---
 
 # Testing and parity

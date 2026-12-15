@@ -140,6 +140,18 @@ def test_tuning_changes_the_sql_and_rejects_bad_keys():
         nb.rule("NO-SUCH-RULE")
 
 
+def test_authored_sql_is_the_docs_rule_file():
+    """Notebooks show the authored postgres/rules file, not the expanded pack SQL (#2036)."""
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import _data
+
+    for rid in ("FC15", "FCU-CLG-COIL", "SV-RANGE"):
+        meta = _data.authored_sql_by_rule()[rid]
+        repo = (ROOT / "sql/fdd/postgres/rules" / meta["file"]).read_text(encoding="utf-8").replace("\r\n", "\n")
+        assert str(nb.rule(rid).authored_sql) == repo
+        assert len(str(nb.rule(rid).authored_sql)) <= len(str(nb.rule(rid).sql))
+
+
 def test_package_copies_and_tables_are_current():
     """The data the notebook API loads are copies of the sources, and the unit table is the docs one."""
     sync = importlib.util.spec_from_file_location("sync_pypi_data", ROOT / "scripts" / "nf" / "sync_pypi_data.py")

@@ -6,12 +6,12 @@
     python3 scripts/check_pages.py --write-redirects  # (re)write the "Page moved" stubs from REDIRECTS
 
 Source checks (docs/*.md and docs/_config.yml), from issue #1599:
-  - the nav is exactly the five sections; children hang off a section via `parent` (no deeper, no hidden extras);
+  - the nav is exactly the seven top-level sections; children hang off a section via `parent` (no deeper, no hidden extras);
   - every published page is within its prose word budget (tables, code and link targets do not count) and the site total is capped;
   - internal folders (prompts, plans, migration, operations, ...) are excluded from the build;
   - every rule entry in both cookbooks has Inputs, Parameters and Outputs tables with units; both have the units convention block;
   - every "Page moved" stub for a removed URL exists and points at a live target.
-Built-site checks: every local link and fragment resolves, the sidebar lists the published pages with the five sections on top,
+Built-site checks: every local link and fragment resolves, the sidebar lists the published pages with the seven sections on top,
 and no internal folder or Markdown file was rendered.
 """
 from __future__ import annotations
@@ -30,7 +30,15 @@ BASEURL = "/open-fdd"
 SITE_URL = "https://bbartling.github.io"
 GH = "https://github.com/bbartling/open-fdd"
 
-SECTIONS = ["Rules", "Data model", "DuckDB vs Timescale", "Normal Framework", "Legacy"]
+SECTIONS = [
+    "Data model",
+    "DuckDB vs Timescale",
+    "Normal Framework",
+    "PyPI agent tools",
+    "CMMS / work-order triage",
+    "Rules",
+    "Legacy",
+]
 HIDDEN_OK = {"index.md", "404.md"}  # the only pages allowed to stay out of the nav
 INTERNAL_DIRS = ("prompts", "plans", "scratch", "internal", "private", "migration", "operations", "architecture")
 FORBIDDEN_NAV = tuple(d + "/" for d in INTERNAL_DIRS)
@@ -41,7 +49,7 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2920,   # +3 AHU actuator cmd/fb rules (#2002)
     "rules/pandas-cookbook.md": 2840,  # +3 AHU actuator cmd/fb rules (#2002). Generated reference
 }
-TOTAL_BUDGET = 12680  # +3 AHU actuator cmd/fb rules (#2002)
+TOTAL_BUDGET = 12900  # +docs/rules/notebooks.md (#2036)
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 
@@ -184,7 +192,7 @@ def check_navigation(pages: dict[str, dict], errors: list[str]) -> None:
     for rel, p in pages.items():
         parent = p["meta"].get("parent")
         if parent and parent not in SECTIONS:
-            errors.append(f"{rel}: parent {parent!r} is not one of the five sections")
+            errors.append(f"{rel}: parent {parent!r} is not one of the top-level sections")
         title = p["meta"].get("title", "")
         h1 = re.search(r"^# (.+)$", p["body"], flags=re.M)
         if h1 and rel not in HIDDEN_OK and h1.group(1).strip() != title:

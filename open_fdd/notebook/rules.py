@@ -98,8 +98,13 @@ class Rule:
 
     # ---------------------------------------------------------------- code
     @property
+    def authored_sql(self) -> Source:
+        """The authored rule file (short standalone logic; fragment includes stay as ``{{> name}}``)."""
+        return Source(_data.authored_rule_sql(self.id), "sql")
+
+    @property
     def sql(self) -> Source:
-        """The rule SQL, as shipped (PostgreSQL text that also runs on DuckDB), or rendered with ``tuning=``."""
+        """Expanded, tuning-rendered SQL the engines execute (not shown in parity notebooks; use ``authored_sql``)."""
         return Source(render_sql(self.id, self.tuning), "sql")
 
     @property

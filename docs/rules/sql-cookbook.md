@@ -54,34 +54,22 @@ Rules that are not gated, and why:
 
 | Rule | Why not |
 |---|---|
-| `AHU-CLG-VLV-POS` | fan-gated screening; supply_fan_operating_status or supply_fan_command optional |
+| `AHU-CLG-VLV-POS`, `AHU-HTG-VLV-POS`, `AHU-OA-DMP-POS` | fan-gated screening; supply_fan_operating_status or supply_fan_command optional |
 | `AHU-DUCTHI` | evaluates on its own fan test (status, else command, per sample); the duct static itself stands in only where neither fan point has a sample |
-| `AHU-HTG-VLV-POS` | fan-gated screening; supply_fan_operating_status or supply_fan_command optional |
-| `AHU-OA-DMP-POS` | fan-gated screening; supply_fan_operating_status or supply_fan_command optional |
 | `AVG-ZONE-TEMP` | zone statistic, not an equipment fault |
 | `CHW-NOLOAD-1` | no-load detection with its own mechanical-cooling proof and a 30 min confirmation that must see off samples |
 | `CMD-1` | command versus status mismatch: the proof is the signal |
 | `FAN-RUNTIME-HOURS` | measures the equipment runtime itself |
 | `FAULT-ELAPSED-HOURS` | aggregates fault flags of other rules |
-| `FCU-CLG-COIL` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-CO2-DAMPER` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-DAMPER-POS` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-DEADBAND` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-HTG-COIL` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-MODE-CYCLE` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-SENSOR-NULL` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-VALVE-PASS-CLG` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
-| `FCU-VALVE-PASS-HTG` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
+| `FCU-CLG-COIL`, `FCU-CO2-DAMPER`, `FCU-DAMPER-POS`, `FCU-DEADBAND`, `FCU-HTG-COIL`, `FCU-MODE-CYCLE`, `FCU-SENSOR-NULL`, `FCU-VALVE-PASS-CLG`, `FCU-VALVE-PASS-HTG` | deferred: fan-coil rules read zone coil/valve state and need their fan role bound first (follow-up) |
 | `HW-OAT-1` | carries its own proven-on proof (hot-water pump status or supply temperature) and must see warm samples while that proof is off |
 | `MECH-OAT-1` | needs cold-weather samples even when proof drops; carries its own mechanical-cooling proof |
 | `OAT-METEO` | compares two outside-air sources; no running equipment is judged |
-| `SCHED-1` | runtime outside the schedule: the proof is the signal |
+| `SCHED-1`, `SCHED-MOTOR-OFFHRS` | runtime outside the schedule: the proof is the signal |
 | `SCHED-247` | always-on detection: the proof is the signal and off samples must be seen |
-| `SCHED-MOTOR-OFFHRS` | runtime outside the schedule: the proof is the signal |
 | `SHORT-CYCLE` | the run status is the signal: starts and on-times are counted from it |
 | `SV-STALE` | missing-data monitoring: a gap is a fault whether or not the motor runs (#1673) |
-| `UTIL-INTERVAL` | utility meter data, no running equipment |
-| `UTIL-MONTHLY` | utility meter data, no running equipment |
+| `UTIL-INTERVAL`, `UTIL-MONTHLY` | utility meter data, no running equipment |
 | `VAV-1` | zone comfort band while occupied; independent of the air handler running |
 | `VAV-2` | night setback runs while the air handler is off by design |
 | `WX-1` | weather-source sanity; no running equipment is judged |

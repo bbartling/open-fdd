@@ -42,6 +42,20 @@ def rule_ids() -> list[str]:
     return sorted(pack()["rules"])
 
 
+@lru_cache(maxsize=None)
+def authored_sql_by_rule() -> dict[str, dict]:
+    """Authored ``postgres/rules/*.sql`` per rule id (``file``, ``sql`` text with ``{{> }}`` includes)."""
+    return load("rule_authored_sql.json")["rules"]
+
+
+def authored_rule_sql(rule_id: str) -> str:
+    """The authored rule SQL file text (same source the docs cookbook links to)."""
+    try:
+        return authored_sql_by_rule()[rule_id]["sql"]
+    except KeyError as exc:
+        raise KeyError(f"{rule_id!r} has no authored SQL in open_fdd/data/rule_authored_sql.json") from exc
+
+
 def analytics_names() -> list[str]:
     """The analytics queries (``sql/analytics/*.sql``), sorted."""
     from open_fdd.parity.analytics_leg import CASES
