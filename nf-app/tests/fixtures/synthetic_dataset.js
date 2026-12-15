@@ -129,16 +129,22 @@ function percentSignal(col, e, i, h, occ, step) {
       if (req <= 1) return Math.min(sp + DUCT_STATIC_TRACK * wave(i, 45), DUCT_HI_DEFAULT - DUCT_HI_CAP_MARGIN);
       return sp + DUCT_STATIC_TRIM_RIPPLE * Math.abs(wave(i, 45));
     }
-    case "cooling_valve_position_command": return sick ? 30 + 60 * Math.abs(wave(i, 110)) : (occ ? 40 * Math.abs(wave(i, 220)) : 0);
-    case "heating_valve_position_command": return occ ? 30 * Math.max(0, wave(i, 260, 3)) : (sick ? 25 : 0);
+    case "cooling_valve_position_command":
+    case "heating_valve_position_command": {
+      const load = wave(i, 220, 0); // one signed load: cooling when positive, heating when negative (#1969)
+      if (col === "cooling_valve_position_command") return sick ? (load > 0 ? 30 + 60 * load : 0) : (occ ? 40 * Math.max(0, load) : 0);
+      if (!occ) return sick ? 25 : 0;
+      return 30 * Math.max(0, -load);
+    }
     case "terminal_unit_heating_valve_position_command": return sick ? 70 * square(i, 96, 0.5) : 20 * Math.max(0, wave(i, 150));
-    case "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
-    case "terminal_unit_inlet_air_temperature": {
-      const inlet = 12.777777777778 + 1.111111111111 * wave(i, 70);
-      const discharge = 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
-      // a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise (#1992)
-      if ((percentSignal("terminal_unit_heating_valve_position_command", e, i, h, occ, step) || 0) <= 5 && discharge - inlet > 1.0) return discharge - 0.5 + 0.277777777778 * wave(i, 67);
-      return inlet;
+    case "terminal_unit_inlet_air_temperature":
+      // upstream duct air from the parent AHU (#2011)
+      return 12.777777777778 + 1.111111111111 * wave(i, 70);
+    case "terminal_unit_discharge_air_temperature": {
+      const inlet = percentSignal("terminal_unit_inlet_air_temperature", e, i, h, occ, step);
+      const reheat = percentSignal("terminal_unit_heating_valve_position_command", e, i, h, occ, step) || 0;
+      const gain = reheat > 5 ? 11.111111111111 * (reheat / 100) : 0;
+      return inlet + gain + 0.277777777778 * wave(i, 67);
     }
     case "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * wave(i, 100);
     case "discharge_air_volume_flow_rate": return sick ? 56.63364 + 14.15841 * wave(i, 90) : 117.98675 + 37.75576 * wave(i, 130);

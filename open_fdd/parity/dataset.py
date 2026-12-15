@@ -234,23 +234,26 @@ class _Signals:
             if req <= 1:
                 return min(sp + _DUCT_STATIC_TRACK * w(i, 45), _DUCT_HI_DEFAULT - _DUCT_HI_CAP_MARGIN)
             return sp + _DUCT_STATIC_TRIM_RIPPLE * abs(w(i, 45))
-        if col == "cooling_valve_position_command":
-            if sick: return 30 + 60 * abs(w(i, 110))
-            return 40 * abs(w(i, 220)) if occ else 0
-        if col == "heating_valve_position_command":
-            if occ: return 30 * max(0, w(i, 260, 3))
-            return 25 if sick else 0
+        if col in ("cooling_valve_position_command", "heating_valve_position_command"):
+            load = w(i, 220, 0)   # one signed load: cooling when positive, heating when negative (#1969)
+            if col == "cooling_valve_position_command":
+                if sick:
+                    return (30 + 60 * load) if load > 0 else 0
+                return 40 * max(0, load) if occ else 0
+            if not occ:
+                return 25 if sick else 0
+            return 30 * max(0, -load)
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))
-        if col == "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
         if col == "terminal_unit_inlet_air_temperature":
-            inlet = 12.777777777778 + 1.111111111111 * w(i, 70)
-            discharge = 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
-            # a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise, under the
-            # VAV-REHEAT-LEAK tolerance. The discharge keeps its shape (VAV-AHU-LEAVE reads it); the inlet moves to it (#1992)
-            if (self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) <= 5 and discharge - inlet > 1.0):
-                return discharge - 0.5 + 0.277777777778 * w(i, 67)
-            return inlet
+            # upstream duct air from the parent AHU (#2011): independent of box discharge
+            return 12.777777777778 + 1.111111111111 * w(i, 70)
+        if col == "terminal_unit_discharge_air_temperature":
+            inlet = self.percent("terminal_unit_inlet_air_temperature", e, i, h, occ, step)
+            reheat = self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) or 0
+            # discharge = inlet + reheat rise (valve fraction) + sensor noise; shut valve leaves inlet + noise only (#1992, #2011)
+            gain = 11.111111111111 * (reheat / 100.0) if reheat > 5 else 0.0
+            return inlet + gain + 0.277777777778 * w(i, 67)
         if col == "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * w(i, 100)
         if col == "discharge_air_volume_flow_rate":
             return 56.63364 + 14.15841 * w(i, 90) if sick else 117.98675 + 37.75576 * w(i, 130)
