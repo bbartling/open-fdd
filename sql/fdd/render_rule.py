@@ -77,6 +77,12 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/output_simple_cov.sql',
     f'{FRAGMENTS_REL}/oat_meteo_bindings.sql',
     f'{FRAGMENTS_REL}/oat_meteo_point_timeline.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_through_valid.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_streak_scored.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_per_sensor_select.sql',
+    f'{FRAGMENTS_REL}/short_cycle_duty_events.sql',
+    f'{FRAGMENTS_REL}/fan_startup_holdoff.sql',
+    f'{FRAGMENTS_REL}/pid_hunt_output_chain.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

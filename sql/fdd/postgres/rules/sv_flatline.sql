@@ -241,57 +241,5 @@ signals AS (
       THEN 1 ELSE 0 END AS INT) AS raw_fault
   FROM elapsed_window
 ),
-segments AS (
-  SELECT signals.*,
-    CASE WHEN dt_seconds <= 0 THEN 0.0
-         WHEN dt_seconds < {{MAX_SILENCE_SECONDS}} THEN dt_seconds
-         ELSE {{MAX_SILENCE_SECONDS}} END AS normal_seconds,
-    CASE WHEN dt_seconds > {{MAX_SILENCE_SECONDS}}
-         THEN dt_seconds - {{MAX_SILENCE_SECONDS}} ELSE 0.0 END AS silence_seconds
-  FROM signals
-),
-lagged AS (
-  SELECT segments.*,
-    COALESCE(LAG(raw_fault) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds), 0) AS previous_raw_fault
-  FROM segments
-),
-streak_groups AS (
-  SELECT segments.*,
-    SUM(CASE WHEN (raw_fault = 1 AND previous_raw_fault = 0) OR raw_fault = 0
-             THEN 1 ELSE 0 END) OVER (
-      PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds ROWS UNBOUNDED PRECEDING
-    ) AS streak_group
-  FROM lagged segments
-),
-streaks AS (
-  SELECT streak_groups.*,
-    SUM(CASE WHEN raw_fault = 1 THEN normal_seconds ELSE 0.0 END) OVER (
-      PARTITION BY equipment_id, series_id, data_segment, streak_group
-      ORDER BY epoch_seconds ROWS UNBOUNDED PRECEDING
-    ) AS fault_streak_seconds
-  FROM streak_groups
-),
-confirmed_rows AS (
-  SELECT streaks.*,
-    CASE WHEN raw_fault = 1 AND fault_streak_seconds >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS normal_confirmed
-  FROM streaks
-),
-final AS (
-  -- #1673: time beyond MAX_SILENCE_SECONDS of a gap is unknown here (not covered, not a fault); SV-STALE scores gaps.
-  SELECT equipment_id, series_id, sensor_role, epoch_seconds AS segment_epoch,
-    normal_confirmed AS confirmed, normal_seconds AS held_seconds
-  FROM confirmed_rows WHERE normal_seconds > 0
-),
-scored AS (
-  SELECT equipment_id, series_id, sensor_role,
-    SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
-    SUM(held_seconds) / 3600.0 AS covered_hours
-  FROM final
-  GROUP BY equipment_id, series_id, sensor_role
-)
-SELECT ss.equipment_id, ss.series_id, ss.sensor_role,
-  CASE WHEN COALESCE((SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = ss.equipment_id), CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 THEN 1 ELSE 0 END) = 1 THEN NULL ELSE CASE WHEN COALESCE(scored.covered_hours, 0.0) > 0 THEN COALESCE(scored.fault_hours, 0.0) ELSE NULL END END AS fault_hours,
-  CASE WHEN COALESCE((SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = ss.equipment_id), CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 THEN 1 ELSE 0 END) = 1 THEN 0.0 ELSE COALESCE(scored.covered_hours, 0.0) END AS covered_hours
-FROM sensor_series ss
-LEFT JOIN scored USING (equipment_id, series_id, sensor_role)
-ORDER BY ss.equipment_id, ss.series_id;
+{{> sv_sweep_streak_scored}}
+{{> sv_sweep_per_sensor_select}}
