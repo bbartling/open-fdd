@@ -138,6 +138,8 @@ class _Signals:
                 return v - 8.333333333333
             if col == "heating_valve_position_command":
                 return 100
+            if col == "cooling_valve_position_command":
+                return 0
             if col == "discharge_air_temperature":
                 return v - 6.666666666667
             if col == "return_chilled_water_temperature":
@@ -241,7 +243,8 @@ class _Signals:
                     return (30 + 60 * load) if load > 0 else 0
                 return 40 * max(0, load) if occ else 0
             if not occ:
-                return 25 if sick else 0
+                # sick unoccupied: min heat only when signed load is not calling for cooling (#1969)
+                return 25 if sick and load <= 0 else 0
             return 30 * max(0, -load)
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))

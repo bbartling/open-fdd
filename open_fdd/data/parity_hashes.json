@@ -2,10 +2,10 @@
  "_doc": "Published content hashes of open_fdd.parity.generate(), per generator version. Stable for a given (profile, seed, equips, days) until GENERATOR_VERSION changes. Key: profile/seed/equips/days.",
  "generator": 16,
  "hashes": {
-  "basic/0/2/3": "3795feb7cce675b5fbf67b223b9a8e233e124e959b0229b416ab86e7f2b8f45f",
-  "basic/0/8/7": "3645b147c44cb9dc27ca3b80a1e6c14a245c09e99bddb142f1c34196eaefa45c",
-  "edge/0/2/3": "3b756da34f2724cbe7042c94fd33823a788643b8c9b9d8d801738470afcddb5c",
-  "edge/0/8/7": "28017de968dd1975b4dfc254f876e4f92eebdc910e6cfc6ce5b88a857da12596",
-  "inject/0/4/2": "1ed7e510fbfe2a5f66b8032e3886de1cccdb59c6eaaeea6d76bc3531819e9299"
+  "basic/0/2/3": "a6ad8cecdb416eb6be93432b2eb2633be5d6a27daabdd996d994bbe51f8dc14d",
+  "basic/0/8/7": "1f2da64e791a3988b8d55b48d3f16dd82a3a0f55f4f1113123399edb10a1a1bf",
+  "edge/0/2/3": "00219e9a59439b436802caa9372cd07b6741369573e156c71b781dbf21740e62",
+  "edge/0/8/7": "4428595e08c7d07a433645ce8bb3500ce071db5156fca2bbc83ec2b86ec028ed",
+  "inject/0/4/2": "1e902bce66644b2c5a8160bf4a9d648e23ccfd5a83f6255e6fe39008a9d22250"
  }
 }

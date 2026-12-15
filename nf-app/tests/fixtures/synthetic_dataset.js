@@ -58,6 +58,7 @@ function signal(col, e, i, h, occ, step) {
       case "supply_fan_speed_command": return 100;
       case "mixed_air_temperature": return v - 8.333333333333;
       case "heating_valve_position_command": return 100;
+      case "cooling_valve_position_command": return 0;
       case "discharge_air_temperature": return v - 6.666666666667;
       case "return_chilled_water_temperature": return baseSignal("supply_chilled_water_temperature", e, i, h, occ, step) + 0.555555555556;
       case "chilled_water_pump_operating_status": case "pump_operating_status": case "chilled_water_pump_command": return 1;
@@ -133,7 +134,7 @@ function percentSignal(col, e, i, h, occ, step) {
     case "heating_valve_position_command": {
       const load = wave(i, 220, 0); // one signed load: cooling when positive, heating when negative (#1969)
       if (col === "cooling_valve_position_command") return sick ? (load > 0 ? 30 + 60 * load : 0) : (occ ? 40 * Math.max(0, load) : 0);
-      if (!occ) return sick ? 25 : 0;
+      if (!occ) return sick ? (load <= 0 ? 25 : 0) : 0;
       return 30 * Math.max(0, -load);
     }
     case "terminal_unit_heating_valve_position_command": return sick ? 70 * square(i, 96, 0.5) : 20 * Math.max(0, wave(i, 150));
