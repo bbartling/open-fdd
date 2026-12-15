@@ -47,6 +47,9 @@ jobs:
   parity-scope:
     name: Parity scope
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       run_heavy_legs: ${{ steps.scope.outputs.run_heavy_legs }}
     steps:
