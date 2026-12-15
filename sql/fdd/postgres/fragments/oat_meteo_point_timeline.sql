@@ -1,19 +1,22 @@
 -- OAT-METEO: one BAS OAT series per bound point_id; web reference per sample (#1936/#1949).
 point_oat AS (
   SELECT ep.point_id, h.timestamp_utc,
-    MAX(h.outdoor_air_intake_temperature) AS outdoor_air_intake_temperature
+    MAX(h.outdoor_air_intake_temperature) AS outdoor_air_intake_temperature,
+    CAST(COUNT(DISTINCT h.equipment_id) AS INT) AS n_reporting
   FROM history h
   JOIN equip_point ep ON ep.equipment_id = h.equipment_id
   GROUP BY ep.point_id, h.timestamp_utc
 ),
--- Shared points: drop timestamps that exist only because a peer row has NULL OAT (offset grids).
--- Unshared points keep NULL OAT rows so not-assessable breaks confirmation streaks.
+-- Shared points: keep NULL when multiple binders reported the same timestamp (aligned grids).
+-- Drop timestamps only one peer reported with NULL OAT (offset-grid phantom samples).
+-- Unshared points keep every NULL on the unit timeline.
 point_timeline AS (
-  SELECT po.*
+  SELECT po.point_id, po.timestamp_utc, po.outdoor_air_intake_temperature
   FROM point_oat po
   LEFT JOIN share sh ON sh.point_id = po.point_id
   WHERE COALESCE(sh.n_equip, 1) <= 1
      OR po.outdoor_air_intake_temperature IS NOT NULL
+     OR po.n_reporting > 1
 ),
 point_own_web AS (
   SELECT ep.point_id, h.timestamp_utc, MAX(h.weather_service_air_temperature) AS own_web
