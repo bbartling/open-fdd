@@ -7,6 +7,12 @@ name: pandas == SQL parity
 
 on:
   workflow_call:
+    inputs:
+      run_heavy_legs:
+        description: Run PostgreSQL and SPARQL-client parity jobs (always on master)
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -50,6 +56,8 @@ jobs:
       # parity tests here and the 2x3 three-way stress in the SPARQL job.
 
   sparql:
+    # Caller event is pull_request/push/schedule (not workflow_call); gate on the input only.
+    if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_heavy_legs }}
     # Third leg (#1618): the SPARQL data client (open_fdd.nf.sparql_data) through the shipped sparql-data / rdf hooks
     # over the same synthetic datasets, the oracle's own pandas rule functions on its frames. pandas == SQL ==
     # SPARQL-client; a skip or any disagreeing path fails the lane. Required check (PR tier: 2x3 basic and edge).
@@ -89,6 +97,7 @@ jobs:
           python tests/parity/stress.py --engines duckdb-py --equips 2 --days 3 --profile edge --sparql --out "$RUNNER_TEMP/3way-2x3-edge.json"
 
   postgres:
+    if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_heavy_legs }}
     name: standalone PostgreSQL parity (no Timescale)
     runs-on: ubuntu-latest
     timeout-minutes: 30
