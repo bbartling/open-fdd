@@ -1690,7 +1690,8 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
               const prev = model.timelines.get(tuuid);
               const prevThrough = prev ? Date.parse((prev.attrs || {}).fddTimelineThrough || '') : NaN;
               // a timestamp is assessed only when every REQUIRED input of the rule has a value there (unknown is not ok)
-              const assessed = histByTs ? (ms) => { const row = histByTs.get(ms); return !!row && r.required.every((role) => row[role] != null); } : null;
+              const assessed = r.rule.id === 'OAT-METEO' ? null
+                : histByTs ? (ms) => { const row = histByTs.get(ms); return !!row && r.required.every((role) => row[role] != null); } : null;
               const samples = timelineSamples(timelineRows,
                 { assessed, equipId, after: Number.isFinite(prevThrough) ? prevThrough : -Infinity, stepSec: pack.poll_seconds });
               const [auto, model2] = timelineRecords({ equipRec, siteId, rule: r.rule, shared, windowHours, key, runIso, through: prevThrough });

@@ -179,7 +179,8 @@ async function showRulePlot(ruleId, equipId) {
   const row = equipRec && equipRules(equipRec, model, catalog).find((r) => r.rule.id === ruleId);
   if (!row) return;
   const siteTz = siteTimeZone(), rangeState = getChartRangeState("rulePlot");
-  const historyPoints = model.points.filter((p) => p.siteRef === scope.site && p.equipRef === equipId && has(p, "his"));
+  const historyPoints = model.points.filter((p) => p.siteRef === scope.site && has(p, "his")
+    && (p.equipRef === equipId || (Array.isArray(p.equipRefs) && p.equipRefs.includes(equipId))));
   renderRangeControl($("fddPlotRangeControl"), { key: "rulePlot", state: rangeState, siteTz,
     onChange: () => showRulePlot(ruleId, equipId).catch((e) => ($("fddPlotRangeStatus").textContent = `Could not load this range: ${e.message}`)) });
   activeRulePlot = { ruleId, equipId };

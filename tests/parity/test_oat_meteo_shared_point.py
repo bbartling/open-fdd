@@ -81,6 +81,14 @@ def test_shared_oat_null_peer_timestamp_sql_matches_pandas():
             "outdoor_air_intake_temperature": None,
             "weather_service_air_temperature": r.get("weather_service_air_temperature"),
         })
+    # Timestamp only the peer row sees (NULL OAT): must not lengthen SQL streak vs pandas.
+    lone_ts = bas_rows[10]["ts"] + 300
+    peer_only.append({
+        "equipment_id": ids[1],
+        "ts": lone_ts,
+        "outdoor_air_intake_temperature": None,
+        "weather_service_air_temperature": 18.0,
+    })
     rows = [dict(r) for r in ds.history] + peer_only
     ds = dataclasses.replace(ds, history=rows)
     ad = DuckDBAdapter()

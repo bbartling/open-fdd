@@ -5,7 +5,9 @@ oat_role AS (
   WHERE role = 'outdoor_air_intake_temperature'
 ),
 equip_point AS (
-  SELECT DISTINCT h.equipment_id, COALESCE(b.point_id, h.equipment_id) AS point_id
+  SELECT equipment_id, point_id FROM oat_role
+  UNION
+  SELECT h.equipment_id, COALESCE(b.point_id, h.equipment_id) AS point_id
   FROM history h
   LEFT JOIN oat_role b USING (equipment_id)
 ),

@@ -4,7 +4,7 @@ point_oat AS (
     MAX(h.outdoor_air_intake_temperature) AS outdoor_air_intake_temperature
   FROM history h
   JOIN equip_point ep ON ep.equipment_id = h.equipment_id
-  WHERE h.outdoor_air_intake_temperature IS NOT NULL
+  WHERE h.outdoor_air_intake_temperature IS NOT NULL  -- pandas point_frame drops all-NaN OAT timestamps (parity)
   GROUP BY ep.point_id, h.timestamp_utc
 ),
 point_own_web AS (
