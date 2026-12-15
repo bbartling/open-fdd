@@ -6,6 +6,15 @@ point_oat AS (
   JOIN equip_point ep ON ep.equipment_id = h.equipment_id
   GROUP BY ep.point_id, h.timestamp_utc
 ),
+-- Shared points: drop timestamps that exist only because a peer row has NULL OAT (offset grids).
+-- Unshared points keep NULL OAT rows so not-assessable breaks confirmation streaks.
+point_timeline AS (
+  SELECT po.*
+  FROM point_oat po
+  LEFT JOIN share sh ON sh.point_id = po.point_id
+  WHERE COALESCE(sh.n_equip, 1) <= 1
+     OR po.outdoor_air_intake_temperature IS NOT NULL
+),
 point_own_web AS (
   SELECT ep.point_id, h.timestamp_utc, MAX(h.weather_service_air_temperature) AS own_web
   FROM history h
@@ -30,7 +39,7 @@ joined AS (
       ) IS NULL THEN false
       ELSE true
     END AS assessable
-  FROM point_oat po
+  FROM point_timeline po
   LEFT JOIN share sh ON sh.point_id = po.point_id
   LEFT JOIN point_own_web pown ON pown.point_id = po.point_id AND pown.timestamp_utc = po.timestamp_utc
   LEFT JOIN wx_oa_asof wi ON wi.timestamp_utc = po.timestamp_utc

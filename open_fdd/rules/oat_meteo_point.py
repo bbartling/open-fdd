@@ -80,12 +80,18 @@ def point_frame_for_oat(
             own_web_parts.append(pd.to_numeric(df[WEB_ROLE], errors="coerce"))
     if not bas_parts or not index_parts:
         return None
-    full_index = index_parts[0]
-    for idx in index_parts[1:]:
-        full_index = full_index.union(idx)
-    oa = pd.concat(bas_parts, axis=1).max(axis=1).reindex(full_index.sort_values())
-    if oa.notna().sum() == 0:
-        return None
+    oa = pd.concat(bas_parts, axis=1).max(axis=1)
+    if n_equip > 1:
+        oa = oa[oa.notna()]
+        if oa.empty:
+            return None
+    else:
+        full_index = index_parts[0]
+        for idx in index_parts[1:]:
+            full_index = full_index.union(idx)
+        oa = oa.reindex(full_index.sort_values())
+        if oa.notna().sum() == 0:
+            return None
     out = pd.DataFrame({OAT_ROLE: oa})
     if n_equip <= 1 and own_web_parts:
         out[WEB_ROLE] = pd.concat(own_web_parts, axis=1).max(axis=1)

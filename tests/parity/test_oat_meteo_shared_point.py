@@ -69,6 +69,32 @@ def test_shared_oat_web_ref_ignores_per_equip_history_column():
     assert float(sql_rows[0]["fault_hours"] or 0.0) > 3.0
 
 
+def test_shared_oat_offset_grid_peer_null_oat_sql_matches_pandas():
+    """Peer rows half-step off the grid with NULL OAT must not shrink the shared-point streak (#2054)."""
+    ds, ids = _shared_dataset(2)
+    step = ds.step_seconds
+    half = step // 2
+    rows_a = [dict(r) for r in ds.history if r["equipment_id"] == ids[0]]
+    rows_b = []
+    for r in rows_a:
+        rows_b.append({
+            "equipment_id": ids[1],
+            "ts": r["ts"] + half,
+            "outdoor_air_intake_temperature": None,
+            "weather_service_air_temperature": r.get("weather_service_air_temperature"),
+        })
+    ds = dataclasses.replace(ds, history=rows_a + rows_b)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_h = float(ad.run(["OAT-METEO"])["OAT-METEO"][0]["fault_hours"] or 0.0)
+    finally:
+        ad.close()
+    pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][ids[0]]["pandas"] or 0.0)
+    assert sql_h == pytest.approx(pandas_h, abs=0.02)
+    assert sql_h > 3.0
+
+
 def test_shared_oat_null_peer_timestamp_sql_matches_pandas():
     """Peer history rows with no OAT must not lengthen the SQL streak beyond pandas (#1949)."""
     ds, ids = _shared_dataset(2)
