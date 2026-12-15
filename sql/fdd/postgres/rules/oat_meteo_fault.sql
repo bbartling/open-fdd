@@ -21,14 +21,24 @@ base AS (
 ),
 {{> elapsed_hold}},
 {{> confirm_streak}},
-final AS (
+point_final AS (
   SELECT
-    equipment_id,
+    equipment_id AS point_id,
     timestamp_utc,
     held_seconds,
     cov_known,
     CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
   FROM ranked
+),
+final AS (
+  SELECT
+    ep.equipment_id,
+    pf.timestamp_utc,
+    pf.held_seconds,
+    pf.cov_known,
+    pf.confirmed
+  FROM point_final pf
+  JOIN equip_point ep ON ep.point_id = pf.point_id
 )
 SELECT
   ep.equipment_id,
@@ -41,11 +51,11 @@ FROM equip_point ep
 LEFT JOIN share sh ON sh.point_id = ep.point_id
 LEFT JOIN (
   SELECT
-    equipment_id AS point_id,
+    point_id,
     SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
     SUM(CASE WHEN cov_known = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS covered_hours,
     100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
       / NULLIF(SUM(CASE WHEN cov_known = 1 THEN held_seconds ELSE 0.0 END), 0.0) AS fault_pct
-  FROM final
-  GROUP BY equipment_id
+  FROM point_final
+  GROUP BY point_id
 ) ps ON ps.point_id = ep.point_id;
