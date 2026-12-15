@@ -13,8 +13,8 @@ const pgPack = JSON.parse(readFileSync(new URL("../../rules/pack-postgres.json",
 
 const STEP = pgPack.poll_seconds;
 const NOW = Date.parse("2026-11-09T15:02:00Z");
-const SHARED = "00000000-0000-4000-8000-oat-shared01";
-const WX = "00000000-0000-4000-8000-oat-weather1";
+const SHARED = "00000000-0000-4000-8000-0000000a0101";
+const WX = "00000000-0000-4000-8000-0000000a0102";
 const INST = "11111111-1111-1111-1111-111111111111";
 
 const MODEL = [
@@ -67,7 +67,7 @@ else {
 if (skip) console.log(`# SKIPPED: ${skip}`);
 
 after(async () => {
-  if (client) await client.end();
+  if (client?.raw) await client.raw.end();
   if (admin) {
     await dropDb(admin, dbName);
     await admin.end();

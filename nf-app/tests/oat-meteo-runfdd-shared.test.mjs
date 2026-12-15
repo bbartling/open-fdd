@@ -13,8 +13,8 @@ const pgPack = JSON.parse(readFileSync(new URL("../rules/pack-postgres.json", im
 
 const STEP = pgPack.poll_seconds;
 const NOW = Date.parse("2026-11-09T15:02:00Z");
-const SHARED = "00000000-0000-4000-8000-oat-shared01";
-const WX = "00000000-0000-4000-8000-oat-weather1";
+const SHARED = "00000000-0000-4000-8000-0000000a0101";
+const WX = "00000000-0000-4000-8000-0000000a0102";
 
 let unavailable = "";
 try { await import("@duckdb/node-api"); } catch (e) { unavailable = `@duckdb/node-api not loadable here: ${e.message}`; }
