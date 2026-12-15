@@ -135,7 +135,9 @@ def test_timescale_selected_client_equals_the_oracle_on_numeric_inputs():
               for e in ds.equipment}
     for e, df in frames.items():   # the client marks its sweep set; give the oracle frames the same metadata
         df.attrs["role_units"] = equip_frame(ds, e).attrs.get("role_units", {})
-    oracle = reference_from_frames(frames, weather_frame(ds), float(ds.step_seconds))
+    oracle = reference_from_frames(
+        frames, weather_frame(ds), float(ds.step_seconds), input_point=getattr(ds, "input_point", None) or [],
+    )
     bad = leg.oracle_mismatches(sparql, oracle)
     assert not bad, bad[:20]
     full = reference(ds)

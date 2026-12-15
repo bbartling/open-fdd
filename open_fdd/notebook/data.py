@@ -105,7 +105,10 @@ class Data:
         rule_sql = {r: render_sql(r, tuning) for r in rule_ids} if tuning else None
         sql_rows = ad.run(rule_ids, rule_sql=rule_sql)
         errors = dict(ad.stats.get("errors", {}))
-        ref = reference_from_frames(self.frames, self.weather, float(self.ds.step_seconds), rule_ids, tuning)
+        ref = reference_from_frames(
+            self.frames, self.weather, float(self.ds.step_seconds), rule_ids, tuning,
+            input_point=getattr(self.ds, "input_point", None) or [],
+        )
         for rid in rule_ids:
             rows = sql_rows.get(rid)
             err = next((v for k, v in errors.items() if k.endswith(" " + rid)), None)

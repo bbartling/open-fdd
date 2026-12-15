@@ -1690,7 +1690,8 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
               const prev = model.timelines.get(tuuid);
               const prevThrough = prev ? Date.parse((prev.attrs || {}).fddTimelineThrough || '') : NaN;
               // a timestamp is assessed only when every REQUIRED input of the rule has a value there (unknown is not ok)
-              const assessed = r.rule.id === 'OAT-METEO' ? null
+              const oatSharedTimeline = r.rule.id === 'OAT-METEO' && row && row.shared_point;
+              const assessed = oatSharedTimeline ? null
                 : histByTs ? (ms) => { const row = histByTs.get(ms); return !!row && r.required.every((role) => row[role] != null); } : null;
               const samples = timelineSamples(timelineRows,
                 { assessed, equipId, after: Number.isFinite(prevThrough) ? prevThrough : -Infinity, stepSec: pack.poll_seconds });
@@ -1782,13 +1783,11 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   summary.fault_hours = faults.reduce((sum, r) => sum + faultHoursOf(r), 0);
   const sharedOatKeys = new Set();
   summary.fault_hours_deduped = faults.reduce((sum, r) => {
-    const v = r.fault_hours != null && Number.isFinite(Number(r.fault_hours))
-      ? Number(r.fault_hours) : (Number(r.value) || 0);
     if (r.rule === 'OAT-METEO' && r.shared_point && r.subject_point_id) {
       if (sharedOatKeys.has(r.subject_point_id)) return sum;
       sharedOatKeys.add(r.subject_point_id);
     }
-    return sum + v;
+    return sum + faultHoursOf(r);
   }, 0);
   if (config.bacnet && config.bacnet.enabled && !config.dryRun) {
     try {

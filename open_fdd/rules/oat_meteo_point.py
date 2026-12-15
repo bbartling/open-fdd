@@ -67,20 +67,24 @@ def point_frame_for_oat(
     """One UTC-indexed frame for ``point_id``: merged timestamps from every bound equipment, OAT from each row."""
     bas_parts: list[pd.Series] = []
     own_web_parts: list[pd.Series] = []
+    index_parts: list[pd.Index] = []
     for eid, pid in sorted(bindings.items()):
         if pid != point_id or eid not in frames:
             continue
         df = frames[eid]
+        index_parts.append(df.index)
         bas = _bas_series(df)
         if bas is not None:
             bas_parts.append(bas)
         if n_equip <= 1 and WEB_ROLE in df.columns:
             own_web_parts.append(pd.to_numeric(df[WEB_ROLE], errors="coerce"))
-    if not bas_parts:
+    if not bas_parts or not index_parts:
         return None
-    oa = pd.concat(bas_parts, axis=1).max(axis=1)
-    oa = oa[oa.notna()]
-    if oa.empty:
+    full_index = index_parts[0]
+    for idx in index_parts[1:]:
+        full_index = full_index.union(idx)
+    oa = pd.concat(bas_parts, axis=1).max(axis=1).reindex(full_index.sort_values())
+    if oa.notna().sum() == 0:
         return None
     out = pd.DataFrame({OAT_ROLE: oa})
     if n_equip <= 1 and own_web_parts:

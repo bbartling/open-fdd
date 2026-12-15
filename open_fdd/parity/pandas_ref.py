@@ -136,9 +136,6 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     every rule, e.g. ``{"require_run_proof": 0}``)."""
     frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"], ingest) for e in ds.equipment}
     ip = getattr(ds, "input_point", None) or []
-    if frames and ip:
-        for f in frames.values():
-            f.attrs["input_point"] = ip
     return reference_from_frames(
         frames, weather_frame(ds), float(ds.step_seconds), rules, params, input_point=ip,
     )
@@ -167,9 +164,7 @@ def reference_from_frames(
         if rule == "OAT-METEO":
             from open_fdd.rules.oat_meteo_point import run_oat_meteo_with_bindings
 
-            ip = input_point
-            if ip is None:
-                ip = getattr(next(iter(frames.values()), None), "attrs", {}).get("input_point")
+            ip = input_point if input_point is not None else []
             try:
                 oat = run_oat_meteo_with_bindings(
                     frames, input_point=ip, poll_seconds=poll_seconds, params=params, weather=weather,

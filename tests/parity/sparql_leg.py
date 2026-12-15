@@ -167,7 +167,9 @@ def sparql_reference(ds: Dataset, rules: Iterable[str] | None = None, **fetch_kw
     answer, frames, weather, calls = client_frames(ds, **fetch_kw)
     info = {"hook_calls": calls, "points": len(answer["points"]), "equipment": len(frames), "source": answer["source"],
             "samples": sum(len(s) for s in answer["series"].values()), "sweep_mismatches": sweep_mismatches(ds, frames)}
-    return reference_from_frames(frames, weather, float(ds.step_seconds), rules), info
+    return reference_from_frames(
+        frames, weather, float(ds.step_seconds), rules, input_point=getattr(ds, "input_point", None) or [],
+    ), info
 
 
 def _close(a, b, tol: float) -> bool:
