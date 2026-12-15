@@ -336,7 +336,7 @@ function inputPointForSite(siteBindings, siteId) {
 
 /**
  * Shared outdoor-air bindings on one site: use one OAT-METEO SQL render so equip overrides cannot diverge (#1949).
- * @returns {{ tuning: any, conflict: boolean }}
+ * @returns {{ tuning: any, conflict: boolean, shared: boolean }}
  */
 function oatMeteoTuningForEquip(siteBindings, siteId, equipId, roles, tuning, log) {
   const tuned = tuning.forRule(siteId, equipId, 'OAT-METEO');
