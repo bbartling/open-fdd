@@ -344,10 +344,10 @@ def test_econ2_agrees_for_a_fan_at_a_fraction(status, command):
     assert sql == pytest.approx(pandas, abs=0.02)
 
 
-def test_econ2_consistent_frame_pins_43_hours():
+def test_econ2_consistent_frame_pins_19_hours():
     """Grok review 10 (#1984): ECON-2 on the basic 4x3 data with the fan status NULL everywhere and the run proof resolved from
-    the command (1.0 above FAN_ON_MIN, 0.0 at or below, NULL where the command is NULL): SQL == pandas == 43.0 h. (Leaving
-    operating_status as resolved from the old status is an inconsistent frame: 33.5 h SQL, 28.67 h pandas.)"""
+    the command (1.0 above FAN_ON_MIN, 0.0 at or below, NULL where the command is NULL): SQL == pandas on a pinned total.
+    #1969 load-gated economizer lowers the pin from 43.0 h to 19.0 h; inconsistent frames (status-sourced proof) still diverge."""
     ds = generate(0, 4, 3, "basic")
     rows = []
     for r in ds.history:
@@ -355,5 +355,5 @@ def test_econ2_consistent_frame_pins_43_hours():
         proof = None if cmd is None else (1.0 if cmd > FAN_ON_MIN else 0.0)
         rows.append(dict(r, supply_fan_operating_status=None, operating_status=proof))
     sql, pandas, _ = _total("ECON-2", dataclasses.replace(ds, history=rows))
-    assert sql == pytest.approx(43.0, abs=0.01)
-    assert pandas == pytest.approx(43.0, abs=0.01)
+    assert sql == pytest.approx(19.0, abs=0.01)
+    assert pandas == pytest.approx(19.0, abs=0.01)
