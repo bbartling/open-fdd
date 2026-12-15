@@ -22,6 +22,8 @@ nav_order: 6
 | Notebooks | [One notebook per rule family and one for the analytics](https://github.com/bbartling/open-fdd/blob/notebooks/README.md): each rule has its equation, SQL, pandas code and a plot of both results on the same data. Rebuilt by `parity-notebooks.yml` on push to `master`. Each notebook installs `open-fdd[notebook]` and uses only `open_fdd.notebook`, so it runs without a checkout. `tests/test_notebooks.py` builds them on every PR, compiles every cell and runs one tiny notebook; a stale gating text or an invalid escape fails it. |
 | Tutorial only | `duckdb-tutorial.yml` runs when the tutorial, the parity package or `pack-postgres.json` changes. It is not the rule-pack stress run. |
 | Who calls the PR tier | `security.yml` calls `parity.yml` on every pull request, on push to `master`, weekly, and on `workflow_dispatch`. Topic PRs into `release/*` always run the DuckDB oracle job; PostgreSQL, SPARQL-client and Timescale run only when the diff touches `sql/fdd/**`, `open_fdd/parity/**`, `tests/parity/**`, or `nf-app/timescale/**`. |
+| ZAP baseline | `security.yml` job `ZAP baseline (mock NF server)` runs on pull requests into `master`, on push to `master`, and on the weekly schedule. It is **skipped** on topic PRs into `release/*` (#1893 thin tier); ZAP is not dropped from `master` or from scheduled Security runs. |
+| Stress dispatch proof | `gh workflow run parity-stress.yml -f ref=release/5.1.1` (from a ref that contains the updated workflow). Confirm job names include `release/5.1.1` and that **three-way**, **standalone PostgreSQL**, and **RDF parity** check out that ref (`actions/checkout` with `ref: ${{ matrix.ref }}` / `inputs.ref`). |
 
 | Library | Pin in the repo | Used for |
 |---|---|---|

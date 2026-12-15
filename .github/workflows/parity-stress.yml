@@ -46,14 +46,14 @@ jobs:
             workflow_dispatch)
               ref="$DISPATCH_REF"
               if [ -z "$ref" ]; then ref="$DEFAULT_REF"; fi
-              refs_json=$(jq -n --arg r "$ref" '[$r]')
+              refs_json=$(jq -cn --arg r "$ref" '[$r]')
               ;;
             schedule)
               # Active release line on origin (not an open PR head named release/*).
               git fetch origin '+refs/heads/release/*:refs/remotes/origin/release/*'
               release=$(git for-each-ref --sort=-committerdate --format='%(refname:short)' refs/remotes/origin/release/* 2>/dev/null | head -1 | sed 's|^origin/||')
               if [ -n "$release" ]; then
-                refs_json=$(jq -n --arg r "$release" '["master", $r]')
+                refs_json=$(jq -cn --arg r "$release" '["master", $r]')
               else
                 refs_json='["master"]'
               fi

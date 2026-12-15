@@ -86,6 +86,7 @@ jobs:
 
   zap-baseline:
     name: ZAP baseline (mock NF server)
+    # Thin release topic PRs skip ZAP (#1893); master PRs, push to master and schedule still run it.
     if: github.event_name != 'pull_request' || github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
