@@ -30,7 +30,12 @@ def test_contract_declares_metadata_relations_and_every_rule_relation():
     }
     # every declared relation is read by some rule, and no rule reads a relation the contract does not declare
     # (authorized_series / equipment were dropped in contract version 2: 0 of 77 rules read them)
-    all_sql = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "sql/fdd/postgres/rules").glob("*.sql"))
+    sql_roots = (ROOT / "sql/fdd/postgres/rules", ROOT / "sql/fdd/postgres/fragments")
+    all_sql = "\n".join(
+        path.read_text(encoding="utf-8")
+        for root in sql_roots
+        for path in sorted(root.glob("*.sql"))
+    )
     for table in ("authorized_series", "equipment"):
         assert not re.search(rf"\b(from|join)\s+{table}\b", all_sql, re.I), table
     for table in contract:
