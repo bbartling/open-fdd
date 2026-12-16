@@ -67,7 +67,7 @@ Legend — **Consumers:** P = nf-open-fdd (pinned artifacts and/or full tree tod
 | **`timescale/`** | Install SQL, bounds | P, C (`nf-app-ci` Timescale job) | Yes | No |
 | **`types/`** | JSDoc shapes | P, C | Yes | No |
 
-**Related (issue list omits but migrates with plugin):** repo-root `shared/` (~400 KB) — single source for paging, dashboard shell, weather hook, etc.; `scripts/nf/sync_shared.py` copies into `nf-app/`. Already lives in nf-open-fdd.
+**Related (issue list omits but migrates with plugin):** repo-root `shared/` (~400 KB) — single source for paging, dashboard shell, weather hook, `role-limits.js`, etc.; `scripts/nf/sync_shared.py` copies into `nf-app/`. **`tests/test_role_limit_overrides.py`** reads **`shared/role-limits.js`** directly (factor parity vs `open_fdd/data/unit_factors.json`). **`tests/test_shared_sources.py`** loads **`scripts/nf/sync_shared.py`** at import. Both break if S3 deletes `shared/` or removes the script before consumers move. Already duplicated under nf-open-fdd.
 
 ### 3.2 `scripts/nf/` (~456 KB)
 
@@ -80,7 +80,7 @@ Legend — **Consumers:** P = nf-open-fdd (pinned artifacts and/or full tree tod
 | `build_unit_factors.py` | `nf-app/static/units.js` block + checks vs `units.json` | C | Generated in plugin from pin/data | **Refactor** to write only `open_fdd/data` or shared generator |
 | `build_plot_spec_data.py` | **`nf-app/static/plot-spec-data.js`** | C | Pin | **Refactor** — data already in `open_fdd/data/` |
 | `sync_pypi_data.py` | `open_fdd/data/*` (pack, catalog, derived notebook JSON) | C, W, PyPI publish | Pin overlaps | **Yes** |
-| `sync_shared.py` | **`nf-app/**`**, analytics SQL under `rules/analytics/` | C | Plugin owns `shared/` + copies | **No** (move to plugin) |
+| `sync_shared.py` | **`nf-app/**`**, analytics SQL under `rules/analytics/` | C, **`tests/test_shared_sources.py`** (imports this module at **collection** time via `importlib`) | Plugin owns `shared/` + copies | **No** (move to plugin) — same stage must move or retire that test |
 | `gen_rule_docs.py` | `docs/rules/index.md` | C, G | N/A | **Yes** |
 | `gen_cookbook.py` | `docs/rules/sql-cookbook.md`, `pandas-cookbook.md`, `parity.md` | C, G | N/A | **Yes** |
 | `gen_roles_223p.py` | `roles/openfdd-roles.json`, TTL, **`nf-app/static/roles/*`** | C, G, ontology CI | Pin | **Yes** — drop `nf-app` copies |
@@ -228,25 +228,26 @@ Remove from core after staged cutover:
 
 ## 8. Staged migration (file issues on a later milestone)
 
-One issue per stage; order matters. Suggested titles:
+One GitHub issue per stage (S1–S8), filed and **linked below** before **#2073** closes. Suggested titles are placeholders only until each issue exists and its URL is recorded in the **Tracking** column. Execution PRs reference their stage issue; do not land stage work without it.
 
-| Stage | Issue title (suggested) | Work |
+| Stage | Tracking | Work |
 |---|---|---|
-| **S1** | Document canonical repos and freeze core `nf-app` edits | AGENTS.md + README: core PRs that touch `nf-app/` require plugin bump; branch protection note; no user-facing behavior change |
-| **S2** | Stop writing `nf-app/` copies in build scripts | Change `COPY_DIRS` / `COPIES` in `build_sql_pack.py`, `build_rule_catalog.py`, `build_core_schema.py`, `gen_roles_223p.py`, `build_plot_spec_data.py`, `build_unit_factors.py` to emit only `sql/fdd/generated/` and `open_fdd/data/`; extend `core-pin.json` workflow in plugin. In the same PR, point `tests/test_role_consumers.py::test_every_rule_input_in_the_shipped_catalog_resolves` at `sql/fdd/generated/fdd-catalog.json` only (drop the `nf-app/static` read and the cross-path ID list assert, or replace with one generated-catalog check). |
-| **S3** | Move `sync_shared.py` and post-build plugin staging to nf-open-fdd | Plugin pulls pinned artifacts + runs shared sync locally; core deletes `shared/` |
-| **S4** | Split CI: core parity without full NF UI | Replace `nf-app` npm parity path with pack-only engines in core; keep SPARQL/rdf parity against a minimal stub or plugin submodule; nf-open-fdd keeps hook UI tests |
-| **S5** | Relocate release and deploy tooling | Remove core `nf-app-release.yml`; publish zips from plugin; move `nf_app_sync.py`, `build_app_dist.py`, `tools/` to plugin-only; operators follow plugin install docs. In the same stage, drop **`build_app_dist.py --check`** from `.github/workflows/nf-app-ci.yml` (or move that workflow to the plugin) and update **`nf-app/tests/schedule-option.test.mjs`**, which reads `scripts/nf/build_app_dist.py` — so core CI does not reference removed paths between S5 and S6. |
-| **S6** | Remove `nf-app/`, `deploy/nf-caddy/`, internal NF runbooks from core | Delete trees; redirect `docs/install.md` to plugin; archive migration docs. Preserve or replace the ten **`docs/operations/nf/*.html`** redirect stubs listed in `scripts/check_pages.py` `REDIRECTS` (either retarget those keys at published plugin runbook URLs, or remove both stubs and `REDIRECTS` entries in one commit so `check_pages.py` stays green). Update **`docs/normal-framework.md`** runbook links that today point at `docs/operations/nf/` to URLs that survive the delete (plugin repo paths or GitHub Pages on the plugin site). |
-| **S7** | Consolidate agent skills and `check_agent_spec.py` | NF skills live in plugin; core keeps `pypi-nf-agent.md` and links |
-| **S8** | Dedupe `open_fdd/nf` and pin hygiene | Single PyPI publish from core; plugin drops vendored `open_fdd/nf` copy if redundant; document pin bump cadence in plugin README |
+| **S1** | _(file → link)_ | Document canonical repos and freeze core `nf-app` edits: AGENTS.md + README — core PRs that touch `nf-app/` require plugin bump; branch protection note; no user-facing behavior change |
+| **S2** | _(file → link)_ | Stop writing `nf-app/` copies in build scripts: change `COPY_DIRS` / `COPIES` in `build_sql_pack.py`, `build_rule_catalog.py`, `build_core_schema.py`, `gen_roles_223p.py`, `build_plot_spec_data.py`, `build_unit_factors.py` to emit only `sql/fdd/generated/` and `open_fdd/data/`; extend `core-pin.json` workflow in plugin. In the same PR, point `tests/test_role_consumers.py::test_every_rule_input_in_the_shipped_catalog_resolves` at `sql/fdd/generated/fdd-catalog.json` only (drop the `nf-app/static` read and the cross-path ID list assert, or replace with one generated-catalog check). |
+| **S3** | _(file → link)_ | **Move `sync_shared.py` + `shared/` to nf-open-fdd without breaking pytest between S3 and S4.** **(1) Plugin first:** ensure nf-open-fdd owns canonical `shared/` and `sync_shared.py`; add plugin CI tests equivalent to core **`tests/test_shared_sources.py`** (`sync_shared.main(["--check"])`, manifest coverage) and preserve **`role-limits.js` vs `open_fdd/data/unit_factors.json`** parity (same checks as core **`tests/test_role_limit_overrides.py::test_unit_factors_match_the_canonical_table_and_the_js_twin`**). **(2) Adapt or relocate core consumers in the same PR(s) as the move — before deleting inputs:** either move both test modules to the plugin, or repoint them to the plugin tree / pin checkout; do not leave collection-time imports of removed `scripts/nf/sync_shared.py` or reads of deleted **`shared/role-limits.js`**. **(3) Delete from core only after gates pass:** remove core `shared/` and `scripts/nf/sync_shared.py` when plugin sync is green and core pytest no longer references those paths. **Gate:** `pytest tests/test_shared_sources.py` and `pytest tests/test_role_limit_overrides.py::test_unit_factors_match_the_canonical_table_and_the_js_twin` green on the owning repo (plugin if tests moved; core if repointed — not skipped). |
+| **S4** | _(file → link)_ | Split CI: core parity without full NF UI — replace `nf-app` npm parity path with pack-only engines in core; keep SPARQL/rdf parity against a minimal stub or plugin submodule; nf-open-fdd keeps hook UI tests |
+| **S5** | _(file → link)_ | Relocate release and deploy tooling — remove core `nf-app-release.yml`; publish zips from plugin; move `nf_app_sync.py`, `build_app_dist.py`, `tools/` to plugin-only; operators follow plugin install docs. In the same stage, drop **`build_app_dist.py --check`** from `.github/workflows/nf-app-ci.yml` (or move that workflow to the plugin) and update **`nf-app/tests/schedule-option.test.mjs`**, which reads `scripts/nf/build_app_dist.py` — so core CI does not reference removed paths between S5 and S6. |
+| **S6** | _(file → link)_ | Remove `nf-app/`, `deploy/nf-caddy/`, internal NF runbooks from core — delete trees; redirect `docs/install.md` to plugin; archive migration docs. Preserve or replace the ten **`docs/operations/nf/*.html`** redirect stubs listed in `scripts/check_pages.py` `REDIRECTS` (either retarget those keys at published plugin runbook URLs, or remove both stubs and `REDIRECTS` entries in one commit so `check_pages.py` stays green). Update **`docs/normal-framework.md`** runbook links that today point at `docs/operations/nf/` to URLs that survive the delete (plugin repo paths or GitHub Pages on the plugin site). |
+| **S7** | _(file → link)_ | Consolidate agent skills and `check_agent_spec.py` — NF skills live in plugin; core keeps `pypi-nf-agent.md` and links |
+| **S8** | _(file → link)_ | Dedupe `open_fdd/nf` and pin hygiene — single PyPI publish from core; plugin drops vendored `open_fdd/nf` copy if redundant; document pin bump cadence in plugin README |
 
-**5.1.2:** complete this plan only (#2073). **No moves.**
+**5.1.2:** this PR delivers the plan document (#2073 audit). **No file moves.** Keep **#2073** open until Codex accepts the staged sequence **and** S1–S8 tracking issues are filed and linked in the table above (not title-only).
 
 ---
 
 ## 9. Verification checklist (when stages execute)
 
+- **S3:** `pytest tests/test_shared_sources.py` and `pytest tests/test_role_limit_overrides.py::test_unit_factors_match_the_canonical_table_and_the_js_twin` (or plugin-owned equivalents) pass **before** core deletes `shared/` or `scripts/nf/sync_shared.py`.
 - `python3 scripts/nf/build_rule_catalog.py --check` (and pack, sync_pypi, gen docs) green on core without `nf-app/`.
 - nf-open-fdd: `python3 scripts/check_core_pin.py --against .core` green after each core release.
 - Parity: pandas == SQL == SPARQL-client on core; hook/rdf tests green on plugin.
