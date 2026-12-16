@@ -44,3 +44,26 @@ def test_unit_tokens_include_qudt_local_names_and_common_aliases():
     assert "°C" in tokens["DEG_C"]
     assert "PERCENT" in tokens["PERCENT"]
     assert "boolean" in tokens["boolean"]
+    assert "pa" in tokens["PA"]
+    assert "Pa" in tokens["PA"]
+    assert "pascal" in tokens["PA"]
+    assert "L/s" in tokens["L-PER-SEC"]
+    assert "l-per-sec" in tokens["L-PER-SEC"]
+
+
+def test_wire_unit_tokens_exclude_non_si_conversion_aliases():
+    """Scratch wire is SI; °F and W must not be accepted tokens on DEG_C / KiloW (no rule-side conversion)."""
+    tokens = _contract()["unit_tokens"]
+    for bad in ("F", "degF", "°F", "fahrenheit", "K", "kelvin"):
+        assert bad not in tokens["DEG_C"], bad
+    for bad in ("W", "MW", "hp", "Btu/h", "ton"):
+        assert bad not in tokens["KiloW"], bad
+    for bad in ("Wh", "MWh", "kBtu", "therm"):
+        assert bad not in tokens["KiloW-HR"], bad
+
+
+def test_wire_si_spellings_imply_identity_not_mislabeled_values():
+    """68 on a degF point is ~20 °C; listing degF as a DEG_C token would let 68 pass as °C without conversion."""
+    tokens = _contract()["unit_tokens"]
+    assert "degF" not in tokens["DEG_C"]
+    assert "W" not in tokens["KiloW"]  # 1000 W must be stored as 1 kW before the KiloW wire, not as 1000

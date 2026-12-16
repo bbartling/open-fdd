@@ -1,11 +1,8 @@
 """#2076: parity datasets pin input-contract binding precedence across engines.
 
-Generator v17 ``basic`` already models the three cases on ``generate(0, 2, 3, "basic")``:
-
-* AHU-1 carries NULL equipment ``weather_service_*`` columns while the weather sidecar is populated; AHU-2 has its own web
-  columns. MECH-OAT-1 / HW-OAT-1 must use own dry-bulb before the sidecar and never another unit's sensor.
-* OAT-METEO directed cases in ``test_oat_meteo_source.py`` pin own-before-site for the same role.
-* Each AHU has one ``zone_air_temperature`` sensor and no VAV children; zone-satisfied fraction scope is that sensor set.
+Generator ``basic`` models own-before-site weather binding and single-zone AHU zone sensors.
+Directed parity runs on every configured SQL engine plus the SPARQL-client leg; PostgreSQL
+coverage is required in the standalone Postgres CI job (see ``parity.yml``).
 """
 from __future__ import annotations
 
@@ -18,43 +15,63 @@ pytest.importorskip("pandas")
 if shutil.which("node") is None:
     pytest.skip("node required", allow_module_level=True)
 
-from adapters import ADAPTERS, DuckDBAdapter, postgres_configured, timescale_configured  # noqa: E402
-from open_fdd.analytics.sql_zone_fraction import zone_satisfied_fraction_pandas  # noqa: E402
+from adapters import ADAPTERS, postgres_configured, timescale_configured  # noqa: E402
 from open_fdd.parity import generate, reference  # noqa: E402
+from open_fdd.parity.zone_fraction import parity_zone_band, zone_satisfied_percent_by_ts  # noqa: E402
 from open_fdd.parity.pandas_ref import equip_frame  # noqa: E402
 
 import sparql_leg as leg  # noqa: E402
 
-RULES = ("MECH-OAT-1", "HW-OAT-1")
+RULES_OAT = ("MECH-OAT-1", "HW-OAT-1")
+ZONE_RULE = "SCHED-MOTOR-OFFHRS"
+NODE_ENGINES = ("duckdb", "duckdb-py", "duckdb-parquet")
+
+
+def _fault_hours(rows, equipment_id: str):
+    row = next(r for r in rows if r["equipment_id"] == equipment_id)
+    fh = row.get("fault_hours")
+    return None if fh is None else float(fh)
+
+
+def _run_adapter(name: str, ds, rule_ids: list[str]):
+    factory = ADAPTERS[name]
+    ad = factory()
+    ad.load(ds)
+    try:
+        return ad.run(list(rule_ids))
+    finally:
+        ad.close()
+
+
+def _assert_rules_on_engines(ds, rule_ids: tuple[str, ...], engines: tuple[str, ...], *, require_postgres: bool):
+    ref = reference(ds, list(rule_ids), params={"require_run_proof": 0})
+    eids = [e["equipment_id"] for e in ds.equipment]
+    for rule in rule_ids:
+        for eid in eids:
+            want_h = ref[rule][eid]["pandas"]
+            want_status = ref[rule][eid]["status"]
+            for name in engines:
+                if name == "postgres":
+                    if require_postgres and not postgres_configured():
+                        pytest.fail("postgres binding-precedence parity requires POSTGRES_TEST_URL in CI")
+                    if not postgres_configured():
+                        continue
+                if name == "timescale" and not timescale_configured():
+                    continue
+                got_h = _fault_hours(_run_adapter(name, ds, [rule])[rule], eid)
+                if want_h is None:
+                    assert got_h is None, (rule, eid, name, got_h, want_status)
+                else:
+                    assert got_h == pytest.approx(float(want_h), abs=1e-6), (rule, eid, name, got_h, want_h)
+                assert want_status, (rule, eid, want_status)
+    sparql, _info = leg.sparql_reference(ds, list(rule_ids))
+    bad = leg.oracle_mismatches(sparql, ref)
+    assert [m for m in bad if any(m.startswith(f"{r}/") for r in rule_ids)] == [], bad
 
 
 @pytest.fixture(scope="module")
 def ds_basic():
     return generate(0, 2, 3, "basic")
-
-
-def _assert_rules_agree(ds, rule_ids: tuple[str, ...]):
-    ref = reference(ds, list(rule_ids), params={"require_run_proof": 0})
-    eids = [e["equipment_id"] for e in ds.equipment]
-    for rule in rule_ids:
-        for eid in eids:
-            want = float(ref[rule][eid]["pandas"] or 0.0)
-            for name, factory in ADAPTERS.items():
-                if name == "postgres" and not postgres_configured():
-                    continue
-                if name == "timescale" and not timescale_configured():
-                    continue
-                ad = factory()
-                ad.load(ds)
-                try:
-                    rows = ad.run([rule])[rule]
-                finally:
-                    ad.close()
-                got = float(next(r["fault_hours"] for r in rows if r["equipment_id"] == eid) or 0.0)
-                assert got == pytest.approx(want, abs=1e-6), (rule, eid, name, got, want)
-    sparql, _info = leg.sparql_reference(ds, list(rule_ids))
-    bad = leg.oracle_mismatches(sparql, ref)
-    assert [m for m in bad if any(m.startswith(f"{r}/") for r in rule_ids)] == [], bad
 
 
 def test_basic_generator_weather_precedence_columns(ds_basic):
@@ -68,11 +85,17 @@ def test_basic_generator_weather_precedence_columns(ds_basic):
     assert ds_basic.weather and ds_basic.weather[0].get("weather_service_air_temperature") is not None
 
 
-def test_mech_and_hw_oat_rules_match_pandas_on_all_engines(ds_basic):
-    _assert_rules_agree(ds_basic, RULES)
+def test_mech_and_hw_oat_rules_match_pandas_on_node_engines(ds_basic):
+    _assert_rules_on_engines(ds_basic, RULES_OAT, NODE_ENGINES, require_postgres=False)
 
 
-def test_all_null_own_weather_uses_sidecar_not_peer_sensor():
+@pytest.mark.skipif(not postgres_configured(), reason="standalone PostgreSQL CI (POSTGRES_TEST_URL)")
+def test_binding_precedence_postgres(ds_basic):
+    """Selected explicitly in parity.yml standalone PostgreSQL job."""
+    _assert_rules_on_engines(ds_basic, RULES_OAT, ("postgres",), require_postgres=True)
+
+
+def _directed_sidecar_dataset():
     """AHU-1 with NULL own web columns must assess against the site sidecar, never AHU-2's sensor."""
     ds = generate(0, 2, 1, "basic")
     ids = [e["equipment_id"] for e in ds.equipment]
@@ -86,30 +109,43 @@ def test_all_null_own_weather_uses_sidecar_not_peer_sensor():
             rows.append(r)
     site_t = 5.0
     weather = [{**w, "weather_service_air_temperature": site_t} for w in ds.weather]
-    ds2 = dataclasses.replace(ds, history=rows, weather=weather)
-    ref = reference(ds2, ["MECH-OAT-1"], params={"require_run_proof": 0})
-    ad = DuckDBAdapter()
-    ad.load(ds2)
-    try:
-        sql_rows = ad.run(["MECH-OAT-1"])["MECH-OAT-1"]
-    finally:
-        ad.close()
-    sql_h = float(next(r["fault_hours"] for r in sql_rows if r["equipment_id"] == ids[0]) or 0.0)
-    pandas_h = float(ref["MECH-OAT-1"][ids[0]]["pandas"] or 0.0)
-    assert sql_h == pytest.approx(pandas_h, abs=0.02)
-    assert sql_h > 0.0
+    return dataclasses.replace(ds, history=rows, weather=weather), ids[0]
 
 
-def test_single_zone_ahu_uses_own_zone_sensor_for_fraction(ds_basic):
-    """No feeds children: zone_satisfied_fraction is 0 or 100 from the AHU's lone zone_air_temperature."""
-    frame = equip_frame(ds_basic, "AHU-1")
-    assert "zone_air_temperature" in frame.columns
-    rows = [
-        ("AHU-1", int(ts.value // 10**6), float(v))
-        for ts, v in frame["zone_air_temperature"].dropna().items()
-    ]
-    grid = sorted({t for _z, t, _v in rows})
-    out = zone_satisfied_fraction_pandas(rows, grid, lo=20.0, hi=24.0, max_gap_seconds=3600, n_zones=1, min_valid_share=1.0)
-    frac = [f for f in out["zone_satisfied_fraction"] if f is not None]
-    assert frac
-    assert all(f in (0.0, 1.0) for f in frac)
+def test_sidecar_weather_binding_on_all_configured_engines():
+    ds, first_id = _directed_sidecar_dataset()
+    full_ref = reference(ds, ["MECH-OAT-1"], params={"require_run_proof": 0})
+    ref = full_ref["MECH-OAT-1"]
+    want_h = ref[first_id]["pandas"]
+    assert want_h is not None and float(want_h) > 0.0
+    engines = list(NODE_ENGINES)
+    if postgres_configured():
+        engines.append("postgres")
+    if timescale_configured():
+        engines.append("timescale")
+    for name in engines:
+        got_h = _fault_hours(_run_adapter(name, ds, ["MECH-OAT-1"])["MECH-OAT-1"], first_id)
+        assert got_h == pytest.approx(float(want_h), abs=0.02), (name, got_h, want_h)
+    sparql, _ = leg.sparql_reference(ds, ["MECH-OAT-1"])
+    bad = leg.oracle_mismatches(sparql, full_ref)
+    assert [m for m in bad if m.startswith("MECH-OAT-1/")] == [], bad
+
+
+def test_single_zone_ahu_zone_fraction_matches_oracle_and_zone_rule_engines(ds_basic):
+    """Own zone_air_temperature scope: oracle fraction matches pandas twin; SCHED-MOTOR-OFFHRS agrees on hours."""
+    equip = "AHU-1"
+    rows = [r for r in ds_basic.history if r["equipment_id"] == equip]
+    want_by_ts = zone_satisfied_percent_by_ts(equip, rows)
+    df = equip_frame(ds_basic, equip)
+    assert "zone_satisfied_fraction" in df.columns
+    for t in df.index:
+        ts_ms = int(t.timestamp() * 1000)
+        expect = want_by_ts.get(ts_ms)
+        got = df.at[t, "zone_satisfied_fraction"]
+        if expect is None:
+            assert got != got  # NaN — not assessed as satisfied
+        else:
+            assert float(got) == pytest.approx(expect, abs=1e-6)
+    lo, hi = parity_zone_band()
+    assert lo < hi
+    _assert_rules_on_engines(ds_basic, (ZONE_RULE,), NODE_ENGINES, require_postgres=False)

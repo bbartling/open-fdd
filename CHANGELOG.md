@@ -14,8 +14,9 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 - **Generator 17 note.** That version renamed the weather sidecar columns to their 223P role names; adapters that still
   bound the old short names should map to `weather_service_air_temperature` and related roles.
 - **Input contract binding precedence (#2076).** `sql/fdd/input_contract.json` documents own-before-site binding, weather
-  sidecar scope, and zone-satisfied-fraction scope; `unit_tokens` lists accepted QUDT local names and `units.json` aliases
-  per scale. Directed parity: `tests/parity/test_binding_precedence_parity.py`. Docs:
+  sidecar scope, and zone-satisfied-fraction scope; `unit_tokens` lists QUDT local names and SI-scale wire spellings
+  (no ingest-conversion aliases). Directed parity: `tests/parity/test_binding_precedence_parity.py` (node engines, SPARQL,
+  Postgres lane in CI). Docs:
   [Using SQL rules outside Open-FDD](docs/rules/borrowing-sql.md#point-binding-precedence).
 
 ## 5.1.1 - 2026-12-16 (app) / open-fdd 4.6.1 (PyPI)

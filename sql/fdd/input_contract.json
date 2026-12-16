@@ -824,19 +824,11 @@
     "DEG_C": [
       "DEG_C",
       "C",
-      "F",
-      "K",
       "celsius",
       "degC",
-      "degF",
       "deg_c",
-      "deg_f",
       "degrees-celsius",
-      "degrees-fahrenheit",
-      "fahrenheit",
-      "kelvin",
-      "°C",
-      "°F"
+      "°C"
     ],
     "K": [
       "K",
@@ -844,37 +836,35 @@
     ],
     "KiloW": [
       "KiloW",
-      "Btu/h",
-      "MW",
-      "W",
-      "btu/hr",
-      "btuh",
-      "hp",
-      "kW",
-      "ton",
-      "tonref",
-      "tons",
-      "tr"
+      "kW"
     ],
     "KiloW-HR": [
       "KiloW-HR",
-      "MMBtu",
-      "MWh",
-      "Wh",
-      "kBtu",
-      "kWh",
-      "therm",
-      "therms"
+      "kWh"
     ],
     "L-PER-SEC": [
-      "L-PER-SEC"
+      "L-PER-SEC",
+      "L/s",
+      "L/sec",
+      "liters per second",
+      "liters-per-second",
+      "liters/second",
+      "litres per second",
+      "litres/second",
+      "lps",
+      "l-per-sec",
+      "l/s"
     ],
     "NUM": [
       "NUM",
       "count"
     ],
     "PA": [
-      "PA"
+      "PA",
+      "Pa",
+      "pascal",
+      "pascals",
+      "pa"
     ],
     "PERCENT": [
       "PERCENT",
@@ -883,7 +873,13 @@
       "pct"
     ],
     "PERCENT_RH": [
-      "PERCENT_RH"
+      "PERCENT_RH",
+      "%",
+      "%RH",
+      "pct",
+      "percent",
+      "percent-relative-humidity",
+      "percent_0_100"
     ],
     "PPM": [
       "PPM",
@@ -905,16 +901,34 @@
       "%"
     ],
     "percent_rh": [
-      "percent_rh"
+      "percent_rh",
+      "%",
+      "%RH",
+      "pct",
+      "percent",
+      "percent-relative-humidity",
+      "percent_0_100"
     ],
     "si:A": [
       "A"
     ],
     "si:L/s": [
-      "L/s"
+      "L/s",
+      "L/sec",
+      "liters per second",
+      "liters-per-second",
+      "liters/second",
+      "litres per second",
+      "litres/second",
+      "lps",
+      "l-per-sec",
+      "l/s"
     ],
     "si:Pa": [
-      "Pa"
+      "Pa",
+      "pascal",
+      "pascals",
+      "pa"
     ],
     "si:count": [
       "count"
@@ -922,40 +936,16 @@
     "si:degC": [
       "degC",
       "C",
-      "F",
-      "K",
       "celsius",
-      "degF",
       "deg_c",
-      "deg_f",
       "degrees-celsius",
-      "degrees-fahrenheit",
-      "fahrenheit",
-      "kelvin",
-      "°C",
-      "°F"
+      "°C"
     ],
     "si:kW": [
-      "kW",
-      "Btu/h",
-      "MW",
-      "W",
-      "btu/hr",
-      "btuh",
-      "hp",
-      "ton",
-      "tonref",
-      "tons",
-      "tr"
+      "kW"
     ],
     "si:kWh": [
-      "kWh",
-      "MMBtu",
-      "MWh",
-      "Wh",
-      "kBtu",
-      "therm",
-      "therms"
+      "kWh"
     ],
     "si:ppm": [
       "ppm"

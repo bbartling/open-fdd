@@ -57,10 +57,31 @@ _STATIC_UNIT_TOKENS = {
     "PERCENT": ["PERCENT", "%", "percent", "pct"],
 }
 
+# units.json quantity key -> alias family (see scripts/nf/docs_units.py).
+_ALIAS_QUANTITY = {
+    "pressure_air": "pressure",
+    "pressure_water": "pressure",
+    "flow_air": "flow",
+    "flow_water": "flow",
+    "humidity": "percent",
+}
 
-def _quantity_alias_names(units_doc: dict) -> dict[str, list[str]]:
+# QUDT local names and spellings accepted on the scratch wire without unit conversion (rules never convert).
+_EXTRA_WIRE_SPELLINGS = {
+    "PA": ["pa"],
+    "si:Pa": ["pa"],
+    "L-PER-SEC": ["l-per-sec", "l/s"],
+    "si:L/s": ["l-per-sec", "l/s"],
+}
+
+
+def _identity_alias_names(units_doc: dict) -> dict[str, list[str]]:
+    """Alias spellings whose units.json to_si is identity (mul 1, add 0) — SI on the wire only."""
     out: dict[str, set[str]] = {}
     for entry in units_doc.get("aliases", []):
+        to_si = entry.get("to_si") or {}
+        if to_si.get("mul") != 1 or to_si.get("add", 0) != 0:
+            continue
         q = entry.get("quantity")
         if not q:
             continue
@@ -68,20 +89,28 @@ def _quantity_alias_names(units_doc: dict) -> dict[str, list[str]]:
     return {q: sorted(names) for q, names in out.items()}
 
 
+def _alias_family(qkey: str | None) -> str | None:
+    if qkey is None:
+        return None
+    return _ALIAS_QUANTITY.get(qkey, qkey)
+
+
 def expected_unit_tokens() -> dict[str, list[str]]:
-    """Scale -> accepted wire unit tokens (QUDT local name first, then units.json aliases)."""
+    """Scale -> accepted wire unit tokens (QUDT local name first, then SI-scale spellings from units.json)."""
     units_doc = json.loads(UNITS_PATH.read_text(encoding="utf-8"))
-    by_qty = _quantity_alias_names(units_doc)
+    by_qty = _identity_alias_names(units_doc)
     tokens: dict[str, list[str]] = {}
     for scale in sorted(_SCALES | _QUDT_UNITS | {f"si:{u}" for u in _SI_UNITS}):
         if scale in _STATIC_UNIT_TOKENS:
             tokens[scale] = list(_STATIC_UNIT_TOKENS[scale])
             continue
         qkey = _SCALE_QUANTITY.get(scale)
+        family = _alias_family(qkey)
         local = scale[3:] if scale.startswith("si:") else scale
         names: list[str] = [local]
-        if qkey and qkey in by_qty:
-            names.extend(by_qty[qkey])
+        if family and family in by_qty:
+            names.extend(by_qty[family])
+        names.extend(_EXTRA_WIRE_SPELLINGS.get(scale, []))
         # Deduplicate, preserve order.
         seen: set[str] = set()
         uniq = []
