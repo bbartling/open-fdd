@@ -25,7 +25,7 @@ Parity: `open_fdd.parity.dataset.GENERATOR_VERSION` is **17** (healthy AHU valve
 
 Milestone **#2019** (5.1.1 SQL fragments, docs, notebooks) closes with this release. **#1949** and **#2036** close via [#2054](https://github.com/bbartling/open-fdd/pull/2054) and [#2068](https://github.com/bbartling/open-fdd/pull/2068).
 
-Release line PRs into `release/5.1.1` include [#2028](https://github.com/bbartling/open-fdd/pull/2028)–[#2067](https://github.com/bbartling/open-fdd/pull/2067) (squash merges). In flight at freeze: [#2054](https://github.com/bbartling/open-fdd/pull/2054) (#1949), [#2068](https://github.com/bbartling/open-fdd/pull/2068) (#2036), [#2069](https://github.com/bbartling/open-fdd/pull/2069) (#2019 SQL hygiene)—merge to `release/5.1.1` and re-run parity-stress before tagging if they land after the release PR opens.
+Release line PRs into `release/5.1.1` include [#2028](https://github.com/bbartling/open-fdd/pull/2028)–[#2067](https://github.com/bbartling/open-fdd/pull/2067) plus [#2054](https://github.com/bbartling/open-fdd/pull/2054) (#1949), [#2069](https://github.com/bbartling/open-fdd/pull/2069) (#2019 SQL hygiene), and [#2068](https://github.com/bbartling/open-fdd/pull/2068) (#2036 docs and parity notebooks), squash-merged before this release PR.
 
 ### Behavior changes
 
