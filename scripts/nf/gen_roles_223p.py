@@ -175,6 +175,7 @@ def render_binding(vocab: dict) -> str:
         "version": vocab["version"],
         "source": "roles/openfdd-roles.json",
         "note": "223P patterns are in roles-223p.ttl. This file is the Haystack overlay: NF class, markers, SI unit, required.",
+        "equip_marker_implies": (vocab.get("haystack") or {}).get("equip_marker_implies") or {},
         "roles": [_binding_row(role) for role in vocab["roles"]],
     }
     return json.dumps(payload, indent=2) + "\n"

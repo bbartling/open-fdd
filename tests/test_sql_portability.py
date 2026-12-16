@@ -41,7 +41,7 @@ def test_the_shipped_pack_is_portable():
     import json
     rep = port.check(json.loads(port.PACK.read_text(encoding="utf-8")))
     assert rep["errors"] == [], rep["errors"][:5]
-    assert len(rep["rules"]) == 89
+    assert len(rep["rules"]) == 92
 
 
 def test_bool_or_fails_on_sqlite_naming_function_rule_and_target():
@@ -60,6 +60,12 @@ def test_max_case_replacement_passes_everywhere():
 def test_every_survives_transpile_and_fails_on_sqlite():
     rep = port.check(_pack("SELECT EVERY(zone_air_temperature > 1) FROM history"))
     assert any(e.startswith("R -> sqlite: EVERY()") for e in rep["errors"]), rep["errors"]
+
+
+def test_sqlite_execute_probe_catches_a_function_sqlglot_leaves():
+    # Transpile is clean for SQLite; only executing the printed SQL shows GENERATE_SERIES is missing (#1896).
+    rep = port.check(_pack("SELECT GENERATE_SERIES(1, 2)"))
+    assert any("sqlite" in e and "GENERATE_SERIES" in e.upper() for e in rep["errors"]), rep["errors"]
 
 
 def test_deny_list_reads_the_ast_not_the_text():

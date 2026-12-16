@@ -6,12 +6,7 @@
 -- at any damper position (closed: mixed_air_temperature ~ return_air_temperature, open: mixed_air_temperature ~ outdoor_air_intake_temperature). Fan on: supply_fan_operating_status, else supply_fan_command, else the run proof.
 -- No sample with mixed_air_temperature, outdoor_air_intake_temperature and return_air_temperature together -> assessment 'no_temperatures'; no run proof bound (gate on) ->
 -- 'no_run_proof'. Not assessed: fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated (#1608).
-WITH rp AS (
-  SELECT equipment_id,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
-  FROM history
-  GROUP BY equipment_id
-),
+WITH {{> run_proof_rp_status}},
 h AS (
   SELECT
     operating_status,
@@ -56,60 +51,9 @@ base AS (
   FROM h
   JOIN inputs i ON i.equipment_id = h.equipment_id
 ),
-elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
-  SELECT
-    stepped.*,
-    CASE
-      WHEN stepped.dt_seconds IS NULL
-        OR stepped.dt_seconds <= 0.0
-        OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
-      THEN 0.0
-      ELSE stepped.dt_seconds
-    END AS held_seconds,
-    CASE
-      WHEN stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0) THEN 1
-      ELSE 0
-    END AS gap_after
-  FROM (
-    SELECT
-      src.*,
-      EXTRACT(EPOCH FROM (
-        LEAD(src.timestamp_utc) OVER (
-          PARTITION BY src.equipment_id ORDER BY src.timestamp_utc
-        ) - src.timestamp_utc
-      )) AS dt_seconds
-    FROM base src
-  ) stepped
-),
-lagged AS (
-  SELECT
-    *,
-    CASE
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-      THEN 0 ELSE 1
-    END AS is_new_streak
-  FROM elapsed_hold
-),
-grp AS (
-  SELECT
-    *,
-    SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
-  FROM lagged
-),
-ranked AS (
-  SELECT
-    *,
-    SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
-      ROWS UNBOUNDED PRECEDING
-    ) AS streak_elapsed
-  FROM grp
-),
+{{> elapsed_hold}},
+{{> confirm_streak}},
+{{> skip_required}},
 final AS (
   SELECT
     equipment_id,
@@ -120,16 +64,21 @@ final AS (
   FROM ranked
 )
 SELECT
-  equipment_id,
-  CASE WHEN MAX(assessment) = 'assessed'
-       THEN SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 ELSE NULL END AS fault_hours,
-  CASE WHEN MAX(assessment) = 'assessed' THEN SUM(held_seconds) / 3600.0 ELSE 0.0 END AS covered_hours,
-  CASE WHEN MAX(assessment) = 'assessed'
-       THEN SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 ELSE 0.0 END AS active_hours,
-  CASE WHEN MAX(assessment) = 'assessed'
-       THEN COALESCE(100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END)
-                     / NULLIF(SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END), 0.0), 0.0)
+  f.equipment_id,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
+       WHEN MAX(f.assessment) = 'assessed'
+       THEN SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 ELSE NULL END AS fault_hours,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN 0.0
+       WHEN MAX(f.assessment) = 'assessed' THEN SUM(f.held_seconds) / 3600.0 ELSE 0.0 END AS covered_hours,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN 0.0
+       WHEN MAX(f.assessment) = 'assessed'
+       THEN SUM(CASE WHEN f.proof_active = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 ELSE 0.0 END AS active_hours,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
+       WHEN MAX(f.assessment) = 'assessed'
+       THEN COALESCE(100.0 * SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END)
+                     / NULLIF(SUM(CASE WHEN f.proof_active = 1 THEN f.held_seconds ELSE 0.0 END), 0.0), 0.0)
        ELSE NULL END AS fault_pct,
-  MAX(assessment) AS assessment
-FROM final
-GROUP BY equipment_id;
+  MAX(f.assessment) AS assessment
+FROM final f
+LEFT JOIN skip sk ON f.equipment_id = sk.equipment_id
+GROUP BY f.equipment_id;

@@ -675,6 +675,14 @@ components:
           type: object
           description: Named statistics of a `METRIC` result; empty otherwise.
           additionalProperties: { $ref: "#/components/schemas/Metric" }
+        correlation:
+          description: |
+            Present when this fault overlaps a sensor-sweep fault (`SV-RANGE`, `SV-FLATLINE` or `SV-SPIKE`)
+            on a role this rule reads. The result stays a fault; this only names the likely upstream sensor fault.
+            Omitted when there is no overlap. Cross-equipment `feeds` links are not part of this object.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/FaultCorrelation"
       example:
         equipment_id: ahu-1
         rule_id: FC1
@@ -688,6 +696,38 @@ components:
         active_hours: 12
         fault_pct: 12.5
         metrics: {}
+
+    FaultCorrelationCause:
+      type: object
+      additionalProperties: false
+      required: [rule_id, role, series_id, overlap_start, overlap_end]
+      properties:
+        rule_id:
+          type: string
+          enum: [SV-RANGE, SV-FLATLINE, SV-SPIKE]
+        role:
+          type: string
+          minLength: 1
+          description: The 223P role the sensor sweep faulted and the downstream rule reads.
+        series_id:
+          type: string
+          minLength: 1
+          description: The sensor point the sweep judged.
+        overlap_start: { $ref: "#/components/schemas/Timestamp" }
+        overlap_end: { $ref: "#/components/schemas/Timestamp" }
+
+    FaultCorrelation:
+      type: object
+      additionalProperties: false
+      required: [kind, causes]
+      properties:
+        kind:
+          type: string
+          const: secondary_symptom
+        causes:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/FaultCorrelationCause" }
 
     RuleInput:
       type: object

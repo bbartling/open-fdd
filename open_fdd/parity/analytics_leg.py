@@ -130,6 +130,8 @@ class Ctx:
     def series(self, key: str) -> pd.Series:
         if key not in self._series:
             d = self.long[self.long["point_key"] == key].sort_values("ts_ms")
+            # Edge profile may repeat a stamp (exact dupes or jitter collisions); match pandas_ref equip_frame ingest.
+            d = d.drop_duplicates(subset=["ts_ms"], keep="last")
             self._series[key] = pd.Series(d["value"].to_numpy(), index=pd.to_datetime(d["ts_ms"].to_numpy(), unit="ms", utc=True))
         return self._series[key]
 
@@ -145,6 +147,8 @@ class Ctx:
             idx = pd.to_datetime([r["ts"] for r in rows], unit="ms", utc=True)
             df = pd.DataFrame({c: pd.to_numeric(pd.Series([r.get(c) for r in rows], dtype=object), errors="coerce") for c in cols})
             df.index = idx
+            df = df.sort_index(kind="stable")
+            df = df[~df.index.duplicated(keep="last")]
             df.attrs["equipment_type"] = eq_type
             frames[eq], rmap[eq] = df, {c: c for c in cols}
         return frames, rmap

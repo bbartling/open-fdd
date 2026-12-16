@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 
 from open_fdd.rules.cookbook_catalog import _f, _false, as_bool, norm_cmd
+from open_fdd.rules.rule_metrics import metrics_out
 
 
 def resolve_web_drybulb_dewpoint(d: pd.DataFrame) -> tuple[pd.Series | None, pd.Series | None, str]:
@@ -44,14 +45,16 @@ def free_cool_opportunity_mask(
     return db.notna() & dp.notna() & (db >= db_min) & (db < db_max) & (dp < dp_max)
 
 
-def mechanical_proof_mask(d: pd.DataFrame, equipment_type: str = "", equipment_id: str = "") -> tuple[pd.Series, str]:
-    """Proven DX / chiller mechanical cooling — never cooling-valve alone."""
+def mechanical_proof_mask(
+    d: pd.DataFrame, p: dict, equipment_type: str = "", equipment_id: str = ""
+) -> tuple[pd.Series, str]:
+    """Proven DX / chiller mechanical cooling — never cooling-valve-alone."""
     from open_fdd.analytics.core import mech_cooling_run_mask
 
     run, kind = mech_cooling_run_mask(
         d,
-        equipment_type=equipment_type or str(d.attrs.get("equipment_type", "")),
-        equipment_id=equipment_id or str(d.attrs.get("equipment_id", "")),
+        equipment_type=equipment_type or str(p.get("equipment_type", "")),
+        equipment_id=equipment_id or str(p.get("equipment_id", "")),
     )
     if run is None:
         return _false(d.index), ""
@@ -69,7 +72,7 @@ def econ3_compute(d: pd.DataFrame, p: dict, poll: float, wx_ok: bool = True) -> 
         return _false(d.index)
     db, dp, src = resolve_web_drybulb_dewpoint(d)
     if db is None or dp is None:
-        d.attrs["econ3_weather_source"] = src
+        metrics_out(p)["econ3_weather_source"] = src
         return _false(d.index)
 
     db_min = _f(p, "econ3_db_min", 15.555556)
@@ -83,7 +86,7 @@ def econ3_compute(d: pd.DataFrame, p: dict, poll: float, wx_ok: bool = True) -> 
     mech = clg > 0.01
     not_integrated = econ < damper_hi
     raw = opportunity & mech & not_integrated
-    d.attrs["econ3_weather_source"] = src
+    metrics_out(p)["econ3_weather_source"] = src
     return raw.fillna(False)
 
 
@@ -100,7 +103,7 @@ def econ7_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     if "outdoor_air_intake_damper_position_command" not in d.columns:
         return _false(d.index)
     db, dp, src = resolve_web_drybulb_dewpoint(d)
-    d.attrs["econ7_weather_source"] = src
+    metrics_out(p)["econ7_weather_source"] = src
     if db is None or dp is None:
         return _false(d.index)
 
@@ -116,13 +119,13 @@ def econ7_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     if "cooling_valve_position_command" in d.columns and d["cooling_valve_position_command"].notna().any():
         demand = demand | (norm_cmd(d["cooling_valve_position_command"]).fillna(0) > 0.05)
         has_demand_signal = True
-    mech, kind = mechanical_proof_mask(d)
-    d.attrs["econ7_proof"] = kind
+    mech, kind = mechanical_proof_mask(d, p)
+    metrics_out(p)["econ7_proof"] = kind
     if kind:
         demand = demand | mech
         has_demand_signal = True
     if not has_demand_signal:
-        d.attrs["econ7_skip"] = "missing_cooling_demand_signal"
+        metrics_out(p)["econ7_skip"] = "missing_cooling_demand_signal"
         return _false(d.index)
 
     econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0)
@@ -133,12 +136,12 @@ def mech_oat1_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     """Fault: proven mechanical cooling while web dry-bulb < 15.555556°C."""
     del poll
     db, _dp, src = resolve_web_drybulb_dewpoint(d)
-    d.attrs["mech_oat1_weather_source"] = src
+    metrics_out(p)["mech_oat1_weather_source"] = src
     if db is None:
         return _false(d.index)
     oat_max = _f(p, "mech_oat_max", 15.555556)
-    run, kind = mechanical_proof_mask(d)
-    d.attrs["mech_oat1_proof"] = kind
+    run, kind = mechanical_proof_mask(d, p)
+    metrics_out(p)["mech_oat1_proof"] = kind
     if not kind:
         return _false(d.index)
     return (db.notna() & (db < oat_max) & run).fillna(False)
@@ -155,7 +158,7 @@ def hw_oat1_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     """
     del poll
     db, _dp, src = resolve_web_drybulb_dewpoint(d)
-    d.attrs["hw_oat1_weather_source"] = "web_dry_bulb" if db is not None else src   # dew point is not needed here
+    metrics_out(p)["hw_oat1_weather_source"] = "web_dry_bulb" if db is not None else src
     if db is None:
         return _false(d.index)
     on = _false(d.index)
@@ -164,7 +167,7 @@ def hw_oat1_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         if role in d.columns and d[role].notna().any():
             on = on | (pd.to_numeric(d[role], errors="coerce") > thr)
             kinds.append(role)
-    d.attrs["hw_oat1_proof"] = "+".join(kinds)
+    metrics_out(p)["hw_oat1_proof"] = "+".join(kinds)
     return (db.notna() & (db > _f(p, "hw_oat_min", 18.333333)) & on).fillna(False)
 
 
@@ -174,7 +177,7 @@ def econ6_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     if "outdoor_air_intake_damper_position_command" not in d.columns:
         return _false(d.index)
     db, _dp, src = resolve_web_drybulb_dewpoint(d)
-    d.attrs["econ6_weather_source"] = src
+    metrics_out(p)["econ6_weather_source"] = src
     if db is None:
         return _false(d.index)
     oat_max = _f(p, "econ6_oat_max", -3.888889)
@@ -183,33 +186,69 @@ def econ6_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     return (db.notna() & (db < oat_max) & (econ > damper_max)).fillna(False)
 
 
-def chw_noload1_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
-    """Fault: chiller proven running while building load is satisfied.
+CHW_NOLOAD_PROOF_ROLES: tuple[tuple[str, float], ...] = (
+    ("chiller_operating_status", 0.05),
+    ("chiller_command", 0.05),
+    ("chilled_water_pump_operating_status", 0.05),
+    ("chilled_water_pump_command", 0.05),
+)
 
-    Satisfaction: ``building-zone-load-satisfied`` OR ``building-ahu-load-satisfied``
-    (injected by load_satisfaction before batch run).
+
+def chw_noload_run_mask(d: pd.DataFrame) -> tuple[pd.Series, str]:
+    """Running proof twin of ``chw_noload_1.sql`` (chiller or pump status/command above 0.05)."""
+    cols: list[tuple[str, pd.Series]] = []
+    for role, _thr in CHW_NOLOAD_PROOF_ROLES:
+        if role not in d.columns:
+            continue
+        v = pd.to_numeric(d[role], errors="coerce")
+        if not v.notna().any():
+            continue
+        cols.append((role, v))
+    if not cols:
+        return _false(d.index), ""
+
+    stacked = pd.concat([v for _, v in cols], axis=1)
+    any_present = stacked.notna().any(axis=1)
+    any_on = (stacked.fillna(0) > 0.05).any(axis=1)
+    running = any_on & any_present
+    kinds = "+".join(role for role, _ in cols)
+    return running.fillna(False).astype(bool), kinds
+
+
+def chw_noload_load_sat(d: pd.DataFrame) -> pd.Series | None:
+    """``COALESCE(zone_load_satisfied_status, air_handling_unit_load_satisfied_status)`` as 0/1."""
+    z_col, a_col = "zone_load_satisfied_status", "air_handling_unit_load_satisfied_status"
+    has_zone = z_col in d.columns and d[z_col].notna().any()
+    has_ahu = a_col in d.columns and d[a_col].notna().any()
+    if not has_zone and not has_ahu:
+        return None
+    zone = pd.to_numeric(d[z_col], errors="coerce") if has_zone else None
+    ahu = pd.to_numeric(d[a_col], errors="coerce") if has_ahu else None
+    if zone is not None and ahu is not None:
+        return zone.combine_first(ahu)
+    if zone is not None:
+        return zone
+    return ahu
+
+
+def chw_noload1_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
+    """Fault: chiller or pump proven running while building load is satisfied.
+
+    Run proof matches ``chw_noload_1.sql``. Satisfaction uses zone when bound, else AHU
+    (``load_satisfaction`` enrichment before batch run).
     """
     del poll
-    run, kind = mechanical_proof_mask(d, equipment_type="CHILLER")
-    d.attrs["chw_noload_proof"] = kind
+    run, kind = chw_noload_run_mask(d)
+    metrics_out(p)["chw_noload_proof"] = kind
     if not kind:
         return _false(d.index)
 
-    zone_ok = None
-    ahu_ok = None
-    if "zone_load_satisfied_status" in d.columns and d["zone_load_satisfied_status"].notna().any():
-        zone_ok = as_bool(d["zone_load_satisfied_status"])
-    if "air_handling_unit_load_satisfied_status" in d.columns and d["air_handling_unit_load_satisfied_status"].notna().any():
-        ahu_ok = as_bool(d["air_handling_unit_load_satisfied_status"])
-    if zone_ok is None and ahu_ok is None:
-        d.attrs["chw_noload_skip"] = "missing_load_satisfaction"
+    load_sat = chw_noload_load_sat(d)
+    if load_sat is None:
+        metrics_out(p)["chw_noload_skip"] = "missing_load_satisfaction"
         return _false(d.index)
 
-    satisfied = _false(d.index)
-    if zone_ok is not None:
-        satisfied = satisfied | zone_ok.reindex(d.index).fillna(False)
-    if ahu_ok is not None:
-        satisfied = satisfied | ahu_ok.reindex(d.index).fillna(False)
+    satisfied = load_sat > 0.5
     return (run & satisfied).fillna(False)
 
 

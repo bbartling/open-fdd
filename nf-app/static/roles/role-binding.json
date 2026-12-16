@@ -3,6 +3,11 @@
   "version": "1.1.0-draft.1",
   "source": "roles/openfdd-roles.json",
   "note": "223P patterns are in roles-223p.ttl. This file is the Haystack overlay: NF class, markers, SI unit, required.",
+  "equip_marker_implies": {
+    "vav": [
+      "airTerminalUnit"
+    ]
+  },
   "roles": [
     {
       "iri": "urn:openfdd:role#air_handling_unit_discharge_air_temperature",
@@ -561,7 +566,7 @@
     {
       "iri": "urn:openfdd:role#cooling_valve_position",
       "name": "cooling_valve_position",
-      "required": false,
+      "required": true,
       "unit": "PERCENT",
       "si": "%",
       "value_type": "number",
@@ -1111,7 +1116,7 @@
     {
       "iri": "urn:openfdd:role#heating_valve_position",
       "name": "heating_valve_position",
-      "required": false,
+      "required": true,
       "unit": "PERCENT",
       "si": "%",
       "value_type": "number",
@@ -1130,7 +1135,9 @@
           "reheat"
         ],
         "equip_markers": [],
-        "equip_forbid": [],
+        "equip_forbid": [
+          "airTerminalUnit"
+        ],
         "binding_scope": "own"
       }
     },
@@ -1160,7 +1167,9 @@
           "reheat"
         ],
         "equip_markers": [],
-        "equip_forbid": [],
+        "equip_forbid": [
+          "airTerminalUnit"
+        ],
         "binding_scope": "own"
       }
     },
@@ -1382,7 +1391,7 @@
     {
       "iri": "urn:openfdd:role#outdoor_air_intake_damper_position",
       "name": "outdoor_air_intake_damper_position",
-      "required": false,
+      "required": true,
       "unit": "PERCENT",
       "si": "%",
       "value_type": "number",
@@ -2121,13 +2130,22 @@
       "writable": "never",
       "nf": {
         "classes": [
-          "reheat-cmd"
+          "reheat-cmd",
+          "hot-water-heat-valve-cmd",
+          "discharge-hot-water-heat-valve-cmd",
+          "discharge-steam-heat-valve-cmd"
         ],
         "markers": [
           "reheat",
           "cmd"
         ],
-        "alt_markers": [],
+        "alt_markers": [
+          [
+            "heat",
+            "valve",
+            "cmd"
+          ]
+        ],
         "custom_markers": [],
         "optional": [],
         "forbid": [],

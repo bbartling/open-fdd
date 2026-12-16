@@ -138,7 +138,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "CHW-NOLOAD-1"
+   "known_difference": null
   },
   "CMD-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CMD-1]",
@@ -183,7 +183,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "CW-APR-1"
+   "known_difference": null
   },
   "CW-FAN-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CW-FAN-1]",
@@ -198,7 +198,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "CW-FAN-1"
+   "known_difference": null
   },
   "CW-OPT-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CW-OPT-1]",
@@ -1080,7 +1080,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "VAV-1"
+   "known_difference": null
   },
   "VAV-2": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-2]",
@@ -1200,7 +1200,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "VAV-REHEAT"
+   "known_difference": null
   },
   "VAV-REHEAT-LEAK": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC15]",
@@ -1342,6 +1342,51 @@
   },
   "ZONE-TEMP-SP": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ZONE-TEMP-SP]",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
+   "sparql_client": true,
+   "engines": [
+    "duckdb",
+    "postgres",
+    "timescale"
+   ],
+   "postgres_lane": true,
+   "postgres_test": "tests/parity/test_engine_matrix.py",
+   "node_leg": null,
+   "known_difference": null
+  },
+  "AHU-OA-DMP-POS": {
+   "pandas": "open_fdd.rules:RULES_BY_ID[AHU-OA-DMP-POS]",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
+   "sparql_client": true,
+   "engines": [
+    "duckdb",
+    "postgres",
+    "timescale"
+   ],
+   "postgres_lane": true,
+   "postgres_test": "tests/parity/test_engine_matrix.py",
+   "node_leg": null,
+   "known_difference": null
+  },
+  "AHU-CLG-VLV-POS": {
+   "pandas": "open_fdd.rules:RULES_BY_ID[AHU-CLG-VLV-POS]",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
+   "sparql_client": true,
+   "engines": [
+    "duckdb",
+    "postgres",
+    "timescale"
+   ],
+   "postgres_lane": true,
+   "postgres_test": "tests/parity/test_engine_matrix.py",
+   "node_leg": null,
+   "known_difference": null
+  },
+  "AHU-HTG-VLV-POS": {
+   "pandas": "open_fdd.rules:RULES_BY_ID[AHU-HTG-VLV-POS]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
    "sparql_client": true,

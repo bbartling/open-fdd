@@ -297,7 +297,7 @@ ofdd:cooling_valve_position a ofdd:PointRole ;
     ofdd:appliesTo s223:FanCoilUnit ;
     ofdd:appliesTo g36:ChilledWaterValve ;
     ofdd:unit unit:PERCENT ;
-    ofdd:ruleInput false ;
+    ofdd:ruleInput true ;
     ofdd:writable "never" .
 
 ofdd:cooling_valve_position_command a ofdd:PointRole ;
@@ -546,7 +546,7 @@ ofdd:heating_valve_position a ofdd:PointRole ;
     ofdd:appliesTo s223:FanCoilUnit ;
     ofdd:appliesTo g36:HotWaterValve ;
     ofdd:unit unit:PERCENT ;
-    ofdd:ruleInput false ;
+    ofdd:ruleInput true ;
     ofdd:writable "never" .
 
 ofdd:heating_valve_position_command a ofdd:PointRole ;
@@ -669,7 +669,7 @@ ofdd:outdoor_air_intake_damper_position a ofdd:PointRole ;
     ofdd:aspect s223:Binary-Position ;
     ofdd:appliesTo s223:AirHandlingUnit ;
     ofdd:unit unit:PERCENT ;
-    ofdd:ruleInput false ;
+    ofdd:ruleInput true ;
     ofdd:writable "never" .
 
 ofdd:outdoor_air_intake_damper_position_command a ofdd:PointRole ;

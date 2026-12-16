@@ -1,6 +1,6 @@
 # Per-rule SQL benchmark (tests/parity/bench.py): the shipped pack on DuckDB (in memory and over Parquet) and standalone
-# PostgreSQL at three data sizes. Not a gate: it reports the slowest rules and any rule whose time grows faster than its
-# data, as a job summary and an artifact. Weekly on master and on demand.
+# PostgreSQL at stress sizes. Not a gate: it reports the slowest rules, regressions vs the last run, and any rule whose time
+# grows faster than its data, as a job summary and an artifact. Weekly on master and on demand (never on pull requests).
 name: SQL rule benchmark
 
 on:
@@ -10,16 +10,17 @@ on:
     inputs:
       sizes:
         description: "EQUIPSxDAYS list"
-        default: "4x7,16x7,16x28"
+        default: "16x28,32x28"
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   bench:
     name: per-rule SQL timing
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     services:
       pg:
         image: postgres:17.12
@@ -38,18 +39,45 @@ jobs:
           cache: pip
       - name: Install
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,duckdb,postgres]"
+      - name: Previous weekly artifact
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prev_id="$(gh run list --workflow=sql-bench.yml --branch=master --status=success --limit=1 \
+            --json databaseId -q '.[0].databaseId' || true)"
+          if [ -z "${prev_id}" ] || [ "${prev_id}" = "null" ]; then
+            echo "has_baseline=false" >> "$GITHUB_OUTPUT"
+            echo "No prior successful sql-bench run on master."
+            exit 0
+          fi
+          if ! gh run download "${prev_id}" -n sql-bench -D bench-prev 2>/dev/null; then
+            echo "has_baseline=false" >> "$GITHUB_OUTPUT"
+            echo "Prior run ${prev_id} had no sql-bench artifact."
+            exit 0
+          fi
+          if [ -f bench-prev/bench.json ]; then
+            echo "has_baseline=true" >> "$GITHUB_OUTPUT"
+            echo "Baseline from run ${prev_id}."
+          else
+            echo "has_baseline=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Benchmark
         env:
           OPENFDD_PG_TEST_DISPOSABLE: "1"
           POSTGRES_TEST_URL: postgres://postgres:example@localhost:5432/postgres
-          SIZES: ${{ github.event.inputs.sizes || '4x7,16x7,16x28' }}
+          SIZES: ${{ github.event.inputs.sizes || '16x28,32x28' }}
         run: |
+          baseline_args=()
+          if [ "${{ steps.prev.outputs.has_baseline }}" = "true" ]; then
+            baseline_args=(--baseline bench-prev/bench.json)
+          fi
           python tests/parity/bench.py --engines duckdb-py,duckdb-parquet,postgres --sizes "$SIZES" \
-            --out bench/bench.json --md bench/bench.md
+            --repeat 2 --out bench/bench.json --md bench/bench.md "${baseline_args[@]}"
           cat bench/bench.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()

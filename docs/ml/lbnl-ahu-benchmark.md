@@ -51,7 +51,12 @@ Only the data sheet's "basic" BAS points are used, the points a real AHU usually
 | `SYS_CTL` | `occupied` | 0/1 |
 
 No heating valve, coil entering/leaving temperatures or airflow totals are mapped, so the rules that need them
-(FC5-FC7, FC14, FC15, AHU-SIMUL, ECON-3, ECON-5 and others) skip.
+(FC5-FC7, FC14, FC15, AHU-SIMUL, ECON-5 and others) skip. The public LBNL files have no weather-service sidecar; the
+ML harness and scorecard copy the logged outdoor-air sensor (`OA_TEMP` → `outside-air-temp`) into the site weather role
+as **local OAT as weather** (#2004) so dry-bulb rules (ECON-6, MECH-OAT-1, OAT-METEO, and others) can run. ECON-3 /
+ECON-7 still need web dewpoint or relative humidity, which the harness does not invent. OAT-METEO compares BAS OAT to
+that same series on LBNL, so it assesses agreement only (it does not catch an OAT sensor bias that does not appear in
+the log).
 
 Published-data quirks found while mapping, and how they are handled:
 
@@ -141,9 +146,10 @@ Data checks: oa_bias file minus fault-free OAT: median +0.00 °C; coi_bias_4 fil
 
 ## What the numbers say
 
-- **No method is good on its own.** The untuned rule pack flags 92 % of fault-free hours (design-level advisories that
-  fire on the healthy unit: RESET-1 for the fixed SAT setpoint, ECON-4 and OA-1 for the 10 % minimum OA), so its 90 %
-  TPR means nothing. Silencing those three (`rules (tuned)`) gives 3.1 % FPR and 36.4 % mean TPR.
+- **No method is good on its own.** The untuned rule pack flags most fault-free hours (design-level advisories that
+  fire on the healthy unit: ECON-4 and OA-1 for the 10 % minimum OA; RESET-1 was the same for a fixed SAT setpoint
+  until #1998, which treats a constant SP as no reset rather than a tracking fault), so its 90 % TPR means nothing.
+  Silencing the remaining false alarms (`rules (tuned)`) gives 3.1 % FPR and 36.4 % mean TPR.
 - **Gray-box residuals beat the tuned rules** at about the same FPR (3.2 % vs 3.1 %): 43.3 % mean TPR, much better on
   the damper stuck at 75 % (87.7 % vs 57.9 %) and the SAT bias -4 °C (100 % vs 44.9 %), but worse on the stuck valve
   (7.7 % vs 45.4 %), the damper stuck at minimum (41.9 % vs 44.8 %) and the OAT-bias file (2.3 % vs 12.2 %).
@@ -291,17 +297,18 @@ files that miss the strong tier are the slow ones: `oa_bias_4` (first run at 125
 | `damper_stuck_010` | OA damper stuck | yes | yes | 3.17 | ECON-4 +1692, OA-1 +1685, FC10 +1655 | FC11 | 37.0 % / 54.1 % |
 | `damper_stuck_075` | OA damper stuck | yes | no | 366.33 | FC10 +588 | AHU-SATDEV, FC11, FC8, SV-RATE, VLV-1 | 7.6 % / 10.2 % |
 | `coi_stuck_050` | Cooling valve stuck | yes | yes | 3.08 | FC8 +1696, VLV-1 +1558, FC14 +1412 | AHU-DUCTHI, FC9 | 37.1 % / 36.4 % |
-| `coi_leakage_050` | Cooling valve leaking | yes | no | 174.58 | FC8 +70 | - | 0.9 % / 5.6 % |
+| `coi_leakage_050` | Cooling valve leaking | yes | no | 174.58 | FC8 +70 (VLV-1 +36 at default; tune `mat_leak_delta` ~0.5–0.6 K for VLV credit, see #2003) | - | 0.9 % / 5.6 % |
 
 False alarms on the fault-free file, top 10 of 12 rules above 0 h (`Off-schedule` = fan running while `SYS_CTL` reads
-0, about 490 h a year in the simulation):
+0, about 490 h a year in the simulation). RESET-1 was 3071 h/yr (59.8 % of run hours, 315 episodes) before #1998;
+with the constant-SP gate it is 0 h on this file:
 
 | Rule | False-alarm h/yr | Episodes/yr | % of run hours | Off-schedule h |
 |---|---|---|---|---|
 | SV-FLATLINE | 3650 | 771 | 71.1 | 0 |
-| RESET-1 | 3071 | 315 | 59.8 | 0 |
-| ECON-4 | 2386 | 452 | 46.5 | 0 |
-| OA-1 | 2347 | 444 | 45.7 | 0 |
+| RESET-1 | 0 | 0 | 0 | 0 |
+| ECON-4 | 2386 → ~0 (#1999) | 452 → ~0 | 46.5 → ~0 | 0 |
+| OA-1 | 2347 → ~0 (#1999) | 444 → ~0 | 45.7 → ~0 | 0 |
 | CMD-1 | 485 | 56 | 9.4 | 485 |
 | XS-COPY | 425 | 48 | 8.3 | 370 |
 | AHU-SATDEV | 33 | 113 | 0.7 | 0 |
@@ -322,7 +329,7 @@ directly only against its command (`OA_DMPR` vs `OA_DMPR_DM`: more than 15 point
 `CHWC_VLV` vs `CHWC_VLV_DM`: 99.6 % for the stuck valve, 0.1 % in the control), and no AHU rule compares an actuator
 command with its feedback.
 
-**Minimum outside air limit.** The dataset's 10 % minimum is an OA damper position, which is about 1.6 % as an estimated OA fraction. ECON-4 and OA-1 compare an OA fraction, so their false alarms on the fault-free year remain (the optional `outdoor_air_intake_minimum` role cannot fix this: it is left unbound here). The fix is planned for 5.1.1 (#1999 stays open).
+**Minimum outside air limit (#1999).** The dataset's 10 % is an OA damper position (~1.6 % estimated OA fraction). ECON-4 / OA-1 skip samples where the damper is below `min_oa_damper_pct` (default 15 %) unless `outdoor_air_intake_minimum` is bound, so the fault-free year no longer raises ~2350 h/yr on those rules. Damper stuck at minimum is ECON-1 / FC10; low OA with the damper commanded open stays ECON-4 / OA-1.
 
 ## References
 

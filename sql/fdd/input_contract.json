@@ -1,6 +1,14 @@
 {
   "_doc": "Canonical engine-independent scratch input contract. Role names and units are roles/openfdd-roles.json (QUDT local names). Values are SI on the wire: temperatures DEG_C, pressure PA, flow L-PER-SEC, damper/valve/fan-speed PERCENT 0-100, start/stop commands boolean 0/1. legacy_keys resolve old names. supply_fan_speed_command is read by FC1 and is not a rule_input in 1.1.0.",
   "version": 3,
+  "history_grain": {
+    "_doc": "Scratch history is one row per (equipment_id, timestamp_utc). Loaders collapse duplicate rows before rules run (#1904, ADR-016).",
+    "keys": [
+      "equipment_id",
+      "timestamp_utc"
+    ],
+    "duplicate_policy": "max_per_column"
+  },
   "sources": {
     "point": {
       "table": "fdd.point",
@@ -108,6 +116,10 @@
       "scale": "boolean",
       "type": "double"
     },
+    "cooling_valve_position": {
+      "scale": "PERCENT",
+      "type": "double"
+    },
     "cooling_valve_position_command": {
       "scale": "PERCENT",
       "type": "double"
@@ -176,6 +188,10 @@
       "scale": "DEG_C",
       "type": "double"
     },
+    "heating_valve_position": {
+      "scale": "PERCENT",
+      "type": "double"
+    },
     "heating_valve_position_command": {
       "scale": "PERCENT",
       "type": "double"
@@ -202,6 +218,10 @@
     },
     "operating_status": {
       "scale": "boolean",
+      "type": "double"
+    },
+    "outdoor_air_intake_damper_position": {
+      "scale": "PERCENT",
       "type": "double"
     },
     "outdoor_air_intake_damper_position_command": {
@@ -434,6 +454,10 @@
           "type": "double",
           "role": "cooling_tower_fan_command"
         },
+        "cooling_valve_position": {
+          "type": "double",
+          "role": "cooling_valve_position"
+        },
         "cooling_valve_position_command": {
           "type": "double",
           "role": "cooling_valve_position_command"
@@ -502,6 +526,10 @@
           "type": "double",
           "role": "heating_coil_outlet_air_temperature"
         },
+        "heating_valve_position": {
+          "type": "double",
+          "role": "heating_valve_position"
+        },
         "heating_valve_position_command": {
           "type": "double",
           "role": "heating_valve_position_command"
@@ -529,6 +557,10 @@
         "operating_status": {
           "type": "double",
           "role": "operating_status"
+        },
+        "outdoor_air_intake_damper_position": {
+          "type": "double",
+          "role": "outdoor_air_intake_damper_position"
         },
         "outdoor_air_intake_damper_position_command": {
           "type": "double",
@@ -759,6 +791,20 @@
         },
         "window_end": {
           "type": "timestamp"
+        }
+      }
+    },
+    "input_point": {
+      "_doc": "#1949: which NF point (uuid) feeds each equipment role binding. Populated site-wide by the plugin and parity adapters. Rules that compare a physical sensor once per point (OAT-METEO) join it; aggregators use (rule_id, subject_point_id) to count shared sensors once in site rollups.",
+      "columns": {
+        "equipment_id": {
+          "type": "text"
+        },
+        "role": {
+          "type": "text"
+        },
+        "point_id": {
+          "type": "text"
         }
       }
     }

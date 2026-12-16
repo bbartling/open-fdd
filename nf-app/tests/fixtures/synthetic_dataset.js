@@ -15,6 +15,14 @@
 
 const T0 = Date.UTC(2026, 0, 5, 0, 0, 0); // Monday 00:00 UTC
 
+// Healthy duct-static trim loop (#1989); mirror open_fdd/parity/dataset.py.
+const DUCT_SP_NOM = 323.452;
+const DUCT_SP_TRIM_PER_REQ = 6.221;
+const DUCT_HI_DEFAULT = 335.934;       // TRIM-1 tuning default duct_hi (Pa)
+const DUCT_HI_CAP_MARGIN = 12.442;
+const DUCT_STATIC_TRACK = 4.9884;
+const DUCT_STATIC_TRIM_RIPPLE = 24.884;
+
 // Input contract: STATUS and start/stop commands are 0/1. Damper, valve and fan-speed roles are PERCENT 0-100.
 // Humidity is %RH 0-100. Everything else is physical SI. percentSignal() writes command waves in 0-100;
 // baseSignal() turns a start/stop command into 0/1 (at or above 50) and leaves PERCENT columns in 0-100.
@@ -29,6 +37,14 @@ const HUMIDITY = new Set(["outdoor_air_intake_relative_humidity", "return_air_re
 const wave = (i, period, phase = 0) => Math.sin((2 * Math.PI * i) / period + phase);
 const square = (i, period, duty = 0.5) => ((i % period) / period < duty ? 1 : 0);
 
+function healthyAhuSignedLoad(i) { return wave(i, 220, 0); }
+function healthyOccupiedValves(i) {
+  let clg = 40 * Math.abs(wave(i, 220));
+  let htg = 30 * Math.max(0, wave(i, 260, 3));
+  if (clg > 5) htg = 0;
+  else if (htg > 5) clg = 0;
+  return [clg, htg];
+}
 function hashCode(s) { let h = 7; for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) % 100003; return h; }
 
 /** Value of history column `col` for equipment index e at step i (hour-of-day h, occupied flag occ). */
@@ -49,7 +65,10 @@ function signal(col, e, i, h, occ, step) {
       case "supply_fan_command": return 1;
       case "supply_fan_speed_command": return 100;
       case "mixed_air_temperature": return v - 8.333333333333;
-      case "heating_valve_position_command": return 100;
+      case "heating_valve_position_command":
+      case "heating_valve_position": return 100;
+      case "cooling_valve_position_command":
+      case "cooling_valve_position": return 0;
       case "discharge_air_temperature": return v - 6.666666666667;
       case "return_chilled_water_temperature": return baseSignal("supply_chilled_water_temperature", e, i, h, occ, step) + 0.555555555556;
       case "chilled_water_pump_operating_status": case "pump_operating_status": case "chilled_water_pump_command": return 1;
@@ -93,8 +112,11 @@ function percentSignal(col, e, i, h, occ, step) {
     case "zone_air_temperature_setpoint": return occ ? 22.222222222222 : 18.888888888889;
     case "zone_cooling_air_temperature_setpoint": return 23.888888888889;
     case "zone_heating_air_temperature_setpoint": return 20.555555555556;
-    case "mixed_air_temperature": return 0.3 * oa + 0.7 * (22.222222222222 + 0.444444444444 * wave(i, 40)) + (sick ? 3.333333333333 * square(i, 90, 0.3) : 0);
-    case "discharge_air_temperature": return sick ? 12.777777777778 + 5.555555555556 * wave(i, 70) + 2.222222222222 * wave(i, 7) : 12.777777777778 + 0.666666666667 * wave(i, 50);
+    case "mixed_air_temperature":
+      return 0.3 * oa + 0.7 * (22.222222222222 + 0.444444444444 * wave(i, 40)) + (sick ? 3.333333333333 * square(i, 90, 0.3) : 0);
+    case "discharge_air_temperature":
+      return sick ? 12.777777777778 + 5.555555555556 * wave(i, 70) + 2.222222222222 * wave(i, 7)
+        : 12.777777777778 + 0.666666666667 * wave(i, 50);
     case "discharge_air_temperature_setpoint": return occ ? 12.777777777778 : 15.555555555556;
     case "air_handling_unit_discharge_air_temperature": return 12.777777777778 + 0.555555555556 * wave(i, 55);
     case "preheat_heating_coil_outlet_air_temperature": return 10 + 2.777777777778 * wave(i, 90);
@@ -105,22 +127,60 @@ function percentSignal(col, e, i, h, occ, step) {
       if (!occ) return sick && i % 288 > 40 && i % 288 < 70 ? 1 : 0; // running while the schedule says off
       return sick && i % 288 > 130 && i % 288 < 190 ? 0 : 1; // commanded on, proven off
     }
-    case "damper_position_command": return occ ? (sick ? 10 : 20 + 70 * Math.abs(wave(i, 180))) : 0;
-    case "damper_position": return occ ? (sick ? 10 : 20 + 68 * Math.abs(wave(i, 180))) : 0;
-    case "outdoor_air_intake_damper_position_command": return occ ? (sick ? 10 : 15 + 80 * Math.abs(wave(i, 200))) : 0;
-    case "discharge_air_static_pressure": return sick ? 149.304 + 49.768 * wave(i, 30) : 373.26 + 24.884 * wave(i, 45);
-    case "discharge_air_static_pressure_setpoint": return 373.26;
+    case "damper_position_command": {
+      if (!occ) return 0;
+      if (sick) return 10;
+      return 20 + 70 * Math.abs(wave(i, 180));
+    }
+    case "damper_position": {
+      if (!occ) return 0;
+      if (sick) return 10;
+      return 20 + 68 * Math.abs(wave(i, 180));
+    }
+    case "outdoor_air_intake_damper_position_command":
+    case "outdoor_air_intake_damper_position": {
+      if (!occ) return 0;
+      if (sick) return 10;
+      const oaCmd = 15 + 80 * Math.abs(wave(i, 200));
+      return oaCmd;
+    }
     case "discharge_air_static_pressure_reset_request_count": return Math.round(3 * Math.abs(wave(i, 160)));
-    case "cooling_valve_position_command": return sick ? 30 + 60 * Math.abs(wave(i, 110)) : (occ ? 40 * Math.abs(wave(i, 220)) : 0);
-    case "heating_valve_position_command": return occ ? 30 * Math.max(0, wave(i, 260, 3)) : (sick ? 25 : 0);
+    case "discharge_air_static_pressure_setpoint": {
+      if (sick) return 373.26;
+      const req = Math.round(3 * Math.abs(wave(i, 160)));
+      return DUCT_SP_NOM - DUCT_SP_TRIM_PER_REQ * req;
+    }
+    case "discharge_air_static_pressure": {
+      if (sick) return 149.304 + 49.768 * wave(i, 30);
+      const req = Math.round(3 * Math.abs(wave(i, 160)));
+      const sp = DUCT_SP_NOM - DUCT_SP_TRIM_PER_REQ * req;
+      if (req <= 1) return Math.min(sp + DUCT_STATIC_TRACK * wave(i, 45), DUCT_HI_DEFAULT - DUCT_HI_CAP_MARGIN);
+      return sp + DUCT_STATIC_TRIM_RIPPLE * Math.abs(wave(i, 45));
+    }
+    case "cooling_valve_position_command":
+    case "heating_valve_position_command": {
+      const load = healthyAhuSignedLoad(i);
+      if (sick) {
+        if (col === "cooling_valve_position_command") return load > 0 ? 30 + 60 * load : 0;
+        if (!occ) return load <= 0 ? 25 : 0;
+        return 30 * Math.max(0, -load);
+      }
+      if (col === "cooling_valve_position_command") return occ ? healthyOccupiedValves(i)[0] : 0;
+      return occ ? healthyOccupiedValves(i)[1] : 0;
+    }
+    case "heating_valve_position":
+      return percentSignal("heating_valve_position_command", e, i, h, occ, step);
+    case "cooling_valve_position":
+      return percentSignal("cooling_valve_position_command", e, i, h, occ, step);
     case "terminal_unit_heating_valve_position_command": return sick ? 70 * square(i, 96, 0.5) : 20 * Math.max(0, wave(i, 150));
-    case "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
-    case "terminal_unit_inlet_air_temperature": {
-      const inlet = 12.777777777778 + 1.111111111111 * wave(i, 70);
-      const discharge = 14.444444444444 + 6.666666666667 * square(i, 80, 0.35);
-      // a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise (#1992)
-      if ((percentSignal("terminal_unit_heating_valve_position_command", e, i, h, occ, step) || 0) <= 5 && discharge - inlet > 1.0) return discharge - 0.5 + 0.277777777778 * wave(i, 67);
-      return inlet;
+    case "terminal_unit_inlet_air_temperature":
+      // upstream duct air from the parent AHU (#2011)
+      return 12.777777777778 + 1.111111111111 * wave(i, 70);
+    case "terminal_unit_discharge_air_temperature": {
+      const inlet = percentSignal("terminal_unit_inlet_air_temperature", e, i, h, occ, step);
+      const reheat = percentSignal("terminal_unit_heating_valve_position_command", e, i, h, occ, step) || 0;
+      const gain = reheat > 5 ? 11.111111111111 * (reheat / 100) : 0;
+      return inlet + gain + 0.277777777778 * wave(i, 67);
     }
     case "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * wave(i, 100);
     case "discharge_air_volume_flow_rate": return sick ? 56.63364 + 14.15841 * wave(i, 90) : 117.98675 + 37.75576 * wave(i, 130);
@@ -226,9 +286,14 @@ function buildDataset(pack, { equipments = 2, days = 3, stepSeconds = 300, gaps 
   const utilityMonthly = [{ billing_period: "2026-01", electric_energy: 5000 }, { billing_period: "2026-02", electric_energy: 100 }];
   const utilityInterval = [];
   for (let i = 0; i < steps; i += 3) utilityInterval.push({ ts: T0 + i * stepSeconds * 1000, electric_energy: 3.3 + 1.2 * wave(i, 288) });
+  const inputPoint = equipmentIds.map((id) => ({
+    equipment_id: id,
+    role: "outdoor_air_intake_temperature",
+    point_id: `oat-${id}`,
+  }));
   return {
     historyColumns: histCols.map((c) => ({ name: c.name, type: c.type === "text" ? "text" : "double" })),
-    history, weather, authorizedSeries, sensorHistory, equipment, utilityMonthly, utilityInterval,
+    history, weather, authorizedSeries, sensorHistory, equipment, utilityMonthly, utilityInterval, inputPoint,
   };
 }
 

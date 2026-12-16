@@ -1,7 +1,7 @@
 ---
 title: Writing SQL rules
 parent: Rules
-nav_order: 6
+nav_order: 7
 ---
 
 # Writing SQL rules
@@ -32,7 +32,11 @@ requirements explicit in the SQL.
 
 ## Add or change a rule
 
-1. Edit or add `sql/fdd/postgres/rules/<rule>.sql`.
+1. Edit or add `sql/fdd/postgres/rules/<rule>.sql`. Prefer `{{> name}}` under
+   `sql/fdd/postgres/fragments/` (`LOADER_FILES`; #1943). `skip_required` in the output wrappers (#2008 Option A)
+   skips an equipment when any required role is NULL on every row: `fault_hours` NULL, `covered_hours` 0, no clear
+   timeline. Outdoor air is that role coalesced with web weather (BAS when any sample is bound, otherwise the weather
+   series). Per-sample NULLs stay covered. Roles come from the registry, never from text or id-string filters.
 2. Declare the rule, equipment kinds, required and optional roles, parameters, units, confirmation time, and output
    columns in `sql/fdd/registry.yaml` and `sql/fdd/tuning_catalog.json`.
 3. Add any new role in `roles/openfdd-roles.json` and `sql/fdd/role_map.json`, and its scale/type in `sql/fdd/input_contract.json`.

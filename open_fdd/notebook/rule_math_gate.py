@@ -30,6 +30,8 @@ G("AHU-DUCTHI", "Not gated by run proof. The fan state is the status above 0.05,
   "unknown and the pressure itself must prove the fan runs (the third case of the equation).")
 G("AHU-SATDEV", f"{FAN_0} {HOLD_FAN}")
 G("AHU-SIMUL", FAN_U)
+for _r in ("AHU-OA-DMP-POS", "AHU-CLG-VLV-POS", "AHU-HTG-VLV-POS"):
+    G(_r, f"{FAN_0} Not gated by run proof.")
 G("CMD-1", "Not gated by run proof or by the fan: the command/status mismatch is itself the signal. Both points must be present at the sample.")
 G("COIL-PERF", FAN_U)
 G("FILTER-LOAD", "The supply fan must be on: its status above 0.05, else its command above 0.05; with neither point bound the fan is assumed on. "
@@ -45,7 +47,8 @@ for _r in ("FC3", "FC8", "FC9"):
 G("FC5", f"{FAN_U} {MODE} {HOLD_FAN} {COV}")
 G("FC6", f"{FAN_U} {MODE} The first sample of the series never counts. The supply fan command must also be bound. {COV}",
   "The pandas twin clips a negative estimated outdoor-air fraction to 0 before the comparison; the SQL uses the raw fraction.")
-G("FC4", "Only run-proven samples enter the state sequence. The fan must be on (its status above 0.05, else its command above 0.05; with neither bound the state is unknown and the rule is not assessed), "
+G("FC4", "Five GL36 operating states (minimum OA, economizer, economizer + mechanical, mechanical only, heating) plus fan off (not counted); SQL and pandas share the same thresholds econ_min_pos, clg_inactive_max and htg_on_min. "
+   "Only run-proven samples enter the state sequence. The fan must be on (its status above 0.05, else its command above 0.05; with neither bound the state is unknown and the rule is not assessed), "
   "otherwise the sample is the fan-off state, which is never counted as an entry. No mode delay or startup holdoff. "
   "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, "
   "then the sample is not assessed (no fault, not covered time). " + COV)
@@ -81,15 +84,11 @@ G("CHW-3", _CHW_PROOF.replace(" No startup holdoff.", "") + " Startup holdoff of
   "The pandas twin also requires a chilled-water pump command above 0.01.")
 G("CHW-4", _CHW_PROOF.replace("chilled-water flow (above 0.063 L/s), ", "") + " The pump command must also be at least 0.5.",
   "The pandas twin uses 0.87 as 'pump at maximum' (`pump_hi`), not 0.5.")
-G("CHW-NOLOAD-1", "Not gated by run proof; the running proof is part of the condition. Equipment with neither satisfaction signal is reported not assessed.",
-  "Listed known difference: the pandas twin proves the chiller from typed mechanical-proof roles (status, current, power) instead of "
-  "the status-or-command test above.")
+G("CHW-NOLOAD-1", "Not gated by run proof; the running proof is part of the condition. Plant running means chiller or chilled-water pump status or command above 0.05. Equipment with neither satisfaction signal is reported not assessed.")
 _CW = ("Plant proof: the first bound of pump status, chiller status, chilled-water flow (above 0.063 L/s) and chilled-water pump command (above 0.5) "
        "must be on; with none bound the sample counts. No startup holdoff.")
-G("CW-APR-1", _CW + " The tower fan command must be present.",
-  "Listed known difference: the pandas twin skips the first 10 min after each plant start.")
-G("CW-FAN-1", _CW + " The tower fan command must be present.",
-  "Listed known difference: the pandas twin skips the first 10 min after each plant start.")
+G("CW-APR-1", _CW.replace(" No startup holdoff.", "") + " The tower fan command must be present. Startup holdoff of 10 min: the pump or chiller proof (else the run proof) must have been on at this sample and the previous one (the first sample of the series never counts).")
+G("CW-FAN-1", _CW.replace(" No startup holdoff.", "") + " The tower fan command must be present. Startup holdoff of 10 min: the pump or chiller proof (else the run proof) must have been on at this sample and the previous one (the first sample of the series never counts).")
 G("CW-OPT-1", _CW.replace(" No startup holdoff.", "") + " Startup holdoff of 10 min: the pump or chiller proof (else the run proof) must have been on at this sample and the previous one (the first sample of the series never counts).")
 G("HP-1", "Compressor proof: the compressor status above 0.05, else the fan status, else the fan command, else unknown (not on). Startup holdoff of 10 min on that "
   "proof (on at this sample and the previous one; the first sample of the series never counts). The fan must also be on (the F term); with neither fan point bound the rule is not assessed.")
@@ -133,7 +132,7 @@ G("VAV-6", "Operating-mode gate: when the cooling operating mode status is bound
 G("VAV-7", "The supply fan must be on: its status above 0.05, else its command above 0.05 (`FAN_ON_MIN`); with no fan point, an airflow above 23.6 L/s (the 50 CFM proof) counts as running, and no airflow is not running.")
 G("VAV-AHU-LEAVE", f"{FAN_1} {HOLD_FAN}")
 G("VAV-REHEAT-LEAK", FAN_1 + " The airflow point must be bound.")
-G("VAV-REHEAT", FAN_1, "Listed known difference: the pandas twin skips the first 10 min after each fan start.")
+G("VAV-REHEAT", f"{FAN_1} {HOLD_FAN}")
 _FCU = "The fan must be on: its status above 0.05, else its command above 0.05 (`FAN_ON_MIN`); with neither point bound the sample does not count."
 for _r in ("FCU-CLG-COIL", "FCU-CO2-DAMPER", "FCU-DAMPER-POS", "FCU-HTG-COIL", "FCU-VALVE-PASS-HTG"):
     G(_r, _FCU + " Not gated by run proof.")

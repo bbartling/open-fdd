@@ -74,8 +74,14 @@ def test_missing_input_or_stopped_fan_is_not_assessed_in_sql_and_pandas(name, co
     sql, pandas, verdict = _both(_dataset(0.0, **cols))
     assert pandas["status"] == status, (name, pandas)
     assert pandas["pandas"] is None
-    assert float(sql["fault_hours"] or 0.0) == pytest.approx(0.0, abs=0.02), (name, sql)
-    assert verdict.ok and not verdict.diverged and not verdict.proof_mismatches, (name, verdict.per_rule, verdict.proof_mismatches)
+    assert not verdict.proof_mismatches, (name, verdict.proof_mismatches)
+    if status == "SKIPPED_MISSING_ROLES":
+        assert sql["fault_hours"] is None, (name, sql)
+        assert float(sql["covered_hours"] or 0.0) == 0.0, (name, sql)
+        assert not verdict.diverged, (name, verdict.diverged)
+    else:
+        assert float(sql["fault_hours"] or 0.0) == pytest.approx(0.0, abs=0.02), (name, sql)
+        assert verdict.ok and not verdict.diverged, (name, verdict.per_rule, verdict.proof_mismatches)
     assert not verdict.active_hours_mismatches
     print(name, "SQL covered/active", sql.get("covered_hours"), sql.get("active_hours"), "pandas", pandas)
 

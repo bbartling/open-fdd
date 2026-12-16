@@ -25,8 +25,10 @@ from open_fdd.rules.mode_delay import (
     mode_delay_rows,
     resolve_mode_delay_params,
 )
+from open_fdd.rules.rule_metrics import metrics_out
 from open_fdd.rules.sensor_sweep_catalog import (
     ASSESSABLE_ROLES_BY_SWEEP,
+    FLATLINE_CONTROL_MAP,
     limits_for_haystack_role,
     quantity_for_haystack_role,
     stale_tolerance_for_role,
@@ -144,7 +146,6 @@ def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     A sample with any of the three unknown is not assessed: never a fault (SQL: not covered time either). An unrecognised
     occupancy string counts as occupied (assessed), like the other SCHED rules; only the equipment's own proof roles count.
     """
-    d.attrs.pop("sched_motor_assessed", None)
     if "occupancy_status" not in d.columns or "zone_satisfied_fraction" not in d.columns:
         return _false(d.index)
     occ_raw = d["occupancy_status"]
@@ -155,7 +156,7 @@ def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     frac = pd.to_numeric(d["zone_satisfied_fraction"], errors="coerce")
     on, _source = _sched247_ranked_proof(d, SCHED_MOTOR_STATUS_ROLES, SCHED_MOTOR_COMMAND_ROLES)
     assessed = occ_raw.notna() & frac.notna() & on.notna()
-    d.attrs["sched_motor_assessed"] = assessed   # the fault_pct denominator (SQL covered time): runner.py passes it as pct_mask
+    metrics_out(p)["sched_motor_assessed"] = assessed
     satisfied = frac >= 100.0 * _f(p, "zone_sat_fraction", 0.5) - 1e-9   # float guard, as in the SQL
     return (assessed & unoccupied & satisfied & (on == 1.0)).fillna(False).astype(bool)
 
@@ -166,7 +167,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     Per sample the first non-null status wins over the command (run when > 0.05, the run-proof threshold); a
     sample with neither is UNKNOWN, never a proven OFF. Durations are elapsed holds (gap > 1 h and the last
     sample hold nothing). The verdict needs proven time >= 0.9 * max(observed window, 24 h); otherwise the rule
-    is not assessed (``d.attrs['sched247_proof']['assessment']``). A qualifying equipment
+    is not assessed (``metrics_out['assessment']`` from ``params['metrics_out']``). A qualifying equipment
     (proven_on / proven >= always_on_pct, time-weighted) faults on its proven-ON samples.
     Pressure is inferred evidence only — it does not OR into the FAULT mask (4.3 migration).
     """
@@ -203,7 +204,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
             break
     conflict = status_known & proven.ne(cmd_on) if cmd_on is not None else _false(d.index)
     used = sorted({s for s in source.unique() if s})
-    d.attrs["sched247_proof"] = {
+    proof = {
         "proof_source": ", ".join(used) if used else "none",
         "proof_confidence": 1.0 if status_known.any() else (0.5 if known.any() else 0.0),
         "proven_runtime_hours": round(on_s / 3600.0, 3),
@@ -215,6 +216,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         "unknown_hours": max(window_s - on_s - off_s, 0.0) / 3600.0,
         "assessment": assessment,
     }
+    metrics_out(p).update(proof)
     if assessment == "assessed" and 100.0 * on_s / (on_s + off_s) >= thr:
         return proven
     return _false(d.index)
@@ -350,19 +352,21 @@ def _stash_sweep_evidence(
     *,
     poll: float,
     rule_tag: str,
+    p: dict,
     segments: dict[str, list[dict]] | None = None,
 ) -> None:
-    """Store per-role evidence + masks on the frame for the runner/UI."""
+    """Store per-role sweep evidence on ``params['metrics_out']`` for the runner."""
     evidence = []
     masks: dict[str, pd.Series] = {}
     for role, mask in per_role.items():
         s = pd.to_numeric(d[role], errors="coerce") if role in d.columns else None
         evidence.append(_evidence_row(role, mask, poll=poll, series=s))
         masks[role] = mask.fillna(False).astype(bool)
-    d.attrs["sv_sweep_evidence"] = evidence
-    d.attrs["sv_sweep_masks"] = masks
-    d.attrs["sv_sweep_rule"] = rule_tag
-    d.attrs["sv_sweep_segments"] = segments or {}
+    mo = metrics_out(p)
+    mo["sv_sweep_evidence"] = evidence
+    mo["sv_sweep_masks"] = masks
+    mo["sv_sweep_rule"] = rule_tag
+    mo["sv_sweep_segments"] = segments or {}
 
 
 def _observed_end_seconds(d: pd.DataFrame) -> float | None:
@@ -427,6 +431,27 @@ def _elapsed_segments(
     return out
 
 
+def _actuator_range_at(
+    actuator: pd.Series,
+    *,
+    times: np.ndarray,
+    current: float,
+    cutoff_width: float,
+) -> float | None:
+    """MAX-MIN of ``actuator`` over ``[current - cutoff_width, current]`` on its own timeline (#2000)."""
+    vals = pd.to_numeric(actuator, errors="coerce")
+    if not isinstance(vals.index, pd.DatetimeIndex) or not len(vals):
+        return None
+    act_times = _index_epoch_seconds(vals.index)
+    act_values = vals.to_numpy(dtype="float64")
+    lo = float(current) - float(cutoff_width)
+    mask = (act_times >= lo) & (act_times <= float(current)) & np.isfinite(act_values)
+    if not mask.any():
+        return None
+    window = act_values[mask]
+    return float(np.max(window) - np.min(window))
+
+
 def _window_flatline_mask(
     series: pd.Series,
     *,
@@ -435,8 +460,17 @@ def _window_flatline_mask(
     max_silence_hours: float,
     poll: float = 300.0,
     gate: pd.Series | None = None,
+    setpoint: pd.Series | None = None,
+    actuators: list[pd.Series] | None = None,
+    track_tol: float = 0.5,
+    actuator_move: float = 2.0,
 ) -> pd.Series:
-    """Detect stable values over elapsed sample-hold windows without crossing gaps."""
+    """Detect stable values over elapsed sample-hold windows without crossing gaps.
+
+    When ``setpoint`` and ``actuators`` are provided (mapped roles, #2000), a flat window that
+    tracks the setpoint within ``track_tol`` while at least one actuator moves by
+    ``actuator_move`` (PERCENT) on its own timeline is exempted (not a fault).
+    """
     s = pd.to_numeric(series, errors="coerce")
     result = _false(s.index)
     valid, times = _valid_series_times(s, poll)
@@ -446,6 +480,12 @@ def _window_flatline_mask(
     cutoff_width = max(0.0, float(hours)) * 3600.0
     max_silence = max(0.0, float(max_silence_hours)) * 3600.0
     gate_values = gate.reindex(valid.index).fillna(False).to_numpy(dtype=bool) if gate is not None else None
+    sp = pd.to_numeric(setpoint, errors="coerce") if setpoint is not None else None
+    if sp is not None:
+        sp = sp.reindex(valid.index)
+    act_list = list(actuators or [])
+    track_limit = float(track_tol)
+    move_limit = float(actuator_move)
     segment_start = 0
     left = 0
     flags = np.zeros(len(valid), dtype=bool)
@@ -468,8 +508,24 @@ def _window_flatline_mask(
         if lo > segment_start and first_epoch > cutoff and times[lo - 1] <= cutoff:
             window_values = np.concatenate(([values[lo - 1]], window_values))
         span = float(np.max(window_values) - np.min(window_values))
-        if span <= tolerance and (gate_values is None or bool(gate_values[i])):
-            flags[i] = True
+        if span > tolerance or (gate_values is not None and not bool(gate_values[i])):
+            continue
+        # In-control exemption (#2000): SP bound for every sample in the window, tracking
+        # within track_tol, and at least one mapped actuator moved on its own timeline.
+        if sp is not None and act_list:
+            sp_window = sp.iloc[lo:i + 1]
+            if sp_window.notna().all():
+                err = (pd.Series(values[lo:i + 1], index=sp_window.index) - sp_window).abs()
+                if float(err.max()) <= track_limit:
+                    moved = False
+                    for act in act_list:
+                        rng = _actuator_range_at(act, times=times, current=float(current), cutoff_width=cutoff_width)
+                        if rng is not None and rng >= move_limit:
+                            moved = True
+                            break
+                    if moved:
+                        continue
+        flags[i] = True
     result.loc[valid.index] = flags
     return result
 
@@ -520,16 +576,18 @@ def _publish_elapsed_sweep(d: pd.DataFrame, masks: dict[str, pd.Series], *, poll
     for rows in segments.values():
         for row in rows:
             row["silence_seconds"] = 0.0
-    return _publish_segments(d, segments, poll=poll, rule_tag=rule_tag)
+    return _publish_segments(d, segments, poll=poll, rule_tag=rule_tag, p=p)
 
 
-def _publish_segments(d: pd.DataFrame, segments: dict[str, list[dict]], *, poll: float, rule_tag: str) -> pd.Series:
+def _publish_segments(
+    d: pd.DataFrame, segments: dict[str, list[dict]], *, poll: float, rule_tag: str, p: dict
+) -> pd.Series:
     event_masks = {role: _false(d.index) for role in segments}
     for role, rows in segments.items():
         for row in rows:
             if (row["raw_fault"] and row["normal_seconds"] > 0) or row["silence_seconds"] > 0:
                 event_masks[role].loc[row["timestamp"]] = True
-    _stash_sweep_evidence(d, event_masks, poll=poll, rule_tag=rule_tag, segments=segments)
+    _stash_sweep_evidence(d, event_masks, poll=poll, rule_tag=rule_tag, segments=segments, p=p)
     combined = _false(d.index)
     for event_mask in event_masks.values():
         combined |= event_mask
@@ -540,9 +598,11 @@ def confirm_sensor_sweep_segments(
     d: pd.DataFrame,
     *,
     confirm_seconds: float,
+    segments: dict[str, list[dict]] | None = None,
+    p: dict | None = None,
 ) -> dict:
     """Confirm raw sweep intervals and return per-role elapsed fault evidence."""
-    segments = d.attrs.get("sv_sweep_segments") or {}
+    segments = segments or {}
     index = d.index
     raw_union = _false(index)
     confirmed_union = _false(index)
@@ -595,7 +655,7 @@ def confirm_sensor_sweep_segments(
             "first_fault_timestamp": first_ts,
             "last_fault_timestamp": last_ts,
         })
-        if (sid := _series_id(d, role)) is not None:   # #1763: the point keeps its identity in the evidence
+        if p is not None and (sid := _series_id(p, role)) is not None:   # #1763: per-point identity
             ev["series_id"] = sid
         evidence.append(ev)
     return {
@@ -708,6 +768,10 @@ class CookbookRule:
 OA_MIN_MARGIN_PARAM = lambda: CookbookParam(  # noqa: E731
     "oa_min_margin_pct", "Margin below the bound minimum OA (percentage points)", "PERCENT", 0.0, 20.0, 1.0, 5.0, direction="fewer"
 )
+# #1999: damper command (PERCENT 0-100) below this is intentional min-OA mode when outdoor_air_intake_minimum is unbound.
+MIN_OA_DAMPER_PARAM = lambda: CookbookParam(  # noqa: E731
+    "min_oa_damper_pct", "Damper below this is min-OA mode (unless min OA is bound)", "PERCENT", 0.0, 100.0, 1.0, 15.0, direction="fewer"
+)
 
 CONFIRM_PARAM = lambda default_min=5.0, mx=60.0: CookbookParam(  # noqa: E731
     "confirm_min",
@@ -742,6 +806,9 @@ CLG_ON_PARAM = lambda: CookbookParam(  # noqa: E731
 CLG_INACTIVE_PARAM = lambda: CookbookParam(  # noqa: E731
     "clg_inactive_max", "Cooling-command inactive ceiling", "frac", 0.0, 0.5, 0.01, 0.10, direction="fewer"
 )
+HTG_ON_MIN_PARAM = lambda: CookbookParam(  # noqa: E731
+    "htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01
+)
 LEGACY_MIX_PARAM = lambda: CookbookParam(  # noqa: E731
     "mix_tol", "Legacy master sensor tolerance (sets all ε values)", "Δ°C", 0.0, 5.555556, 0.138889, MIX_TOL, direction="fewer"
 )
@@ -756,29 +823,29 @@ LEGACY_SUPPLY_PARAM = lambda: CookbookParam(  # noqa: E731
 # ---------------------------------------------------------------------------
 
 
-def _sweep_limits(d: pd.DataFrame) -> dict | None:
-    """Role limits override for this frame (``d.attrs['sweep_limits']``, a load_role_limits() result), else the shipped set."""
-    raw = d.attrs.get("sweep_limits")
+def _sweep_limits(p: dict) -> dict | None:
+    """Role limits override in ``params['sweep_limits']`` (a load_role_limits() result), else the shipped set."""
+    raw = p.get("sweep_limits")
     return raw if isinstance(raw, dict) else None
 
 
-def _series_id(d: pd.DataFrame, role: str) -> str | None:
-    """#1763: the point (series id) behind a role column (``d.attrs['series_ids']``), for its own saved limits."""
-    raw = d.attrs.get("series_ids")
+def _series_id(p: dict, role: str) -> str | None:
+    """#1763: series id behind a role column (``params['series_ids']``), for per-point saved limits."""
+    raw = p.get("series_ids")
     sid = raw.get(role) if isinstance(raw, dict) else None
     return str(sid) if sid else None
 
 
-def _sweep_profile(d: pd.DataFrame, role: str, limits: dict | None, rule_tag: str, **tuners) -> dict:
+def _sweep_profile(p: dict, role: str, limits: dict | None, rule_tag: str, **tuners) -> dict:
     """The sensor's SI limits (sensor, then role, then rule tuner, then quantity starter; see starter_profile)."""
-    prof = starter_profile(role, series_id=_series_id(d, role), limits=limits, **tuners)
+    prof = starter_profile(role, series_id=_series_id(p, role), limits=limits, **tuners)
     if not prof["assessed"]:
         raise ValueError(f"{rule_tag} role {role!r} has no SI limit ({prof['reason']})")
     return prof
 
 
-def _units_map(d: pd.DataFrame) -> dict[str, str]:
-    raw = d.attrs.get("units_map")
+def _units_map(p: dict) -> dict[str, str]:
+    raw = p.get("units_map")
     if isinstance(raw, dict):
         return {str(k): str(v) for k, v in raw.items() if v}
     return {}
@@ -786,11 +853,11 @@ def _units_map(d: pd.DataFrame) -> dict[str, str]:
 
 def _sweep_range(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     per_role: dict[str, pd.Series] = {}
-    units_map = _units_map(d)
+    units_map = _units_map(p)
     # SQL's range query gates each ordinary sample on the point-priority
     # energized signal. Long-silence tails are added later and remain ungated.
     energized = _sweep_energized(d, p)
-    limits = _sweep_limits(d)
+    limits = _sweep_limits(p)
     for role in SWEEP_SENSOR_ROLES:
         if role not in d.columns:
             continue
@@ -799,7 +866,7 @@ def _sweep_range(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         s = pd.to_numeric(d[role], errors="coerce")
         if not s.notna().any():
             continue
-        prof = _sweep_profile(d, role, limits, "SV-RANGE")
+        prof = _sweep_profile(p, role, limits, "SV-RANGE")
         base_lo, base_hi = prof["lo"], prof["hi"]
         type_scale = _role_type_scale(p, role, kind="range")
         # Widen limits when scale > 1 (more forgiving); shrink when scale < 1.
@@ -818,13 +885,15 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     tol = _f(p, "flatline_tol", 0.055556)
     hours = _f(p, "flatline_hours", 1.0)
     max_silence = _f(p, "max_silence_hours", 0.5)
+    track_tol = _f(p, "track_tol", 0.5)
+    actuator_move = _f(p, "actuator_move", 2.0)
     # SV-FLATLINE SQL always requires an energized proof for ordinary samples;
     # preserve the legacy pandas-only knob in the catalog, but do not let it
     # diverge from SQL. Silence intervals are still accounted independently.
     gate = _sweep_energized(d, p)
     per_role: dict[str, pd.Series] = {}
-    units_map = _units_map(d)
-    limits = _sweep_limits(d)
+    units_map = _units_map(p)
+    limits = _sweep_limits(p)
     for role in FLATLINE_SENSOR_ROLES:
         if role not in d.columns:
             continue
@@ -833,12 +902,23 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         s = pd.to_numeric(d[role], errors="coerce")
         if not s.notna().any():
             continue
-        flat_tol = _sweep_profile(d, role, limits, "SV-FLATLINE", flatline_tol=tol)["flat_tol"]
+        flat_tol = _sweep_profile(p, role, limits, "SV-FLATLINE", flatline_tol=tol)["flat_tol"]
         if flat_tol is None:
             raise ValueError(f"SV-FLATLINE role {role!r} has no declared tolerance")
         role_gate = gate
         if role_gate is not None:
             role_gate = role_gate.reindex(s.index).fillna(False)
+        control = FLATLINE_CONTROL_MAP.get(role)
+        setpoint = actuators = None
+        if control is not None:
+            sp_role = str(control["setpoint"])
+            if sp_role in d.columns:
+                setpoint = pd.to_numeric(d[sp_role], errors="coerce")
+            actuators = [
+                pd.to_numeric(d[a], errors="coerce")
+                for a in control["actuators"]
+                if a in d.columns
+            ]
         role_mask = _window_flatline_mask(
             s,
             hours=hours,
@@ -846,6 +926,10 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
             max_silence_hours=max_silence,
             poll=poll,
             gate=role_gate,
+            setpoint=setpoint,
+            actuators=actuators,
+            track_tol=track_tol,
+            actuator_move=actuator_move,
         )
         per_role[role] = role_mask
     return _publish_elapsed_sweep(d, per_role, poll=poll, p=p, rule_tag="SV-FLATLINE")
@@ -855,12 +939,12 @@ def _sweep_spike(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     max_silence = _f(p, "max_silence_hours", 0.5)
     max_silence_seconds = max_silence * 3600.0
     per_role: dict[str, pd.Series] = {}
-    units_map = _units_map(d)
+    units_map = _units_map(p)
     require_gate = _f(p, "require_run_proof", _f(p, "require_operational_gate", 1.0)) >= 0.5
     energized = _sweep_energized(d, p)
     coverage_pct = 100.0 * float(energized.mean()) if len(energized) else 0.0
     gate_ok = (not require_gate) or coverage_pct >= _f(p, "minimum_active_coverage_pct", 5.0)
-    limits = _sweep_limits(d)
+    limits = _sweep_limits(p)
     for role in SPIKE_SENSOR_ROLES:
         if role not in d.columns:
             continue
@@ -870,7 +954,7 @@ def _sweep_spike(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         if not s.notna().any():
             continue
         type_scale = _role_type_scale(p, role, kind="spike")
-        spike = _sweep_profile(d, role, limits, "SV-SPIKE")["spike_delta"]
+        spike = _sweep_profile(p, role, limits, "SV-SPIKE")["spike_delta"]
         if spike is None:
             raise ValueError(f"SV-SPIKE role {role!r} has no SI limit")
         limit = spike * type_scale
@@ -902,14 +986,14 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     split it into intervals, and an interval longer than the threshold contributes (interval - threshold) of fault
     time. A saved legacy ``max_silence_hours`` is the same threshold. Twin of ``sql/fdd/postgres/rules/sv_stale.sql``.
 
-    Declared series (#1891): ``d.attrs["sweep_series"]`` maps a role to the ``(start, end)`` epoch seconds the caller
+    Declared series (#1891): ``params['sweep_series']`` maps a role to the ``(start, end)`` epoch seconds the caller
     requested for a series it fetched. Such a series is assessed over that window even when the frame holds no sample
     for it (the column is absent) or the window is wider than the data, so the missing leading and trailing time counts.
     A sensor column that is not declared keeps the frame window above.
     """
     threshold = max(0.0, _f(p, "stale_after_hours", _f(p, "max_silence_hours", 0.5))) * 3600.0
-    units_map = _units_map(d)
-    limits = _sweep_limits(d)
+    units_map = _units_map(p)
+    limits = _sweep_limits(p)
     segments: dict[str, list[dict]] = {}
     if not len(d.index):
         return _false(d.index)
@@ -919,7 +1003,7 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     else:
         start, end = 0.0, max(0, len(d.index) - 1) * max(float(poll), 1.0)
     anchor = d.index.min() if isinstance(d.index, pd.DatetimeIndex) else d.index[0]
-    declared = d.attrs.get("sweep_series") or {}
+    declared = p.get("sweep_series") or {}
     for role in STALE_SENSOR_ROLES:
         if (role not in d.columns and role not in declared) or not sweep_assessable_role(
                 role, None, units_map, rule_id="SV-STALE", limits=limits):
@@ -939,7 +1023,7 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
             rows.append({"timestamp": label, "raw_fault": False, "normal_seconds": min(dt, threshold),
                          "silence_seconds": max(0.0, dt - threshold), "break_before": False})
         segments[role] = rows
-    return _publish_segments(d, segments, poll=poll, rule_tag="SV-STALE")
+    return _publish_segments(d, segments, poll=poll, rule_tag="SV-STALE", p=p)
 
 
 def _pid_hunt_1(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
@@ -1001,8 +1085,8 @@ def fan_command_on(command: pd.Series) -> pd.Series:
 #: proof is the feeding unit's and the airflow proxy; the FCU rules never assumed a fan on.
 FAN_STATE_RULES = frozenset({
     "FC1", "FC2", "FC3", "FC4", "FC5", "FC6", "FC7", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13", "FC14", "FC15",
-    "AHU-SATDEV", "AHU-SIMUL", "ECON-1", "ECON-3", "ECON-4", "ECON-5", "ECON-6", "ECON-7", "DMP-1", "VLV-1", "OA-1",
-    "RESET-1", "HP-1", "COIL-PERF", "PID-HUNT-1",
+    "AHU-SATDEV", "AHU-SIMUL", "AHU-OA-DMP-POS", "AHU-CLG-VLV-POS", "AHU-HTG-VLV-POS", "ECON-1", "ECON-3", "ECON-4",
+    "ECON-5", "ECON-6", "ECON-7", "DMP-1", "VLV-1", "OA-1", "RESET-1", "HP-1", "COIL-PERF", "PID-HUNT-1",
 })
 
 
@@ -1113,18 +1197,42 @@ def fc3(d, p, poll):
     return _gl36_fault(raw, d, p, poll)
 
 
-def fc4(d, p, poll):
-    """PID hunting — operating-state entry transitions per hour."""
-    delta_os_max = _f(p, "delta_os_max", 5.0)
+def _fc4_operating_state(d: pd.DataFrame, p: dict) -> pd.Series:
+    """GL36 FC4 state id per sample (0 fan off; 1–5 assessed states). Twin of fc4_operating_state.sql."""
+    econ_min = _f(p, "econ_min_pos", AHU_MIN_OA_DPR)
+    clg_inactive = _f(p, "clg_inactive_max", 0.1)
+    htg_on = _f(p, "htg_on_min", 0.01)
     htg = norm_cmd(d["heating_valve_position_command"]).fillna(0) if "heating_valve_position_command" in d else pd.Series(0.0, index=d.index)
     clg = norm_cmd(d["cooling_valve_position_command"]).fillna(0) if "cooling_valve_position_command" in d else pd.Series(0.0, index=d.index)
     fan = _fan(d)
     econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0) if "outdoor_air_intake_damper_position_command" in d else pd.Series(0.0, index=d.index)
-    modes = pd.DataFrame(index=d.index)
-    modes["heating"] = ((htg > 0) & (clg == 0) & (fan > 0) & (econ <= AHU_MIN_OA_DPR)).astype(int)
-    modes["econ_only"] = ((htg == 0) & (clg == 0) & (fan > 0) & (econ > AHU_MIN_OA_DPR)).astype(int)
-    modes["econ_mech"] = ((htg == 0) & (clg > 0) & (fan > 0) & (econ > AHU_MIN_OA_DPR)).astype(int)
-    modes["mech_only"] = ((htg == 0) & (clg > 0) & (fan > 0) & (econ <= AHU_MIN_OA_DPR)).astype(int)
+    on = fan > FAN_ON_MIN
+    htg_active = htg > htg_on
+    htg_inactive = htg <= htg_on
+    clg_active = clg >= clg_inactive
+    clg_inactive_mask = clg < clg_inactive
+    econ_hi = econ > econ_min
+    econ_lo = econ <= econ_min
+    return pd.Series(
+        np.select(
+            [
+                ~on,
+                on & htg_active & clg_inactive_mask & econ_lo,
+                on & htg_inactive & clg_inactive_mask & econ_hi,
+                on & htg_inactive & clg_active & econ_hi,
+                on & htg_inactive & clg_active & econ_lo,
+            ],
+            [0, 5, 2, 3, 4],
+            default=1,
+        ),
+        index=d.index,
+        dtype=int,
+    )
+
+
+def fc4(d, p, poll):
+    """PID hunting — operating-state entry transitions per hour."""
+    delta_os_max = _f(p, "delta_os_max", 5.0)
     # Loader moves timestamp into the DatetimeIndex — prefer index over a column.
     if isinstance(d.index, pd.DatetimeIndex):
         ts = pd.DatetimeIndex(d.index)
@@ -1134,6 +1242,7 @@ def fc4(d, p, poll):
         ts = pd.DatetimeIndex(to_utc_datetime(d["timestamp"], errors="coerce"))
     else:
         return _false(d.index)
+    op = _fc4_operating_state(d, p)
     proven = pd.Series(True, index=d.index)
     if float(p.get("require_run_proof", 1.0)) >= 0.5:
         # #1631: entries are counted over proven samples only (twin of fc4_os_hunting.sql): the sequence skips unproven
@@ -1143,10 +1252,14 @@ def fc4(d, p, poll):
         proof, _src = derive_run_proof(d)
         if proof is not None:
             proven = proof_on(proof).reindex(d.index).fillna(False).astype(bool)
-    sub = modes[proven.values]
-    entries = (sub.eq(1) & sub.shift().ne(1)).reindex(modes.index, fill_value=False)
-    entries.index = ts
-    hourly = entries.resample("1h").sum()
+    op_proven = op.where(proven, np.nan)
+    prev = op_proven.shift()
+    is_entry = (op_proven != 0) & prev.notna() & (op_proven != prev)
+    tmp = pd.DataFrame({"entry": is_entry, "op": op_proven}, index=ts)
+    entered = tmp[tmp["entry"]]
+    if entered.empty:
+        return _false(d.index)
+    hourly = entered.groupby([entered.index.floor("1h"), entered["op"]]).size().unstack(fill_value=0)
     flagged_hours = hourly[(hourly > delta_os_max).any(axis=1)].index
     floor = ts.floor("1h")
     return pd.Series(floor.isin(flagged_hours), index=d.index)
@@ -1389,6 +1502,25 @@ def oa_min_threshold(d, default, margin):
     return thr.where(~(ok & (m == 0)), np.nan)
 
 
+def oa_mode_ok(d, min_oa_damper_pct):
+    """True when the sample may be assessed for low OA fraction (#1999; the SQL ``oa_mode_ok``).
+
+    A valid bound ``outdoor_air_intake_minimum`` (in (0, 100]) always allows assessment. Otherwise a damper command
+    below ``min_oa_damper_pct`` is intentional min-OA mode and is not assessed. An unbound damper leaves assessment on.
+    """
+    ok = pd.Series(True, index=d.index)
+    if "outdoor_air_intake_minimum" in d.columns:
+        m = pd.to_numeric(d["outdoor_air_intake_minimum"], errors="coerce")
+        role_drives = m.notna() & (m > 0) & (m <= 100)
+    else:
+        role_drives = pd.Series(False, index=d.index)
+    if "outdoor_air_intake_damper_position_command" not in d.columns:
+        return ok
+    dmp = pd.to_numeric(d["outdoor_air_intake_damper_position_command"], errors="coerce")
+    min_mode = dmp.notna() & (dmp < float(min_oa_damper_pct))
+    return ok.where(role_drives | ~min_mode, False)
+
+
 def econ4(d, p, poll):
     oa_min_pct = _f(p, "oa_min_pct", 21.0)
     oa_thr = oa_min_threshold(d, oa_min_pct, _f(p, "oa_min_margin_pct", 5.0))
@@ -1397,6 +1529,7 @@ def econ4(d, p, poll):
     oa_frac = (d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan) * 100.0
     return (
         (fan > FAN_ON_MIN) & d["mixed_air_temperature"].notna() & d["return_air_temperature"].notna() & d["outdoor_air_intake_temperature"].notna()
+        & oa_mode_ok(d, _f(p, "min_oa_damper_pct", 15.0))
         & ((d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs() > rat_oat_min) & (oa_frac < oa_thr)
     )
 
@@ -1431,11 +1564,8 @@ def _vav_air_on(d: pd.DataFrame, flow_min: float) -> pd.Series:
     return pd.Series(True, index=d.index)
 
 
-def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
-    col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns), None)
-    if col is None:
-        return _false(d.index)
-    occ_raw = d[col]
+def _unoccupied_series(occ_raw: pd.Series) -> pd.Series:
+    """Portable unoccupied test on one occupancy column (labels or numeric <= 0.05)."""
     occ_str = occ_raw.astype(str).str.strip().str.lower()
     label_unocc = occ_str.isin(
         {"unoccupied", "unocc", "off", "false", "night", "standby", "setback", "no"}
@@ -1445,25 +1575,53 @@ def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
     return label_unocc | numeric_unocc
 
 
-def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
-    """Samples where the comfort band may be scored.
+def _unoccupied_mask(d: pd.DataFrame) -> pd.Series:
+    col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns), None)
+    if col is None:
+        return _false(d.index)
+    return _unoccupied_series(d[col])
 
-    ``require_occupied`` defaults on. A mapped occupancy column or an Overview
-    weekly calendar (``occupancy_schedule``) keeps unoccupied hours off this
-    rule so night setback stays on VAV-2. With neither signal, the rule is not
-    assessed (``ungated_no_occ``).
-    """
-    params = p or {}
-    if _f(params, "require_occupied", 1.0) < 0.5:
-        return pd.Series(True, index=d.index), "require_occupied_off"
-    if any(c in d.columns and d[c].notna().any() for c in ("occupancy_status", "occ_mode", "occ-mode")):
-        return (~_unoccupied_mask(d)).fillna(False), "occupancy_status"
+
+def _occupied_from_schedule(d: pd.DataFrame, params: dict | None) -> tuple[pd.Series, str] | None:
     sched = params.get("occupancy_schedule") if isinstance(params, dict) else None
     if isinstance(sched, dict) and isinstance(d.index, pd.DatetimeIndex):
         from open_fdd.analytics.occupancy import OccupancySchedule, occupied_mask
 
         mask = occupied_mask(d.index, OccupancySchedule.from_dict(sched))
         return mask.reindex(d.index).fillna(False), "occupancy_schedule"
+    return None
+
+
+def zone_comfort_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
+    """Occupied samples for ZONE-CO2-HI / ZONE-RH / ZONE-TEMP-SP (NULL occupancy is not unoccupied)."""
+    params = p or {}
+    if _f(params, "require_occupied", 1.0) < 0.5:
+        return pd.Series(True, index=d.index), "require_occupied_off"
+    occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
+    if occ_col is not None:
+        return (~_unoccupied_series(d[occ_col])).fillna(False), occ_col
+    sched = _occupied_from_schedule(d, params)
+    if sched is not None:
+        return sched
+    return pd.Series(False, index=d.index), "ungated_no_occ"
+
+
+def vav1_occupied_mask(d: pd.DataFrame, p: dict | None = None) -> tuple[pd.Series, str]:
+    """Occupied samples for VAV-1 with occupancy hold-asof (ADR-015 partial gaps are unknown)."""
+    params = p or {}
+    if _f(params, "require_occupied", 1.0) < 0.5:
+        return pd.Series(True, index=d.index), "require_occupied_off"
+    from open_fdd.rules.operational_gate import held_input_state
+
+    occ_col = next((c for c in ("occupancy_status", "occ_mode", "occ-mode") if c in d.columns and d[c].notna().any()), None)
+    if occ_col is not None:
+        state = held_input_state(d, occ_col)
+        if state is not None:
+            known, carried = state
+            return (known & ~_unoccupied_series(carried)).fillna(False), occ_col
+    sched = _occupied_from_schedule(d, params)
+    if sched is not None:
+        return sched
     return pd.Series(False, index=d.index), "ungated_no_occ"
 
 
@@ -1476,11 +1634,17 @@ def _zone_comfort_band(p: dict | None, role_units: dict | None = None) -> tuple[
 
 def vav1(d, p, poll):
     """Comfort band during occupied hours when a schedule or occ column is set."""
+    from open_fdd.rules.operational_gate import held_input_state
+
     lo = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_lo", 20.555556))
     hi = _param_si_abs_temp_to_series(d, "zone_air_temperature", _f(p, "zone_hi", 23.888889))
-    zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll)
+    if state is None:
+        return _false(d.index)
+    known, zt = state
+    zt = pd.to_numeric(zt, errors="coerce")
     occupied, _src = vav1_occupied_mask(d, p)
-    return zt.notna() & ((zt < lo) | (zt > hi)) & occupied
+    return known & ((zt < lo) | (zt > hi)) & occupied
 
 
 def _num_col(d: pd.DataFrame, name: str) -> pd.Series:
@@ -1493,7 +1657,7 @@ def _num_col(d: pd.DataFrame, name: str) -> pd.Series:
 def zone_co2_hi(d, p, poll):
     """ZONE-CO2-HI: zone CO2 above the indicator level while occupied (the VAV-1 occupancy rule)."""
     co2 = _num_col(d, "zone_air_co2")
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return co2.notna() & (co2 > _f(p, "co2_high_ppm", 1000.0)) & occupied
 
 
@@ -1507,7 +1671,7 @@ def zone_rh(d, p, poll):
     command = norm_cmd(d["supply_fan_command"], representation="fraction") if "supply_fan_command" in d.columns else status * float("nan")
     fan_on = (status > FAN_ON_MIN).where(status.notna(), command > FAN_ON_MIN)
     judged = zone.notna() | fan_on.fillna(False).astype(bool)
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return rh.notna() & judged & ((rh < _f(p, "rh_lo", 30.0)) | (rh > _f(p, "rh_hi", 60.0))) & occupied
 
 
@@ -1521,7 +1685,7 @@ def zone_temp_sp(d, p, poll):
     lo = _num_col(d, "zone_heating_air_temperature_setpoint")
     hi = hi.where(hi.notna(), single)
     lo = lo.where(lo.notna(), single)
-    occupied, _src = vav1_occupied_mask(d, p)
+    occupied, _src = zone_comfort_occupied_mask(d, p)
     return zt.notna() & ((zt > hi + tol) | (zt < lo - tol)) & occupied
 
 
@@ -1547,7 +1711,7 @@ def vav4(d, p, poll):
     roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
     cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
-    gate = d.attrs.get("sustain_gate")
+    gate = p.get("sustain_gate")
     if gate is not None:
         # #1959: a gate break (fan off, mode off or unknown, no run proof) restarts the sustain window, as the SQL streak does
         cond = cond & gate.reindex(d.index).fillna(False).astype(bool)
@@ -1705,8 +1869,10 @@ def coil_perf(d, p, poll):
     bound, <= valve_shut. The temperature pair is the first complete one of: coil entering/leaving sensors, mixed ->
     discharge air, VAV inlet -> discharge, zone -> discharge. Fault: heating with (leave - enter) < min_dt, or cooling
     with (enter - leave) < min_dt, fan on (status, else command), and airflow above flow_on_min where it is bound.
-    No coil valve or no temperature pair with data -> ``d.attrs["coil_perf_assessment"]`` says why (the runner reports
-    NOT_ASSESSED, never a silent pass)."""
+    No coil valve or no temperature pair with data -> ``metrics_out['coil_perf_assessment']`` says why
+    (the runner reports NOT_ASSESSED, never a silent pass)."""
+    metrics = metrics_out(p)
+
     def col(name):
         return pd.to_numeric(d[name], errors="coerce") if name in d.columns else pd.Series(np.nan, index=d.index)
 
@@ -1730,11 +1896,11 @@ def coil_perf(d, p, poll):
     drop = ladder([("cooling_coil_outlet_air_temperature", "cooling_coil_inlet_air_temperature", -1), ("discharge_air_temperature", "mixed_air_temperature", -1),
                    ("terminal_unit_discharge_air_temperature", "terminal_unit_inlet_air_temperature", -1), ("discharge_air_temperature", "zone_air_temperature", -1)])
     if not (htg.notna().any() or clg.notna().any()):
-        d.attrs["coil_perf_assessment"] = "no_coil_valve"
+        metrics["coil_perf_assessment"] = "no_coil_valve"
     elif not (rise.notna().any() or drop.notna().any()):
-        d.attrs["coil_perf_assessment"] = "no_temperature_pair"
+        metrics["coil_perf_assessment"] = "no_temperature_pair"
     else:
-        d.attrs["coil_perf_assessment"] = "assessed"
+        metrics["coil_perf_assessment"] = "assessed"
 
     fan_on = fan_on_mask(d)
     flow = col("discharge_air_volume_flow_rate")
@@ -1758,7 +1924,8 @@ def filter_load(d, p, poll):
 
     Filter DP above dp_dirty (Pa, out-of-range readings ignored) with the fan on and normal airflow, else advisory fan
   effort (kW per L/s) above effort_ratio x the 10th percentile of its own airflow bin; under 4 h baseline -> not
-  assessed. ``d.attrs["filter_load_assessment"]`` names the path."""
+  assessed. ``metrics_out['filter_load_assessment']`` names the path."""
+    metrics = metrics_out(p)
     from open_fdd.rules.base import _eligible_hold_seconds
     from open_fdd.rules.operational_gate import apply_startup_delay
 
@@ -1773,7 +1940,7 @@ def filter_load(d, p, poll):
     floor = _f(p, "flow_frac", 0.5) * flow_ref
 
     if dp.notna().any():
-        d.attrs["filter_load_assessment"] = "filter_dp"
+        metrics["filter_load_assessment"] = "filter_dp"
         # an unknown airflow on a bound airflow series is not "airflow normal"
         flow_ok = (flow >= floor) if not np.isnan(flow_ref) else pd.Series(True, index=d.index)
         plausible = (dp >= 0.0) & (dp <= 2500.0)
@@ -1797,9 +1964,9 @@ def filter_load(d, p, poll):
             hours += bin_hours
             base[members] = _rank_pick(effort[members], 1)
     if hours < 4.0:
-        d.attrs["filter_load_assessment"] = "insufficient_baseline"
+        metrics["filter_load_assessment"] = "insufficient_baseline"
         return pd.Series(False, index=d.index)
-    d.attrs["filter_load_assessment"] = "fan_effort"
+    metrics["filter_load_assessment"] = "fan_effort"
     return (effort.notna() & base.notna() & (effort > _f(p, "effort_ratio", 1.3) * base)).fillna(False)
 
 
@@ -1844,6 +2011,31 @@ def fcu_damper_pos(d, p, poll):
     cmd = norm_cmd(d["damper_position_command"])
     pos = norm_cmd(d["damper_position"])
     return _fcu_fan_on(d) & (cmd >= _f(p, "command_min", 0.15)) & ((cmd - pos) > _f(p, "position_error", 0.15))
+
+
+def _ahu_actuator_cmd_fb_mismatch(d: pd.DataFrame, p: dict, poll: float, cmd_col: str, pos_col: str) -> pd.Series:
+    cmd = norm_cmd(d[cmd_col])
+    pos = norm_cmd(d[pos_col])
+    both = cmd.notna() & pos.notna()
+    peak = pd.concat([cmd, pos], axis=1).max(axis=1)
+    err = _f(p, "position_error", 0.15)
+    cmin = _f(p, "command_min", 0.15)
+    active = fan_on_mask(d) & both
+    return active & (peak >= cmin) & ((cmd - pos).abs() > err)
+
+
+def ahu_oa_damper_pos(d, p, poll):
+    return _ahu_actuator_cmd_fb_mismatch(
+        d, p, poll, "outdoor_air_intake_damper_position_command", "outdoor_air_intake_damper_position"
+    )
+
+
+def ahu_clg_valve_pos(d, p, poll):
+    return _ahu_actuator_cmd_fb_mismatch(d, p, poll, "cooling_valve_position_command", "cooling_valve_position")
+
+
+def ahu_htg_valve_pos(d, p, poll):
+    return _ahu_actuator_cmd_fb_mismatch(d, p, poll, "heating_valve_position_command", "heating_valve_position")
 
 
 def fcu_co2_damper(d, p, poll):
@@ -2044,8 +2236,9 @@ def oat_vs_meteo(d, p, poll):
     if not isinstance(d.index, pd.DatetimeIndex):
         web = pd.to_numeric(d[web_role], errors="coerce")
         return bas.notna() & web.notna() & (bas.sub(web).abs() > err)
-    # #1936: per sample, the equipment's own web OAT, else the site weather as-of within the bound (SQL COALESCE). The equipment
-    # column is never shared across equipment. #1950: both come from explicit columns (merge_weather), not DataFrame.attrs, which a
+    # #1936/#1952: per sample, the equipment's own web weather row when dry-bulb is bound, else the same site weather row as-of
+    # within the bound (not a per-variable COALESCE). The equipment column is never shared across equipment. #1950: OAT-METEO inputs
+    # come from explicit columns (merge_weather), not DataFrame.attrs, which a
     # copy / concat / merge drops; without them the column already filled with the default bound is the only source.
     if WEB_OAT_OWN_COL in d.columns:
         own = pd.to_numeric(d[WEB_OAT_OWN_COL], errors="coerce")
@@ -2100,7 +2293,11 @@ def trim4(d, p, poll):
 
 
 def reset1(d, p, poll):
-    """SAT SP not tracking the OA reset curve."""
+    """SAT SP not tracking the OA reset curve.
+
+    #1998: a constant SAT SP (expanding max−min ≤ reset_err) is "no reset implemented",
+    not a tracking fault. Once SP has moved by more than reset_err, a later stuck SP still faults.
+    """
     err = _f(p, "reset_err", 1.666667)
     intercept = _f(p, "reset_sat_at_ref", 11.111111)
     slope = _f(p, "reset_slope", 0.25)
@@ -2108,12 +2305,23 @@ def reset1(d, p, poll):
     oat = pd.to_numeric(d["outdoor_air_intake_temperature"], errors="coerce")
     discharge_air_temperature_setpoint = pd.to_numeric(d["discharge_air_temperature_setpoint"], errors="coerce")
     expected = intercept + slope * (oat - oat_ref)
+    sat_sp_span = (
+        discharge_air_temperature_setpoint.expanding().max()
+        - discharge_air_temperature_setpoint.expanding().min()
+    )
+    reset_seen = sat_sp_span > err
     fan = pd.Series(True, index=d.index)
     if "supply_fan_operating_status" in d.columns and d["supply_fan_operating_status"].notna().any():
         fan = fan_status_on(d["supply_fan_operating_status"])
     elif "supply_fan_command" in d.columns:
         fan = fan_command_on(d["supply_fan_command"])
-    return discharge_air_temperature_setpoint.notna() & oat.notna() & fan.fillna(False) & ((discharge_air_temperature_setpoint - expected).abs() > err)
+    return (
+        discharge_air_temperature_setpoint.notna()
+        & oat.notna()
+        & fan.fillna(False)
+        & reset_seen.fillna(False)
+        & ((discharge_air_temperature_setpoint - expected).abs() > err)
+    )
 
 
 def sched1(d, p, poll):
@@ -2134,12 +2342,16 @@ def sched1(d, p, poll):
     numeric_unocc = occ_num.notna() & (occ_num <= 0.05)
     unoccupied = label_unocc | numeric_unocc
     base = unoccupied & fan_status_on(d["supply_fan_operating_status"])
-    if "zone_air_temperature" not in d.columns or d["zone_air_temperature"].notna().sum() == 0:
+    from open_fdd.rules.operational_gate import held_input_state
+
+    state = held_input_state(d, "zone_air_temperature", poll_seconds=poll)
+    if state is None:
         return base
+    known, zt = state
+    zt = pd.to_numeric(zt, errors="coerce")
     lo = _f(p, "comfort_low", 20.555556)
     hi = _f(p, "comfort_high", 23.888889)
-    zt = pd.to_numeric(d["zone_air_temperature"], errors="coerce")
-    in_band = zt.isna() | ((zt >= lo) & (zt <= hi))   # a NULL sample is unknown, not outside the band (as the SQL)
+    in_band = known & (zt >= lo) & (zt <= hi)
     return base & in_band
 
 
@@ -2156,6 +2368,7 @@ def oa1(d, p, poll):
     fan = _fan(d)
     return (
         (fan > FAN_ON_MIN) & d["outdoor_air_intake_temperature"].notna() & d["return_air_temperature"].notna() & d["mixed_air_temperature"].notna()
+        & oa_mode_ok(d, _f(p, "min_oa_damper_pct", 15.0))
         & ((d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs() > guard) & (oa_frac * 100.0 < oa_thr)
     )
 
@@ -2209,11 +2422,14 @@ RULES: list[CookbookRule] = [
     CookbookRule(
         "SV-FLATLINE", "Sensor flatline (stuck)", "sensor",
         ["ahu", "vav", "chiller", "boiler", "weather", "zone_other", "heatpump"], [],
-        "Sensor value unchanged (Δ ≤ tolerance) across the flatline window — stuck / frozen sensor.",
+        "Sensor value unchanged (Δ ≤ tolerance) across the flatline window — stuck / frozen sensor. "
+        "Mapped SAT / zone / CHW-supply roles that track SP while an actuator moves are exempt (#2000).",
         _sweep_flatline,
         params=[
             CookbookParam("flatline_tol", "Flatline tolerance", "°C", 0.011111, 0.555556, 0.011111, 0.055556, direction="stricter"),
             CookbookParam("flatline_hours", "Flatline window", "h", 0.25, 8.0, 0.25, 1.0, direction="fewer"),
+            CookbookParam("track_tol", "In-control tracking tol", "°C", 0.1, 2.0, 0.1, 0.5, direction="fewer"),
+            CookbookParam("actuator_move", "Actuator move to exempt", "%", 0.5, 20.0, 0.5, 2.0, direction="fewer"),
             CookbookParam("max_silence_hours", "Max sensor silence", "h", 0.25, 12.0, 0.25, 0.5),
             CookbookParam("require_operational_gate", "Require operational gate", "bool", 0.0, 1.0, 1.0, 1.0),
             CONFIRM_PARAM(),
@@ -2317,6 +2533,8 @@ RULES: list[CookbookRule] = [
         "ΔOS > ΔOSmax during the prior 60-minute moving window.",
         fc4, params=[
             CookbookParam("delta_os_max", "Max mode changes/hr ΔOSmax (GL36 default 7)", "count", 1, 30, 1, 5, direction="fewer"),
+            ECON_MIN_PARAM(), CLG_INACTIVE_PARAM(),
+            HTG_ON_MIN_PARAM(),
             MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=3600,
         optional_roles=["operating_mode_status"]),
     CookbookRule("FC5", "SAT cold when heating commanded (GL36 D)", "ahu", ["ahu"],
@@ -2326,7 +2544,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_sat", "SAT sensor error εSAT"),
             EPS_TEMP_PARAM("eps_mat", "MAT sensor error εMAT"),
             DELTA_TSF_PARAM(),
-            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            HTG_ON_MIN_PARAM(),
             LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC6", "Estimated OA fraction mismatch", "ahu", ["ahu"],
         ["mixed_air_temperature", "outdoor_air_intake_temperature", "return_air_temperature", "terminal_unit_discharge_air_total_volume_flow_rate", "supply_fan_command"],
@@ -2400,7 +2618,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_ccet", "Cooling-coil entering sensor error εCCET"),
             EPS_TEMP_PARAM("eps_cclt", "Cooling-coil leaving sensor error εCCLT"),
             DELTA_TSF_PARAM(), ECON_MIN_PARAM(), CLG_INACTIVE_PARAM(),
-            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            HTG_ON_MIN_PARAM(),
             LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("FC15", "HW coil ΔT when inactive (GL36 M)", "ahu", ["ahu"],
         ["heating_coil_inlet_air_temperature", "heating_coil_outlet_air_temperature", "outdoor_air_intake_damper_position_command", "cooling_valve_position_command", "heating_valve_position_command"],
@@ -2410,7 +2628,7 @@ RULES: list[CookbookRule] = [
             EPS_TEMP_PARAM("eps_hclt", "Heating-coil leaving sensor error εHCLT"),
             DELTA_TSF_PARAM(), ECON_MIN_PARAM(), ECON_FULL_PARAM(),
             CLG_INACTIVE_PARAM(), CLG_ON_PARAM(),
-            CookbookParam("htg_on_min", "Heating-command ON threshold", "frac", 0.0, 0.25, 0.01, 0.01),
+            HTG_ON_MIN_PARAM(),
             LEGACY_MIX_PARAM(), MODE_DELAY_PARAM(), CONFIRM_PARAM()], confirm_seconds=600),
 
     # --- AHU additional patterns ---
@@ -2472,9 +2690,9 @@ RULES: list[CookbookRule] = [
         confirm_seconds=300,
     ),
     CookbookRule("ECON-4", "Low estimated OA fraction", "ahu", ["ahu"],
-        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Fan on, |RAT−OAT| > 1.2 Δ°C, estimated OA fraction < 21% (or below the bound AHU minimum less the margin).",
-        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "%", 5.0, 40.0, 1.0, 21.0, direction="stricter"), OA_MIN_MARGIN_PARAM(), CONFIRM_PARAM()],
-        optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum"], confirm_seconds=600),
+        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Fan on, |RAT−OAT| > 1.2 Δ°C, estimated OA fraction < 21% (or the bound AHU minimum less the margin). Skips min-OA damper mode unless a min OA is bound.",
+        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "%", 5.0, 40.0, 1.0, 21.0, direction="stricter"), OA_MIN_MARGIN_PARAM(), MIN_OA_DAMPER_PARAM(), CONFIRM_PARAM()],
+        optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=600),
     CookbookRule("ECON-5", "Preheat over-conditioning", "ahu", ["ahu"],
         ["preheat_heating_coil_outlet_air_temperature", "discharge_air_temperature_setpoint", "outdoor_air_intake_temperature", "heating_valve_position_command"], "Preheat leaving air > 1.2°C above target while preheat active.",
         econ5, params=[CookbookParam("preheat_over", "Preheat over ΔT", "Δ°C", 0.277778, 4.444444, 0.055556, 1.222222, direction="fewer"), CONFIRM_PARAM()], confirm_seconds=600),
@@ -2579,8 +2797,9 @@ RULES: list[CookbookRule] = [
         ],
         optional_roles=[
             "chiller_operating_status",
+            "chiller_command",
             "chilled_water_pump_operating_status",
-            "compressor_operating_status",
+            "chilled_water_pump_command",
             "zone_load_satisfied_status",
             "air_handling_unit_load_satisfied_status",
         ],
@@ -3002,7 +3221,8 @@ RULES: list[CookbookRule] = [
     ),
     CookbookRule("RESET-1", "SAT reset not tracking outdoor air", "ahu", ["ahu"],
         ["discharge_air_temperature_setpoint", "outdoor_air_intake_temperature"],
-        "Fan on AND |SAT SP − (11.1 + 0.25×(OAT−18.3))| > 1.7 Δ°C.",
+        "Fan on AND expanding SAT SP span > reset_err AND |SAT SP − OA reset curve| > reset_err "
+        "(constant SP = no reset; #1998).",
         reset1, params=[
             CookbookParam("reset_err", "Reset error", "Δ°C", 0.277778, 5.555556, 0.277778, 1.666667),
             CookbookParam("reset_sat_at_ref", "SAT SP at the reset OAT reference", "°C", 7.222222, 18.333333, 0.277778, 11.111111),
@@ -3014,12 +3234,34 @@ RULES: list[CookbookRule] = [
         ["supply_fan_command", "supply_fan_operating_status"], "Fan command and proven status disagree.",
         cmd1, params=[CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("OA-1", "Low OA fraction", "ahu", ["ahu"],
-        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Estimated OA fraction < 15% with adequate OAT/RAT split.",
+        ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Estimated OA fraction < 15% with adequate OAT/RAT split. Skips min-OA damper mode unless a min OA is bound.",
         oa1, params=[
             CookbookParam("min_oa_frac", "Min OA fraction", "frac", 0.05, 0.4, 0.01, 0.15, direction="stricter"),
             CookbookParam("oat_rat_guard", "Min |RAT−OAT| guard", "Δ°C", 0.277778, 3.333333, 0.055556, 1.222222, direction="fewer"),
             OA_MIN_MARGIN_PARAM(),
-            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum"], confirm_seconds=900),
+            MIN_OA_DAMPER_PARAM(),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=900),
+    CookbookRule("AHU-OA-DMP-POS", "AHU OA damper command/feedback mismatch", "ahu", ["ahu"],
+        ["outdoor_air_intake_damper_position_command", "outdoor_air_intake_damper_position"],
+        "Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; |command − feedback| > 15 percentage points.",
+        ahu_oa_damper_pos, params=[
+            CookbookParam("command_min", "Minimum command or feedback", "frac", 0.0, 1.0, 0.05, 0.15),
+            CookbookParam("position_error", "Position error", "frac", 0.05, 0.5, 0.05, 0.15),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
+    CookbookRule("AHU-CLG-VLV-POS", "AHU cooling valve command/feedback mismatch", "ahu", ["ahu"],
+        ["cooling_valve_position_command", "cooling_valve_position"],
+        "Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; |command − feedback| > 15 percentage points.",
+        ahu_clg_valve_pos, params=[
+            CookbookParam("command_min", "Minimum command or feedback", "frac", 0.0, 1.0, 0.05, 0.15),
+            CookbookParam("position_error", "Position error", "frac", 0.05, 0.5, 0.05, 0.15),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
+    CookbookRule("AHU-HTG-VLV-POS", "AHU heating valve command/feedback mismatch", "ahu", ["ahu"],
+        ["heating_valve_position_command", "heating_valve_position"],
+        "Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; |command − feedback| > 15 percentage points.",
+        ahu_htg_valve_pos, params=[
+            CookbookParam("command_min", "Minimum command or feedback", "frac", 0.0, 1.0, 0.05, 0.15),
+            CookbookParam("position_error", "Position error", "frac", 0.05, 0.5, 0.05, 0.15),
+            CONFIRM_PARAM()], optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),
     CookbookRule("DMP-1", "OA damper leakage", "ahu", ["ahu"],
         ["outdoor_air_intake_temperature", "mixed_air_temperature", "outdoor_air_intake_damper_position_command"], "Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.",
         dmp1, params=[CookbookParam("leak_delta", "Leak ΔT", "Δ°C", 0.277778, 3.333333, 0.277778, 1.111111), CONFIRM_PARAM()], confirm_seconds=900),
@@ -3045,7 +3287,7 @@ RULES: list[CookbookRule] = [
 # Curated one-sentence summaries (explicit field — UI/DOCX/MD must not fall back to equation).
 RULE_SUMMARY_OVERRIDES: dict[str, str] = {
     "SV-RANGE": "Flags any modeled sensor reading outside its physical hard range.",
-    "SV-FLATLINE": "Flags a sensor that stays stuck within a tiny band for too long.",
+    "SV-FLATLINE": "Flags a sensor stuck within a tiny band; in-control SAT/zone/CHW at SP is exempt.",
     "SV-SPIKE": "Flags an implausible sample-to-sample jump for the sensor type.",
     "SV-STALE": "Flags a sensor that sent no valid sample for longer than the stale threshold — missing data.",
     "SV-RATE": "Flags implausible sustained sensor rates of change using location- and state-aware thresholds.",

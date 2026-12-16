@@ -30,9 +30,10 @@ def test_sv_rate_irregular_cadence_scales_deadband_and_ignores_normal_drift():
     minutes = [0, 2, 9, 16, 31, 33, 40, 55, 70]
     values = [20.0 + 0.1 * i for i in range(len(minutes))]
     df = _series_df(minutes, values, fan=[1] * len(minutes))
-    mask = sv_rate_compute(df, {}, 300.0)
+    p: dict = {"metrics_out": {}}
+    mask = sv_rate_compute(df, p, 300.0)
     assert not bool(mask.any())
-    assert df.attrs["sv_rate_evidence"][0]["fault_hours_raw"] == 0.0
+    assert p["metrics_out"]["sv_rate_evidence"][0]["fault_hours_raw"] == 0.0
 
 
 def test_sv_rate_gap_resets_rate_calculation_across_outage():
@@ -40,9 +41,10 @@ def test_sv_rate_gap_resets_rate_calculation_across_outage():
     minutes = [0, 5, 10, 15, 195, 200, 205, 210]
     values = [20.0, 20.0, 20.0, 20.0, 35.0, 35.0, 35.0, 35.0]
     df = _series_df(minutes, values, fan=[1] * len(minutes))
-    mask = sv_rate_compute(df, {}, 300.0)
+    p: dict = {"metrics_out": {}}
+    mask = sv_rate_compute(df, p, 300.0)
     assert not bool(mask.any())
-    assert df.attrs["sv_rate_evidence"][0]["fault_hours_raw"] == 0.0
+    assert p["metrics_out"]["sv_rate_evidence"][0]["fault_hours_raw"] == 0.0
 
 
 def test_sv_rate_profiles_differ_between_zone_and_discharge_air_temp():
@@ -52,10 +54,12 @@ def test_sv_rate_profiles_differ_between_zone_and_discharge_air_temp():
     values = [21.0 + (0.5 * (i - 5) if i >= 6 else 0.0) for i in range(len(minutes))]
     df_sat = _series_df(minutes, values, role="discharge_air_temperature", fan=[1] * len(minutes))
     df_zone = _series_df(minutes, values, role="zone_air_temperature", fan=[1] * len(minutes))
-    assert not bool(sv_rate_compute(df_sat, {}, 300.0).any())
-    zone_mask = sv_rate_compute(df_zone, {}, 300.0)
+    p_sat: dict = {"metrics_out": {}}
+    assert not bool(sv_rate_compute(df_sat, p_sat, 300.0).any())
+    p_zone: dict = {"metrics_out": {}}
+    zone_mask = sv_rate_compute(df_zone, p_zone, 300.0)
     assert bool(zone_mask.any())
-    assert df_zone.attrs["sv_rate_evidence"][0]["fault_hours_raw"] > 0.0
+    assert p_zone["metrics_out"]["sv_rate_evidence"][0]["fault_hours_raw"] > 0.0
 
 
 def test_sv_rate_persistence_rejects_single_isolated_jump_when_below_confirm_window():

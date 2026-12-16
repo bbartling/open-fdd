@@ -104,6 +104,14 @@ def check(doc: dict, nf_classes: set[str] | None = None) -> list[str]:
     h4 = set(hs_top["markers"])
     if h4 & custom_top:
         errs.append(f"haystack: markers listed as both Haystack 4 and custom: {sorted(h4 & custom_top)}")
+    for src, extras in (hs_top.get("equip_marker_implies") or {}).items():
+        if src not in h4:
+            errs.append(f"haystack: equip_marker_implies key {src!r} is not in haystack.markers")
+        unknown = sorted(set(extras) - h4)
+        if unknown:
+            errs.append(f"haystack: equip_marker_implies[{src!r}] markers not in haystack.markers: {unknown}")
+        if src in extras:
+            errs.append(f"haystack: equip_marker_implies[{src!r}] lists itself")
 
     for term, entry in lex.items():
         ext = term.startswith("ext:")
@@ -260,6 +268,7 @@ def check(doc: dict, nf_classes: set[str] | None = None) -> list[str]:
                     errs.append(f"role {a['role']}: class {c!r} also binds {b['role']} "
                                 f"where the parent constraints overlap")
         sa = set(ha["markers"]) | set(ha.get("custom_markers", []))
+        alts = [set(alt) for alt in ha.get("alt_markers", [])]
         for b in roles:
             if b is a:
                 continue
@@ -268,6 +277,10 @@ def check(doc: dict, nf_classes: set[str] | None = None) -> list[str]:
             same_scope = ha["binding_scope"] == hb["binding_scope"] and parent_constraints_overlap(ha, hb)
             if sa == sb and same_scope and a["role"] < b["role"]:
                 errs.append(f"roles {a['role']} and {b['role']}: identical markers in the same scope")
+            for alt in alts:
+                if alt == sb and same_scope:
+                    errs.append(f"role {a['role']}: alt markers {sorted(alt)} equal {b['role']} markers "
+                                f"where the parent constraints overlap")
             if a["writable"] == "model" and sa < sb and same_scope and not ((sb - sa) & set(ha["forbid"])):
                 errs.append(f"role {a['role']}: writable, and a {b['role']} point also matches it; forbid one of {sorted(sb - sa)}")
     return errs

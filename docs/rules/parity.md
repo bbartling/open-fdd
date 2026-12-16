@@ -15,10 +15,10 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 
 | | Rules |
 |---|---:|
-| SQL rules | **89** |
-| With a pandas twin | **83** |
-| Match on the synthetic suite | **79** |
-| Known divergence | **4** |
+| SQL rules | **92** |
+| With a pandas twin | **86** |
+| Match on the synthetic suite | **85** |
+| Known divergence | **1** |
 | SQL only (no twin) | **6** |
 
 **Units.** Parity is checked in SI. Imperial input is converted to SI at ingest, so SQL on imperial input equals SQL on SI input by
@@ -38,7 +38,10 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 
 | Rule | pandas SI vs SQL SI | Note |
 |---|---|---|
+| <a id="ahu-clg-vlv-pos"></a>[AHU-CLG-VLV-POS](sql-cookbook.html#ahu-clg-vlv-pos) | match |  |
 | <a id="ahu-ducthi"></a>[AHU-DUCTHI](sql-cookbook.html#ahu-ducthi) | match |  |
+| <a id="ahu-htg-vlv-pos"></a>[AHU-HTG-VLV-POS](sql-cookbook.html#ahu-htg-vlv-pos) | match |  |
+| <a id="ahu-oa-dmp-pos"></a>[AHU-OA-DMP-POS](sql-cookbook.html#ahu-oa-dmp-pos) | match |  |
 | <a id="ahu-satdev"></a>[AHU-SATDEV](sql-cookbook.html#ahu-satdev) | match |  |
 | <a id="ahu-simul"></a>[AHU-SIMUL](sql-cookbook.html#ahu-simul) | match |  |
 | <a id="avg-zone-temp"></a>[AVG-ZONE-TEMP](sql-cookbook.html#avg-zone-temp) | SQL only | aggregate or utility analytic, no pandas function |
@@ -46,11 +49,11 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="chw-2"></a>[CHW-2](sql-cookbook.html#chw-2) | match |  |
 | <a id="chw-3"></a>[CHW-3](sql-cookbook.html#chw-3) | match |  |
 | <a id="chw-4"></a>[CHW-4](sql-cookbook.html#chw-4) | match |  |
-| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | known divergence | Equipment-on proof differs: pandas proves equipment and cooling from typed roles (mechanical_proof_mask, equipment_type); the SQL run signal is chiller or pump status or command above 0.05, and zone satisfaction comes from the zone when bound, else the AHU, above 0.5. It never reads a valve. Tracked in #1915 and #1916. |
+| <a id="chw-noload-1"></a>[CHW-NOLOAD-1](sql-cookbook.html#chw-noload-1) | match |  |
 | <a id="cmd-1"></a>[CMD-1](sql-cookbook.html#cmd-1) | match |  |
 | <a id="coil-perf"></a>[COIL-PERF](sql-cookbook.html#coil-perf) | match |  |
-| <a id="cw-apr-1"></a>[CW-APR-1](sql-cookbook.html#cw-apr-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
-| <a id="cw-fan-1"></a>[CW-FAN-1](sql-cookbook.html#cw-fan-1) | known divergence | pandas applies the hydronic proof gate with the 600 s startup holdoff; the SQL has no startup holdoff (#1910). The tower fan and chilled-water command are boolean, so the on-window is wide enough for that holdoff to show on the 2x3 set as well. |
+| <a id="cw-apr-1"></a>[CW-APR-1](sql-cookbook.html#cw-apr-1) | match |  |
+| <a id="cw-fan-1"></a>[CW-FAN-1](sql-cookbook.html#cw-fan-1) | match |  |
 | <a id="cw-opt-1"></a>[CW-OPT-1](sql-cookbook.html#cw-opt-1) | match |  |
 | <a id="dmp-1"></a>[DMP-1](sql-cookbook.html#dmp-1) | match |  |
 | <a id="econ-1"></a>[ECON-1](sql-cookbook.html#econ-1) | match |  |
@@ -108,7 +111,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="trim-4"></a>[TRIM-4](sql-cookbook.html#trim-4) | match |  |
 | <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | SQL only | aggregate or utility analytic, no pandas function |
 | <a id="util-monthly"></a>[UTIL-MONTHLY](sql-cookbook.html#util-monthly) | SQL only | aggregate or utility analytic, no pandas function |
-| <a id="vav-1"></a>[VAV-1](sql-cookbook.html#vav-1) | match | match; differs only on edge data: Two input-handling differences: (1) NULL zone_air_temperature cells: SQL drops NULL rows (WHERE zone_air_temperature IS NOT NULL) and holds the previous sample's state across the null run, pandas scores a NULL as not faulted; (2) planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks it OUT_OF_RANGE and excludes it, SQL scores the value as given. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832). |
+| <a id="vav-1"></a>[VAV-1](sql-cookbook.html#vav-1) | match |  |
 | <a id="vav-2"></a>[VAV-2](sql-cookbook.html#vav-2) | match |  |
 | <a id="vav-3"></a>[VAV-3](sql-cookbook.html#vav-3) | match |  |
 | <a id="vav-4"></a>[VAV-4](sql-cookbook.html#vav-4) | match |  |
@@ -116,7 +119,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="vav-6"></a>[VAV-6](sql-cookbook.html#vav-6) | match |  |
 | <a id="vav-7"></a>[VAV-7](sql-cookbook.html#vav-7) | match |  |
 | <a id="vav-ahu-leave"></a>[VAV-AHU-LEAVE](sql-cookbook.html#vav-ahu-leave) | match |  |
-| <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match | match; differs only on stress-only data: pandas operational gate holds a fan-running rule for startup_delay_seconds=600 after the fan proves on, SQL has no startup holdoff: a fault already present at fan start is confirmed one 5-minute sample earlier in SQL per fan start (0.1667 h over the two fan starts of the 8-equipment 7-day run); with the gate off pandas equals SQL. Startup holdoff missing in SQL (#1910). |
+| <a id="vav-reheat"></a>[VAV-REHEAT](sql-cookbook.html#vav-reheat) | match |  |
 | <a id="vav-reheat-leak"></a>[VAV-REHEAT-LEAK](sql-cookbook.html#vav-reheat-leak) | match |  |
 | <a id="vlv-1"></a>[VLV-1](sql-cookbook.html#vlv-1) | match |  |
 | <a id="wx-1"></a>[WX-1](sql-cookbook.html#wx-1) | match |  |
@@ -137,13 +140,8 @@ The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, ke
 
 | Rule | Scope | 4 equip x 3 d | 8 equip x 7 d (CI stress size) |
 |---|---|---|---|
-| [CHW-NOLOAD-1](#chw-noload-1) | all | 13.1667 h &plusmn; 0.01 | 4.5 h &plusmn; 0.01 |
-| [CW-APR-1](#cw-apr-1) | all | 0.5 h &plusmn; 0.01 | 2.9167 h &plusmn; 0.01 |
-| [CW-FAN-1](#cw-fan-1) | all | 0.3333 h &plusmn; 0.01 | 2.5 h &plusmn; 0.01 |
 | [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
 | [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
-| [VAV-1](#vav-1) | edge | - | - |
-| [VAV-REHEAT](#vav-reheat) | stress-only | 0 h &plusmn; 0.01 | 0.1667 h &plusmn; 0.01 |
 
 Known differences: [KNOWN_DIFFERENCES.md](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/KNOWN_DIFFERENCES.md). Wider SI stress run: `python tests/parity/stress.py --equips 8 --days 7`.
 

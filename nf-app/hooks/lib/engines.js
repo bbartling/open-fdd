@@ -112,6 +112,7 @@ const TABLE_INPUT_KEY = {
   utility_monthly: "utilityMonthly",
   sensor_history: "sensorHistory",
   sweep_series: "sweepSeries",   // #1673: expected sweep series + requested window (SV-STALE)
+  input_point: "inputPoint",     // #1949: site-wide role binding uuids
 };
 // Which input key feeds a contract column (timestamp_utc is fed from `ts`, epoch ms).
 const inputKey = (col) => (col === "timestamp_utc" ? "ts" : col);
@@ -197,12 +198,14 @@ async function createTimescale(pack, opts = {}) {
   const client = opts.client || (await ts.connect(opts.config));
   const owned = !opts.client;
   try {
-    // The v4 core tables (fdd.point / fdd.rule_result) must exist before any sync or result write.
-    const ver = await ts.schemaVersion(client);
-    if (ver < ts.SCHEMA_VERSION) {
-      try { await ts.install(client); } catch (e) {
-        throw new Error(`openfdd schema upgrade not applied (${e.message}); run timescale/install.sql as the installer role`);
-      }
+    // schema_version >= 6 is not enough: a database can be at v6 with no fdd.schema_meta. core.sql
+    // classifies live rows and refuses mixed data instead of rescaling percent values again.
+    try {
+      await ts.ensureTimescaleSchema(client);
+    } catch (e) {
+      // data_exception (22000) is the mixed-row refusal from core.sql and from coreMigrationRefusal.
+      if (e && (e.code === "22000" || e.code === "data_exception")) throw e;
+      throw new Error(`openfdd schema upgrade not applied (${e.message}); run timescale/core.sql then timescale/install.sql as the installer role`);
     }
   } catch (e) { if (owned) await client.end(); throw e; }
   return {
@@ -285,6 +288,11 @@ async function createTimescale(pack, opts = {}) {
       const res = await client.query(rule.timeline_sql);
       const numeric = new Set(res.fields.filter((f) => NUMERIC_OIDS.has(f.dataTypeID)).map((f) => f.name));
       return res.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, numeric.has(k) && v != null ? Number(v) : v])));
+    },
+    /** One statement on this session (fault correlation temp tables and the correlation SELECT). */
+    async exec(sql) {
+      const res = await client.query(sql);
+      return res.rows || [];
     },
     /** Newest sample (epoch ms | null) of these points in the source table, any age (read-only). */
     newestSample: (uuids) => ts.newestSample(client, uuids),
@@ -491,6 +499,11 @@ async function createDuckDb(pack, opts = {}) {
           app.flushSync();
         } finally { app.closeSync(); }
       }
+      const { replaceHistoryDedup } = require("./history-dedup");
+      await replaceHistoryDedup(conn, cols, {
+        run: (sql) => conn.run(sql),
+        hasSensor: Boolean((input[TABLE_INPUT_KEY.sensor_history] || []).length),
+      });
       loaded = true;
     },
     /** sql: optional { sql, timeline_sql } re-rendered with tuning overrides (#1589); default the pack's. */
@@ -499,6 +512,10 @@ async function createDuckDb(pack, opts = {}) {
       const rule = pack.rules[ruleId] ? ruleOf(ruleId, sql) : null;
       if (!rule || !rule.timeline_sql) return [];
       return runSql(ruleId, rule.timeline_sql, "timeline");
+    },
+    /** One statement on this connection. Does not require load(); fault correlation uses temp tables. */
+    async exec(sql) {
+      return duckRows(await conn.runAndReadAll(sql));
     },
     /**
      * sql/analytics/zone_satisfied_fraction.sql on this connection: samples = [{ zone_key, ts_ms, value }] (degC, finite),

@@ -76,7 +76,9 @@ an assessed role without a limits entry) is rejected when the file is loaded.
 - `spike_delta`: SV-SPIKE sample-to-sample delta (a real consecutive-sample difference within `max_silence_hours`, not a rate).
 - `flat_tol`: SV-FLATLINE span tolerance. Empty on a temperature role means "follow the rule tuner" (`flatline_tol` 0.055556
   delta-degC); a value equal to that default also follows the tuner. Humidity roles carry their own %RH value. `stale_tol` is retired
-  (#1673: SV-STALE has no value test); it stays readable in the file and in saved overrides, and no rule uses it.
+  (#1673: SV-STALE has no value test); it stays readable in the file and in saved overrides, and no rule uses it. Separately,
+  #2000 exempts a mapped SAT / zone / CHW-supply flat window that tracks its setpoint within `track_tol` while a mapped
+  actuator moves by `actuator_move` (see `open_fdd/data/sv_flatline_control_map.json`); unbound control context never exempts.
 - `rate_per_h`: SV-RATE threshold per hour (portable SQL rule only; see KNOWN_DIFFERENCES.md). Empty or equal to the default
   3.333333 follows the `steady_fault_per_hour` tuner.
 - Window lengths (`flat_s` 3600; `stale_s` 1800 = the SV-STALE `stale_after_hours` default, used by the UI's estimated lane) and the 5 minute confirmation are global defaults, recorded in the file's
@@ -169,7 +171,7 @@ The role scales live in `input_contract.json`; `role_scales.json` is a generated
 
 A caller that feeds the SQL directly (a warehouse view, the pandas oracle, the parity harness, `synthetic_dataset.js`) must supply PERCENT 0–100, boolean 0/1 and SI itself.
 
-**Thresholds** that compare to a damper, valve or speed column are percent points (`OA_MIN_PCT` 21, `ECON1_DAMPER_MAX` 5, `REHEAT_PCT` 25, PID-HUNT span 20 / deadband 1 / variation 500). The three old boolean gates `fan_on_min`, `tower_fan_hi` and `load_sat_hi` are retired; those commands compare to 0.5. `pump_hi` is a tunable fraction again (default 0.87, range 0.5-1.0): CHW-2 and CHW-4 count the pump as at maximum when its speed is at or above it, as pandas does (#1906). A saved fraction threshold is multiplied by 100 once, guarded by `fdd.schema_meta.core_version`.
+**Thresholds** that compare to a damper, valve or speed column are percent points (`OA_MIN_PCT` 21, `ECON1_DAMPER_MAX` 5, `REHEAT_PCT` 25, PID-HUNT span 20 / deadband 1 / variation 500). The three old boolean gates `fan_on_min`, `tower_fan_hi` and `load_sat_hi` are retired; those commands compare to 0.5. `pump_hi` is a tunable fraction again (default 0.87, range 0.5-1.0): CHW-2 and CHW-4 count the pump as at maximum when its speed is at or above it, as pandas does (#1906). A saved fraction threshold is multiplied by 100 once, and only when `fdd.core_migration_status()` reports legacy rows. An unrenamed pre-v5 role is not modern evidence, so that database still migrates. A percent value of 1 or below is left alone when `schema_version` is already 6 or a percent role is already at `si_scale` 100. Mixed rows are refused. A second run sees `core_version` 5 and changes nothing.
 
 **PID-HUNT-1** measures the control output in percent points because its span, deadband and total-variation parameters are percent points. The column is already PERCENT, so the rule does not multiply it again. A 0–1 % wiggle stays a 1 point span and is below `MINIMUM_SPAN_PCT`.
 

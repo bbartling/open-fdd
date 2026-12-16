@@ -278,6 +278,8 @@ function scriptedClient(script = {}) {
   return { log, async query(sql, params = []) {
     const s = String(sql);
     log.push({ sql: s, params });
+    if (s.includes("to_regprocedure")) return { rows: [{ fn: "fdd.core_migration_status()", conf: "openfdd.config", meta: "fdd.schema_meta", point: "fdd.point", cfg: "fdd.rule_config" }] };
+    if (s.includes("fdd.core_migration_status()")) return { rows: [{ schema_version: ts.SCHEMA_VERSION, core_version: ts.CORE_VERSION, point_legacy: 0, point_modern: 0, config_legacy: 0, config_modern: 0, shape: "empty" }] };
     if (s.includes("to_regclass('openfdd.config')")) return { rows: [{ r: "openfdd.config" }] };
     if (s.includes("FROM openfdd.config WHERE key = 'schema_version'")) return { rows: [{ value: ts.SCHEMA_VERSION }] };
     for (const [needle, res] of Object.entries(script)) if (s.includes(needle)) return typeof res === "function" ? res(params) : res;

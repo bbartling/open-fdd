@@ -173,15 +173,23 @@ def test_no_sql_rule_hard_codes_a_fan_threshold():
 # ---- neither fan point bound: the fan state is unknown, so no fan-gated rule assesses it (#1916, #1951) -------------------
 
 def _fan_gated_sql_rules():
-    """Every SQL rule whose text carries the supply-fan CASE (status, else command)."""
+    """Every SQL rule whose expanded text carries the supply-fan CASE (status, else command).
+
+    Scan ``load_rule_source`` output so ``{{> fan_on_else_*}}`` includes (#1943) still count.
+    """
+    import sys
+
     import yaml
+
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule  # noqa: E402
 
     reg = yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
     reg = reg["rules"] if isinstance(reg, dict) and "rules" in reg else reg
     out = []
     for r in reg:
         if r.get("sql_file"):
-            text = (ROOT / "sql/fdd/postgres/rules" / r["sql_file"]).read_text(encoding="utf-8")
+            text = render_rule.load_rule_source(r["sql_file"])
             if "supply_fan_operating_status" in text and "{{FAN_ON_MIN}}" in text:
                 out.append(r["rule_id"])
     return sorted(out)
@@ -307,9 +315,14 @@ def test_oa1_does_not_require_a_fan_role():
 
 
 def test_oa1_command_without_status_is_assessed_in_both_engines():
-    """Repro (review 10): command 0.3, status NULL: SQL 3.33 h, pandas was SKIPPED_MISSING_ROLES."""
+    """Repro (review 10): command 0.3, status NULL. pandas used to skip as SKIPPED_MISSING_ROLES (SQL 3.33 h).
+
+    Those hours were the min-OA damper false alarm (#1999); with the damper gate they are 0 h, and both engines
+    still assess the rule (PASS), not SKIPPED_MISSING_ROLES.
+    """
     sql, pandas, status = _total("OA-1", _basic_4x3(supply_fan_operating_status=None, supply_fan_command=0.3))
-    assert sql > 0 and pandas is not None, (sql, pandas, status)
+    assert pandas is not None and "PASS" in status, (sql, pandas, status)
+    assert sql == pytest.approx(0.0, abs=0.02)
     assert sql == pytest.approx(pandas, abs=0.02)
     assert "SKIPPED_MISSING_ROLES" not in status
 
@@ -332,9 +345,10 @@ def test_econ2_agrees_for_a_fan_at_a_fraction(status, command):
 
 
 def test_econ2_consistent_frame_pins_43_hours():
-    """Grok review 10 (#1984): ECON-2 on the basic 4x3 data with the fan status NULL everywhere and the run proof resolved from
-    the command (1.0 above FAN_ON_MIN, 0.0 at or below, NULL where the command is NULL): SQL == pandas == 43.0 h. (Leaving
-    operating_status as resolved from the old status is an inconsistent frame: 33.5 h SQL, 28.67 h pandas.)"""
+    """#1984: ECON-2 on basic 4×3 with fan status NULL and run proof from command (> FAN_ON_MIN → 1, else 0): SQL == pandas.
+
+    Pin is 43.0 h at ``GENERATOR_VERSION`` 17 with release-style OA dampers and dominant-valve exclusivity (#1969 /
+    #2056). The earlier 19.0 h pin came from load-gated 18 % minimum OA (#2056 Grok); restore release economizer hours."""
     ds = generate(0, 4, 3, "basic")
     rows = []
     for r in ds.history:

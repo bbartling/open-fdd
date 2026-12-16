@@ -6,6 +6,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parents[1]
+_haf_spec = importlib.util.spec_from_file_location("_hold_asof_fragments", ROOT / "hold_asof_fragments.py")
+_haf_mod = importlib.util.module_from_spec(_haf_spec)
+sys.modules.setdefault("_hold_asof_fragments", _haf_mod)
+_haf_spec.loader.exec_module(_haf_mod)
+GENERATED_HOLD_FRAGMENTS = _haf_mod.GENERATED_HOLD_FRAGMENTS
 SWEEP_ROLE_SOURCE = REPO_ROOT / "open_fdd" / "data" / "sensor_sweep_roles.json"
 ROLE_MAP_SOURCE = ROOT / "role_map.json"
 
@@ -27,6 +32,165 @@ _RANGE_SCALE = {"absolute_temperature": "{{RANGE_SCALE_TEMPERATURE}}", "relative
                 "air_pressure": "{{RANGE_SCALE_PRESSURE}}"}
 _SPIKE_SCALE = {"absolute_temperature": "{{SPIKE_SCALE_TEMPERATURE}}", "relative_humidity": "{{SPIKE_SCALE_HUMIDITY}}",
                 "air_pressure": "{{SPIKE_SCALE_PRESSURE}}"}
+
+# One loader for every consumer of a rule's source SQL: the default render (_render), the tuning templates
+# (scripts/nf/build_sql_pack.py rule_tuning_templates) and the standalone renderer in the release zip (templates/ ships
+# this file plus RULE_SOURCE_GLOB and LOADER_FILES). It returns the structurally expanded SQL with every {{TOKEN}} still
+# in place. Structural includes use {{> name}} and expand from FRAGMENTS_DIR (one level; no nesting).
+# Authored rule .sql files with {{> ...}} / {{TOKEN}} are templates; the expanded SQL in the generated pack
+# (and render()/render_rule.py output) is the runnable form for DuckDB and PostgreSQL/Timescale.
+RULES_DIR = ROOT / 'postgres' / 'rules'
+RULES_REL = RULES_DIR.relative_to(REPO_ROOT).as_posix()           # single source for the rules directory path
+RULE_SOURCE_GLOB = f'{RULES_REL}/*.sql'                           # repo-relative, what the release zip ships under templates/
+FRAGMENTS_DIR = ROOT / 'postgres' / 'fragments'
+FRAGMENTS_REL = FRAGMENTS_DIR.relative_to(REPO_ROOT).as_posix()
+# Repo-relative non-rule files the loader needs (shared SQL fragments). Tuple so callers cannot mutate it.
+# Every fragment a rule may {{> include}} must be listed so the rules zip ships it.
+LOADER_FILES = (
+    f'{FRAGMENTS_REL}/elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/confirm_streak.sql',
+    f'{FRAGMENTS_REL}/require_occupied_off.sql',
+    f'{FRAGMENTS_REL}/fan_on_else_0.sql',
+    f'{FRAGMENTS_REL}/fan_on_else_null.sql',
+    f'{FRAGMENTS_REL}/mode_stable.sql',
+    f'{FRAGMENTS_REL}/run_proof_rp_fan.sql',
+    f'{FRAGMENTS_REL}/run_proof_rp_status.sql',
+    f'{FRAGMENTS_REL}/skip_required.sql',
+    f'{FRAGMENTS_REL}/wx_oa_asof.sql',
+    f'{FRAGMENTS_REL}/wx_econ_dew_points.sql',
+    f'{FRAGMENTS_REL}/wx_same_source_air_temperature.sql',
+    f'{FRAGMENTS_REL}/wx_same_source_air_dew_point_temperature.sql',
+    f'{FRAGMENTS_REL}/effective_oa.sql',
+    f'{FRAGMENTS_REL}/final_confirmed.sql',
+    f'{FRAGMENTS_REL}/final_confirmed_proof_active.sql',
+    f'{FRAGMENTS_REL}/output_simple.sql',
+    f'{FRAGMENTS_REL}/output_simple_rp_fan.sql',
+    f'{FRAGMENTS_REL}/output_gated.sql',
+    f'{FRAGMENTS_REL}/output_gated_cov.sql',
+    f'{FRAGMENTS_REL}/fc4_operating_state.sql',
+    f'{FRAGMENTS_REL}/mode_hold_asof.sql',
+    f'{FRAGMENTS_REL}/zone_temp_hold_asof.sql',
+    f'{FRAGMENTS_REL}/zone_occ_hold_asof.sql',
+    f'{FRAGMENTS_REL}/portable_unoccupied.sql',
+    f'{FRAGMENTS_REL}/require_occupied_off_hold.sql',
+    f'{FRAGMENTS_REL}/final_confirmed_cov.sql',
+    f'{FRAGMENTS_REL}/output_simple_cov.sql',
+    f'{FRAGMENTS_REL}/oat_meteo_bindings.sql',
+    f'{FRAGMENTS_REL}/oat_meteo_point_timeline.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_through_valid.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_streak_scored.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_per_sensor_select.sql',
+    f'{FRAGMENTS_REL}/short_cycle_duty_events.sql',
+    f'{FRAGMENTS_REL}/fan_startup_holdoff.sql',
+    f'{FRAGMENTS_REL}/pid_hunt_output_chain.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_flatline_through_valid.sql',
+    f'{FRAGMENTS_REL}/filter_load_effort_baseline.sql',
+)
+_SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+# Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
+_INCLUDE_MARKER_RE = re.compile(r'\{\{>[^}]*\}\}')
+_INCLUDE_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+_BARE_NAME_RE = re.compile(r'^[A-Za-z0-9_]+\.sql$')
+
+def _fragment_sql(path):
+    """Fragment file body with a leading -- comment header stripped so docs do not change expanded SQL."""
+    lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped == '' or stripped.startswith('--'):
+            i += 1
+            continue
+        break
+    return ''.join(lines[i:]).rstrip('\n')
+
+def _expand_includes(text, source_name):
+    """Replace each {{> fragment}} with the fragment body. Fragments may not include other fragments."""
+    out, pos = [], 0
+    for match in _INCLUDE_MARKER_RE.finditer(text):
+        out.append(text[pos:match.start()])
+        marker = match.group(0)
+        name = marker[3:-2].strip()  # between '{{>' and '}}'
+        if not _INCLUDE_NAME_RE.fullmatch(name):
+            raise ValueError(f'malformed include {marker!r} in {source_name}')
+        if name in GENERATED_HOLD_FRAGMENTS:
+            body = GENERATED_HOLD_FRAGMENTS[name]()
+        else:
+            path = FRAGMENTS_DIR / f'{name}.sql'
+            if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
+                raise ValueError(f'unknown fragment {name!r} included from {source_name}')
+            body = _fragment_sql(path)
+        if _INCLUDE_MARKER_RE.search(body) or '{{>' in body:
+            raise ValueError(f'nested include in fragment {name!r} (included from {source_name})')
+        out.append(body)
+        pos = match.end()
+    out.append(text[pos:])
+    result = ''.join(out)
+    if '{{>' in result:
+        raise ValueError(f'unclosed or leftover include marker in {source_name}')
+    return result
+
+# outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather
+# series does (history column, or a weather-table sample that as-of joins a history row of this
+# equipment within WEB_ASOF_BOUND_SECONDS). The skip CTE aliases history as h.
+_OA_EFFECTIVE_ALL_NULL = (
+    '(COUNT(outdoor_air_intake_temperature) = 0 AND COUNT(weather_service_air_temperature) = 0'
+    ' AND NOT EXISTS (SELECT 1 FROM weather w'
+    ' WHERE w.weather_service_air_temperature IS NOT NULL'
+    ' AND EXISTS (SELECT 1 FROM history h2'
+    ' WHERE h2.equipment_id = h.equipment_id'
+    ' AND w.timestamp_utc <= h2.timestamp_utc'
+    ' AND EXTRACT(EPOCH FROM (h2.timestamp_utc - w.timestamp_utc)) <= {{WEB_ASOF_BOUND_SECONDS}})))'
+)
+
+
+# Fan-state rules (open_fdd.rules.cookbook_catalog.FAN_STATE_RULES): status OR command is a known
+# fan state. An all-NULL supply_fan_command alone is not a required-role skip when status is bound
+# (pandas _missing_roles); FC6 still reads the command itself. CMD-1 and AHU-DUCTHI are not in this set.
+_FAN_STATE_RULE_IDS = frozenset({
+    'FC1', 'FC2', 'FC3', 'FC4', 'FC5', 'FC6', 'FC7', 'FC8', 'FC9', 'FC10', 'FC11', 'FC12', 'FC13', 'FC14', 'FC15',
+    'AHU-SATDEV', 'AHU-SIMUL', 'ECON-1', 'ECON-3', 'ECON-4', 'ECON-5', 'ECON-6', 'ECON-7', 'DMP-1', 'VLV-1', 'OA-1',
+    'RESET-1', 'HP-1', 'COIL-PERF', 'PID-HUNT-1',
+})
+
+
+def _required_roles_all_null_sql(rule):
+    """HAVING-style predicate: any required role is NULL on every row of the equipment (#2008 Option A).
+
+    Role names come from the registry (tuning catalog). ``outdoor_air_intake_temperature`` is the
+    effective value (BAS role, else the weather series), matching pandas ``oa_t_effective``.
+    Occupancy is optional at bind time (a calendar can fill it); when the rule has
+    ``require_occupied``, an all-NULL occupancy_status is the same skip.
+    For fan-state rules (not FC6), ``supply_fan_command`` skips only when neither status nor command
+    is bound — the same as pandas FAN_STATE_RULES / ``run_proof_rp_fan``.
+    """
+    parts, seen = [], set()
+    rid = rule.get('rule_id')
+    for name in rule.get('required_roles') or []:
+        if name in seen:
+            continue
+        seen.add(name)
+        if not _SQL_IDENT_RE.fullmatch(name):
+            raise ValueError(f'invalid required role {name!r} on {rid}')
+        if name == 'outdoor_air_intake_temperature':
+            parts.append(_OA_EFFECTIVE_ALL_NULL)
+        elif name == 'supply_fan_command' and rid in _FAN_STATE_RULE_IDS and rid != 'FC6':
+            parts.append('COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0')
+        else:
+            parts.append(f'COUNT({name}) = 0')
+    if 'require_occupied' in (rule.get('parameters') or {}):
+        parts.append('({{REQUIRE_OCCUPIED}} >= 0.5 AND COUNT(occupancy_status) = 0)')
+    return ' OR '.join(parts) if parts else 'FALSE'
+
+
+def load_rule_source(sql_file):
+    """Structurally expanded SQL of one rule file (bare name under postgres/rules/), numeric tokens intact."""
+    if not isinstance(sql_file, str) or not _BARE_NAME_RE.fullmatch(sql_file):
+        raise ValueError(f'rule source must be a bare .sql file name, got {sql_file!r}')
+    path = RULES_DIR / sql_file
+    if not path.is_file():
+        raise ValueError(f'rule source not found: {sql_file}')
+    return _expand_includes(path.read_text(encoding='utf-8'), sql_file)
 
 def _num(value):
     """Six-decimal SI literal (half-up), e.g. 1.666667, 20.0, 870.94."""
@@ -207,8 +371,12 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
     # OAT-METEO joins web weather as-of: bound = web cadence + margin (same as central's renderer).
     if 'WEB_CADENCE_SECONDS' in values and 'WEB_ASOF_MARGIN_SECONDS' in values:
         values['WEB_ASOF_BOUND_SECONDS'] = round(values['WEB_CADENCE_SECONDS'] + values['WEB_ASOF_MARGIN_SECONDS'])
-    folder = ROOT / 'postgres' / 'rules'
-    sql = (folder / rule['sql_file']).read_text(encoding='utf-8')
+    # data_segment breaks in {{> sv_sweep_through_valid}}: silence cap (most sweeps) vs inter-sample gap (SV-RATE).
+    if rule['rule_id'] == 'SV-RATE':
+        values['SWEEP_SEGMENT_GAP_SECONDS'] = round(float(values.get('MAX_GAP_HOURS', 1)) * 3600)
+    elif rule['rule_id'] in ('SV-RANGE', 'SV-SPIKE'):
+        values['SWEEP_SEGMENT_GAP_SECONDS'] = values.get('MAX_SILENCE_SECONDS', 1800)
+    sql = load_rule_source(rule['sql_file'])
     if '{{ASSESSABLE_ROLES}}' in sql:
         sweep_roles = json.loads(SWEEP_ROLE_SOURCE.read_text(encoding='utf-8'))
         role_map = json.loads(ROLE_MAP_SOURCE.read_text(encoding='utf-8'))
@@ -229,6 +397,8 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
             sql = sql.replace('{{' + key + '}}', sentinel(key) if sentinels else text)
     else:
         inverse = {}
+    if '{{REQUIRED_ROLES_ALL_NULL}}' in sql:
+        sql = sql.replace('{{REQUIRED_ROLES_ALL_NULL}}', _required_roles_all_null_sql(rule))
     # Substitution is numeric only; data scope/identifiers belong in bound application queries.
     def replace(match):
         key = match[1]

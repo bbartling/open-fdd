@@ -13,13 +13,13 @@ const PACKS = {
 };
 const START = Date.UTC(2026, 0, 1);
 
-// Four hours at five minutes, fan on. The cooling valve alternates 0.5 / 0 every sample (12 state changes an hour).
+// Four hours at five minutes, fan on. The cooling valve alternates 50 % / 0 every sample (mechanical vs minimum OA).
 // `proofWhen(i)`: the run proof of sample i.
 function input(proofWhen) {
   const history = [];
   for (let i = 0; i <= 48; i++) {
     history.push({ equipment_id: "ahu-1", ts: START + i * 300_000, operating_status: proofWhen(i) ? 1 : 0, supply_fan_operating_status: 1,
-      supply_fan_command: 1, cooling_valve_position_command: i % 2 ? 0 : 0.5, heating_valve_position_command: 0, outdoor_air_intake_damper_position_command: 0 });
+      supply_fan_command: 1, cooling_valve_position_command: i % 2 ? 0 : 50, heating_valve_position_command: 0, outdoor_air_intake_damper_position_command: 0 });
   }
   const cols = ["operating_status", "supply_fan_operating_status", "supply_fan_command", "cooling_valve_position_command", "heating_valve_position_command", "outdoor_air_intake_damper_position_command"];
   return { historyColumns: cols.map((name) => ({ name, type: "double" })), history, weather: [], sensorHistory: [] };

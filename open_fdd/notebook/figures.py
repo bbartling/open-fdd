@@ -4,8 +4,6 @@ Moved from ``examples/notebooks/nbhelpers.py``; they take a :class:`open_fdd.not
 """
 from __future__ import annotations
 
-import copy
-
 import pandas as pd
 
 from open_fdd.notebook import _data, style as st_
@@ -56,8 +54,9 @@ def pandas_lane(res, equip):
 
     data = res.data
     df = data.frames[equip].copy()
-    df.attrs = copy.deepcopy(data.frames[equip].attrs)
-    _, _, r = pandas_rule_result(res.rule_id, df, data.weather, float(data.ds.step_seconds), res.tuning)
+    _, _, r = pandas_rule_result(
+        res.rule_id, df, data.weather, float(data.ds.step_seconds), res.tuning
+    )
     m = r.confirmed_fault
     return None if m is None else m.astype(float)
 
@@ -283,8 +282,16 @@ def draw(res, equip: str) -> None:
     cols, data, have = load_inputs(res, equip)
     main = main_episode(pe, se)
     if main is None:
-        print("No per-sample fault lane, so no episode table or figure for this rule.")
-        return
+        if pl is None and sl is None:
+            print("No per-sample fault lane, so no episode table or figure for this rule.")
+            return
+        idx = pl.index if pl is not None else sl.index
+        if len(idx) == 0:
+            print("No per-sample fault lane, so no episode table or figure for this rule.")
+            return
+        step_td = pd.Timedelta(seconds=float(step))
+        main = (idx[0], idx[-1] + step_td)
+        print("No fault episodes on this dataset; drawing parity lanes over the full window.")
     episodes_table(equip, pe, se, main)
     win = window(main)
     overview(res, equip, data, cols, pe, se, win)

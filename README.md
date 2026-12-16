@@ -4,7 +4,7 @@ Open-source fault detection and diagnostics (FDD) for HVAC. One set of portable 
 pandas twin of every rule. CI checks that the two give the same results.
 
 <p>
-  <a href="https://bbartling.github.io/open-fdd/rules/"><img src="https://img.shields.io/badge/FDD%20Rule%20Cookbook-89%20SQL%20%2B%2083%20Pandas%20%C2%B7%20SI-DC2626" alt="FDD Rule Cookbook — 89 SQL + 83 pandas, SI units"></a>
+  <a href="https://bbartling.github.io/open-fdd/rules/"><img src="https://img.shields.io/badge/FDD%20Rule%20Cookbook-92%20SQL%20%2B%2086%20Pandas%20%C2%B7%20SI-DC2626" alt="FDD Rule Cookbook — 92 SQL + 86 pandas, SI units"></a>
   <a href="https://pypi.org/project/open-fdd/"><img src="https://img.shields.io/pypi/v/open-fdd?label=PyPI&color=3775A9" alt="Open-FDD on PyPI"></a>
   <a href="https://bbartling.github.io/open-fdd/"><img src="https://img.shields.io/badge/docs-online-2563EB" alt="Online docs"></a>
   <a href="#agents"><img src="https://img.shields.io/badge/Grok%20bot-skills-000000?logo=x&logoColor=white" alt="Open-FDD Grok bot skills"></a>
@@ -28,9 +28,21 @@ pandas twin of every rule. CI checks that the two give the same results.
 ## Quick start
 
 ```bash
-pip install "open-fdd[oracle]"     # pandas rules
-pip install "open-fdd[duckdb]"     # run the SQL rules on DuckDB
+pip install open-fdd                          # core ECM / ROI calculators
+pip install "open-fdd[oracle]"                  # pandas FDD rules
+pip install "open-fdd[duckdb]"                # SQL rules on DuckDB
+pip install "open-fdd[nf]"                      # read a Normal Framework box
+pip install "open-fdd[rdf]"                     # SPARQL on Turtle exports
+pip install "open-fdd[reporting]"             # DOCX / XLSX engineering findings
+pip install "open-fdd[analytics]"             # motor hours, OAT bins, M&V helpers
+pip install "open-fdd[anomaly]"                 # z-score / STL anomaly screen
+pip install "open-fdd[ml]"                      # ML detectors and LBNL benchmark
+pip install "open-fdd[notebook]"                # parity notebooks API + plots
+pip install "open-fdd[postgres]"                # standalone PostgreSQL parity
+pip install "open-fdd[ecm-web]"                 # optional FastAPI ECM demo UI
 ```
+
+Combine extras: `pip install "open-fdd[oracle,duckdb,nf]"`. Ontology audit extras: `ontology`, `ontology-shacl`, `ontology-align` (see [PyPI agent tools](https://bbartling.github.io/open-fdd/pypi-agent-tools.html)).
 
 ```bash
 python3 -m pytest tests -q         # includes the pandas == SQL parity tests

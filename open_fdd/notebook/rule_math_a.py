@@ -37,6 +37,21 @@ R("AHU-SIMUL",
   r"""c(t)=h(t)>v_{on}\ \land\ k(t)>v_{on}""",
   [("h, k", "heating and cooling valve commands, %"), ("v_{on}", "valve open threshold", "valve_open_pct")])
 
+R("AHU-OA-DMP-POS",
+  "On the air handler, the outdoor-air damper position feedback should follow its command while the supply fan is on. A sustained large gap means a stuck damper, bad actuator or wrong feedback.",
+  r"""c(t)=F\ \land\ \max(d_{cmd},d_{pos})\ge c_{min}\ \land\ \lvert d_{cmd}-d_{pos}\rvert>e""",
+  [("d_{cmd}, d_{pos}", "outdoor-air damper command and position feedback, %"), ("F", "fan on"), ("c_{min}", "ignore command and feedback below this", "command_min"), ("e", "allowed position error", "position_error")])
+
+R("AHU-CLG-VLV-POS",
+  "The cooling valve position feedback should follow its command while the supply fan is on. A sustained large gap means a stuck valve, bad actuator or wrong feedback.",
+  r"""c(t)=F\ \land\ \max(v_{cmd},v_{pos})\ge c_{min}\ \land\ \lvert v_{cmd}-v_{pos}\rvert>e""",
+  [("v_{cmd}, v_{pos}", "cooling valve command and position feedback, %"), ("F", "fan on"), ("c_{min}", "ignore command and feedback below this", "command_min"), ("e", "allowed position error", "position_error")])
+
+R("AHU-HTG-VLV-POS",
+  "The heating valve position feedback should follow its command while the supply fan is on. A sustained large gap means a stuck valve, bad actuator or wrong feedback.",
+  r"""c(t)=F\ \land\ \max(v_{cmd},v_{pos})\ge c_{min}\ \land\ \lvert v_{cmd}-v_{pos}\rvert>e""",
+  [("v_{cmd}, v_{pos}", "heating valve command and position feedback, %"), ("F", "fan on"), ("c_{min}", "ignore command and feedback below this", "command_min"), ("e", "allowed position error", "position_error")])
+
 R("CMD-1",
   "The supply fan command and the proven fan status should agree. A command with no running fan (failed drive, tripped breaker) or a running fan with no command (hand mode, wrong point) is a controls fault.",
   r"""c(t)=\big(u_{cmd}(t)>0.05\big)\ \ne\ \big(s(t)>0.05\big)""",
@@ -115,11 +130,11 @@ R("FC3",
 
 R("FC4",
   "Guideline 36 fault 4. A well-tuned air handler does not keep switching between operating states. Many entries into one state within a clock hour mean the control loops are hunting.",
-  r"""c(t)=\max_{s\in\{1,2,3,4\}}N_s\big(\lfloor t\rfloor_{1\,\mathrm{h}}\big)>N_{max},\qquad s(t)=\begin{cases}0 & \text{fan off (never counted)}\\ 3 & k>0.1\\ 2 & d_{oa}>0.5\\ 4 & h>0\\ 1 & \text{otherwise}\end{cases}""",
-  [("s", "operating state: 1 minimum outdoor air, 2 economizer, 3 mechanical cooling, 4 heating; tested in the order 3, 2, 4, 1"),
-   ("k, d_{oa}, h", "cooling valve, outdoor-air damper and heating valve commands, % (fixed limits 0.1 %, 0.5 % and above 0 %)"),
+  r"""c(t)=\max_{s\in\{1,2,3,4,5\}}N_s\big(\lfloor t\rfloor_{1\,\mathrm{h}}\big)>N_{max},\quad s(t)\in\{0,1,2,3,4,5\}""",
+  [("s", "operating state: 1 minimum outdoor air, 2 economizer only, 3 economizer + mechanical, 4 mechanical only, 5 heating; 0 fan off (not counted)"),
+   ("k, d_{oa}, h", "cooling valve, outdoor-air damper and heating valve commands, %; cooling active at or above clg_inactive_max, heating above htg_on_min, economizer above econ_min_pos"),
    ("N_s(h)", "number of entries into state s during clock hour h: a change into s from the previous run-proven sample"), ("N_{max}", "allowed entries per hour", "delta_os_max")],
-  note="Every sample of an hour with too many entries is a fault sample, and the confirmation time is one hour. The SQL and the pandas twin both count heating as its own operating state, so a unit that toggles heating on and off is flagged by both.", piecewise=True)
+  note="SQL and pandas classify each fan-on sample with the same GL36 state test (the shared fc4_operating_state fragment). Every sample of an hour with too many entries is a fault sample; confirmation is one hour.", piecewise=True)
 
 R("FC5",
   "Guideline 36 fault 5. With the heating valve open, the supply air should be warmer than the mixed air. If it is not, the heating coil, valve, or hot water supply is not delivering.",

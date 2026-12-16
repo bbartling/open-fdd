@@ -2,16 +2,9 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- reset1_sat_oa_reset.sql — SAT SP not tracking OA reset curve
 -- expected = RESET_SAT_AT_REF + RESET_SLOPE * (outdoor_air_intake_temperature - RESET_OAT_REF)
-WITH rp AS (
-  -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
-  -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
-  -- Likewise with no supply-fan status and no supply-fan command bound at all (#1916): the fan state is unknown, never assumed on.
-  SELECT equipment_id,
-    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
-           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) = 0 THEN 1 ELSE 0 END AS no_run_proof
-  FROM history
-  GROUP BY equipment_id
-),
+-- #1998: a constant SAT SP (expanding max−min ≤ RESET_ERR) is "no reset implemented", not a
+-- tracking fault. Once SP has moved by more than RESET_ERR, a later stuck SP still faults.
+WITH {{> run_proof_rp_fan}},
 h AS (
   SELECT
     operating_status,
@@ -19,11 +12,14 @@ h AS (
     timestamp_utc,
     discharge_air_temperature_setpoint,
     outdoor_air_intake_temperature,
-    CASE
-      WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
-      WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
-      ELSE NULL
-    END AS fan_on
+    {{> fan_on_else_null}} AS fan_on,
+    MAX(discharge_air_temperature_setpoint) OVER (
+      PARTITION BY equipment_id ORDER BY timestamp_utc
+      ROWS UNBOUNDED PRECEDING
+    ) - MIN(discharge_air_temperature_setpoint) OVER (
+      PARTITION BY equipment_id ORDER BY timestamp_utc
+      ROWS UNBOUNDED PRECEDING
+    ) AS sat_sp_span
   FROM history
 ),
 base AS (
@@ -34,6 +30,7 @@ base AS (
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
       WHEN discharge_air_temperature_setpoint IS NULL OR outdoor_air_intake_temperature IS NULL THEN 0
+      WHEN sat_sp_span IS NULL OR sat_sp_span <= {{RESET_ERR}} THEN 0
       WHEN abs(discharge_air_temperature_setpoint - ({{RESET_SAT_AT_REF}} + ({{RESET_SLOPE}} / 100.0) * (outdoor_air_intake_temperature - {{RESET_OAT_REF}}))) > {{RESET_ERR}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
@@ -41,73 +38,8 @@ base AS (
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM h
 ),
-elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
-  SELECT
-    stepped.*,
-    CASE
-      WHEN stepped.dt_seconds IS NULL
-        OR stepped.dt_seconds <= 0.0
-        OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
-      THEN 0.0
-      ELSE stepped.dt_seconds
-    END AS held_seconds,
-    CASE
-      WHEN stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0) THEN 1
-      ELSE 0
-    END AS gap_after
-  FROM (
-    SELECT
-      src.*,
-      EXTRACT(EPOCH FROM (
-        LEAD(src.timestamp_utc) OVER (
-          PARTITION BY src.equipment_id ORDER BY src.timestamp_utc
-        ) - src.timestamp_utc
-      )) AS dt_seconds
-    FROM base src
-  ) stepped
-),
-lagged AS (
-  SELECT
-    *,
-    CASE
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-      THEN 0 ELSE 1
-    END AS is_new_streak
-  FROM elapsed_hold
-),
-grp AS (
-  SELECT
-    *,
-    SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
-  FROM lagged
-),
-ranked AS (
-  SELECT
-    *,
-    SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
-      ROWS UNBOUNDED PRECEDING
-    ) AS streak_elapsed
-  FROM grp
-),
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    proof_active,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
-SELECT
-  equipment_id,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN NULL ELSE SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN 0.0 ELSE SUM(held_seconds) / 3600.0 END AS covered_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN 0.0 ELSE SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 END AS active_hours,
-  CASE WHEN (SELECT rpx.no_run_proof FROM rp rpx WHERE rpx.equipment_id = final.equipment_id) = 1 THEN NULL ELSE COALESCE(100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(CASE WHEN proof_active = 1 THEN held_seconds ELSE 0.0 END), 0.0), 0.0) END AS fault_pct
-FROM final
-GROUP BY equipment_id;
+{{> elapsed_hold}},
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed_proof_active}}
+{{> output_gated}}

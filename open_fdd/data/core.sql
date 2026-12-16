@@ -71,38 +71,229 @@ CREATE UNIQUE INDEX IF NOT EXISTS rule_config_one_active ON fdd.rule_config (sit
 -- Activation is one transaction: UPDATE ... SET active = false WHERE (site, rule, scope) AND active; then set the new revision active.
 -- Add application authorization/RLS policies appropriate to your identity system.
 
--- core_version 5 (#1812): rename stored roles through legacy_keys and scale saved fraction tuning once.
--- A second run sees core_version 5 and changes nothing. NF history samples are not rewritten;
--- fdd.point.si_scale carries the 0-1 -> PERCENT change (1 becomes 100, a previous 0.01 becomes 1).
+-- core_version 5 (#1812): rename stored roles through legacy_keys and scale saved fraction
+-- thresholds once. Read-only classification (fdd.core_migration_status) decides which databases
+-- are safe to touch. A point is legacy when its role is still a legacy key, or when a percent
+-- role still has si_scale 0.01 (the pre-v5 percent-to-fraction factor). A role the rename map
+-- never touched is not modern evidence, so a pre-v5 database that already stores that name
+-- stays legacy and the migration still runs.
+-- Modern evidence is positive: a percent role with si_scale 100, or, when schema_version is
+-- at least 6, a percent role with si_scale 1 that is not a legacy key (the current hook writes
+-- si_scale 1 for a percent unit).
+-- A saved percent value in (0, 1] is legacy only when schema_version is below 6 and no modern
+-- point is present. schema_version >= 6, or a modern percent role, leaves 0.5 and 1 alone.
+-- A value above 1 is modern only when no legacy role key and no legacy fraction value is
+-- present, so a pre-v5 mix of 0.05 and 2 stays legacy. On schema_version >= 6 the legacy path
+-- still renames role keys and does not multiply percent tuning.
+-- Empty data is stamped core_version 5 and not rescaled, the same as modern data.
+-- Mixed legacy and modern rows raise and change nothing.
+-- A second run sees core_version >= 5 and changes nothing. NF history samples are not rewritten.
 CREATE TABLE IF NOT EXISTS fdd.schema_meta (
   id integer PRIMARY KEY CHECK (id = 1),
   core_version integer NOT NULL
 );
-INSERT INTO fdd.schema_meta (id, core_version)
-SELECT 1, 4 WHERE NOT EXISTS (SELECT 1 FROM fdd.schema_meta WHERE id = 1);
 
--- A Timescale install may already record openfdd.config schema_version 6 while fdd.schema_meta was never created
--- (core.sql not re-applied after an older jump). Seed meta from the live point rows so the version-5 migration still runs.
-DO $$
+CREATE OR REPLACE FUNCTION fdd.core_migration_status()
+RETURNS TABLE (
+  schema_version integer,
+  core_version integer,
+  point_legacy bigint,
+  point_modern bigint,
+  config_legacy bigint,
+  config_modern bigint,
+  shape text
+)
+LANGUAGE plpgsql
+STABLE
+AS $fn$
+DECLARE
+  legacy_roles text[] :=
+-- <<legacy_roles>>
+ARRAY[
+    'ahu_sat', 'ahu_test_mode_command', 'boiler_run_status', 'boiler_status', 'building_ahu_load_satisfied',
+    'building_air_handling_unit_load_satisfied', 'building_zone_load_satisfied', 'chilled_water_differential_pressure',
+    'chilled_water_differential_pressure_setpoint', 'chilled_water_flow', 'chilled_water_pump_run_status',
+    'chilled_water_return_temperature', 'chilled_water_supply_temperature', 'chilled_water_supply_temperature_setpoint',
+    'chiller_amps', 'chiller_cmd', 'chiller_current', 'chiller_electric_current_magnitude', 'chiller_power',
+    'chiller_run_status', 'chiller_status', 'chw_dp', 'chw_dp_sp', 'chw_flow', 'chw_pump_cmd', 'chw_pump_status',
+    'chw_reset_request_sum', 'chw_return_t', 'chw_supply_sp', 'chw_supply_t', 'clg_available', 'clg_valve_pct',
+    'compressor_run_status', 'compressor_status', 'condenser_water_return_temperature', 'condenser_water_supply_temperature',
+    'control_loop_enabled', 'cooling_air_flow_maximum', 'cooling_air_flow_setpoint', 'cooling_available', 'cooling_coil_entering_temp',
+    'cooling_coil_entering_temperature', 'cooling_coil_leaving_temp', 'cooling_coil_leaving_temperature', 'cooling_sp',
+    'cooling_temperature_setpoint', 'cooling_valve_command', 'cw_pump_cmd', 'cw_return_t', 'cw_supply_t', 'damper_cmd',
+    'damper_command', 'damper_pct', 'discharge_air_damper_position', 'discharge_air_flow', 'discharge_air_volumetric_flow',
+    'duct_static', 'duct_static_pressure', 'duct_static_pressure_reset_request_count', 'duct_static_pressure_setpoint',
+    'duct_static_sp', 'electric_kw', 'electric_kwh', 'equipment_run_proof', 'fan_cmd', 'fan_elec_power', 'fan_power',
+    'fan_status', 'filter_diff_pressure', 'filter_differential_pressure', 'filter_dp', 'flush_mode_command',
+    'freeze_protection_status', 'heating_coil_entering_temp', 'heating_coil_entering_temperature', 'heating_coil_leaving_temp',
+    'heating_coil_leaving_temperature', 'heating_sp', 'heating_temperature_setpoint', 'heating_valve_command',
+    'hot_water_return_temperature', 'hot_water_supply_temperature', 'htg_valve_pct', 'hw_reset_request_sum',
+    'hw_return_t', 'hw_supply_t', 'kwh', 'loop_enabled', 'ma_h', 'mat', 'min_flow_sp', 'minimum_airflow_setpoint',
+    'oa_damper_pct', 'oa_h', 'oa_t', 'occ_mode', 'occupancy_mode', 'outside_air_damper_command', 'outside_air_humidity',
+    'outside_air_relative_humidity', 'outside_air_temperature', 'preheat_leave_t', 'preheat_leaving_air_temperature',
+    'pump_run_status', 'pump_status', 'ra_h', 'rat', 'reheat_valve_command', 'reheat_valve_pct', 'reheat_valve_position',
+    'return_air_damper_command', 'return_air_damper_position', 'return_fan', 'run_proof', 'run_status', 'sa_h',
+    'sat', 'sat_sp', 'smoke_alarm_status', 'static_reset_request', 'supply_air_relative_humidity', 'supply_fan_power',
+    'supply_fan_run_status', 'terminal_units_total_airflow', 'tower_fan_cmd', 'utility_electric_energy', 'vav_discharge_t',
+    'vav_inlet_t', 'vav_max_cooling_mode_command', 'vav_total_flow', 'weather_service_outside_air_dewpoint_temperature',
+    'weather_service_outside_air_relative_humidity', 'weather_service_outside_air_temperature', 'weather_service_outside_air_wetbulb_temperature',
+    'web_oa_dp', 'web_oa_h', 'web_oa_t', 'web_wb_t', 'zone_air_co2_concentration', 'zone_air_temp_sp', 'zone_air_volumetric_flow',
+    'zone_airflow', 'zone_airflow_setpoint', 'zone_airflow_sp', 'zone_co2', 'zone_flow', 'zone_rh', 'zone_t'
+  ]
+-- <<end legacy_roles>>
+;
+  percent_roles text[] :=
+-- <<percent_roles>>
+ARRAY['cooling_valve_position', 'cooling_valve_position_command', 'damper_position', 'damper_position_command', 'heating_valve_position', 'heating_valve_position_command', 'outdoor_air_intake_damper_position', 'outdoor_air_intake_damper_position_command', 'return_damper_position', 'return_damper_position_command', 'supply_fan_speed_command', 'terminal_unit_heating_valve_position_command']
+-- <<end percent_roles>>
+;
+  percent_keys text[] :=
+-- <<percent_keys>>
+ARRAY['always_on_pct', 'clg_full_min', 'clg_inactive_max', 'clg_on_min', 'clg_open_min', 'command_min', 'damper_closed_max', 'damper_low', 'econ1_damper_max', 'econ2_damper', 'econ3_damper_hi', 'econ6_damper_max', 'econ7_damper_min', 'econ_full_open', 'econ_min_pos', 'eps_airflow', 'eps_vfd_spd', 'full_open_pct', 'htg_full_min', 'htg_on_min', 'htg_open_min', 'min_oa_frac', 'mode_valve_min', 'null_fraction', 'oa_damper_econ_low', 'position_error', 'reheat_cmd', 'reheat_pct', 'reset_slope', 'valve_open', 'valve_open_pct', 'valve_shut']
+-- <<end percent_keys>>
+;
+  v_schema integer;
+  v_core integer;
+  v_point_legacy bigint := 0;
+  v_point_modern bigint := 0;
+  v_config_legacy bigint := 0;
+  v_config_modern bigint := 0;
+  v_shape text;
 BEGIN
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'fdd' AND table_name = 'point')
-     AND NOT EXISTS (SELECT 1 FROM fdd.schema_meta WHERE id = 1) THEN
-    INSERT INTO fdd.schema_meta (id, core_version)
-    SELECT 1, CASE
-      WHEN EXISTS (SELECT 1 FROM fdd.point WHERE role IN ('ahu_sat', 'SAT', 'SAT-SP', 'SAT-SP-1') LIMIT 1) THEN 4
-      ELSE 5
-    END;
+  -- Read-only. Missing relations contribute no rows; this function never writes.
+  IF to_regclass('openfdd.config') IS NOT NULL THEN
+    EXECUTE $q$SELECT (value #>> '{}')::integer FROM openfdd.config WHERE key = 'schema_version'$q$
+      INTO v_schema;
   END IF;
-END $$;
+  IF to_regclass('fdd.schema_meta') IS NOT NULL THEN
+    EXECUTE 'SELECT core_version FROM fdd.schema_meta WHERE id = 1' INTO v_core;
+  END IF;
+  IF to_regclass('fdd.point') IS NOT NULL THEN
+    EXECUTE $point$
+-- <<point_shape>>
+SELECT
+  count(*) FILTER (WHERE is_legacy)::bigint AS point_legacy,
+  count(*) FILTER (WHERE is_modern)::bigint AS point_modern
+FROM (
+  SELECT
+    (
+      role = ANY ($1::text[])
+      OR (
+        role = ANY ($2::text[])
+        AND abs(si_scale - 0.01) < 1e-9
+      )
+    ) AS is_legacy,
+    (
+      (
+        role = ANY ($2::text[])
+        AND abs(si_scale - 100) < 1e-6
+      )
+      OR (
+        COALESCE($3::integer, 0) >= 6
+        AND role = ANY ($2::text[])
+        AND NOT (role = ANY ($1::text[]))
+        AND abs(si_scale - 1) < 1e-9
+      )
+    ) AS is_modern
+  FROM fdd.point
+) AS s
+-- <<end point_shape>>
+$point$
+    USING legacy_roles, percent_roles, v_schema
+    INTO v_point_legacy, v_point_modern;
+  END IF;
+  IF to_regclass('fdd.rule_config') IS NOT NULL THEN
+    EXECUTE $config$
+-- <<config_shape>>
+SELECT
+  count(*) FILTER (WHERE legacy_hit)::bigint AS config_legacy,
+  count(*) FILTER (WHERE modern_hit)::bigint AS config_modern
+FROM (
+  SELECT
+    (
+      EXISTS (
+        SELECT 1
+          FROM jsonb_each(COALESCE(c.parameters -> 'roles', '{}'::jsonb)) AS r(key, value)
+         WHERE r.key = ANY ($1::text[])
+      )
+      OR (
+        NOT (COALESCE($3::integer, 0) >= 6 OR COALESCE($4::bigint, 0) > 0)
+        AND EXISTS (
+          SELECT 1
+            FROM jsonb_each(c.parameters) AS e(key, value)
+           WHERE e.key = ANY ($2::text[])
+             AND jsonb_typeof(e.value) = 'number'
+             AND (e.value #>> '{}')::double precision > 1e-12
+             AND (e.value #>> '{}')::double precision <= 1
+        )
+      )
+    ) AS legacy_hit,
+    (
+      COALESCE($5::bigint, 0) = 0
+      AND NOT EXISTS (
+        SELECT 1
+          FROM fdd.rule_config AS c2,
+               jsonb_each(COALESCE(c2.parameters -> 'roles', '{}'::jsonb)) AS r(key, value)
+         WHERE r.key = ANY ($1::text[])
+      )
+      AND NOT (
+        NOT (COALESCE($3::integer, 0) >= 6 OR COALESCE($4::bigint, 0) > 0)
+        AND EXISTS (
+          SELECT 1
+            FROM fdd.rule_config AS c3,
+                 jsonb_each(c3.parameters) AS e(key, value)
+           WHERE e.key = ANY ($2::text[])
+             AND jsonb_typeof(e.value) = 'number'
+             AND (e.value #>> '{}')::double precision > 1e-12
+             AND (e.value #>> '{}')::double precision <= 1
+        )
+      )
+      AND EXISTS (
+        SELECT 1
+          FROM jsonb_each(c.parameters) AS e(key, value)
+         WHERE e.key = ANY ($2::text[])
+           AND jsonb_typeof(e.value) = 'number'
+           AND (e.value #>> '{}')::double precision > 1
+      )
+    ) AS modern_hit
+  FROM fdd.rule_config AS c
+  WHERE c.parameters <> '{}'::jsonb
+) AS s
+-- <<end config_shape>>
+$config$
+    USING legacy_roles, percent_keys, v_schema, v_point_modern, v_point_legacy
+    INTO v_config_legacy, v_config_modern;
+  END IF;
+  v_shape := CASE
+    WHEN v_point_legacy = 0 AND v_point_modern = 0 AND v_config_legacy = 0 AND v_config_modern = 0 THEN 'empty'
+    WHEN (v_point_legacy > 0 OR v_config_legacy > 0) AND (v_point_modern > 0 OR v_config_modern > 0) THEN 'mixed'
+    WHEN v_point_legacy > 0 OR v_config_legacy > 0 THEN 'legacy'
+    ELSE 'modern'
+  END;
+  RETURN QUERY
+  SELECT v_schema, v_core, v_point_legacy, v_point_modern, v_config_legacy, v_config_modern, v_shape;
+END
+$fn$;
 
 DO $$
 DECLARE
-  ver integer;
+  st record;
   percent_roles text[] := ARRAY['cooling_valve_position', 'cooling_valve_position_command', 'damper_position', 'damper_position_command', 'heating_valve_position', 'heating_valve_position_command', 'outdoor_air_intake_damper_position', 'outdoor_air_intake_damper_position_command', 'return_damper_position', 'return_damper_position_command', 'supply_fan_speed_command', 'terminal_unit_heating_valve_position_command'];
   percent_keys text[] := ARRAY['always_on_pct', 'clg_full_min', 'clg_inactive_max', 'clg_on_min', 'clg_open_min', 'command_min', 'damper_closed_max', 'damper_low', 'econ1_damper_max', 'econ2_damper', 'econ3_damper_hi', 'econ6_damper_max', 'econ7_damper_min', 'econ_full_open', 'econ_min_pos', 'eps_airflow', 'eps_vfd_spd', 'full_open_pct', 'htg_full_min', 'htg_on_min', 'htg_open_min', 'min_oa_frac', 'mode_valve_min', 'null_fraction', 'oa_damper_econ_low', 'position_error', 'reheat_cmd', 'reheat_pct', 'reset_slope', 'valve_open', 'valve_open_pct', 'valve_shut'];
 BEGIN
-  SELECT core_version INTO ver FROM fdd.schema_meta WHERE id = 1;
-  IF ver >= 5 THEN
+  SELECT * INTO st FROM fdd.core_migration_status();
+  IF st.core_version IS NOT NULL AND st.core_version >= 5 THEN
+    RETURN;
+  END IF;
+  IF st.shape = 'mixed' THEN
+    RAISE EXCEPTION
+      'fdd core migration refused: mixed legacy and modern rows (schema_version %, core_version %, point_legacy %, point_modern %, config_legacy %, config_modern %). core.sql will not rescale. Repair the rows, or set fdd.schema_meta.core_version to 5 when the stored values are already percent, then re-apply core.sql.',
+      st.schema_version, st.core_version, st.point_legacy, st.point_modern, st.config_legacy, st.config_modern
+      USING ERRCODE = 'data_exception';
+  END IF;
+  IF st.shape IN ('modern', 'empty') THEN
+    INSERT INTO fdd.schema_meta (id, core_version) VALUES (1, 5)
+    ON CONFLICT (id) DO UPDATE SET core_version = EXCLUDED.core_version;
     RETURN;
   END IF;
 
@@ -429,6 +620,9 @@ BEGIN
          e.key,
          CASE
            WHEN e.key = ANY(percent_keys) AND jsonb_typeof(e.value) = 'number'
+             AND (st.schema_version IS NULL OR st.schema_version < 6)
+             AND (e.value #>> '{}')::double precision > 1e-12
+             AND (e.value #>> '{}')::double precision <= 1
              THEN to_jsonb((e.value #>> '{}')::double precision * 100)
            WHEN e.key = 'roles' AND jsonb_typeof(e.value) = 'object' THEN (
              SELECT COALESCE(jsonb_object_agg(COALESCE(m.role, r.key), r.value), '{}'::jsonb)
@@ -591,5 +785,6 @@ BEGIN
      )
    WHERE c.parameters <> '{}'::jsonb;
 
-  UPDATE fdd.schema_meta SET core_version = 5 WHERE id = 1;
+  INSERT INTO fdd.schema_meta (id, core_version) VALUES (1, 5)
+  ON CONFLICT (id) DO UPDATE SET core_version = EXCLUDED.core_version;
 END $$;

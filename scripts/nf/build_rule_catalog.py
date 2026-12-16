@@ -54,7 +54,9 @@ def build() -> dict:
         rule_id: [sql_role_by_name[name] for name in names]
         for rule_id, names in sweep_roles.items()
     }
-    contract_roles = {r["role"]: r.get("haystack") for r in json.loads((ROOT / "roles/openfdd-roles.json").read_text(encoding="utf-8"))["roles"]}
+    roles_doc = json.loads((ROOT / "roles/openfdd-roles.json").read_text(encoding="utf-8"))
+    contract_roles = {r["role"]: r.get("haystack") for r in roles_doc["roles"]}
+    equip_marker_implies = (roles_doc.get("haystack") or {}).get("equip_marker_implies") or {}
     kinds = json.loads((ROOT / "sql/fdd/equipment_kinds.json").read_text(encoding="utf-8"))
     kinds.pop("_doc", None)
     registry = yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))
@@ -117,6 +119,7 @@ def build() -> dict:
         "source": ["sql/fdd/registry.yaml", "sql/fdd/role_map.json", "sql/fdd/input_contract.json",
                    "open_fdd/data/sensor_sweep_roles.json", "roles/openfdd-roles.json", "sql/fdd/equipment_kinds.json", "sql/fdd/run_proof.json"],
         "equipment_kinds": kinds,
+        "equip_marker_implies": equip_marker_implies,
         "roles": roles,
         "sensor_sweep_roles": sensor_sweep_roles,
         "operating_status": operating_status,

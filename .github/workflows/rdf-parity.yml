@@ -1,6 +1,6 @@
 # rdflib vs the Node SPARQL hook on fixed fixtures, plus the vendored OntoEnv closure.
 # The hook does not run SHACL. Shifty on a small fixture is the reference verdict.
-# Called from parity-stress.yml and on pull requests into master or release/*.
+# Called from parity-stress.yml and on pull requests into master.
 
 name: RDF parity
 
@@ -8,9 +8,14 @@ on:
   pull_request:
     branches:
       - master
-      - "release/**"
   workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        description: Git ref to check out (workflow_call only)
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -27,6 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # Caller event is schedule/workflow_dispatch (not workflow_call); honor inputs.ref when set.
+          ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
           persist-credentials: false
 
       - uses: actions/setup-node@v7

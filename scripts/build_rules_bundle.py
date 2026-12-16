@@ -19,6 +19,7 @@ Bundle layout (every text file LF, UTF-8):
     schema/core.duckdb.sql     the same tables for DuckDB (jsonb -> JSON, no identity, no partial index)
     schema/input_sample.sql    fdd.input_sample reference table (the column signature of input_contract.json "sources")
     schema/inputs.sql          the tables the rules read: history, weather, sensor_history, ... (input_contract.sql)
+    schema/fault_correlation.sql  post-rule overlap links (sql/fdd/fault_correlation.sql); not a rule and not a mask
     roles/openfdd-roles.json   the canonical role vocabulary the input names and units come from (unchanged bytes)
     templates/...              the unrendered templates and their renderer at their repo paths, for hosts that
                                re-render with other parameters: python templates/sql/fdd/render_rule.py FC1 --params '{}'
@@ -41,6 +42,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "nf"))
 import docs_units  # noqa: E402  (stdlib-only shared parity facts)
+sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+import render_rule  # noqa: E402  (the one rule loader; the zip ships it and what it reads)
 
 PACK_PG = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
 CATALOG = ROOT / "sql" / "fdd" / "generated" / "fdd-catalog.json"
@@ -53,10 +56,12 @@ DUCK_HELPERS = ROOT / "sql" / "fdd" / "duckdb" / "duckdb_helpers.sql"
 VERSION_FILE = ROOT / "VERSION"
 DIST = ROOT / "dist"
 # What sql/fdd/render_rule.py reads, shipped at the same relative paths under templates/.
-TEMPLATE_FILES = ["sql/fdd/render_rule.py", "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
+# The loader (render_rule.py) names its own rule-source glob and extra files, so the zip cannot drift from it.
+TEMPLATE_FILES = ["sql/fdd/render_rule.py", "sql/fdd/hold_asof_fragments.py", *render_rule.LOADER_FILES, "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
                   "sql/fdd/role_map.json", "open_fdd/rules/sensor_sweep_catalog.py", "open_fdd/analytics/zone_band.py",
-                  "open_fdd/data/sensor_sweep_roles.json", "open_fdd/data/sensor_sweep_limits.json"]
-TEMPLATE_GLOB = "sql/fdd/postgres/rules/*.sql"
+                  "open_fdd/data/sensor_sweep_roles.json", "open_fdd/data/sensor_sweep_limits.json",
+                  "open_fdd/data/sv_flatline_control_map.json"]
+TEMPLATE_GLOB = render_rule.RULE_SOURCE_GLOB
 
 MANIFEST_VERSION = 2
 CONFIRM_MIN_DEFAULT = 15
@@ -69,7 +74,8 @@ CORE_DUCKDB_SUBS = [
     (r"\bjsonb\b", "JSON"),
     (r" GENERATED ALWAYS AS IDENTITY", ""),
     (r"CREATE UNIQUE INDEX IF NOT EXISTS rule_config_one_active [^\n]*\n", ""),
-    # Postgres migration (core_version 5). A fresh DuckDB schema already uses the role names, so the block is not loaded.
+    # Postgres migration status function and the core_version 5 block. A fresh DuckDB schema already uses the role names.
+    (r"CREATE OR REPLACE FUNCTION fdd\.core_migration_status\(\)[\s\S]*?\n\$fn\$;\n", ""),
     (r"DO \$\$[\s\S]*?END \$\$;\n", ""),
 ]
 SQL_TYPE = {"text": "text", "timestamp": "timestamptz", "double": "double precision"}
@@ -209,7 +215,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
             "confirm_min": confirm_min,
             "confirm_min_tunable": "confirm_seconds" in cat.get("parameters", {}),
             "output_columns": prule["output_columns"],
-            "template": f"templates/sql/fdd/postgres/rules/{cat['sql_file']}",
+            "template": f"templates/{render_rule.RULES_REL}/{cat['sql_file']}",
             "dialects": {
                 "postgresql": {"file": pg_path, "helpers": uses_helpers},
                 "timescaledb": {"file": pg_path, "helpers": uses_helpers},
@@ -226,6 +232,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
     files["schema/core.duckdb.sql"] = core_duckdb(core)
     files["schema/input_sample.sql"] = input_sample_sql(contract)
     files["schema/inputs.sql"] = _text(CONTRACT_SQL)
+    files["schema/fault_correlation.sql"] = _text(ROOT / "sql" / "fdd" / "fault_correlation.sql")
     for rel in TEMPLATE_FILES + sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob(TEMPLATE_GLOB)):
         files[f"templates/{rel}"] = _text(ROOT / rel)
     # The canonical role vocabulary itself, byte for byte (its sha256 is in "files" like every other entry).
@@ -255,6 +262,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
         "sqlite_udfs": [],
         "schema": {"core": "schema/core.sql", "core_duckdb": "schema/core.duckdb.sql",
                    "input_sample": "schema/input_sample.sql", "inputs": "schema/inputs.sql",
+                   "fault_correlation": "schema/fault_correlation.sql",
                    "helpers": {"postgresql": "helpers/postgres.sql", "timescaledb": "helpers/postgres.sql",
                                "duckdb": "helpers/duckdb.sql"}},
         "input_tables": pg["contract"],

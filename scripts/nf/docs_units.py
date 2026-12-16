@@ -277,6 +277,12 @@ OUTPUT_COLUMNS = {
     "comfort_pct": ("%", "share of assessed time inside the comfort band"),
     "series_id": ("-", "assessed sensor series"),
     "sensor_role": ("-", "Haystack role of the sensor"),
+    "subject_point_id": (
+        "-",
+        "NF uuid of the physical point the rule assessed (outdoor-air binding for OAT-METEO); "
+        "when no input_point binding exists, parity fixtures and SQL fall back to equipment_id (e.g. oat-AHU-1), not a uuid",
+    ),
+    "shared_point": ("0/1", "1 when more than one equipment_id binds the same subject_point_id (#1949)"),
     "covered_hours": ("h", "time with data the rule could read (data coverage)"),
     "active_hours": ("h", "covered time while the run proof was on (the fault_pct denominator of gated rules, #1631)"),
     "status": ("-", "assessment status text"),

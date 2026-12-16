@@ -85,7 +85,7 @@ def test_every_code_cell_compiles_without_warnings(built):
             if cell.cell_type == "code":
                 compile_clean(code_of(cell), f"{path.name} cell {i}")
                 n += 1
-    assert n > 400
+    assert n > 180   # one merged cell per rule (math, side_by_side, compare, plot)
 
 
 def test_notebooks_need_no_checkout(built):
@@ -93,7 +93,12 @@ def test_notebooks_need_no_checkout(built):
     for path in sorted(built.glob("*.ipynb")):
         cells = nbformat.read(path, as_version=4).cells
         code = [c for c in cells if c.cell_type == "code"]
-        assert code[0].source.startswith('%pip install -q "open-fdd[notebook]"'), path.name
+        pip = [c for c in code if c.source.lstrip().startswith("%pip")]
+        assert len(pip) == 1, path.name
+        assert pip[0].source.startswith('%pip install'), path.name
+        assert "open-fdd[notebook]>=4.6.1" in pip[0].source, path.name
+        md = "\n".join(c.source for c in cells if c.cell_type == "markdown")
+        assert "4.6.1" in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
         assert "from open_fdd import notebook as nb" in text
         for bad in ("sys.path", "examples/notebooks", "../", "nbhelpers", "analytics_helpers", "tests/"):
@@ -110,7 +115,7 @@ def test_package_modules_compile_without_warnings():
 
 def test_generator_self_checks_pass(gen):
     fam = gen.self_checks()
-    assert sum(len(v) for v in fam.values()) == 89
+    assert sum(len(v) for v in fam.values()) == 92
 
 
 def test_default_render_equals_the_shipped_sql():
@@ -138,6 +143,91 @@ def test_tuning_changes_the_sql_and_rejects_bad_keys():
         nb.rule("FC15", tuning={"confirm_min": 10_000})
     with pytest.raises(KeyError):
         nb.rule("NO-SUCH-RULE")
+
+
+def test_sv_stale_stale_after_hours_tuning_renders_seconds():
+    """SV-STALE is the only sensor sweep whose algorithm view accepts ``stale_after_hours``."""
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import render
+
+    base = str(nb.rule("SV-STALE").algorithm_sql)
+    tuned = str(nb.rule("SV-STALE", tuning={"stale_after_hours": 1.0}).algorithm_sql)
+    assert "1800.0 /* STALE_AFTER_SECONDS */" in base
+    assert "3600.0 /* STALE_AFTER_SECONDS */" in tuned
+    assert "3600" in render.render_sql("SV-STALE", {"stale_after_hours": 1.0})
+    with pytest.raises(ValueError):
+        nb.rule("SV-RANGE", tuning={"confirm_min": 1})
+
+
+def test_algorithm_sql_expands_fragments_without_markers():
+    """Notebooks show runnable algorithm SQL: includes expanded, no template markers (#2036)."""
+    from open_fdd import notebook as nb
+
+    for rid in ("FC15", "FCU-CLG-COIL"):
+        alg = str(nb.rule(rid).algorithm_sql)
+        assert "{{>" not in alg
+        assert "-- include:" not in alg
+        assert "/* CONFIRM" in alg or "/* confirm" in alg.lower() or "rule_params" not in alg
+    for rid in ("SV-RANGE", "SV-STALE", "SV-RATE"):
+        sweep = str(nb.rule(rid).algorithm_sql)
+        assert "{{>" not in sweep
+        assert "{{" not in sweep, rid
+        assert "-- include:" not in sweep
+        assert any(x in sweep for x in ("valid AS", "sensor_series AS", "scored AS")), rid
+
+
+def test_every_algorithm_sql_parses_in_duckdb():
+    """Displayed SQL must parse (no double WITH); execution uses the pack, not this view."""
+    import duckdb
+
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import _data
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+    from open_fdd.parity import generate
+
+    ds = generate(seed=1, equips=1, days=1, profile="basic")
+    adapter = DuckDBAdapter()
+    adapter.load(ds)
+    conn = adapter._conn
+    fails = []
+    for rid in _data.rule_ids():
+        sql = str(nb.rule(rid).algorithm_sql).strip().rstrip(";")
+        try:
+            conn.execute(f"EXPLAIN {sql}")
+        except Exception as exc:
+            fails.append(f"{rid}: {exc}")
+    assert not fails, "algorithm_sql parse failures:\n" + "\n".join(fails[:12])
+
+
+def test_executed_rule_cells_emit_plot_png(gen, tmp_path, monkeypatch):
+    """Plot cells must leave image/png outputs when executed with the inline backend."""
+    pytest.importorskip("matplotlib_inline")
+    pytest.importorskip("nbconvert")
+    pytest.importorskip("ipykernel")
+    pytest.importorskip("jupyter_client")
+    import nbformat
+    from nbconvert.preprocessors import ExecutePreprocessor
+
+    monkeypatch.setenv("MPLBACKEND", "module://matplotlib_inline.backend_inline")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH", "")) if p))
+    from open_fdd.notebook import _data
+
+    gen.self_checks()
+    fam = gen.family_rules(_data.rule_ids())
+    nb = gen.fault_notebook("operation", ["SHORT-CYCLE"])
+    for cell in nb.cells:
+        if cell.cell_type == "code":
+            cell.source = cell.source.replace("days=7", "days=2")
+            if cell.source.lstrip().startswith("%pip"):
+                cell.source = "pass"
+    work = tmp_path / "nb"
+    work.mkdir()
+    ExecutePreprocessor(timeout=300, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(work)}})
+    plot_cells = [c for c in nb.cells if c.cell_type == "code" and "res.plot()" in c.source]
+    assert plot_cells
+    for cell in plot_cells:
+        imgs = [o for o in cell.get("outputs", []) if o.get("data", {}).get("image/png")]
+        assert imgs, "plot cell produced no image/png output"
 
 
 def test_package_copies_and_tables_are_current():
@@ -174,7 +264,7 @@ def test_a_tiny_notebook_executes_end_to_end(gen, tmp_path, monkeypatch):
     for cell in nb.cells:
         if cell.cell_type == "code":
             cell.source = cell.source.replace("equips=2, days=7", "equips=1, days=1")
-            if cell.source.startswith("%pip"):
+            if cell.source.lstrip().startswith("%pip"):
                 cell.source = "pass"           # the kernel runs this checkout through PYTHONPATH; the package is not installed from an index here
     nbformat.validate(nb)
     work = tmp_path / "outside"

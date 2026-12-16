@@ -62,6 +62,11 @@
    "equip"
   ]
  },
+ "equip_marker_implies": {
+  "vav": [
+   "airTerminalUnit"
+  ]
+ },
  "roles": {
   "air_handling_unit_discharge_air_temperature": {
    "name": "air_handling_unit_discharge_air_temperature",
@@ -328,6 +333,17 @@
    ],
    "binding_scope": "own",
    "scale": "boolean"
+  },
+  "cooling_valve_position": {
+   "name": "cooling_valve_position",
+   "classes": [],
+   "markers": [
+    "cool",
+    "valve",
+    "sensor"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
   },
   "cooling_valve_position_command": {
    "name": "cooling_valve_position_command",
@@ -622,6 +638,23 @@
    "binding_scope": "own",
    "scale": "DEG_C"
   },
+  "heating_valve_position": {
+   "name": "heating_valve_position",
+   "classes": [],
+   "markers": [
+    "heat",
+    "valve",
+    "sensor"
+   ],
+   "forbid": [
+    "reheat"
+   ],
+   "equip_forbid": [
+    "airTerminalUnit"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
+  },
   "heating_valve_position_command": {
    "name": "heating_valve_position_command",
    "classes": [
@@ -636,6 +669,9 @@
    ],
    "forbid": [
     "reheat"
+   ],
+   "equip_forbid": [
+    "airTerminalUnit"
    ],
    "binding_scope": "own",
    "scale": "PERCENT"
@@ -722,6 +758,22 @@
    "markers": [],
    "binding_scope": "derived",
    "scale": "boolean"
+  },
+  "outdoor_air_intake_damper_position": {
+   "name": "outdoor_air_intake_damper_position",
+   "classes": [
+    "outside-damper-sensor"
+   ],
+   "markers": [
+    "outside",
+    "damper",
+    "sensor"
+   ],
+   "optional": [
+    "air"
+   ],
+   "binding_scope": "own",
+   "scale": "PERCENT"
   },
   "outdoor_air_intake_damper_position_command": {
    "name": "outdoor_air_intake_damper_position_command",
@@ -1083,11 +1135,21 @@
   "terminal_unit_heating_valve_position_command": {
    "name": "terminal_unit_heating_valve_position_command",
    "classes": [
-    "reheat-cmd"
+    "reheat-cmd",
+    "hot-water-heat-valve-cmd",
+    "discharge-hot-water-heat-valve-cmd",
+    "discharge-steam-heat-valve-cmd"
    ],
    "markers": [
     "reheat",
     "cmd"
+   ],
+   "alt_markers": [
+    [
+     "heat",
+     "valve",
+     "cmd"
+    ]
    ],
    "equip_markers": [
     "airTerminalUnit"
@@ -2070,7 +2132,8 @@
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status",
-    "outdoor_air_intake_minimum"
+    "outdoor_air_intake_minimum",
+    "outdoor_air_intake_damper_position_command"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 600,
@@ -2078,6 +2141,7 @@
     "require_run_proof": 1.0,
     "oa_min_pct": 21.0,
     "oa_min_margin_pct": 5.0,
+    "min_oa_damper_pct": 15.0,
     "oat_rat_delta_min": 1.222222,
     "confirm_seconds": 600
    },
@@ -2167,6 +2231,14 @@
     "zone_air_relative_humidity",
     "mixed_air_relative_humidity",
     "discharge_air_relative_humidity",
+    "discharge_air_temperature_setpoint",
+    "zone_air_temperature_setpoint",
+    "supply_chilled_water_temperature_setpoint",
+    "cooling_valve_position_command",
+    "heating_valve_position_command",
+    "outdoor_air_intake_damper_position_command",
+    "terminal_unit_heating_valve_position_command",
+    "damper_position_command",
     "supply_fan_operating_status",
     "supply_fan_command",
     "pump_operating_status",
@@ -2180,7 +2252,9 @@
    "parameters": {
     "require_run_proof": 1.0,
     "flatline_tol": 0.055556,
-    "flatline_hours": 1.0
+    "flatline_hours": 1.0,
+    "track_tol": 0.5,
+    "actuator_move": 2.0
    },
    "operating_status": "gated"
   },
@@ -2369,7 +2443,10 @@
    "parameters": {
     "require_run_proof": 1.0,
     "confirm_seconds": 3600.0,
-    "delta_os_max": 5.0
+    "delta_os_max": 5.0,
+    "econ_min_pos": 5.0,
+    "clg_inactive_max": 10.0,
+    "htg_on_min": 1.0
    },
    "operating_status": "gated"
   },
@@ -2544,8 +2621,7 @@
    ],
    "required_roles": [
     "discharge_air_static_pressure",
-    "discharge_air_static_pressure_setpoint",
-    "supply_fan_command"
+    "discharge_air_static_pressure_setpoint"
    ],
    "optional_roles": [
     "supply_fan_operating_status",
@@ -2777,7 +2853,8 @@
     "supply_fan_operating_status",
     "supply_fan_command",
     "operating_status",
-    "outdoor_air_intake_minimum"
+    "outdoor_air_intake_minimum",
+    "outdoor_air_intake_damper_position_command"
    ],
    "unmapped_roles": [],
    "confirm_seconds": 900,
@@ -2786,9 +2863,85 @@
     "confirm_seconds": 900.0,
     "min_oa_frac": 15.0,
     "oa_min_margin_pct": 5.0,
+    "min_oa_damper_pct": 15.0,
     "oat_rat_guard": 1.222222
    },
    "operating_status": "gated"
+  },
+  {
+   "id": "AHU-OA-DMP-POS",
+   "description": "OA damper command/feedback mismatch",
+   "sql_file": "ahu_oa_damper_pos.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "outdoor_air_intake_damper_position_command",
+    "outdoor_air_intake_damper_position"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "command_min": 15.0,
+    "position_error": 15.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
+  },
+  {
+   "id": "AHU-CLG-VLV-POS",
+   "description": "Cooling valve command/feedback mismatch",
+   "sql_file": "ahu_clg_valve_pos.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "cooling_valve_position_command",
+    "cooling_valve_position"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "command_min": 15.0,
+    "position_error": 15.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
+  },
+  {
+   "id": "AHU-HTG-VLV-POS",
+   "description": "Heating valve command/feedback mismatch",
+   "sql_file": "ahu_htg_valve_pos.sql",
+   "priority": "P1",
+   "equipment_kinds": [
+    "ahu"
+   ],
+   "required_roles": [
+    "heating_valve_position_command",
+    "heating_valve_position"
+   ],
+   "optional_roles": [
+    "supply_fan_operating_status",
+    "supply_fan_command"
+   ],
+   "unmapped_roles": [],
+   "confirm_seconds": 900,
+   "parameters": {
+    "command_min": 15.0,
+    "position_error": 15.0
+   },
+   "operating_status": "exempt",
+   "run_proof_note": "fan-gated screening; supply_fan_operating_status or supply_fan_command optional"
   },
   {
    "id": "DMP-1",
@@ -3075,7 +3228,7 @@
   },
   {
    "id": "RESET-1",
-   "description": "SAT reset not tracking outdoor air",
+   "description": "SAT reset not tracking outdoor air (constant SP = no reset; #1998)",
    "sql_file": "reset1_sat_oa_reset.sql",
    "priority": "P0",
    "equipment_kinds": [

@@ -1,4 +1,7 @@
-"""#1910: FC7, ECON-1, ECON-5, ECON-6, CHW-3 and CW-OPT-1 wait the 600 s startup holdoff pandas applies (SQL had none).
+"""#1910: startup holdoff in SQL for rules that pandas already gates with RULE_GATES.
+
+FC7, ECON-1, ECON-5, ECON-6, CHW-3 and CW-OPT-1 landed in #1942. CW-APR-1, CW-FAN-1 and VAV-REHEAT
+complete the list: their SQL now has the same `started` / `startup_ok` window.
 
 A hand-built series holds each rule's fault condition for hours. In the fan-start case the fan (or pump) is off for the
 first hour, then on: the first 600 s after the start do not count. In the series-start case it is on from the first
@@ -31,8 +34,25 @@ FAULT = {
     "ECON-6": dict(outdoor_air_intake_damper_position_command=100, weather_service_air_temperature=-10.0),
     "CHW-3": dict(supply_chilled_water_temperature=12.0, supply_chilled_water_temperature_setpoint=7.0),
     "CW-OPT-1": dict(supply_condenser_water_temperature=5.0, weather_service_air_wet_bulb_temperature=20.0),
+    # #1910 remaining three: hydronic proof (CW) or supply fan (VAV), same 600 s holdoff
+    "CW-APR-1": dict(
+        supply_condenser_water_temperature=30.0,
+        weather_service_air_wet_bulb_temperature=10.0,
+        cooling_tower_fan_command=1.0,
+    ),
+    "CW-FAN-1": dict(
+        supply_condenser_water_temperature=30.0,
+        weather_service_air_wet_bulb_temperature=10.0,
+        cooling_tower_fan_command=1.0,
+    ),
+    "VAV-REHEAT": dict(
+        terminal_unit_heating_valve_position_command=70.0,
+        terminal_unit_discharge_air_temperature=15.5,
+        terminal_unit_inlet_air_temperature=15.0,
+        discharge_air_volume_flow_rate=50.0,
+    ),
 }
-HYDRONIC = {"CHW-3", "CW-OPT-1"}
+HYDRONIC = {"CHW-3", "CW-OPT-1", "CW-APR-1", "CW-FAN-1"}
 
 
 def _dataset(rule, off_rows, **extra):

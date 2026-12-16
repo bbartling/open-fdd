@@ -52,6 +52,8 @@ OUT_DIR = SQL_DIR / "generated"
 #: Byte-identical copies shipped by the NF app (the plugin reads its own tree).
 COPY_DIRS = (ROOT / "nf-app" / "rules",)
 POLL_SECONDS = 300
+#: Exact rule IDs that must produce a chart timeline, and why each other rule has none (5.1.1).
+TIMELINE_PIN = SQL_DIR / "timeline_pin.json"
 
 sys.path.insert(0, str(SQL_DIR))
 import render_rule  # noqa: E402
@@ -341,20 +343,28 @@ def build_timeline_pg(pg_sql):
     #1631: a run-proof gated rule (an ``rp`` CTE with ``no_run_proof``) leaves equipment with no proof bound out of its
     timeline, the same answer as its summary row (SKIPPED: fault_hours NULL, covered_hours 0), instead of a timeline of
     held, never-confirmed rows that reads as assessed.
+    #2008 Option A: the same filter for ``skip.skip_equipment`` (a required role NULL on every row of the equipment).
     """
     tl = _build_timeline_pg(pg_sql)
-    if not re.search(r"\bno_run_proof\b", pg_sql) or not re.search(r"\brp AS \(", strip_comments(pg_sql)):
-        return tl
     last = tl.rstrip().rfind("\nSELECT ")
+    if last < 0:
+        return tl
     head, sel = tl[:last + 1], tl[last + 1:]
     col = "f.equipment_id" if re.search(r"\bFROM final f\b", sel) else "equipment_id"
-    cond = f"{col} NOT IN (SELECT rpx.equipment_id FROM rp rpx WHERE rpx.no_run_proof = 1)"
+    stripped = strip_comments(pg_sql)
+    conds = []
+    if re.search(r"\bno_run_proof\b", pg_sql) and re.search(r"\brp AS \(", stripped):
+        conds.append(f"{col} NOT IN (SELECT rpx.equipment_id FROM rp rpx WHERE rpx.no_run_proof = 1)")
+    if re.search(r"\bskip_equipment\b", pg_sql) and re.search(r"\bskip AS \(", stripped):
+        conds.append(f"{col} NOT IN (SELECT sk.equipment_id FROM skip sk WHERE sk.skip_equipment = 1)")
+    if not conds:
+        return tl
     k = sel.rfind("ORDER BY")
     if k < 0:
         raise NoTimeline("timeline select has no ORDER BY")
     before, after = sel[:k].rstrip(), sel[k:]
     joiner = " AND " if re.search(r"\bWHERE\b", before[before.rfind("FROM"):]) else " WHERE "
-    return head + before + joiner + cond + " " + after
+    return head + before + joiner + " AND ".join(conds) + " " + after
 
 
 def _build_timeline_pg(pg_sql):
@@ -486,7 +496,9 @@ def rule_tuning_templates(catalog, pg_rules):
     rules = {}
     for r in catalog:
         rid = r["rule_id"]
-        sql = (SQL_DIR / "postgres" / "rules" / r["sql_file"]).read_text(encoding="utf-8")
+        sql = render_rule.load_rule_source(r["sql_file"])
+        if "{{REQUIRED_ROLES_ALL_NULL}}" in sql:
+            sql = sql.replace("{{REQUIRED_ROLES_ALL_NULL}}", render_rule._required_roles_all_null_sql(r))
         if "{{ASSESSABLE_ROLES}}" in sql:
             names = sweep_roles[rid]
             allowed = ", ".join("'" + inverse[name].replace("'", "''") + "'" for name in names)
@@ -540,6 +552,17 @@ def rule_tuning_templates(catalog, pg_rules):
             vals[p + "_ROWS_PRECEDING"] = rows - 1
         if "WEB_CADENCE_SECONDS" in vals and "WEB_ASOF_MARGIN_SECONDS" in vals:
             vals["WEB_ASOF_BOUND_SECONDS"] = round(vals["WEB_CADENCE_SECONDS"] + vals["WEB_ASOF_MARGIN_SECONDS"])
+        if rid in ("SV-RANGE", "SV-SPIKE", "SV-RATE"):
+            if rid == "SV-RATE":
+                vals["SWEEP_SEGMENT_GAP_SECONDS"] = round(float(vals.get("MAX_GAP_HOURS", 1)) * 3600)
+            else:
+                vals["SWEEP_SEGMENT_GAP_SECONDS"] = vals.get("MAX_SILENCE_SECONDS", 1800)
+            # Bake the fixed internal gap into stored templates so older NF hooks (without derived
+            # placeholders) still render after a partial pack/hook rollback (#2069 / CodeRabbit).
+            _gap = render_rule._format_value(vals["SWEEP_SEGMENT_GAP_SECONDS"])
+            sql = sql.replace("{{SWEEP_SEGMENT_GAP_SECONDS}}", _gap)
+            if tl:
+                tl = tl.replace("{{SWEEP_SEGMENT_GAP_SECONDS}}", _gap)
         def _fill_tmpl(tmpl_text):
             if tmpl_text is None:
                 return None
@@ -563,6 +586,79 @@ def rule_tuning_templates(catalog, pg_rules):
                                     "retired": r["legacy_parameters"].get("retired", []),
                                     "note": r["legacy_parameters"].get("note", "")}
     return {"version": 1, "runtime_defaults": runtime_defaults, "rules": rules}
+
+def _no_timeline_duplicate_ids(pin_text, pin_ref):
+    """Problems for duplicate keys inside the no_timeline object only (JSON keeps the last otherwise)."""
+    marker = '"no_timeline"'
+    start = None
+    idx = 0
+    while True:
+        found = pin_text.find(marker, idx)
+        if found < 0:
+            break
+        colon = pin_text.find(":", found + len(marker))
+        if colon < 0:
+            break
+        pos = colon + 1
+        while pos < len(pin_text) and pin_text[pos] in " \t\r\n":
+            pos += 1
+        if pos < len(pin_text) and pin_text[pos] == "{":
+            start = pos
+            break
+        idx = found + len(marker)
+    if start is None:
+        return []
+    dups = []
+
+    def hook(pairs):
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                dups.append(key)
+            out[key] = value
+        return out
+
+    json.JSONDecoder(object_pairs_hook=hook).raw_decode(pin_text, start)
+    if not dups:
+        return []
+    return [f"duplicate id(s) in no_timeline of {pin_ref}: {', '.join(sorted(set(dups)))}"]
+
+
+def check_timeline_pin(pg_rules, pin_path=None):
+    """Problems (strings) where the pack's timelines differ from sql/fdd/timeline_pin.json.
+
+    The timeline parser reads CTE names and SELECT text, so a rule edit can silently turn a chart into "no timeline"
+    (and the timeline parity test skips such rules). The pin makes that a build failure in both directions."""
+    pin_file = Path(pin_path) if pin_path is not None else TIMELINE_PIN
+    pin_ref = str(pin_file)
+    pin_text = pin_file.read_text(encoding="utf-8")
+    pin = json.loads(pin_text)
+    problems = _no_timeline_duplicate_ids(pin_text, pin_ref)
+    timeline_rules = pin["timeline_rules"]
+    intentional = pin["no_timeline"]
+    listed = set(timeline_rules)
+    if len(listed) != len(timeline_rules):
+        dups = sorted({rid for rid in timeline_rules if timeline_rules.count(rid) > 1})
+        problems.append(f"duplicate id(s) in timeline_rules of {pin_ref}: {', '.join(dups)}")
+    for rid in sorted(listed & set(intentional)):
+        problems.append(f"{rid}: listed both as a timeline rule and as intentionally without one in {pin_ref}")
+    for rid in sorted((listed | set(intentional)) - set(pg_rules)):
+        problems.append(f"{rid}: named in {pin_ref} but not in the pack")
+    for rid, rule in pg_rules.items():
+        has = bool(rule["timeline_sql"])
+        if rid in listed and not has:
+            problems.append(f"{rid}: pinned timeline rule, but the parser found no timeline ({rule['timeline_reason']})")
+        elif has and rid not in listed:
+            if rid in intentional:
+                problems.append(
+                    f"{rid}: now produces a timeline; remove it from no_timeline and add it to timeline_rules in {pin_ref}"
+                )
+            else:
+                problems.append(f"{rid}: now produces a timeline; add it to timeline_rules in {pin_ref}")
+        elif not has and rid not in listed and not str(intentional.get(rid, "")).strip():
+            problems.append(f"{rid}: no timeline and no intentional reason in {pin_ref}")
+    return problems
+
 
 def load_registry():
     data = yaml.safe_load((SQL_DIR / "registry.yaml").read_text(encoding="utf-8"))
@@ -621,12 +717,18 @@ def build():
     head = {"poll_seconds": POLL_SECONDS}
     # #1645: the DuckDB engine runs these same Postgres rules; its fdd.* helpers are the macros in duckdb_helpers.sql.
     duckdb_helpers = (SQL_DIR / "duckdb" / "duckdb_helpers.sql").read_text(encoding="utf-8")
+    # Layer 1 fault correlation. The statement is not a rule: both engines run it after the rules, over timelines.
+    correlation_sql = (SQL_DIR / "fault_correlation.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
+    if "corr_timeline" not in correlation_sql or "SV-RANGE" not in correlation_sql:
+        problems.append("fault_correlation.sql is missing the timeline join")
     pg_pack = {**head, "dialect": "postgres", "helpers_sql": helpers, "duckdb_helpers_sql": duckdb_helpers,
                "contract": contract, "rules": pg_rules,
+               "fault_correlation_sql": correlation_sql,
                "role_limit_templates": role_limit_templates(pg_rules),
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}
     sqlite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),
                  "contract": contract, "rules": sqlite_rules, "skipped": skipped, "notes": notes}
+    problems += check_timeline_pin(pg_rules)
     if problems:
         raise BuildError(f"build_sql_pack: {len(problems)} rule(s) failed the SQL check:"
                          + "".join("\n  " + x for x in problems))

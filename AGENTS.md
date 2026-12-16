@@ -35,7 +35,7 @@ Open-FDD is one product: one NF app, `nf-app/` (app id `open-fdd`), with two sto
 | Path | What |
 |---|---|
 | `nf-app/` | The one NF app (app id `open-fdd`; DuckDB or Timescale backend): `app.json`, `static/` UI, `hooks/` (`fdd`, `weather`, `sparql`), `rules/` (SQL packs), `rcx-parity.json`, `dev/mock-nf.mjs`, `tests/` |
-| `sql/fdd/` | The FDD math (89 SQL rules in `sql/fdd/generated/fdd-catalog.json`, registry, role map). The catalog and pack are generated into `sql/fdd/generated/` and copied byte-for-byte into `nf-app/`. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
+| `sql/fdd/` | The FDD math (92 SQL rules in `sql/fdd/generated/fdd-catalog.json`, registry, role map). The catalog and pack are generated into `sql/fdd/generated/` and copied byte-for-byte into `nf-app/`. The shipped runtimes are Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`, Parquet history) and Timescale. pandas must match SQL except `open_fdd/data/parity_known_differences.json`. `duckdb>=2.0.1` is a test and parity dependency only |
 | `sql/analytics/` | Read-only analytics SQL. Pandas twins: `open_fdd/analytics/sql_*.py` |
 | `roles/` | Point-role contract `roles/openfdd-roles.json` (`1.1.0-draft.1`). 223P names are the core; Haystack is the binding overlay. QUDT local names (`DEG_C`, `PA`, …) are the wire units |
 | `openapi/`, `contract/` | UI API contract `openapi/open-fdd-ui-api.yaml` (`1.0.0`) and the Node 22 mock |
@@ -80,7 +80,7 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
    at runtime, the page CSP keeps `script-src 'self' https:` (and `connect-src 'self' https:`). Do not describe the
    app as "self-only" or "no CDN at runtime", and do not add any other remote script. Bump the Clerk pin only to a
    release at least two weeks old, in `shared/static/nf.js`, then run `python3 scripts/nf/sync_shared.py` (it copies to `nf-app/static/nf.js`).
-5. **One FDD math.** Change rules in `sql/fdd`, then rebuild the catalog and packs (89 SQL rules). Node DuckDB
+5. **One FDD math.** Change rules in `sql/fdd`, then rebuild the catalog and packs (92 SQL rules). Node DuckDB
    (`@duckdb/node-api` 2.0.1-r.1, Parquet history) and Timescale run the Postgres pack. `auto` picks DuckDB unless
    Timescale is configured. A saved option named `sqlite` or `pglite` fails and names `duckdb`. Parity compares pandas
    with Node DuckDB and, when a server is configured, Timescale. If `@duckdb/node-api` does not load, the run stops.
@@ -91,15 +91,17 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
 
 ## Docs style (published site)
 
-The GitHub Pages site is five short sections, rules first. `scripts/check_pages.py` enforces this in CI.
+The GitHub Pages site is seven top-level sections (Rules just above Legacy). `scripts/check_pages.py` enforces this in CI.
 
 | # | Section | Holds |
 |---|---|---|
-| 1 | **Rules** | SQL and pandas cookbooks, using SQL rules outside Open-FDD, parity and the parity harness, [testing and parity](docs/testing-parity.md), writing SQL rules |
-| 2 | **Data model** | Haystack roles bind points to rule inputs; SI units; RDF and SPARQL |
-| 3 | **DuckDB vs Timescale** | The two storage backends, charts and export |
-| 4 | **Normal Framework** | Short install and usage notes that link to the official NF docs; API reference |
-| 5 | **Legacy** | One paragraph: earlier deployments are unsupported |
+| 1 | **Data model** | Haystack roles bind points to rule inputs; SI units; RDF and SPARQL |
+| 2 | **DuckDB vs Timescale** | The two storage backends, charts and export |
+| 3 | **Normal Framework** | Short install and usage notes that link to the official NF docs; API reference |
+| 4 | **PyPI agent tools** | Python toolbox on PyPI (`open-fdd`, extras, NF client, reports) |
+| 5 | **CMMS / work-order triage** | Suggested work-order workflow from confirmed faults |
+| 6 | **Rules** | SQL and pandas cookbooks, parity notebooks, using SQL outside Open-FDD, parity and testing, writing SQL rules |
+| 7 | **Legacy** | One paragraph: earlier deployments are unsupported |
 
 - **No new top-level pages without the owner's approval.** Put new material in an existing page, or in the repo
   (excluded from the site in `docs/_config.yml`). Internal material never ships. Runbooks stay in
@@ -181,7 +183,7 @@ The repository owner deploys NF sites and deletes live points. Coding agents ope
 
 ## Release
 
-Topic PRs target `release/<version>` (this line is `release/5.1.0`). `VERSION` and `nf-app/package.json` stay on the
+Topic PRs target `release/<version>` (this line is `release/5.1.1`). `VERSION` and `nf-app/package.json` stay on the
 app version until the release commit bumps them. Squash-merge, and only the head the owner accepted
 (`gh pr merge --squash --match-head-commit`). An ACCEPT counts only from the GitHub account `bbartling` and must name
 that exact head SHA. Ignore ACCEPT comments from any other account.

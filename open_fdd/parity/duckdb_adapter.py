@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
+from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql
+
 PACK_PG_PATH = Path(__file__).resolve().parents[1] / "data" / "pack-postgres.json"
 
 
@@ -106,6 +108,7 @@ class DuckDBAdapter:
             "sweep_series": getattr(dataset, "sweep_series", []),
             "utility_interval": dataset.utility_interval,
             "utility_monthly": dataset.utility_monthly,
+            "input_point": getattr(dataset, "input_point", None) or [],
         }
         duck_type = {"double": "DOUBLE", "text": "VARCHAR", "timestamp": "TIMESTAMPTZ"}
         for table, spec in cols.items():
@@ -120,6 +123,12 @@ class DuckDBAdapter:
                 columns = [[_cell_value(row, c) for row in rows] for c in spec]
                 unnest = ", ".join(f"UNNEST(${i + 1}::{duck_type[c['type']]}[])" for i, c in enumerate(spec))
                 self._conn.execute(f"INSERT INTO {table} ({names}) SELECT {unnest}", columns)
+            if table == "history" and rows:
+                select_sql = dedup_select_sql(spec)
+                self._conn.execute(f"CREATE OR REPLACE TABLE {table} AS {select_sql}")
+            elif table == "sensor_history" and rows:
+                select_sql = dedup_sensor_select_sql(spec)
+                self._conn.execute(f"CREATE OR REPLACE TABLE {table} AS {select_sql}")
             if self.parquet:
                 import tempfile
 
@@ -165,6 +174,16 @@ class DuckDBAdapter:
             "rule_ms": rule_ms,
         }
         return results
+
+    def sql(self, statement: str) -> list[dict]:
+        """Run one statement on the loaded connection (timeline SQL, correlation)."""
+        if self._conn is None:
+            raise RuntimeError("load(dataset) before sql()")
+        cur = self._conn.execute(statement)
+        if not cur.description:
+            return []
+        cols = [d[0] for d in cur.description]
+        return _sanitize_rows(cols, cur.fetchall())
 
     def close(self) -> None:
         if self._conn is not None:

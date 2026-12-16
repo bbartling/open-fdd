@@ -117,6 +117,7 @@
         "function_markers": {"const": ["sensor", "sp", "cmd"]},
         "markers": {"type": "array", "items": {"$ref": "#/$defs/marker"}, "uniqueItems": true},
         "custom_markers": {"type": "object", "propertyNames": {"$ref": "#/$defs/marker"}, "additionalProperties": {"type": "string"}},
+        "equip_marker_implies": {"type": "object", "propertyNames": {"$ref": "#/$defs/marker"}, "additionalProperties": {"$ref": "#/$defs/markers"}},
         "binding_rules": {"type": "array", "items": {"type": "string"}, "minItems": 1}
       }
     },

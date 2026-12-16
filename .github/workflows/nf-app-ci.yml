@@ -3,7 +3,7 @@ name: NF app CI
 
 on:
   push:
-    branches: [master, "release/**"]
+    branches: [master]
     paths:
       - "nf-app/**"
       - "sql/fdd/**"
@@ -44,6 +44,44 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  parity-scope:
+    name: Parity scope
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run_heavy_legs: ${{ steps.scope.outputs.run_heavy_legs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad
+        id: filter
+        if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'release/')
+        with:
+          filters: |
+            parity_heavy:
+              - "sql/fdd/**"
+              - "open_fdd/parity/**"
+              - "tests/parity/**"
+              - "nf-app/timescale/**"
+              - ".github/workflows/parity.yml"
+              - ".github/workflows/nf-app-ci.yml"
+
+      - id: scope
+        env:
+          FILTER_HEAVY: ${{ steps.filter.outputs.parity_heavy }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] || [ "${{ github.base_ref }}" = master ]; then
+            echo "run_heavy_legs=true" >> "$GITHUB_OUTPUT"
+          elif [ "${FILTER_HEAVY}" = true ]; then
+            echo "run_heavy_legs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_heavy_legs=false" >> "$GITHUB_OUTPUT"
+          fi
+
   nf-app:
     name: NF app + RDF export
     runs-on: ubuntu-latest
@@ -110,6 +148,7 @@ jobs:
           python3 -m pip install --quiet pandas numpy
           python3 scripts/nf/gen_cookbook.py --check
           python3 scripts/nf/gen_roles_223p.py --check
+          python3 scripts/check_eof_newline.py
 
       - name: RDF export check (slice 6, Oxigraph + rdflib)
         run: |
@@ -135,7 +174,9 @@ jobs:
   # Timescale backend on real TimescaleDB (disposable service DB). Must not skip: a skipped run fails.
   timescale:
     name: TimescaleDB integration (retention scope, history bounds, rule parity)
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
+    needs: parity-scope
+    if: needs.parity-scope.outputs.run_heavy_legs == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       tsdb:
@@ -170,9 +211,8 @@ jobs:
           PGURL: postgres://postgres:example@localhost:5432/postgres
         run: |
           set -o pipefail
-          # ubuntu-latest (26.04) has no lxml wheel pip will use; python-docx builds it from source.
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --quiet -e ".[oracle,test]"
           python -m pytest tests/parity/test_timescale_parity.py -q -rs 2>&1 | tee "$RUNNER_TEMP/parity.log"
           if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/parity.log"; then echo "parity tests skipped: failing the lane"; exit 1; fi

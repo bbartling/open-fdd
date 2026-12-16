@@ -39,8 +39,8 @@ def summary(verdict) -> dict:
 
 
 def test_baseline_file_is_the_documented_verdict():
-    assert [d["verdict"] for d in _BASE] == [{"compared": 83, "matched": 78, "known_divergent": 5, "unexpected": 0},
-                                             {"compared": 83, "matched": 79, "known_divergent": 4, "unexpected": 0}]
+    assert [d["verdict"] for d in _BASE] == [{"compared": 86, "matched": 85, "known_divergent": 1, "unexpected": 0},
+                                             {"compared": 86, "matched": 85, "known_divergent": 1, "unexpected": 0}]
 
 
 def test_baseline_verdict_on_pglite(ds):

@@ -56,12 +56,26 @@ def runs(ds):
     return rules, pairs
 
 
-def _legacy_toggle_in_sql(rule: str) -> bool:
-    """The rule's own gate also answers to the switch in SQL. Since #1631 no GL36 template does (they keep their fan
-    condition, holdoff and coverage floor, as pandas: require_run_proof=0 leaves the rule's own gate alone); only the
-    sensor sweeps, which are not compared here, still use the switch more than twice."""
-    sql = (ROOT / "sql/fdd/postgres/rules" / SQL_FILE[rule]).read_text(encoding="utf-8")
-    return sql.count("{{REQUIRE_RUN_PROOF}}") > 2
+# Ungated SQL vs pandas: skip rules whose require_run_proof=0 path still diverges.
+# Authored {{REQUIRE_RUN_PROOF}} count > 2 catches FC4 / VAV-4 (fragment bodies do not count; #1943).
+# VAV-6 stays on the list after the run_proof fragment move (authored count dropped to 2, but ungated
+# hours still diverge). FC1 / FC14 / FC15 stay in the ungated comparison.
+LEGACY_REQUIRE_RUN_PROOF_IDS = frozenset({"FC4", "VAV-4", "VAV-6"})
+
+
+def _authored_require_run_proof_count(rule: str) -> int:
+    raw = (ROOT / "sql/fdd/postgres/rules" / SQL_FILE[rule]).read_text(encoding="utf-8")
+    return raw.count("{{REQUIRE_RUN_PROOF}}")
+
+
+def test_legacy_require_run_proof_ids_are_pinned():
+    rules = [r for r in _gated_sql_ids() if not r.startswith("SV-")]
+    by_count = frozenset(r for r in rules if _authored_require_run_proof_count(r) > 2)
+    assert by_count == frozenset({"FC4", "VAV-4"})
+    assert LEGACY_REQUIRE_RUN_PROOF_IDS == by_count | {"VAV-6"}
+    for rid in ("FC1", "FC14", "FC15"):
+        assert rid in rules and rid not in LEGACY_REQUIRE_RUN_PROOF_IDS
+        assert _authored_require_run_proof_count(rid) == 2
 
 
 def test_gated_and_ungated_pandas_equal_sql_for_every_rule_that_matches_by_default(runs):
@@ -69,7 +83,7 @@ def test_gated_and_ungated_pandas_equal_sql_for_every_rule_that_matches_by_defau
     for label, (sql, ref) in pairs.items():
         bad = []
         for rule in rules:
-            if rule in KNOWN or (label == "ungated" and _legacy_toggle_in_sql(rule)):
+            if rule in KNOWN or (label == "ungated" and rule in LEGACY_REQUIRE_RUN_PROOF_IDS):
                 continue
             rows = sql_rows_by_equipment(sql.get(rule))
             for equip, r in ref.get(rule, {}).items():

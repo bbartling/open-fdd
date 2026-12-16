@@ -65,6 +65,10 @@ SDAHU_SUBSET: tuple[LbnlFile, ...] = (
 
 FAULT_FREE = SDAHU_SUBSET[0].name
 
+#: Harness-only (#2004): LBNL has no weather service; ``local_oat_weather_frame`` copies ``OA_TEMP`` (BAS OAT) into the
+#: site weather role so economizer / mechanical-OAT rules and OAT-METEO can be scored. Not for production NF sites.
+LOCAL_OAT_AS_WEATHER_LABEL = "local OAT as weather"
+
 #: LBNL column -> (Open-FDD Haystack role, converter name). Only the data sheet's "basic" BAS points.
 SDAHU_ROLE_MAP: dict[str, tuple[str, str]] = {
     "SA_TEMP": ("discharge_air_temperature", "degF"),
@@ -98,13 +102,15 @@ FAULT_RULES: dict[str, tuple[tuple[str, ...], str]] = {
         "OAT feeds the mixing envelope (FC2, FC3, XS-MIX), the economizer lockouts and OAT-vs-SAT-setpoint checks "
         "(FC9-FC11, ECON-1, ECON-2) and the OA-fraction estimate (ECON-4, OA-1) and DMP-1"),
     "OA damper stuck": (
-        ("ECON-1", "ECON-2", "ECON-4", "OA-1", "DMP-1", "FC10"),
-        "the damper position decides the OA fraction (ECON-4, OA-1), economizer behavior (ECON-1 stuck closed, ECON-2 "
-        "open when unfavorable), leakage (DMP-1) and MAT vs OAT at full economizer (FC10)"),
+        ("AHU-OA-DMP-POS", "ECON-1", "ECON-2", "DMP-1", "FC10"),
+        "command versus feedback when both are bound (AHU-OA-DMP-POS), plus economizer behavior (ECON-1 stuck closed, "
+        "ECON-2 open when unfavorable), leakage (DMP-1) and MAT vs OAT at full economizer (FC10). ECON-4 / OA-1 skip "
+        "min-OA damper mode unless a design OA fraction is bound (#1999)"),
     "Cooling valve stuck": (
-        ("VLV-1", "FC14", "COIL-PERF", "FC12", "FC13", "AHU-SATDEV", "FC8"),
-        "a valve held open (or part open) changes the coil delta-T against its command: VLV-1, FC14, COIL-PERF, SAT "
-        "against the blend (FC8, FC12) and against setpoint (FC13, AHU-SATDEV)"),
+        ("AHU-CLG-VLV-POS", "VLV-1", "FC14", "COIL-PERF", "FC12", "FC13", "AHU-SATDEV", "FC8"),
+        "command versus feedback when both are bound (AHU-CLG-VLV-POS), plus a valve held open (or part open) changing "
+        "coil delta-T against its command: VLV-1, FC14, COIL-PERF, SAT against the blend (FC8, FC12) and setpoint "
+        "(FC13, AHU-SATDEV)"),
     "Cooling valve leaking": (
         ("VLV-1", "FC14", "FC8"),
         "water through a closed valve cools the air with the command at 0: VLV-1 and FC14 (coil delta-T with the "
@@ -340,6 +346,51 @@ def load_sdahu_csv(path: Path | str, step_minutes: int = 5, profile: str = "basi
     extra = set(SDAHU_RULES_COLUMNS) if profile == "rules" else set()
     raw = pd.read_csv(path, usecols=lambda c: c == "Datetime" or c in SDAHU_ROLE_MAP or c in extra)
     return to_roles(raw, step_minutes=step_minutes, profile=profile, source=Path(path).name)
+
+
+def _weather_oat_role() -> str:
+    from open_fdd.rules.runner import _WEB_OAT_ROLE
+
+    return _WEB_OAT_ROLE
+
+
+def local_oat_weather_frame(frame):
+    """Return a weather sidecar DataFrame from the frame's BAS outdoor air (``OA_TEMP`` → ``outdoor_air_intake_temperature``).
+
+    The series is labeled :data:`LOCAL_OAT_AS_WEATHER_LABEL` in ``attrs[\"source\"]``. Returns ``None`` when BAS OAT is
+    missing or all NaN.
+    """
+    import pandas as pd
+
+    bas_role = SDAHU_ROLE_MAP["OA_TEMP"][0]
+    wx_role = _weather_oat_role()
+    if bas_role not in frame.columns:
+        return None
+    oat = pd.to_numeric(frame[bas_role], errors="coerce")
+    if not oat.notna().any():
+        return None
+    out = pd.DataFrame({wx_role: oat}, index=frame.index)
+    out = out[~out.index.duplicated(keep="last")].sort_index()
+    out.attrs["source"] = LOCAL_OAT_AS_WEATHER_LABEL
+    return out
+
+
+def local_oat_weather_rows(frame) -> list[dict]:
+    """Parity ``Dataset.weather`` rows (epoch ms, SI) from :func:`local_oat_weather_frame`."""
+    import pandas as pd
+
+    wx = local_oat_weather_frame(frame)
+    if wx is None:
+        return []
+    role = _weather_oat_role()
+    idx = wx.index.tz_convert("UTC") if wx.index.tz is not None else wx.index.tz_localize("UTC")
+    ms = (idx - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta(milliseconds=1)
+    rows = []
+    for i, t in enumerate(ms):
+        v = float(wx[role].iloc[i])
+        if v == v:
+            rows.append({"ts": int(t), role: v})
+    return rows
 
 
 def export_long(paths: Iterable[Path | str], out_dir: Path | str, step_minutes: int = 5,

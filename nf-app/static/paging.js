@@ -37,6 +37,29 @@ class PagingError extends Error {
 /** @param {any} r a record: the identity used to spot a page that repeats (uuid, else id, else the JSON). */
 const identity = (r) => (r && (r.uuid || r.id)) || JSON.stringify(r);
 
+/**
+ * NF may return the same point uuid more than once when it is bound to several equipment (equipRef differs per row).
+ * Merge the equip ids onto the canonical record instead of dropping the duplicate (#1949).
+ * @param {any} kept the record already in the page
+ * @param {any} r the duplicate uuid row
+ * @returns {boolean} true when a new equip binding was recorded (counts toward `added` for the pager)
+ */
+function mergeDupEquipRef(kept, r) {
+  const prevEq = String((kept && kept.attrs && kept.attrs.equipRef) || '').trim();
+  const newEq = String((r && r.attrs && r.attrs.equipRef) || '').trim();
+  if (!newEq) return false;
+  if (!prevEq) {
+    kept.attrs = kept.attrs || {};
+    kept.attrs.equipRef = newEq;
+  } else if (newEq === prevEq) return false;
+  const list = Array.isArray(kept._openfddEquipRefs) ? [...kept._openfddEquipRefs] : (prevEq ? [prevEq] : []);
+  if (prevEq && !list.includes(prevEq)) list.push(prevEq);
+  if (list.includes(newEq)) return false;
+  list.push(newEq);
+  kept._openfddEquipRefs = list;
+  return true;
+}
+
 /** @param {any} v totalCount as NF sends it (a string such as "994", a number, or absent) @returns {number | null} */
 function totalOf(v) {
   if (v === undefined || v === null || v === '') return null;
@@ -61,10 +84,13 @@ async function pageAll(fetchPage, opts = {}) {
   /** @type {any[]} */
   const out = [];
   const seen = new Set();
+  /** @type {Map<string, any>} */
+  const byId = new Map();
   const tokens = new Set();
   let token = '';
   let offset = 0;        // records received so far (the next pageOffset)
   let total = null;      // totalCount, when the route reports one
+  let dupMerged = 0;     // duplicate uuid rows folded into an earlier record (#1949)
   for (let pages = 0; ; pages += 1) {
     if (pages >= maxPages || offset >= maxRecords) {
       throw new PagingError(`${what}: paging cap reached after ${offset} records in ${pages} pages `
@@ -81,8 +107,13 @@ async function pageAll(fetchPage, opts = {}) {
     let added = 0;
     for (const r of recs) {
       const id = identity(r);
-      if (seen.has(id)) continue;
+      if (seen.has(id)) {
+        const kept = byId.get(id);
+        if (kept && mergeDupEquipRef(kept, r)) { added += 1; dupMerged += 1; }
+        continue;
+      }
       seen.add(id);
+      byId.set(id, r);
       out.push(r);
       added += 1;
     }
@@ -110,7 +141,7 @@ async function pageAll(fetchPage, opts = {}) {
     throw new PagingError(`${what}: read ${offset} of totalCount ${total} records, then the server returned an empty page; `
       + 'refusing to continue with a partial result');
   }
-  if (total !== null && out.length < total) {
+  if (total !== null && out.length + dupMerged < total) {
     // offset paging has no snapshot: an insert between requests shifts a later page, which repeats a record (dropped
     // by `seen`) while another record is never sent
     throw new PagingError(`${what}: pages overlapped (${out.length} distinct of totalCount ${total} records; the list `

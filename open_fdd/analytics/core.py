@@ -805,6 +805,7 @@ def motor_run_hours_weekly(
     include_all_mapped: bool = False,
     week_starts: Any = None,
     occupied_intervals: Any = None,
+    poll_seconds_by_equipment: dict[str, float] | None = None,
 ) -> pd.DataFrame:
     """Weekly on-hours per motor, split by plant_group (air / boiler / chiller).
 
@@ -839,8 +840,12 @@ def motor_run_hours_weekly(
         series_list = union_mapped_motor_series(series_list, frames, role_map)
     poll_by_eq: dict[str, float] = {}
     oat_by_eq: dict[str, pd.Series] = {}
+    poll_seconds_by_equipment = poll_seconds_by_equipment or {}
     for eq_id, raw in frames.items():
-        poll_by_eq[eq_id] = float(raw.attrs.get("poll_seconds") or infer_poll_seconds(raw))
+        if eq_id in poll_seconds_by_equipment:
+            poll_by_eq[eq_id] = float(poll_seconds_by_equipment[eq_id])
+        else:
+            poll_by_eq[eq_id] = float(infer_poll_seconds(raw))
         mapped = apply_role_map(raw, eq_id, role_map)
         oat = _oat_series(mapped, weather, prefer_web=prefer_web_oat)
         if oat is not None:
@@ -2215,7 +2220,7 @@ def economizer_weather_summary(
             integrated_ok = opp & mech_valve & (damper >= float(damper_hi))
             integrated_bad = opp & mech_valve & (damper < float(damper_hi))
 
-        run, proof = mechanical_proof_mask(mapped, equipment_type=et, equipment_id=eq_id)
+        run, proof = mechanical_proof_mask(mapped, {"equipment_type": et, "equipment_id": eq_id})
         cold = (
             (db.notna() & (db < float(cold_oat)))
             if db is not None

@@ -30,12 +30,20 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 13
+GENERATOR_VERSION = 17
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
 SITE_ID = "site-1"
 STEP_SECONDS = 300
+
+# Healthy duct-static trim loop (#1989); keep in sync with ``nf-app/tests/fixtures/synthetic_dataset.js``.
+_DUCT_SP_NOM = 323.452          # nominal setpoint (Pa), below TRIM-1 ``duct_hi`` default
+_DUCT_SP_TRIM_PER_REQ = 6.221   # setpoint decrease per reset-request count unit (Pa)
+_DUCT_HI_DEFAULT = 335.934      # TRIM-1 tuning default ``duct_hi`` (Pa)
+_DUCT_HI_CAP_MARGIN = 12.442    # cap measured static to ``duct_hi`` minus this when req ≤ 1 (Pa)
+_DUCT_STATIC_TRACK = 4.9884     # tracking ripple when capped (Pa)
+_DUCT_STATIC_TRIM_RIPPLE = 24.884  # ripple while boxes are requesting trim (Pa)
 
 # ---- the input contract's scales (mirror of the constants in synthetic_dataset.js) ------------------------------------
 _STATUS = frozenset(["supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status", "compressor_operating_status", "cooling_operating_mode_status",
@@ -89,6 +97,22 @@ def _square(i: int, period: int, duty: float = 0.5) -> int:
     return 1 if (i % period) / period < duty else 0
 
 
+def _healthy_ahu_signed_load(i: int) -> float:
+    """Sick-unit load wave (#1969): positive = cooling, negative = heating."""
+    return _wave(i, 220, 0)
+
+
+def _healthy_occupied_valves(i: int) -> tuple[float, float]:
+    """Release valve waves with #1969 exclusivity: not both above 5 % at once."""
+    clg = 40 * abs(_wave(i, 220))
+    htg = 30 * max(0.0, _wave(i, 260, 3))
+    if clg > 5:
+        htg = 0.0
+    elif htg > 5:
+        clg = 0.0
+    return clg, htg
+
+
 def _hash_code(s: str, salt: int) -> int:
     h = (7 + 1009 * salt) % 100003
     for ch in s:
@@ -128,8 +152,10 @@ class _Signals:
                 return 100
             if col == "mixed_air_temperature":
                 return v - 8.333333333333
-            if col == "heating_valve_position_command":
+            if col in ("heating_valve_position_command", "heating_valve_position"):
                 return 100
+            if col in ("cooling_valve_position_command", "cooling_valve_position"):
+                return 0
             if col == "discharge_air_temperature":
                 return v - 6.666666666667
             if col == "return_chilled_water_temperature":
@@ -202,36 +228,62 @@ class _Signals:
             if not occ:
                 return 1 if sick and 40 < d < 70 else 0
             return 0 if sick and 130 < d < 190 else 1
-        if col == "damper_position_command":
-            if not occ: return 0
-            return 10 if sick else 20 + 70 * abs(w(i, 180))
-        if col == "damper_position":
-            if not occ: return 0
-            return 10 if sick else 20 + 68 * abs(w(i, 180))
-        if col == "outdoor_air_intake_damper_position_command":
-            if not occ: return 0
-            return 10 if sick else 15 + 80 * abs(w(i, 200))
+        if col in ("damper_position_command", "damper_position", "outdoor_air_intake_damper_position_command",
+                   "outdoor_air_intake_damper_position"):
+            if not occ:
+                return 0
+            if sick:
+                return 10
+            cmd = 20 + 70 * abs(w(i, 180)) if col == "damper_position_command" else None
+            if col == "damper_position_command":
+                return cmd
+            if col == "damper_position":
+                return 20 + 68 * abs(w(i, 180))
+            oa_cmd = 15 + 80 * abs(w(i, 200))
+            if col == "outdoor_air_intake_damper_position_command":
+                return oa_cmd
+            return oa_cmd  # feedback follows command (#1969, AHU-OA-DMP-POS)
+        if col == "discharge_air_static_pressure_reset_request_count":
+            return _js_round(3 * abs(w(i, 160)))
+        if col == "discharge_air_static_pressure_setpoint":
+            if sick:
+                return 373.26
+            req = _js_round(3 * abs(w(i, 160)))
+            return _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
         if col == "discharge_air_static_pressure":
-            return 149.304 + 49.768 * w(i, 30) if sick else 373.26 + 24.884 * w(i, 45)
-        if col == "discharge_air_static_pressure_setpoint": return 373.26
-        if col == "discharge_air_static_pressure_reset_request_count": return _js_round(3 * abs(w(i, 160)))
-        if col == "cooling_valve_position_command":
-            if sick: return 30 + 60 * abs(w(i, 110))
-            return 40 * abs(w(i, 220)) if occ else 0
-        if col == "heating_valve_position_command":
-            if occ: return 30 * max(0, w(i, 260, 3))
-            return 25 if sick else 0
+            if sick:
+                return 149.304 + 49.768 * w(i, 30)
+            req = _js_round(3 * abs(w(i, 160)))
+            sp = _DUCT_SP_NOM - _DUCT_SP_TRIM_PER_REQ * req
+            if req <= 1:
+                return min(sp + _DUCT_STATIC_TRACK * w(i, 45), _DUCT_HI_DEFAULT - _DUCT_HI_CAP_MARGIN)
+            return sp + _DUCT_STATIC_TRIM_RIPPLE * abs(w(i, 45))
+        if col in ("cooling_valve_position_command", "heating_valve_position_command"):
+            load = _healthy_ahu_signed_load(i)
+            if sick:
+                if col == "cooling_valve_position_command":
+                    return (30 + 60 * load) if load > 0 else 0
+                if not occ:
+                    return 25 if load <= 0 else 0
+                return 30 * max(0, -load)
+            if col == "cooling_valve_position_command":
+                return _healthy_occupied_valves(i)[0] if occ else 0
+            return _healthy_occupied_valves(i)[1] if occ else 0
+        if col == "heating_valve_position":
+            return self.percent("heating_valve_position_command", e, i, h, occ, step)
+        if col == "cooling_valve_position":
+            return self.percent("cooling_valve_position_command", e, i, h, occ, step)
         if col == "terminal_unit_heating_valve_position_command":
             return 70 * _square(i, 96, 0.5) if sick else 20 * max(0, w(i, 150))
-        if col == "terminal_unit_discharge_air_temperature": return 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
         if col == "terminal_unit_inlet_air_temperature":
-            inlet = 12.777777777778 + 1.111111111111 * w(i, 70)
-            discharge = 14.444444444444 + 6.666666666667 * _square(i, 80, 0.35)
-            # a shut reheat valve leaves the air as it came: the box discharge is the inlet plus small sensor noise, under the
-            # VAV-REHEAT-LEAK tolerance. The discharge keeps its shape (VAV-AHU-LEAVE reads it); the inlet moves to it (#1992)
-            if (self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) <= 5 and discharge - inlet > 1.0):
-                return discharge - 0.5 + 0.277777777778 * w(i, 67)
-            return inlet
+            # upstream duct air from the parent AHU (#2011): independent of box discharge
+            return 12.777777777778 + 1.111111111111 * w(i, 70)
+        if col == "terminal_unit_discharge_air_temperature":
+            inlet = self.percent("terminal_unit_inlet_air_temperature", e, i, h, occ, step)
+            reheat = self.percent("terminal_unit_heating_valve_position_command", e, i, h, occ, step) or 0
+            # discharge = inlet + reheat rise (valve fraction) + sensor noise; shut valve leaves inlet + noise only (#1992, #2011)
+            gain = 11.111111111111 * (reheat / 100.0) if reheat > 5 else 0.0
+            return inlet + gain + 0.277777777778 * w(i, 67)
         if col == "terminal_unit_discharge_air_total_volume_flow_rate": return 424.7523 + 188.7788 * w(i, 100)
         if col == "discharge_air_volume_flow_rate":
             return 56.63364 + 14.15841 * w(i, 90) if sick else 117.98675 + 37.75576 * w(i, 130)
@@ -348,6 +400,15 @@ class Dataset:
     #: the declared SV-STALE series (``generate(declared_series=True)``): ``{equipment_id, series_id, sensor_role, unit,
     #: window_start, window_end}`` with epoch-ms windows. Empty on the published profiles (the fallback path).
     sweep_series: list[dict] = field(default_factory=list)
+    #: Role bindings for rules that need point identity (#1949). Empty list -> one distinct outdoor-air point per equipment.
+    input_point: list[dict] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.input_point:
+            self.input_point = [
+                {"equipment_id": e["equipment_id"], "role": "outdoor_air_intake_temperature", "point_id": f"oat-{e['equipment_id']}"}
+                for e in self.equipment
+            ]
 
     # -- views --------------------------------------------------------------------------------------------------------
     @cached_property
@@ -444,6 +505,12 @@ class Dataset:
             add({"site_id": site_id, "point_key": s["series_id"], "equipment_id": s["equipment_id"], "role": s["role"],
                  "kind": "numeric", "unit": s["unit"], "si_unit": _unit_for(scale), "scale": scale, "series": True},
                 by_equip.get(s["equipment_id"], []), s["role"])
+        if samples:
+            # Edge profile may repeat a stamp per point; SQL analytics joins on (point_key, t) once, as equip_frame ingest.
+            by_key: dict[tuple[str, str, int], tuple[str, str, int, float]] = {}
+            for row in samples:
+                by_key[(row[0], row[1], row[2])] = row
+            samples = sorted(by_key.values(), key=lambda r: (r[1], r[2]))
         return points, samples
 
     def to_engine_input(self) -> dict:
@@ -451,7 +518,8 @@ class Dataset:
         return {"historyColumns": self.history_columns, "history": self.history, "weather": self.weather,
                 "authorizedSeries": self.authorized_series, "sensorHistory": self.sensor_history,
                 "equipment": self.equipment, "utilityMonthly": self.utility_monthly,
-                "utilityInterval": self.utility_interval, **({"sweepSeries": self.sweep_series} if self.sweep_series else {})}
+                "utilityInterval": self.utility_interval, "inputPoint": self.input_point,
+                **({"sweepSeries": self.sweep_series} if self.sweep_series else {})}
 
     def to_loader_json(self) -> dict:
         """Compact engine input: ``sensorHistory`` is replaced by ``series`` (the loader expands it from ``history``)."""
@@ -743,7 +811,8 @@ def _apply_edge(per_equip, ids, steps, step_seconds, seed, feats):
 
 # ---- the inject profile ---------------------------------------------------------------------------------------------
 #
-# ``basic`` never trips 26 of the 86 SQL rules, so a pandas == SQL match proves nothing for them. ``inject`` is ``basic``
+# ``basic`` never trips 34 rules with a pandas twin (see ``tests/parity/test_inject_profile.py``), so a match on ``basic`` alone
+# proves nothing for them. ``inject`` is ``basic``
 # plus one short window per silent rule: the window sets the inputs of that rule's SQL condition (fan on, run proof,
 # the rule's own signals) for longer than its confirm time. Every value is unambiguous for both engines (a pump command
 # of 1.0, not one between two engines' thresholds), so the profile measures agreement, not the open gaps. Windows sit on
@@ -783,11 +852,17 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     ("AHU-DUCTHI", 0, 1.0, 2.0, {**_FAN, "discharge_air_static_pressure": 500.0}),
     ("FC13-SAT-HIGH", 0, 3.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "discharge_air_temperature": 18.0,
                                      "discharge_air_temperature_setpoint": 12.777778, "outdoor_air_intake_damper_position_command": 0}),
+    ("TRIM-1", 0, 4.0, 2.0, {**_FAN, "discharge_air_static_pressure": 500.0, "discharge_air_static_pressure_setpoint": 373.26,
+                              "discharge_air_static_pressure_reset_request_count": 0}),
     ("ECON-5", 0, 6.5, 2.0, {**_FAN, "heating_valve_position_command": 50, "outdoor_air_intake_temperature": 15.0,
                               "discharge_air_temperature_setpoint": 12.777778, "preheat_heating_coil_outlet_air_temperature": 20.0}),
     ("FCU-CLG-COIL", 0, 12.5, 2.0, {**_FAN, "cooling_valve_position_command": 100, "heating_valve_position_command": 0,
                                     "discharge_air_temperature": 24.0, "zone_air_temperature": 22.0}),
     ("FCU-DAMPER-POS", 0, 15.5, 2.0, {**_FAN, "damper_position_command": 80, "damper_position": 20}),
+    ("AHU-OA-DMP-POS", 0, 16.0, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": 80,
+                                       "outdoor_air_intake_damper_position": 20}),
+    ("AHU-CLG-VLV-POS", 0, 16.5, 2.0, {**_FAN, "cooling_valve_position_command": 80, "cooling_valve_position": 20}),
+    ("AHU-HTG-VLV-POS", 0, 17.0, 2.0, {**_FAN, "heating_valve_position_command": 80, "heating_valve_position": 20}),
     ("FCU-VALVE-PASS-HTG", 0, 18.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
                                           "discharge_air_temperature": 24.0, "zone_air_temperature": 20.0}),
     ("FC15", 0, 21.5, 2.0, {**_FAN, "heating_valve_position_command": 0, "cooling_valve_position_command": 0,
@@ -806,7 +881,8 @@ _INJECT_WINDOWS: list[tuple[str, int, float, float, dict]] = [
     ("CW-OPT-1", 0, 38.0, 2.0, {**_PLANT, "supply_condenser_water_temperature": 10.0, "weather_service_air_wet_bulb_temperature": 10.0}),
     ("FILTER-LOAD", 0, 41.0, 2.0, {**_FAN, "filter_air_pressure_delta": 400.0, "discharge_air_volume_flow_rate": 150.0}),
     # AHU-3, day 1
-    ("FC4", 2, 1.0, 3.0, {**_FAN, "outdoor_air_intake_damper_position_command": 0, "cooling_valve_position_command": _alt(0, 15)}),
+    ("FC4", 2, 1.0, 3.0, {**_FAN, "outdoor_air_intake_damper_position_command": 0, "cooling_valve_position_command": 0,
+                          "heating_valve_position_command": _alt(0, 50)}),
     ("PID-HUNT-1", 2, 5.5, 2.0, {**_FAN, "outdoor_air_intake_damper_position_command": _alt(20, 80)}),
     ("SHORT-CYCLE", 2, 9.0, 2.0, {"boiler_operating_status": _alt(1, 0), "heating_coil_outlet_air_temperature": 12.777778}),
     ("XS-COPY", 2, 12.0, 4.0, {**_FAN, "return_air_temperature": _ramp(21.0, 23.0, 24)}),

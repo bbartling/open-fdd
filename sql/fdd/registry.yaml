@@ -438,6 +438,8 @@ rules:
   - weather_service_air_temperature
   output_columns:
   - equipment_id
+  - subject_point_id
+  - shared_point
   - fault_hours
   - covered_hours
   - fault_pct
@@ -1604,6 +1606,7 @@ rules:
   - supply_fan_command
   - operating_status
   - outdoor_air_intake_minimum
+  - outdoor_air_intake_damper_position_command
   output_columns:
   - equipment_id
   - fault_hours
@@ -1645,6 +1648,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_MARGIN_PCT
+    min_oa_damper_pct:
+      label: Damper below this is min-OA mode (unless min OA is bound)
+      default: 15.0
+      min: 0.0
+      max: 100.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: MIN_OA_DAMPER_PCT
     oat_rat_delta_min:
       label: Min |RAT−OAT| for OA-fraction estimate (Δ°C)
       default: 1.222222
@@ -1796,6 +1809,14 @@ rules:
   - zone_air_relative_humidity
   - mixed_air_relative_humidity
   - discharge_air_relative_humidity
+  - discharge_air_temperature_setpoint
+  - zone_air_temperature_setpoint
+  - supply_chilled_water_temperature_setpoint
+  - cooling_valve_position_command
+  - heating_valve_position_command
+  - outdoor_air_intake_damper_position_command
+  - terminal_unit_heating_valve_position_command
+  - damper_position_command
   - supply_fan_operating_status
   - supply_fan_command
   - pump_operating_status
@@ -1844,6 +1865,26 @@ rules:
       kind: dimensionless
       frontend_control: slider
       sql_placeholder: FLATLINE_HOURS
+    track_tol:
+      label: In-control tracking tol
+      default: 0.5
+      min: 0.1
+      max: 2.0
+      step: 0.1
+      unit: K
+      kind: temperature_difference
+      frontend_control: slider
+      sql_placeholder: TRACK_TOL
+    actuator_move:
+      label: Actuator move to exempt
+      default: 2.0
+      min: 0.5
+      max: 20.0
+      step: 0.5
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: ACTUATOR_MOVE
 - rule_id: SV-SPIKE
   equipment_kinds:
   - ahu
@@ -2238,6 +2279,36 @@ rules:
       kind: count
       frontend_control: slider
       sql_placeholder: DELTA_OS_MAX
+    econ_min_pos:
+      label: Economizer OA damper minimum (percent)
+      default: 5.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: ECON_MIN_POS
+    clg_inactive_max:
+      label: Cooling valve inactive max (percent)
+      default: 10.0
+      min: 0.0
+      max: 50.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: CLG_INACTIVE_MAX
+    htg_on_min:
+      label: Heating-command ON threshold
+      default: 1.0
+      min: 0.0
+      max: 25.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: HTG_ON_MIN
   legacy_parameters:
     aliases: {}
     retired:
@@ -2762,7 +2833,6 @@ rules:
   required_roles:
   - discharge_air_static_pressure
   - discharge_air_static_pressure_setpoint
-  - supply_fan_command
   optional_roles:
   - supply_fan_operating_status
   - supply_fan_command
@@ -3285,6 +3355,7 @@ rules:
   - supply_fan_command
   - operating_status
   - outdoor_air_intake_minimum
+  - outdoor_air_intake_damper_position_command
   output_columns:
   - equipment_id
   - fault_hours
@@ -3336,6 +3407,16 @@ rules:
       kind: percent
       frontend_control: slider
       sql_placeholder: OA_MIN_MARGIN_PCT
+    min_oa_damper_pct:
+      label: Damper below this is min-OA mode (unless min OA is bound)
+      default: 15.0
+      min: 0.0
+      max: 100.0
+      step: 1.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: MIN_OA_DAMPER_PCT
     oat_rat_guard:
       label: OAT/RAT guard
       default: 1.222222
@@ -3346,6 +3427,144 @@ rules:
       kind: temperature_difference
       frontend_control: slider
       sql_placeholder: OAT_RAT_GUARD
+- rule_id: AHU-OA-DMP-POS
+  equipment_kinds:
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'fan-gated screening; supply_fan_operating_status or supply_fan_command optional'
+  sql_file: ahu_oa_damper_pos.sql
+  pandas_function: ahu_oa_damper_pos
+  description: OA damper command/feedback mismatch
+  required_roles:
+  - outdoor_air_intake_damper_position_command
+  - outdoor_air_intake_damper_position
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  internal_constants:
+    REQUIRE_RUN_PROOF: 0
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: match
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    command_min:
+      label: Minimum command or feedback
+      default: 15.0
+      min: 0
+      max: 100
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: COMMAND_MIN
+    position_error:
+      label: Position error
+      default: 15.0
+      min: 5.0
+      max: 50.0
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: POSITION_ERROR
+- rule_id: AHU-CLG-VLV-POS
+  equipment_kinds:
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'fan-gated screening; supply_fan_operating_status or supply_fan_command optional'
+  sql_file: ahu_clg_valve_pos.sql
+  pandas_function: ahu_clg_valve_pos
+  description: Cooling valve command/feedback mismatch
+  required_roles:
+  - cooling_valve_position_command
+  - cooling_valve_position
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  internal_constants:
+    REQUIRE_RUN_PROOF: 0
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: match
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    command_min:
+      label: Minimum command or feedback
+      default: 15.0
+      min: 0
+      max: 100
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: COMMAND_MIN
+    position_error:
+      label: Position error
+      default: 15.0
+      min: 5.0
+      max: 50.0
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: POSITION_ERROR
+- rule_id: AHU-HTG-VLV-POS
+  equipment_kinds:
+  - ahu
+  operating_status: exempt
+  run_proof_note: 'fan-gated screening; supply_fan_operating_status or supply_fan_command optional'
+  sql_file: ahu_htg_valve_pos.sql
+  pandas_function: ahu_htg_valve_pos
+  description: Heating valve command/feedback mismatch
+  required_roles:
+  - heating_valve_position_command
+  - heating_valve_position
+  optional_roles:
+  - supply_fan_operating_status
+  - supply_fan_command
+  internal_constants:
+    REQUIRE_RUN_PROOF: 0
+  output_columns:
+  - equipment_id
+  - fault_hours
+  - covered_hours
+  - fault_pct
+  priority: P1
+  parity_status: match
+  delete_python_candidate: false
+  confirm_seconds: 900
+  parameters:
+    command_min:
+      label: Minimum command or feedback
+      default: 15.0
+      min: 0
+      max: 100
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: COMMAND_MIN
+    position_error:
+      label: Position error
+      default: 15.0
+      min: 5.0
+      max: 50.0
+      step: 5.0
+      unit: PERCENT
+      kind: percent
+      frontend_control: slider
+      sql_placeholder: POSITION_ERROR
 - rule_id: DMP-1
   equipment_kinds:
   - ahu
@@ -4051,7 +4270,7 @@ rules:
   operating_status: gated
   sql_file: reset1_sat_oa_reset.sql
   pandas_function: reset1
-  description: SAT reset not tracking outdoor air
+  description: "SAT reset not tracking outdoor air (constant SP = no reset; #1998)"
   required_roles:
   - discharge_air_temperature_setpoint
   - outdoor_air_intake_temperature

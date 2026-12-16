@@ -5,7 +5,8 @@ Without them pandas fell back to the column already filled with the fixed 1500 s
 ``web_cadence_seconds`` / ``web_asof_margin_seconds``. They are explicit columns now.
 
 #1952: ``merge_weather`` filled every column whose name starts with ``weather_service_``. The weather roles come from the roles
-contract (``haystack.binding_scope == "weather"``) now. Each variable is filled on its own, as the SQL COALESCEs each variable.
+contract (``haystack.binding_scope == "weather"``) now. Dry-bulb picks the source per sample; every other weather role on that
+sample comes from the same equipment or site row (no mixed own dry-bulb with site dew point).
 """
 from __future__ import annotations
 
@@ -96,14 +97,24 @@ def test_a_weather_role_without_the_prefix_is_filled(monkeypatch):
     assert out["outside_temp_sensor_x"].iloc[1:].eq(99.0).all()
 
 
-def test_each_variable_is_filled_on_its_own_as_the_sql_coalesce_does():
-    # The unit's own web reading has a temperature but no dew point. The site has both. SQL takes COALESCE(own, site) per variable
-    # (econ3_mech_without_econ.sql), so the dew point is the site's; one sample can mix the unit's temperature with the site's dew point.
+def test_dew_point_follows_the_same_weather_source_as_dry_bulb():
+    # The unit's own web reading has a temperature but no dew point. The site has both. #1952: the sample keeps the equipment row only;
+    # dew point is not back-filled from the site while dry-bulb came from the unit.
     eq = _equipment(own=25.0)
     wx = _site_hourly()
     wx[DEW] = 5.0
     out = merge_weather(eq, wx)
     assert out[TEMP].eq(25.0).all()
-    assert out[DEW].notna().any() and out[DEW].dropna().eq(5.0).all()
-    sql = (ROOT / "sql" / "fdd" / "postgres" / "rules" / "econ3_mech_without_econ.sql").read_text(encoding="utf-8")
-    assert "COALESCE(h.weather_service_air_temperature" in sql and "COALESCE(h.weather_service_air_dew_point_temperature" in sql
+    assert out[DEW].isna().all()
+
+
+def test_site_weather_fills_every_role_on_samples_without_own_dry_bulb():
+    eq = _equipment(own=[25.0] + [float("nan")] * 35)
+    wx = _site_hourly()
+    wx[DEW] = 5.0
+    out = merge_weather(eq, wx)
+    assert out[TEMP].iloc[0] == 25.0
+    assert pd.isna(out[DEW].iloc[0])
+    # sample 1 has no own dry-bulb: both roles come from the site row as-of
+    assert out[TEMP].iloc[1] == 20.0
+    assert out[DEW].iloc[1] == 5.0

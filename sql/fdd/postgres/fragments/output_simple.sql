@@ -1,0 +1,14 @@
+-- Simple output SELECT from final (fault_hours, covered_hours, fault_pct).
+-- Screening rules (FCU-DAMPER-POS, VAV-1). Skip when skip.skip_equipment = 1
+-- (#2008 Option A: fault_hours NULL, covered_hours 0), same shape as run-proof.
+SELECT
+  f.equipment_id,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
+       ELSE SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END) / 3600.0 END AS fault_hours,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN 0.0
+       ELSE SUM(f.held_seconds) / 3600.0 END AS covered_hours,
+  CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL
+       ELSE 100.0 * SUM(CASE WHEN f.confirmed = 1 THEN f.held_seconds ELSE 0.0 END) / NULLIF(SUM(f.held_seconds), 0.0) END AS fault_pct
+FROM final f
+LEFT JOIN skip sk ON f.equipment_id = sk.equipment_id
+GROUP BY f.equipment_id;

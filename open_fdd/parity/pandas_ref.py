@@ -135,11 +135,21 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     """Run the pandas twin of every (or each given) SQL rule on every equipment of ``ds`` (``params``: extra parameters for
     every rule, e.g. ``{"require_run_proof": 0}``)."""
     frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"], ingest) for e in ds.equipment}
-    return reference_from_frames(frames, weather_frame(ds), float(ds.step_seconds), rules, params)
+    ip = getattr(ds, "input_point", None) or []
+    return reference_from_frames(
+        frames, weather_frame(ds), float(ds.step_seconds), rules, params, input_point=ip,
+    )
 
 
-def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: float,
-                          rules: Iterable[str] | None = None, params: dict | None = None) -> dict[str, dict[str, dict]]:
+def reference_from_frames(
+    frames: Mapping[str, Any],
+    weather,
+    poll_seconds: float,
+    rules: Iterable[str] | None = None,
+    params: dict | None = None,
+    *,
+    input_point: list[dict] | None = None,
+) -> dict[str, dict[str, dict]]:
     """``reference`` for frames built elsewhere (``{equipment_id: frame}``; e.g. by the SPARQL data client): the same
     pandas twin of every SQL rule, run the same way, so any difference comes from the frames alone."""
     twins, _ = twin_rule_ids()
@@ -151,6 +161,28 @@ def reference_from_frames(frames: Mapping[str, Any], weather, poll_seconds: floa
         if wanted is not None and rule not in wanted:
             continue
         per: dict[str, dict] = {}
+        if rule == "OAT-METEO":
+            from open_fdd.rules.oat_meteo_point import run_oat_meteo_with_bindings
+
+            ip = input_point if input_point is not None else []
+            try:
+                oat = run_oat_meteo_with_bindings(
+                    frames, input_point=ip, poll_seconds=poll_seconds, params=params, weather=weather,
+                )
+            except Exception as exc:  # noqa: BLE001 - same boundary as per-equipment rules below
+                for e in equips:
+                    per[e] = {"pandas": None, "status": f"ERROR {type(exc).__name__}: {exc}"}
+                out[rule] = per
+                continue
+            for e in equips:
+                ph, status, res = oat.get(e, (None, "ERROR", None))
+                item = {"pandas": None if ph is None else float(ph), "status": status}
+                if res is not None and (res.metrics or {}).get("subject_point_id"):
+                    item["subject_point_id"] = res.metrics["subject_point_id"]
+                    item["shared_point"] = bool(res.metrics.get("shared_point"))
+                per[e] = item
+            out[rule] = per
+            continue
         for e in equips:
             try:
                 # fresh copy per run: rules stash evidence/units in df.attrs and must not leak into each other

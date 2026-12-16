@@ -1,7 +1,8 @@
 """Real-data parity: the SQL pack (DuckDB) against the pandas rules on LBNL frames (#1993).
 
 :func:`dataset_from_frames` turns role frames (``open_fdd.ml.lbnl.to_roles``) into a parity ``Dataset`` (one equipment per
-frame, no weather), so the same input goes to both engines. :func:`sql_vs_pandas` runs both and compares them with the
+frame). When BAS outdoor air is present, the dataset carries :data:`open_fdd.ml.lbnl.LOCAL_OAT_AS_WEATHER_LABEL` weather
+(#2004) so economizer and OAT-METEO rules run on both engines. :func:`sql_vs_pandas` runs both and compares them with the
 shipped parity policy: ``known`` differences (``parity_known_differences.json``) are listed apart from ``unexpected`` ones.
 Needs ``duckdb``.
 """
@@ -52,10 +53,19 @@ def dataset_from_frames(frames: Mapping[str, "pd.DataFrame"], step_seconds: int 
             if unit:
                 series.append({"equipment_id": eid, "series_id": f"series-{eid}-{role}", "role": role, "unit": unit})
                 units[role] = unit
+    from open_fdd.ml import lbnl
+
+    weather_rows: list[dict] = []
+    meta: dict = {}
+    for frame in frames.values():
+        weather_rows = lbnl.local_oat_weather_rows(frame)
+        if weather_rows:
+            meta["lbnl"] = {"weather": lbnl.LOCAL_OAT_AS_WEATHER_LABEL}
+            break
     return Dataset(seed=0, equips=len(frames), days=0, profile="lbnl", step_seconds=step_seconds,
-                   history_columns=[{"name": c, "type": "double"} for c in columns], history=history, weather=[],
+                   history_columns=[{"name": c, "type": "double"} for c in columns], history=history, weather=weather_rows,
                    authorized_series=[], series=series, equipment=equipment, utility_monthly=[], utility_interval=[],
-                   model={}, role_map=role_map(), units=units)
+                   model={}, role_map=role_map(), units=units, meta=meta)
 
 
 def sql_vs_pandas(frames: Mapping[str, "pd.DataFrame"], rules: Sequence[str] | None = None,  # noqa: F821
@@ -86,7 +96,10 @@ def sql_vs_pandas(frames: Mapping[str, "pd.DataFrame"], rules: Sequence[str] | N
         f.attrs = {"equipment_id": eid, "equipment_type": "AHU", "run_proof_resolved": True,
                    "role_units": dict(frame.attrs.get("role_units") or {})}  # no units: the pandas sweeps assess nothing
         prepared[eid] = f
-    ref = reference_from_frames(prepared, None, float(step_seconds), wanted)
+    from open_fdd.ml import lbnl
+
+    wx = lbnl.local_oat_weather_frame(next(iter(frames.values())))
+    ref = reference_from_frames(prepared, wx, float(step_seconds), wanted)
     policy = Policy.default(profile="basic", stress=True)
     verdict = compare(sql, ref, policy)
     rows = []

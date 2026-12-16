@@ -15,6 +15,37 @@ ASSESSABLE_ROLES_BY_SWEEP: Final[dict[str, tuple[str, ...]]] = {
 if set(ASSESSABLE_ROLES_BY_SWEEP) != {"SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-STALE", "SV-RATE"}:
     raise ValueError(f"{_ROLE_FILE}: expected exactly the five sensor sweep rules")
 
+_CONTROL_MAP_FILE = Path(__file__).resolve().parents[1] / "data" / "sv_flatline_control_map.json"
+
+
+def load_flatline_control_map(source: dict | Path | str | None = None) -> dict[str, dict[str, object]]:
+    """Sensor role -> {setpoint, actuators} for the SV-FLATLINE in-control exemption (#2000)."""
+    if source is None:
+        source = _CONTROL_MAP_FILE
+    doc = source if isinstance(source, dict) else json.loads(Path(source).read_text(encoding="utf-8"))
+    sensors = doc.get("sensors")
+    if not isinstance(sensors, dict) or not sensors:
+        raise ValueError(f"{_CONTROL_MAP_FILE}: sensors map is required")
+    out: dict[str, dict[str, object]] = {}
+    for role, entry in sensors.items():
+        if not isinstance(role, str) or not role.strip():
+            raise ValueError("sv_flatline_control_map: sensor role must be a non-empty string")
+        if not isinstance(entry, dict):
+            raise ValueError(f"sv_flatline_control_map: {role!r} entry must be an object")
+        sp = entry.get("setpoint")
+        acts = entry.get("actuators")
+        if not isinstance(sp, str) or not sp.strip():
+            raise ValueError(f"sv_flatline_control_map: {role!r} needs a setpoint role")
+        if not isinstance(acts, list) or not acts or any(not isinstance(a, str) or not a.strip() for a in acts):
+            raise ValueError(f"sv_flatline_control_map: {role!r} needs a non-empty actuators list")
+        if role not in ASSESSABLE_ROLES_BY_SWEEP["SV-FLATLINE"]:
+            raise ValueError(f"sv_flatline_control_map: {role!r} is not an SV-FLATLINE assessable role")
+        out[role] = {"setpoint": sp, "actuators": tuple(acts)}
+    return out
+
+
+FLATLINE_CONTROL_MAP: Final[dict[str, dict[str, object]]] = load_flatline_control_map()
+
 # SI only: degC / delta-degC, %RH, Pa, L/s, kW. Every per-role limit (range band, spike delta, flatline and stale
 # tolerance, rate threshold) lives in open_fdd/data/sensor_sweep_limits.json. The SQL renderer
 # (sql/fdd/render_rule.py) and the pandas sweeps below both read it through load_role_limits().

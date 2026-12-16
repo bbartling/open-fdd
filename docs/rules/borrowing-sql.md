@@ -94,6 +94,7 @@ Each release tag attaches `open-fdd-rules-<version>.zip` and its `.zip.sha256`. 
 | `rules/sqlite/<ID>.sql` | SQLite translation; register the UDFs in `sqlite_udfs` |
 | `helpers/postgres.sql`, `helpers/duckdb.sql` | The `fdd.*` helpers |
 | `schema/core.sql`, `schema/core.duckdb.sql` | `fdd.point`, `fdd.rule_result`, `fdd.rule_config` |
+| `schema/fault_correlation.sql` | Post-rule overlap links. Not a rule. |
 | `schema/input_sample.sql`, `schema/inputs.sql` | `fdd.input_sample` and the input tables below |
 | `templates/` | Unrendered templates and `render_rule.py`, to re-render with other parameters |
 
@@ -101,9 +102,11 @@ Each release tag attaches `open-fdd-rules-<version>.zip` and its `.zip.sha256`. 
 
 | Database | Rule SQL | Shims |
 |---|---|---|
-| PostgreSQL 14+ | `sql/fdd/generated/pack-postgres.json` or `sql/fdd/postgres/rules/*.sql` | Run `sql/fdd/postgres/postgres_helpers.sql` once (`fdd.try_double`, `fdd.mask_sweep_val` and the unit gates); `SET TimeZone = 'UTC'` |
+| PostgreSQL 14+ | `sql/fdd/generated/pack-postgres.json` (shipped defaults) | Run `sql/fdd/postgres/postgres_helpers.sql` once (`fdd.try_double`, `fdd.mask_sweep_val` and the unit gates); `SET TimeZone = 'UTC'` |
 | Timescale | same as PostgreSQL | same; Timescale only supplies `history` |
 | DuckDB | the PostgreSQL pack | In-process (`duckdb>=2.0.1`). Run `sql/fdd/duckdb/duckdb_helpers.sql` (macros; plpgsql does not parse) and `SET TimeZone = 'UTC'`. |
+
+Authored templates in `sql/fdd/postgres/rules/` use {% raw %}`{{TOKEN}}` and `{{> fragment}}`{% endraw %} markers; render with `python sql/fdd/render_rule.py FC1` or run `pack-postgres.json`.
 
 `DATE_TRUNC('hour', timestamp_utc)` follows the session time zone, so always set UTC.
 
@@ -114,12 +117,23 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 | Table | Content |
 |---|---|
 | `history` | One row per `equipment_id` and `timestamp_utc` (UTC), one `DOUBLE PRECISION` column per role |
-| `weather` | As-of weather: `timestamp_utc`, `outdoor_air_intake_temperature`, `weather_service_air_temperature`, `weather_service_air_dew_point_temperature` |
+| `weather` | As-of weather: `timestamp_utc`, `outdoor_air_intake_temperature`, `weather_service_air_temperature`, `weather_service_air_dew_point_temperature`. ECON-3 and ECON-7 pair dry-bulb and dew point from one source row per sample (ADR-017 in repo `docs/architecture/`). |
 | `sensor_history` | Long form for the sensor sweeps: `equipment_id`, `series_id`, `sensor_role`, `unit`, `timestamp_utc`, `value` |
 | `utility_interval`, `utility_monthly` | Only for the `UTIL-*` rules |
+| `input_point` | Site-wide role bindings: `(equipment_id, role, point_id)` point uuids. Required for **OAT-METEO** (#1949) so `shared_point` reflects every unit that binds the same physical outdoor-air sensor, even when `history` holds one equipment at a time. Populate it for the whole site before you run the rule. |
 
 Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/off commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
 (see the [units convention](sql-cookbook.html#units-convention)).
+
+## Fault correlation
+
+Each rule still runs on the raw readings and keeps its own fault hours. After the timelines exist,
+`sql/fdd/fault_correlation.sql` (the same text on PostgreSQL, Timescale and DuckDB) links a downstream
+fault to an overlapping `SV-RANGE`, `SV-FLATLINE` or `SV-SPIKE` fault on a role that rule reads. The
+join is `(equipment_id, role, half-open window)`. The downstream fault stays in the results and is
+marked a secondary symptom of that sensor fault. Fill `corr_timeline` from confirmed timeline rows
+(`[ts_epoch, ts_epoch + held_seconds)`) and `corr_rule_role` from the catalog inputs. The statement
+does not follow an equipment `feeds` link.
 
 ## If the numbers do not match pandas
 

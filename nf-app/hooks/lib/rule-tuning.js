@@ -305,7 +305,7 @@
   }
 
   /** Exact JS twin of render_rule.py lines 121-163. */
-  function resolvePlaceholders(runtimeDefaults, controls, effective, overrideKeys = new Set(), pollSeconds = 300) {
+  function resolvePlaceholders(runtimeDefaults, controls, effective, overrideKeys = new Set(), pollSeconds = 300, ruleId = '') {
     if (!isNum(pollSeconds) || pollSeconds < 1) throw new Error('pollSeconds must be finite and >= 1');
     const values = { ...(runtimeDefaults || {}) };
     for (const [k, d] of Object.entries(controls || {})) {
@@ -347,6 +347,13 @@
     }
     if (has(values, 'WEB_CADENCE_SECONDS') && has(values, 'WEB_ASOF_MARGIN_SECONDS')) {
       values.WEB_ASOF_BOUND_SECONDS = Math.round(values.WEB_CADENCE_SECONDS + values.WEB_ASOF_MARGIN_SECONDS);
+    }
+    // data_segment breaks in {{> sv_sweep_through_valid}} (render_rule.py / build_sql_pack.py same logic).
+    const sweepGapRule = ruleId === 'SV-SLEW' ? 'SV-RATE' : ruleId;
+    if (sweepGapRule === 'SV-RATE') {
+      values.SWEEP_SEGMENT_GAP_SECONDS = Math.round(Number(values.MAX_GAP_HOURS ?? 1) * 3600);
+    } else if (sweepGapRule === 'SV-RANGE' || sweepGapRule === 'SV-SPIKE') {
+      values.SWEEP_SEGMENT_GAP_SECONDS = values.MAX_SILENCE_SECONDS ?? 1800;
     }
     return values;
   }

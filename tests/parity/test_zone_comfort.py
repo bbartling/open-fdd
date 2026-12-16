@@ -28,15 +28,20 @@ HEALTHY = dict(zone_air_co2=700.0, zone_air_relative_humidity=45.0, return_air_r
                supply_fan_operating_status=1.0, supply_fan_command=1.0, occupancy_status=1.0)
 
 
-def _hours(rule: str, per_row=None, **values):
-    """(SQL, pandas) fault hours for one equipment held at HEALTHY plus ``values`` for HOURS hours (a value of None is unbound).
-    ``per_row(i)`` may return more values for sample i."""
+def _dataset(per_row=None, **values):
+    """One-equipment history held at HEALTHY plus ``values`` for HOURS hours (a value of None is unbound)."""
     ds = generate(0, 1, 1, "basic")
     rows = [dict(r) for r in ds.history if r["equipment_id"] == ds.equipment[0]["equipment_id"]]
     rows = rows[: HOURS * 3600 // ds.step_seconds]
     for i, r in enumerate(rows):
         r.update({**HEALTHY, **values, **(per_row(i) if per_row else {})})
-    ds = dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
+    return dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
+
+
+def _hours(rule: str, per_row=None, **values):
+    """(SQL, pandas) fault hours for one equipment held at HEALTHY plus ``values`` for HOURS hours (a value of None is unbound).
+    ``per_row(i)`` may return more values for sample i."""
+    ds = _dataset(per_row=per_row, **values)
     ad = DuckDBAdapter()
     ad.load(ds)
     try:
@@ -50,6 +55,20 @@ def _hours(rule: str, per_row=None, **values):
     return sql, float(pandas or 0.0)
 
 
+def _sql_row(rule: str, **values):
+    """The single SQL result row (and pandas reference item) for one directed case."""
+    ds = _dataset(**values)
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        got = ad.run([rule]).get(rule) or []
+    finally:
+        ad.close()
+    assert len(got) == 1, got
+    ref = reference(ds, [rule])[rule][ds.equipment[0]["equipment_id"]]
+    return got[0], ref
+
+
 def _faults(rule, **values):
     sql, pandas = _hours(rule, **values)
     assert sql > 0 and pandas > 0, (sql, pandas)
@@ -59,6 +78,24 @@ def _faults(rule, **values):
 def _quiet(rule, **values):
     sql, pandas = _hours(rule, **values)
     assert sql == 0.0 and pandas == 0.0, (sql, pandas)
+
+
+def _null_run_hold(rule, col, bad, extra_null=None):
+    """A fault window followed at once by a NULL run of the input: hold ends at the first NULL (unknown is never a fault)."""
+    extra_null = extra_null or {}
+    per_hour = 3600 // 300                       # 5-minute grid
+    fault_end, null_end = 2 * per_hour, 3 * per_hour
+
+    def row(i):
+        if i < fault_end:
+            return {col: bad}
+        if i < null_end:
+            return {col: None, **extra_null}
+        return {}
+
+    sql, pandas = _hours(rule, per_row=row)
+    assert 1.5 < pandas < 2.1, pandas             # about two hours, not the extra hour of the null run
+    assert sql == pytest.approx(pandas, abs=0.02)
 
 
 # ---- ZONE-CO2-HI -------------------------------------------------------------------------------------------------------
@@ -78,11 +115,17 @@ def test_co2_unoccupied_is_not_assessed():
 
 
 def test_co2_without_an_occupancy_source_is_not_assessed():
-    _quiet("ZONE-CO2-HI", zone_air_co2=1500.0, occupancy_status=None)
+    """#2008 Option A: no occupancy source is the skip shape, never a 0 h clean pass."""
+    row, ref = _sql_row("ZONE-CO2-HI", zone_air_co2=1500.0, occupancy_status=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"] or 0.0) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "NOT_ASSESSED_NO_OCCUPANCY", ref
 
 
 def test_co2_missing_input_is_unknown_not_a_fault():
-    _quiet("ZONE-CO2-HI", zone_air_co2=None)
+    """#2026: all-NULL CO2 → SQL fault_hours NULL, covered_hours 0; pandas SKIPPED_MISSING_ROLES."""
+    row, ref = _sql_row("ZONE-CO2-HI", zone_air_co2=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"]) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "SKIPPED_MISSING_ROLES", ref
 
 
 # ---- ZONE-RH -----------------------------------------------------------------------------------------------------------
@@ -102,11 +145,17 @@ def test_rh_unoccupied_is_not_assessed():
 
 
 def test_rh_without_an_occupancy_source_is_not_assessed():
-    _quiet("ZONE-RH", zone_air_relative_humidity=75.0, occupancy_status=None)
+    """#2008 Option A: no occupancy source is the skip shape, never a 0 h clean pass."""
+    row, ref = _sql_row("ZONE-RH", zone_air_relative_humidity=75.0, occupancy_status=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"] or 0.0) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "NOT_ASSESSED_NO_OCCUPANCY", ref
 
 
 def test_rh_missing_input_is_unknown_not_a_fault():
-    _quiet("ZONE-RH", zone_air_relative_humidity=None, return_air_relative_humidity=None)
+    """#2026: all-NULL humidity → SQL fault_hours NULL, covered_hours 0; pandas SKIPPED_MISSING_ROLES."""
+    row, ref = _sql_row("ZONE-RH", zone_air_relative_humidity=None, return_air_relative_humidity=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"]) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "SKIPPED_MISSING_ROLES", ref
 
 
 def test_rh_air_handler_return_air_faults_while_the_fan_runs():
@@ -141,20 +190,9 @@ def test_rh_air_handler_fan_command_below_half_counts_as_running():
 
 def test_rh_air_handler_with_neither_fan_point_is_not_assessed_in_both_engines():
     """No fan point at all: SQL fault_hours NULL and covered_hours 0; pandas SKIPPED_MISSING_ROLES (never a full-coverage PASS)."""
-    ds = generate(0, 1, 1, "basic")
-    rows = [dict(r) for r in ds.history if r["equipment_id"] == ds.equipment[0]["equipment_id"]][: HOURS * 3600 // ds.step_seconds]
-    for r in rows:
-        r.update({**HEALTHY, "zone_air_relative_humidity": None, "return_air_relative_humidity": 75.0,
-                  "supply_fan_operating_status": None, "supply_fan_command": None})
-    ds = dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
-    ad = DuckDBAdapter()
-    ad.load(ds)
-    try:
-        got = ad.run(["ZONE-RH"])["ZONE-RH"]
-    finally:
-        ad.close()
-    assert len(got) == 1 and got[0]["fault_hours"] is None and float(got[0]["covered_hours"]) == 0.0, got
-    ref = reference(ds, ["ZONE-RH"])["ZONE-RH"][ds.equipment[0]["equipment_id"]]
+    row, ref = _sql_row("ZONE-RH", zone_air_relative_humidity=None, return_air_relative_humidity=75.0,
+                        supply_fan_operating_status=None, supply_fan_command=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"]) == 0.0, row
     assert ref["pandas"] is None and ref["status"] == "SKIPPED_MISSING_ROLES", ref
 
 
@@ -200,11 +238,17 @@ def test_temp_unoccupied_is_not_assessed():
 
 
 def test_temp_without_an_occupancy_source_is_not_assessed():
-    _quiet("ZONE-TEMP-SP", zone_air_temperature=26.0, occupancy_status=None)
+    """#2008 Option A: no occupancy source is the skip shape, never a 0 h clean pass."""
+    row, ref = _sql_row("ZONE-TEMP-SP", zone_air_temperature=26.0, occupancy_status=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"] or 0.0) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "NOT_ASSESSED_NO_OCCUPANCY", ref
 
 
 def test_temp_missing_input_is_unknown_not_a_fault():
-    _quiet("ZONE-TEMP-SP", zone_air_temperature=None)
+    """#2026: all-NULL temperature → SQL fault_hours NULL, covered_hours 0; pandas SKIPPED_MISSING_ROLES."""
+    row, ref = _sql_row("ZONE-TEMP-SP", zone_air_temperature=None)
+    assert row["fault_hours"] is None and float(row["covered_hours"]) == 0.0, row
+    assert ref["pandas"] is None and ref["status"] == "SKIPPED_MISSING_ROLES", ref
 
 
 def test_temp_vs_setpoint_does_not_repeat_the_vav1_band():
@@ -226,23 +270,6 @@ def test_rh_fan_test_uses_the_shared_fan_on_placeholder_not_a_literal():
     assert "supply_fan_command > 0" not in sql and "supply_fan_operating_status > 0" not in sql
 
 
-def _null_run_hold(rule, col, bad, extra_null=None):
-    extra_null = extra_null or {}
-    per_hour = 3600 // 300                       # 5-minute grid
-    fault_end, null_end = 2 * per_hour, 3 * per_hour
-
-    def row(i):
-        if i < fault_end:
-            return {col: bad}
-        if i < null_end:
-            return {col: None, **extra_null}
-        return {}
-
-    sql, pandas = _hours(rule, per_row=row)
-    assert 1.5 < pandas < 2.1, pandas             # about two hours, not the extra hour of the null run
-    assert sql == pytest.approx(pandas, abs=0.02)
-
-
 def test_co2_null_run_after_a_fault_ends_the_hold_at_the_null():
     _null_run_hold("ZONE-CO2-HI", "zone_air_co2", 1500.0)
 
@@ -254,16 +281,19 @@ def test_rh_null_run_after_a_fault_ends_the_hold_at_the_null():
 def test_temp_sp_null_run_after_a_fault_ends_the_hold_at_the_null():
     """Seed 3 edge: a fault window is followed at once by a NULL zone_air_temperature run. The last faulted sample is held only to
     the first NULL sample (unknown is never a fault), not across the whole run to the next real sample."""
-    per_hour = 3600 // 300                       # 5-minute grid
-    fault_end, null_end = 2 * per_hour, 3 * per_hour
+    _null_run_hold("ZONE-TEMP-SP", "zone_air_temperature", 80.0)
+
+
+def test_has_occupancy_spans_rows_with_null_readings():
+    """#2026: occupancy present only on NULL-input rows still counts as has_occupancy (SQL partition == pandas column-wide)."""
+    per_hour = 3600 // 300
 
     def row(i):
-        if i < fault_end:
-            return {"zone_air_temperature": 80.0}
-        if i < null_end:
-            return {"zone_air_temperature": None}
-        return {}
+        # first hour: occupied but reading NULL; rest: high reading but occupancy unbound
+        if i < per_hour:
+            return {"zone_air_co2": None, "occupancy_status": 1.0}
+        return {"zone_air_co2": 1500.0, "occupancy_status": None}
 
-    sql, pandas = _hours("ZONE-TEMP-SP", per_row=row)
-    assert 1.5 < pandas < 2.1, pandas             # about two hours, not the extra hour of the null run
-    assert sql == pytest.approx(pandas, abs=0.02)
+    sql, pandas = _hours("ZONE-CO2-HI", per_row=row)
+    # occupancy exists somewhere on the equipment, so the high-CO2 hours are assessed (and fault after confirm)
+    assert sql > 2.0 and sql == pytest.approx(pandas, abs=0.02), (sql, pandas)

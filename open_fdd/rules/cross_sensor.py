@@ -1,6 +1,6 @@
 """Cross-sensor consistency checks (#1780): pandas twins of sql/fdd/postgres/rules/xs_mix.sql, xs_copy.sql, xs_clip.sql.
 
-Sensor and mapping findings, not equipment faults. Each sets ``d.attrs["xs_assessment"]``; anything other than
+Sensor and mapping findings, not equipment faults. Each sets ``metrics_out['xs_assessment']``; anything other than
 ``assessed`` is reported NOT_ASSESSED by the runner (never a silent pass). All values SI.
 """
 from __future__ import annotations
@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, _f, norm_cmd
+from open_fdd.rules.rule_metrics import metrics_out
 
 #: the pair gated on the OA damper and |RAT - OAT| (#1997)
 MIX_PAIR = ("mixed_air_temperature", "return_air_temperature")
@@ -56,7 +57,7 @@ def xs_mix(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     del poll
     mat, oat, rat = _col(d, "mixed_air_temperature"), _col(d, "outdoor_air_intake_temperature"), _col(d, "return_air_temperature")
     ok = mat.notna() & oat.notna() & rat.notna()
-    d.attrs["xs_assessment"] = "assessed" if ok.any() else "no_temperatures"
+    metrics_out(p)["xs_assessment"] = "assessed" if ok.any() else "no_temperatures"
     band = _f(p, "mix_band", 1.111111)
     lo, hi = np.minimum(oat, rat), np.maximum(oat, rat)
     return (ok & _fan_on(d, False) & ((mat < lo - band) | (mat > hi + band))).fillna(False)
@@ -88,7 +89,7 @@ def xs_copy(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         run = (match != match.shift(fill_value=False)).cumsum()
         span = a.groupby(run).transform("max") - a.groupby(run).transform("min")
         raw = raw | (match & (span >= change))
-    d.attrs["xs_assessment"] = "assessed" if any_pair else "no_pair"
+    metrics_out(p)["xs_assessment"] = "assessed" if any_pair else "no_pair"
     return raw.fillna(False)
 
 
@@ -114,5 +115,5 @@ def xs_clip(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         if (top > 0 and low < top - _EPS and abs(top - step * round(top / step)) <= _EPS
                 and 100.0 * int(at.sum()) >= share * int(v.notna().sum())):
             raw = raw | at
-    d.attrs["xs_assessment"] = "assessed" if any_role else "no_clip_role"
+    metrics_out(p)["xs_assessment"] = "assessed" if any_role else "no_clip_role"
     return raw.fillna(False)

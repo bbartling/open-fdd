@@ -1,5 +1,6 @@
 # Python version matrix for the PyPI package open-fdd (3.11 - 3.14; 3.14 is the default in the other workflows).
 # Separate from publish-open-fdd.yml, which builds and publishes on open-fdd-v* tags.
+# Topic PRs into release/* run Python 3.12 only and skip tests/parity (parity.yml covers rules); master keeps the full matrix.
 
 name: Python matrix
 
@@ -7,7 +8,6 @@ on:
   push:
     branches:
       - master
-      - "release/**"
     paths:
       - "open_fdd/**"
       - "tests/**"
@@ -36,13 +36,31 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  setup:
+    name: Pick Python versions
+    runs-on: ubuntu-latest
+    outputs:
+      python_versions: ${{ steps.pick.outputs.python_versions }}
+      skip_parity_tests: ${{ steps.pick.outputs.skip_parity_tests }}
+    steps:
+      - id: pick
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ] && [ "${{ github.base_ref }}" != master ]; then
+            echo 'python_versions=["3.12"]' >> "$GITHUB_OUTPUT"
+            echo "skip_parity_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo 'python_versions=["3.11","3.12","3.13","3.14"]' >> "$GITHUB_OUTPUT"
+            echo "skip_parity_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
+    needs: setup
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ${{ fromJSON(needs.setup.outputs.python_versions) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,15 +78,19 @@ jobs:
 
       - name: Install package, test deps and nf-app engines
         run: |
-          # ubuntu-latest (26.04) has no lxml wheel pip will use; python-docx builds it from source.
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,dev,notebook]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
           cd nf-app && npm ci
 
       - name: Tests
-        run: python -m pytest tests -q
+        run: |
+          if [ "${{ needs.setup.outputs.skip_parity_tests }}" = true ]; then
+            python -m pytest tests -q --ignore=tests/parity
+          else
+            python -m pytest tests -q
+          fi
 
       - name: Smoke import
         run: python -c "import open_fdd, open_fdd.nf, open_fdd.rules"

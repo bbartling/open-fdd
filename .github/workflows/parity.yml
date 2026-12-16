@@ -7,6 +7,12 @@ name: pandas == SQL parity
 
 on:
   workflow_call:
+    inputs:
+      run_heavy_legs:
+        description: Run PostgreSQL and SPARQL-client parity jobs (always on master)
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -15,7 +21,7 @@ permissions:
 jobs:
   parity:
     name: pandas oracle vs SQL pack
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
+    runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
@@ -33,9 +39,8 @@ jobs:
 
       - name: Install oracle (pandas), DuckDB, and nf-app dependencies
         run: |
-          # ubuntu-latest (26.04) has no lxml wheel pip will use; python-docx builds it from source.
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,duckdb,notebook]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
           cd nf-app && npm ci
@@ -51,11 +56,13 @@ jobs:
       # parity tests here and the 2x3 three-way stress in the SPARQL job.
 
   sparql:
+    # Caller event is pull_request/push/schedule (not workflow_call); gate on the input only.
+    if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_heavy_legs }}
     # Third leg (#1618): the SPARQL data client (open_fdd.nf.sparql_data) through the shipped sparql-data / rdf hooks
     # over the same synthetic datasets, the oracle's own pandas rule functions on its frames. pandas == SQL ==
     # SPARQL-client; a skip or any disagreeing path fails the lane. Required check (PR tier: 2x3 basic and edge).
     name: pandas == SQL == SPARQL-client
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -73,8 +80,7 @@ jobs:
 
       - name: Install oracle (pandas), rdflib, DuckDB and nf-app dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,duckdb]"
           cd nf-app && npm ci
@@ -91,8 +97,9 @@ jobs:
           python tests/parity/stress.py --engines duckdb-py --equips 2 --days 3 --profile edge --sparql --out "$RUNNER_TEMP/3way-2x3-edge.json"
 
   postgres:
+    if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_heavy_legs }}
     name: standalone PostgreSQL parity (no Timescale)
-    runs-on: ubuntu-24.04  # libxslt1-dev is not in ubuntu-latest (26.04)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
       pg:
@@ -118,8 +125,7 @@ jobs:
 
       - name: Install oracle (pandas), DuckDB, Postgres driver, and nf-app dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,duckdb,postgres]"
           cd nf-app && npm ci

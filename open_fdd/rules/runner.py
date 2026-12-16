@@ -138,6 +138,8 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
     from open_fdd.analytics.weather_psychrometrics import dewpoint_c_from_db_rh, enrich_weather_frame, wetbulb_c_stull
     from open_fdd.analytics.weather_resolver import apply_effective_oat_columns
 
+    import numpy as np
+
     out = df.copy()
     if weather is not None and not weather.empty:
         wx_full = enrich_weather_frame(weather)
@@ -148,15 +150,22 @@ def merge_weather(df: pd.DataFrame, weather: pd.DataFrame | None) -> pd.DataFram
                                     else pd.Series(float("nan"), index=out.index))
             out[WEB_OAT_SITE_COL], out[WEB_OAT_SITE_AGE_COL] = _asof_value_age(wx_full[_WEB_OAT_ROLE], out.index)
         wx = _weather_asof(wx_full, out.index)   # #1642: as-of, as SQL (an exact match is always within the bound)
+        roles = _weather_role_names()
+        own_oat = (pd.to_numeric(out[_WEB_OAT_ROLE], errors="coerce") if _WEB_OAT_ROLE in out.columns
+                   else pd.Series(float("nan"), index=out.index))
+        use_own = own_oat.notna()   # #1952: one weather source per sample (equipment row when dry-bulb is bound, else the site as-of row)
         for col in wx.columns:
             if col not in out.columns:
-                out[col] = wx[col]
+                if col in roles:
+                    blank = pd.Series(np.nan, index=out.index, dtype=float)
+                    out[col] = blank.where(use_own, wx[col])
+                else:
+                    out[col] = wx[col]
             elif col.startswith("wx_") and out[col].notna().sum() == 0:
                 out[col] = wx[col]
-            elif col in _weather_role_names() and out[col].isna().any():
-                # #1923/#1952: per sample and per weather role (roles contract, not a column-name prefix), the equipment web column, else
-                # the site weather as-of value: the SQL COALESCE of each variable on its own (economizer rules, oat_meteo_fault.sql)
-                out[col] = out[col].where(out[col].notna(), wx[col])
+            elif col in roles:
+                own = pd.to_numeric(out[col], errors="coerce") if out[col].dtype.kind in "fiu" else out[col]
+                out[col] = own.where(use_own, wx[col])
     # Derive dewpoint / wet-bulb on the equipment frame when RH landed
     if ("weather_service_air_dew_point_temperature" not in out.columns or out["weather_service_air_dew_point_temperature"].notna().sum() == 0) and {
         "weather_service_air_temperature",
@@ -234,7 +243,13 @@ def _missing_rule_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
             base.append("outdoor_air_intake_damper_position_command")
         has_demand = "cooling_valve_position_command" in df.columns and df["cooling_valve_position_command"].notna().any()
         if not has_demand:
-            _, kind = mechanical_proof_mask(df)
+            _, kind = mechanical_proof_mask(
+                df,
+                {
+                    "equipment_type": str(df.attrs.get("equipment_type", "")),
+                    "equipment_id": str(df.attrs.get("equipment_id", "")),
+                },
+            )
             has_demand = bool(kind)
         if not has_demand:
             base.append("cooling-valve|dx_or_chiller_proof")
@@ -254,10 +269,9 @@ def _missing_rule_roles(rule: cb.CookbookRule, df: pd.DataFrame) -> list[str]:
         return []
     if rule.id == "CHW-NOLOAD-1":
         from open_fdd.analytics.load_satisfaction import AHU_SAT_COL, ZONE_SAT_COL
-        from open_fdd.rules.economizer_weather import mechanical_proof_mask
+        from open_fdd.rules.economizer_weather import CHW_NOLOAD_PROOF_ROLES
 
-        run, kind = mechanical_proof_mask(df, equipment_type="CHILLER")
-        if not kind:
+        if not any(r in df.columns and df[r].notna().any() for r, _ in CHW_NOLOAD_PROOF_ROLES):
             return ["chiller_or_pump_proof"]
         has_zone = ZONE_SAT_COL in df.columns and df[ZONE_SAT_COL].notna().any()
         has_ahu = AHU_SAT_COL in df.columns and df[AHU_SAT_COL].notna().any()
@@ -609,7 +623,27 @@ def run_cookbook_rule(
             ),
         )
 
-    params = _params_for_rule(rule, params_by_rule)
+    sidecar: dict[str, Any] = {}
+    params = {
+        **_params_for_rule(rule, params_by_rule),
+        "metrics_out": sidecar,
+        "equipment_id": equipment_id,
+        "equipment_type": eq_type,
+    }
+    if rule.sensor_sweep:
+        from open_fdd.rules.sensor_sweep_catalog import load_role_limits
+
+        lim = d.attrs.get("sweep_limits")
+        if isinstance(lim, dict) and "roles" in lim and lim.get("version") is None:
+            # attrs may carry an already-validated load_role_limits() result (no top-level version key).
+            params["sweep_limits"] = lim
+        elif lim is not None:
+            params["sweep_limits"] = load_role_limits(lim)
+        else:
+            params["sweep_limits"] = load_role_limits()
+        for key in ("series_ids", "units_map", "sweep_series", "sweep_units"):
+            if key in d.attrs:
+                params[key] = d.attrs[key]
     confirm_s = _confirm_seconds(rule, params)
     fp = params_fingerprint(rule.id, params, gates_on=require_operational_gates)
     wx_ok = weather_available(d)
@@ -751,11 +785,17 @@ def run_cookbook_rule(
             )
 
         if rule.id == "ZONE-RH":
-            # #1991: an air handler (return-air RH, no zone sensor) with no fan point bound cannot prove the fan: not assessed,
+            # #1991 / #2026: no humidity role at all → SKIPPED (SQL fault_hours NULL when SUM(assessed)=0).
+            # An air handler (return-air RH, no zone sensor) with no fan point bound cannot prove the fan: not assessed,
             # as the SQL (fault_hours NULL). A zone sensor path is unchanged.
             def _any(col):
                 return col in d.columns and bool(pd.to_numeric(d[col], errors="coerce").notna().any())
 
+            if not _any("zone_air_relative_humidity") and not _any("return_air_relative_humidity"):
+                return skipped(
+                    rule.id, equipment_id, ["zone_air_relative_humidity|return_air_relative_humidity"],
+                    site_id=sid, building_id=bid, equipment_type=eq_type, params_fingerprint=fp,
+                )
             if not _any("zone_air_relative_humidity") and _any("return_air_relative_humidity")                     and not _any("supply_fan_operating_status") and not _any("supply_fan_command"):
                 return skipped(
                     rule.id, equipment_id, ["supply_fan_operating_status|supply_fan_command"],
@@ -806,12 +846,12 @@ def run_cookbook_rule(
                 gate = active.reindex(d.index).fillna(False)
                 if proof_ok is not None:
                     gate = gate & proof_ok.reindex(d.index).fillna(False)
-                d.attrs["sustain_gate"] = gate.astype(bool)
+                params["sustain_gate"] = gate.astype(bool)
             raw = rule.compute(d, params, poll_seconds)
         raw = raw.reindex(d.index).fillna(False).astype(bool)
         if proof_ok is not None and not rule.sensor_sweep:
             raw = raw & proof_ok.reindex(d.index).fillna(False)      # off samples never count (sweeps gate inside)
-        metrics: dict[str, Any] = {**dict(gate_meta), **weather_source_metrics(d)}
+        metrics: dict[str, Any] = {**dict(gate_meta), **weather_source_metrics(d), **sidecar}
         sweep_result = None
         metrics["quality"] = quality.summary()
         metrics["quality_confidence"] = quality.quality_confidence
@@ -820,38 +860,35 @@ def run_cookbook_rule(
             metrics["quality_confidence"] = min(quality.quality_confidence, worst_req)
         use_active = bool(gate_meta.get("gate_applied"))
         if rule.id == "ECON-3":
-            metrics["weather_gate"] = d.attrs.get("econ3_weather_source", "")
+            src = sidecar.get("econ3_weather_source", "")
+            metrics["weather_gate"] = src
             metrics["weather_gate_detail"] = (
-                "web dewpoint/RH" if d.attrs.get("econ3_weather_source") in {"web_dewpoint", "web_db_rh_magnus"} else "missing"
+                "web dewpoint/RH" if src in {"web_dewpoint", "web_db_rh_magnus"} else "missing"
             )
         if rule.id == "ECON-7":
-            metrics["weather_gate"] = d.attrs.get("econ7_weather_source", "")
+            src = sidecar.get("econ7_weather_source", "")
+            metrics["weather_gate"] = src
             metrics["weather_gate_detail"] = (
-                "web dewpoint/RH" if d.attrs.get("econ7_weather_source") in {"web_dewpoint", "web_db_rh_magnus"} else "missing"
+                "web dewpoint/RH" if src in {"web_dewpoint", "web_db_rh_magnus"} else "missing"
             )
-            if d.attrs.get("econ7_proof"):
-                metrics["cooling_proof"] = d.attrs.get("econ7_proof")
-        if rule.id == "SCHED-247" and d.attrs.get("sched247_proof"):
-            metrics.update(d.attrs["sched247_proof"])
-        if rule.id in {"SV-RATE", "SV-SLEW"}:
+            if sidecar.get("econ7_proof"):
+                metrics["cooling_proof"] = sidecar.get("econ7_proof")
+        if rule.sensor_sweep:
+            metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
+            sweep_result = cb.confirm_sensor_sweep_segments(
+                d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments"), p=params
+            )
+            metrics["sv_sweep_evidence"] = sweep_result["evidence"]
+            metrics["sv_sweep_confirmed_roles"] = sweep_result["confirmed_roles"]
+        elif rule.id in {"SV-RATE", "SV-SLEW"}:
             from open_fdd.rules.sensor_rate import RATEABLE_ROLES
 
             metrics["sensors_checked"] = [r for r in RATEABLE_ROLES if r in d.columns and d[r].notna().any()]
-            metrics["sv_rate_evidence"] = list(d.attrs.get("sv_rate_evidence") or [])
-            metrics["sv_rate_state_meta"] = dict(d.attrs.get("sv_rate_state_meta") or {})
-        elif rule.sensor_sweep:
-            metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
-            # SQL sweeps count elapsed sample-hold intervals, cap normal holds,
-            # and add long-silence tails. Confirm and itemize by role, not the
-            # generic row-count helper used by ordinary rules.
-            sweep_result = cb.confirm_sensor_sweep_segments(d, confirm_seconds=confirm_s)
-            metrics["sv_sweep_evidence"] = sweep_result["evidence"]
-            metrics["sv_sweep_confirmed_roles"] = sweep_result["confirmed_roles"]
         if rule.control_output_sweep:
             metrics["outputs_checked"] = [r for r in cb.CONTROL_OUTPUT_ROLES if r in d.columns]
         if d.attrs.get("oa_t_injected_from"):
             metrics["oa_t_injected_from"] = d.attrs["oa_t_injected_from"]
-        for attr_key, metric_key in (
+        for side_key, metric_key in (
             ("mech_oat1_weather_source", "weather_source"),
             ("mech_oat1_proof", "mech_proof"),
             ("hw_oat1_weather_source", "weather_source"),
@@ -859,8 +896,8 @@ def run_cookbook_rule(
             ("econ6_weather_source", "weather_source"),
             ("chw_noload_proof", "mech_proof"),
         ):
-            if d.attrs.get(attr_key):
-                metrics[metric_key] = d.attrs[attr_key]
+            if sidecar.get(side_key):
+                metrics[metric_key] = sidecar[side_key]
         result = finalize_result(
             rule.id,
             equipment_id,
@@ -876,15 +913,15 @@ def run_cookbook_rule(
             params_fingerprint=fp,
             # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
             # every sample when the gate is off, exactly the SQL active_hours (proof_active).
-            pct_mask=(d.attrs["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in d.attrs
+            pct_mask=(sidecar["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in sidecar
                       else _with_mode(proof_ok) if proof_ok is not None
                       else _with_mode(pd.Series(True, index=d.index)) if rule.id in run_proof_gated_ids() else None),
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"} else None)
-        if why_attr and d.attrs.get(why_attr, "assessed") != "assessed":
+        if why_attr and sidecar.get(why_attr, "assessed") != "assessed":
             # #1641 / #1780: missing inputs (no coil valve, no temperature pair, ...): never an assessed zero
-            why = d.attrs[why_attr]
+            why = sidecar[why_attr]
             result.status = f"NOT_ASSESSED_{why.upper()}"
             result.fault_hours = None
             result.fault_pct = None
@@ -892,7 +929,7 @@ def run_cookbook_rule(
             result.metrics["assessment"] = why
         if rule.id == "FILTER-LOAD":
             # #1783: which path judged the filter; a thin fan-effort baseline is not assessable, never an assessed zero
-            why = d.attrs.get("filter_load_assessment", "filter_dp")
+            why = sidecar.get("filter_load_assessment", "filter_dp")
             result.metrics["filter_path"] = "fan_effort" if why == "insufficient_baseline" else why
             result.metrics["assessment"] = why if why == "insufficient_baseline" else "assessed"
             if why == "insufficient_baseline":
@@ -905,9 +942,9 @@ def run_cookbook_rule(
         if rule.id == "SHORT-CYCLE":
             # #1781: no run status -> skipped (never a silent pass); a trend too coarse to count cycles -> not assessed;
             # a fault found on a coarse trend is a floor (the counts can only be higher)
-            why = d.attrs.get("short_cycle_assessment", "assessed")
+            why = sidecar.get("short_cycle_assessment", "assessed")
             result.metrics["assessment"] = why
-            result.metrics["run_status_source"] = d.attrs.get("short_cycle_proof", "")
+            result.metrics["run_status_source"] = sidecar.get("short_cycle_proof", "")
             if why == "no_run_status":
                 result.status = "SKIPPED_MISSING_ROLES"
                 result.applicable = False

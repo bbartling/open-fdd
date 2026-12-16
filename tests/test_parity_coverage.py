@@ -21,7 +21,7 @@ def _errors(mutate):
 
 def test_manifest_is_current():
     assert cpc.check(MANIFEST, ROOT) == []
-    assert len(MANIFEST["rules"]) == 89 and len(MANIFEST["analytics"]) == 22
+    assert len(MANIFEST["rules"]) == 92 and len(MANIFEST["analytics"]) == 22
 
 
 def test_missing_and_extra_rows_fail():
@@ -49,9 +49,9 @@ def test_missing_test_file_and_lane_drift_fail():
 def test_node_leg_and_known_difference_drift_fail():
     def bad(m):
         m["analytics"]["zone_comfort"]["node_leg"] = "nonsense"
-        m["rules"]["VAV-1"]["known_difference"] = None
+        m["rules"]["SV-RATE"]["known_difference"] = None
         m["rules"]["FC1"]["known_difference"] = "FC1"
     errs = _errors(bad)
     assert any("not a sql_grid kind" in e for e in errs)
-    assert any("VAV-1" in e and "does not mark" in e for e in errs)
+    assert any("SV-RATE" in e and "does not mark" in e for e in errs)
     assert any("FC1 is not in" in e for e in errs)

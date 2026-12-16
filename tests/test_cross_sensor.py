@@ -53,6 +53,11 @@ def _create(con, pack, ts_type, text_type, double_type, temp=""):
     ddl = ", ".join(f'"{c["name"]}" {ts_type if c["type"] == "timestamp" else text_type if c["type"] == "text" else double_type}'
                     for c in cols)
     con.execute(f"CREATE {temp}TABLE history ({ddl})")
+    # Empty weather table: skip_required / effective OA may reference it (#2008 / #1943).
+    wcols = pack["contract"]["weather"]
+    wddl = ", ".join(f'"{c["name"]}" {ts_type if c["type"] == "timestamp" else text_type if c["type"] == "text" else double_type}'
+                     for c in wcols)
+    con.execute(f"CREATE {temp}TABLE weather ({wddl})")
 
 
 def _insert(con, case, ts_value, param):
