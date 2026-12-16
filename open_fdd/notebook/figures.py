@@ -4,8 +4,6 @@ Moved from ``examples/notebooks/nbhelpers.py``; they take a :class:`open_fdd.not
 """
 from __future__ import annotations
 
-import copy
-
 import pandas as pd
 
 from open_fdd.notebook import _data, style as st_
@@ -56,8 +54,9 @@ def pandas_lane(res, equip):
 
     data = res.data
     df = data.frames[equip].copy()
-    df.attrs = copy.deepcopy(data.frames[equip].attrs)
-    _, _, r = pandas_rule_result(res.rule_id, df, data.weather, float(data.ds.step_seconds), res.tuning)
+    _, _, r = pandas_rule_result(
+        res.rule_id, df, data.weather, float(data.ds.step_seconds), res.tuning
+    )
     m = r.confirmed_fault
     return None if m is None else m.astype(float)
 

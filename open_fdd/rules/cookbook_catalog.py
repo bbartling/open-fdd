@@ -161,13 +161,13 @@ def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     return (assessed & unoccupied & satisfied & (on == 1.0)).fillna(False).astype(bool)
 
 
-def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
+def _sched247(d: pd.DataFrame, p: dict, poll: float, *, proof_out: dict | None = None) -> pd.Series:
     """Always-on runtime from ranked proof (#1670).
 
     Per sample the first non-null status wins over the command (run when > 0.05, the run-proof threshold); a
     sample with neither is UNKNOWN, never a proven OFF. Durations are elapsed holds (gap > 1 h and the last
     sample hold nothing). The verdict needs proven time >= 0.9 * max(observed window, 24 h); otherwise the rule
-    is not assessed (``d.attrs['sched247_proof']['assessment']``). A qualifying equipment
+    is not assessed (``proof_out`` or ``d.attrs['sched247_proof']['assessment']``). A qualifying equipment
     (proven_on / proven >= always_on_pct, time-weighted) faults on its proven-ON samples.
     Pressure is inferred evidence only — it does not OR into the FAULT mask (4.3 migration).
     """
@@ -204,7 +204,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
             break
     conflict = status_known & proven.ne(cmd_on) if cmd_on is not None else _false(d.index)
     used = sorted({s for s in source.unique() if s})
-    d.attrs["sched247_proof"] = {
+    proof = {
         "proof_source": ", ".join(used) if used else "none",
         "proof_confidence": 1.0 if status_known.any() else (0.5 if known.any() else 0.0),
         "proven_runtime_hours": round(on_s / 3600.0, 3),
@@ -216,6 +216,10 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         "unknown_hours": max(window_s - on_s - off_s, 0.0) / 3600.0,
         "assessment": assessment,
     }
+    if proof_out is not None:
+        proof_out.update(proof)
+    else:
+        d.attrs["sched247_proof"] = proof
     if assessment == "assessed" and 100.0 * on_s / (on_s + off_s) >= thr:
         return proven
     return _false(d.index)
@@ -1854,7 +1858,7 @@ def fcu_htg_coil(d, p, poll):
     return _fcu_fan_on(d) & heat.notna() & (heat >= _f(p, "valve_open", 0.80)) & (rise < coil_delta)
 
 
-def coil_perf(d, p, poll):
+def coil_perf(d, p, poll, *, assessment_out: dict | None = None):
     """Generic coil performance (#1641), twin of sql/fdd/postgres/rules/coil_perf.sql.
 
     Per sample: heating mode when the heating valve (heating-valve, else reheat-valve) >= valve_open and the cooling
@@ -1862,8 +1866,10 @@ def coil_perf(d, p, poll):
     bound, <= valve_shut. The temperature pair is the first complete one of: coil entering/leaving sensors, mixed ->
     discharge air, VAV inlet -> discharge, zone -> discharge. Fault: heating with (leave - enter) < min_dt, or cooling
     with (enter - leave) < min_dt, fan on (status, else command), and airflow above flow_on_min where it is bound.
-    No coil valve or no temperature pair with data -> ``d.attrs["coil_perf_assessment"]`` says why (the runner reports
-    NOT_ASSESSED, never a silent pass)."""
+    No coil valve or no temperature pair with data -> ``assessment_out`` or ``d.attrs["coil_perf_assessment"]`` says why
+    (the runner reports NOT_ASSESSED, never a silent pass)."""
+    metrics = d.attrs if assessment_out is None else assessment_out
+
     def col(name):
         return pd.to_numeric(d[name], errors="coerce") if name in d.columns else pd.Series(np.nan, index=d.index)
 
@@ -1887,11 +1893,11 @@ def coil_perf(d, p, poll):
     drop = ladder([("cooling_coil_outlet_air_temperature", "cooling_coil_inlet_air_temperature", -1), ("discharge_air_temperature", "mixed_air_temperature", -1),
                    ("terminal_unit_discharge_air_temperature", "terminal_unit_inlet_air_temperature", -1), ("discharge_air_temperature", "zone_air_temperature", -1)])
     if not (htg.notna().any() or clg.notna().any()):
-        d.attrs["coil_perf_assessment"] = "no_coil_valve"
+        metrics["coil_perf_assessment"] = "no_coil_valve"
     elif not (rise.notna().any() or drop.notna().any()):
-        d.attrs["coil_perf_assessment"] = "no_temperature_pair"
+        metrics["coil_perf_assessment"] = "no_temperature_pair"
     else:
-        d.attrs["coil_perf_assessment"] = "assessed"
+        metrics["coil_perf_assessment"] = "assessed"
 
     fan_on = fan_on_mask(d)
     flow = col("discharge_air_volume_flow_rate")
@@ -1910,12 +1916,13 @@ def _rank_pick(values: pd.Series, k: int) -> float:
     return float(s[-(-n * k // 10) - 1]) if n else float("nan")
 
 
-def filter_load(d, p, poll):
+def filter_load(d, p, poll, *, assessment_out: dict | None = None):
     """Filter loading / fouling (#1783), twin of sql/fdd/postgres/rules/filter_load.sql.
 
     Filter DP above dp_dirty (Pa, out-of-range readings ignored) with the fan on and normal airflow, else advisory fan
   effort (kW per L/s) above effort_ratio x the 10th percentile of its own airflow bin; under 4 h baseline -> not
-  assessed. ``d.attrs["filter_load_assessment"]`` names the path."""
+  assessed. ``assessment_out`` or ``d.attrs["filter_load_assessment"]`` names the path."""
+    metrics = d.attrs if assessment_out is None else assessment_out
     from open_fdd.rules.base import _eligible_hold_seconds
     from open_fdd.rules.operational_gate import apply_startup_delay
 
@@ -1930,7 +1937,7 @@ def filter_load(d, p, poll):
     floor = _f(p, "flow_frac", 0.5) * flow_ref
 
     if dp.notna().any():
-        d.attrs["filter_load_assessment"] = "filter_dp"
+        metrics["filter_load_assessment"] = "filter_dp"
         # an unknown airflow on a bound airflow series is not "airflow normal"
         flow_ok = (flow >= floor) if not np.isnan(flow_ref) else pd.Series(True, index=d.index)
         plausible = (dp >= 0.0) & (dp <= 2500.0)
@@ -1954,9 +1961,9 @@ def filter_load(d, p, poll):
             hours += bin_hours
             base[members] = _rank_pick(effort[members], 1)
     if hours < 4.0:
-        d.attrs["filter_load_assessment"] = "insufficient_baseline"
+        metrics["filter_load_assessment"] = "insufficient_baseline"
         return pd.Series(False, index=d.index)
-    d.attrs["filter_load_assessment"] = "fan_effort"
+    metrics["filter_load_assessment"] = "fan_effort"
     return (effort.notna() & base.notna() & (effort > _f(p, "effort_ratio", 1.3) * base)).fillna(False)
 
 

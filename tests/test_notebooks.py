@@ -140,24 +140,26 @@ def test_tuning_changes_the_sql_and_rejects_bad_keys():
         nb.rule("NO-SUCH-RULE")
 
 
-def test_algorithm_sql_is_compact_with_include_comments():
-    """Notebooks show the algorithm view, not expanded pack SQL (#2036 / Grok)."""
+def test_algorithm_sql_expands_fragments_without_markers():
+    """Notebooks show runnable algorithm SQL: includes expanded, no template markers (#2036)."""
     from open_fdd import notebook as nb
 
     for rid in ("FC15", "FCU-CLG-COIL"):
         alg = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in alg
-        assert "-- include:" in alg
-        assert len(alg) < len(str(nb.rule(rid).sql))
-    for rid in ("SV-RANGE", "SV-STALE"):
+        assert "-- include:" not in alg
+        assert "rule_params AS" in alg
+    for rid in ("SV-RANGE", "SV-STALE", "SV-RATE"):
         sweep = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in sweep
         assert "{{" not in sweep, rid
-        assert "PostgreSQL adaptation" not in sweep
+        assert "-- include:" not in sweep
+        assert any(x in sweep for x in ("valid AS", "sensor_series AS", "scored AS")), rid
 
 
 def test_executed_rule_cells_emit_plot_png(gen, tmp_path, monkeypatch):
     """Plot cells must leave image/png outputs when executed with the inline backend."""
+    pytest.importorskip("matplotlib_inline")
     import nbformat
     from nbconvert.preprocessors import ExecutePreprocessor
 

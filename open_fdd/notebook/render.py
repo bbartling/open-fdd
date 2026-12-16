@@ -14,12 +14,18 @@ import re
 from open_fdd.notebook import _data
 
 _PLACEHOLDER = re.compile(r"\{\{([A-Z_0-9]+)\}\}")
-_INCLUDE = re.compile(r"\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+_INCLUDE_MARKER_RE = re.compile(r"\{\{>[^}]*\}\}")
+_INCLUDE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _BOILER_HEADS = ("PostgreSQL adaptation", "Inputs must be scoped", "Render numeric template")
 
 
 def _fmt(value) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
+def _fmt_algo(value) -> str:
+    """Notebook algorithm view: always float literals (avoids ``1 >= 0.5`` gate noise)."""
+    return repr(float(value))
 
 
 def tunable(rule_id: str) -> bool:
@@ -41,6 +47,34 @@ def render_sql(rule_id: str, tuning: dict | None = None, which: str = "sql", pol
     if not tuning:
         return _data.pack()["rules"][rule_id][which] or ""
     return _fill(rule_id, tuning, which, poll_seconds)
+
+
+def _fragments() -> dict[str, str]:
+    return _data.load("sql_fragments.json")["fragments"]
+
+
+def _expand_includes(text: str, rule_id: str) -> str:
+    """Inline every ``{{> fragment}}`` using packaged fragment bodies (one level; same rule as render_rule.py)."""
+    fragments = _fragments()
+    out, pos = [], 0
+    for match in _INCLUDE_MARKER_RE.finditer(text):
+        out.append(text[pos : match.start()])
+        marker = match.group(0)
+        name = marker[3:-2].strip()
+        if not _INCLUDE_NAME_RE.fullmatch(name):
+            raise ValueError(f"malformed include {marker!r} in {rule_id}")
+        body = fragments.get(name)
+        if body is None:
+            raise ValueError(f"unknown fragment {name!r} for {rule_id}")
+        if _INCLUDE_MARKER_RE.search(body):
+            raise ValueError(f"nested include in fragment {name!r} (from {rule_id})")
+        out.append(body)
+        pos = match.end()
+    out.append(text[pos:])
+    result = "".join(out)
+    if "{{>" in result:
+        raise ValueError(f"unclosed include marker in {rule_id}")
+    return result
 
 
 def _placeholder_values(rule_id: str, tuning: dict | None, poll_seconds: float = 300.0) -> dict:
@@ -98,14 +132,14 @@ def _placeholder_values(rule_id: str, tuning: dict | None, poll_seconds: float =
     return values
 
 
-def _apply_placeholders(text: str, values: dict, rule_id: str, *, strict: bool = True) -> str:
+def _apply_placeholders(text: str, values: dict, rule_id: str, *, strict: bool = True, fmt=_fmt) -> str:
     def fill(match):
         key = match.group(1)
         if key not in values:
             if strict:
-                raise ValueError(f"unresolved placeholder {key} in {rule_id}")
+                raise ValueError(f"unresolved placeholder {key!r} in {rule_id}")
             return match.group(0)
-        return _fmt(values[key])
+        return fmt(values[key])
 
     return _PLACEHOLDER.sub(fill, text)
 
@@ -129,44 +163,11 @@ def _assessable_roles_sql(rule_id: str) -> str:
 
 
 def _sweep_band_placeholders(rule_id: str, text: str) -> str:
-    """Fill SV-* band/limit placeholders the pack expands via render_rule (readability for notebooks)."""
-    if "{{" not in text or rule_id not in ("SV-RANGE", "SV-SPIKE", "SV-FLATLINE", "SV-RATE", "SV-STALE"):
+    bands = _data.load("sensor_sweep_band_sql.json")["rules"].get(rule_id)
+    if not bands:
         return text
-    import json
-    import sys
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[2]
-    if str(root) not in sys.path:
-        sys.path.insert(0, str(root))
-    import importlib.util
-
-    from open_fdd.rules.sensor_sweep_catalog import load_role_limits
-
-    spec = importlib.util.spec_from_file_location("render_rule", root / "sql/fdd/render_rule.py")
-    render_rule = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(render_rule)
-
-    tuning = json.loads((root / "sql/fdd/tuning_catalog.json").read_text(encoding="utf-8"))
-    rule = next(r for r in tuning["rules"] if r["rule_id"] == rule_id)
-    role_map = json.loads((root / "sql/fdd/role_map.json").read_text(encoding="utf-8"))
-    inverse = {name: role for role, name in role_map.items()}
-    names = json.loads((root / "open_fdd/data/sensor_sweep_roles.json").read_text(encoding="utf-8"))[rule_id]
-    limits = load_role_limits()
-    for key, frag in render_rule._sweep_fragments(rule, limits, inverse, set(names)).items():  # noqa: SLF001
+    for key, frag in bands.items():
         text = text.replace("{{" + key + "}}", frag)
-    return text
-
-
-def _collapse_include_preamble(text: str) -> str:
-    """``WITH {{> frag}},`` becomes a preamble comment plus the next CTE (valid SQL for readers)."""
-    text = re.sub(
-        r"WITH\s*\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\},",
-        r"WITH\n-- include: \1\n",
-        text,
-        count=1,
-    )
-    text = _INCLUDE.sub(lambda m: f"-- include: {m.group(1)}", text)
     return text
 
 
@@ -189,26 +190,57 @@ def _sweep_placeholder_values(rule_id: str, poll_seconds: float = 300.0) -> dict
         if key.endswith("_HOURS") and value and float(value) > 0:
             prefix = key[:-6]
             values[prefix + "_SECONDS"] = round(float(value) * 3600)
+    if rule_id == "SV-RATE":
+        values["SWEEP_SEGMENT_GAP_SECONDS"] = round(float(values.get("MAX_GAP_HOURS", 1)) * 3600)
+    elif rule_id in ("SV-RANGE", "SV-SPIKE"):
+        values["SWEEP_SEGMENT_GAP_SECONDS"] = values.get("MAX_SILENCE_SECONDS", 1800)
     return values
 
 
+def _param_sql_name(key: str) -> str:
+    return key.lower()
+
+
+def _prepend_rule_params_cte(sql: str, text_with_markers: str, values: dict) -> str:
+    """Replace ``{{TOKENS}}`` with scalar reads from a single-row ``rule_params`` CTE."""
+    keys = sorted({m.group(1) for m in _PLACEHOLDER.finditer(text_with_markers) if m.group(1) in values})
+    if not keys:
+        return sql
+    cols = ", ".join(_param_sql_name(k) for k in keys)
+    row = ", ".join(_fmt_algo(values[k]) for k in keys)
+    mapping = {k: f"(SELECT {_param_sql_name(k)} FROM rule_params)" for k in keys}
+    out = _PLACEHOLDER.sub(lambda m: mapping.get(m.group(1), m.group(0)), sql)
+    params_cte = f"rule_params AS (SELECT * FROM (VALUES ({row})) AS _p({cols}))"
+    if out.lstrip().upper().startswith("WITH"):
+        return re.sub(r"^WITH\s+", f"WITH {params_cte},\n", out, count=1)
+    return f"WITH {params_cte},\n{out}"
+
+
 def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
-    """Authored rule SQL for readers: defaults filled, each ``{{> fragment}}`` is a one-line comment."""
+    """Expanded, runnable algorithm SQL for notebooks: fragments inlined, tuning via ``rule_params``."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
-    text = _collapse_include_preamble(raw)
+    expanded = _expand_includes(raw, rule_id)
     if tuning:
         tunable(rule_id)  # validate keys early
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)
-        text = _apply_placeholders(text, values, rule_id)
+        text = expanded
+        if "{{REQUIRED_ROLES_ALL_NULL}}" in text:
+            pred = _data.load("rule_skip_predicates.json")["rules"].get(rule_id, "")
+            text = text.replace("{{REQUIRED_ROLES_ALL_NULL}}", pred)
+        text = _prepend_rule_params_cte(text, expanded, values)
+        text = _apply_placeholders(text, values, rule_id, strict=True, fmt=_fmt_algo)
     else:
         values = _sweep_placeholder_values(rule_id, poll_seconds)
+        text = expanded
         if "{{ASSESSABLE_ROLES}}" in text:
             text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
         text = _sweep_band_placeholders(rule_id, text)
-        present = {k: v for k, v in values.items() if "{{" + k + "}}" in text}
-        text = _apply_placeholders(text, present, rule_id, strict=False)
-    return text + "\n"
+        text = _prepend_rule_params_cte(text, expanded, values)
+        present_keys = {m.group(1) for m in _PLACEHOLDER.finditer(text)}
+        fill = {k: v for k, v in values.items() if k in present_keys}
+        text = _apply_placeholders(text, fill, rule_id, strict=False, fmt=_fmt_algo)
+    return text.rstrip("\n") + "\n"
 
 
 def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 300.0) -> str:

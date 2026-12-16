@@ -99,7 +99,7 @@ class Rule:
     # ---------------------------------------------------------------- code
     @property
     def algorithm_sql(self) -> Source:
-        """Authored fault logic for readers: tuning defaults filled, fragments as ``-- include: name`` comments."""
+        """Authored fault logic for readers: fragments inlined, tuning exposed as ``rule_params``."""
         return Source(algorithm_sql(self.id, self.tuning), "sql")
 
     @property
@@ -138,17 +138,18 @@ class Rule:
         fn = self.pandas
         if fn is None:
             return None
-        lines = [
-            ln
-            for ln in inspect.getsource(fn).splitlines()
-            if ".attrs" not in ln
-        ]
-        return Source("\n".join(lines), "python")
+        return Source(inspect.getsource(fn), "python")
 
     def side_by_side(self) -> None:
         """SQL algorithm view and the pandas twin in a two-column layout (IPython / Jupyter)."""
+        from importlib.metadata import PackageNotFoundError, version
+
         from IPython.display import HTML, display
 
+        try:
+            pkg = version("open-fdd")
+        except PackageNotFoundError:
+            pkg = "editable"
         sql = str(self.algorithm_sql).rstrip()
         py = str(self.pandas_source).rstrip() if self.pandas_source else None
         esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;")
@@ -159,6 +160,8 @@ class Rule:
         )
         html = (
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start">'
+            f'<p style="grid-column:1/-1;margin:0 0 4px;font-size:11px;color:#555">'
+            f"open-fdd {pkg} · algorithm view needs rule_params / packaged fragments (#2036)</p>"
             f'<div><p><b>SQL</b> (algorithm view)</p><pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(sql)}</pre></div>'
             f"<div><p><b>pandas</b></p>{py_block}</div></div>"
         )
