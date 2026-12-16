@@ -117,7 +117,7 @@ def is_expected_constant_sql_role(role: Any) -> bool:
         or n.endswith("cmd")
         or "command" in n
         or n == "occmode"
-        or "occupancy_status" in n
+        or "occupied" in n
         or "occupancy" in n
         or n == "loopenabled"
     )

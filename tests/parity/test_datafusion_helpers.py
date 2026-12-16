@@ -41,6 +41,8 @@ def _helper_exprs() -> list[str]:
         "supply_fan_operating_status",
         "supply_fan_command",
         "occupancy_status",
+        "occupied",
+        "occupied_mode",
         "operating_mode_status",
         "unknown_role",
         "",
