@@ -557,6 +557,12 @@ def rule_tuning_templates(catalog, pg_rules):
                 vals["SWEEP_SEGMENT_GAP_SECONDS"] = round(float(vals.get("MAX_GAP_HOURS", 1)) * 3600)
             else:
                 vals["SWEEP_SEGMENT_GAP_SECONDS"] = vals.get("MAX_SILENCE_SECONDS", 1800)
+            # Bake the fixed internal gap into stored templates so older NF hooks (without derived
+            # placeholders) still render after a partial pack/hook rollback (#2069 / CodeRabbit).
+            _gap = render_rule._format_value(vals["SWEEP_SEGMENT_GAP_SECONDS"])
+            sql = sql.replace("{{SWEEP_SEGMENT_GAP_SECONDS}}", _gap)
+            if tl:
+                tl = tl.replace("{{SWEEP_SEGMENT_GAP_SECONDS}}", _gap)
         def _fill_tmpl(tmpl_text):
             if tmpl_text is None:
                 return None
