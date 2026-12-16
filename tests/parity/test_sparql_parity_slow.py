@@ -9,6 +9,8 @@ import shutil
 
 import pytest
 
+pytest_plugins = ["sparql_parity_fixtures"]
+
 pytestmark = pytest.mark.timeout(300)
 
 
