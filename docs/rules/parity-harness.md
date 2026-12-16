@@ -116,6 +116,12 @@ assert conformance_errors(SqliteAdapter(), generate(0, 2, 1), ["FC1"]) == []
 The in-repo adapters (`tests/parity/adapters.py`) run the pack on Python DuckDB (`duckdb-py`, the default) and, for the
 NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duckdb`).
 
+`open_fdd.parity.datafusion_adapter.DataFusionAdapter` runs the same Postgres pack SQL in Apache DataFusion when the
+`datafusion` optional extra is installed. Pack bytes stay unchanged: `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
+registers Python UDFs named `fdd.*` to twin `sql/fdd/postgres/postgres_helpers.sql`, and
+`open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites before planning.
+Full pandas == SQL == DataFusion parity in CI lands in a later #1835 slice; slice A guarantees helper-dependent rules execute.
+
 ## Adapter contract for apps that store data in the core tables
 
 An application that keeps its data in the shared core schema (`sql/fdd/schema/core.sql`) proves its own database with
@@ -135,6 +141,14 @@ the same dataset and the same pinned verdict:
 The in-repo reference is `TimescaleAdapter` (`tests/parity/adapters.py`, runner `nf-app/timescale/test/parity_run.mjs`);
 `python tests/parity/stress.py --engines duckdb,timescale` runs it against a disposable TimescaleDB
 (`PGURL`, `OPENFDD_TS_TEST_DISPOSABLE=1`).
+
+## DataFusion dialect adapter (future fourth leg)
+
+Issue #1835 adds an in-process DataFusion engine without changing the PostgreSQL pack on disk. Some statements need
+adapter-time shims before `SessionContext.sql` runs them: a `mod` scalar UDF (Postgres `MOD` in `PID-HUNT-1`), wrapping
+correlated `rp.no_run_proof` scalar subqueries with `MAX(...)` (`PID-HUNT-1`, `VAV-4`, `VAV-6`), and a `SHORT-CYCLE`
+`held_s` CASE inversion for DataFusion nullability planning. See `open_fdd.parity.datafusion_dialect` and
+`tests/parity/test_datafusion_dialect.py`. Install with `open-fdd[datafusion]`; CI wiring lands in a later slice.
 
 ## How a downstream app uses it
 

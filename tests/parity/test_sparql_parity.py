@@ -159,8 +159,12 @@ def test_timescale_selected_frames_are_epoch_bucket_means_on_irregular_data():
     series = leg.nf_world(ds)["series"]       # the raw samples as stored, duplicates included (avg counts each)
     step = f"{ds.step_seconds}s"
     checked = 0
+    from open_fdd.parity.zone_fraction import DERIVED_HISTORY_COLUMNS
+
     for e, df in frames.items():
         for c in ds.history_columns:
+            if c["name"] in DERIVED_HISTORY_COLUMNS:
+                continue
             col = column_for(c["name"])
             if c["type"] == "text" or col not in df.columns:
                 continue

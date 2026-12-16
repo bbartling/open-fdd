@@ -98,6 +98,12 @@ rdf = [
 duckdb = [
     "duckdb>=2.0.1",
 ]
+# In-process DataFusion parity leg (#1835); not used by the NF app.
+datafusion = [
+    "datafusion>=55.0.0",
+    "numpy>=2.5.5; python_version >= '3.12'",
+    "numpy>=2.4.6; python_version < '3.12'",
+]
 # open_fdd.notebook (#1958): the SQL rules, their pandas twins and the SQL analytics as an API for notebooks (Kaggle, Colab, a clean venv);
 # the generated parity notebooks install this extra. pandas and numpy come from oracle, DuckDB from the duckdb extra. IPython draws the
 # tables, jinja2 styles them.
@@ -111,6 +117,12 @@ notebook = [
 # Standalone PostgreSQL parity driver.
 postgres = [
     "psycopg[binary]>=3.3.9",
+]
+# DataFusion parity engine (#1835): test-only until the full pandas == SQL == DataFusion harness ships.
+datafusion = [
+    "datafusion==55.0.0",
+    "numpy>=2.5.5; python_version >= '3.12'",
+    "numpy>=2.4.6; python_version < '3.12'",
 ]
 anomaly = [
     "open-fdd[oracle]",
