@@ -555,11 +555,25 @@ def test_notebooks_contain_sql_and_pandas_in_markdown(built):
     for path in faults:
         md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
         assert "#### SQL" in md and "```sql" in md, path.name
+        assert "#### DataFusion" in md, path.name
         assert "#### pandas" in md, path.name
         assert "{{>" in md or "SQL only" in md, path.name
     ahu = next(p for p in faults if p.name == "faults_ahu_air_side.ipynb")
     md = "\n".join(c.source for c in nbformat.read(ahu, as_version=4).cells if c.cell_type == "markdown")
     assert "_ahu_actuator_cmd_fb_mismatch" in md and "def ahu_clg_valve_pos" in md
+
+
+def test_github_links_in_notebooks_target_master_only(built, gen):
+    """Notebook sources must not link to release branches, feature branches, PRs, or commits (#2071 / three-engine gate)."""
+    blobs = []
+    for path in sorted(built.glob("*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        blobs.append("\n".join(c.source for c in nb.cells))
+    blobs.append((built / "README.md").read_text(encoding="utf-8"))
+    bad = []
+    for blob in blobs:
+        bad.extend(gen.find_forbidden_links(blob))
+    assert bad == [], f"non-master or forbidden GitHub links: {bad[:8]}"
 
 
 def test_no_forbidden_links_in_notebooks(built, gen):

@@ -34,6 +34,32 @@ def sql_template_block(rule_id: str) -> str:
     return sanitize_shown_source(_strip_authored_boilerplate(_data.authored_rule_sql(rule_id)))
 
 
+def datafusion_rule_sql_block(rule_id: str) -> str:
+    """Pack SQL as DataFusion executes it (parity rewrites when ``open_fdd.parity.datafusion_sql`` is installed)."""
+    from open_fdd.notebook.render import render_sql
+
+    sql = render_sql(rule_id) or ""
+    try:
+        from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
+
+        sql = prepare_rule_sql_for_datafusion(sql)
+    except ImportError:
+        pass
+    return sanitize_shown_source(sql)
+
+
+def datafusion_analytics_sql_block(name: str) -> str:
+    """Analytics query text prepared for DataFusion when the parity layer provides a rewriter."""
+    sql = _data.analytics_sql(name)
+    try:
+        from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
+
+        sql = prepare_rule_sql_for_datafusion(sql)
+    except ImportError:
+        pass
+    return sanitize_shown_source(sql)
+
+
 def fragment_names_in_sql(text: str) -> list[str]:
     return _INCLUDE.findall(text)
 

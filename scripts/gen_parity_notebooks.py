@@ -151,8 +151,8 @@ HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
     "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, **SQL** (authored template with "
-    "named ``{{> fragment}}`` includes; bodies once in [SQL fragments](#sql-fragments)), **pandas** (the real algorithm; shared helpers in "
-    "[Shared pandas helpers](#shared-pandas-helpers)), a **parity run** on this notebook's inject dataset (verdict and fault time; engines run expanded pack SQL) "
+    "named ``{{> fragment}}`` includes; bodies once in [SQL fragments](#sql-fragments)), **DataFusion** (expanded pack SQL with DataFusion parity rewrites when installed), "
+    "**pandas** (the real algorithm; shared helpers in [Shared pandas helpers](#shared-pandas-helpers)), a **parity run** on this notebook's inject dataset (verdict and fault time; DuckDB runs expanded pack SQL) "
     "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. "
     "The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: panels show the rule's inputs in SI, "
     "then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
@@ -211,6 +211,7 @@ def rule_section_cells(rule, shared_pandas: set[str]):
         new_markdown_cell(head_md(rule)),
         new_markdown_cell(rule.math.markdown()),
         new_markdown_cell("#### SQL\n\n" + fenced("sql", sb.sql_template_block(rule.id))),
+        new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_rule_sql_block(rule.id))),
     ]
     py, refs = sb.pandas_notebook_block(rule.id)
     shared_pandas.update(refs)
@@ -256,8 +257,8 @@ def fault_notebook(slug, ids):
     extra = "[SQL fragments](#sql-fragments) · [Shared pandas helpers](#shared-pandas-helpers)"
     cells = [
         new_markdown_cell(
-            f"# {title}: SQL vs pandas\n\n{blurb} {len(ids)} rules. Each one runs as SQL (DuckDB, the same text Timescale runs) and as pandas "
-            f"on the same deterministic synthetic SI data, and the two answers are compared.{stamp_line()}\n\n"
+            f"# {title}: SQL, DataFusion, and pandas\n\n{blurb} {len(ids)} rules. Each one shows authored SQL, the DataFusion-prepared pack SQL, and the pandas twin, "
+            f"then compares pandas against DuckDB SQL on the same deterministic synthetic SI data (three-engine parity in CI).{stamp_line()}\n\n"
             f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [How to read a rule](#how-to-read-a-rule) · {toc_rules} · {extra}"
         ),
         new_markdown_cell(install_note()),
@@ -288,10 +289,10 @@ def analytics_notebook():
     toc = " · ".join(f"[{n}](#{anchor(n)})" for n in names)
     cells = [
         new_markdown_cell(
-            "# Analytics queries: SQL vs pandas\n\n"
+            "# Analytics queries: SQL, DataFusion, and pandas\n\n"
             "The analytics behind the NF app's charts (box plots, zone band, economizer, motor run hours, ...) are SQL queries, each with a pandas "
-            f"twin in `open_fdd.analytics`. CI proves that both return the same answer. This notebook runs both on the same deterministic synthetic data for all {len(names)} "
-            "queries and shows the SQL template and pandas twin in markdown, then the verdict and a figure.\n\n"
+            f"twin in `open_fdd.analytics`. CI proves pandas, SQL, and DataFusion return the same answer. This notebook shows SQL, DataFusion, and pandas side by side for all {len(names)} "
+            "queries, then the verdict and a figure.\n\n"
             "**How to read a query.** A short description, the SQL and the pandas twin, then a verdict badge with the comparison note and one figure or "
             "table: SQL is red, pandas is blue (dotted line or x), so a match shows the two drawn on top of each other. All times are UTC. "
             "Units are SI (degC, K for differences, percent, hours); legacy API names ending in `_f` carry SI values. "
@@ -318,6 +319,7 @@ def analytics_notebook():
         py = sb.sanitize_shown_source(str(q.pandas_source))
         cells.append(new_markdown_cell(f"### {name}\n\n{q.description}."))
         cells.append(new_markdown_cell("#### SQL\n\n" + fenced("sql", sb.sanitize_shown_source(str(q.sql)))))
+        cells.append(new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_analytics_sql_block(name))))
         cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
         cells.append(new_code_cell(
             f'q = nb.analytics("{name}")\n'
@@ -353,14 +355,19 @@ def notebook_cell_sources(nb) -> str:
     return "\n\n---\n\n".join(parts) + "\n"
 
 
-FORBIDDEN_LINK = re.compile(
-    r"blob/notebooks|/pull/|/commit/|github\.com/.+/tree/(?!master|release/)",
-    re.I,
-)
+_GH_OPENFDD_REF = re.compile(r"https://github\.com/bbartling/open-fdd/(?:blob|tree)/([^/\s#\)\"']+)", re.I)
+_LEGACY_FORBIDDEN = re.compile(r"blob/notebooks|github\.com/[^/]+/[^/]+/pull/|github\.com/[^/]+/[^/]+/commit/", re.I)
 
 
 def find_forbidden_links(text: str) -> list[str]:
-    return FORBIDDEN_LINK.findall(text)
+    """PR/commit/notebooks-branch links and any github.com/bbartling/open-fdd URL not on ``master``."""
+    hits: list[str] = []
+    if _LEGACY_FORBIDDEN.search(text):
+        hits.extend(_LEGACY_FORBIDDEN.findall(text))
+    for m in _GH_OPENFDD_REF.finditer(text):
+        if m.group(1).lower() != "master":
+            hits.append(m.group(0))
+    return hits
 
 
 def execute(nb, timeout: int, cwd: Path):
