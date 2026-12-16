@@ -1,7 +1,7 @@
 """SPARQL-client parity on larger or slower paths (#1618, #2079).
 
-Not collected in the default pytest tree (``tests/parity/conftest.py``). Run with ``OPENFDD_SPARQL_PARITY_SLOW=1``
-(``parity-stress.yml``) or pass this path explicitly on the CLI.
+Not collected in the default pytest tree (``tests/parity/conftest.py``). Set ``OPENFDD_SPARQL_PARITY_SLOW=1`` and target
+this module (``parity-stress.yml`` does both).
 """
 from __future__ import annotations
 
