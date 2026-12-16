@@ -45,6 +45,25 @@ def rewrite_rule_sql_for_datafusion(sql: str) -> str:
     return _HELD_S_POSITIVE.sub(_held_s_inv, sql)
 
 
+def mod_float64_arrays(x, y):
+    """Postgres ``MOD`` on float64 arrays: ``fmod`` (remainder sign follows the dividend).
+
+    PyArrow 26 has no ``pyarrow.compute.rem``; parity tests call this directly. NULL when
+    either input is NULL or the divisor is zero.
+    """
+    import numpy as np
+    import pyarrow as pa
+
+    xa = np.asarray(x.cast(pa.float64()), dtype=np.float64)
+    ya = np.asarray(y.cast(pa.float64()), dtype=np.float64)
+    null = ~np.isfinite(xa) | ~np.isfinite(ya) | (ya == 0.0)
+    out = np.empty(xa.shape, dtype=np.float64)
+    ok = ~null
+    out[ok] = np.fmod(xa[ok], ya[ok])
+    out[~ok] = 0.0
+    return pa.array(out, mask=null)
+
+
 def register_datafusion_dialect_udfs(ctx: SessionContext) -> None:
     """Register Postgres-compat functions not built into DataFusion."""
     global _MOD_UDF
@@ -52,12 +71,9 @@ def register_datafusion_dialect_udfs(ctx: SessionContext) -> None:
         import pyarrow as pa
         from datafusion.user_defined import ScalarUDF
 
-        def _mod(x, y):
-            import pyarrow.compute as pc
-
-            return pc.if_else(pc.equal(y, 0), None, pc.rem(x, y))
-
-        _MOD_UDF = ScalarUDF.udf(_mod, [pa.float64(), pa.float64()], pa.float64(), "immutable", "mod")
+        _MOD_UDF = ScalarUDF.udf(
+            mod_float64_arrays, [pa.float64(), pa.float64()], pa.float64(), "immutable", "mod"
+        )
     ctx.register_udf(_MOD_UDF)
 
 
