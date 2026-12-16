@@ -6,7 +6,7 @@
     python scripts/gen_parity_notebooks.py --no-execute          # cells only, no outputs
     python scripts/gen_parity_notebooks.py --out /tmp/nb --jobs 3
 
-Each notebook is short and self-contained: an install cell (PyPI ``open-fdd[notebook]>=4.6.1``, else git ``release/5.1.1`` for ``side_by_side``), ``from open_fdd import notebook as nb``, then per
+Each notebook is short and self-contained: a ``%pip install "open-fdd[notebook]>=4.6.1"`` cell (skipped when this script executes against the checkout), ``from open_fdd import notebook as nb``, then per
 rule the math, the SQL, the pandas twin, ``r.compare(data)``, the plot and the verdict, all from the package API
 (``open_fdd/notebook/``). No repo path, no ``sys.path`` edit: a notebook runs on Kaggle, Colab or any environment with the package.
 The text of each rule (description, equation, symbols, SQL gating) is in ``open_fdd/notebook/rule_math*.py``; the defaults and
@@ -38,22 +38,12 @@ SEED, EQUIPS, DAYS, PROFILE = 0, 4, 7, "inject"
 PUBLISHED = "https://github.com/bbartling/open-fdd/blob/notebooks/"
 VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT", "PANDAS ERROR", "SQL ERROR", "NOT COMPARED"]
 OK_VERDICTS = {"MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"}      # any other verdict fails the build
-INSTALL = (
-    "import subprocess, sys\n"
-    "def _install_open_fdd_notebook():\n"
-    '    spec = \'open-fdd[notebook]>=4.6.1\'\n'
-    "    try:\n"
-    '        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", spec])\n'
-    "        from open_fdd.notebook.rules import Rule\n"
-    '        if not hasattr(Rule, "side_by_side"):\n'
-    '            raise ImportError("open-fdd too old for side_by_side")\n'
-    "    except Exception:\n"
-    '        subprocess.check_call([\n'
-    "            sys.executable, \"-m\", \"pip\", \"install\", \"-q\",\n"
-    '            "open-fdd[notebook] @ git+https://github.com/bbartling/open-fdd@release/5.1.1",\n'
-    "        ])\n"
-    "_install_open_fdd_notebook()\n"
+INSTALL_NOTE = (
+    "**Install.** Version **4.6.1** of `open-fdd[notebook]` ships with this Open-FDD release (PyPI pin below). "
+    "Until that version is on PyPI, use a checkout of this repository instead: `pip install -e \".[notebook]\"` "
+    "and skip the `%pip` cell."
 )
+INSTALL = '%pip install -q "open-fdd[notebook]>=4.6.1"\n'
 
 # ----------------------------------------------------------------------------------------------------------------------
 # families: rule id -> notebook. EXACT wins over PREFIX; a rule that matches neither stops the generator.
@@ -210,6 +200,7 @@ def fault_notebook(slug, ids):
         new_markdown_cell(f"# {title}: SQL vs pandas\n\n{blurb} {len(ids)} rules. Each one runs as SQL (DuckDB, the same text Timescale runs) and as pandas "
                           f"on the same deterministic synthetic SI data, and the two answers are compared.{stamp_line()}\n\n"
                           f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [How to read a rule](#how-to-read-a-rule) · {toc}"),
+        new_markdown_cell(INSTALL_NOTE),
         new_code_cell(INSTALL),
         new_markdown_cell("## Setup\n\n`open_fdd.notebook` loads the SQL pack, the rule text and the pandas rules from the installed package. "
                           "`nb.dataset` generates the data: the same arguments always give the same data."),
@@ -252,6 +243,7 @@ def analytics_notebook():
             "Units are SI (degC, K for differences, percent, hours); legacy API names ending in `_f` carry SI values. "
             "Compare: the same rows by key and the same values within the tolerance of the parity tests." + stamp_line() +
             f"\n\n## Contents\n\n[Setup](#setup) · [Stress verdict](#stress-verdict) · [Scoreboard](#scoreboard) · {toc}"),
+        new_markdown_cell(INSTALL_NOTE),
         new_code_cell(INSTALL),
         new_markdown_cell("## Setup\n\n`nb.dataset` generates deterministic synthetic SI data; the queries read it as the NF app's core tables "
                           "(`fdd.point`, `fdd.input_sample`) on in-process DuckDB."),
@@ -326,7 +318,8 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         "# Open-FDD parity notebooks\n\n"
         "The SQL rule pack and the pandas rules return the same answer on the same synthetic SI data. One notebook per rule family, plus one for the analytics. "
         "Each rule shows what the fault means, its equation, the SQL, the pandas code and a plot of both results.\n\n"
-        "Every notebook installs the package (`pip install \"open-fdd[notebook]\"`) and uses only `from open_fdd import notebook as nb`: "
+        "Every notebook installs the package (`pip install \"open-fdd[notebook]>=4.6.1\"`; until that PyPI release, use `pip install -e \".[notebook]\"` from a checkout) "
+        "and uses only `from open_fdd import notebook as nb`: "
         "it runs on Kaggle, Colab or a laptop without a checkout.\n\n"
         "| Notebook | Rules | Verdicts | What it covers |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n" + totals +
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "

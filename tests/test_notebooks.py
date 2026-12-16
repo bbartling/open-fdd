@@ -93,8 +93,12 @@ def test_notebooks_need_no_checkout(built):
     for path in sorted(built.glob("*.ipynb")):
         cells = nbformat.read(path, as_version=4).cells
         code = [c for c in cells if c.cell_type == "code"]
-        install = code[0].source
-        assert "_install_open_fdd_notebook" in install and "open-fdd[notebook]>=4.6.1" in install, path.name
+        pip = [c for c in code if c.source.lstrip().startswith("%pip")]
+        assert len(pip) == 1, path.name
+        assert pip[0].source.startswith('%pip install'), path.name
+        assert "open-fdd[notebook]>=4.6.1" in pip[0].source, path.name
+        md = "\n".join(c.source for c in cells if c.cell_type == "markdown")
+        assert "4.6.1" in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
         assert "from open_fdd import notebook as nb" in text
         for bad in ("sys.path", "examples/notebooks", "../", "nbhelpers", "analytics_helpers", "tests/"):
@@ -260,7 +264,7 @@ def test_a_tiny_notebook_executes_end_to_end(gen, tmp_path, monkeypatch):
     for cell in nb.cells:
         if cell.cell_type == "code":
             cell.source = cell.source.replace("equips=2, days=7", "equips=1, days=1")
-            if cell.source.startswith("%pip"):
+            if cell.source.lstrip().startswith("%pip"):
                 cell.source = "pass"           # the kernel runs this checkout through PYTHONPATH; the package is not installed from an index here
     nbformat.validate(nb)
     work = tmp_path / "outside"

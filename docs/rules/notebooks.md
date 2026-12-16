@@ -10,7 +10,7 @@ Programmatic **IPython notebooks** rebuild from the repository on every merge to
 the notebook package or the generator (`parity-notebooks.yml`). They are published on the [`notebooks` branch](https://github.com/bbartling/open-fdd/blob/notebooks/README.md)
 (GitHub renders `.ipynb` files).
 
-Each notebook is self-contained: install `open-fdd[notebook]>=4.6.1` from PyPI (or the generator’s git fallback on `release/5.1.1` while that pin is absent), then `from open_fdd import notebook as nb`. No checkout,
+Each notebook is self-contained: `%pip install "open-fdd[notebook]>=4.6.1"` (4.6.1 ships with this release; until it is on PyPI, use `pip install -e ".[notebook]"` from a checkout), then `from open_fdd import notebook as nb`. No checkout,
 no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers the SQL analytics twins.
 
 | Notebook | Covers |
