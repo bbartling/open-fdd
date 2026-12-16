@@ -6,14 +6,15 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("datafusion")
+pytest.importorskip("pyarrow")
+
 from open_fdd.parity.datafusion_adapter import DataFusionAdapter
 from open_fdd.parity.datafusion_sql import EXISTS_DECORRELATION_RULE_IDS
 from open_fdd.parity.dataset import Dataset, generate
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK_PG_PATH = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
-
-pytest.importorskip("datafusion")
 
 
 @pytest.fixture
