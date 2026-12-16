@@ -13,11 +13,15 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   17 → 18; `parity_hashes.json` republished. SCHED-MOTOR-OFFHRS fault hours on the synthetic datasets may move.
 - **Generator 17 note.** That version renamed the weather sidecar columns to their 223P role names; adapters that still
   bound the old short names should map to `weather_service_air_temperature` and related roles.
+<<<<<<< HEAD
 - **Input contract binding precedence (#2076).** `sql/fdd/input_contract.json` documents own-before-site binding, weather
   sidecar scope, and zone-satisfied-fraction scope; `unit_tokens` lists QUDT local names and SI-scale wire spellings
   (no ingest-conversion aliases; long-form spellings match SQL sensor-sweep gates). Directed parity: `tests/parity/test_binding_precedence_parity.py` (node engines, SPARQL,
   Postgres lane in CI). Docs:
   [Using SQL rules outside Open-FDD](docs/rules/borrowing-sql.md#point-binding-precedence).
+=======
+- **Mechanical upstream fault linkage (#2032).** After rules run, Open-FDD walks feeder topology (223P `connectedTo`, Brick `feeds` / `isFedBy`, Haystack `airRef` and plant refs) and links a downstream fault to any overlapping active upstream fault. Rule SQL is unchanged; fault hours stay as written. The link is `fddUpstreamCause` on the result point, `diagnostics.upstream_cause` on `fdd.rule_result`, optional `upstream_cause` on the UI API, and `open_fdd.upstream_cause` for agents (Python post-step over timeline intervals or RDF).
+>>>>>>> 799d8a63 (Add mechanical upstream fault linkage (#2032))
 
 ### Parity
 

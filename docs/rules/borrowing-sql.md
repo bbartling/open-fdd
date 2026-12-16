@@ -147,6 +147,15 @@ marked a secondary symptom of that sensor fault. Fill `corr_timeline` from confi
 (`[ts_epoch, ts_epoch + held_seconds)`) and `corr_rule_role` from the catalog inputs. The statement
 does not follow an equipment `feeds` link.
 
+## Mechanical upstream fault linkage (#2032)
+
+Layer 2 is a Python post-step in `open_fdd.upstream_cause` (and the NF hook twin `fault-upstream-cause.js`).
+It runs after the rules and after layer 1. Given confirmed fault intervals on each equipment, it walks feeder
+topology upstream (`s223:connectedTo`, Brick `feeds` / `isFedBy`, Haystack `airRef` and plant refs). When a
+downstream interval overlaps an upstream interval on feeder equipment, the downstream result gets
+`upstream_cause` naming the upstream equipment, rule id, and optional subject point. No rule SQL changes and
+no fault-hour masking.
+
 ## If the numbers do not match pandas
 
 | # | Check | Fix |

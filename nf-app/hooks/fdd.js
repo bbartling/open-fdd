@@ -38,6 +38,10 @@
 // on a role that rule reads. The link is stored as fddCorrelation on the result point and as diagnostics.correlation
 // on fdd.rule_result. The downstream fault hours and timeline stay as the rule wrote them. No equipment feeds walk.
 //
+// UPSTREAM CAUSE (layer 2, #2032). After all equipment in the run, fault-upstream-cause.js walks feeder topology
+// (airRef / plant refs / isFedBy / feeds) and links overlapping downstream faults to upstream equipment faults.
+// Stored as fddUpstreamCause on the result point and diagnostics.upstream_cause on fdd.rule_result. Rules unchanged.
+//
 // OCCUPANCY (5.0.3). A runnable rule that lists occupancy_status as OPTIONAL (VAV-1, ...) and has no bound occupancy_status point gets
 // occupancy_status synthesized onto its history rows before the SQL runs, from the site's saved weekly occupancy calendar
 // (OCC-CALENDAR in fdd.rule_config, the Overview editor; #1636), else the app option `schedule` (the same document as
@@ -101,6 +105,7 @@ const zoneBand = require('./lib/zone-band.js');
 const SA = require('./lib/sql-analytics.js');
 const engineBuild = require('./lib/engine-build.js');
 const faultCorrelation = require('./lib/fault-correlation.js');
+const faultUpstreamCause = require('./lib/fault-upstream-cause.js');
 // ---- shared code with the UI ------------------------------------------------------
 /** model.js + fdd.js run unchanged in a sandbox: one binding implementation for UI and hook. */
 function loadShared() {
@@ -1309,6 +1314,8 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   let sourceNewest = null;                               // newest input sample the engine could see (ms)
   const seenUuids = new Set();                           // every input point of the run (timescale: one freshness query at the end)
   const queue = { meta: [], values: [], series: [] };    // writes, flushed in batches after all equips ran
+  const runUpstreamIntervals = [];                         // confirmed fault intervals site-wide for layer-2 linkage
+  const pendingDbRows = [];                                // timescale: defer write until upstream_cause is applied
   const occCache = { logged: new Set() };    // NF schedules (read once per run) and which sites were logged
   const zoneCache = new Map();               // site + band -> the site zone fraction (one pre-pass per site per run)
   const zoneLogged = new Set();
@@ -1719,8 +1726,9 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
             log(`${equipId} fault correlation: ${errText(e)}`);
           }
         }
+        if (corrIntervals.length) runUpstreamIntervals.push(...corrIntervals);
         if (config.dryRun) continue;
-        if (dbRows.length) await engine.writeResults(dbRows);   // timescale: also keep results in the database
+        if (dbRows.length) pendingDbRows.push(...dbRows);       // timescale: batch write after layer-2 linkage
         if (!records.length) continue;
         queue.meta.push(...records);
         for (const t of timelines) { queue.meta.push(...t.records); if (t.series) queue.series.push(t.series); }
@@ -1758,6 +1766,18 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         }
         if (stale.length && !config.dryRun) queue.meta.push(...stale);
       }
+    }
+    if (!config.dryRun && runUpstreamIntervals.length) {
+      try {
+        const ulinks = faultUpstreamCause.linkFromModel(model, shared, runUpstreamIntervals, config);
+        faultUpstreamCause.applyLinks(queue.meta, pendingDbRows, ulinks);
+      } catch (e) {
+        summary.errors++;
+        log(`fault upstream_cause: ${errText(e)}`);
+      }
+    }
+    if (!config.dryRun && pendingDbRows.length && typeof engine.writeResults === 'function') {
+      await engine.writeResults(pendingDbRows);
     }
     if (!config.dryRun) {
       const retryMs = Number(config.writeRetryMs) >= 0 && config.writeRetryMs != null ? Number(config.writeRetryMs) : RETRY_BASE_MS;

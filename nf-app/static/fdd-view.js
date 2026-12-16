@@ -12,7 +12,7 @@
 //                 or no result written yet
 // Needs: model.js (has), fdd.js (equipRules rows passed in).
 
-/** @typedef {{ ruleId: string, equipId: string, rule: any, row: any, result: any, status: string, faultHours: number|null, reason: string, correlation: any, value: number|null, unit: string }} FddEntry */
+/** @typedef {{ ruleId: string, equipId: string, rule: any, row: any, result: any, status: string, faultHours: number|null, reason: string, correlation: any, upstreamCause: any, value: number|null, unit: string }} FddEntry */
 
 const FDD_STATUSES = Object.freeze(["fault", "insufficient", "metric", "pass", "skipped"]);
 const FDD_STATUS_LABELS = Object.freeze({ fault: "Faults", metric: "Metrics", pass: "Pass", skipped: "Skipped", insufficient: "Insufficient" });
@@ -58,11 +58,12 @@ function fddEntryOf(row, result) {
   const reason = status === "fault" || status === "pass" || status === "metric" ? ""
     : (fddPlainReason(attrs, row) || (result ? (metric ? "no value written yet" : "") : "no result written yet"));
   const correlation = status === "fault" ? fddCorrelationOf(attrs) : null;
+  const upstreamCause = status === "fault" ? fddUpstreamCauseOf(attrs) : null;
   // a metric's unit: the point's SI unit, else (5.0.21 points were written without one) the output column's unit
   const metricUnits = typeof FDD_METRIC_UNITS === "undefined" ? {} : FDD_METRIC_UNITS;
   const unit = metric ? String(attrs.unit || (result && result.units) || metricUnits[attrs.fddOutput] || "") : "";
   return { ruleId: row.rule.id, equipId: idOf(row.equip), rule: row.rule, row, result, status,
-    faultHours: status === "skipped" || metric ? null : faultHours, reason, correlation,
+    faultHours: status === "skipped" || metric ? null : faultHours, reason, correlation, upstreamCause,
     value: status === "metric" ? Number(latest) : null, unit };
 }
 
@@ -92,12 +93,30 @@ function fddSymptomText(correlation) {
   return "Secondary symptom of " + correlation.causes.map((c) => `${c.rule_id} on ${c.role}`).join("; ");
 }
 
+/** Parsed fddUpstreamCause (#2032), or null. Downstream faults stay visible; this names an overlapping upstream fault. */
+function fddUpstreamCauseOf(attrs = {}) {
+  const raw = attrs.fddUpstreamCause;
+  if (!raw) return null;
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try { parsed = JSON.parse(raw); } catch { return null; }
+  }
+  if (!parsed || parsed.kind !== "mechanical_upstream" || !Array.isArray(parsed.causes) || !parsed.causes.length) return null;
+  return parsed;
+}
+
+function fddUpstreamCauseText(upstreamCause) {
+  if (!upstreamCause || !upstreamCause.causes || !upstreamCause.causes.length) return "";
+  return "Overlaps upstream fault "
+    + upstreamCause.causes.map((c) => `${c.rule_id} on ${c.equipment_id}`).join("; ");
+}
+
 /** Faults first. Among faults, a secondary symptom sorts after faults that are not symptoms, then by fault hours. @param {FddEntry[]} entries */
 function fddSortEntries(entries) {
   const rank = (s) => FDD_STATUSES.indexOf(s);
-  const symptom = (e) => (e.correlation ? 1 : 0);
+  const secondary = (e) => (e.correlation || e.upstreamCause ? 1 : 0);
   return [...entries].sort((a, b) => rank(a.status) - rank(b.status)
-    || (a.status === "fault" ? symptom(a) - symptom(b) || (b.faultHours ?? 0) - (a.faultHours ?? 0) : 0)
+    || (a.status === "fault" ? secondary(a) - secondary(b) || (b.faultHours ?? 0) - (a.faultHours ?? 0) : 0)
     || a.ruleId.localeCompare(b.ruleId));
 }
 

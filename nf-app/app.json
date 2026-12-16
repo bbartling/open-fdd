@@ -27,6 +27,7 @@
     "/hooks/lib/engines.js": "hooks/lib/engines.js",
     "/hooks/lib/history-dedup.js": "hooks/lib/history-dedup.js",
     "/hooks/lib/fault-correlation.js": "hooks/lib/fault-correlation.js",
+    "/hooks/lib/fault-upstream-cause.js": "hooks/lib/fault-upstream-cause.js",
     "/hooks/lib/paging.js": "hooks/lib/paging.js",
     "/hooks/lib/role-limits.js": "hooks/lib/role-limits.js",
     "/hooks/lib/rule-tuning.js": "hooks/lib/rule-tuning.js",

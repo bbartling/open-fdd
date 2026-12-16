@@ -1,0 +1,26 @@
+@prefix s223: <http://data.ashrae.org/standard223#> .
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex: <urn:openfdd:fixture:graph-cause:> .
+
+# Generic plant: chiller -> AHU -> VAV. No site or customer names.
+# Sensor sweep on the AHU discharge role is a same-equipment layer-1 symptom only; these
+# intervals exercise cross-equipment mechanical upstream linkage (#2032).
+
+ex:chiller-1 a s223:Chiller ;
+    rdfs:label "chiller-1" ;
+    phIoT:siteRef ex:site-1 .
+
+ex:ahu-1 a s223:AirHandlingUnit ;
+    rdfs:label "ahu-1" ;
+    phIoT:siteRef ex:site-1 ;
+    brick:isFedBy ex:chiller-1 .
+
+ex:vav-1 a s223:TerminalUnit ;
+    rdfs:label "vav-1" ;
+    phIoT:siteRef ex:site-1 ;
+    phIoT:airRef ex:ahu-1 .
+
+ex:site-1 a phIoT:site ;
+    rdfs:label "site-1" .
