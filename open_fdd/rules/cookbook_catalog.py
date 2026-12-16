@@ -957,7 +957,7 @@ def _sweep_spike(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         spike = _sweep_profile(p, role, limits, "SV-SPIKE")["spike_delta"]
         if spike is None:
             raise ValueError(f"SV-SPIKE role {role!r} has no SI limit")
-        limit = spike * type_scale
+        limit = spike * type_scale * _f(p, "spike_scale", 1.0)
         valid = s.dropna().sort_index(kind="mergesort")
         role_mask = _false(s.index)
         if len(valid) > 1:
