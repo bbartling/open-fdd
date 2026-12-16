@@ -30,7 +30,7 @@ from open_fdd.parity._fdlibm import sin as _sin  # V8's sin, bit for bit (math.s
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Bump when ``generate`` changes its output for any (profile, seed, equips, days). Published hashes are per version.
-GENERATOR_VERSION = 17
+GENERATOR_VERSION = 18
 
 PROFILES = ("basic", "edge", "inject")
 EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_order")
@@ -223,6 +223,8 @@ class _Signals:
             return 80 if sick else 65 + 20 * w(i, 120)
         if col == "occupancy_status":
             return 1 if occ else 0
+        if col == "zone_satisfied_fraction":
+            return None  # site aggregate: the hook and parity oracle derive it, never a point
         if col == "supply_fan_operating_status":
             d = i % 288
             if not occ:

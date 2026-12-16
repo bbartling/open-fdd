@@ -66,6 +66,9 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
         s = pd.Series([r.get(name) for r in rows], index=idx)
         cols[rmap.get(name, name)] = pd.to_numeric(s, errors="coerce") if c["type"] != "text" else s
     df = pd.DataFrame(cols, index=idx)
+    from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
+
+    df = attach_zone_satisfied_fraction_to_frame(df, equip)
     if ingest not in ("as_is", "sorted"):
         raise ValueError(f"unknown ingest {ingest!r}")
     if ingest == "sorted":
@@ -152,6 +155,12 @@ def reference_from_frames(
 ) -> dict[str, dict[str, dict]]:
     """``reference`` for frames built elsewhere (``{equipment_id: frame}``; e.g. by the SPARQL data client): the same
     pandas twin of every SQL rule, run the same way, so any difference comes from the frames alone."""
+    from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
+
+    frames = {
+        eid: attach_zone_satisfied_fraction_to_frame(df, eid)
+        for eid, df in frames.items()
+    }
     twins, _ = twin_rule_ids()
     wanted = set(rules) if rules is not None else None
     hs_to_sql = {v: k for k, v in role_map().items()}

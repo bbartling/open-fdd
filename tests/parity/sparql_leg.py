@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from open_fdd.parity.dataset import SITE_ID, Dataset
+from open_fdd.parity.zone_fraction import DERIVED_HISTORY_COLUMNS, attach_zone_satisfied_fraction_to_frame
 
 HERE = Path(__file__).resolve().parent
 RUNNER = HERE / "sparql_hook_runner.mjs"
@@ -67,6 +68,8 @@ def nf_world(ds: Dataset) -> dict:
     series: dict[str, list] = {}
     for p in ds.model["points"]:
         eid, col = p["equipment_id"], p["column"]
+        if col in DERIVED_HISTORY_COLUMNS:
+            continue
         u = point_uuid(eid, col)
         attrs = {"siteRef": SITE_ID, "equipRef": eid, "markers": _markers(col, ds), "dis": f"{eid} {col}",
                  "kind": "Str" if types.get(col) == "text" else "Number", "ofddRole": col}
@@ -77,6 +80,8 @@ def nf_world(ds: Dataset) -> dict:
     for r in ds.history:
         eid = r["equipment_id"]
         for c in ds.history_columns:
+            if c["name"] in DERIVED_HISTORY_COLUMNS:
+                continue
             v = r.get(c["name"])
             if v is not None and not (isinstance(v, float) and math.isnan(v)):
                 series[point_uuid(eid, c["name"])].append([r["ts"], v])
@@ -148,6 +153,7 @@ def client_frames(ds: Dataset, query: str = QUERY, *, source: str = "nf", **fetc
     # The SV sweep population comes from the points' own metadata (the ``sensor`` marker), as on a real site; it is
     # checked against the dataset's registered sensors by ``sweep_mismatches`` instead of being overwritten here.
     fr = sd.frames(answer, weather="separate", window_sec=ds.step_seconds, sweep_marker="sensor")
+    fr = {key: attach_zone_satisfied_fraction_to_frame(df, key[1]) for key, df in fr.items()}
     # #1635: the hook answers the run proof it resolves per equipment, and frames() stamps it (the dataset's resolved
     # operating_status column is bound as a point pinned ofddRole operating_status; a unit whose proof is unbound has no samples, so
     # gated rules are SKIPPED there as in the oracle and SQL). The harness no longer stamps the frames itself.

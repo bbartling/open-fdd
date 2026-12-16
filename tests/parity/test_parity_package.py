@@ -16,6 +16,25 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 
 
+def test_generate_and_compare_import_without_third_party_deps():
+    """``open_fdd.parity`` documents stdlib-only entry points (``generate``, ``compare``); no numpy at import."""
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-S",
+            "-c",
+            "from open_fdd.parity import Policy, compare, generate; "
+            "ds = generate(0, 2, 1); "
+            "assert len(ds.history) == 2 * 288; "
+            "assert compare({}, {}, Policy.default()).compared == 0",
+        ],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
 # ---- hash stability --------------------------------------------------------------------------------------------------
 
 def test_same_seed_same_hash_different_seed_different_hash():

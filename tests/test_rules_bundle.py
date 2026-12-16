@@ -120,11 +120,13 @@ def test_every_rule_runs_offline_on_duckdb_and_matches_the_pinned_parity(unpacke
     pytest.importorskip("pandas")
     from adapters import _cell_value, _sanitize_rows
     from open_fdd.parity import Policy, compare, generate, reference
+    from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
     from stress import BASELINE
 
     con = _offline_duckdb(unpacked)
     ds = generate(0, 4, 3, "basic")
-    rows_by_table = {"history": ds.history, "weather": ds.weather, "sensor_history": ds.sensor_history,
+    rows_by_table = {"history": apply_zone_satisfied_fraction_to_history(ds.history),
+                     "weather": ds.weather, "sensor_history": ds.sensor_history,
                      "utility_interval": ds.utility_interval, "utility_monthly": ds.utility_monthly}
     for table, spec in manifest["input_tables"].items():
         rows = rows_by_table.get(table) or []
