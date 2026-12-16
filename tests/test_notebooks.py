@@ -85,22 +85,26 @@ def test_every_code_cell_compiles_without_warnings(built):
             if cell.cell_type == "code":
                 compile_clean(code_of(cell), f"{path.name} cell {i}")
                 n += 1
-    assert n > 180   # one merged cell per rule (math, side_by_side, compare, plot)
+    assert n > 100   # setup, scoreboard, and one compare/plot cell per rule (and analytics query)
 
 
 def test_notebooks_need_no_checkout(built):
     """Install cell first, the package API only: no repo path, no sys.path edit, no helper module of examples/notebooks."""
+    from open_fdd.version import package_version
+
+    pin = package_version()
     for path in sorted(built.glob("*.ipynb")):
         cells = nbformat.read(path, as_version=4).cells
         code = [c for c in cells if c.cell_type == "code"]
         pip = [c for c in code if c.source.lstrip().startswith("%pip")]
         assert len(pip) == 1, path.name
-        assert pip[0].source.startswith('%pip install'), path.name
-        assert "open-fdd[notebook]>=4.6.1" in pip[0].source, path.name
+        assert pip[0].source.startswith("%pip install"), path.name
+        assert f"open-fdd[notebook]>={pin}" in pip[0].source, path.name
         md = "\n".join(c.source for c in cells if c.cell_type == "markdown")
-        assert "4.6.1" in md and "pip install -e" in md, path.name
+        assert pin in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
         assert "from open_fdd import notebook as nb" in text
+        assert "side_by_side" not in text, path.name
         for bad in ("sys.path", "examples/notebooks", "../", "nbhelpers", "analytics_helpers", "tests/"):
             assert bad not in text, f"{path.name}: code cells use {bad!r}"
 
@@ -511,6 +515,71 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
     monkeypatch.setitem(sys.modules, "duckdb", None)       # an import of it raises ImportError
     with pytest.raises(ImportError, match=r'pip install "open-fdd\[notebook\]"'):
         importlib.import_module("open_fdd.notebook")
+
+
+COMMITTED = ROOT / "examples" / "notebooks"
+
+
+def test_committed_notebook_sources_match_generator(gen, tmp_path):
+    """Regenerating with --no-execute must match the committed markdown/code sources (#2071 drift check)."""
+    committed = sorted(COMMITTED.glob("*.ipynb"))
+    if not committed:
+        pytest.skip("examples/notebooks has no committed .ipynb yet")
+    out = tmp_path / "fresh"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH", "")) if p)}
+    stamp = gen.default_stamp()
+    proc = subprocess.run(
+        [sys.executable, str(GEN_PATH), "--no-execute", "--out", str(out), "--stamp", stamp],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        cwd=str(ROOT),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    mismatches = []
+    for path in committed:
+        fresh = out / path.name
+        assert fresh.is_file(), path.name
+        a = gen.notebook_cell_sources(nbformat.read(path, as_version=4))
+        b = gen.notebook_cell_sources(nbformat.read(fresh, as_version=4))
+        if a != b:
+            mismatches.append(path.name)
+    assert mismatches == [], f"drift in: {', '.join(mismatches)}"
+
+
+def test_notebooks_contain_sql_and_pandas_in_markdown(built):
+    """Rule sections expose fenced sql/python in markdown sources, not wrapper-only code cells."""
+    faults = [p for p in built.glob("faults_*.ipynb")]
+    assert faults
+    for path in faults:
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert "#### SQL" in md and "```sql" in md, path.name
+        assert "#### pandas" in md, path.name
+        assert "{{>" in md or "SQL only" in md, path.name
+    ahu = next(p for p in faults if p.name == "faults_ahu_air_side.ipynb")
+    md = "\n".join(c.source for c in nbformat.read(ahu, as_version=4).cells if c.cell_type == "markdown")
+    assert "_ahu_actuator_cmd_fb_mismatch" in md and "def ahu_clg_valve_pos" in md
+
+
+def test_no_forbidden_links_in_notebooks(built, gen):
+    blobs = []
+    for path in sorted(built.glob("*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        blobs.append(path.name + nbformat.writes(nb))
+    blobs.append((built / "README.md").read_text(encoding="utf-8"))
+    hits = []
+    for blob in blobs:
+        hits.extend(gen.find_forbidden_links(blob))
+    assert hits == []
+
+
+def test_pandas_wrapper_is_not_shown_alone():
+    """Thin AHU valve wrappers must pull in the callee source for the notebook markdown block."""
+    from open_fdd.notebook import source_blocks as sb
+
+    py, _ = sb.pandas_notebook_block("AHU-CLG-VLV-POS")
+    assert py and "_ahu_actuator_cmd_fb_mismatch" in py and "ahu_clg_valve_pos" in py
 
 
 def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):

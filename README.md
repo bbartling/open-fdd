@@ -21,7 +21,7 @@ pandas twin of every rule. CI checks that the two give the same results.
 | | |
 |---|---|
 | Rules | [SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html) · [pandas cookbook](https://bbartling.github.io/open-fdd/rules/pandas-cookbook.html) · [`sql/fdd/`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/README.md) |
-| SQL == pandas | [Parity notebooks](https://github.com/bbartling/open-fdd/blob/notebooks/README.md) (rebuilt and executed on every master build) · [parity report](https://bbartling.github.io/open-fdd/rules/parity.html) · [how it is tested](https://github.com/bbartling/open-fdd/blob/master/docs/testing-parity.md) |
+| SQL == pandas | [Parity notebooks](https://github.com/bbartling/open-fdd/tree/master/examples/notebooks) (committed per release; executed in CI) · [parity report](https://bbartling.github.io/open-fdd/rules/parity.html) · [how it is tested](https://github.com/bbartling/open-fdd/blob/master/docs/testing-parity.md) |
 | Python package | [PyPI tools and examples](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) |
 | NF plugin | [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd) · [install guide](https://bbartling.github.io/open-fdd/install.html) |
 
