@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when tracked OAT-METEO rule sources (.sql / .py) do not end with a newline."""
+"""Fail when a tracked source file does not end with a newline (POSIX text)."""
 from __future__ import annotations
 
 import subprocess
@@ -7,19 +7,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# Guard the shared-point rule sources this PR owns (avoid repo-wide legacy debt).
-TRACKED_GLOBS = (
-    "sql/fdd/postgres/fragments/oat_meteo_*.sql",
-    "sql/fdd/postgres/rules/oat_meteo*.sql",
-    "open_fdd/rules/oat_meteo*.py",
-)
+TRACKED_SUFFIXES = (".sql", ".py", ".md", ".ipynb", ".json", ".yml")
 
 
 def tracked_paths() -> list[Path]:
     out: list[Path] = []
-    for pattern in TRACKED_GLOBS:
+    for suffix in TRACKED_SUFFIXES:
         text = subprocess.check_output(
-            ["git", "ls-files", "-z", pattern],
+            ["git", "ls-files", "-z", f"*{suffix}"],
             cwd=ROOT,
             stderr=subprocess.DEVNULL,
         )
@@ -42,7 +37,7 @@ def main() -> int:
         except ValueError:
             bad.append(path.as_posix())
     if bad:
-        print("OAT-METEO .sql/.py sources must end with a newline:", file=sys.stderr)
+        print("Tracked files must end with a newline:", file=sys.stderr)
         for name in bad:
             print(f"  {name}", file=sys.stderr)
         return 1

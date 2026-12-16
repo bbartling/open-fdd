@@ -26,6 +26,16 @@ test("shared/rule-tuning.js syncs identically to hooks/lib/rule-tuning.js and st
   assert.equal(body("../hooks/lib/rule-tuning.js"), body("../static/rule-tuning.js"));
 });
 
+test("sweep rule templates bake SWEEP_SEGMENT_GAP_SECONDS (partial rollback safe)", () => {
+  const templates = pack.rule_tuning_templates.rules;
+  for (const rid of ["SV-RANGE", "SV-SPIKE", "SV-RATE"]) {
+    const t = templates[rid];
+    assert.ok(t && t.sql);
+    assert.ok(!t.sql.includes("{{SWEEP_SEGMENT_GAP_SECONDS}}"), `${rid} sql template`);
+    if (t.timeline_sql) assert.ok(!t.timeline_sql.includes("{{SWEEP_SEGMENT_GAP_SECONDS}}"), `${rid} timeline`);
+  }
+});
+
 test("pack rule_tuning_templates and plot-spec-data rule_tuning are clean (zero SQL in browser)", () => {
   assert.ok(pack.rule_tuning_templates && pack.rule_tuning_templates.rules);
   assert.ok(plotSpecData.rule_tuning && plotSpecData.rule_tuning.rules);
@@ -57,7 +67,7 @@ test("JS renderRuleSql matches Python sql/fdd/render_rule.py byte-for-byte with 
     pyOut = JSON.parse(execFileSync(pyBin, ["-c", pyScript], { encoding: "utf8" }));
     const ruleTpl = tplRoot.rules[c.ruleId];
     const merged = RT.mergeRuleParams(ruleTpl.controls, { version: 1, params: c.params }, null, c.ruleId);
-    const values = RT.resolvePlaceholders(RT.ruleDefaults(tplRoot, ruleTpl), ruleTpl.controls, merged.effective, merged.overrideKeys, pack.poll_seconds);
+    const values = RT.resolvePlaceholders(RT.ruleDefaults(tplRoot, ruleTpl), ruleTpl.controls, merged.effective, merged.overrideKeys, pack.poll_seconds, c.ruleId);
     let roleLimitsOpt = null;
     if (RL.SWEEP_RULES.includes(c.ruleId)) {
       roleLimitsOpt = {

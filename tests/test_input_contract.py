@@ -41,7 +41,12 @@ def test_contract_declares_metadata_relations_and_every_rule_relation():
     for table in contract:
         assert re.search(rf"\b(from|join)\s+{table}\b", all_sql, re.I), f"no rule reads {table}"
 
-    sv_sql = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "sql/fdd/postgres/rules").glob("sv_*.sql"))
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule  # noqa: E402
+    sv_sql = "\n".join(
+        render_rule.load_rule_source(path.name)
+        for path in sorted((ROOT / "sql/fdd/postgres/rules").glob("sv_*.sql"))
+    )
     # SV-STALE (#1673) enumerates expected series from sweep_series instead of a sensor_series CTE
     assert sv_sql.count("sensor_series AS (") == 4
     assert sv_sql.count("FROM sweep_series") == 1

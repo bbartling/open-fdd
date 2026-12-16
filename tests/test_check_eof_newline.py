@@ -1,4 +1,4 @@
-"""scripts/check_eof_newline.py: OAT-METEO .sql/.py sources must end with newline."""
+"""scripts/check_eof_newline.py: tracked sources must end with a newline."""
 import importlib.util
 import subprocess
 from pathlib import Path
