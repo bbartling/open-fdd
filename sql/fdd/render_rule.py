@@ -103,8 +103,9 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/xs_copy_run_spans.sql',
     f'{FRAGMENTS_REL}/xs_assessed_streak_final.sql',
     f'{FRAGMENTS_REL}/xs_assessed_hours_output.sql',
-    f'{FRAGMENTS_REL}/xs_clip_detect_chain.sql',
-    f'{FRAGMENTS_REL}/xs_mix_envelope.sql',
+    f'{FRAGMENTS_REL}/xs_clip_fan_gated_values.sql',
+    f'{FRAGMENTS_REL}/xs_clip_top_flags.sql',
+    f'{FRAGMENTS_REL}/xs_mix_inputs.sql',
     f'{FRAGMENTS_REL}/xs_mix_streak_final.sql',
     f'{FRAGMENTS_REL}/xs_mix_runproof_output.sql',
 )
