@@ -83,6 +83,9 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/short_cycle_duty_events.sql',
     f'{FRAGMENTS_REL}/fan_startup_holdoff.sql',
     f'{FRAGMENTS_REL}/pid_hunt_output_chain.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_through_valid_rate.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_flatline_through_valid.sql',
+    f'{FRAGMENTS_REL}/filter_load_effort_baseline.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
