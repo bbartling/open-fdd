@@ -15,6 +15,9 @@ from open_fdd.analytics.zone_band import default_band
 
 _PERCENT_SCALE = 100.0
 
+#: History columns the generator must not emit; parity derives them like the FDD hook.
+DERIVED_HISTORY_COLUMNS = frozenset({"zone_satisfied_fraction"})
+
 
 def parity_zone_band() -> tuple[float, float]:
     """Occupied comfort band (degC, inclusive) used when the site has no saved calendar band."""
@@ -86,3 +89,13 @@ def apply_zone_satisfied_fraction_to_history(
         r["zone_satisfied_fraction"] = derived.get(eid, {}).get(int(r["ts"]))
         out.append(r)
     return out
+
+
+def attach_zone_satisfied_fraction_to_frame(df, equipment_id: str, rows: list[dict[str, Any]], step_seconds: int):
+    """Add derived ``zone_satisfied_fraction`` (PERCENT) when ``zone_air_temperature`` is present."""
+    if "zone_air_temperature" not in df.columns:
+        return df
+    by_ts = zone_satisfied_percent_by_ts(equipment_id, rows, step_seconds=step_seconds)
+    df = df.copy()
+    df["zone_satisfied_fraction"] = [by_ts.get(int(t.timestamp() * 1000)) for t in df.index]
+    return df
