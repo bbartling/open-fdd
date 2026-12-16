@@ -39,6 +39,12 @@
       "join": "fdd.point (site_id, point_key)"
     }
   },
+  "binding_precedence": {
+    "_doc": "How loaders bind points to wide history and weather before rules run (#2076). Engine-neutral; one tenant/site per run.",
+    "own_before_site": "Per equipment and role, the equipment's own point wins. A site-level point binds only when the equipment has no own point for that role. A role never binds two points; shared physical points follow input_point and the shared-sensor rollup rules (#1949).",
+    "weather_sidecar": "The weather relation holds site-level weather points only: points that no equipment owns (roles/openfdd-roles.json haystack.binding_scope weather on site weather equipment). Equipment-owned weather-role samples stay in history columns. When the equipment history column is NULL, required-input checks count a weather sidecar value joined as-of (latest sample at or before the row, within the rule's web bound) as present; the sidecar never substitutes another equipment's sensor.",
+    "zone_satisfied_fraction_scope": "zone_satisfied_fraction is derived, never a point (sql/analytics/zone_satisfied_fraction.sql). For an air handler: VAV zones linked by feeds if any; else the air handler's own zone_air_temperature points; else NOT ASSESSED (distinct from PASS). Site-wide zone sets apply to plant motors only."
+  },
   "roles": {
     "air_handling_unit_discharge_air_temperature": {
       "scale": "DEG_C",
@@ -808,5 +814,154 @@
         }
       }
     }
+  },
+  "unit_tokens": {
+    "A": [
+      "A",
+      "ampere",
+      "amps"
+    ],
+    "DEG_C": [
+      "DEG_C",
+      "C",
+      "F",
+      "K",
+      "celsius",
+      "degC",
+      "degF",
+      "deg_c",
+      "deg_f",
+      "degrees-celsius",
+      "degrees-fahrenheit",
+      "fahrenheit",
+      "kelvin",
+      "°C",
+      "°F"
+    ],
+    "K": [
+      "K",
+      "kelvin"
+    ],
+    "KiloW": [
+      "KiloW",
+      "Btu/h",
+      "MW",
+      "W",
+      "btu/hr",
+      "btuh",
+      "hp",
+      "kW",
+      "ton",
+      "tonref",
+      "tons",
+      "tr"
+    ],
+    "KiloW-HR": [
+      "KiloW-HR",
+      "MMBtu",
+      "MWh",
+      "Wh",
+      "kBtu",
+      "kWh",
+      "therm",
+      "therms"
+    ],
+    "L-PER-SEC": [
+      "L-PER-SEC"
+    ],
+    "NUM": [
+      "NUM",
+      "count"
+    ],
+    "PA": [
+      "PA"
+    ],
+    "PERCENT": [
+      "PERCENT",
+      "%",
+      "percent",
+      "pct"
+    ],
+    "PERCENT_RH": [
+      "PERCENT_RH"
+    ],
+    "PPM": [
+      "PPM",
+      "ppm"
+    ],
+    "boolean": [
+      "boolean",
+      "bool",
+      "0/1"
+    ],
+    "enumeration": [
+      "enumeration",
+      "text"
+    ],
+    "fraction": [
+      "fraction",
+      "0-1",
+      "ratio",
+      "%"
+    ],
+    "percent_rh": [
+      "percent_rh"
+    ],
+    "si:A": [
+      "A"
+    ],
+    "si:L/s": [
+      "L/s"
+    ],
+    "si:Pa": [
+      "Pa"
+    ],
+    "si:count": [
+      "count"
+    ],
+    "si:degC": [
+      "degC",
+      "C",
+      "F",
+      "K",
+      "celsius",
+      "degF",
+      "deg_c",
+      "deg_f",
+      "degrees-celsius",
+      "degrees-fahrenheit",
+      "fahrenheit",
+      "kelvin",
+      "°C",
+      "°F"
+    ],
+    "si:kW": [
+      "kW",
+      "Btu/h",
+      "MW",
+      "W",
+      "btu/hr",
+      "btuh",
+      "hp",
+      "ton",
+      "tonref",
+      "tons",
+      "tr"
+    ],
+    "si:kWh": [
+      "kWh",
+      "MMBtu",
+      "MWh",
+      "Wh",
+      "kBtu",
+      "therm",
+      "therms"
+    ],
+    "si:ppm": [
+      "ppm"
+    ],
+    "text": [
+      "text"
+    ]
   }
 }

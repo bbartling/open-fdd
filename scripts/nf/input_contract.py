@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_PATH = ROOT / "sql/fdd/input_contract.json"
+UNITS_PATH = ROOT / "open_fdd/data/units.json"
 
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 _SCALES = {"fraction", "boolean", "enumeration", "percent_rh", "text"}
@@ -16,6 +17,80 @@ _SI_UNITS = {"degC", "Pa", "L/s", "kW", "kWh", "A", "ppm", "count"}
 _QUDT_UNITS = {"DEG_C", "PA", "L-PER-SEC", "PERCENT", "PERCENT_RH", "PPM", "KiloW", "KiloW-HR", "A", "NUM", "K"}
 _TYPES = {"double", "text", "timestamp"}
 _SQL_TYPES = {"double": "DOUBLE PRECISION", "text": "VARCHAR", "timestamp": "timestamp with time zone"}
+
+# Contract scale -> units.json quantity key for alias lookup (matches scripts/nf/docs_units.py).
+_SCALE_QUANTITY = {
+    "si:degC": "temperature",
+    "si:Pa": "pressure_air",
+    "si:L/s": "flow_air",
+    "si:kW": "power",
+    "si:kWh": "energy",
+    "si:ppm": "concentration",
+    "si:A": None,
+    "si:count": None,
+    "DEG_C": "temperature",
+    "PA": "pressure_air",
+    "L-PER-SEC": "flow_air",
+    "KiloW": "power",
+    "KiloW-HR": "energy",
+    "PPM": "concentration",
+    "A": None,
+    "NUM": None,
+    "K": None,
+    "PERCENT": None,
+    "PERCENT_RH": "humidity",
+    "percent_rh": "humidity",
+    "fraction": None,
+    "boolean": None,
+    "enumeration": None,
+    "text": None,
+}
+
+_STATIC_UNIT_TOKENS = {
+    "fraction": ["fraction", "0-1", "ratio", "%"],
+    "boolean": ["boolean", "bool", "0/1"],
+    "enumeration": ["enumeration", "text"],
+    "text": ["text"],
+    "K": ["K", "kelvin"],
+    "A": ["A", "ampere", "amps"],
+    "NUM": ["NUM", "count"],
+    "PERCENT": ["PERCENT", "%", "percent", "pct"],
+}
+
+
+def _quantity_alias_names(units_doc: dict) -> dict[str, list[str]]:
+    out: dict[str, set[str]] = {}
+    for entry in units_doc.get("aliases", []):
+        q = entry.get("quantity")
+        if not q:
+            continue
+        out.setdefault(q, set()).update(entry.get("names") or [])
+    return {q: sorted(names) for q, names in out.items()}
+
+
+def expected_unit_tokens() -> dict[str, list[str]]:
+    """Scale -> accepted wire unit tokens (QUDT local name first, then units.json aliases)."""
+    units_doc = json.loads(UNITS_PATH.read_text(encoding="utf-8"))
+    by_qty = _quantity_alias_names(units_doc)
+    tokens: dict[str, list[str]] = {}
+    for scale in sorted(_SCALES | _QUDT_UNITS | {f"si:{u}" for u in _SI_UNITS}):
+        if scale in _STATIC_UNIT_TOKENS:
+            tokens[scale] = list(_STATIC_UNIT_TOKENS[scale])
+            continue
+        qkey = _SCALE_QUANTITY.get(scale)
+        local = scale[3:] if scale.startswith("si:") else scale
+        names: list[str] = [local]
+        if qkey and qkey in by_qty:
+            names.extend(by_qty[qkey])
+        # Deduplicate, preserve order.
+        seen: set[str] = set()
+        uniq = []
+        for n in names:
+            if n not in seen:
+                seen.add(n)
+                uniq.append(n)
+        tokens[scale] = uniq
+    return tokens
 
 
 def load_source() -> dict:
@@ -36,6 +111,17 @@ def load_source() -> dict:
         expected_type = "text" if scale in ("text", "enumeration") else "double"
         if sql_type != expected_type:
             raise ValueError(f"{role}: scale {scale!r} requires type {expected_type!r}, got {sql_type!r}")
+
+    binding = contract.get("binding_precedence")
+    if not isinstance(binding, dict):
+        raise ValueError("input contract must declare binding_precedence object")
+    for key in ("own_before_site", "weather_sidecar", "zone_satisfied_fraction_scope"):
+        if not isinstance(binding.get(key), str) or not binding[key].strip():
+            raise ValueError(f"binding_precedence.{key} must be a nonempty string")
+    want_tokens = expected_unit_tokens()
+    have = contract.get("unit_tokens")
+    if have != want_tokens:
+        raise ValueError("unit_tokens is stale or missing; run python3 scripts/nf/build_input_contract.py")
 
     sources = contract.get("sources")
     if not isinstance(sources, dict) or set(sources) != {"point", "input_sample"}:

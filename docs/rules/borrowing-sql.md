@@ -125,6 +125,18 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/off commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
 (see the [units convention](sql-cookbook.html#units-convention)).
 
+### Point binding precedence
+
+`sql/fdd/input_contract.json` names three binding decisions every loader must apply before rules run (#2076). Wording is engine-neutral (no integrator-specific schema).
+
+| Topic | Rule |
+|---|---|
+| Own vs site-level point | Per equipment and role, the equipment's own point wins. A site-level point binds only when the equipment has no own point for that role. A role never binds two points; shared physical sensors follow `input_point` and the OAT-METEO shared-point rollup. |
+| Weather sidecar | The `weather` relation holds **site-level** weather points only (no equipment owns them). Equipment-owned weather-role samples stay in `history` columns. When a history weather column is NULL, required-input checks count a sidecar value joined as-of as present; the sidecar never substitutes another equipment's sensor. |
+| Zone satisfied fraction | `zone_satisfied_fraction` is derived (`sql/analytics/zone_satisfied_fraction.sql`), never a point. For an air handler: zones linked by `feeds` if any; else the air handler's own `zone_air_temperature` points; else NOT ASSESSED (not PASS). Plant motors use a site-wide zone set only. |
+
+Each role's `scale` in the contract maps to accepted wire unit tokens in `unit_tokens` (QUDT local name plus `open_fdd/data/units.json` aliases, for example `DEG_C`, `degC`, `°C`). Future SHACL binding work (#2016) and graph RCA (#2032) should treat this contract as normative for `qualifiedMaxCount 1` per role, own-before-site, `feeds`-scoped zone sets, and keeping NOT ASSESSED distinct from PASS.
+
 ## Fault correlation
 
 Each rule still runs on the raw readings and keeps its own fault hours. After the timelines exist,
