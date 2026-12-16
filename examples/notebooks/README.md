@@ -1,6 +1,6 @@
 # Parity notebooks
 
-Notebooks that show, with plots, that the SQL and the pandas version of the same logic return the same answer on the same synthetic SI data. There is one notebook per fault-rule family and one for the analytics. Each rule has a plain-English description, its fault condition as an equation (symbols in SI with the tuning defaults), the SQL and the pandas code in separate cells, and the result: a verdict table, the fault episodes, an overview of the whole dataset and a zoom on the longest episode.
+Notebooks that show, with plots, that the SQL and the pandas version of the same logic return the same answer on the same synthetic SI data. There is one notebook per fault-rule family and one for the analytics. Each rule has a plain-English description, its fault condition as an equation (symbols in SI with the tuning defaults), the **authored** rule `.sql` file and the pandas twin in separate cells (the parity run uses expanded SQL; the notebook does not paste that plumbing), and the result: a verdict table, the fault episodes, an overview of the whole dataset and a zoom on the longest episode.
 
 | Notebook | Covers |
 |---|---|

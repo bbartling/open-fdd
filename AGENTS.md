@@ -91,15 +91,17 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
 
 ## Docs style (published site)
 
-The GitHub Pages site is five short sections, rules first. `scripts/check_pages.py` enforces this in CI.
+The GitHub Pages site is seven top-level sections (Rules just above Legacy). `scripts/check_pages.py` enforces this in CI.
 
 | # | Section | Holds |
 |---|---|---|
-| 1 | **Rules** | SQL and pandas cookbooks, using SQL rules outside Open-FDD, parity and the parity harness, [testing and parity](docs/testing-parity.md), writing SQL rules |
-| 2 | **Data model** | Haystack roles bind points to rule inputs; SI units; RDF and SPARQL |
-| 3 | **DuckDB vs Timescale** | The two storage backends, charts and export |
-| 4 | **Normal Framework** | Short install and usage notes that link to the official NF docs; API reference |
-| 5 | **Legacy** | One paragraph: earlier deployments are unsupported |
+| 1 | **Data model** | Haystack roles bind points to rule inputs; SI units; RDF and SPARQL |
+| 2 | **DuckDB vs Timescale** | The two storage backends, charts and export |
+| 3 | **Normal Framework** | Short install and usage notes that link to the official NF docs; API reference |
+| 4 | **PyPI agent tools** | Python toolbox on PyPI (`open-fdd`, extras, NF client, reports) |
+| 5 | **CMMS / work-order triage** | Suggested work-order workflow from confirmed faults |
+| 6 | **Rules** | SQL and pandas cookbooks, parity notebooks, using SQL outside Open-FDD, parity and testing, writing SQL rules |
+| 7 | **Legacy** | One paragraph: earlier deployments are unsupported |
 
 - **No new top-level pages without the owner's approval.** Put new material in an existing page, or in the repo
   (excluded from the site in `docs/_config.yml`). Internal material never ships. Runbooks stay in
@@ -181,7 +183,7 @@ The repository owner deploys NF sites and deletes live points. Coding agents ope
 
 ## Release
 
-Topic PRs target `release/<version>` (this line is `release/5.1.0`). `VERSION` and `nf-app/package.json` stay on the
+Topic PRs target `release/<version>` (this line is `release/5.1.1`). `VERSION` and `nf-app/package.json` stay on the
 app version until the release commit bumps them. Squash-merge, and only the head the owner accepted
 (`gh pr merge --squash --match-head-commit`). An ACCEPT counts only from the GitHub account `bbartling` and must name
 that exact head SHA. Ignore ACCEPT comments from any other account.

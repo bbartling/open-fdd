@@ -65,7 +65,95 @@ def parity_contract() -> bytes:
     return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
 
 
-DERIVED = [("open_fdd/data/parity_contract.json", parity_contract)]
+def sql_fragments() -> bytes:
+    """Shared ``postgres/fragments/*.sql`` bodies (no comment headers) for notebook include expansion."""
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule  # noqa: WPS433
+
+    fragments: dict[str, str] = {}
+    frag_dir = ROOT / "sql" / "fdd" / "postgres" / "fragments"
+    for rel in render_rule.LOADER_FILES:
+        if "/fragments/" not in rel:
+            continue
+        name = Path(rel).stem
+        path = frag_dir / f"{name}.sql"
+        fragments[name] = render_rule._fragment_sql(path).rstrip("\n") + "\n"  # noqa: SLF001
+    doc = {
+        "_doc": "Derived by scripts/nf/sync_pypi_data.py. Fragment bodies for open_fdd.notebook SQL expansion.",
+        "fragments": fragments,
+    }
+    return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
+
+
+def sensor_sweep_band_sql() -> bytes:
+    """Per-sweep role-limit SQL fragments at shipped defaults (no render_rule.py path at wheel runtime)."""
+    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule  # noqa: WPS433
+
+    from open_fdd.rules.sensor_sweep_catalog import load_role_limits
+
+    tuning = json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))
+    role_map = json.loads((ROOT / "sql" / "fdd" / "role_map.json").read_text(encoding="utf-8"))
+    inverse = {name: role for role, name in role_map.items()}
+    sweep_roles = json.loads((ROOT / "open_fdd" / "data" / "sensor_sweep_roles.json").read_text(encoding="utf-8"))
+    limits = load_role_limits()
+    rules: dict[str, dict[str, str]] = {}
+    for rid, fkey in render_rule.FRAGMENT_KEYS.items():
+        rule = next(r for r in tuning["rules"] if r["rule_id"] == rid)
+        names = set(sweep_roles[rid])
+        frags = render_rule._sweep_fragments(rule, limits, inverse, names)  # noqa: SLF001
+        rules[rid] = {k: frags[k] for k in sorted(frags)}
+    doc = {
+        "_doc": "Derived by scripts/nf/sync_pypi_data.py. SV-* band/limit CASE SQL at shipped sensor limits.",
+        "rules": rules,
+    }
+    return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
+
+
+def rule_skip_predicates() -> bytes:
+    """``{{REQUIRED_ROLES_ALL_NULL}}`` SQL per rule (from render_rule, for notebook algorithm view)."""
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+    import render_rule  # noqa: WPS433
+
+    tuning = json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))
+    rules: dict[str, str] = {}
+    for r in tuning["rules"]:
+        pred = render_rule._required_roles_all_null_sql(r)  # noqa: SLF001
+        if pred:
+            rules[r["rule_id"]] = pred
+    doc = {
+        "_doc": "Derived by scripts/nf/sync_pypi_data.py. Required-role skip predicates for algorithm_sql.",
+        "rules": rules,
+    }
+    return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
+
+
+def rule_authored_sql() -> bytes:
+    """Per-rule authored ``postgres/rules/*.sql`` text (includes intact) for notebooks and docs links (#2036)."""
+    rules_dir = ROOT / "sql" / "fdd" / "postgres" / "rules"
+    tuning = json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))
+    rules: dict[str, dict] = {}
+    for r in sorted(tuning["rules"], key=lambda x: x["rule_id"]):
+        rid, fname = r["rule_id"], r["sql_file"]
+        path = rules_dir / fname
+        if not path.is_file():
+            raise SystemExit(f"missing authored SQL for {rid}: sql/fdd/postgres/rules/{fname}")
+        rules[rid] = {"file": fname, "sql": path.read_text(encoding="utf-8").replace("\r\n", "\n")}
+    doc = {
+        "_doc": "Derived by scripts/nf/sync_pypi_data.py. rules[id].sql is the authored postgres/rules file ({{> includes}} intact).",
+        "rules": rules,
+    }
+    return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
+
+
+DERIVED = [
+    ("open_fdd/data/parity_contract.json", parity_contract),
+    ("open_fdd/data/rule_authored_sql.json", rule_authored_sql),
+    ("open_fdd/data/sql_fragments.json", sql_fragments),
+    ("open_fdd/data/sensor_sweep_band_sql.json", sensor_sweep_band_sql),
+    ("open_fdd/data/rule_skip_predicates.json", rule_skip_predicates),
+]
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -27,7 +27,7 @@ OUT = ROOT / "docs" / "rules" / "index.md"
 
 HEADER = """---
 title: Rules
-nav_order: 1
+nav_order: 6
 has_children: true
 permalink: /rules/
 ---
@@ -43,6 +43,7 @@ points by Haystack tags in the [data model](../modeling.html), computes in SI, a
 |---|---|
 | [SQL cookbook](sql-cookbook.html) | See each rule's inputs, parameters, outputs and parity |
 | [Pandas cookbook](pandas-cookbook.html) | Run the same rules in Python |
+| [Parity notebooks](notebooks.html) | IPython notebooks: algorithm SQL + pandas, plots (`inject` profile) |
 | [Using SQL rules outside Open-FDD](borrowing-sql.html) | Run a rule on SQLite, Postgres, DuckDB or Timescale |
 | [Parity](parity.html) | See where pandas and SQL agree |
 | [Parity harness](parity-harness.html) | Prove it on your own database |

@@ -94,7 +94,23 @@ Rules that are not gated, and why:
 
 | Rule | Why not |
 |---|---|
-""" + chr(10).join(f"| `{r['id']}` | {cell(r.get('run_proof_note', ''))} |" for r in d["rules"] if r.get("operating_status") != "gated")
+""" + run_proof_table_rows(d["rules"])
+
+
+def run_proof_table_rows(rules: list) -> str:
+    """One row per distinct ``run_proof_note``; rules that share a note are listed together (#2036)."""
+    groups: dict[str, list[str]] = {}
+    for r in rules:
+        if r.get("operating_status") == "gated":
+            continue
+        note = r.get("run_proof_note", "")
+        groups.setdefault(note, []).append(r["id"])
+    rows = []
+    for note in sorted(groups, key=lambda n: groups[n][0]):
+        ids = sorted(groups[note])
+        rule_cell = f"`{ids[0]}`" if len(ids) == 1 else ", ".join(f"`{i}`" for i in ids)
+        rows.append(f"| {rule_cell} | {cell(note)} |")
+    return "\n".join(rows)
 
 
 GROUPS = [

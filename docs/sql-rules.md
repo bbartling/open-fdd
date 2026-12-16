@@ -1,7 +1,7 @@
 ---
 title: Writing SQL rules
 parent: Rules
-nav_order: 6
+nav_order: 7
 ---
 
 # Writing SQL rules

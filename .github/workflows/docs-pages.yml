@@ -133,7 +133,7 @@ jobs:
         run: test -f _site/index.html && test -f _site/rules/index.html && test -f _site/rules/sql-cookbook.html && test -f _site/rules/pandas-cookbook.html && test -f _site/rules/borrowing-sql.html && test -f _site/rules/parity.html && test -f _site/modeling.html && test -f _site/editions.html && test -f _site/normal-framework.html && test -f _site/legacy.html
         working-directory: docs
 
-      - name: Check docs guardrails (five sections, word budgets, internal exclusion, unit tables) and published-site links
+      - name: Check docs guardrails (seven nav sections, word budgets, internal exclusion, unit tables) and published-site links
         run: python3 scripts/check_pages.py docs/_site
 
       - name: Check source Markdown links

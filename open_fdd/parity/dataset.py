@@ -811,7 +811,8 @@ def _apply_edge(per_equip, ids, steps, step_seconds, seed, feats):
 
 # ---- the inject profile ---------------------------------------------------------------------------------------------
 #
-# ``basic`` never trips 26 of the 86 SQL rules, so a pandas == SQL match proves nothing for them. ``inject`` is ``basic``
+# ``basic`` never trips 34 rules with a pandas twin (see ``tests/parity/test_inject_profile.py``), so a match on ``basic`` alone
+# proves nothing for them. ``inject`` is ``basic``
 # plus one short window per silent rule: the window sets the inputs of that rule's SQL condition (fan on, run proof,
 # the rule's own signals) for longer than its confirm time. Every value is unambiguous for both engines (a pump command
 # of 1.0, not one between two engines' thresholds), so the profile measures agreement, not the open gaps. Windows sit on

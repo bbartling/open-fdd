@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+from open_fdd.rules.rule_metrics import metrics_out
 
 MECH_AMPS_MIN = 5.0       # A   (sql/fdd/runtime_defaults.json MECH_AMPS_MIN)
 MECH_POWER_KW_MIN = 1.0   # kW  (MECH_POWER_KW_MIN)
@@ -57,7 +58,7 @@ def _held_all(index: pd.DatetimeIndex) -> np.ndarray:
 
 
 def short_cycle_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
-    """Raw fault mask on ``d.index``; ``d.attrs['short_cycle_assessment']`` says whether the equipment was assessed."""
+    """Raw fault mask on ``d.index``; ``metrics_out['short_cycle_assessment']`` says whether the equipment was assessed."""
     max_starts = float(p.get("max_starts_per_hour", 6.0))
     min_on = float(p.get("min_on_seconds", 600.0))
     min_short = float(p.get("min_short_cycles", 3.0))
@@ -65,9 +66,10 @@ def short_cycle_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     gap = ELAPSED_MAX_GAP_SECONDS
     out = pd.Series(False, index=d.index)
     proof, src = _proof(d)
-    d.attrs["short_cycle_proof"] = src
+    mo = metrics_out(p)
+    mo["short_cycle_proof"] = src
     if proof is None:
-        d.attrs["short_cycle_assessment"] = "no_run_status"
+        mo["short_cycle_assessment"] = "no_run_status"
         return out
     valid = proof.dropna()
     idx = valid.index
@@ -124,10 +126,10 @@ def short_cycle_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     held_all = _held_all(d.index)
     covered_s = float(held_all[covered_row].sum())
     if covered_s <= 0.0:
-        d.attrs["short_cycle_assessment"] = "insufficient_trend"
+        mo["short_cycle_assessment"] = "insufficient_trend"
     elif bool((floor_row & (held_all > 0.0)).any()):
-        d.attrs["short_cycle_assessment"] = "coarse_floor"
+        mo["short_cycle_assessment"] = "coarse_floor"
     else:
-        d.attrs["short_cycle_assessment"] = "assessed"
-    d.attrs["short_cycle_covered_hours"] = covered_s / 3600.0
+        mo["short_cycle_assessment"] = "assessed"
+    mo["short_cycle_covered_hours"] = covered_s / 3600.0
     return raw_s.reindex(d.index).fillna(False).astype(bool)

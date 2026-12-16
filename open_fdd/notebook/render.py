@@ -3,8 +3,8 @@
 ``open_fdd/data/pack-postgres.json`` carries every rule as a template (``rule_tuning_templates``) next to the SQL rendered at
 the shipped defaults. :func:`render_sql` fills the template the way ``sql/fdd/render_rule.py`` does: numeric placeholders from the
 tuning defaults, the overrides the caller names, and the values derived from them (row counts from seconds and the poll step).
-With no overrides it returns the shipped SQL byte for byte (``tests/test_notebooks.py`` checks every rule). The per-role limits
-of the sensor sweeps (``SV-RANGE``, ``SV-SPIKE``, ``SV-FLATLINE``, ``SV-RATE``) are not templated here: they take no ``tuning=``.
+With no overrides it returns the shipped SQL byte for byte (``tests/test_notebooks.py`` checks every rule). The per-role limit
+sweeps (``SV-RANGE``, ``SV-SPIKE``, ``SV-FLATLINE``, ``SV-RATE``) take no ``tuning=``; ``SV-STALE`` accepts ``stale_after_hours`` only.
 """
 from __future__ import annotations
 
@@ -14,14 +14,32 @@ import re
 from open_fdd.notebook import _data
 
 _PLACEHOLDER = re.compile(r"\{\{([A-Z_0-9]+)\}\}")
+_INCLUDE_MARKER_RE = re.compile(r"\{\{>[^}]*\}\}")
+_INCLUDE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_BOILER_HEADS = ("PostgreSQL adaptation", "Inputs must be scoped", "Render numeric template")
 
 
 def _fmt(value) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
+def _fmt_algo(value) -> str:
+    """Notebook algorithm view: always float literals (avoids ``1 >= 0.5`` gate noise)."""
+    return repr(float(value))
+
+
+def _fmt_algo_named(key: str, value) -> str:
+    return f"{_fmt_algo(value)} /* {key} */"
+
+
 def tunable(rule_id: str) -> bool:
-    """False for the sensor sweeps, whose limits are per sensor role."""
+    """False for sensor sweeps whose limits are per-role, except SV-STALE (``stale_after_hours`` only)."""
+    from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
+
+    if rule_id == "SV-STALE":
+        return True
+    if rule_id in ASSESSABLE_ROLES_BY_SWEEP:
+        return False
     return "__OFDD_" not in _data.pack()["rule_tuning_templates"]["rules"][rule_id]["sql"]
 
 
@@ -37,15 +55,43 @@ def render_sql(rule_id: str, tuning: dict | None = None, which: str = "sql", pol
     return _fill(rule_id, tuning, which, poll_seconds)
 
 
-def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 300.0) -> str:
-    """The template of ``rule_id`` filled with ``tuning`` (also with an empty one: it then equals the shipped SQL)."""
+def _fragments() -> dict[str, str]:
+    return _data.load("sql_fragments.json")["fragments"]
+
+
+def _expand_includes(text: str, rule_id: str) -> str:
+    """Inline every ``{{> fragment}}`` using packaged fragment bodies (one level; same rule as render_rule.py)."""
+    fragments = _fragments()
+    out, pos = [], 0
+    for match in _INCLUDE_MARKER_RE.finditer(text):
+        out.append(text[pos : match.start()])
+        marker = match.group(0)
+        name = marker[3:-2].strip()
+        if not _INCLUDE_NAME_RE.fullmatch(name):
+            raise ValueError(f"malformed include {marker!r} in {rule_id}")
+        body = fragments.get(name)
+        if body is None:
+            raise ValueError(f"unknown fragment {name!r} for {rule_id}")
+        if _INCLUDE_MARKER_RE.search(body):
+            raise ValueError(f"nested include in fragment {name!r} (from {rule_id})")
+        out.append(body)
+        pos = match.end()
+    out.append(text[pos:])
+    result = "".join(out)
+    if "{{>" in result:
+        raise ValueError(f"unclosed include marker in {rule_id}")
+    return result
+
+
+def _placeholder_values(rule_id: str, tuning: dict | None, poll_seconds: float = 300.0) -> dict:
+    """Numeric ``{{TOKEN}}`` replacements for one rule (shipped defaults plus ``tuning`` overrides)."""
     tpl = _data.pack()["rule_tuning_templates"]
     rule = tpl["rules"][rule_id]
     if not tunable(rule_id):
         raise ValueError(f"{rule_id}: the sensor sweeps take per-role limits, not tuning= (see the app's sensor limits)")
     controls = rule["controls"]
     cat = parameters(rule_id)
-    overrides = dict(tuning)
+    overrides = dict(tuning or {})
     legacy = rule.get("legacy") or {}
     for old, new in (legacy.get("aliases") or {}).items():
         if old in overrides and old not in controls and new in controls:
@@ -89,10 +135,144 @@ def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 
         values[prefix + "_ROWS_PRECEDING"] = rows - 1
     if "WEB_CADENCE_SECONDS" in values and "WEB_ASOF_MARGIN_SECONDS" in values:
         values["WEB_ASOF_BOUND_SECONDS"] = round(values["WEB_CADENCE_SECONDS"] + values["WEB_ASOF_MARGIN_SECONDS"])
+    return values
 
+
+def _apply_placeholders(text: str, values: dict, rule_id: str, *, strict: bool = True, fmt=_fmt) -> str:
     def fill(match):
-        if match[1] not in values:
-            raise ValueError(f"unresolved placeholder {match[1]} in {rule_id}")
-        return _fmt(values[match[1]])
+        key = match.group(1)
+        if key not in values:
+            if strict:
+                raise ValueError(f"unresolved placeholder {key!r} in {rule_id}")
+            return match.group(0)
+        return fmt(values[key])
 
-    return _PLACEHOLDER.sub(fill, rule[which] or "")
+    return _PLACEHOLDER.sub(fill, text)
+
+
+def _strip_authored_boilerplate(text: str) -> str:
+    """Drop the two-line PostgreSQL pack header; keep the rule's own ``-- file.sql`` comment."""
+    out = []
+    for line in text.splitlines():
+        st = line.strip()
+        if st.startswith("--") and any(h in st for h in _BOILER_HEADS):
+            continue
+        out.append(line)
+    return "\n".join(out).strip("\n")
+
+
+def _assessable_roles_sql(rule_id: str) -> str:
+    from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
+
+    roles = ASSESSABLE_ROLES_BY_SWEEP[rule_id]
+    return ", ".join("'" + role.replace("'", "''") + "'" for role in roles)
+
+
+def _pretty_or_expression(frag: str) -> str:
+    if " OR " not in frag or len(frag) < 240:
+        return frag
+    return "(\n      " + "\n      OR ".join(frag.split(" OR ")) + "\n    )"
+
+
+def _sweep_band_placeholders(rule_id: str, text: str) -> str:
+    bands = _data.load("sensor_sweep_band_sql.json")["rules"].get(rule_id)
+    if not bands:
+        return text
+    for key, frag in bands.items():
+        text = text.replace("{{" + key + "}}", _pretty_or_expression(frag))
+    return text
+
+
+def _sweep_placeholder_values(rule_id: str, poll_seconds: float = 300.0) -> dict:
+    tpl = _data.pack()["rule_tuning_templates"]
+    rule_tpl = tpl["rules"][rule_id]
+    values = dict(tpl["runtime_defaults"])
+    values.update(rule_tpl.get("internal") or {})
+    cat = _data.tuning().get(rule_id) or {}
+    for key, val in (cat.get("internal_constants") or {}).items():
+        values[key] = val
+    for spec in (cat.get("parameters") or {}).values():
+        ph = spec.get("sql_placeholder")
+        if ph:
+            values[ph] = spec["default"]
+    values["POLL_SECONDS"] = poll_seconds
+    if "CONFIRM_SECONDS" in values:
+        values["CONFIRM_ROWS"] = max(1, math.ceil(values["CONFIRM_SECONDS"] / poll_seconds))
+    for key, value in list(values.items()):
+        if key.endswith("_HOURS") and value and float(value) > 0:
+            prefix = key[:-6]
+            values[prefix + "_SECONDS"] = round(float(value) * 3600)
+    if rule_id == "SV-RATE":
+        values["SWEEP_SEGMENT_GAP_SECONDS"] = round(float(values.get("MAX_GAP_HOURS", 1)) * 3600)
+    elif rule_id in ("SV-RANGE", "SV-SPIKE"):
+        values["SWEEP_SEGMENT_GAP_SECONDS"] = values.get("MAX_SILENCE_SECONDS", 1800)
+    return values
+
+
+def _apply_algo_placeholders(text: str, values: dict, rule_id: str, *, strict: bool = True) -> str:
+    def fill(match):
+        key = match.group(1)
+        if key not in values:
+            if strict:
+                raise ValueError(f"unresolved placeholder {key!r} in {rule_id}")
+            return match.group(0)
+        return _fmt_algo_named(key, values[key])
+
+    return _PLACEHOLDER.sub(fill, text)
+
+
+def _wrap_assessable_roles_in_list(sql: str, rule_id: str) -> str:
+    """Break long ``IN ('a', 'b', ...)`` role lists across lines for readers."""
+    roles = _assessable_roles_sql(rule_id)
+    if roles.count(",") < 8:
+        return sql
+    parts = [r.strip() for r in roles.split(",")]
+    wrapped = ",\n      ".join(parts)
+    return sql.replace(roles, "\n      " + wrapped)
+
+
+_SCALE_ONE_RE = re.compile(r" \* 1(?:\.0)? /\* (RANGE_SCALE_[A-Z_]+) \*/")
+
+
+def _drop_unit_scale_noise(text: str) -> str:
+    """When a range scale is 1, omit the redundant ``* 1.0`` multiplier in the algorithm view."""
+    return _SCALE_ONE_RE.sub(r" /* \1 */", text)
+
+
+def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
+    """Expanded, runnable algorithm SQL for notebooks: fragments inlined, defaults as named literals."""
+    raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
+    expanded = _expand_includes(raw, rule_id)
+    if tunable(rule_id):
+        values = _placeholder_values(rule_id, tuning, poll_seconds)
+        text = expanded
+        if "{{REQUIRED_ROLES_ALL_NULL}}" in text:
+            pred = _data.load("rule_skip_predicates.json")["rules"].get(rule_id, "")
+            text = text.replace("{{REQUIRED_ROLES_ALL_NULL}}", pred)
+        if rule_id == "SV-STALE" and "{{ASSESSABLE_ROLES}}" in text:
+            text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
+            text = _wrap_assessable_roles_in_list(text, rule_id)
+        text = _apply_algo_placeholders(text, values, rule_id, strict=True)
+    else:
+        values = _sweep_placeholder_values(rule_id, poll_seconds)
+        text = expanded
+        if "{{ASSESSABLE_ROLES}}" in text:
+            text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
+            text = _wrap_assessable_roles_in_list(text, rule_id)
+        text = _sweep_band_placeholders(rule_id, text)
+        present_keys = {m.group(1) for m in _PLACEHOLDER.finditer(text)}
+        fill = {k: v for k, v in values.items() if k in present_keys}
+        text = _apply_algo_placeholders(text, fill, rule_id, strict=False)
+        leftover = {m.group(1) for m in _PLACEHOLDER.finditer(text)}
+        if leftover:
+            raise ValueError(f"unresolved placeholders in {rule_id} algorithm view: {sorted(leftover)}")
+    text = _drop_unit_scale_noise(text)
+    return text.rstrip("\n") + "\n"
+
+
+def _fill(rule_id: str, tuning: dict, which: str = "sql", poll_seconds: float = 300.0) -> str:
+    """The template of ``rule_id`` filled with ``tuning`` (also with an empty one: it then equals the shipped SQL)."""
+    tpl = _data.pack()["rule_tuning_templates"]
+    rule = tpl["rules"][rule_id]
+    values = _placeholder_values(rule_id, tuning, poll_seconds)
+    return _apply_placeholders(rule[which] or "", values, rule_id)

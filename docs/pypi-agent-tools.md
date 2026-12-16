@@ -1,7 +1,6 @@
 ---
 title: PyPI agent tools
-parent: Rules
-nav_order: 7
+nav_order: 4
 ---
 
 # PyPI agent tools

@@ -28,9 +28,21 @@ pandas twin of every rule. CI checks that the two give the same results.
 ## Quick start
 
 ```bash
-pip install "open-fdd[oracle]"     # pandas rules
-pip install "open-fdd[duckdb]"     # run the SQL rules on DuckDB
+pip install open-fdd                          # core ECM / ROI calculators
+pip install "open-fdd[oracle]"                  # pandas FDD rules
+pip install "open-fdd[duckdb]"                # SQL rules on DuckDB
+pip install "open-fdd[nf]"                      # read a Normal Framework box
+pip install "open-fdd[rdf]"                     # SPARQL on Turtle exports
+pip install "open-fdd[reporting]"             # DOCX / XLSX engineering findings
+pip install "open-fdd[analytics]"             # motor hours, OAT bins, M&V helpers
+pip install "open-fdd[anomaly]"                 # z-score / STL anomaly screen
+pip install "open-fdd[ml]"                      # ML detectors and LBNL benchmark
+pip install "open-fdd[notebook]"                # parity notebooks API + plots
+pip install "open-fdd[postgres]"                # standalone PostgreSQL parity
+pip install "open-fdd[ecm-web]"                 # optional FastAPI ECM demo UI
 ```
+
+Combine extras: `pip install "open-fdd[oracle,duckdb,nf]"`. Ontology audit extras: `ontology`, `ontology-shacl`, `ontology-align` (see [PyPI agent tools](https://bbartling.github.io/open-fdd/pypi-agent-tools.html)).
 
 ```bash
 python3 -m pytest tests -q         # includes the pandas == SQL parity tests

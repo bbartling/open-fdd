@@ -1,7 +1,6 @@
 ---
 title: CMMS / work-order triage
-parent: Rules
-nav_order: 8
+nav_order: 5
 ---
 
 # CMMS / work-order triage

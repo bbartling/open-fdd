@@ -6,7 +6,7 @@
     python scripts/gen_parity_notebooks.py --no-execute          # cells only, no outputs
     python scripts/gen_parity_notebooks.py --out /tmp/nb --jobs 3
 
-Each notebook is short and self-contained: a ``%pip install "open-fdd[notebook]"`` cell, ``from open_fdd import notebook as nb``, then per
+Each notebook is short and self-contained: a ``%pip install "open-fdd[notebook]>=4.6.1"`` cell (skipped when this script executes against the checkout), ``from open_fdd import notebook as nb``, then per
 rule the math, the SQL, the pandas twin, ``r.compare(data)``, the plot and the verdict, all from the package API
 (``open_fdd/notebook/``). No repo path, no ``sys.path`` edit: a notebook runs on Kaggle, Colab or any environment with the package.
 The text of each rule (description, equation, symbols, SQL gating) is in ``open_fdd/notebook/rule_math*.py``; the defaults and
@@ -34,13 +34,16 @@ sys.path.insert(0, str(ROOT))      # this checkout wins over an installed open_f
 import nbformat  # noqa: E402
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook  # noqa: E402
 
-SEED, EQUIPS, DAYS = 0, 2, 7
+SEED, EQUIPS, DAYS, PROFILE = 0, 4, 7, "inject"
 PUBLISHED = "https://github.com/bbartling/open-fdd/blob/notebooks/"
 VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT", "PANDAS ERROR", "SQL ERROR", "NOT COMPARED"]
 OK_VERDICTS = {"MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"}      # any other verdict fails the build
-INSTALL = ('%pip install -q "open-fdd[notebook]"\n'
-           '# Working in a checkout of the repository?  pip install -e ".[notebook]"\n'
-           '# Before the release that ships open_fdd.notebook is on PyPI:  pip install "open-fdd[notebook] @ git+https://github.com/bbartling/open-fdd"')
+INSTALL_NOTE = (
+    "**Install.** Version **4.6.1** of `open-fdd[notebook]` ships with this Open-FDD release (PyPI pin below). "
+    "Until that version is on PyPI, use a checkout of this repository instead: `pip install -e \".[notebook]\"` "
+    "and skip the `%pip` cell."
+)
+INSTALL = '%pip install -q "open-fdd[notebook]>=4.6.1"\n'
 
 # ----------------------------------------------------------------------------------------------------------------------
 # families: rule id -> notebook. EXACT wins over PREFIX; a rule that matches neither stops the generator.
@@ -149,8 +152,9 @@ def anchor(text: str) -> str:
 HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
-    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, the SQL, the pandas twin, "
-    "the comparison (verdict and fault time) and a plot. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
+    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, a two-column **SQL algorithm view** "
+    "(shared SQL from the authored rules expanded inline; tuning defaults as named literals) beside the pandas twin, the comparison (verdict and fault time; engines run expanded pack SQL) "
+    "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
     "panels show the rule's inputs in SI, then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "
     "*Run proof*: evidence that the equipment is really running (a status point, else a command or current); a rule that uses it ignores off time. "
@@ -196,10 +200,14 @@ def fault_notebook(slug, ids):
         new_markdown_cell(f"# {title}: SQL vs pandas\n\n{blurb} {len(ids)} rules. Each one runs as SQL (DuckDB, the same text Timescale runs) and as pandas "
                           f"on the same deterministic synthetic SI data, and the two answers are compared.{stamp_line()}\n\n"
                           f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [How to read a rule](#how-to-read-a-rule) · {toc}"),
+        new_markdown_cell(INSTALL_NOTE),
         new_code_cell(INSTALL),
         new_markdown_cell("## Setup\n\n`open_fdd.notebook` loads the SQL pack, the rule text and the pandas rules from the installed package. "
                           "`nb.dataset` generates the data: the same arguments always give the same data."),
-        new_code_cell(f"from open_fdd import notebook as nb\n\ndata = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED})   # SI data, 5-minute samples\ndata"),
+        new_code_cell(
+            f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
+            f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
+        ),
         new_markdown_cell("## Scoreboard\n\nFault time is summed over the equipment; the difference is pandas minus SQL."),
         new_code_cell(f"nb.scoreboard({ids!r}, data)"),
         new_markdown_cell("## How to read a rule\n\n" + HOW_TO_READ),
@@ -207,14 +215,15 @@ def fault_notebook(slug, ids):
     ]
     for r in rules:
         cells.append(new_markdown_cell(head_md(r)))
-        cells.append(new_code_cell(f'r = nb.rule("{r.id}")\nr.math      # the fault condition, with SI units and defaults'))
-        cells.append(new_code_cell("r.sql       # the SQL rule, as shipped: PostgreSQL text that also runs on DuckDB"))
-        if r.pandas is not None:
-            cells.append(new_code_cell(f"r.pandas_source      # the pandas twin, {r.pandas_name}"))
-        else:
-            cells.append(new_markdown_cell("*pandas: none. This rule is SQL only (see `open_fdd.parity.pandas_ref.twin_rule_ids`).*"))
-        cells.append(new_code_cell("res = r.compare(data)      # SQL (DuckDB) and pandas on the same data\nres                       # the verdict and the fault time"))
-        cells.append(new_code_cell("res.plot()      # signals, then the pandas and SQL fault lanes (0/1) at the bottom"))
+        cells.append(new_code_cell(
+            f'r = nb.rule("{r.id}")\n'
+            "from IPython.display import display\n"
+            "display(r.math)\n"
+            "r.side_by_side()      # SQL algorithm view + pandas twin\n"
+            "res = r.compare(data)      # engines run expanded SQL\n"
+            "display(res)\n"
+            "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
+        ))
     return new_notebook(cells=cells, metadata=_meta())
 
 
@@ -234,10 +243,14 @@ def analytics_notebook():
             "Units are SI (degC, K for differences, percent, hours); legacy API names ending in `_f` carry SI values. "
             "Compare: the same rows by key and the same values within the tolerance of the parity tests." + stamp_line() +
             f"\n\n## Contents\n\n[Setup](#setup) · [Stress verdict](#stress-verdict) · [Scoreboard](#scoreboard) · {toc}"),
+        new_markdown_cell(INSTALL_NOTE),
         new_code_cell(INSTALL),
         new_markdown_cell("## Setup\n\n`nb.dataset` generates deterministic synthetic SI data; the queries read it as the NF app's core tables "
                           "(`fdd.point`, `fdd.input_sample`) on in-process DuckDB."),
-        new_code_cell(f"from open_fdd import notebook as nb\n\ndata = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED})   # SI data, 5-minute samples\ndata"),
+        new_code_cell(
+            f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
+            f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
+        ),
         new_markdown_cell("## Stress verdict\n\nThe nightly run (`tests/parity/stress.py --analytics`) repeats every query on the generated parity dataset at 4 and 8 "
                           "equipment, 3 and 7 days, on DuckDB and PostgreSQL. Here the same leg runs at a small size on DuckDB: a verdict and the SQL time per query."),
         new_code_cell("rep = nb.analytics_stress(equips=2, days=2)"),
@@ -305,7 +318,8 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         "# Open-FDD parity notebooks\n\n"
         "The SQL rule pack and the pandas rules return the same answer on the same synthetic SI data. One notebook per rule family, plus one for the analytics. "
         "Each rule shows what the fault means, its equation, the SQL, the pandas code and a plot of both results.\n\n"
-        "Every notebook installs the package (`pip install \"open-fdd[notebook]\"`) and uses only `from open_fdd import notebook as nb`: "
+        "Every notebook installs the package (`pip install \"open-fdd[notebook]>=4.6.1\"`; until that PyPI release, use `pip install -e \".[notebook]\"` from a checkout) "
+        "and uses only `from open_fdd import notebook as nb`: "
         "it runs on Kaggle, Colab or a laptop without a checkout.\n\n"
         "| Notebook | Rules | Verdicts | What it covers |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n" + totals +
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "
@@ -328,7 +342,7 @@ def main() -> int:
         ap.error(f"--only: one of {', '.join(FAMILIES)}, analytics, all")
     global STAMP
     STAMP = args.stamp
-    os.environ.setdefault("MPLBACKEND", "Agg")      # headless; the library does not set a backend
+    os.environ["MPLBACKEND"] = "module://matplotlib_inline.backend_inline" if not args.no_execute else "Agg"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -342,7 +356,7 @@ def main() -> int:
             from open_fdd import notebook as nb
 
             print("running every rule once for the index ...", flush=True)
-            data = nb.dataset(equips=EQUIPS, days=DAYS, seed=SEED)
+            data = nb.dataset(equips=EQUIPS, days=DAYS, seed=SEED, profile=PROFILE)
             frame = nb.scoreboard_frame(None, data)
             verdicts = dict(zip(frame["Rule"], frame["Verdict"]))
 

@@ -25,6 +25,7 @@ from open_fdd.rules.mode_delay import (
     mode_delay_rows,
     resolve_mode_delay_params,
 )
+from open_fdd.rules.rule_metrics import metrics_out
 from open_fdd.rules.sensor_sweep_catalog import (
     ASSESSABLE_ROLES_BY_SWEEP,
     FLATLINE_CONTROL_MAP,
@@ -145,7 +146,6 @@ def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     A sample with any of the three unknown is not assessed: never a fault (SQL: not covered time either). An unrecognised
     occupancy string counts as occupied (assessed), like the other SCHED rules; only the equipment's own proof roles count.
     """
-    d.attrs.pop("sched_motor_assessed", None)
     if "occupancy_status" not in d.columns or "zone_satisfied_fraction" not in d.columns:
         return _false(d.index)
     occ_raw = d["occupancy_status"]
@@ -156,7 +156,7 @@ def sched_motor_offhrs(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     frac = pd.to_numeric(d["zone_satisfied_fraction"], errors="coerce")
     on, _source = _sched247_ranked_proof(d, SCHED_MOTOR_STATUS_ROLES, SCHED_MOTOR_COMMAND_ROLES)
     assessed = occ_raw.notna() & frac.notna() & on.notna()
-    d.attrs["sched_motor_assessed"] = assessed   # the fault_pct denominator (SQL covered time): runner.py passes it as pct_mask
+    metrics_out(p)["sched_motor_assessed"] = assessed
     satisfied = frac >= 100.0 * _f(p, "zone_sat_fraction", 0.5) - 1e-9   # float guard, as in the SQL
     return (assessed & unoccupied & satisfied & (on == 1.0)).fillna(False).astype(bool)
 
@@ -167,7 +167,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     Per sample the first non-null status wins over the command (run when > 0.05, the run-proof threshold); a
     sample with neither is UNKNOWN, never a proven OFF. Durations are elapsed holds (gap > 1 h and the last
     sample hold nothing). The verdict needs proven time >= 0.9 * max(observed window, 24 h); otherwise the rule
-    is not assessed (``d.attrs['sched247_proof']['assessment']``). A qualifying equipment
+    is not assessed (``metrics_out['assessment']`` from ``params['metrics_out']``). A qualifying equipment
     (proven_on / proven >= always_on_pct, time-weighted) faults on its proven-ON samples.
     Pressure is inferred evidence only — it does not OR into the FAULT mask (4.3 migration).
     """
@@ -204,7 +204,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
             break
     conflict = status_known & proven.ne(cmd_on) if cmd_on is not None else _false(d.index)
     used = sorted({s for s in source.unique() if s})
-    d.attrs["sched247_proof"] = {
+    proof = {
         "proof_source": ", ".join(used) if used else "none",
         "proof_confidence": 1.0 if status_known.any() else (0.5 if known.any() else 0.0),
         "proven_runtime_hours": round(on_s / 3600.0, 3),
@@ -216,6 +216,7 @@ def _sched247(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         "unknown_hours": max(window_s - on_s - off_s, 0.0) / 3600.0,
         "assessment": assessment,
     }
+    metrics_out(p).update(proof)
     if assessment == "assessed" and 100.0 * on_s / (on_s + off_s) >= thr:
         return proven
     return _false(d.index)
@@ -351,19 +352,21 @@ def _stash_sweep_evidence(
     *,
     poll: float,
     rule_tag: str,
+    p: dict,
     segments: dict[str, list[dict]] | None = None,
 ) -> None:
-    """Store per-role evidence + masks on the frame for the runner/UI."""
+    """Store per-role sweep evidence on ``params['metrics_out']`` for the runner."""
     evidence = []
     masks: dict[str, pd.Series] = {}
     for role, mask in per_role.items():
         s = pd.to_numeric(d[role], errors="coerce") if role in d.columns else None
         evidence.append(_evidence_row(role, mask, poll=poll, series=s))
         masks[role] = mask.fillna(False).astype(bool)
-    d.attrs["sv_sweep_evidence"] = evidence
-    d.attrs["sv_sweep_masks"] = masks
-    d.attrs["sv_sweep_rule"] = rule_tag
-    d.attrs["sv_sweep_segments"] = segments or {}
+    mo = metrics_out(p)
+    mo["sv_sweep_evidence"] = evidence
+    mo["sv_sweep_masks"] = masks
+    mo["sv_sweep_rule"] = rule_tag
+    mo["sv_sweep_segments"] = segments or {}
 
 
 def _observed_end_seconds(d: pd.DataFrame) -> float | None:
@@ -573,16 +576,18 @@ def _publish_elapsed_sweep(d: pd.DataFrame, masks: dict[str, pd.Series], *, poll
     for rows in segments.values():
         for row in rows:
             row["silence_seconds"] = 0.0
-    return _publish_segments(d, segments, poll=poll, rule_tag=rule_tag)
+    return _publish_segments(d, segments, poll=poll, rule_tag=rule_tag, p=p)
 
 
-def _publish_segments(d: pd.DataFrame, segments: dict[str, list[dict]], *, poll: float, rule_tag: str) -> pd.Series:
+def _publish_segments(
+    d: pd.DataFrame, segments: dict[str, list[dict]], *, poll: float, rule_tag: str, p: dict
+) -> pd.Series:
     event_masks = {role: _false(d.index) for role in segments}
     for role, rows in segments.items():
         for row in rows:
             if (row["raw_fault"] and row["normal_seconds"] > 0) or row["silence_seconds"] > 0:
                 event_masks[role].loc[row["timestamp"]] = True
-    _stash_sweep_evidence(d, event_masks, poll=poll, rule_tag=rule_tag, segments=segments)
+    _stash_sweep_evidence(d, event_masks, poll=poll, rule_tag=rule_tag, segments=segments, p=p)
     combined = _false(d.index)
     for event_mask in event_masks.values():
         combined |= event_mask
@@ -593,9 +598,11 @@ def confirm_sensor_sweep_segments(
     d: pd.DataFrame,
     *,
     confirm_seconds: float,
+    segments: dict[str, list[dict]] | None = None,
+    p: dict | None = None,
 ) -> dict:
     """Confirm raw sweep intervals and return per-role elapsed fault evidence."""
-    segments = d.attrs.get("sv_sweep_segments") or {}
+    segments = segments or {}
     index = d.index
     raw_union = _false(index)
     confirmed_union = _false(index)
@@ -648,7 +655,7 @@ def confirm_sensor_sweep_segments(
             "first_fault_timestamp": first_ts,
             "last_fault_timestamp": last_ts,
         })
-        if (sid := _series_id(d, role)) is not None:   # #1763: the point keeps its identity in the evidence
+        if p is not None and (sid := _series_id(p, role)) is not None:   # #1763: per-point identity
             ev["series_id"] = sid
         evidence.append(ev)
     return {
@@ -816,29 +823,29 @@ LEGACY_SUPPLY_PARAM = lambda: CookbookParam(  # noqa: E731
 # ---------------------------------------------------------------------------
 
 
-def _sweep_limits(d: pd.DataFrame) -> dict | None:
-    """Role limits override for this frame (``d.attrs['sweep_limits']``, a load_role_limits() result), else the shipped set."""
-    raw = d.attrs.get("sweep_limits")
+def _sweep_limits(p: dict) -> dict | None:
+    """Role limits override in ``params['sweep_limits']`` (a load_role_limits() result), else the shipped set."""
+    raw = p.get("sweep_limits")
     return raw if isinstance(raw, dict) else None
 
 
-def _series_id(d: pd.DataFrame, role: str) -> str | None:
-    """#1763: the point (series id) behind a role column (``d.attrs['series_ids']``), for its own saved limits."""
-    raw = d.attrs.get("series_ids")
+def _series_id(p: dict, role: str) -> str | None:
+    """#1763: series id behind a role column (``params['series_ids']``), for per-point saved limits."""
+    raw = p.get("series_ids")
     sid = raw.get(role) if isinstance(raw, dict) else None
     return str(sid) if sid else None
 
 
-def _sweep_profile(d: pd.DataFrame, role: str, limits: dict | None, rule_tag: str, **tuners) -> dict:
+def _sweep_profile(p: dict, role: str, limits: dict | None, rule_tag: str, **tuners) -> dict:
     """The sensor's SI limits (sensor, then role, then rule tuner, then quantity starter; see starter_profile)."""
-    prof = starter_profile(role, series_id=_series_id(d, role), limits=limits, **tuners)
+    prof = starter_profile(role, series_id=_series_id(p, role), limits=limits, **tuners)
     if not prof["assessed"]:
         raise ValueError(f"{rule_tag} role {role!r} has no SI limit ({prof['reason']})")
     return prof
 
 
-def _units_map(d: pd.DataFrame) -> dict[str, str]:
-    raw = d.attrs.get("units_map")
+def _units_map(p: dict) -> dict[str, str]:
+    raw = p.get("units_map")
     if isinstance(raw, dict):
         return {str(k): str(v) for k, v in raw.items() if v}
     return {}
@@ -846,11 +853,11 @@ def _units_map(d: pd.DataFrame) -> dict[str, str]:
 
 def _sweep_range(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     per_role: dict[str, pd.Series] = {}
-    units_map = _units_map(d)
+    units_map = _units_map(p)
     # SQL's range query gates each ordinary sample on the point-priority
     # energized signal. Long-silence tails are added later and remain ungated.
     energized = _sweep_energized(d, p)
-    limits = _sweep_limits(d)
+    limits = _sweep_limits(p)
     for role in SWEEP_SENSOR_ROLES:
         if role not in d.columns:
             continue
@@ -859,7 +866,7 @@ def _sweep_range(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         s = pd.to_numeric(d[role], errors="coerce")
         if not s.notna().any():
             continue
-        prof = _sweep_profile(d, role, limits, "SV-RANGE")
+        prof = _sweep_profile(p, role, limits, "SV-RANGE")
         base_lo, base_hi = prof["lo"], prof["hi"]
         type_scale = _role_type_scale(p, role, kind="range")
         # Widen limits when scale > 1 (more forgiving); shrink when scale < 1.
@@ -885,8 +892,8 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     # diverge from SQL. Silence intervals are still accounted independently.
     gate = _sweep_energized(d, p)
     per_role: dict[str, pd.Series] = {}
-    units_map = _units_map(d)
-    limits = _sweep_limits(d)
+    units_map = _units_map(p)
+    limits = _sweep_limits(p)
     for role in FLATLINE_SENSOR_ROLES:
         if role not in d.columns:
             continue
@@ -895,7 +902,7 @@ def _sweep_flatline(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         s = pd.to_numeric(d[role], errors="coerce")
         if not s.notna().any():
             continue
-        flat_tol = _sweep_profile(d, role, limits, "SV-FLATLINE", flatline_tol=tol)["flat_tol"]
+        flat_tol = _sweep_profile(p, role, limits, "SV-FLATLINE", flatline_tol=tol)["flat_tol"]
         if flat_tol is None:
             raise ValueError(f"SV-FLATLINE role {role!r} has no declared tolerance")
         role_gate = gate
@@ -932,12 +939,12 @@ def _sweep_spike(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     max_silence = _f(p, "max_silence_hours", 0.5)
     max_silence_seconds = max_silence * 3600.0
     per_role: dict[str, pd.Series] = {}
-    units_map = _units_map(d)
+    units_map = _units_map(p)
     require_gate = _f(p, "require_run_proof", _f(p, "require_operational_gate", 1.0)) >= 0.5
     energized = _sweep_energized(d, p)
     coverage_pct = 100.0 * float(energized.mean()) if len(energized) else 0.0
     gate_ok = (not require_gate) or coverage_pct >= _f(p, "minimum_active_coverage_pct", 5.0)
-    limits = _sweep_limits(d)
+    limits = _sweep_limits(p)
     for role in SPIKE_SENSOR_ROLES:
         if role not in d.columns:
             continue
@@ -947,7 +954,7 @@ def _sweep_spike(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         if not s.notna().any():
             continue
         type_scale = _role_type_scale(p, role, kind="spike")
-        spike = _sweep_profile(d, role, limits, "SV-SPIKE")["spike_delta"]
+        spike = _sweep_profile(p, role, limits, "SV-SPIKE")["spike_delta"]
         if spike is None:
             raise ValueError(f"SV-SPIKE role {role!r} has no SI limit")
         limit = spike * type_scale
@@ -979,14 +986,14 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     split it into intervals, and an interval longer than the threshold contributes (interval - threshold) of fault
     time. A saved legacy ``max_silence_hours`` is the same threshold. Twin of ``sql/fdd/postgres/rules/sv_stale.sql``.
 
-    Declared series (#1891): ``d.attrs["sweep_series"]`` maps a role to the ``(start, end)`` epoch seconds the caller
+    Declared series (#1891): ``params['sweep_series']`` maps a role to the ``(start, end)`` epoch seconds the caller
     requested for a series it fetched. Such a series is assessed over that window even when the frame holds no sample
     for it (the column is absent) or the window is wider than the data, so the missing leading and trailing time counts.
     A sensor column that is not declared keeps the frame window above.
     """
     threshold = max(0.0, _f(p, "stale_after_hours", _f(p, "max_silence_hours", 0.5))) * 3600.0
-    units_map = _units_map(d)
-    limits = _sweep_limits(d)
+    units_map = _units_map(p)
+    limits = _sweep_limits(p)
     segments: dict[str, list[dict]] = {}
     if not len(d.index):
         return _false(d.index)
@@ -996,7 +1003,7 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     else:
         start, end = 0.0, max(0, len(d.index) - 1) * max(float(poll), 1.0)
     anchor = d.index.min() if isinstance(d.index, pd.DatetimeIndex) else d.index[0]
-    declared = d.attrs.get("sweep_series") or {}
+    declared = p.get("sweep_series") or {}
     for role in STALE_SENSOR_ROLES:
         if (role not in d.columns and role not in declared) or not sweep_assessable_role(
                 role, None, units_map, rule_id="SV-STALE", limits=limits):
@@ -1016,7 +1023,7 @@ def _sweep_stale(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
             rows.append({"timestamp": label, "raw_fault": False, "normal_seconds": min(dt, threshold),
                          "silence_seconds": max(0.0, dt - threshold), "break_before": False})
         segments[role] = rows
-    return _publish_segments(d, segments, poll=poll, rule_tag="SV-STALE")
+    return _publish_segments(d, segments, poll=poll, rule_tag="SV-STALE", p=p)
 
 
 def _pid_hunt_1(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
@@ -1704,7 +1711,7 @@ def vav4(d, p, poll):
     roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
     cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
-    gate = d.attrs.get("sustain_gate")
+    gate = p.get("sustain_gate")
     if gate is not None:
         # #1959: a gate break (fan off, mode off or unknown, no run proof) restarts the sustain window, as the SQL streak does
         cond = cond & gate.reindex(d.index).fillna(False).astype(bool)
@@ -1862,8 +1869,10 @@ def coil_perf(d, p, poll):
     bound, <= valve_shut. The temperature pair is the first complete one of: coil entering/leaving sensors, mixed ->
     discharge air, VAV inlet -> discharge, zone -> discharge. Fault: heating with (leave - enter) < min_dt, or cooling
     with (enter - leave) < min_dt, fan on (status, else command), and airflow above flow_on_min where it is bound.
-    No coil valve or no temperature pair with data -> ``d.attrs["coil_perf_assessment"]`` says why (the runner reports
-    NOT_ASSESSED, never a silent pass)."""
+    No coil valve or no temperature pair with data -> ``metrics_out['coil_perf_assessment']`` says why
+    (the runner reports NOT_ASSESSED, never a silent pass)."""
+    metrics = metrics_out(p)
+
     def col(name):
         return pd.to_numeric(d[name], errors="coerce") if name in d.columns else pd.Series(np.nan, index=d.index)
 
@@ -1887,11 +1896,11 @@ def coil_perf(d, p, poll):
     drop = ladder([("cooling_coil_outlet_air_temperature", "cooling_coil_inlet_air_temperature", -1), ("discharge_air_temperature", "mixed_air_temperature", -1),
                    ("terminal_unit_discharge_air_temperature", "terminal_unit_inlet_air_temperature", -1), ("discharge_air_temperature", "zone_air_temperature", -1)])
     if not (htg.notna().any() or clg.notna().any()):
-        d.attrs["coil_perf_assessment"] = "no_coil_valve"
+        metrics["coil_perf_assessment"] = "no_coil_valve"
     elif not (rise.notna().any() or drop.notna().any()):
-        d.attrs["coil_perf_assessment"] = "no_temperature_pair"
+        metrics["coil_perf_assessment"] = "no_temperature_pair"
     else:
-        d.attrs["coil_perf_assessment"] = "assessed"
+        metrics["coil_perf_assessment"] = "assessed"
 
     fan_on = fan_on_mask(d)
     flow = col("discharge_air_volume_flow_rate")
@@ -1915,7 +1924,8 @@ def filter_load(d, p, poll):
 
     Filter DP above dp_dirty (Pa, out-of-range readings ignored) with the fan on and normal airflow, else advisory fan
   effort (kW per L/s) above effort_ratio x the 10th percentile of its own airflow bin; under 4 h baseline -> not
-  assessed. ``d.attrs["filter_load_assessment"]`` names the path."""
+  assessed. ``metrics_out['filter_load_assessment']`` names the path."""
+    metrics = metrics_out(p)
     from open_fdd.rules.base import _eligible_hold_seconds
     from open_fdd.rules.operational_gate import apply_startup_delay
 
@@ -1930,7 +1940,7 @@ def filter_load(d, p, poll):
     floor = _f(p, "flow_frac", 0.5) * flow_ref
 
     if dp.notna().any():
-        d.attrs["filter_load_assessment"] = "filter_dp"
+        metrics["filter_load_assessment"] = "filter_dp"
         # an unknown airflow on a bound airflow series is not "airflow normal"
         flow_ok = (flow >= floor) if not np.isnan(flow_ref) else pd.Series(True, index=d.index)
         plausible = (dp >= 0.0) & (dp <= 2500.0)
@@ -1954,9 +1964,9 @@ def filter_load(d, p, poll):
             hours += bin_hours
             base[members] = _rank_pick(effort[members], 1)
     if hours < 4.0:
-        d.attrs["filter_load_assessment"] = "insufficient_baseline"
+        metrics["filter_load_assessment"] = "insufficient_baseline"
         return pd.Series(False, index=d.index)
-    d.attrs["filter_load_assessment"] = "fan_effort"
+    metrics["filter_load_assessment"] = "fan_effort"
     return (effort.notna() & base.notna() & (effort > _f(p, "effort_ratio", 1.3) * base)).fillna(False)
 
 

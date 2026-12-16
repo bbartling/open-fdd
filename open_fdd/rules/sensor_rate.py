@@ -494,8 +494,11 @@ def sv_rate_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         if isinstance(fm, pd.Series):
             mask = mask | fm.reindex(idx).fillna(False)
 
-    d.attrs["sv_rate_evidence"] = point_evidence
-    d.attrs["sv_rate_state_meta"] = state_meta
+    from open_fdd.rules.rule_metrics import metrics_out
+
+    mo = metrics_out(p)
+    mo["sv_rate_evidence"] = point_evidence
+    mo["sv_rate_state_meta"] = state_meta
     return mask.reindex(d.index).fillna(False) if len(mask) == len(d.index) else mask
 
 
