@@ -93,6 +93,12 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/mech_oat_weather_asof.sql',
     f'{FRAGMENTS_REL}/mech_proof_fault_when.sql',
     f'{FRAGMENTS_REL}/econ7_h.sql',
+    f'{FRAGMENTS_REL}/elapsed_hold_mode_unknown.sql',
+    f'{FRAGMENTS_REL}/fc4_os_hourly_chain.sql',
+    f'{FRAGMENTS_REL}/output_gated_cov_mode_loop.sql',
+    f'{FRAGMENTS_REL}/fan_on_vav_airflow.sql',
+    f'{FRAGMENTS_REL}/vav4_sustain_confirm.sql',
+    f'{FRAGMENTS_REL}/output_vav4_rp_scalar.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
@@ -235,7 +241,7 @@ def _sweep_fragments(rule, role_limits, sql_by_name, names):
         terms = []
         for e, head in heads:
             scale = _SPIKE_SCALE.get(e['quantity'])
-            lim = _num(e['spike_delta']) + (' * ' + scale if scale else '') + ' * {{SPIKE_SCALE}}'
+            lim = _num(e['spike_delta']) + (' * ' + scale if scale else '')
             terms.append(f"({head} AND previous_value IS NOT NULL AND epoch_seconds - previous_epoch <= {{{{MAX_SILENCE_SECONDS}}}} AND ABS(value - previous_value) > {lim})")
         frag['SV_SPIKE_BANDS'] = ' OR '.join(terms)
     elif rid == 'SV-FLATLINE':   # SV-STALE (#1673) is a missing-data rule: no per-role value tolerance
@@ -286,7 +292,7 @@ def render_template(rule_id, poll_seconds=300, overrides=None, parameter_control
     used = {}
     probe = _sweep_fragments({'rule_id': rule_id}, sweep_catalog.load_role_limits(), inverse, set(names))[key]
     # every placeholder a fragment can reference, whatever the limits (CASE arms appear only with explicit values)
-    probe += ' {{MAX_SILENCE_SECONDS}} {{SENSOR_SPAN}} {{SPIKE_SCALE}} ' + ' '.join(_RANGE_SCALE.values()) + ' ' + ' '.join(_SPIKE_SCALE.values())
+    probe += ' {{MAX_SILENCE_SECONDS}} {{SENSOR_SPAN}} ' + ' '.join(_RANGE_SCALE.values()) + ' ' + ' '.join(_SPIKE_SCALE.values())
     probe += ' {{FLATLINE_TOL}}' if rule_id == 'SV-FLATLINE' else ''
     probe += ' {{STEADY_FAULT_PER_HOUR}}' if rule_id == 'SV-RATE' else ''
     for k in sorted(set(_PLACEHOLDER.findall(probe))):
