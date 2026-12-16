@@ -10,7 +10,7 @@ Programmatic **IPython notebooks** rebuild from the repository on every merge to
 the notebook package or the generator (`parity-notebooks.yml`). They are published on the [`notebooks` branch](https://github.com/bbartling/open-fdd/blob/notebooks/README.md)
 (GitHub renders `.ipynb` files).
 
-Each notebook is self-contained: `%pip install "open-fdd[notebook]"`, then `from open_fdd import notebook as nb`. No checkout,
+Each notebook is self-contained: install `open-fdd[notebook]>=4.6.1` from PyPI (or the generator’s git fallback on `release/5.1.1` while that pin is absent), then `from open_fdd import notebook as nb`. No checkout,
 no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers the SQL analytics twins.
 
 | Notebook | Covers |
@@ -28,7 +28,7 @@ no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers 
 **Per rule:** polished in-notebook navigation (contents link, scoreboard, then each rule); the fault equation and symbols;
 the **SQL algorithm view** beside the pandas twin (two columns); `compare()` on the **`inject`** profile synthetic data (4 equipment × 7 days, every rule fires for plots); and `image/png` outputs from the parity lane figures (including **NO FAULT** verdicts with zero-hour episodes). Aggregate-only analytics metrics (no per-sample mask) print a table only—no lane plot.
 
-Notebooks show an **algorithm view**: every {% raw %}`{{> fragment}}`{% endraw %} from the authored rules is expanded inline and tuning defaults appear as named literals (`value /* TOKEN */`). `compare()` and plots still execute the structurally expanded SQL from the shipped pack.
+Notebooks show an **algorithm view**: shared SQL from the authored rules is expanded inline and tuning defaults appear as named literals (`value /* TOKEN */`). `compare()` and plots still execute the structurally expanded SQL from the shipped pack.
 
 Regenerate locally:
 

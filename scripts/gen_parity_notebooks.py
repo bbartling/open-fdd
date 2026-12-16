@@ -6,7 +6,7 @@
     python scripts/gen_parity_notebooks.py --no-execute          # cells only, no outputs
     python scripts/gen_parity_notebooks.py --out /tmp/nb --jobs 3
 
-Each notebook is short and self-contained: a ``%pip install "open-fdd[notebook]"`` cell, ``from open_fdd import notebook as nb``, then per
+Each notebook is short and self-contained: an install cell (PyPI ``open-fdd[notebook]>=4.6.1``, else git ``release/5.1.1`` for ``side_by_side``), ``from open_fdd import notebook as nb``, then per
 rule the math, the SQL, the pandas twin, ``r.compare(data)``, the plot and the verdict, all from the package API
 (``open_fdd/notebook/``). No repo path, no ``sys.path`` edit: a notebook runs on Kaggle, Colab or any environment with the package.
 The text of each rule (description, equation, symbols, SQL gating) is in ``open_fdd/notebook/rule_math*.py``; the defaults and
@@ -38,9 +38,22 @@ SEED, EQUIPS, DAYS, PROFILE = 0, 4, 7, "inject"
 PUBLISHED = "https://github.com/bbartling/open-fdd/blob/notebooks/"
 VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT", "PANDAS ERROR", "SQL ERROR", "NOT COMPARED"]
 OK_VERDICTS = {"MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"}      # any other verdict fails the build
-INSTALL = ('%pip install -q "open-fdd[notebook]"\n'
-           '# Working in a checkout of the repository?  pip install -e ".[notebook]"\n'
-           '# Before the release that ships open_fdd.notebook is on PyPI:  pip install "open-fdd[notebook] @ git+https://github.com/bbartling/open-fdd"')
+INSTALL = (
+    "import subprocess, sys\n"
+    "def _install_open_fdd_notebook():\n"
+    '    spec = \'open-fdd[notebook]>=4.6.1\'\n'
+    "    try:\n"
+    '        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", spec])\n'
+    "        from open_fdd.notebook.rules import Rule\n"
+    '        if not hasattr(Rule, "side_by_side"):\n'
+    '            raise ImportError("open-fdd too old for side_by_side")\n'
+    "    except Exception:\n"
+    '        subprocess.check_call([\n'
+    "            sys.executable, \"-m\", \"pip\", \"install\", \"-q\",\n"
+    '            "open-fdd[notebook] @ git+https://github.com/bbartling/open-fdd@release/5.1.1",\n'
+    "        ])\n"
+    "_install_open_fdd_notebook()\n"
+)
 
 # ----------------------------------------------------------------------------------------------------------------------
 # families: rule id -> notebook. EXACT wins over PREFIX; a rule that matches neither stops the generator.
@@ -150,7 +163,7 @@ HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
     "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, a two-column **SQL algorithm view** "
-    "(defaults filled; fragment includes as one-line comments) beside the pandas twin, the comparison (verdict and fault time; engines run expanded pack SQL) "
+    "(shared SQL from the authored rules expanded inline; tuning defaults as named literals) beside the pandas twin, the comparison (verdict and fault time; engines run expanded pack SQL) "
     "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
     "panels show the rule's inputs in SI, then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "

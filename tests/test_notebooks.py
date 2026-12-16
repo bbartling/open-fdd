@@ -93,7 +93,8 @@ def test_notebooks_need_no_checkout(built):
     for path in sorted(built.glob("*.ipynb")):
         cells = nbformat.read(path, as_version=4).cells
         code = [c for c in cells if c.cell_type == "code"]
-        assert code[0].source.startswith('%pip install -q "open-fdd[notebook]"'), path.name
+        install = code[0].source
+        assert "_install_open_fdd_notebook" in install and "open-fdd[notebook]>=4.6.1" in install, path.name
         text = "\n".join(c.source for c in code)
         assert "from open_fdd import notebook as nb" in text
         for bad in ("sys.path", "examples/notebooks", "../", "nbhelpers", "analytics_helpers", "tests/"):
@@ -138,6 +139,20 @@ def test_tuning_changes_the_sql_and_rejects_bad_keys():
         nb.rule("FC15", tuning={"confirm_min": 10_000})
     with pytest.raises(KeyError):
         nb.rule("NO-SUCH-RULE")
+
+
+def test_sv_stale_stale_after_hours_tuning_renders_seconds():
+    """SV-STALE is the only sensor sweep whose algorithm view accepts ``stale_after_hours``."""
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import render
+
+    base = str(nb.rule("SV-STALE").algorithm_sql)
+    tuned = str(nb.rule("SV-STALE", tuning={"stale_after_hours": 1.0}).algorithm_sql)
+    assert "1800.0 /* STALE_AFTER_SECONDS */" in base
+    assert "3600.0 /* STALE_AFTER_SECONDS */" in tuned
+    assert "3600" in render.render_sql("SV-STALE", {"stale_after_hours": 1.0})
+    with pytest.raises(ValueError):
+        nb.rule("SV-RANGE", tuning={"confirm_min": 1})
 
 
 def test_algorithm_sql_expands_fragments_without_markers():

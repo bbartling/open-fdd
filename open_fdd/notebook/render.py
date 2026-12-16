@@ -3,8 +3,8 @@
 ``open_fdd/data/pack-postgres.json`` carries every rule as a template (``rule_tuning_templates``) next to the SQL rendered at
 the shipped defaults. :func:`render_sql` fills the template the way ``sql/fdd/render_rule.py`` does: numeric placeholders from the
 tuning defaults, the overrides the caller names, and the values derived from them (row counts from seconds and the poll step).
-With no overrides it returns the shipped SQL byte for byte (``tests/test_notebooks.py`` checks every rule). The per-role limits
-of the sensor sweeps (``SV-RANGE``, ``SV-SPIKE``, ``SV-FLATLINE``, ``SV-RATE``) are not templated here: they take no ``tuning=``.
+With no overrides it returns the shipped SQL byte for byte (``tests/test_notebooks.py`` checks every rule). The per-role limit
+sweeps (``SV-RANGE``, ``SV-SPIKE``, ``SV-FLATLINE``, ``SV-RATE``) take no ``tuning=``; ``SV-STALE`` accepts ``stale_after_hours`` only.
 """
 from __future__ import annotations
 
@@ -33,9 +33,11 @@ def _fmt_algo_named(key: str, value) -> str:
 
 
 def tunable(rule_id: str) -> bool:
-    """False for sensor sweeps (per-role limits or stale threshold), whose tuning is fixed at shipped defaults."""
+    """False for sensor sweeps whose limits are per-role, except SV-STALE (``stale_after_hours`` only)."""
     from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
 
+    if rule_id == "SV-STALE":
+        return True
     if rule_id in ASSESSABLE_ROLES_BY_SWEEP:
         return False
     return "__OFDD_" not in _data.pack()["rule_tuning_templates"]["rules"][rule_id]["sql"]
@@ -229,18 +231,27 @@ def _wrap_assessable_roles_in_list(sql: str, rule_id: str) -> str:
     return sql.replace(roles, "\n      " + wrapped)
 
 
+_SCALE_ONE_RE = re.compile(r" \* 1(?:\.0)? /\* (RANGE_SCALE_[A-Z_]+) \*/")
+
+
+def _drop_unit_scale_noise(text: str) -> str:
+    """When a range scale is 1, omit the redundant ``* 1.0`` multiplier in the algorithm view."""
+    return _SCALE_ONE_RE.sub(r" /* \1 */", text)
+
+
 def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
     """Expanded, runnable algorithm SQL for notebooks: fragments inlined, defaults as named literals."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
     expanded = _expand_includes(raw, rule_id)
-    if tuning and tunable(rule_id):
-        tunable(rule_id)  # validate keys early
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)
         text = expanded
         if "{{REQUIRED_ROLES_ALL_NULL}}" in text:
             pred = _data.load("rule_skip_predicates.json")["rules"].get(rule_id, "")
             text = text.replace("{{REQUIRED_ROLES_ALL_NULL}}", pred)
+        if rule_id == "SV-STALE" and "{{ASSESSABLE_ROLES}}" in text:
+            text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
+            text = _wrap_assessable_roles_in_list(text, rule_id)
         text = _apply_algo_placeholders(text, values, rule_id, strict=True)
     else:
         values = _sweep_placeholder_values(rule_id, poll_seconds)
@@ -255,6 +266,7 @@ def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float 
         leftover = {m.group(1) for m in _PLACEHOLDER.finditer(text)}
         if leftover:
             raise ValueError(f"unresolved placeholders in {rule_id} algorithm view: {sorted(leftover)}")
+    text = _drop_unit_scale_noise(text)
     return text.rstrip("\n") + "\n"
 
 
