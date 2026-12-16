@@ -51,7 +51,7 @@ def node() -> str:
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
     DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
 from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql  # noqa: E402
-from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history  # noqa: E402
+from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history, parity_step_seconds  # noqa: E402
 
 
 class DuckDBAdapter(_PkgDuckDBAdapter):
@@ -79,7 +79,9 @@ class NodeEngineAdapter:
         self._dir = Path(tempfile.mkdtemp(prefix=f"parity_{self.kind}_"))
         self._ds_file = self._dir / "dataset.json"
         payload = dataset.to_loader_json()
-        payload["history"] = apply_zone_satisfied_fraction_to_history(payload["history"], dataset.step_seconds)
+        payload["history"] = apply_zone_satisfied_fraction_to_history(
+            payload["history"], parity_step_seconds(dataset),
+        )
         self._ds_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
     def run(self, rule_ids: Sequence[str] | None = None, rule_sql: dict | None = None) -> dict[str, list[dict]]:
@@ -166,7 +168,7 @@ class PostgresAdapter:
                 cols = _table_columns(self._pack, self._dataset)
                 input_map = {
                     "history": apply_zone_satisfied_fraction_to_history(
-                        self._dataset.history, self._dataset.step_seconds
+                        self._dataset.history, parity_step_seconds(self._dataset),
                     ),
                     "weather": self._dataset.weather,
                     "sensor_history": self._dataset.sensor_history,
@@ -284,7 +286,8 @@ class TimescaleAdapter:
             cols[1].append(value)
         # the load window starts at each device's actual first row (edge jitter can put it before the nominal t0)
         win_from, win_to = dataset.history_window_ms()
-        hist = apply_zone_satisfied_fraction_to_history(dataset.history, dataset.step_seconds)
+        step = parity_step_seconds(dataset)
+        hist = apply_zone_satisfied_fraction_to_history(dataset.history, step)
         si_history: dict[str, list[dict]] = {}
         for row in hist:
             si_history.setdefault(row["equipment_id"], []).append(row)

@@ -19,6 +19,11 @@ _PERCENT_SCALE = 100.0
 DERIVED_HISTORY_COLUMNS = frozenset({"zone_satisfied_fraction"})
 
 
+def parity_step_seconds(dataset, default: int = 300) -> int:
+    """Poll step for derived history; mini fixtures (``SimpleNamespace``) omit ``step_seconds``."""
+    return int(getattr(dataset, "step_seconds", default) or default)
+
+
 def parity_zone_band() -> tuple[float, float]:
     """Occupied comfort band (degC, inclusive) used when the site has no saved calendar band."""
     b = default_band()
