@@ -32,7 +32,7 @@ def test_oracle_zone_fraction_matches_pandas_twin(profile, equips, days):
     ds = generate(0, equips, days, profile)
     for equip in {r["equipment_id"] for r in ds.history}:
         rows = _rows(ds, equip)
-        want = zone_satisfied_percent_by_ts(equip, rows, step_seconds=ds.step_seconds)
+        want = zone_satisfied_percent_by_ts(equip, rows)
         df = equip_frame(ds, equip)
         assert "zone_satisfied_fraction" in df.columns
         for t in df.index:

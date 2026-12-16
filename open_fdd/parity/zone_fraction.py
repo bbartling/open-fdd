@@ -4,14 +4,12 @@ The FDD hook computes this from VAV ``zone_air_temperature`` samples (``sql/anal
 Parity equipment is one AHU per row with that equipment's own zone sensor, so scope is per ``equipment_id`` with
 ``n_zones=1``. Band, gap and ``min_valid_share`` match the hook defaults (``zone_band.default_band``, MAX_GAP_HOURS,
 zoneMinValidShare 0.5). Values are PERCENT 0-100 on the wire, like the hook after load.
+
+Analytics imports are deferred so ``from open_fdd.parity import generate, compare`` stays stdlib-only.
 """
 from __future__ import annotations
 
 from typing import Any, Iterable
-
-from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
-from open_fdd.analytics.sql_zone_fraction import DEFAULT_MIN_VALID_SHARE, zone_satisfied_fraction_pandas
-from open_fdd.analytics.zone_band import default_band
 
 _PERCENT_SCALE = 100.0
 
@@ -20,12 +18,14 @@ DERIVED_HISTORY_COLUMNS = frozenset({"zone_satisfied_fraction"})
 
 
 def parity_step_seconds(dataset, default: int = 300) -> int:
-    """Poll step for derived history; mini fixtures (``SimpleNamespace``) omit ``step_seconds``."""
+    """Poll step for adapters; mini fixtures (``SimpleNamespace``) omit ``step_seconds``."""
     return int(getattr(dataset, "step_seconds", default) or default)
 
 
 def parity_zone_band() -> tuple[float, float]:
     """Occupied comfort band (degC, inclusive) used when the site has no saved calendar band."""
+    from open_fdd.analytics.zone_band import default_band
+
     b = default_band()
     return b["lo_c"], b["hi_c"]
 
@@ -50,11 +50,13 @@ def zone_satisfied_percent_by_ts(
     equipment_id: str,
     rows: list[dict[str, Any]],
     *,
-    step_seconds: int = 300,
     lo_c: float | None = None,
     hi_c: float | None = None,
 ) -> dict[int, float | None]:
-    """``ts_ms -> PERCENT 0-100 | None`` for one equipment's history rows."""
+    """``ts_ms -> PERCENT 0-100 | None`` for one equipment's history rows (grid = distinct row timestamps)."""
+    from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+    from open_fdd.analytics.sql_zone_fraction import DEFAULT_MIN_VALID_SHARE, zone_satisfied_fraction_pandas
+
     if not rows:
         return {}
     if lo_c is None or hi_c is None:
@@ -76,16 +78,13 @@ def zone_satisfied_percent_by_ts(
     return by_ts
 
 
-def apply_zone_satisfied_fraction_to_history(
-    history: list[dict[str, Any]],
-    step_seconds: int = 300,
-) -> list[dict[str, Any]]:
+def apply_zone_satisfied_fraction_to_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return a shallow copy of ``history`` with derived ``zone_satisfied_fraction`` on each row."""
     by_equip: dict[str, list[dict[str, Any]]] = {}
     for row in history:
         by_equip.setdefault(str(row["equipment_id"]), []).append(row)
     derived: dict[str, dict[int, float | None]] = {
-        eid: zone_satisfied_percent_by_ts(eid, rows, step_seconds=step_seconds) for eid, rows in by_equip.items()
+        eid: zone_satisfied_percent_by_ts(eid, rows) for eid, rows in by_equip.items()
     }
     out: list[dict[str, Any]] = []
     for row in history:
@@ -96,11 +95,11 @@ def apply_zone_satisfied_fraction_to_history(
     return out
 
 
-def attach_zone_satisfied_fraction_to_frame(df, equipment_id: str, rows: list[dict[str, Any]], step_seconds: int):
+def attach_zone_satisfied_fraction_to_frame(df, equipment_id: str, rows: list[dict[str, Any]]):
     """Add derived ``zone_satisfied_fraction`` (PERCENT) when ``zone_air_temperature`` is present."""
     if "zone_air_temperature" not in df.columns:
         return df
-    by_ts = zone_satisfied_percent_by_ts(equipment_id, rows, step_seconds=step_seconds)
+    by_ts = zone_satisfied_percent_by_ts(equipment_id, rows)
     df = df.copy()
     df["zone_satisfied_fraction"] = [by_ts.get(int(t.timestamp() * 1000)) for t in df.index]
     return df

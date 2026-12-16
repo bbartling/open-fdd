@@ -79,9 +79,7 @@ class NodeEngineAdapter:
         self._dir = Path(tempfile.mkdtemp(prefix=f"parity_{self.kind}_"))
         self._ds_file = self._dir / "dataset.json"
         payload = dataset.to_loader_json()
-        payload["history"] = apply_zone_satisfied_fraction_to_history(
-            payload["history"], parity_step_seconds(dataset),
-        )
+        payload["history"] = apply_zone_satisfied_fraction_to_history(payload["history"])
         self._ds_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
     def run(self, rule_ids: Sequence[str] | None = None, rule_sql: dict | None = None) -> dict[str, list[dict]]:
@@ -167,9 +165,7 @@ class PostgresAdapter:
                 t0 = time.time()
                 cols = _table_columns(self._pack, self._dataset)
                 input_map = {
-                    "history": apply_zone_satisfied_fraction_to_history(
-                        self._dataset.history, parity_step_seconds(self._dataset),
-                    ),
+                    "history": apply_zone_satisfied_fraction_to_history(self._dataset.history),
                     "weather": self._dataset.weather,
                     "sensor_history": self._dataset.sensor_history,
                     "sweep_series": getattr(self._dataset, "sweep_series", []),
@@ -287,12 +283,12 @@ class TimescaleAdapter:
         # the load window starts at each device's actual first row (edge jitter can put it before the nominal t0)
         win_from, win_to = dataset.history_window_ms()
         step = parity_step_seconds(dataset)
-        hist = apply_zone_satisfied_fraction_to_history(dataset.history, step)
+        hist = apply_zone_satisfied_fraction_to_history(dataset.history)
         si_history: dict[str, list[dict]] = {}
         for row in hist:
             si_history.setdefault(row["equipment_id"], []).append(row)
         self._in.write_text(json.dumps({
-            "site_id": site, "ingest": self.ingest, "step_seconds": dataset.step_seconds,
+            "site_id": site, "ingest": self.ingest, "step_seconds": step,
             "window": {"from_ms": win_from, "to_ms": win_to},
             "points": points, "samples": columnar, "si_history": si_history, "weather": dataset.weather,
             "utility_interval": dataset.utility_interval, "utility_monthly": dataset.utility_monthly,

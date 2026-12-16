@@ -157,9 +157,7 @@ def client_frames(ds: Dataset, query: str = QUERY, *, source: str = "nf", **fetc
     for row in ds.history:
         rows_by_equip.setdefault(row["equipment_id"], []).append(row)
     fr = {
-        key: attach_zone_satisfied_fraction_to_frame(
-            df, key[1], rows_by_equip.get(key[1], []), ds.step_seconds,
-        )
+        key: attach_zone_satisfied_fraction_to_frame(df, key[1], rows_by_equip.get(key[1], []))
         for key, df in fr.items()
     }
     # #1635: the hook answers the run proof it resolves per equipment, and frames() stamps it (the dataset's resolved

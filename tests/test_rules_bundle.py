@@ -125,7 +125,7 @@ def test_every_rule_runs_offline_on_duckdb_and_matches_the_pinned_parity(unpacke
 
     con = _offline_duckdb(unpacked)
     ds = generate(0, 4, 3, "basic")
-    rows_by_table = {"history": apply_zone_satisfied_fraction_to_history(ds.history, ds.step_seconds),
+    rows_by_table = {"history": apply_zone_satisfied_fraction_to_history(ds.history),
                      "weather": ds.weather, "sensor_history": ds.sensor_history,
                      "utility_interval": ds.utility_interval, "utility_monthly": ds.utility_monthly}
     for table, spec in manifest["input_tables"].items():

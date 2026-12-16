@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from open_fdd.parity.dataset import Dataset, role_map
-from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -67,7 +66,9 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
         s = pd.Series([r.get(name) for r in rows], index=idx)
         cols[rmap.get(name, name)] = pd.to_numeric(s, errors="coerce") if c["type"] != "text" else s
     df = pd.DataFrame(cols, index=idx)
-    df = attach_zone_satisfied_fraction_to_frame(df, equip, rows, ds.step_seconds)
+    from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
+
+    df = attach_zone_satisfied_fraction_to_frame(df, equip, rows)
     if ingest not in ("as_is", "sorted"):
         raise ValueError(f"unknown ingest {ingest!r}")
     if ingest == "sorted":
