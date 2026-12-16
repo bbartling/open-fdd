@@ -29,6 +29,7 @@ pd = pytest.importorskip("pandas")
 
 from open_fdd.parity import compare, generate, reference  # noqa: E402
 from open_fdd.parity.pandas_ref import equip_frame, reference_from_frames, weather_frame  # noqa: E402
+from open_fdd.parity.zone_fraction import DERIVED_HISTORY_COLUMNS, attach_zone_satisfied_fraction_to_frame  # noqa: E402
 
 import sparql_leg as leg  # noqa: E402
 from sparql_parity_fixtures import nanosecond_index  # noqa: E402
@@ -115,6 +116,8 @@ def test_timescale_selected_frames_are_epoch_bucket_means_on_irregular_data():
     checked = 0
     for e, df in frames.items():
         for c in ds.history_columns:
+            if c["name"] in DERIVED_HISTORY_COLUMNS:
+                continue
             col = column_for(c["name"])
             if c["type"] == "text" or col not in df.columns:
                 continue
@@ -129,6 +132,18 @@ def test_timescale_selected_frames_are_epoch_bucket_means_on_irregular_data():
             )
             checked += 1
     assert checked > 50
+    # Derived zone fraction is not a polled point (#2077); hook attaches it from zone temps in-frame.
+    for e, df in frames.items():
+        if "zone_satisfied_fraction" not in df.columns:
+            continue
+        bare = df.drop(columns=["zone_satisfied_fraction"])
+        want = attach_zone_satisfied_fraction_to_frame(bare, e)["zone_satisfied_fraction"]
+        got = df["zone_satisfied_fraction"].dropna()
+        pd.testing.assert_series_equal(
+            nanosecond_index(got), nanosecond_index(want.reindex(got.index)),
+            check_names=False, check_freq=False, check_index_type=False, rtol=1e-12, atol=1e-9,
+            obj=f"{e}/zone_satisfied_fraction",
+        )
 
 
 def test_a_unit_with_no_bound_run_proof_is_skipped_by_the_client_too():
