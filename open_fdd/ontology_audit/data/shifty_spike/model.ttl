@@ -1,0 +1,162 @@
+# Minimal Haystack export fixture for Shifty shape-map spike (#2016).
+# Points carry explicit local:ofddRole (NF export binding overlay).
+@prefix ph: <https://project-haystack.org/def/ph/4.0.0#> .
+@prefix phScience: <https://project-haystack.org/def/phScience/4.0.0#> .
+# phScience tags back Haystack marker names the catalog binder scores.
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix ref: <https://brickschema.org/schema/Brick/ref#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix local: <urn:ofdd-spike:> .
+
+local:site1 a phIoT:site ;
+    rdfs:label "Spike site" ;
+    ph:hasTag phIoT:site .
+
+local:ahu-fc1-full a phIoT:equip ;
+    rdfs:label "AHU FC1 full" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:ahu-fc1-missing a phIoT:equip ;
+    rdfs:label "AHU FC1 missing DSP" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:ahu-fc3-full a phIoT:equip ;
+    rdfs:label "AHU FC3 full" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:ahu-fc3-dup-oat a phIoT:equip ;
+    rdfs:label "AHU FC3 dup OAT" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:vav-1 a phIoT:equip ;
+    rdfs:label "VAV-1" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:site1 .
+
+local:pt-dsp-full a phIoT:point ;
+    rdfs:label "DSP" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-full ;
+    local:ofddRole "discharge_air_static_pressure" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-full" ] .
+
+local:pt-dsp-sp-full a phIoT:point ;
+    rdfs:label "DSP SP" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:sp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-full ;
+    local:ofddRole "discharge_air_static_pressure_setpoint" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-sp-full" ] .
+
+local:pt-vfd-full a phIoT:point ;
+    rdfs:label "VFD CMD" ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:vfd, phIoT:speed, phIoT:discharge, phIoT:fan, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-full ;
+    local:ofddRole "supply_fan_speed_command" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-vfd-full" ] .
+
+local:pt-dsp-sp-miss a phIoT:point ;
+    rdfs:label "DSP SP only" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:sp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-missing ;
+    local:ofddRole "discharge_air_static_pressure_setpoint" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-sp-miss" ] .
+
+local:pt-vfd-miss a phIoT:point ;
+    rdfs:label "VFD CMD miss case" ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:vfd, phIoT:speed, phIoT:discharge, phIoT:fan, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-missing ;
+    local:ofddRole "supply_fan_speed_command" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-vfd-miss" ] .
+
+local:pt-mat a phIoT:point ;
+    rdfs:label "MAT" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-full ;
+    local:ofddRole "mixed_air_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-mat" ] .
+
+local:pt-oat-a a phIoT:point ;
+    rdfs:label "OAT A" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:outside, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-full ;
+    local:ofddRole "outdoor_air_intake_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-oat-a" ] .
+
+local:pt-rat a phIoT:point ;
+    rdfs:label "RAT" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-full ;
+    local:ofddRole "return_air_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-rat" ] .
+
+local:pt-sf-cmd a phIoT:point ;
+    rdfs:label "SF CMD" ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-full ;
+    local:ofddRole "supply_fan_command" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-sf-cmd" ] .
+
+local:pt-oat-dup1 a phIoT:point ;
+    rdfs:label "OAT dup 1" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:outside, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-dup-oat ;
+    local:ofddRole "outdoor_air_intake_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-oat-dup1" ] .
+
+local:pt-oat-dup2 a phIoT:point ;
+    rdfs:label "OAT dup 2" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:outside, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-dup-oat ;
+    local:ofddRole "outdoor_air_intake_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-oat-dup2" ] .
+
+local:pt-mat-dup a phIoT:point ;
+    rdfs:label "MAT dup case" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-dup-oat ;
+    local:ofddRole "mixed_air_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-mat-dup" ] .
+
+local:pt-rat-dup a phIoT:point ;
+    rdfs:label "RAT dup case" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-dup-oat ;
+    local:ofddRole "return_air_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-rat-dup" ] .
+
+local:pt-sf-cmd-dup a phIoT:point ;
+    rdfs:label "SF CMD dup case" ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-dup-oat ;
+    local:ofddRole "supply_fan_command" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-sf-cmd-dup" ] .
+
+local:pt-zone-t a phIoT:point ;
+    rdfs:label "Zone T" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:zone, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:vav-1 ;
+    local:ofddRole "zone_air_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-zone-t" ] .
+
+local:ofddRole a rdf:Property ;
+    rdfs:label "ofddRole" .
