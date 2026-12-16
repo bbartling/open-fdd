@@ -1,6 +1,6 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Sensor-series input and output are keyed by the bound point UUID, not the role.
-WITH {{> sv_sweep_through_valid_rate}},
+WITH {{> sv_sweep_through_valid}},
 rates AS (
   SELECT valid.*,
     (epoch_seconds - previous_epoch) / 3600.0 AS dt_hours,

@@ -1,5 +1,5 @@
--- Shared SV sweep preamble through valid samples ({{> sv_sweep_through_valid}}).
--- Needs history + sensor_history; uses run proof, proof_asof, sweep_mask, prior_groups.
+-- Shared SV sweep preamble through valid samples (include marker required: {{> sv_sweep_through_valid}}).
+-- Needs history + sensor_history; prior_groups breaks on {{SWEEP_SEGMENT_GAP_SECONDS}} (MAX_SILENCE_SECONDS or SV-RATE MAX_GAP_HOURS).
 rp AS (
   -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
   -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
@@ -98,7 +98,7 @@ prior AS (
 ),
 prior_groups AS (
   SELECT prior.*,
-    SUM(CASE WHEN value IS NULL OR previous_value IS NULL OR previous_epoch IS NULL OR epoch_seconds - previous_epoch > {{MAX_SILENCE_SECONDS}} THEN 1 ELSE 0 END)
+    SUM(CASE WHEN value IS NULL OR previous_value IS NULL OR previous_epoch IS NULL OR epoch_seconds - previous_epoch > {{SWEEP_SEGMENT_GAP_SECONDS}} THEN 1 ELSE 0 END)
       OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds ROWS UNBOUNDED PRECEDING) AS data_segment
   FROM prior
 ),

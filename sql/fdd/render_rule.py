@@ -83,7 +83,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/short_cycle_duty_events.sql',
     f'{FRAGMENTS_REL}/fan_startup_holdoff.sql',
     f'{FRAGMENTS_REL}/pid_hunt_output_chain.sql',
-    f'{FRAGMENTS_REL}/sv_sweep_through_valid_rate.sql',
     f'{FRAGMENTS_REL}/sv_sweep_flatline_through_valid.sql',
     f'{FRAGMENTS_REL}/filter_load_effort_baseline.sql',
 )
@@ -372,6 +371,11 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
     # OAT-METEO joins web weather as-of: bound = web cadence + margin (same as central's renderer).
     if 'WEB_CADENCE_SECONDS' in values and 'WEB_ASOF_MARGIN_SECONDS' in values:
         values['WEB_ASOF_BOUND_SECONDS'] = round(values['WEB_CADENCE_SECONDS'] + values['WEB_ASOF_MARGIN_SECONDS'])
+    # data_segment breaks in {{> sv_sweep_through_valid}}: silence cap (most sweeps) vs inter-sample gap (SV-RATE).
+    if rule_id == 'SV-RATE':
+        values['SWEEP_SEGMENT_GAP_SECONDS'] = round(float(values.get('MAX_GAP_HOURS', 1)) * 3600)
+    else:
+        values['SWEEP_SEGMENT_GAP_SECONDS'] = values.get('MAX_SILENCE_SECONDS', 1800)
     sql = load_rule_source(rule['sql_file'])
     if '{{ASSESSABLE_ROLES}}' in sql:
         sweep_roles = json.loads(SWEEP_ROLE_SOURCE.read_text(encoding='utf-8'))
