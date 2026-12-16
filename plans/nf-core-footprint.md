@@ -73,7 +73,7 @@ Legend — **Consumers:** P = nf-open-fdd (pinned artifacts and/or full tree tod
 
 | Script / path | Primary outputs | Consumers | Dup in plugin | Stays in core? |
 |---|---|---|---|---|
-| `build_rule_catalog.py` | `sql/fdd/generated/fdd-catalog.json`, **`nf-app/static/fdd-catalog.json`** | C, W (via sync), G | Plugin receives via pin | **Yes** — drop `nf-app` copy destination |
+| `build_rule_catalog.py` | `sql/fdd/generated/fdd-catalog.json`, **`nf-app/static/fdd-catalog.json`** | C, W (via sync), G, **`tests/test_role_consumers.py`** (`test_every_rule_input_in_the_shipped_catalog_resolves` reads the app copy and asserts byte parity with `sql/fdd/generated/`) | Plugin receives via pin | **Yes** — drop `nf-app` copy destination after that test reads `sql/fdd/generated/` only (same stage as S2) |
 | `build_sql_pack.py` | `sql/fdd/generated/pack-postgres.json`, **`nf-app/rules/pack-postgres.json`** | C, W, parity all engines | Pin | **Yes** — drop `nf-app` copy |
 | `build_input_contract.py` | `sql/fdd/generated/input_contract.*` | C | N/A | **Yes** |
 | `build_core_schema.py` | `sql/fdd/schema/core.catalog.json`, **`nf-app/timescale/core.sql`**, `open_fdd/data/core.sql` | C, W | Pin (`timescale/core.sql`) | **Yes** — drop `nf-app` copy |
@@ -233,11 +233,11 @@ One issue per stage; order matters. Suggested titles:
 | Stage | Issue title (suggested) | Work |
 |---|---|---|
 | **S1** | Document canonical repos and freeze core `nf-app` edits | AGENTS.md + README: core PRs that touch `nf-app/` require plugin bump; branch protection note; no user-facing behavior change |
-| **S2** | Stop writing `nf-app/` copies in build scripts | Change `COPY_DIRS` / `COPIES` in `build_sql_pack.py`, `build_rule_catalog.py`, `build_core_schema.py`, `gen_roles_223p.py`, `build_plot_spec_data.py`, `build_unit_factors.py` to emit only `sql/fdd/generated/` and `open_fdd/data/`; extend `core-pin.json` workflow in plugin |
+| **S2** | Stop writing `nf-app/` copies in build scripts | Change `COPY_DIRS` / `COPIES` in `build_sql_pack.py`, `build_rule_catalog.py`, `build_core_schema.py`, `gen_roles_223p.py`, `build_plot_spec_data.py`, `build_unit_factors.py` to emit only `sql/fdd/generated/` and `open_fdd/data/`; extend `core-pin.json` workflow in plugin. In the same PR, point `tests/test_role_consumers.py::test_every_rule_input_in_the_shipped_catalog_resolves` at `sql/fdd/generated/fdd-catalog.json` only (drop the `nf-app/static` read and the cross-path ID list assert, or replace with one generated-catalog check). |
 | **S3** | Move `sync_shared.py` and post-build plugin staging to nf-open-fdd | Plugin pulls pinned artifacts + runs shared sync locally; core deletes `shared/` |
 | **S4** | Split CI: core parity without full NF UI | Replace `nf-app` npm parity path with pack-only engines in core; keep SPARQL/rdf parity against a minimal stub or plugin submodule; nf-open-fdd keeps hook UI tests |
-| **S5** | Relocate release and deploy tooling | Remove core `nf-app-release.yml`; publish zips from plugin; move `nf_app_sync.py`, `build_app_dist.py`, `tools/` to plugin-only; operators follow plugin install docs |
-| **S6** | Remove `nf-app/`, `deploy/nf-caddy/`, internal NF runbooks from core | Delete trees; redirect `docs/install.md` to plugin; archive migration docs |
+| **S5** | Relocate release and deploy tooling | Remove core `nf-app-release.yml`; publish zips from plugin; move `nf_app_sync.py`, `build_app_dist.py`, `tools/` to plugin-only; operators follow plugin install docs. In the same stage, drop **`build_app_dist.py --check`** from `.github/workflows/nf-app-ci.yml` (or move that workflow to the plugin) and update **`nf-app/tests/schedule-option.test.mjs`**, which reads `scripts/nf/build_app_dist.py` — so core CI does not reference removed paths between S5 and S6. |
+| **S6** | Remove `nf-app/`, `deploy/nf-caddy/`, internal NF runbooks from core | Delete trees; redirect `docs/install.md` to plugin; archive migration docs. Preserve or replace the ten **`docs/operations/nf/*.html`** redirect stubs listed in `scripts/check_pages.py` `REDIRECTS` (either retarget those keys at published plugin runbook URLs, or remove both stubs and `REDIRECTS` entries in one commit so `check_pages.py` stays green). Update **`docs/normal-framework.md`** runbook links that today point at `docs/operations/nf/` to URLs that survive the delete (plugin repo paths or GitHub Pages on the plugin site). |
 | **S7** | Consolidate agent skills and `check_agent_spec.py` | NF skills live in plugin; core keeps `pypi-nf-agent.md` and links |
 | **S8** | Dedupe `open_fdd/nf` and pin hygiene | Single PyPI publish from core; plugin drops vendored `open_fdd/nf` copy if redundant; document pin bump cadence in plugin README |
 
@@ -251,7 +251,7 @@ One issue per stage; order matters. Suggested titles:
 - nf-open-fdd: `python3 scripts/check_core_pin.py --against .core` green after each core release.
 - Parity: pandas == SQL == SPARQL-client on core; hook/rdf tests green on plugin.
 - No conflict between PyPI `open-fdd[nf]` and plugin console paths.
-- `scripts/check_pages.py` and `scripts/check_links.py` after doc redirects.
+- `scripts/check_pages.py` and `scripts/check_links.py` after doc redirects (including `REDIRECTS` for former `operations/nf/*.html` paths and updated `docs/normal-framework.md` runbook targets).
 
 ---
 
