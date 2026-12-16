@@ -548,6 +548,13 @@ def test_committed_notebook_sources_match_generator(gen, tmp_path):
     assert mismatches == [], f"drift in: {', '.join(mismatches)}"
 
 
+def test_notebooks_have_cross_family_nav(built):
+    for path in sorted(built.glob("*.ipynb")):
+        first = nbformat.read(path, as_version=4).cells[0].source
+        assert "[Index](README.md)" in first, path.name
+        assert "[Analytics]" in first or "**Analytics**" in first, path.name
+
+
 def test_notebooks_contain_sql_and_pandas_in_markdown(built):
     """Rule sections expose fenced sql/python in markdown sources, not wrapper-only code cells."""
     faults = [p for p in built.glob("faults_*.ipynb")]

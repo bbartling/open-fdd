@@ -22,7 +22,7 @@ Each notebook is self-contained: `%pip install "open-fdd[notebook]"` (pin matche
 | `faults_weather_utility_metrics` | WX-1, OAT-METEO, UTIL-*, summary metrics |
 | `analytics_sql_vs_pandas` | the 22 SQL analytics queries |
 
-**Per rule:** contents table, scoreboard, then the same headings — description, equation, **SQL** (authored template with named `{{> fragment}}` includes), **pandas** (algorithm with rule-specific helpers inlined; shared helpers once in an appendix), parity on the **`inject`** profile (4 equipment × 7 days), and `image/png` lane plots.
+**Per rule:** contents table (with cross-links to the index and other families), scoreboard, then the same headings — description, equation, **SQL** (authored template with named `{{> fragment}}` includes), **DataFusion** (pack SQL with parity rewrites when the DataFusion layer is installed), **pandas** (algorithm with rule-specific helpers inlined; shared helpers once in an appendix), parity on the **`inject`** profile (4 equipment × 7 days), and `image/png` lane plots. Notebook markdown must not link to PRs, commits, or non-`master` GitHub refs; CI enforces that in `tests/test_notebooks.py`.
 
 **Per release** (after parity is green on the release branch):
 

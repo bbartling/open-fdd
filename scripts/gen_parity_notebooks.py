@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Build the parity notebooks (pandas vs SQL, with plots): one per fault-rule family plus one for the analytics queries.
+"""Build the parity notebooks (SQL, DataFusion, and pandas side by side, with plots).
 
     python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3   # per-release regen (execute + commit)
     python scripts/gen_parity_notebooks.py --only vav
     python scripts/gen_parity_notebooks.py --no-execute
 
 Each notebook installs ``open-fdd[notebook]``, uses ``from open_fdd import notebook as nb``, and shows every rule's description,
-equation, **authored SQL** (``{{> fragment}}`` includes; bodies in the appendix), **pandas** (algorithm with rule helpers inlined;
-shared helpers in the appendix), then parity ``compare`` and ``plot``. SQL and pandas sit in markdown cell sources as fenced blocks.
-Committed copies live under ``examples/notebooks/``; ``tests/test_notebooks.py`` checks drift and forbidden links. Full execute also
-runs in ``.github/workflows/parity-notebooks.yml``.
+equation, **SQL**, **DataFusion**, and **pandas** in markdown fenced blocks (inline pandas; SQL fragments and shared helpers in
+appendices), then parity ``compare`` and ``plot``. Committed copies live under ``examples/notebooks/``; ``tests/test_notebooks.py``
+checks drift and master-only GitHub links. Full execute also runs in ``.github/workflows/parity-notebooks.yml``.
 """
 from __future__ import annotations
 
@@ -188,6 +187,21 @@ def anchor(text: str) -> str:
     return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
 
 
+def notebook_nav(*, current_slug: str | None = None, analytics: bool = False) -> str:
+    """Cross-links between the index README, fault-family notebooks, and analytics."""
+    parts = ["[Index](README.md)"]
+    for slug, (title, _) in FAMILIES.items():
+        if slug == current_slug:
+            parts.append(f"**{title}**")
+        else:
+            parts.append(f"[{title}]({fname(slug)})")
+    if analytics:
+        parts.append(f"**Analytics**")
+    else:
+        parts.append(f"[Analytics]({ANALYTICS_FILE})")
+    return " · ".join(parts)
+
+
 def fenced(lang: str, body: str) -> str:
     return f"```{lang}\n{body.rstrip()}\n```"
 
@@ -257,8 +271,9 @@ def fault_notebook(slug, ids):
     extra = "[SQL fragments](#sql-fragments) · [Shared pandas helpers](#shared-pandas-helpers)"
     cells = [
         new_markdown_cell(
-            f"# {title}: SQL, DataFusion, and pandas\n\n{blurb} {len(ids)} rules. Each one shows authored SQL, the DataFusion-prepared pack SQL, and the pandas twin, "
-            f"then compares pandas against DuckDB SQL on the same deterministic synthetic SI data (three-engine parity in CI).{stamp_line()}\n\n"
+            f"# {title}: SQL, DataFusion, and pandas\n\n{notebook_nav(current_slug=slug)}\n\n{blurb} {len(ids)} rules. Each one shows authored SQL, "
+            f"the DataFusion-prepared pack SQL, and the inlined pandas twin, then compares pandas against DuckDB SQL on the same deterministic "
+            f"synthetic SI data (three-engine parity in CI).{stamp_line()}\n\n"
             f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [How to read a rule](#how-to-read-a-rule) · {toc_rules} · {extra}"
         ),
         new_markdown_cell(install_note()),
@@ -290,10 +305,11 @@ def analytics_notebook():
     cells = [
         new_markdown_cell(
             "# Analytics queries: SQL, DataFusion, and pandas\n\n"
+            f"{notebook_nav(analytics=True)}\n\n"
             "The analytics behind the NF app's charts (box plots, zone band, economizer, motor run hours, ...) are SQL queries, each with a pandas "
             f"twin in `open_fdd.analytics`. CI proves pandas, SQL, and DataFusion return the same answer. This notebook shows SQL, DataFusion, and pandas side by side for all {len(names)} "
             "queries, then the verdict and a figure.\n\n"
-            "**How to read a query.** A short description, the SQL and the pandas twin, then a verdict badge with the comparison note and one figure or "
+            "**How to read a query.** A short description, **SQL**, **DataFusion**, and **pandas**, then a verdict badge with the comparison note and one figure or "
             "table: SQL is red, pandas is blue (dotted line or x), so a match shows the two drawn on top of each other. All times are UTC. "
             "Units are SI (degC, K for differences, percent, hours); legacy API names ending in `_f` carry SI values. "
             "Compare: the same rows by key and the same values within the tolerance of the parity tests." + stamp_line() +
@@ -405,8 +421,9 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
     pin = _pypi_pin()
     text = (
         "# Open-FDD parity notebooks\n\n"
-        "The SQL rule pack and the pandas rules return the same answer on the same synthetic SI data. One notebook per rule family, plus one for the analytics. "
-        "Each rule shows what the fault means, its equation, the authored SQL, the pandas code and a plot of both results.\n\n"
+        "The SQL rule pack, DataFusion parity SQL, and the pandas rules are shown side by side on the same synthetic SI data. "
+        "One notebook per rule family, plus one for analytics. Each rule shows what the fault means, its equation, authored SQL, "
+        "DataFusion-prepared SQL, inlined pandas, and a plot of the DuckDB SQL vs pandas verdict.\n\n"
         f"Every notebook installs `open-fdd[notebook]>={pin}` (from a checkout: `pip install -e \".[notebook]\"`) "
         "and uses only `from open_fdd import notebook as nb`: it runs on Kaggle, Colab or a laptop with the PyPI wheel.\n\n"
         "| Notebook | Rules | Verdicts | What it covers |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n" + totals +
