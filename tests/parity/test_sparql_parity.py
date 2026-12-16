@@ -9,13 +9,22 @@ rule functions (``reference_from_frames``). Then:
 * SPARQL client vs pandas oracle: same status and fault hours on every rule and equipment (float noise only);
 * SPARQL client vs SQL pack: the same verdict as the oracle under the same Policy, so the oracle's pinned known
   differences (parity_known_differences.json) are the only divergences, and they stay inside their pinned bands.
-The stress lane runs the same leg on larger datasets: ``stress.py --sparql``.
+
+PR CI keeps a single 2×1 ``basic`` dataset here (under one minute on a four-core runner). Edge, larger basic, Timescale-
+selected hooks and the four-equipment run-proof case run with ``OPENFDD_PARITY_SLOW=1`` in ``parity-stress.yml`` (same
+env as ``test_inject_profile.py``). The stress lane also runs ``stress.py --sparql`` on 2×3 and larger tiers.
+
+Profiling (#2079): wall time is mostly ``reference_from_frames`` (every pandas rule on hook-built frames); the Node
+hook fetch is a few seconds. Timescale-selected history and four-equipment datasets dominate the slow tier.
 """
 from __future__ import annotations
 
+import os
 import shutil
 
 import pytest
+
+pytestmark = pytest.mark.timeout(120)
 
 pd = pytest.importorskip("pandas")
 if shutil.which("node") is None:  # pragma: no cover - CI has Node; the lane fails on skip
@@ -27,7 +36,19 @@ from open_fdd.parity.pandas_ref import equip_frame, weather_frame  # noqa: E402
 
 import sparql_leg as leg  # noqa: E402
 
-CASES = [(0, 2, 2, "basic"), (0, 2, 1, "edge")]
+_SLOW = os.environ.get("OPENFDD_PARITY_SLOW") == "1"
+_SKIP_SLOW = pytest.mark.skipif(not _SLOW, reason="OPENFDD_PARITY_SLOW=1 (parity-stress.yml)")
+
+
+def _cases() -> list[tuple[int, int, int, str]]:
+    """PR tier: one small dataset. Slow tier adds edge, 2×2 basic and larger hook paths."""
+    out: list[tuple[int, int, int, str]] = [(0, 2, 1, "basic")]
+    if _SLOW:
+        out.extend([(0, 2, 1, "edge"), (0, 2, 2, "basic")])
+    return out
+
+
+CASES = _cases()
 
 
 def _nanosecond_index(frame):
@@ -117,6 +138,8 @@ def _text_columns(ds):
         {c["name"] for c in ds.history_columns if c["type"] == "text"}
 
 
+@_SKIP_SLOW
+@pytest.mark.timeout(300)
 def test_timescale_selected_client_equals_the_oracle_on_numeric_inputs():
     """basic (on the 5-minute grid): source=timescale through the shipped hook and lib/timescale.js historyRoute.
 
@@ -148,6 +171,8 @@ def test_timescale_selected_client_equals_the_oracle_on_numeric_inputs():
         assert not differ
 
 
+@_SKIP_SLOW
+@pytest.mark.timeout(300)
 def test_timescale_selected_frames_are_epoch_bucket_means_on_irregular_data():
     """edge (irregular stamps, gaps, duplicates): every numeric column of the client's frame is the mean of the raw
     samples per epoch-aligned 5-minute bucket, labelled by the bucket start; no bucket is split or counted twice."""
@@ -187,6 +212,8 @@ def test_the_leg_uses_the_package_rule_functions():
     assert "def fault" not in src and "hours_true" not in src  # no fault math in the leg
 
 
+@_SKIP_SLOW
+@pytest.mark.timeout(300)
 def test_a_unit_with_no_bound_run_proof_is_skipped_by_the_client_too():
     """Every fourth unit has no resolved run proof (NULL). The client frames are stamped resolved like the oracle's,
     so the client skips that unit rather than falling back to its own fan status (the 4x3+ stress tiers hit this)."""
