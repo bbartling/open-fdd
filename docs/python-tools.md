@@ -8,15 +8,11 @@ nav_order: 16
 Install the PyPI package with the extras needed for your task:
 
 ```bash
-pip install "open-fdd[nf]"        # NF client, pandas frames, reference rules
-pip install "open-fdd[reporting]" # reports
-pip install "open-fdd[rdf]"       # Turtle reader
-pip install "open-fdd[anomaly]"   # open-fdd-anomaly screening and reports
-pip install "open-fdd[ml]"        # open-fdd-ml: ML detectors and the LBNL benchmark
-pip install "open-fdd[ontology]"  # open-fdd-ontology-audit (add ontology-shacl for SHACL)
+pip install open-fdd
+pip install "open-fdd[nf]"
 ```
 
-The full list of commands and modules is on the [PyPI agent tools](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) page.
+The [PyPI agent tools](pypi-agent-tools.html) page lists every extra and the commands below.
 
 The Python package version is separate from the NF app version. Use `open-fdd-version --pretty` to inspect the
 available version information.
@@ -148,12 +144,13 @@ as-of) are `sql/analytics/bas_vs_web_oat.sql`, with `weather_resolver.bas_vs_web
 
 ## ML FDD (`open-fdd-ml`)
 
+COPOD needs `open-fdd[ml-copod]` (pyod); with `open-fdd[ml]` alone the benchmark skips that row. Learning methods
+need `--train`, `--train-until`, or `--exploratory-self-fit`; z-score and MAD need no training.
+
 ```bash
-open-fdd-ml download                     # LBNL single-duct AHU subset (CC BY 4.0) -> ~/.cache/open-fdd/lbnl
-open-fdd-ml benchmark --out bench.md     # rule pack vs PCA/SPE, gray-box, one-class SVM, z-score, MAD
-# COPOD needs pip install "open-fdd[ml-copod]" (pyod); with open-fdd[ml] alone that row is skipped
-open-fdd-ml detect ./AHU_1 --method grey_box --train-until 2026-06-01 --out ./ahu1_ml   # fit before, score after
-# learning methods need --train, --train-until or --exploratory-self-fit; zscore/mad need no training
+open-fdd-ml download
+open-fdd-ml benchmark --out bench.md
+open-fdd-ml detect ./AHU_1 --method grey_box --train-until 2026-06-01 --out ./ahu1_ml
 ```
 
 `summary.json` lists `roles_used`, `roles_missing` and `roles_configured`, where `roles` is the scored set. `flags.csv` names
@@ -183,17 +180,16 @@ detector's own error.
 
 ## Ontology audit and model doctor (`open-fdd-ontology-audit`)
 
-Offline and read-only; NF is optional (#1569).
+Offline and read-only; NF is optional (#1569). Use `open-fdd[ontology-align]` for Shifty and the 223P closure, or
+`open-fdd[ontology-shacl]` for pySHACL without that closure.
 
 ```bash
-# Shifty and the 223P closure: pip install "open-fdd[ontology-align]"
-# pySHACL without that closure: pip install "open-fdd[ontology-shacl]"
-open-fdd-ontology-audit --example --out ./r                         # synthetic sheet + two-sensor AHU graph
-open-fdd-ontology-audit req.xlsx --refresh --out ./r                # pinned Brick / 223P / Haystack, sha256-checked
+open-fdd-ontology-audit --example --out ./r
+open-fdd-ontology-audit req.xlsx --refresh --out ./r
 open-fdd-ontology-audit req.xlsx --graph building.ttl --shacl --engine shifty --out ./r
-open-fdd-ontology-audit --graph building.ttl --closure --out ./r          # vendored 223P owl:imports, offline
-open-fdd-ontology-audit --from-nf --out ./r                          # optional: the app's RDF export (open-fdd[nf])
-open-fdd-ontology-audit --extensions --out ./r                       # Open-FDD extension terms: parent, label, definition
+open-fdd-ontology-audit --graph building.ttl --closure --out ./r
+open-fdd-ontology-audit --from-nf --out ./r
+open-fdd-ontology-audit --extensions --out ./r
 ```
 
 Requirement statuses: `VERIFIED_TERM` (URI declared in the snapshot, not a semantic endorsement), `CANDIDATE_REVIEW`

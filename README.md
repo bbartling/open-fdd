@@ -28,25 +28,39 @@ pandas twin of every rule. CI checks that the two give the same results.
 ## Quick start
 
 ```bash
-pip install open-fdd                          # core ECM / ROI calculators
-pip install "open-fdd[oracle]"                  # pandas FDD rules
-pip install "open-fdd[duckdb]"                # SQL rules on DuckDB
-pip install "open-fdd[nf]"                      # read a Normal Framework box
-pip install "open-fdd[rdf]"                     # SPARQL on Turtle exports
-pip install "open-fdd[reporting]"             # DOCX / XLSX engineering findings
-pip install "open-fdd[analytics]"             # motor hours, OAT bins, M&V helpers
-pip install "open-fdd[anomaly]"                 # z-score / STL anomaly screen
-pip install "open-fdd[ml]"                      # ML detectors and LBNL benchmark
-pip install "open-fdd[notebook]"                # parity notebooks API + plots
-pip install "open-fdd[postgres]"                # standalone PostgreSQL parity
-pip install "open-fdd[ecm-web]"                 # optional FastAPI ECM demo UI
+pip install open-fdd
+pip install "open-fdd[duckdb]"
 ```
 
-Combine extras: `pip install "open-fdd[oracle,duckdb,nf]"`. Ontology audit extras: `ontology`, `ontology-shacl`, `ontology-align` (see [PyPI agent tools](https://bbartling.github.io/open-fdd/pypi-agent-tools.html)).
+The bare install is ECM and ROI calculators (stdlib). Combine extras in one command, for example
+`pip install "open-fdd[oracle,duckdb,nf]"`.
+
+| Extra | Adds |
+|---|---|
+| `open-fdd[oracle]` | pandas FDD rules and parity reference |
+| `open-fdd[duckdb]` | DuckDB for offline SQL rules |
+| `open-fdd[nf]` | read a Normal Framework box (pandas rules included) |
+| `open-fdd[rdf]` | Turtle parse and SPARQL on exports |
+| `open-fdd[reporting]` | DOCX and XLSX engineering findings |
+| `open-fdd[analytics]` | motor hours, OAT bins, and M&V helpers |
+| `open-fdd[anomaly]` | z-score, MAD, STL, and Isolation Forest screening |
+| `open-fdd[ml]` | ML detectors and the LBNL AHU benchmark |
+| `open-fdd[ml-copod]` | COPOD detector (pyod) |
+| `open-fdd[notebook]` | parity notebook API and plots |
+| `open-fdd[postgres]` | standalone PostgreSQL parity driver |
+| `open-fdd[ecm-web]` | optional FastAPI ECM demo UI |
+| `open-fdd[ontology]` | ontology coverage audit and model doctor |
+| `open-fdd[ontology-shacl]` | SHACL validation (pySHACL) |
+| `open-fdd[ontology-align]` | 223P closure (OntoEnv) and Shifty |
+
+Contributor-only extras (`test`, `dev`, `release`) are listed on
+[PyPI agent tools](https://bbartling.github.io/open-fdd/pypi-agent-tools.html).
 
 ```bash
-python3 -m pytest tests -q         # includes the pandas == SQL parity tests
+python3 -m pytest tests -q
 ```
+
+That run includes the pandas == SQL parity tests.
 
 Python 3.11 to 3.14. The PyPI package (4.x) is versioned separately from the rules and app releases (5.x).
 
