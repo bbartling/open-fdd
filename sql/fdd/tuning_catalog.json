@@ -7541,9 +7541,7 @@
     },
     {
       "confirm_seconds": 300,
-      "controls_without_sql_effect": [
-        "spike_scale"
-      ],
+      "controls_without_sql_effect": [],
       "delete_python_candidate": false,
       "description": "Sensor rate-of-change spike",
       "equipment_kinds": [
@@ -7615,8 +7613,8 @@
         "spike_scale": {
           "control": "slider",
           "default": 1.0,
-          "effect": "no_op",
-          "effect_in_sql": false,
+          "effect": "branch_sensitive",
+          "effect_in_sql": true,
           "frontend_control": "slider",
           "key": "spike_scale",
           "kind": "dimensionless",
@@ -7681,6 +7679,7 @@
         "MINIMUM_ACTIVE_COVERAGE_PCT",
         "POLL_SECONDS",
         "REQUIRE_RUN_PROOF",
+        "SPIKE_SCALE",
         "SPIKE_SCALE_HUMIDITY",
         "SPIKE_SCALE_PRESSURE",
         "SPIKE_SCALE_TEMPERATURE"

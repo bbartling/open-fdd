@@ -3534,12 +3534,10 @@ Sensor rate-of-change spike
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 5 | 0 | 60 | min |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-| `spike_scale` † | Spike limit scale (global) | 1 | 0.25 | 3 | x (ratio) |
+| `spike_scale` | Spike limit scale (global) | 1 | 0.25 | 3 | x (ratio) |
 | `spike_scale_humidity` | Spike scale humidity | 1 | 0.25 | 4 | x (ratio) |
 | `spike_scale_pressure` | Spike scale pressure | 1 | 0.25 | 4 | x (ratio) |
 | `spike_scale_temperature` | Spike scale temperature | 1 | 0.25 | 4 | x (ratio) |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 

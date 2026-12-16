@@ -347,7 +347,7 @@
     if (ruleId === 'SV-SPIKE') {
       return heads.map(([e, head]) => {
         const scale = SPIKE_SCALE[e.quantity];
-        const lim = num(e.spike_delta) + (scale ? ' * ' + scale : '');
+        const lim = num(e.spike_delta) + (scale ? ' * ' + scale : '') + ' * {{SPIKE_SCALE}}';
         return `(${head} AND previous_value IS NOT NULL AND epoch_seconds - previous_epoch <= {{MAX_SILENCE_SECONDS}} AND ABS(value - previous_value) > ${lim})`;
       }).join(' OR ');
     }
