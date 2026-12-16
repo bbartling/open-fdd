@@ -3,7 +3,29 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
-## 5.1.1 (unreleased)
+## 5.1.1 - 2026-12-16 (app) / open-fdd 4.6.1 (PyPI)
+
+### Upgrade
+
+1. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env doctor`
+2. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env install nf-app/app.json` (keeps your options).
+3. Verify: `doctor`, one `fdd` hook run and the Overview. Reload with `?v=N`.
+
+Fault hours to expect (summary; detail below):
+
+- **Missing input is unknown (#1951):** NULL samples are not on, off, or occupied; hold lasts `MODE_HOLD_SECONDS` (3600 s). SCHED-1, VAV-1 and zone comfort rules change on sites with occupancy or sensor gaps.
+- **Fan-on and required-role skips (#1916, #2008):** one `FAN_ON_MIN` (0.05); neither fan point bound is not assessed. Required roles missing on every row skip with `fault_hours` NULL (not a clean pass).
+- **TRIM-1 / RESET-1:** healthy duct-static trim loop on parity basic 8×7 (#1989); constant SAT setpoint is not a RESET-1 fault (#1998). LBNL fault-free RESET-1: 3071 h/yr → 0 h.
+- **ECON-4 / OA-1 min-OA mode (#1999):** low damper without a bound design OA fraction is intentional min-OA (not assessed). LBNL fault-free ECON-4/OA-1 drop sharply when the 10 % damper minimum sits under the gate.
+- **XS-COPY, FC4/FC15, AHU actuators (#1997, #1907, #2002):** coil-off and recirculation guards; GL36 operating states; three AHU command vs feedback rules (15 % gap).
+- **OAT-METEO shared sensor (#1949, #2054):** one physical outdoor-air point counted once in site rollups (`fault_hours_deduped`); each unit still gets a row with `shared_point=1`.
+- **CHW-NOLOAD-1, startup holdoffs (#2060, #1910):** pandas twins aligned with SQL; CW-APR-1, CW-FAN-1, VAV-REHEAT gain 600 s startup holdoff in SQL.
+
+Parity: `open_fdd.parity.dataset.GENERATOR_VERSION` is **17** (healthy AHU valves, duct-static trim, FC4 inject, AHU actuators, and more). Re-pin `parity_hashes.json` if you pin dataset hashes.
+
+Milestone **#2019** (5.1.1 SQL fragments, docs, notebooks) closes with this release. **#1949** and **#2036** close via [#2054](https://github.com/bbartling/open-fdd/pull/2054) and [#2068](https://github.com/bbartling/open-fdd/pull/2068).
+
+Release line PRs into `release/5.1.1` include [#2028](https://github.com/bbartling/open-fdd/pull/2028)–[#2067](https://github.com/bbartling/open-fdd/pull/2067) (squash merges). In flight at freeze: [#2054](https://github.com/bbartling/open-fdd/pull/2054) (#1949), [#2068](https://github.com/bbartling/open-fdd/pull/2068) (#2036), [#2069](https://github.com/bbartling/open-fdd/pull/2069) (#2019 SQL hygiene)—merge to `release/5.1.1` and re-run parity-stress before tagging if they land after the release PR opens.
 
 ### Behavior changes
 
