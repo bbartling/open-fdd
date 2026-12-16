@@ -42,7 +42,7 @@ test("every run-proof gated rule outputs active_hours; ungated rules do not", ()
   const catalog = JSON.parse(readFileSync(new URL("../../sql/fdd/tuning_catalog.json", import.meta.url), "utf8")).rules;
   for (const r of catalog) {
     const cols = PACKS.duckdb.rules[r.rule_id].output_columns;
-    const gatedSql = /COALESCE\(operating_status, 0\) <= 0\.05/.test(readFileSync(new URL(`../../sql/fdd/postgres/rules/${r.sql_file}`, import.meta.url), "utf8"));
+    const gatedSql = /COALESCE\(operating_status, 0\) <= 0\.05/.test(PACKS.duckdb.rules[r.rule_id].sql);
     assert.equal(cols.includes("active_hours"), gatedSql, r.rule_id);
   }
 });

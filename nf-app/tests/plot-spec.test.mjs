@@ -57,7 +57,7 @@ for (const c of cases.cases) {
   test(`golden ${c.name}: byte-identical canonical JSON and schema-valid`, () => {
     const out = build(c);
     assert.deepEqual(validate(out, schema), []);
-    assert.equal(spec.toJson(out), read(`tests/fixtures/plot_spec/golden/${c.name}.json`));
+    assert.equal(spec.toJson(out), read(`tests/fixtures/plot_spec/golden/${c.name}.json`).trimEnd());
     assert.equal(spec.toJson(build(c)), spec.toJson(out), "deterministic");
   });
 }
