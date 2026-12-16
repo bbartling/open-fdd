@@ -148,7 +148,7 @@ def test_algorithm_sql_expands_fragments_without_markers():
         alg = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in alg
         assert "-- include:" not in alg
-        assert "rule_params AS" in alg
+        assert "/* CONFIRM" in alg or "/* confirm" in alg.lower() or "rule_params" not in alg
     for rid in ("SV-RANGE", "SV-STALE", "SV-RATE"):
         sweep = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in sweep
@@ -157,9 +157,35 @@ def test_algorithm_sql_expands_fragments_without_markers():
         assert any(x in sweep for x in ("valid AS", "sensor_series AS", "scored AS")), rid
 
 
+def test_every_algorithm_sql_parses_in_duckdb():
+    """Displayed SQL must parse (no double WITH); execution uses the pack, not this view."""
+    import duckdb
+
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import _data
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+    from open_fdd.parity import generate
+
+    ds = generate(seed=1, equips=1, days=1, profile="basic")
+    adapter = DuckDBAdapter()
+    adapter.load(ds)
+    conn = adapter._conn
+    fails = []
+    for rid in _data.rule_ids():
+        sql = str(nb.rule(rid).algorithm_sql).strip().rstrip(";")
+        try:
+            conn.execute(f"EXPLAIN {sql}")
+        except Exception as exc:
+            fails.append(f"{rid}: {exc}")
+    assert not fails, "algorithm_sql parse failures:\n" + "\n".join(fails[:12])
+
+
 def test_executed_rule_cells_emit_plot_png(gen, tmp_path, monkeypatch):
     """Plot cells must leave image/png outputs when executed with the inline backend."""
     pytest.importorskip("matplotlib_inline")
+    pytest.importorskip("nbconvert")
+    pytest.importorskip("ipykernel")
+    pytest.importorskip("jupyter_client")
     import nbformat
     from nbconvert.preprocessors import ExecutePreprocessor
 

@@ -282,8 +282,16 @@ def draw(res, equip: str) -> None:
     cols, data, have = load_inputs(res, equip)
     main = main_episode(pe, se)
     if main is None:
-        print("No per-sample fault lane, so no episode table or figure for this rule.")
-        return
+        if pl is None and sl is None:
+            print("No per-sample fault lane, so no episode table or figure for this rule.")
+            return
+        idx = pl.index if pl is not None else sl.index
+        if len(idx) == 0:
+            print("No per-sample fault lane, so no episode table or figure for this rule.")
+            return
+        step_td = pd.Timedelta(seconds=float(step))
+        main = (idx[0], idx[-1] + step_td)
+        print("No fault episodes on this dataset; drawing parity lanes over the full window.")
     episodes_table(equip, pe, se, main)
     win = window(main)
     overview(res, equip, data, cols, pe, se, win)

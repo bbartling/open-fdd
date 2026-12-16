@@ -28,8 +28,12 @@ def _fmt_algo(value) -> str:
     return repr(float(value))
 
 
+def _fmt_algo_named(key: str, value) -> str:
+    return f"{_fmt_algo(value)} /* {key} */"
+
+
 def tunable(rule_id: str) -> bool:
-    """False for the sensor sweeps, whose limits are per sensor role."""
+    """False for sensor sweeps (per-role limits or stale threshold), whose tuning is fixed at shipped defaults."""
     from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
 
     if rule_id in ASSESSABLE_ROLES_BY_SWEEP:
@@ -162,12 +166,18 @@ def _assessable_roles_sql(rule_id: str) -> str:
     return ", ".join("'" + role.replace("'", "''") + "'" for role in roles)
 
 
+def _pretty_or_expression(frag: str) -> str:
+    if " OR " not in frag or len(frag) < 240:
+        return frag
+    return "(\n      " + "\n      OR ".join(frag.split(" OR ")) + "\n    )"
+
+
 def _sweep_band_placeholders(rule_id: str, text: str) -> str:
     bands = _data.load("sensor_sweep_band_sql.json")["rules"].get(rule_id)
     if not bands:
         return text
     for key, frag in bands.items():
-        text = text.replace("{{" + key + "}}", frag)
+        text = text.replace("{{" + key + "}}", _pretty_or_expression(frag))
     return text
 
 
@@ -197,30 +207,33 @@ def _sweep_placeholder_values(rule_id: str, poll_seconds: float = 300.0) -> dict
     return values
 
 
-def _param_sql_name(key: str) -> str:
-    return key.lower()
+def _apply_algo_placeholders(text: str, values: dict, rule_id: str, *, strict: bool = True) -> str:
+    def fill(match):
+        key = match.group(1)
+        if key not in values:
+            if strict:
+                raise ValueError(f"unresolved placeholder {key!r} in {rule_id}")
+            return match.group(0)
+        return _fmt_algo_named(key, values[key])
+
+    return _PLACEHOLDER.sub(fill, text)
 
 
-def _prepend_rule_params_cte(sql: str, text_with_markers: str, values: dict) -> str:
-    """Replace ``{{TOKENS}}`` with scalar reads from a single-row ``rule_params`` CTE."""
-    keys = sorted({m.group(1) for m in _PLACEHOLDER.finditer(text_with_markers) if m.group(1) in values})
-    if not keys:
+def _wrap_assessable_roles_in_list(sql: str, rule_id: str) -> str:
+    """Break long ``IN ('a', 'b', ...)`` role lists across lines for readers."""
+    roles = _assessable_roles_sql(rule_id)
+    if roles.count(",") < 8:
         return sql
-    cols = ", ".join(_param_sql_name(k) for k in keys)
-    row = ", ".join(_fmt_algo(values[k]) for k in keys)
-    mapping = {k: f"(SELECT {_param_sql_name(k)} FROM rule_params)" for k in keys}
-    out = _PLACEHOLDER.sub(lambda m: mapping.get(m.group(1), m.group(0)), sql)
-    params_cte = f"rule_params AS (SELECT * FROM (VALUES ({row})) AS _p({cols}))"
-    if out.lstrip().upper().startswith("WITH"):
-        return re.sub(r"^WITH\s+", f"WITH {params_cte},\n", out, count=1)
-    return f"WITH {params_cte},\n{out}"
+    parts = [r.strip() for r in roles.split(",")]
+    wrapped = ",\n      ".join(parts)
+    return sql.replace(roles, "\n      " + wrapped)
 
 
 def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
-    """Expanded, runnable algorithm SQL for notebooks: fragments inlined, tuning via ``rule_params``."""
+    """Expanded, runnable algorithm SQL for notebooks: fragments inlined, defaults as named literals."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
     expanded = _expand_includes(raw, rule_id)
-    if tuning:
+    if tuning and tunable(rule_id):
         tunable(rule_id)  # validate keys early
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)
@@ -228,18 +241,20 @@ def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float 
         if "{{REQUIRED_ROLES_ALL_NULL}}" in text:
             pred = _data.load("rule_skip_predicates.json")["rules"].get(rule_id, "")
             text = text.replace("{{REQUIRED_ROLES_ALL_NULL}}", pred)
-        text = _prepend_rule_params_cte(text, expanded, values)
-        text = _apply_placeholders(text, values, rule_id, strict=True, fmt=_fmt_algo)
+        text = _apply_algo_placeholders(text, values, rule_id, strict=True)
     else:
         values = _sweep_placeholder_values(rule_id, poll_seconds)
         text = expanded
         if "{{ASSESSABLE_ROLES}}" in text:
             text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
+            text = _wrap_assessable_roles_in_list(text, rule_id)
         text = _sweep_band_placeholders(rule_id, text)
-        text = _prepend_rule_params_cte(text, expanded, values)
         present_keys = {m.group(1) for m in _PLACEHOLDER.finditer(text)}
         fill = {k: v for k, v in values.items() if k in present_keys}
-        text = _apply_placeholders(text, fill, rule_id, strict=False, fmt=_fmt_algo)
+        text = _apply_algo_placeholders(text, fill, rule_id, strict=False)
+        leftover = {m.group(1) for m in _PLACEHOLDER.finditer(text)}
+        if leftover:
+            raise ValueError(f"unresolved placeholders in {rule_id} algorithm view: {sorted(leftover)}")
     return text.rstrip("\n") + "\n"
 
 

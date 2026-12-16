@@ -99,7 +99,7 @@ class Rule:
     # ---------------------------------------------------------------- code
     @property
     def algorithm_sql(self) -> Source:
-        """Authored fault logic for readers: fragments inlined, tuning exposed as ``rule_params``."""
+        """Authored fault logic for readers: fragments inlined, defaults as named literals."""
         return Source(algorithm_sql(self.id, self.tuning), "sql")
 
     @property
@@ -161,7 +161,7 @@ class Rule:
         html = (
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start">'
             f'<p style="grid-column:1/-1;margin:0 0 4px;font-size:11px;color:#555">'
-            f"open-fdd {pkg} · algorithm view needs rule_params / packaged fragments (#2036)</p>"
+            f"open-fdd {pkg} · SQL algorithm view · pandas twin</p>"
             f'<div><p><b>SQL</b> (algorithm view)</p><pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(sql)}</pre></div>'
             f"<div><p><b>pandas</b></p>{py_block}</div></div>"
         )

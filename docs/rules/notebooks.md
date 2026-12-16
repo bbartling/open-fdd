@@ -26,9 +26,9 @@ no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers 
 | `analytics_sql_vs_pandas` | the 22 SQL analytics queries |
 
 **Per rule:** polished in-notebook navigation (contents link, scoreboard, then each rule); the fault equation and symbols;
-the **SQL algorithm view** beside the pandas twin (two columns); `compare()` on the **`inject`** profile synthetic data (4 equipment × 7 days, every rule fires for plots); and `image/png` outputs from the parity lane figures.
+the **SQL algorithm view** beside the pandas twin (two columns); `compare()` on the **`inject`** profile synthetic data (4 equipment × 7 days, every rule fires for plots); and `image/png` outputs from the parity lane figures (including **NO FAULT** verdicts with zero-hour episodes). Aggregate-only analytics metrics (no per-sample mask) print a table only—no lane plot.
 
-Authored rules use {% raw %}`{{> …}}`{% endraw %} includes under `sql/fdd/postgres/fragments/` (#1943). Notebooks show an **algorithm view**: fragments inlined, tuning constants in a `rule_params` CTE. `compare()` still runs the expanded pack SQL.
+Notebooks show an **algorithm view**: every {% raw %}`{{> fragment}}`{% endraw %} from the authored rules is expanded inline and tuning defaults appear as named literals (`value /* TOKEN */`). `compare()` and plots still execute the structurally expanded SQL from the shipped pack.
 
 Regenerate locally:
 

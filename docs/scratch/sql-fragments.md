@@ -24,6 +24,6 @@ Every shipped rule under `sql/fdd/postgres/rules/` is a **short algorithm**: fau
 | `mode_hold_asof` / `zone_temp_hold_asof` / `zone_occ_hold_asof` | As-of holds for mode, zone temperature and occupancy |
 | `require_occupied_off` / `require_occupied_off_hold` / `portable_unoccupied` | Occupancy and unoccupied schedule helpers |
 
-Cookbook entries link the **authored** rule file (includes intact). The [parity notebooks](../rules/notebooks.md) show an **algorithm view**: defaults filled and each include replaced by a one-line `-- include: name` comment; engines still execute the structurally expanded SQL from the pack.
+Cookbook entries link the **authored** rule file (includes intact). The [parity notebooks](../rules/notebooks.md) expand includes inline in the algorithm view; engines still execute the structurally expanded SQL from the pack.
 
 Rendered SQL: `python sql/fdd/render_rule.py <RULE>`. The NF app and parity harness run the generated pack in `sql/fdd/generated/pack-postgres.json`.
