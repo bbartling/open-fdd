@@ -19,6 +19,10 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   Postgres lane in CI). Docs:
   [Using SQL rules outside Open-FDD](docs/rules/borrowing-sql.md#point-binding-precedence).
 
+### Parity
+
+- **DataFusion binding-precedence cases (#1835 E).** `tests/parity/test_input_contract_precedence.py` runs MECH-OAT-1 and HW-OAT-1 on the basic synthetic dataset across DuckDB, Node DuckDB, optional Postgres/Timescale, and the optional in-process DataFusion leg when `open-fdd[datafusion]` is installed. Contract docs land with #2091 (#2076).
+
 ## 5.1.1 - 2026-12-16 (app) / open-fdd 4.6.1 (PyPI)
 
 ### Upgrade

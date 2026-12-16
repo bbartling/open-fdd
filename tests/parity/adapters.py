@@ -48,6 +48,7 @@ def node() -> str:
     return exe
 
 
+from open_fdd.parity.datafusion_adapter import DataFusionAdapter  # noqa: E402
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
     DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
 from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql  # noqa: E402
@@ -111,6 +112,16 @@ class NodeEngineAdapter:
 def postgres_configured() -> bool:
     """True when a standalone disposable PostgreSQL server is configured (distinct from Timescale's PGURL)."""
     return bool(os.environ.get("POSTGRES_TEST_URL")) and os.environ.get("OPENFDD_PG_TEST_DISPOSABLE") == "1"
+
+
+def datafusion_configured() -> bool:
+    """True when the optional DataFusion parity leg is installed (#1835 slice E)."""
+    try:
+        import datafusion  # noqa: F401
+        import pyarrow  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def _url_for_db(base_url: str, dbname: str) -> str:
@@ -336,3 +347,5 @@ ADAPTERS = {
     "postgres": lambda: PostgresAdapter(),
     "timescale": lambda: TimescaleAdapter(ingest="si"),
 }
+if datafusion_configured():
+    ADAPTERS["datafusion"] = lambda: DataFusionAdapter(pack_path=PACK_PG_PATH)
