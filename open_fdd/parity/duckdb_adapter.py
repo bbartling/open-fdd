@@ -108,6 +108,7 @@ class DuckDBAdapter:
             "sweep_series": getattr(dataset, "sweep_series", []),
             "utility_interval": dataset.utility_interval,
             "utility_monthly": dataset.utility_monthly,
+            "input_point": getattr(dataset, "input_point", None) or [],
         }
         duck_type = {"double": "DOUBLE", "text": "VARCHAR", "timestamp": "TIMESTAMPTZ"}
         for table, spec in cols.items():

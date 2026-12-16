@@ -369,7 +369,7 @@ async function syncPoints(client, { siteId = "", equipId, rows }) {
  * Returns counts of wide history rows and long sensor rows, plus wide roles and SI units.
  */
 async function loadHistory(client, { pack, equipId, siteId = "", roleToUuid, unitsByUuid = {}, fractionRoles = [], booleanRoles = [],
-  percentRoles = [], raisedRoles = [], sensorSeries = [], from, to, stepSec }) {
+  percentRoles = [], raisedRoles = [], sensorSeries = [], from, to, stepSec, inputPoint = [] }) {
   if (!pack || !pack.contract) throw new Error("loadHistory: pack is required");
   const step = Number(stepSec || pack.poll_seconds);
   if (!(step > 0)) throw new Error("loadHistory: stepSec must be > 0");
@@ -439,6 +439,13 @@ async function loadHistory(client, { pack, equipId, siteId = "", roleToUuid, uni
        SELECT $1::text, b.uuid, b.role, b.unit, $2::timestamptz, $3::timestamptz
        FROM jsonb_to_recordset($4::jsonb) AS b(uuid text, role text, unit text)`,
       [equipId, iso(from), iso(to), JSON.stringify(sensorSeries.map(({ uuid, role, unit }) => ({ uuid, role, unit })))],
+    );
+  }
+  if (pack.contract.input_point && inputPoint.length) {
+    await client.query(
+      `INSERT INTO pg_temp.input_point (equipment_id, role, point_id)
+       SELECT equipment_id, role, point_id FROM jsonb_to_recordset($1::jsonb) AS r(equipment_id text, role text, point_id text)`,
+      [JSON.stringify(inputPoint)],
     );
   }
 

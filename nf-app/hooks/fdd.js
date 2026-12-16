@@ -308,6 +308,58 @@ function roleInputs(rows) {
   return roles;
 }
 
+/** Site-wide ``input_point`` rows for every bound role on runnable rules (#1949). */
+function siteInputPoint(model, shared, pack) {
+  const rows = [];
+  const seen = new Set();
+  for (const equipRec of model.equips) {
+    const equipId = shared.idOf(equipRec);
+    const siteId = (equipRec.attrs || {}).siteRef || '';
+    const bound = shared.equipRules(equipRec, model, shared.catalog).filter((r) => pack.rules[r.rule.id]);
+    const roles = roleInputs(bound);
+    for (const [role, p] of Object.entries(roles)) {
+      if (!p || !p.uuid) continue;
+      const key = `${siteId}\0${equipId}\0${role}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({ site_id: siteId, equipment_id: equipId, role, point_id: p.uuid });
+    }
+  }
+  return rows;
+}
+
+/** Rows for one site (equipment ids can repeat across sites, #1538). */
+function inputPointForSite(siteBindings, siteId) {
+  return siteBindings.filter((r) => (r.site_id || '') === (siteId || ''))
+    .map(({ equipment_id, role, point_id }) => ({ equipment_id, role, point_id }));
+}
+
+/**
+ * Shared outdoor-air bindings on one site: use one OAT-METEO SQL render so equip overrides cannot diverge (#1949).
+ * @returns {{ tuning: any, conflict: boolean, shared: boolean }}
+ */
+function oatMeteoTuningForEquip(siteBindings, siteId, equipId, roles, tuning, log) {
+  const tuned = tuning.forRule(siteId, equipId, 'OAT-METEO');
+  const oat = roles.outdoor_air_intake_temperature;
+  if (!oat || !oat.uuid) return { tuning: tuned, conflict: false, shared: false };
+  const peers = siteBindings.filter((b) => (b.site_id || '') === (siteId || '')
+    && b.role === 'outdoor_air_intake_temperature' && b.point_id === oat.uuid);
+  const equipIds = [...new Set(peers.map((p) => p.equipment_id))].sort();
+  if (equipIds.length <= 1) return { tuning: tuned, conflict: false, shared: false };
+  const canonical = equipIds[0];
+  const hashes = new Set(equipIds.map((id) => {
+    const t = tuning.forRule(siteId, id, 'OAT-METEO');
+    return (t && t.configHash) || '';
+  }));
+  const conflict = hashes.size > 1;
+  if (conflict) {
+    log(`${siteId || 'site'} OAT-METEO: ${equipIds.length} AHUs share point ${oat.uuid} but use different tuning; `
+      + `running the render from ${canonical}`);
+  }
+  const canonicalTuning = tuning.forRule(siteId, canonical, 'OAT-METEO');
+  return { tuning: equipId === canonical ? tuned : canonicalTuning, conflict, shared: true };
+}
+
 /** Engine input for one equip: history on the grid, weather, unit catalog for the SV rules. */
 function buildInput({ equipId, siteId, roles, hist, grid, pack, si, occ, zsf }) {
   si = si || siPlan(roles, null);
@@ -1271,6 +1323,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
   try {
     const tuning = await loadRoleLimitOverrides({ engine, pack, log, scheduleOption });
     summary.role_limits = tuning.summary;
+    const siteBindings = siteInputPoint(model, shared, pack);
     for (const equipRec of model.equips) {
       const equipId = shared.idOf(equipRec);
       if (only && !only.has(equipId)) continue;
@@ -1414,7 +1467,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
             .map((p) => [p.uuid, { name: p.name, dis: p.dis, kind: p.kind }]));
           loadedRows = await engine.load({ equipId, siteId, roleToUuid, unitsByUuid, pointMeta,
             sensorSeries: sensorPlan.sensorSeries, fractionRoles: [...si.scaled], booleanRoles: [...si.bool],
-            percentRoles: [...si.percent], raisedRoles: [...si.raised], from, to, stepSec: step });
+            percentRoles: [...si.percent], raisedRoles: [...si.raised], from, to, stepSec: step, inputPoint: inputPointForSite(siteBindings, siteId) });
           declaredSweep = sensorPlan.sensorSeries.length;   // the engine also fills sweep_series over [from, to) (#1673)
           if (loadedRows && occ && engine.occupancy) await engine.occupancy(equipId, occ.at);   // #1636: same occupancy_status as the other engines
           if (loadedRows && zsf && engine.zoneFraction) {   // the site zone fraction, same values as DuckDB
@@ -1454,6 +1507,7 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
             sensor_role: role, unit, window_start: from, window_end: to }));
           declaredSweep = input.sweepSeries.length;
           input.pointIds = Object.fromEntries(Object.entries(roles).map(([role, p]) => [role, p.uuid]));
+          input.inputPoint = inputPointForSite(siteBindings, siteId);
           input.siteId = siteId;
           input.equipId = equipId;
           input.window = { from, to };
@@ -1488,7 +1542,12 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
         const dbRows = [];            // timescale: rows for fdd.rule_result
         tuning.forEquip(siteId, equipId);                         // keep SV-LIMITS summary counter / validation up to date
         for (const r of runnable) {
-          const tunedHere = tuning.forRule(siteId, equipId, r.rule.id);
+          let tunedHere = tuning.forRule(siteId, equipId, r.rule.id);
+          if (r.rule.id === 'OAT-METEO') {
+            const oatTune = oatMeteoTuningForEquip(siteBindings, siteId, equipId, roles, tuning, log);
+            if (oatTune.shared) tunedHere = oatTune.tuning;
+            if (oatTune.conflict) summary.shared_oat_tuning_conflicts = (summary.shared_oat_tuning_conflicts || 0) + 1;
+          }
           const zb = tunedHere && tunedHere.parameters && tunedHere.parameters.zone_band;
           if (zb) log(`${equipId} ${r.rule.id}: occupied zone range ${zb.lo_c.toFixed(3)}..${zb.hi_c.toFixed(3)} degC from the ${zb.source === "app_option_schedule" ? "schedule app option" : `site calendar (rev ${zb.revision})`}; applied: ${Object.entries(zb.applied).map(([k, v]) => `${k}=${Number(v).toFixed(3)}`).join(', ') || 'none (rule tuning wins)'}`);
           let rows;
@@ -1558,7 +1617,11 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
           }
           summary.status[out.status]++;
           if (out.status !== 'not-assessed') {
+            const faultHours = row && row.fault_hours != null && Number.isFinite(Number(row.fault_hours))
+              ? Number(row.fault_hours) : null;
             summary.results.push({ site: siteId, equip: equipId, rule: r.rule.id, value: out.value, unit: out.unit, fault: out.fault, status: out.status,
+              ...(faultHours != null ? { fault_hours: faultHours } : {}),
+              ...(row && row.subject_point_id ? { subject_point_id: row.subject_point_id, shared_point: !!row.shared_point } : {}),
               ...(sensorFaultHours ? { sensor_fault_hours: sensorFaultHours } : {}) });
             if (engine.resultRow && !perSensor.length) dbRows.push(engine.resultRow({ runTs: to, equip: equipId, site: siteId, ruleId: r.rule.id, row, windowStart: from, windowEnd: to, ...tuned }));
           } else if (noProof && engine.resultRow && !perSensor.length) {
@@ -1627,7 +1690,9 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
               const prev = model.timelines.get(tuuid);
               const prevThrough = prev ? Date.parse((prev.attrs || {}).fddTimelineThrough || '') : NaN;
               // a timestamp is assessed only when every REQUIRED input of the rule has a value there (unknown is not ok)
-              const assessed = histByTs ? (ms) => { const row = histByTs.get(ms); return !!row && r.required.every((role) => row[role] != null); } : null;
+              const oatSharedTimeline = r.rule.id === 'OAT-METEO' && row && row.shared_point;
+              const assessed = oatSharedTimeline ? null
+                : histByTs ? (ms) => { const row = histByTs.get(ms); return !!row && r.required.every((role) => row[role] != null); } : null;
               const samples = timelineSamples(timelineRows,
                 { assessed, equipId, after: Number.isFinite(prevThrough) ? prevThrough : -Infinity, stepSec: pack.poll_seconds });
               const [auto, model2] = timelineRecords({ equipRec, siteId, rule: r.rule, shared, windowHours, key, runIso, through: prevThrough });
@@ -1709,7 +1774,21 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
     // Small edges: hand freed engine memory back now rather than at the next GC.
     if (typeof global.gc === 'function') global.gc();
   }
+  const faultHoursOf = (r) => {
+    if (r.fault_hours != null && Number.isFinite(Number(r.fault_hours))) return Number(r.fault_hours);
+    if (r.unit === 'h') return Number(r.value) || 0;
+    return 0;
+  };
   const faults = summary.results.filter((r) => r.fault && r.value > 0);
+  summary.fault_hours = faults.reduce((sum, r) => sum + faultHoursOf(r), 0);
+  const sharedOatKeys = new Set();
+  summary.fault_hours_deduped = faults.reduce((sum, r) => {
+    if (r.rule === 'OAT-METEO' && r.shared_point && r.subject_point_id) {
+      if (sharedOatKeys.has(r.subject_point_id)) return sum;
+      sharedOatKeys.add(r.subject_point_id);
+    }
+    return sum + faultHoursOf(r);
+  }, 0);
   if (config.bacnet && config.bacnet.enabled && !config.dryRun) {
     try {
       summary.bacnet = await exportToBacnet(http, summary.results, config.bacnet, log);
@@ -1786,6 +1865,10 @@ function runReport(s, windowHours) {
     `open-fdd counts: eligible ${s.eligible}, evaluated ${s.equips}, written ${s.written}, skipped ${s.skipped.length}, stale ${s.reported_stale ?? s.status.stale} (equipment ${s.status.stale}, sensor ${s.sensor_results.stale || 0}); `
     + `skipped by reason: ${tally(s.skipped, (x) => x.kind)}; stale by reason: ${Object.entries(s.stale_reasons).map(([k, n]) => `${k} x${n}`).join('; ') || 'none'}`,
   ];
+  if (typeof s.fault_hours === 'number' && typeof s.fault_hours_deduped === 'number') {
+    lines.push(`open-fdd fault hours: ${s.fault_hours.toFixed(3)} h per-equipment roll-up; `
+      + `${s.fault_hours_deduped.toFixed(3)} h with shared OAT-METEO outdoor-air sensors counted once`);
+  }
   if (s.assumed_feeders) lines.push(`open-fdd run proof: ${s.assumed_feeders} VAVs use the site's only AHU (no airRef)`);
   if (s.airref_hint) lines.push(`open-fdd run proof: ${s.airref_hint}`);
   for (const x of s.skipped.slice(0, 20)) lines.push(`open-fdd skipped ${x.site ? `${x.site}/` : ''}${x.equip}: ${x.detail}`);

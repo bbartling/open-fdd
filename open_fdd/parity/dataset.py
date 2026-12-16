@@ -400,6 +400,15 @@ class Dataset:
     #: the declared SV-STALE series (``generate(declared_series=True)``): ``{equipment_id, series_id, sensor_role, unit,
     #: window_start, window_end}`` with epoch-ms windows. Empty on the published profiles (the fallback path).
     sweep_series: list[dict] = field(default_factory=list)
+    #: Role bindings for rules that need point identity (#1949). Empty list -> one distinct outdoor-air point per equipment.
+    input_point: list[dict] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.input_point:
+            self.input_point = [
+                {"equipment_id": e["equipment_id"], "role": "outdoor_air_intake_temperature", "point_id": f"oat-{e['equipment_id']}"}
+                for e in self.equipment
+            ]
 
     # -- views --------------------------------------------------------------------------------------------------------
     @cached_property
@@ -509,7 +518,8 @@ class Dataset:
         return {"historyColumns": self.history_columns, "history": self.history, "weather": self.weather,
                 "authorizedSeries": self.authorized_series, "sensorHistory": self.sensor_history,
                 "equipment": self.equipment, "utilityMonthly": self.utility_monthly,
-                "utilityInterval": self.utility_interval, **({"sweepSeries": self.sweep_series} if self.sweep_series else {})}
+                "utilityInterval": self.utility_interval, "inputPoint": self.input_point,
+                **({"sweepSeries": self.sweep_series} if self.sweep_series else {})}
 
     def to_loader_json(self) -> dict:
         """Compact engine input: ``sensorHistory`` is replaced by ``series`` (the loader expands it from ``history``)."""

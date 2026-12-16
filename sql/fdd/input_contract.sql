@@ -9,3 +9,4 @@ CREATE TEMP TABLE utility_interval ("timestamp_utc" timestamp with time zone, "e
 CREATE TEMP TABLE utility_monthly ("billing_period" VARCHAR, "electric_energy" DOUBLE PRECISION);
 CREATE TEMP TABLE sensor_history ("equipment_id" VARCHAR, "series_id" VARCHAR, "sensor_role" VARCHAR, "unit" VARCHAR, "timestamp_utc" timestamp with time zone, "value" DOUBLE PRECISION);
 CREATE TEMP TABLE sweep_series ("equipment_id" VARCHAR, "series_id" VARCHAR, "sensor_role" VARCHAR, "unit" VARCHAR, "window_start" timestamp with time zone, "window_end" timestamp with time zone);
+CREATE TEMP TABLE input_point ("equipment_id" VARCHAR, "role" VARCHAR, "point_id" VARCHAR);

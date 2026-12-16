@@ -168,6 +168,7 @@ class PostgresAdapter:
                     "sweep_series": getattr(self._dataset, "sweep_series", []),
                     "utility_interval": self._dataset.utility_interval,
                     "utility_monthly": self._dataset.utility_monthly,
+                    "input_point": getattr(self._dataset, "input_point", None) or [],
                 }
                 pg_type = {"double": "DOUBLE PRECISION", "text": "VARCHAR", "timestamp": "TIMESTAMPTZ"}
                 for table, spec in cols.items():
@@ -286,6 +287,7 @@ class TimescaleAdapter:
             "window": {"from_ms": win_from, "to_ms": win_to},
             "points": points, "samples": columnar, "si_history": si_history, "weather": dataset.weather,
             "utility_interval": dataset.utility_interval, "utility_monthly": dataset.utility_monthly,
+            "input_point": dataset.input_point,
             "history_columns": dataset.history_columns}, ensure_ascii=False), encoding="utf-8")
 
     def loaded_dataset(self, dataset):

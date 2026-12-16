@@ -286,9 +286,14 @@ function buildDataset(pack, { equipments = 2, days = 3, stepSeconds = 300, gaps 
   const utilityMonthly = [{ billing_period: "2026-01", electric_energy: 5000 }, { billing_period: "2026-02", electric_energy: 100 }];
   const utilityInterval = [];
   for (let i = 0; i < steps; i += 3) utilityInterval.push({ ts: T0 + i * stepSeconds * 1000, electric_energy: 3.3 + 1.2 * wave(i, 288) });
+  const inputPoint = equipmentIds.map((id) => ({
+    equipment_id: id,
+    role: "outdoor_air_intake_temperature",
+    point_id: `oat-${id}`,
+  }));
   return {
     historyColumns: histCols.map((c) => ({ name: c.name, type: c.type === "text" ? "text" : "double" })),
-    history, weather, authorizedSeries, sensorHistory, equipment, utilityMonthly, utilityInterval,
+    history, weather, authorizedSeries, sensorHistory, equipment, utilityMonthly, utilityInterval, inputPoint,
   };
 }
 

@@ -9,7 +9,7 @@ interface NfRecord {
 /** A point as model.js toPoint() builds it. */
 interface OfddPoint {
   uuid: string; tags: string[]; dis: string; units: string; kind: string; name: string;
-  equipRef: string; weatherStationRef: string; siteRef: string; deviceRef: string;
+  equipRef: string; equipRefs: string[]; weatherStationRef: string; siteRef: string; deviceRef: string;
   objectId: string; bacnet: string; cls: string; latest: any; rec: NfRecord;
 }
 
