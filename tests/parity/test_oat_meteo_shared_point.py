@@ -66,7 +66,7 @@ def test_shared_oat_web_ref_ignores_per_equip_history_column():
         sql_rows = ad.run(["OAT-METEO"])["OAT-METEO"]
     finally:
         ad.close()
-    assert float(sql_rows[0]["fault_hours"] or 0.0) > 3.0
+    assert float(sql_rows[0]["fault_hours"] or 0.0) == pytest.approx(3.75, abs=0.01)
 
 
 def test_shared_oat_aligned_null_on_both_grids_breaks_streak():
@@ -279,6 +279,33 @@ def test_shared_oat_null_peer_timestamp_sql_matches_pandas():
     assert sql_h == pytest.approx(pandas_h, abs=0.02)
 
 
+@pytest.mark.parametrize("valued_first", [True, False])
+def test_shared_oat_extra_peer_row_both_id_orders_sql_matches_pandas(valued_first):
+    """One extra NULL-only peer row (inactive binder) must not change fault hours."""
+    ds, ids = _shared_dataset(2)
+    if valued_first:
+        valued, peer = ids[0], ids[1]
+    else:
+        valued, peer = ids[1], ids[0]
+    bas_rows = [dict(r) for r in ds.history if r["equipment_id"] == valued]
+    peer_only = {
+        "equipment_id": peer,
+        "ts": bas_rows[5]["ts"] + 123,
+        "outdoor_air_intake_temperature": None,
+        "weather_service_air_temperature": SITE,
+    }
+    ds = dataclasses.replace(ds, history=bas_rows + [peer_only])
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_h = float(ad.run(["OAT-METEO"])["OAT-METEO"][0]["fault_hours"] or 0.0)
+    finally:
+        ad.close()
+    pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][valued]["pandas"] or 0.0)
+    assert sql_h == pytest.approx(pandas_h, abs=0.02)
+    assert sql_h == pytest.approx(3.75, abs=0.01)
+
+
 def test_shared_oat_fault_hours_match_across_units_and_pandas():
     ds, ids = _shared_dataset(4)
     ad = DuckDBAdapter()
@@ -292,7 +319,7 @@ def test_shared_oat_fault_hours_match_across_units_and_pandas():
     pandas = reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"]
     hours = [float(sql[e]["fault_hours"] or 0.0) for e in ids]
     assert len(set(round(h, 2) for h in hours)) == 1, hours
-    assert hours[0] > 3.0
+    assert hours[0] == pytest.approx(3.75, abs=0.01)
     for e in ids:
         assert sql[e]["subject_point_id"] == SHARED
         assert int(sql[e]["shared_point"]) == 1
