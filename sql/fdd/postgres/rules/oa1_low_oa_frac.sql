@@ -1,7 +1,7 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- oa1_low_oa_frac.sql — Low OA fraction
--- #2008 Option A: a required temperature NULL on every row of the equipment is the run-proof skip shape.
+-- Option A: a required temperature NULL on every row of the equipment is the run-proof skip shape.
 -- Outdoor air is the effective value: the BAS role when any sample is bound, else web weather.
 WITH {{> run_proof_rp_fan}},
 {{> wx_oa_asof}},
@@ -14,16 +14,16 @@ h AS (
     h.return_air_temperature,
     {{> effective_oa}} AS outdoor_air_intake_temperature,
     h.outdoor_air_intake_damper_position_command,
-    -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means
-    -- no minimum, so nothing is assessed; unbound, NULL or out of 0-100 falls back to the rule default for that sample.
+ -- the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means
+ -- no minimum, so nothing is assessed; unbound, NULL or out of 0-100 falls back to the rule default for that sample.
     CASE
       WHEN h.outdoor_air_intake_minimum IS NULL OR h.outdoor_air_intake_minimum < 0 OR h.outdoor_air_intake_minimum > 100 THEN {{MIN_OA_FRAC}}
       WHEN h.outdoor_air_intake_minimum = 0 THEN NULL
       WHEN h.outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}} > 0 THEN h.outdoor_air_intake_minimum - {{OA_MIN_MARGIN_PCT}}
       ELSE 0.0
     END AS oa_thr,
-    -- #1999: a bound design OA fraction (in 0-100, not the "0 = no minimum" case) always drives assessment. Otherwise a damper
-    -- command below min_oa_damper_pct is intentional min-OA mode and is not assessed (damper stroke is not OA fraction).
+ -- a bound design OA fraction (in 0-100, not the "0 = no minimum" case) always drives assessment. Otherwise a damper
+ -- command below min_oa_damper_pct is intentional min-OA mode and is not assessed (damper stroke is not OA fraction).
     CASE
       WHEN h.outdoor_air_intake_minimum IS NOT NULL AND h.outdoor_air_intake_minimum > 0 AND h.outdoor_air_intake_minimum <= 100 THEN 1
       WHEN h.outdoor_air_intake_damper_position_command IS NOT NULL
@@ -39,20 +39,7 @@ h AS (
   FROM history h
   LEFT JOIN wx_oa_asof wx_oa ON wx_oa.timestamp_utc = h.timestamp_utc
 ),
-started AS (
-  -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on
-  -- for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series counts as a start.
-  SELECT
-    *,
-    CASE
-      WHEN MIN(COALESCE(fan_on, 0)) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
-             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) = 1
-       AND COUNT(*) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
-             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) > {{STARTUP_DELAY_ROWS_PRECEDING}}
-      THEN 1 ELSE 0
-    END AS startup_ok
-  FROM h
-),
+{{> fan_startup_holdoff}},
 base AS (
   SELECT
     equipment_id,
@@ -65,10 +52,10 @@ base AS (
       WHEN mixed_air_temperature IS NULL OR return_air_temperature IS NULL OR outdoor_air_intake_temperature IS NULL THEN 0
       WHEN ABS(return_air_temperature - outdoor_air_intake_temperature) <= {{OAT_RAT_GUARD}} THEN 0
       WHEN 100.0 * (mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0) < oa_thr
-       AND fan_on = 1 THEN 1   -- #1642: fan = status when bound, else command, as pandas _fan
+       AND fan_on = 1 THEN 1 -- fan = status when bound, else command, as pandas _fan
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 ),

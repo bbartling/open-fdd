@@ -1,13 +1,11 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- sched247_always_on.sql — Always-on fan or pump runtime (#1670)
+-- sched247_always_on.sql — Always-on fan or pump runtime
 -- ALWAYS_ON_PCT is a percent of proven run time (95 means 95%).
---
 -- Proof per sample: the first non-NULL status (fan, pump, chw pump, chiller, compressor, chiller current) wins over
 -- the commands (tower fan, fan, chw pump); run when > 0.05 (sql/fdd/operating_status.json threshold); a sample with
 -- neither is UNKNOWN (never a proven OFF). Each sample holds forward to the next one; a hold longer than
 -- MAX_GAP_HOURS, and the last sample, hold nothing.
---
 -- Durations (hours): window = first..last history row of the equipment (the observed window);
 -- proven_on / proven_off = held time with known proof; unknown = window - proven_on - proven_off.
 -- Completeness: the verdict needs proven time >= 0.9 * max(window, 24 h). "Always on" is judged on the

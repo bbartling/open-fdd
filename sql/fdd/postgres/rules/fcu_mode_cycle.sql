@@ -2,7 +2,7 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- FCU-MODE-CYCLE — cumulative heat/cool mode transitions in the analysis window.
 -- Hours are eligible forward deltas after the change count reaches MODE_CHANGES.
--- #1642: each sample holds the time to the NEXT sample of any mode (forward sample-and-hold); the change count runs
+-- each sample holds the time to the NEXT sample of any mode (forward sample-and-hold); the change count runs
 -- over the heating / cooling samples only. An idle sample is never fault time, and an active sample no longer holds
 -- the idle stretch after it (it used to own the gap to the next active sample), as pandas fcu_mode_cycle.
 WITH modes AS (

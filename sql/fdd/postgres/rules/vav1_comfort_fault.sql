@@ -5,7 +5,7 @@
 -- while occupied. The rule runner synthesizes occupancy_status from the saved Overview
 -- calendar (session occupancy_schedule) when no modeled occupancy_status exists.
 -- With neither signal (no non-null occupancy_status for the equipment) the zone is
--- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and
+-- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape ( Option A), fault_hours NULL and
 -- covered_hours 0, never a clean pass. Unoccupied setback stays on VAV-2.
 -- Partial occupancy and zone temperature gaps use hold-asof (ADR-015); unknown samples are
 -- not faulted and not covered time (output_simple_cov).

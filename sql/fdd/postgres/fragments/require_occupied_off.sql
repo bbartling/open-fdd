@@ -1,5 +1,5 @@
 -- Shared occupied-gate arms for zone comfort rules ({{> require_occupied_off}}).
--- Drop into CAST(CASE ... END) before ELSE band_fault. Uses has_occupancy and
+-- Drop into CAST(CASE... END) before ELSE band_fault. Uses has_occupancy and
 -- occupancy_status from the enclosing SELECT; {{REQUIRE_OCCUPIED}} is a rule token.
 -- has_occupancy is the whole-equipment partition (every row), matching pandas
 -- zone_comfort_occupied_mask column-wide notna().any(). NULL occupancy_status is

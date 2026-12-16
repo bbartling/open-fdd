@@ -6,7 +6,7 @@
 -- return_air_relative_humidity, and only while its supply fan is proven running (status above FAN_ON_MIN, else command
 -- above FAN_ON_MIN, as pandas). A sample with no fan state at all (no zone sensor, no status, no command) is not assessed: it
 -- leaves the covered time, and an equipment with no fan point at all gives fault_hours NULL and covered_hours 0. Occupancy is VAV-1's: with no non-null occupancy_status for the equipment
--- the equipment is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0.
+-- the equipment is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape ( Option A), fault_hours NULL and covered_hours 0.
 -- has_occupancy spans every row of the equipment (not only rows
 -- with a known humidity), matching pandas vav1_occupied_mask's whole-column notna().any(). A missing humidity sample is
 -- unknown: never a fault. A NULL-humidity row stays on the

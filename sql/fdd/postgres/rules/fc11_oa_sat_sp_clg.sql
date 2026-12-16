@@ -2,7 +2,7 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- fc11_oa_sat_sp_clg.sql — FC11 OAT low vs SAT SP while cooling + economizing + confirm
 WITH {{> run_proof_rp_fan}},
--- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
+-- require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
 -- fan-restart holdoff and active-coverage floor (as pandas: the operational gate is not the run-proof gate).
 h AS (
   SELECT
@@ -31,7 +31,7 @@ base AS (
        AND cooling_valve_position_command > {{CLG_ON_MIN}} AND outdoor_air_intake_damper_position_command > {{ECON_FULL_OPEN}}
        AND (outdoor_air_intake_temperature + {{EPS_OAT}}) < (discharge_air_temperature_setpoint - {{DELTA_SUPPLY_FAN}} - {{EPS_SAT}})
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM (
   SELECT h.*,

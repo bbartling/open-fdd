@@ -1,4 +1,4 @@
--- OAT-METEO (#1949): site-wide input_point bindings and per-equipment subject point_id.
+-- OAT-METEO: site-wide input_point bindings and per-equipment subject point_id.
 oat_role AS (
   SELECT equipment_id, point_id
   FROM input_point

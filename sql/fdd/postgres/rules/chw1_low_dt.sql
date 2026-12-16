@@ -35,8 +35,8 @@ proof AS (
   FROM h
 ),
 started AS (
-  -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the proof has been on
-  -- for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series counts as a start.
+ -- startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the proof has been on
+ -- for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series counts as a start.
   SELECT
     *,
     CASE
@@ -61,7 +61,7 @@ base AS (
       WHEN (return_chilled_water_temperature - supply_chilled_water_temperature) < {{MIN_DT}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 ),

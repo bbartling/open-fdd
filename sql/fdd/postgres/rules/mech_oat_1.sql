@@ -1,7 +1,7 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- mech_oat_1.sql — Mechanical cooling below 15.6 °C web OAT
--- Proof (#1642, pandas mechanical_proof_mask / mech_cooling_run_mask): compressor or chiller operation, never a cooling
+-- Proof (pandas mechanical_proof_mask / mech_cooling_run_mask): compressor or chiller operation, never a cooling
 -- valve alone. Candidates in order: compressor_operating_status, chiller_operating_status, chiller_electric_current > MECH_AMPS_MIN (5 A), chiller_electric_power > MECH_POWER_KW_MIN (1 kW). Per
 -- equipment the first candidate that is ever on is the proof (else the first one bound, which stays off); with none bound
 -- there is no proof and no fault. Web dry bulb: the equipment's weather_service_air_temperature, else the weather sidecar joined as-of (latest

@@ -1,6 +1,6 @@
 -- Simple output SELECT from final (fault_hours, covered_hours, fault_pct).
 -- Screening rules (FCU-DAMPER-POS, VAV-1). Skip when skip.skip_equipment = 1
--- (#2008 Option A: fault_hours NULL, covered_hours 0), same shape as run-proof.
+-- ( Option A: fault_hours NULL, covered_hours 0), same shape as run-proof.
 SELECT
   f.equipment_id,
   CASE WHEN MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL

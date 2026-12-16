@@ -1,13 +1,11 @@
--- SV-STALE (#1673): missing data. A sensor series is stale while it has no valid sample for longer than
+-- SV-STALE: missing data. A sensor series is stale while it has no valid sample for longer than
 -- STALE_AFTER_HOURS. This rule has no value test (a stuck value that is still polled is SV-FLATLINE) and no
 -- run-proof gate (data monitoring does not depend on the motor).
---
 -- Expected series: `sweep_series` lists every bound series the caller fetched successfully, with its requested
 -- window [window_start, window_end). A bound series with no sample at all is therefore assessed (it faults for
 -- the whole window beyond STALE_AFTER_HOURS). A series the caller could not fetch is not listed and is not
 -- assessed. Callers that do not fill `sweep_series` get the series present in `sensor_history`, over the
 -- equipment's observed window (first to last timestamp in history and sensor_history).
---
 -- Per series, the window start, every valid sample and the window end split the window into intervals. An
 -- interval longer than STALE_AFTER_SECONDS contributes (interval - STALE_AFTER_SECONDS) of fault time, starting
 -- STALE_AFTER_SECONDS after its first point. covered_hours is the whole window.
@@ -44,7 +42,7 @@ expected AS (
   WHERE d.series_id IS NULL
 ),
 -- The sweep mask is computed once per (role, unit) pair: the per-row helper was the sweep's main cost. The
--- MAX(CASE ...) / GROUP BY (portable, no BOOL_OR) keeps the planner from pushing the helper back down to every sensor_history row.
+-- MAX(CASE...) / GROUP BY (portable, no BOOL_OR) keeps the planner from pushing the helper back down to every sensor_history row.
 sweep_mask AS (
   SELECT sensor_role, unit, MAX(CASE WHEN fdd.sweep_assessable_sql_role(sensor_role, unit) THEN 1 ELSE 0 END) = 1 AS assessable
   FROM (SELECT DISTINCT sensor_role, unit FROM sensor_history) pairs

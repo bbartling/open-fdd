@@ -1,8 +1,8 @@
 -- Shared SV sweep preamble through valid samples (include marker required: {{> sv_sweep_through_valid}}).
 -- Needs history + sensor_history; prior_groups breaks on {{SWEEP_SEGMENT_GAP_SECONDS}} (MAX_SILENCE_SECONDS or SV-RATE MAX_GAP_HOURS).
 rp AS (
-  -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
-  -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
+ -- Run proof: the input role operating_status is resolved from the model (own status, own command, feeding equipment).
+ -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
   SELECT equipment_id,
     CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
@@ -26,7 +26,7 @@ sensor_series AS (
   WHERE sensor_role IN ({{ASSESSABLE_ROLES}})
   GROUP BY equipment_id, series_id, sensor_role
 ),
--- #1631: bounded as-of proof per (equipment, sample time) with window functions (no correlated subquery, so it scales on
+-- bounded as-of proof per (equipment, sample time) with window functions (no correlated subquery, so it scales on
 -- PostgreSQL / TimescaleDB): proof rows and the distinct sample times of one equipment are interleaved in time order
 -- (a proof row sorts before a sample at the same instant); a running count of proof rows tags every sample with the
 -- latest proof row at or before it; that row's proof is used when it is less than MAX_GAP_HOURS older than the sample.
@@ -63,7 +63,7 @@ proof_asof AS (
   WHERE stream_kind = 1
 ),
 -- The sweep mask is computed once per (role, unit) pair: the per-row helper was the sweep's main cost. The
--- MAX(CASE ...) / GROUP BY (portable, no BOOL_OR) keeps the planner from pushing the helper back down to every sensor_history row.
+-- MAX(CASE...) / GROUP BY (portable, no BOOL_OR) keeps the planner from pushing the helper back down to every sensor_history row.
 sweep_mask AS (
   SELECT sensor_role, unit, MAX(CASE WHEN fdd.sweep_assessable_sql_role(sensor_role, unit) THEN 1 ELSE 0 END) = 1 AS assessable
   FROM (SELECT DISTINCT sensor_role, unit FROM sensor_history WHERE sensor_role IN ({{ASSESSABLE_ROLES}})) pairs
@@ -73,8 +73,8 @@ sensor_rows AS (
   SELECT s.equipment_id, s.series_id, s.sensor_role, s.timestamp_utc,
     CASE WHEN hs.observed_end_epoch IS NULL OR MAX(EXTRACT(EPOCH FROM s.timestamp_utc)) OVER (PARTITION BY s.equipment_id) > hs.observed_end_epoch
       THEN MAX(EXTRACT(EPOCH FROM s.timestamp_utc)) OVER (PARTITION BY s.equipment_id) ELSE hs.observed_end_epoch END AS observed_end_epoch,
-    -- #1631: the proof of a sample is the latest proof row at or before it, held for at most MAX_GAP_HOURS (proof_asof).
-    -- No such row (or a NULL proof) is UNKNOWN: it cannot create a fault. With the gate off every sample is eligible.
+ -- the proof of a sample is the latest proof row at or before it, held for at most MAX_GAP_HOURS (proof_asof).
+ -- No such row (or a NULL proof) is UNKNOWN: it cannot create a fault. With the gate off every sample is eligible.
     COALESCE(pa.energized, CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 ELSE 0 END) AS energized,
     COALESCE(hs.coverage_pct, 100.0) AS coverage_pct,
     EXTRACT(EPOCH FROM s.timestamp_utc) AS epoch_seconds,

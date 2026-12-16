@@ -1,5 +1,5 @@
 -- Gated output with active_hours (TRIM / VAV leak family). No coverage floor.
--- Skip when rp.no_run_proof = 1 or skip.skip_equipment = 1 (#2008 Option A).
+-- Skip when rp.no_run_proof = 1 or skip.skip_equipment = 1 ( Option A).
 SELECT
   f.equipment_id,
   CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL

@@ -2,7 +2,7 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- oat_meteo_fault.sql — BAS OAT vs meteo reference (|Δ| > threshold) + confirm
 -- Storage is SI (metric-c-v2): outdoor_air_intake_temperature and the web reference are °C; OAT_ERR is a temperature difference in K.
--- Plumbing: postgres/fragments/oat_meteo_*.sql and wx_oa_asof.sql (#1949 shared point_id).
+-- Plumbing: postgres/fragments/oat_meteo_*.sql and wx_oa_asof.sql ( shared point_id).
 -- Targeting is registry equipment_kinds (ahu) plus the package stamp applied after this query.
 WITH {{> oat_meteo_bindings}},
 {{> wx_oa_asof}},

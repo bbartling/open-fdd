@@ -1,6 +1,6 @@
 -- Gated output with coverage floor and active_hours (GL36 / run-proof family).
 -- Skip when rp.no_run_proof = 1 or skip.skip_equipment = 1 (fault_hours NULL, covered_hours 0,
--- no clear timeline). #2008 Option A ORs required-role-all-null into that same skip.
+-- no clear timeline). Option A ORs required-role-all-null into that same skip.
 cov AS (
   SELECT equipment_id,
     100.0 * AVG(CAST(COALESCE(fan_on, 0) AS DOUBLE PRECISION)) AS cov_pct

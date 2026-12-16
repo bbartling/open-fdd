@@ -4,7 +4,7 @@
 -- |RATavg − OATavg| >= ΔTmin AND |estimated OA% − design min OA%| > εF, where
 -- design min OA% = MIN_FLOW_DESIGN / total VAV airflow.
 WITH {{> run_proof_rp_fan}},
--- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
+-- require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
 -- fan-restart holdoff and active-coverage floor (as pandas: the operational gate is not the run-proof gate).
 h AS (
   SELECT
@@ -32,14 +32,14 @@ base AS (
                - {{MIN_FLOW_DESIGN}} / NULLIF(terminal_unit_discharge_air_total_volume_flow_rate, 0)) * 100.0 > {{EPS_AIRFLOW}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM (
   SELECT h.*,
     CASE
       WHEN COALESCE(fan_on, 0) = 0 THEN 0
-      -- Startup holdoff (#1646, pandas operational_gate.apply_startup_delay): the fan has been on for MODE_DELAY_ROWS
-      -- samples in a row, this one included, and the first samples of the series count as a start.
+ -- Startup holdoff (pandas operational_gate.apply_startup_delay): the fan has been on for MODE_DELAY_ROWS
+ -- samples in a row, this one included, and the first samples of the series count as a start.
       WHEN SUM(CASE WHEN COALESCE(fan_on, 0) = 0 THEN 1 ELSE 0 END) OVER (
         PARTITION BY equipment_id ORDER BY timestamp_utc
         ROWS BETWEEN {{MODE_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW

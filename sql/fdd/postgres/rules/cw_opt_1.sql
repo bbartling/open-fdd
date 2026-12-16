@@ -18,15 +18,15 @@ h AS (
       WHEN chiller_operating_status IS NOT NULL THEN CASE WHEN chiller_operating_status > 0.05 THEN 1 ELSE 0 END
       WHEN chilled_water_volume_flow_rate IS NOT NULL THEN CASE WHEN chilled_water_volume_flow_rate > 0.0630902 THEN 1 ELSE 0 END
       WHEN chilled_water_pump_command IS NOT NULL THEN CASE WHEN chilled_water_pump_command > 0.5 THEN 1 ELSE 0 END
-      -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, #1710)
+ -- no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4)
       ELSE NULL
     END AS proof_on
   FROM history
 ),
 started AS (
-  -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only
-  -- once the pump or chiller proof (else the run proof, as pandas) has been on for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series
-  -- counts as a start.
+ -- Startup holdoff (as ECON-3/ECON-4 / and pandas operational_gate.apply_startup_delay): a sample counts only
+ -- once the pump or chiller proof (else the run proof, as pandas) has been on for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series
+ -- counts as a start.
   SELECT
     *,
     CASE
@@ -50,7 +50,7 @@ base AS (
       WHEN supply_condenser_water_temperature < weather_service_air_wet_bulb_temperature + {{CW_APPROACH}} - {{CW_SLACK}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 ),

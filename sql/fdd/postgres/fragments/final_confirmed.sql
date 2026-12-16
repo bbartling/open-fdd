@@ -1,6 +1,6 @@
 -- final CTE for screening / simple-output rules: confirmed from ranked.
 -- Timeline parser reads held_seconds + confirmed (adds timestamp_utc when missing).
--- #2008 Option A hooks the equipment-level skip into output_simple via skip_required (not here).
+-- Option A hooks the equipment-level skip into output_simple via skip_required (not here).
 final AS (
   SELECT
     equipment_id,

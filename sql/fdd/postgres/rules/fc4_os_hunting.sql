@@ -4,10 +4,10 @@
 -- ΔOS > ΔOSmax during the clock hour: count how many times the AHU *enters* each
 -- operating state within the hour and flag the whole hour when any state is
 -- entered more than DELTA_OS_MAX times.
--- Operating states: 1 = min OA, 2 = economizer, 3 = economizer + mechanical, 4 = mechanical only, 5 = heating (#1907).
+-- Operating states: 1 = min OA, 2 = economizer, 3 = economizer + mechanical, 4 = mechanical only, 5 = heating.
 -- (0 = fan off, not counted). Classification: postgres/fragments/fc4_operating_state.sql (same test as pandas fc4).
 WITH {{> run_proof_rp_fan}},
--- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
+-- require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
 -- fan-restart holdoff and active-coverage floor (as pandas: the operational gate is not the run-proof gate).
 {{> mode_hold_asof}},
 h AS (
@@ -18,7 +18,7 @@ h AS (
     outdoor_air_intake_damper_position_command AS oa_d,
     cooling_valve_position_command AS clg,
     heating_valve_position_command AS htg,
-    -- #1922: the control-loop gate (pandas operational_gate kind control_loop) also needs the operating mode on; see mode_asof.
+ -- the control-loop gate (pandas operational_gate kind control_loop) also needs the operating mode on; see mode_asof.
     mode_asof.mode_known,
     mode_asof.mode_on,
     {{> fan_on_else_null}} AS fan_on
@@ -37,7 +37,7 @@ modes AS (
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN h.operating_status > 0.05 THEN 1 ELSE 0 END AS proven
   FROM h
 ),
--- #1631: entries are counted over PROVEN samples only (the sequence skips unproven time, so a transition across
+-- entries are counted over PROVEN samples only (the sequence skips unproven time, so a transition across
 -- unproven time is not an entry and an unproven flap cannot reach the hourly count); pandas fc4 does the same.
 entries AS (
   SELECT
@@ -98,18 +98,18 @@ base AS (
       ELSE 0
     END AS INT) AS raw_fault,
     mode_known,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM hourly
 ),
 elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
+ -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
+ -- it is not fault time, not covered time, and it breaks confirmation.
+ -- The last sample has no forward interval.
   SELECT
     stepped.*,
     CASE
-      WHEN stepped.mode_known = 0 THEN 0.0   -- #1922: an unknown operating mode is not covered time
+      WHEN stepped.mode_known = 0 THEN 0.0 -- an unknown operating mode is not covered time
       WHEN stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)

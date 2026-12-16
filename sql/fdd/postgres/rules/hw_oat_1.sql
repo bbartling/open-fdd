@@ -1,6 +1,6 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- hw_oat_1.sql — Hot-water plant proven on above 18.3 °C web OAT (#1782): the summer-lockout twin of MECH-OAT-1.
+-- hw_oat_1.sql — Hot-water plant proven on above 18.3 °C web OAT: the summer-lockout twin of MECH-OAT-1.
 -- Proven on, per sample: the hot-water pump status (pump_operating_status > 0.05) or the hot-water supply temperature above the
 -- running cut (supply_hot_water_temperature > HW_ON_MIN). Neither bound on any sample -> assessment 'no_proof'.
 -- Web dry bulb as MECH-OAT-1: the equipment's weather_service_air_temperature, else the weather sidecar joined as-of (latest sample at or before
@@ -19,8 +19,8 @@ WITH wx_web_oa_t AS (
   ) wx_web_oa_t_points
 ),
 wx_web_oa_t_pos AS (
-  -- Window as-of (#1927): weather times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the
-  -- latest weather time at or before each history time (the old range join, without the nested loop).
+ -- Window as-of: weather times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the
+ -- latest weather time at or before each history time (the old range join, without the nested loop).
   SELECT timestamp_utc, asof_kind, MAX(CASE WHEN asof_kind = 0 THEN timestamp_utc END) OVER (ORDER BY timestamp_utc, asof_kind ROWS UNBOUNDED PRECEDING) AS ref_ts
   FROM (
     SELECT ref_ts AS timestamp_utc, 0 AS asof_kind FROM wx_web_oa_t

@@ -1,6 +1,6 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- xs_clip.sql — Cross-sensor consistency (#1780): a transmitter clipped at a round full scale (an instrumentation
+-- xs_clip.sql — Cross-sensor consistency: a transmitter clipped at a round full scale (an instrumentation
 -- finding, not a range fault: the value may be inside the SV-RANGE bounds).
 -- Roles and their round step (SI): zone_air_co2 (CO2_ROUND ppm), discharge_air_static_pressure (STATIC_ROUND Pa), discharge_air_volume_flow_rate (FLOW_ROUND L/s).
 -- discharge_air_static_pressure and discharge_air_volume_flow_rate count only fan-on samples (supply_fan_operating_status, else supply_fan_command, else operating_status, else every sample).

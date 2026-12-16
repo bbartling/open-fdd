@@ -1,4 +1,4 @@
--- Equipment-level skip when any required role is NULL on every row (#2008 Option A).
+-- Equipment-level skip when any required role is NULL on every row ( Option A).
 -- {{REQUIRED_ROLES_ALL_NULL}} is filled from registry required_roles (COUNT(role) = 0).
 -- outdoor_air_intake_temperature uses the effective value: the BAS role when any sample is
 -- bound, otherwise the weather series (history column or weather-table as-of). Alias h is

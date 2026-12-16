@@ -1,4 +1,4 @@
--- OAT-METEO: long-format readings and assessable point timeline (#1936/#1949).
+-- OAT-METEO: long-format readings and assessable point timeline (/).
 point_readings AS (
   SELECT ep.point_id, h.equipment_id, h.timestamp_utc,
     h.outdoor_air_intake_temperature

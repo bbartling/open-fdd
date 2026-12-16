@@ -5,8 +5,8 @@
 -- Stage 2: confirm that sustained mask for CONFIRM_SECONDS (not the max of the two).
 -- Gaps longer than MAX_GAP_HOURS are unknown and break both streaks.
 WITH rp AS (
-  -- Run proof (#1608): the input role operating_status is resolved from the model (own status, own command, feeding equipment).
-  -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
+ -- Run proof: the input role operating_status is resolved from the model (own status, own command, feeding equipment).
+ -- With the gate on and no proof bound at all, the equipment is SKIPPED: fault_hours NULL, covered_hours 0.
   SELECT equipment_id,
     CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
   FROM history
@@ -22,14 +22,14 @@ h AS (
     damper_position AS dmp,
     supply_fan_command,
     supply_fan_operating_status,
-    -- #1922: the control-loop gate (pandas operational_gate kind control_loop) also needs the operating mode on; see mode_asof.
+ -- the control-loop gate (pandas operational_gate kind control_loop) also needs the operating mode on; see mode_asof.
     mode_asof.mode_known,
     mode_asof.mode_on,
     CASE
       WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
       WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN 1 ELSE 0 END
-      -- No fan point (#1935 for VAV-7): airflow above the VAV_AIRFLOW_PROOF_LPS proof is the run gate, as pandas'
-      -- resolve_fan_running; no airflow is not running.
+ -- No fan point ( for VAV-7): airflow above the VAV_AIRFLOW_PROOF_LPS proof is the run gate, as pandas'
+ -- resolve_fan_running; no airflow is not running.
       WHEN discharge_air_volume_flow_rate IS NOT NULL AND discharge_air_volume_flow_rate > {{VAV_AIRFLOW_PROOF_LPS}} THEN 1
       ELSE 0
     END AS fan_on
@@ -50,7 +50,7 @@ cond AS (
       ELSE 0
     END AS INT) AS cond_fault,
     mode_known,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM h
 ),
@@ -58,7 +58,7 @@ elapsed_hold AS (
   SELECT
     stepped.*,
     CASE
-      WHEN stepped.mode_known = 0 THEN 0.0   -- #1922: an unknown operating mode is not covered time
+      WHEN stepped.mode_known = 0 THEN 0.0 -- an unknown operating mode is not covered time
       WHEN stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)

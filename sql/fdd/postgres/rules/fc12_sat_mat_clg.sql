@@ -2,7 +2,7 @@
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- fc12_sat_mat_clg.sql — FC12 SAT above MAT while cooling + confirm
 WITH {{> run_proof_rp_fan}},
--- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
+-- require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,
 -- fan-restart holdoff and active-coverage floor (as pandas: the operational gate is not the run-proof gate).
 h AS (
   SELECT
@@ -31,7 +31,7 @@ base AS (
        AND (discharge_air_temperature - {{EPS_SAT}} - {{DELTA_SUPPLY_FAN}}) > (mixed_air_temperature + {{EPS_MAT}})
        AND (outdoor_air_intake_damper_position_command <= {{ECON_MIN_POS}} OR outdoor_air_intake_damper_position_command > {{ECON_FULL_OPEN}})
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM (
   SELECT h.*,

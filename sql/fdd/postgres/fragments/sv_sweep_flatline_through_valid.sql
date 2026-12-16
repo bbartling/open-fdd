@@ -1,4 +1,4 @@
--- SV-FLATLINE sweep preamble through valid (#2000 control carry) ({{> sv_sweep_flatline_through_valid}}).
+-- SV-FLATLINE sweep preamble through valid ( control carry) ({{> sv_sweep_flatline_through_valid}}).
 rp AS (
   SELECT equipment_id,
     CASE WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof

@@ -6,7 +6,7 @@
 -- for a side that side is not judged. ASHRAE 55 sets the comfort range. This is a setpoint-tracking check, not VAV-1's
 -- fixed comfort band: VAV-1 scores the absolute band and this rule scores the miss against the zone's own setpoints.
 -- Occupancy is VAV-1's: with no non-null occupancy_status for the equipment the zone is NOT_ASSESSED_NO_OCCUPANCY
--- (#2008 Option A: fault_hours NULL, covered_hours 0, never a clean pass).
+-- ( Option A: fault_hours NULL, covered_hours 0, never a clean pass).
 -- has_occupancy spans every row of the equipment (not only rows with a known temperature), matching pandas
 -- vav1_occupied_mask's whole-column notna().any().
 -- A missing temperature or setpoint is unknown: never a fault. A NULL temperature row stays on the timeline (raw_fault 0, so

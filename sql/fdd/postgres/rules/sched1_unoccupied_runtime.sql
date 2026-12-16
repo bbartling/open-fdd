@@ -4,7 +4,7 @@
 -- Storage is SI (metric-c-v2): zone_air_temperature and the ZONE_T_LO / ZONE_T_HI comfort band are °C.
 -- Pandas sched1: unoccupied & fan_on. When zone_air_temperature is bound (any non-NULL reading), also
 -- require in-band comfort (zone already satisfied). When the role is unbound (column absent or all-NULL),
--- keep the unoccupied + fan test only (#1946 optional role, same as pandas).
+-- keep the unoccupied + fan test only ( optional role, same as pandas).
 -- Partial NULL gaps after the hold window are unknown: not in-band and not covered (ADR-015).
 -- Portable occupancy: literal 'unoccupied' OR numeric/boolean falsey (0 / 0.0 / false).
 WITH {{> zone_temp_hold_asof}},

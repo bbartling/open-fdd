@@ -3,7 +3,7 @@
 -- zone_co2_hi.sql: ZONE-CO2-HI, zone CO2 above a common indicator level while occupied (confirm window).
 -- ASHRAE 62.1 practice: about 1000 ppm is a widely used indicator of under-ventilation; it is not a 62.1 limit.
 -- Occupancy is zone comfort style: with no non-null occupancy_status for the equipment (no modeled occupancy, no calendar) the zone
--- is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0, never a
+-- is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape ( Option A), fault_hours NULL and covered_hours 0, never a
 -- clean pass. has_occupancy spans every row of the equipment (not only rows with a
 -- known CO2), matching pandas zone_comfort_occupied_mask. A missing CO2 sample is unknown: never a
 -- fault, not covered time. A NULL row stays on the timeline

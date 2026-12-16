@@ -1,20 +1,19 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- coil_perf.sql — Generic coil performance (#1641): a heating or cooling coil commanded open does not change the air
+-- coil_perf.sql — Generic coil performance: a heating or cooling coil commanded open does not change the air
 -- temperature by MIN_DT. One rule for any coil-bearing equipment, applied by bound roles (never by equipment names).
---
 -- Mode per sample:
---   heating: heating valve (heating_valve_position_command, else terminal_unit_heating_valve_position_command) >= VALVE_OPEN and the cooling valve, if bound, <= VALVE_SHUT
---   cooling: cooling valve >= VALVE_OPEN and the heating / reheat valves, if bound, <= VALVE_SHUT
+-- heating: heating valve (heating_valve_position_command, else terminal_unit_heating_valve_position_command) >= VALVE_OPEN and the cooling valve, if bound, <= VALVE_SHUT
+-- cooling: cooling valve >= VALVE_OPEN and the heating / reheat valves, if bound, <= VALVE_SHUT
 -- Temperature pair, the first complete one in this order (entering -> leaving):
---   1. dedicated coil sensors (heating_coil_inlet_air_temperature / _leaving_temp, cooling_coil_inlet_air_temperature / _leaving_temp)
---   2. air handler: mixed_air_temperature -> discharge_air_temperature
---   3. VAV reheat: terminal_unit_inlet_air_temperature -> terminal_unit_discharge_air_temperature
---   4. fan coil / zone: zone_air_temperature -> discharge_air_temperature
+-- 1. dedicated coil sensors (heating_coil_inlet_air_temperature / _leaving_temp, cooling_coil_inlet_air_temperature / _leaving_temp)
+-- 2. air handler: mixed_air_temperature -> discharge_air_temperature
+-- 3. VAV reheat: terminal_unit_inlet_air_temperature -> terminal_unit_discharge_air_temperature
+-- 4. fan coil / zone: zone_air_temperature -> discharge_air_temperature
 -- Fault: heating and (leave - enter) < MIN_DT, or cooling and (enter - leave) < MIN_DT, with the fan on (supply_fan_operating_status, else
 -- supply_fan_command) and, where discharge_air_volume_flow_rate is bound, airflow above FLOW_ON_MIN.
 -- No coil valve or no temperature pair on any sample -> assessment 'no_coil_valve' / 'no_temperature_pair':
--- fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated like the other air-side rules (#1608).
+-- fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated like the other air-side rules.
 WITH {{> run_proof_rp_fan}},
 h AS (
   SELECT
@@ -44,7 +43,7 @@ h AS (
   FROM history
 ),
 pairs AS (
-  -- not assessable: no coil valve with data, or no complete temperature pair (reported, never a silent pass)
+ -- not assessable: no coil valve with data, or no complete temperature pair (reported, never a silent pass)
   SELECT equipment_id,
     CASE WHEN COUNT(htg) + COUNT(clg) = 0 OR COUNT(heat_rise) + COUNT(cool_drop) = 0 THEN 1 ELSE 0 END AS no_pair,
     CASE WHEN COUNT(htg) + COUNT(clg) = 0 THEN 'no_coil_valve'
@@ -69,7 +68,7 @@ base AS (
        AND cool_drop IS NOT NULL AND cool_drop < {{MIN_DT}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM h
 ),

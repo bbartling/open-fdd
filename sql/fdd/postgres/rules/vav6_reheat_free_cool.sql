@@ -1,7 +1,7 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
 -- vav6_reheat_free_cool.sql — reheat open while OA is cool enough for free cooling
--- Shared run-proof / confirm / final fragments; output stays the pre-#2008 SELECT (no skip_required).
+-- Shared run-proof / confirm / final fragments; output stays the pre- SELECT (no skip_required).
 -- Ungated basic-dataset hours must stay pandas-equal; OA required-role skip is covered by ECON-4 / OA-1.
 WITH {{> run_proof_rp_status}},
 h AS (
@@ -25,7 +25,7 @@ base AS (
        AND outdoor_air_intake_temperature < {{FREE_COOL_OAT}} AND rh > {{REHEAT_PCT}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM h
 ),

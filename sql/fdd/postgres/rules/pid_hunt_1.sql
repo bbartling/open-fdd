@@ -22,7 +22,7 @@ hb AS (
     terminal_unit_heating_valve_position_command,
     damper_position_command,
     supply_fan_speed_command,
-    -- #1922: the control-loop gate also needs the operating mode on, with a missing sample carried or unknown; see mode_asof.
+ -- the control-loop gate also needs the operating mode on, with a missing sample carried or unknown; see mode_asof.
     mode_asof.mode_known,
     mode_asof.mode_on AS loop_on,
     {{> fan_on_else_null}} AS fan_on
@@ -31,26 +31,26 @@ hb AS (
 ),
 {{> pid_hunt_output_chain}},
 base AS (
-  -- OR across outputs: a sample faults when any bound output is hunting.
+ -- OR across outputs: a sample faults when any bound output is hunting.
   SELECT
     po.equipment_id,
     po.timestamp_utc,
     MAX(po.raw_fault) AS raw_fault,
     MAX(po.mode_known) AS mode_known,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN MAX(history.operating_status) > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM per_out po
   LEFT JOIN history ON history.equipment_id = po.equipment_id AND history.timestamp_utc = po.timestamp_utc
   GROUP BY po.equipment_id, po.timestamp_utc
 ),
 elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
+ -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
+ -- it is not fault time, not covered time, and it breaks confirmation.
+ -- The last sample has no forward interval.
   SELECT
     stepped.*,
     CASE
-      WHEN stepped.mode_known = 0 THEN 0.0   -- #1922: an unknown operating mode is not covered time
+      WHEN stepped.mode_known = 0 THEN 0.0 -- an unknown operating mode is not covered time
       WHEN stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)

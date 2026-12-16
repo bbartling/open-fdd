@@ -1,11 +1,11 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- xs_mix.sql — Cross-sensor consistency (#1780): mixed-air temperature outside the outdoor / return mixing envelope.
+-- xs_mix.sql — Cross-sensor consistency: mixed-air temperature outside the outdoor / return mixing envelope.
 -- A sensor or mapping finding, not an economizer fault: with the fan proven on, mixed_air_temperature must lie in
---   [min(outdoor_air_intake_temperature, return_air_temperature) - MIX_BAND, max(outdoor_air_intake_temperature, return_air_temperature) + MIX_BAND]
+-- [min(outdoor_air_intake_temperature, return_air_temperature) - MIX_BAND, max(outdoor_air_intake_temperature, return_air_temperature) + MIX_BAND]
 -- at any damper position (closed: mixed_air_temperature ~ return_air_temperature, open: mixed_air_temperature ~ outdoor_air_intake_temperature). Fan on: supply_fan_operating_status, else supply_fan_command, else the run proof.
 -- No sample with mixed_air_temperature, outdoor_air_intake_temperature and return_air_temperature together -> assessment 'no_temperatures'; no run proof bound (gate on) ->
--- 'no_run_proof'. Not assessed: fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated (#1608).
+-- 'no_run_proof'. Not assessed: fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated.
 WITH {{> run_proof_rp_status}},
 h AS (
   SELECT
@@ -46,7 +46,7 @@ base AS (
       WHEN h.mixed_air_temperature > h.env_hi + {{MIX_BAND}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM h
   JOIN inputs i ON i.equipment_id = h.equipment_id

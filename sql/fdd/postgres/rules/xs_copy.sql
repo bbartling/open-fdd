@@ -1,13 +1,13 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- xs_copy.sql — Cross-sensor consistency (#1780): two temperature roles of one unit carry the same (copied) signal.
+-- xs_copy.sql — Cross-sensor consistency: two temperature roles of one unit carry the same (copied) signal.
 -- Pairs: return_air_temperature/discharge_air_temperature, mixed_air_temperature/discharge_air_temperature, mixed_air_temperature/return_air_temperature, zone_air_temperature/discharge_air_temperature, zone_air_temperature/terminal_unit_discharge_air_temperature. A pair matches at a sample when both are bound
 -- and |a - b| <= COPY_TOL. A run of consecutive matching samples is a copy when the first role moves by at least
 -- CHANGE_MIN over the run (max - min): two flat series that agree are a flatline (SV-FLATLINE), not a copy.
--- The mixed/return pair is assessed only where the mixing is observable (#1997): with the outdoor-air damper at or below
+-- The mixed/return pair is assessed only where the mixing is observable: with the outdoor-air damper at or below
 -- OA_DMP_MIN (percent) the unit recirculates and MAT equals RAT physically; with |RAT - OAT| below RAT_OAT_MIN the
--- two are indistinguishable. An unbound damper or outdoor temperature is unknown (#1951): that pair is not assessed.
--- The return/discharge and mixed/discharge pairs are assessed only with a coil valve open (#2015): with both valves at or
+-- two are indistinguishable. An unbound damper or outdoor temperature is unknown: that pair is not assessed.
+-- The return/discharge and mixed/discharge pairs are assessed only with a coil valve open: with both valves at or
 -- below COIL_OPEN_MIN (percent) discharge equals mixed (and, on recirculation, return) air. Both valves unbound is unknown.
 -- Fault: any pair in a copy run, held for CONFIRM_SECONDS (hours, not a few samples). Both roles are named; blame is
 -- not assigned. No pair with both roles on any sample -> assessment 'no_pair': fault_hours NULL, covered_hours 0.
@@ -41,7 +41,7 @@ inputs AS (
   GROUP BY equipment_id
 ),
 edges AS (
-  -- a new run starts wherever the match flag changes (a missing pair is not a match)
+ -- a new run starts wherever the match flag changes (a missing pair is not a match)
   SELECT m.*,
     CASE WHEN COALESCE(m1, 0) = COALESCE(LAG(m1) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) THEN 0 ELSE 1 END AS n1,
     CASE WHEN COALESCE(m2, 0) = COALESCE(LAG(m2) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) THEN 0 ELSE 1 END AS n2,

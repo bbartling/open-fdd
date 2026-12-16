@@ -1,7 +1,7 @@
--- Fan-on startup holdoff on prior h CTE (#1758) ({{> fan_startup_holdoff}}).
+-- Fan-on startup holdoff on prior h CTE ({{> fan_startup_holdoff}}).
 started AS (
-  -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on
-  -- for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series counts as a start.
+ -- startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on
+ -- for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series counts as a start.
   SELECT
     *,
     CASE

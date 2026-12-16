@@ -8,7 +8,7 @@ h AS (
     equipment_id,
     timestamp_utc,
     discharge_air_temperature, zone_air_temperature,
-    -- #1642: the fan is the status when bound, else the command, as pandas _fan (never the command alone)
+ -- the fan is the status when bound, else the command, as pandas _fan (never the command alone)
     {{> fan_on_else_null}} AS fan_on,
     compressor_operating_status,
     supply_fan_operating_status,
@@ -22,8 +22,8 @@ h AS (
   FROM history
 ),
 started AS (
-  -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the compressor proof has
-  -- been on for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series counts as a start.
+ -- startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the compressor proof has
+ -- been on for STARTUP_DELAY_ROWS samples in a row, this one included; the first sample of the series counts as a start.
   SELECT
     *,
     CASE
@@ -47,7 +47,7 @@ base AS (
       WHEN fan_on = 1 AND zone_air_temperature < {{ZONE_COLD}} AND discharge_air_temperature < {{MIN_SAT}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
+ -- proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
     CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 ),

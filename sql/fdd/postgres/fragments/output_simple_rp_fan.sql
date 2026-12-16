@@ -1,4 +1,4 @@
--- Simple output with missing-fan / run-proof skip (#1916). No active_hours column.
+-- Simple output with missing-fan / run-proof skip. No active_hours column.
 SELECT
   f.equipment_id,
   CASE WHEN MAX(COALESCE(rpx.no_run_proof, 0)) = 1 OR MAX(COALESCE(sk.skip_equipment, 0)) = 1 THEN NULL

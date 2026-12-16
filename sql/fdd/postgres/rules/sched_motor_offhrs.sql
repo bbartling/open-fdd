@@ -3,19 +3,19 @@
 -- sched_motor_offhrs.sql — Motor running outside occupancy while the zones are already satisfied (SCHED-MOTOR-OFFHRS)
 -- Raw fault at a sample: occupancy_status is unoccupied (<= 0.05) AND zone_satisfied_fraction >= ZONE_SAT_FRACTION AND the
 -- motor is proven ON.
---   * zone_satisfied_fraction is a site-derived input, never a point: the FDD hook computes the share of VAV zones whose
---     zone_air_temperature is inside the shared zone band (sql/analytics/zone_satisfied_fraction.sql; per feeding AHU for an
---     air handler, site-wide for plant motors) and writes it as PERCENT 0-100 like every ratio role. ZONE_SAT_FRACTION is a
---     fraction (0.5 = half of the zones).
---   * Motor proof is the ranked run-proof list of sql/fdd/run_proof.json: the first non-NULL status (on when > 0.05) wins over
---     the commands (on when > 0.5). A sample with no proof is UNKNOWN, never a proven OFF. Only the equipment's OWN proof
---     roles count here; feeder proof (run_proof tier 2) is not used.
---   * Occupancy: a NULL occupancy_status is unknown. Any non-NULL value that is not a recognised unoccupied label or a number
---     <= 0.05 (including an unrecognised string) is treated as OCCUPIED, so it is assessed and never a fault; this matches
---     the other SCHED rules.
---   * A sample is assessed only when occupancy_status, zone_satisfied_fraction and the proof are all known (NULL); an
---     unassessed sample is not fault time, not covered time, and it breaks confirmation.
---   * The threshold compare carries a 1e-9 tolerance on the percent value so 30.0 >= 100 * 0.3 holds despite float rounding.
+-- * zone_satisfied_fraction is a site-derived input, never a point: the FDD hook computes the share of VAV zones whose
+-- zone_air_temperature is inside the shared zone band (sql/analytics/zone_satisfied_fraction.sql; per feeding AHU for an
+-- air handler, site-wide for plant motors) and writes it as PERCENT 0-100 like every ratio role. ZONE_SAT_FRACTION is a
+-- fraction (0.5 = half of the zones).
+-- * Motor proof is the ranked run-proof list of sql/fdd/run_proof.json: the first non-NULL status (on when > 0.05) wins over
+-- the commands (on when > 0.5). A sample with no proof is UNKNOWN, never a proven OFF. Only the equipment's OWN proof
+-- roles count here; feeder proof (run_proof tier 2) is not used.
+-- * Occupancy: a NULL occupancy_status is unknown. Any non-NULL value that is not a recognised unoccupied label or a number
+-- <= 0.05 (including an unrecognised string) is treated as OCCUPIED, so it is assessed and never a fault; this matches
+-- the other SCHED rules.
+-- * A sample is assessed only when occupancy_status, zone_satisfied_fraction and the proof are all known (NULL); an
+-- unassessed sample is not fault time, not covered time, and it breaks confirmation.
+-- * The threshold compare carries a 1e-9 tolerance on the percent value so 30.0 >= 100 * 0.3 holds despite float rounding.
 -- Elapsed hours: the SCHED-1 tail (forward hold, a gap longer than MAX_GAP_HOURS is unknown, CONFIRM_SECONDS streaks).
 WITH base AS (
   SELECT
@@ -58,9 +58,9 @@ rated AS (
   FROM base
 ),
 elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
+ -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
+ -- it is not fault time, not covered time, and it breaks confirmation.
+ -- The last sample has no forward interval.
   SELECT
     stepped.*,
     CASE

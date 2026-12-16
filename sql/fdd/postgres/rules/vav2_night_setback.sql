@@ -24,9 +24,9 @@ WITH h AS (
   FROM history
 ),
 elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
+ -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
+ -- it is not fault time, not covered time, and it breaks confirmation.
+ -- The last sample has no forward interval.
   SELECT
     stepped.*,
     CASE

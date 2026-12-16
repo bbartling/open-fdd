@@ -1,7 +1,7 @@
 -- Short-cycle duty parsing: nb through ev ({{> short_cycle_duty_events}}).
 -- Requires proof CTE from pick + h.
 nb AS (
-  -- valid proof samples only; neighbours are the previous / next valid sample
+ -- valid proof samples only; neighbours are the previous / next valid sample
   SELECT
     equipment_id,
     timestamp_utc,
@@ -20,7 +20,7 @@ nb AS (
 runs AS (
   SELECT
     nb.*,
-    -- a gap longer than MAX_GAP_HOURS breaks the sequence: nothing is known across it
+ -- a gap longer than MAX_GAP_HOURS breaks the sequence: nothing is known across it
     CASE WHEN dt_back IS NULL OR dt_back > {{MAX_GAP_HOURS}} * 3600.0 THEN 1 ELSE 0 END AS brk,
     CASE WHEN dt_fwd IS NOT NULL AND dt_fwd > 0.0 AND dt_fwd <= {{MAX_GAP_HOURS}} * 3600.0 THEN dt_fwd ELSE 0.0 END AS held_s,
     CASE WHEN dt_fwd IS NOT NULL AND dt_fwd <= {{MAX_GAP_HOURS}} * 3600.0 AND next_cls = 0 THEN 1 ELSE 0 END AS off_next,
@@ -28,7 +28,7 @@ runs AS (
   FROM nb
 ),
 pos AS (
-  -- non-off samples; a run is a sequence of them with no off sample and no gap
+ -- non-off samples; a run is a sequence of them with no off sample and no gap
   SELECT
     runs.*,
     CASE WHEN brk = 1 OR prev_cls = 0 THEN 1 ELSE 0 END AS run_start,
@@ -44,7 +44,7 @@ chains AS (
   FROM pos
 ),
 chain_pos AS (
-  -- k: position of a partial sample in its chain of consecutive partial samples
+ -- k: position of a partial sample in its chain of consecutive partial samples
   SELECT
     chains.*,
     ROW_NUMBER() OVER (PARTITION BY equipment_id, chain_id, cls ORDER BY epoch_s) - 1 AS k,
@@ -52,7 +52,7 @@ chain_pos AS (
   FROM chains
 ),
 closing AS (
-  -- a partial sample closes the open cycle unless it opened that cycle itself
+ -- a partial sample closes the open cycle unless it opened that cycle itself
   SELECT
     chain_pos.*,
     CASE
