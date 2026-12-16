@@ -116,6 +116,12 @@ assert conformance_errors(SqliteAdapter(), generate(0, 2, 1), ["FC1"]) == []
 The in-repo adapters (`tests/parity/adapters.py`) run the pack on Python DuckDB (`duckdb-py`, the default) and, for the
 NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duckdb`).
 
+`open_fdd.parity.datafusion_adapter.DataFusionAdapter` runs the same Postgres pack SQL in Apache DataFusion when the
+`datafusion` optional extra is installed. Pack bytes stay unchanged: `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
+registers Python UDFs named `fdd.*` to twin `sql/fdd/postgres/postgres_helpers.sql`, and
+`open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites before planning.
+Full pandas == SQL == DataFusion parity in CI lands in a later #1835 slice; slice A guarantees helper-dependent rules execute.
+
 ## Adapter contract for apps that store data in the core tables
 
 An application that keeps its data in the shared core schema (`sql/fdd/schema/core.sql`) proves its own database with
