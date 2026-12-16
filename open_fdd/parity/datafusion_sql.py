@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_WEATHER_ASOF_FRAGMENT = _REPO_ROOT / "sql" / "fdd" / "datafusion" / "fragments" / "weather_asof_equipment.sql"
+_WEATHER_ASOF_FRAGMENT = _REPO_ROOT / "sql" / "fdd" / "df-parity" / "fragments" / "weather_asof_equipment.sql"
 
 # DataFusion binds AND tighter than IS NOT DISTINCT FROM; PostgreSQL does not.
 # Pack join: ON m.sensor_role IS NOT DISTINCT FROM s.sensor_role AND m.unit IS NOT DISTINCT FROM s.unit
