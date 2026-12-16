@@ -53,9 +53,14 @@ def test_assessable_sensor_roles_are_shared_by_sql_pandas_and_hook():
     assert {rule for rule, roles in source.items() if "discharge_air_volume_flow_rate" in roles} == {"SV-RANGE", "SV-STALE"}
     assert {rule for rule, roles in source.items() if "discharge_air_static_pressure" in roles} == {"SV-RANGE", "SV-SPIKE", "SV-STALE"}
 
+    import sys
+    sys.path.insert(0, str(root / "sql" / "fdd"))
+    import render_rule  # noqa: E402
+
     pack = json.loads((root / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
     for rule in ("SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-STALE", "SV-RATE"):
-        template = (root / "sql/fdd/postgres/rules" / f"{rule.lower().replace('-', '_')}.sql").read_text(encoding="utf-8")
+        sql_file = f"{rule.lower().replace('-', '_')}.sql"
+        template = render_rule.load_rule_source(sql_file)
         # SV-STALE (#1673) also filters sweep_series and the observed window; the gated sweeps also filter the sample
         # times of their as-of run proof (#1631 sample_times); #1889: the sweep_mask pairs CTE filters the roles once more
         # (SV-STALE's mask reads every pair, so it keeps 3)
