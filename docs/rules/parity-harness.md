@@ -136,6 +136,14 @@ The in-repo reference is `TimescaleAdapter` (`tests/parity/adapters.py`, runner 
 `python tests/parity/stress.py --engines duckdb,timescale` runs it against a disposable TimescaleDB
 (`PGURL`, `OPENFDD_TS_TEST_DISPOSABLE=1`).
 
+## DataFusion dialect adapter (future fourth leg)
+
+Issue #1835 adds an in-process DataFusion engine without changing the PostgreSQL pack on disk. Some statements need
+adapter-time shims before `SessionContext.sql` runs them: a `mod` scalar UDF (Postgres `MOD` in `PID-HUNT-1`), wrapping
+correlated `rp.no_run_proof` scalar subqueries with `MAX(...)` (`PID-HUNT-1`, `VAV-4`, `VAV-6`), and a `SHORT-CYCLE`
+`held_s` CASE inversion for DataFusion nullability planning. See `open_fdd.parity.datafusion_dialect` and
+`tests/parity/test_datafusion_dialect.py`. Install with `open-fdd[datafusion]`; CI wiring lands in a later slice.
+
 ## How a downstream app uses it
 
 Add `open-fdd[oracle]` to the test dependencies, write an adapter, and in CI `generate` both profiles, `run_adapter`,
