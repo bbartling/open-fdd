@@ -4,6 +4,9 @@
 ``sql/fdd/generated/pack-postgres.json``) in Python DuckDB (UTC). It installs ``duckdb_helpers_sql`` from the pack, the same text
 the native DuckDB engine installs. Needs ``duckdb`` (the ``duckdb`` or ``notebook`` extra); used by the parity tests and by
 :mod:`open_fdd.notebook`. The Node, PostgreSQL and Timescale adapters stay in ``tests/parity/adapters.py``.
+
+``load()`` defers ``zone_satisfied_fraction`` derivation (lazy import). Equipment with no ``zone_air_temperature`` samples
+keeps caller-supplied fractions. When zone temperatures are present, derivation uses the pandas twin (``open-fdd[oracle]``).
 """
 from __future__ import annotations
 
@@ -17,7 +20,6 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql
-from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
 
 PACK_PG_PATH = Path(__file__).resolve().parents[1] / "data" / "pack-postgres.json"
 
@@ -102,6 +104,8 @@ class DuckDBAdapter:
 
         t0 = time.time()
         cols = _table_columns(self._pack, dataset)
+        from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
+
         history = apply_zone_satisfied_fraction_to_history(dataset.history)
         input_map = {
             "history": history,

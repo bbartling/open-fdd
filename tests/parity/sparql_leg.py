@@ -153,13 +153,7 @@ def client_frames(ds: Dataset, query: str = QUERY, *, source: str = "nf", **fetc
     # The SV sweep population comes from the points' own metadata (the ``sensor`` marker), as on a real site; it is
     # checked against the dataset's registered sensors by ``sweep_mismatches`` instead of being overwritten here.
     fr = sd.frames(answer, weather="separate", window_sec=ds.step_seconds, sweep_marker="sensor")
-    rows_by_equip: dict[str, list] = {}
-    for row in ds.history:
-        rows_by_equip.setdefault(row["equipment_id"], []).append(row)
-    fr = {
-        key: attach_zone_satisfied_fraction_to_frame(df, key[1], rows_by_equip.get(key[1], []))
-        for key, df in fr.items()
-    }
+    fr = {key: attach_zone_satisfied_fraction_to_frame(df, key[1]) for key, df in fr.items()}
     # #1635: the hook answers the run proof it resolves per equipment, and frames() stamps it (the dataset's resolved
     # operating_status column is bound as a point pinned ofddRole operating_status; a unit whose proof is unbound has no samples, so
     # gated rules are SKIPPED there as in the oracle and SQL). The harness no longer stamps the frames itself.

@@ -30,20 +30,44 @@ def parity_zone_band() -> tuple[float, float]:
     return b["lo_c"], b["hi_c"]
 
 
+def _finite_float(v: Any) -> float | None:
+    if v is None:
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    if not (x == x and abs(x) != float("inf")):
+        return None
+    return x
+
+
 def _zone_samples(equipment_id: str, rows: Iterable[dict[str, Any]]) -> list[tuple[str, int, float]]:
     out: list[tuple[str, int, float]] = []
     for row in rows:
-        v = row.get("zone_air_temperature")
-        if v is None:
-            continue
-        try:
-            x = float(v)
-        except (TypeError, ValueError):
-            continue
-        if not (x == x and abs(x) != float("inf")):  # finite
+        x = _finite_float(row.get("zone_air_temperature"))
+        if x is None:
             continue
         out.append((equipment_id, int(row["ts"]), x))
     return out
+
+
+def _rows_have_zone_temperature(rows: Iterable[dict[str, Any]]) -> bool:
+    return any(_finite_float(r.get("zone_air_temperature")) is not None for r in rows)
+
+
+def _rows_from_frame(df, equipment_id: str) -> list[dict[str, Any]]:
+    """History-shaped rows on the frame index grid (epoch-aligned buckets included)."""
+    if "zone_air_temperature" not in df.columns:
+        return []
+    return [
+        {
+            "equipment_id": equipment_id,
+            "ts": int(t.timestamp() * 1000),
+            "zone_air_temperature": _finite_float(df.at[t, "zone_air_temperature"]),
+        }
+        for t in df.index
+    ]
 
 
 def zone_satisfied_percent_by_ts(
@@ -57,7 +81,7 @@ def zone_satisfied_percent_by_ts(
     from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
     from open_fdd.analytics.sql_zone_fraction import DEFAULT_MIN_VALID_SHARE, zone_satisfied_fraction_pandas
 
-    if not rows:
+    if not rows or not _rows_have_zone_temperature(rows):
         return {}
     if lo_c is None or hi_c is None:
         lo_c, hi_c = parity_zone_band()
@@ -79,25 +103,36 @@ def zone_satisfied_percent_by_ts(
 
 
 def apply_zone_satisfied_fraction_to_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return a shallow copy of ``history`` with derived ``zone_satisfied_fraction`` on each row."""
+    """Return a shallow copy of ``history`` with derived ``zone_satisfied_fraction`` on each row.
+
+    Equipment with no ``zone_air_temperature`` samples keeps caller-supplied ``zone_satisfied_fraction``.
+    """
     by_equip: dict[str, list[dict[str, Any]]] = {}
     for row in history:
         by_equip.setdefault(str(row["equipment_id"]), []).append(row)
-    derived: dict[str, dict[int, float | None]] = {
-        eid: zone_satisfied_percent_by_ts(eid, rows) for eid, rows in by_equip.items()
-    }
+    derived: dict[str, dict[int, float | None]] = {}
+    for eid, rows in by_equip.items():
+        if _rows_have_zone_temperature(rows):
+            derived[eid] = zone_satisfied_percent_by_ts(eid, rows)
     out: list[dict[str, Any]] = []
     for row in history:
         r = dict(row)
         eid = str(r["equipment_id"])
-        r["zone_satisfied_fraction"] = derived.get(eid, {}).get(int(r["ts"]))
+        if eid in derived:
+            r["zone_satisfied_fraction"] = derived[eid].get(int(r["ts"]))
         out.append(r)
     return out
 
 
-def attach_zone_satisfied_fraction_to_frame(df, equipment_id: str, rows: list[dict[str, Any]]):
-    """Add derived ``zone_satisfied_fraction`` (PERCENT) when ``zone_air_temperature`` is present."""
+def attach_zone_satisfied_fraction_to_frame(df, equipment_id: str):
+    """Add derived ``zone_satisfied_fraction`` (PERCENT) from the frame grid and ``zone_air_temperature``.
+
+    When there are no zone temperature samples, an existing ``zone_satisfied_fraction`` column is left unchanged.
+    """
     if "zone_air_temperature" not in df.columns:
+        return df
+    rows = _rows_from_frame(df, equipment_id)
+    if not _rows_have_zone_temperature(rows):
         return df
     by_ts = zone_satisfied_percent_by_ts(equipment_id, rows)
     df = df.copy()

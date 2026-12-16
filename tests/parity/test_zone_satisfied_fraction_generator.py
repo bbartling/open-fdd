@@ -5,13 +5,40 @@ import pytest
 
 from open_fdd.parity import generate
 from open_fdd.parity.pandas_ref import equip_frame
-from open_fdd.parity.zone_fraction import parity_zone_band, zone_satisfied_percent_by_ts
+from open_fdd.parity.zone_fraction import (
+    apply_zone_satisfied_fraction_to_history,
+    attach_zone_satisfied_fraction_to_frame,
+    parity_zone_band,
+    zone_satisfied_percent_by_ts,
+)
 from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.sql_zone_fraction import DEFAULT_MIN_VALID_SHARE, zone_satisfied_fraction_pandas
 
 
 def _rows(ds, equip: str):
     return [r for r in ds.history if r["equipment_id"] == equip]
+
+
+def test_apply_history_preserves_zone_fraction_without_zone_temp():
+    history = [
+        {"equipment_id": "e1", "ts": 0, "zone_satisfied_fraction": 42.0},
+        {"equipment_id": "e1", "ts": 300_000, "zone_satisfied_fraction": 55.0},
+    ]
+    out = apply_zone_satisfied_fraction_to_history(history)
+    assert out[0]["zone_satisfied_fraction"] == 42.0
+    assert out[1]["zone_satisfied_fraction"] == 55.0
+
+
+def test_attach_frame_preserves_zone_fraction_without_zone_temp():
+    import pandas as pd
+
+    idx = pd.DatetimeIndex(pd.to_datetime([0, 300_000], unit="ms", utc=True))
+    df = pd.DataFrame(
+        {"zone_satisfied_fraction": [99.0, 88.0], "supply_fan_operating_status": [1.0, 1.0]},
+        index=idx,
+    )
+    got = attach_zone_satisfied_fraction_to_frame(df, "e1")
+    assert got["zone_satisfied_fraction"].tolist() == [99.0, 88.0]
 
 
 @pytest.mark.parametrize(
