@@ -50,7 +50,7 @@ jobs:
       - name: Python tests (pandas == SQL parity, engine matrix, NF agent tools, deploy tool)
         run: |
           set -o pipefail
-          python -m pytest tests -q --ignore=tests/parity/test_sparql_parity.py --ignore=tests/parity/test_sparql_motor_gate.py -k "not test_postgres_4x3_basic_and_edge_parity and not test_timescale_through_the_core_tables and not test_timescale_native_unit_ingestion"
+          python -m pytest tests -q --ignore=tests/parity/test_sparql_parity.py --ignore=tests/parity/test_sparql_motor_gate.py --ignore=tests/parity/test_sparql_parity_slow.py -k "not test_postgres_4x3_basic_and_edge_parity and not test_timescale_through_the_core_tables and not test_timescale_native_unit_ingestion"
 
       # The 4x3 and 8x7 stress tiers moved to the nightly / pre-release workflow (#1617): PR CI keeps the unit-level
       # parity tests here and the 2x3 three-way stress in the SPARQL job.

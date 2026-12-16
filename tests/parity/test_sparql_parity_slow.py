@@ -1,13 +1,20 @@
 """SPARQL-client parity on larger or slower paths (#1618, #2079).
 
-Not run in PR ``parity.yml`` (fail-on-skip lane). ``parity-stress.yml`` runs this module once per nightly matrix
-(4×3 basic seed 0) beside ``stress.py --sparql``.
+Not collected in the default pytest tree (``tests/parity/conftest.py``). Run with ``OPENFDD_SPARQL_PARITY_SLOW=1``
+(``parity-stress.yml``) or pass this path explicitly on the CLI.
 """
 from __future__ import annotations
 
+import os
 import shutil
 
 import pytest
+
+if os.environ.get("OPENFDD_SPARQL_PARITY_SLOW") != "1":
+    pytest.skip(
+        "slow SPARQL parity is opt-in; set OPENFDD_SPARQL_PARITY_SLOW=1 (parity-stress.yml)",
+        allow_module_level=True,
+    )
 
 pytest_plugins = ["sparql_parity_fixtures"]
 
