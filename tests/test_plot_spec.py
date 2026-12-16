@@ -95,7 +95,7 @@ def test_golden(case):
         js = None
     if js is not None:
         js.Draft202012Validator(SCHEMA).validate(spec)
-    golden = (FIX / "golden" / f"{case['name']}.json").read_text(encoding="utf-8").replace("\r\n", "\n")
+    golden = (FIX / "golden" / f"{case['name']}.json").read_text(encoding="utf-8").replace("\r\n", "\n").rstrip("\n")
     assert ps.to_json(spec) == golden
     assert ps.to_json(_build(case)) == ps.to_json(spec), "deterministic"
 
