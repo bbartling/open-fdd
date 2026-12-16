@@ -87,6 +87,7 @@ def sql_fragments() -> bytes:
 
 def sensor_sweep_band_sql() -> bytes:
     """Per-sweep role-limit SQL fragments at shipped defaults (no render_rule.py path at wheel runtime)."""
+    sys.path.insert(0, str(ROOT))
     sys.path.insert(0, str(ROOT / "sql" / "fdd"))
     import render_rule  # noqa: WPS433
 
