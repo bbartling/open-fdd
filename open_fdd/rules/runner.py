@@ -634,7 +634,13 @@ def run_cookbook_rule(
         from open_fdd.rules.sensor_sweep_catalog import load_role_limits
 
         lim = d.attrs.get("sweep_limits")
-        params["sweep_limits"] = load_role_limits(lim) if lim is not None else load_role_limits()
+        if isinstance(lim, dict) and "roles" in lim and lim.get("version") is None:
+            # attrs may carry an already-validated load_role_limits() result (no top-level version key).
+            params["sweep_limits"] = lim
+        elif lim is not None:
+            params["sweep_limits"] = load_role_limits(lim)
+        else:
+            params["sweep_limits"] = load_role_limits()
         for key in ("series_ids", "units_map", "sweep_series", "sweep_units"):
             if key in d.attrs:
                 params[key] = d.attrs[key]
@@ -870,7 +876,7 @@ def run_cookbook_rule(
         if rule.sensor_sweep:
             metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
             sweep_result = cb.confirm_sensor_sweep_segments(
-                d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments")
+                d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments"), p=params
             )
             metrics["sv_sweep_evidence"] = sweep_result["evidence"]
             metrics["sv_sweep_confirmed_roles"] = sweep_result["confirmed_roles"]

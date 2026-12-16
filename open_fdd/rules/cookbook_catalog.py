@@ -599,6 +599,7 @@ def confirm_sensor_sweep_segments(
     *,
     confirm_seconds: float,
     segments: dict[str, list[dict]] | None = None,
+    p: dict | None = None,
 ) -> dict:
     """Confirm raw sweep intervals and return per-role elapsed fault evidence."""
     segments = segments or {}
@@ -654,7 +655,7 @@ def confirm_sensor_sweep_segments(
             "first_fault_timestamp": first_ts,
             "last_fault_timestamp": last_ts,
         })
-        if (sid := _series_id(d, role)) is not None:   # #1763: the point keeps its identity in the evidence
+        if p is not None and (sid := _series_id(p, role)) is not None:   # #1763: per-point identity
             ev["series_id"] = sid
         evidence.append(ev)
     return {
