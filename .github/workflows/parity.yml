@@ -88,7 +88,7 @@ jobs:
       - name: SPARQL client, hook transport and motor-status gate tests (fail on skip)
         run: |
           set -o pipefail
-          python -m pytest tests/test_nf_sparql_data.py tests/parity/test_sparql_parity.py tests/parity/test_sparql_motor_gate.py -q -rs 2>&1 | tee "$RUNNER_TEMP/sparql.log"
+          python -m pytest tests/test_nf_sparql_data.py tests/parity/test_sparql_parity.py tests/parity/test_sparql_motor_gate.py --ignore=tests/parity/test_sparql_parity_slow.py -q -rs 2>&1 | tee "$RUNNER_TEMP/sparql.log"
           if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/sparql.log"; then echo "SPARQL parity tests skipped: failing the lane"; exit 1; fi
 
       - name: Three-way SI stress, PR tier (2x3 basic, 2x3 edge; Python DuckDB)

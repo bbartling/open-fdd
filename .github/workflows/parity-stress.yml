@@ -132,11 +132,9 @@ jobs:
         run: python -m pytest tests/parity/test_inject_profile.py -q
       - name: SPARQL parity pytest, slow tier (edge, Timescale, run proof; once per run)
         if: matrix.size == '4x3' && matrix.profile == 'basic' && matrix.seed == 0
-        env:
-          OPENFDD_PARITY_SLOW: "1"
         run: |
           set -o pipefail
-          python -m pytest tests/parity/test_sparql_parity.py -q -rs 2>&1 | tee "$RUNNER_TEMP/sparql-slow.log"
+          python -m pytest tests/parity/test_sparql_parity_slow.py -q -rs 2>&1 | tee "$RUNNER_TEMP/sparql-slow.log"
           if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/sparql-slow.log"; then echo "SPARQL slow parity tests skipped: failing the lane"; exit 1; fi
       - uses: actions/upload-artifact@v7
         if: always()

@@ -12,7 +12,7 @@ nav_order: 8
 |---|---|
 | Runtime engines | Server-side Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) and Timescale. No other runtime engine and no fallback. |
 | Three-way check | `pandas == SQL == SPARQL-client` in `parity.yml`. Known differences stay in `open_fdd/data/parity_known_differences.json`. |
-| SPARQL pytest tier | PR: `tests/parity/test_sparql_parity.py` on 2×1 `basic` (per-test timeout via `pytest-timeout`). Slow cases (edge, Timescale hook path, four-equipment run proof) run in `parity-stress.yml` with `OPENFDD_PARITY_SLOW=1`. |
+| SPARQL pytest tier | PR: `tests/parity/test_sparql_parity.py` on 2×1 `basic` (`pytest-timeout`). Slow cases in `tests/parity/test_sparql_parity_slow.py` (edge, 2×2 `basic`, Timescale hook path, four-equipment run proof), once per `parity-stress.yml` 4×3 basic seed 0 job. |
 | PR tier | `parity.yml`: 2 equipment × 3 days, `basic` and `edge`. Standalone PostgreSQL image `postgres:17.12`. |
 | Nightly and pre-release | `parity-stress.yml`: cron `41 7 * * *` on `master` and the newest-updated `release/*` branch on origin, and `workflow_dispatch` with input `ref`. 4×3 seeds 0–4 and 8×7 seed 0, `basic` and `edge`. |
 | Analytics at scale | `stress.py --analytics` (`open_fdd/parity/analytics_leg.py`), in `parity-stress.yml` for seed 0 and the PostgreSQL job: every `sql/analytics/*.sql` query on the stress dataset on DuckDB and PostgreSQL, SQL == pandas twin within the unit-test tolerance, with a verdict and wall time per query (slowest five in the job summary). A coverage test fails when a query is neither in the leg nor listed with a reason. The PR tier runs a 2×1 DuckDB smoke. |
