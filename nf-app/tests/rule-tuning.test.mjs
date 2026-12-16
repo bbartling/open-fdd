@@ -57,7 +57,7 @@ test("JS renderRuleSql matches Python sql/fdd/render_rule.py byte-for-byte with 
     pyOut = JSON.parse(execFileSync(pyBin, ["-c", pyScript], { encoding: "utf8" }));
     const ruleTpl = tplRoot.rules[c.ruleId];
     const merged = RT.mergeRuleParams(ruleTpl.controls, { version: 1, params: c.params }, null, c.ruleId);
-    const values = RT.resolvePlaceholders(RT.ruleDefaults(tplRoot, ruleTpl), ruleTpl.controls, merged.effective, merged.overrideKeys, pack.poll_seconds);
+    const values = RT.resolvePlaceholders(RT.ruleDefaults(tplRoot, ruleTpl), ruleTpl.controls, merged.effective, merged.overrideKeys, pack.poll_seconds, c.ruleId);
     let roleLimitsOpt = null;
     if (RL.SWEEP_RULES.includes(c.ruleId)) {
       roleLimitsOpt = {

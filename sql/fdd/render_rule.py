@@ -372,9 +372,9 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
     if 'WEB_CADENCE_SECONDS' in values and 'WEB_ASOF_MARGIN_SECONDS' in values:
         values['WEB_ASOF_BOUND_SECONDS'] = round(values['WEB_CADENCE_SECONDS'] + values['WEB_ASOF_MARGIN_SECONDS'])
     # data_segment breaks in {{> sv_sweep_through_valid}}: silence cap (most sweeps) vs inter-sample gap (SV-RATE).
-    if rule_id == 'SV-RATE':
+    if rule['rule_id'] == 'SV-RATE':
         values['SWEEP_SEGMENT_GAP_SECONDS'] = round(float(values.get('MAX_GAP_HOURS', 1)) * 3600)
-    else:
+    elif rule['rule_id'] in ('SV-RANGE', 'SV-SPIKE'):
         values['SWEEP_SEGMENT_GAP_SECONDS'] = values.get('MAX_SILENCE_SECONDS', 1800)
     sql = load_rule_source(rule['sql_file'])
     if '{{ASSESSABLE_ROLES}}' in sql:

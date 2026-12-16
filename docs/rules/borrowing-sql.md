@@ -106,7 +106,7 @@ Each release tag attaches `open-fdd-rules-<version>.zip` and its `.zip.sha256`. 
 | Timescale | same as PostgreSQL | same; Timescale only supplies `history` |
 | DuckDB | the PostgreSQL pack | In-process (`duckdb>=2.0.1`). Run `sql/fdd/duckdb/duckdb_helpers.sql` (macros; plpgsql does not parse) and `SET TimeZone = 'UTC'`. |
 
-Authored templates in `sql/fdd/postgres/rules/` use `{{TOKEN}}` and `{{> fragment}}` markers; render with `python sql/fdd/render_rule.py FC1` or run `pack-postgres.json`.
+Authored templates in `sql/fdd/postgres/rules/` use {% raw %}`{{TOKEN}}` and `{{> fragment}}`{% endraw %} markers; render with `python sql/fdd/render_rule.py FC1` or run `pack-postgres.json`.
 
 `DATE_TRUNC('hour', timestamp_utc)` follows the session time zone, so always set UTC.
 

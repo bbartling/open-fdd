@@ -22,7 +22,7 @@ const render = (ruleId, params, { stored = false } = {}) => {
   const tpl = tplRoot.rules[ruleId];
   const merged = rt.mergeRuleParams(tpl.controls, params && { version: 1, params }, null, ruleId, tpl.legacy);
   if (!stored) assert.deepEqual(merged.migration, []);
-  const values = rt.resolvePlaceholders(rt.ruleDefaults(tplRoot, tpl), tpl.controls, merged.effective, merged.overrideKeys, pack.poll_seconds);
+  const values = rt.resolvePlaceholders(rt.ruleDefaults(tplRoot, tpl), tpl.controls, merged.effective, merged.overrideKeys, pack.poll_seconds, ruleId);
   return { sql: rt.renderRuleSql(tpl.sql, values, ruleId), merged };
 };
 
