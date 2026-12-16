@@ -1,0 +1,88 @@
+"""Derive ``zone_satisfied_fraction`` for parity (site aggregate, never a generated point).
+
+The FDD hook computes this from VAV ``zone_air_temperature`` samples (``sql/analytics/zone_satisfied_fraction.sql``).
+Parity equipment is one AHU per row with that equipment's own zone sensor, so scope is per ``equipment_id`` with
+``n_zones=1``. Band, gap and ``min_valid_share`` match the hook defaults (``zone_band.default_band``, MAX_GAP_HOURS,
+zoneMinValidShare 0.5). Values are PERCENT 0-100 on the wire, like the hook after load.
+"""
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+from open_fdd.analytics.sql_zone_fraction import DEFAULT_MIN_VALID_SHARE, zone_satisfied_fraction_pandas
+from open_fdd.analytics.zone_band import default_band
+
+_PERCENT_SCALE = 100.0
+
+
+def parity_zone_band() -> tuple[float, float]:
+    """Occupied comfort band (degC, inclusive) used when the site has no saved calendar band."""
+    b = default_band()
+    return b["lo_c"], b["hi_c"]
+
+
+def _zone_samples(equipment_id: str, rows: Iterable[dict[str, Any]]) -> list[tuple[str, int, float]]:
+    out: list[tuple[str, int, float]] = []
+    for row in rows:
+        v = row.get("zone_air_temperature")
+        if v is None:
+            continue
+        try:
+            x = float(v)
+        except (TypeError, ValueError):
+            continue
+        if not (x == x and abs(x) != float("inf")):  # finite
+            continue
+        out.append((equipment_id, int(row["ts"]), x))
+    return out
+
+
+def zone_satisfied_percent_by_ts(
+    equipment_id: str,
+    rows: list[dict[str, Any]],
+    *,
+    step_seconds: int = 300,
+    lo_c: float | None = None,
+    hi_c: float | None = None,
+) -> dict[int, float | None]:
+    """``ts_ms -> PERCENT 0-100 | None`` for one equipment's history rows."""
+    if not rows:
+        return {}
+    if lo_c is None or hi_c is None:
+        lo_c, hi_c = parity_zone_band()
+    grid = sorted({int(r["ts"]) for r in rows})
+    samples = _zone_samples(equipment_id, rows)
+    out = zone_satisfied_fraction_pandas(
+        samples,
+        grid,
+        lo_c,
+        hi_c,
+        ELAPSED_MAX_GAP_SECONDS,
+        n_zones=1,
+        min_valid_share=DEFAULT_MIN_VALID_SHARE,
+    )
+    by_ts: dict[int, float | None] = {}
+    for t_ms, frac in zip(out["t_ms"].tolist(), out["zone_satisfied_fraction"].tolist()):
+        by_ts[int(t_ms)] = None if frac is None else float(frac) * _PERCENT_SCALE
+    return by_ts
+
+
+def apply_zone_satisfied_fraction_to_history(
+    history: list[dict[str, Any]],
+    step_seconds: int = 300,
+) -> list[dict[str, Any]]:
+    """Return a shallow copy of ``history`` with derived ``zone_satisfied_fraction`` on each row."""
+    by_equip: dict[str, list[dict[str, Any]]] = {}
+    for row in history:
+        by_equip.setdefault(str(row["equipment_id"]), []).append(row)
+    derived: dict[str, dict[int, float | None]] = {
+        eid: zone_satisfied_percent_by_ts(eid, rows, step_seconds=step_seconds) for eid, rows in by_equip.items()
+    }
+    out: list[dict[str, Any]] = []
+    for row in history:
+        r = dict(row)
+        eid = str(r["equipment_id"])
+        r["zone_satisfied_fraction"] = derived.get(eid, {}).get(int(r["ts"]))
+        out.append(r)
+    return out

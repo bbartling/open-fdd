@@ -3,6 +3,17 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.1.2 (unreleased)
+
+### Behavior changes
+
+- **Parity `zone_satisfied_fraction` (#2077).** The generator no longer emits `zone_satisfied_fraction` as a history
+  point. The pandas oracle and SQL parity loaders derive it from each equipment's `zone_air_temperature` with
+  `zone_satisfied_fraction_pandas` (hook default band, gap and `min_valid_share`, one zone per AHU). `GENERATOR_VERSION`
+  17 → 18; `parity_hashes.json` republished. SCHED-MOTOR-OFFHRS fault hours on the synthetic datasets may move.
+- **Generator 17 note.** That version renamed the weather sidecar columns to their 223P role names; adapters that still
+  bound the old short names should map to `weather_service_air_temperature` and related roles.
+
 ## 5.1.1 - 2026-12-16 (app) / open-fdd 4.6.1 (PyPI)
 
 ### Upgrade
