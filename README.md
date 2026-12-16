@@ -57,8 +57,10 @@ Contributor-only extras (`test`, `dev`, `release`) are listed on
 [PyPI agent tools](https://bbartling.github.io/open-fdd/pypi-agent-tools.html).
 
 ```bash
-python3 -m pytest tests -q         # includes the pandas == SQL parity tests
+python3 -m pytest tests -q
 ```
+
+That run includes the pandas == SQL parity tests.
 
 Python 3.11 to 3.14. The PyPI package (4.x) is versioned separately from the rules and app releases (5.x).
 
