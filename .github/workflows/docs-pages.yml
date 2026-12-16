@@ -28,6 +28,8 @@ on:
       - "scripts/nf/docs_units.py"
       - "open_fdd/data/**"
       - "scripts/check_pages.py"
+      - "scripts/check_eof_newline.py"
+      - "tests/test_eof_newline.py"
       - "sql/fdd/**"
       - "nf-app/rules/**"
       - "open_fdd/rules/**"
@@ -61,6 +63,8 @@ on:
       - "scripts/nf/docs_units.py"
       - "open_fdd/data/**"
       - "scripts/check_pages.py"
+      - "scripts/check_eof_newline.py"
+      - "tests/test_eof_newline.py"
       - "sql/fdd/**"
       - "nf-app/rules/**"
       - "open_fdd/rules/**"
@@ -115,8 +119,9 @@ jobs:
           python3 scripts/check_skills_sync.py
           python3 scripts/check_agent_spec.py
           python3 scripts/check_parity_coverage.py
+          python3 scripts/check_eof_newline.py
           python3 scripts/release_notes.py --check
-          python3 -m pytest -q tests/test_skills_sync.py tests/test_agent_spec.py tests/test_release_notes.py
+          python3 -m pytest -q tests/test_skills_sync.py tests/test_agent_spec.py tests/test_release_notes.py tests/test_eof_newline.py
 
       - name: Jekyll build
         run: bundle exec jekyll build --trace --strict_front_matter

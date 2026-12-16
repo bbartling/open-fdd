@@ -148,6 +148,7 @@ jobs:
           python3 -m pip install --quiet pandas numpy
           python3 scripts/nf/gen_cookbook.py --check
           python3 scripts/nf/gen_roles_223p.py --check
+          python3 scripts/check_eof_newline.py
 
       - name: RDF export check (slice 6, Oxigraph + rdflib)
         run: |
