@@ -1,7 +1,7 @@
 # Release 5.0.21 cycle ledger
 
 Internal; excluded from the Pages site (`docs/_config.yml` excludes `plans/**`). Procedure:
-`docs/prompts/` (issue validation and closure procedure; excluded from the Pages site).
+`openfdd_agent_spec/` (agent skills and runbooks; excluded from the Pages site).
 
 States: `OPEN -> OWNED -> PR READY -> INDEPENDENTLY VERIFIED -> INTEGRATED -> RELEASED -> CLOSED`.
 Issues stay open after integration (READY FOR RELEASE); Grok posts closure receipts after the default-branch merge.
@@ -256,7 +256,7 @@ Owner C = Claude, G = Grok. "Next" is the next concrete action.
 
 - 5-hour window at 78%: checkpointed instead of starting #1671. Session-only merge sweep scheduled 04:47 local.
 - Opened #1706 (#1636): saved calendar > NF schedule > default on every engine; pandas overnight-shift mask fixed.
-- Resume prompt: `docs/prompts/` (5.0.21 resume checkpoint; excluded from the Pages site).
+- Resume checkpoint: repo `plans/` notes (excluded from the Pages site).
 
 ### 2026-11-18 ~04:50 local (Claude): merge sweep 1
 

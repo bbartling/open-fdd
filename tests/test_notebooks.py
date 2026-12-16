@@ -149,9 +149,11 @@ def test_algorithm_sql_is_compact_with_include_comments():
         assert "{{>" not in alg
         assert "-- include:" in alg
         assert len(alg) < len(str(nb.rule(rid).sql))
-    sweep = str(nb.rule("SV-RANGE").algorithm_sql)
-    assert "{{>" not in sweep
-    assert "PostgreSQL adaptation" not in sweep
+    for rid in ("SV-RANGE", "SV-STALE"):
+        sweep = str(nb.rule(rid).algorithm_sql)
+        assert "{{>" not in sweep
+        assert "{{" not in sweep, rid
+        assert "PostgreSQL adaptation" not in sweep
 
 
 def test_executed_rule_cells_emit_plot_png(gen, tmp_path, monkeypatch):

@@ -24,6 +24,10 @@ def _fmt(value) -> str:
 
 def tunable(rule_id: str) -> bool:
     """False for the sensor sweeps, whose limits are per sensor role."""
+    from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
+
+    if rule_id in ASSESSABLE_ROLES_BY_SWEEP:
+        return False
     return "__OFDD_" not in _data.pack()["rule_tuning_templates"]["rules"][rule_id]["sql"]
 
 
@@ -117,19 +121,91 @@ def _strip_authored_boilerplate(text: str) -> str:
     return "\n".join(out).strip("\n")
 
 
+def _assessable_roles_sql(rule_id: str) -> str:
+    from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
+
+    roles = ASSESSABLE_ROLES_BY_SWEEP[rule_id]
+    return ", ".join("'" + role.replace("'", "''") + "'" for role in roles)
+
+
+def _sweep_band_placeholders(rule_id: str, text: str) -> str:
+    """Fill SV-* band/limit placeholders the pack expands via render_rule (readability for notebooks)."""
+    if "{{" not in text or rule_id not in ("SV-RANGE", "SV-SPIKE", "SV-FLATLINE", "SV-RATE", "SV-STALE"):
+        return text
+    import json
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    import importlib.util
+
+    from open_fdd.rules.sensor_sweep_catalog import load_role_limits
+
+    spec = importlib.util.spec_from_file_location("render_rule", root / "sql/fdd/render_rule.py")
+    render_rule = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(render_rule)
+
+    tuning = json.loads((root / "sql/fdd/tuning_catalog.json").read_text(encoding="utf-8"))
+    rule = next(r for r in tuning["rules"] if r["rule_id"] == rule_id)
+    role_map = json.loads((root / "sql/fdd/role_map.json").read_text(encoding="utf-8"))
+    inverse = {name: role for role, name in role_map.items()}
+    names = json.loads((root / "open_fdd/data/sensor_sweep_roles.json").read_text(encoding="utf-8"))[rule_id]
+    limits = load_role_limits()
+    for key, frag in render_rule._sweep_fragments(rule, limits, inverse, set(names)).items():  # noqa: SLF001
+        text = text.replace("{{" + key + "}}", frag)
+    return text
+
+
+def _collapse_include_preamble(text: str) -> str:
+    """``WITH {{> frag}},`` becomes a preamble comment plus the next CTE (valid SQL for readers)."""
+    text = re.sub(
+        r"WITH\s*\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\},",
+        r"WITH\n-- include: \1\n",
+        text,
+        count=1,
+    )
+    text = _INCLUDE.sub(lambda m: f"-- include: {m.group(1)}", text)
+    return text
+
+
+def _sweep_placeholder_values(rule_id: str, poll_seconds: float = 300.0) -> dict:
+    tpl = _data.pack()["rule_tuning_templates"]
+    rule_tpl = tpl["rules"][rule_id]
+    values = dict(tpl["runtime_defaults"])
+    values.update(rule_tpl.get("internal") or {})
+    cat = _data.tuning().get(rule_id) or {}
+    for key, val in (cat.get("internal_constants") or {}).items():
+        values[key] = val
+    for spec in (cat.get("parameters") or {}).values():
+        ph = spec.get("sql_placeholder")
+        if ph:
+            values[ph] = spec["default"]
+    values["POLL_SECONDS"] = poll_seconds
+    if "CONFIRM_SECONDS" in values:
+        values["CONFIRM_ROWS"] = max(1, math.ceil(values["CONFIRM_SECONDS"] / poll_seconds))
+    for key, value in list(values.items()):
+        if key.endswith("_HOURS") and value and float(value) > 0:
+            prefix = key[:-6]
+            values[prefix + "_SECONDS"] = round(float(value) * 3600)
+    return values
+
+
 def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
     """Authored rule SQL for readers: defaults filled, each ``{{> fragment}}`` is a one-line comment."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
-    text = _INCLUDE.sub(lambda m: f"-- include: {m.group(1)}", raw)
+    text = _collapse_include_preamble(raw)
     if tuning:
         tunable(rule_id)  # validate keys early
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)
         text = _apply_placeholders(text, values, rule_id)
     else:
-        tpl = _data.pack()["rule_tuning_templates"]
-        values = dict(tpl["runtime_defaults"])
-        values.update(tpl["rules"][rule_id].get("internal") or {})
+        values = _sweep_placeholder_values(rule_id, poll_seconds)
+        if "{{ASSESSABLE_ROLES}}" in text:
+            text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
+        text = _sweep_band_placeholders(rule_id, text)
         present = {k: v for k, v in values.items() if "{{" + k + "}}" in text}
         text = _apply_placeholders(text, present, rule_id, strict=False)
     return text + "\n"

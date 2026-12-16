@@ -136,7 +136,14 @@ class Rule:
     def pandas_source(self) -> Source | None:
         """The source of the pandas twin, or None."""
         fn = self.pandas
-        return None if fn is None else Source(inspect.getsource(fn), "python")
+        if fn is None:
+            return None
+        lines = [
+            ln
+            for ln in inspect.getsource(fn).splitlines()
+            if ".attrs" not in ln
+        ]
+        return Source("\n".join(lines), "python")
 
     def side_by_side(self) -> None:
         """SQL algorithm view and the pandas twin in a two-column layout (IPython / Jupyter)."""

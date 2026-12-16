@@ -28,7 +28,7 @@ no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers 
 **Per rule:** polished in-notebook navigation (contents link, scoreboard, then each rule); the fault equation and symbols;
 the **SQL algorithm view** beside the pandas twin (two columns); `compare()` on the **`inject`** profile synthetic data (4 equipment × 7 days, every rule fires for plots); and `image/png` outputs from the parity lane figures.
 
-Shared SQL plumbing stays in [SQL fragment](sql-fragments.html) includes ({% raw %}`{{> …}}`{% endraw %} in the authored file). Notebooks show an **algorithm view** (defaults filled; each include is a `-- include: name` comment). The parity run still executes the expanded pack SQL.
+Shared SQL plumbing lives under `sql/fdd/postgres/fragments/` as {% raw %}`{{> …}}`{% endraw %} includes in each authored rule file (#1943). Notebooks show an **algorithm view** (defaults filled; each include is a `-- include: name` comment). The parity run still executes the expanded pack SQL.
 
 Regenerate locally:
 

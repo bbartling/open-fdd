@@ -212,9 +212,12 @@ def fault_notebook(slug, ids):
     for r in rules:
         cells.append(new_markdown_cell(head_md(r)))
         cells.append(new_code_cell(
-            f'r = nb.rule("{r.id}")\nr.math      # the fault condition, with SI units and defaults\n'
+            f'r = nb.rule("{r.id}")\n'
+            "from IPython.display import display\n"
+            "display(r.math)\n"
             "r.side_by_side()      # SQL algorithm view + pandas twin\n"
-            "res = r.compare(data)      # engines run expanded SQL\nres\n"
+            "res = r.compare(data)      # engines run expanded SQL\n"
+            "display(res)\n"
             "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
         ))
     return new_notebook(cells=cells, metadata=_meta())
@@ -347,7 +350,7 @@ def main() -> int:
             from open_fdd import notebook as nb
 
             print("running every rule once for the index ...", flush=True)
-            data = nb.dataset(equips=EQUIPS, days=DAYS, seed=SEED)
+            data = nb.dataset(equips=EQUIPS, days=DAYS, seed=SEED, profile=PROFILE)
             frame = nb.scoreboard_frame(None, data)
             verdicts = dict(zip(frame["Rule"], frame["Verdict"]))
 
