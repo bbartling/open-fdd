@@ -49,6 +49,8 @@ results = run_all(next(iter(frames.values())))
 Frames contain SI values mapped to Haystack roles. The pandas rules are reference implementations. The production
 engine is SQL. See [parity](rules/parity.html).
 
+`open_fdd.upstream_cause` (#2032) optional post-step: build fault intervals, then `apply_upstream_cause(results, intervals, topology)` (`link_from_model`, `link_from_rdf`, `annotate_results`). Topology/binding semantics: #2076. Ranked chains and leading upstream faults stay open on #2032; NF UI is #1834.
+
 A frame built outside the package, or one without `df.attrs`, needs its equipment context. Pass it explicitly, as
 in `run_all(df, equipment_type="AHU", equipment_id="AHU-1")`; `run_rule` takes the same keywords. Explicit keywords
 win over `df.attrs['equipment_type' | 'equipment_id' | 'site_id' | 'building_id']`, and `df` is not modified.

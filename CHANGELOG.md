@@ -18,6 +18,10 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   (no ingest-conversion aliases; long-form spellings match SQL sensor-sweep gates). Directed parity: `tests/parity/test_binding_precedence_parity.py` (node engines, SPARQL,
   Postgres lane in CI). Docs:
   [Using SQL rules outside Open-FDD](docs/rules/borrowing-sql.md#point-binding-precedence).
+- **Mechanical upstream fault linkage (#2032).** Portable post-step `open_fdd.upstream_cause` walks feeder topology
+  (223P `connectedTo`, Brick `feeds` / `isFedBy`, Haystack plant/air refs) and attaches `upstream_cause` on overlapping
+  downstream faults. Rule SQL and fault hours are unchanged. Topology and binding semantics follow #2076; ranked chains and
+  slightly leading upstream faults remain open scope on #2032. NF plugin surfacing is tracked separately (#1834).
 
 ### Parity
 
