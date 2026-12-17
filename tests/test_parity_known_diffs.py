@@ -23,7 +23,7 @@ def test_unpinned_dataset_is_empty():
 
 
 def test_canonical_dataset_pins_are_sane():
-    pins = expected_deltas("basic/0/8/7")
+    pins = expected_deltas("edge/0/8/7")
     assert pins
     for pin in pins.values():
         assert float(pin["hours"]) >= 0
