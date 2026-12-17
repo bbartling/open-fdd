@@ -132,7 +132,7 @@ def test_sidecar_weather_binding_on_all_configured_engines():
     _assert_rules_on_engines(ds, ("MECH-OAT-1",), _configured_sql_engines(), require_postgres=False, params=RUN_PARAMS)
 
 
-def test_no_run_proof_equipment_skipped_on_both_sides():
+def test_no_run_proof_equipment_not_assessed_on_both_sides():
     """AHU-4 (no run proof): pandas SKIPPED_NO_RUN_PROOF and SQL fault_hours NULL — not a silent PASS."""
     ds = generate(0, 4, 3, "basic")
     rule, eid = "FC4", "AHU-4"
