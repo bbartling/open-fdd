@@ -6,7 +6,7 @@ Test-only exploration on `release/5.1.2`. Shifty `ResultDatabase` is **not** a r
 
 - `open_fdd/ontology_audit/data/shifty_spike/{model.ttl,shapes.ttl}` — fixture export plus SHACL rule shapes for **FC1**, **FC3**, and **VAV-1** (explicit `local:ofddRole` slots, AHU/VAV SPARQL targets). Includes two-site collision equips (`ahu-collision-east` / `ahu-collision-west`).
 - `open_fdd/ontology_audit/shape_maps.py` — refresh SQLite, full-focus-IRI binding compare (with explicit contract rows), DuckDB history bridge from generic `point_series`, shipped **FC1** SQL execution.
-- `tests/test_shifty_shape_maps.py` — nine equip/shape rows, contract gaps, ambiguity, optional-role note, refresh-after-removal, DuckDB FC1 fault-hour parity + ineligible equip.
+- `tests/test_shifty_shape_maps.py` — nine equip/shape rows, contract gaps, ambiguity, optional-role note, same-DB refresh-after-removal, cross-site `ahu-1` FC1 regression (full focus IRI keys), DuckDB FC1 fault-hour parity (bindings read via ATTACH) + ineligible equip.
 - **pyshifty** pin **0.6.0 → 0.7.0** (0.7 ships `shifty.experimental.result_database`).
 
 ## Parity results (spike fixture)

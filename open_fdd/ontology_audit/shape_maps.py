@@ -229,9 +229,14 @@ def catalog_missing_required(
 
 
 def binding_rows_from_map(bindings: Mapping[str, Mapping[str, str | None]], *, by_focus_iri: bool) -> list[tuple[str, str, str | None]]:
+    """Flatten role maps to DuckDB binding rows.
+
+    When ``by_focus_iri`` is true, keys are normalized focus IRIs and are kept as
+    ``equipment_id`` through history grouping and FC1 output (local ids are display-only).
+    """
     rows: list[tuple[str, str, str | None]] = []
     for key, role_map in bindings.items():
-        equip = focus_local_id(key) if by_focus_iri else key
+        equip = normalize_iri(key) if by_focus_iri else key
         for role, ts in role_map.items():
             rows.append((equip, role, ts))
     return rows
@@ -370,6 +375,56 @@ def duckdb_install_pack_helpers(con) -> dict[str, Any]:
     con.execute("SET TimeZone = 'UTC'")
     con.execute(helpers)
     return pack
+
+
+def _duckdb_quote_ident(name: str) -> str:
+    if re.search(r"[^a-zA-Z0-9_]", name):
+        return f'"{name}"'
+    return name
+
+
+def duckdb_load_point_ts_lookup(con, ts_map: Mapping[str, str]) -> None:
+    """Temp lookup from point IRI (normalized) to historian id for shy shape joins."""
+    con.execute("CREATE OR REPLACE TEMP TABLE point_ts_lookup (point_iri VARCHAR, timeseries_id VARCHAR)")
+    seen: set[str] = set()
+    for piri, tid in ts_map.items():
+        norm = normalize_iri(piri)
+        if norm in seen:
+            continue
+        seen.add(norm)
+        con.execute("INSERT INTO point_ts_lookup VALUES (?, ?)", [norm, tid])
+
+
+def duckdb_binding_rows_from_attached_shy(
+    con,
+    shape_table: str,
+    roles: Sequence[str],
+    ts_map: Mapping[str, str],
+    *,
+    shy_catalog: str = "shy",
+) -> list[tuple[str, str, str | None]]:
+    """Read equip/role/timeseries rows from an ATTACHed Shifty SQLite schema via DuckDB."""
+    duckdb_load_point_ts_lookup(con, ts_map)
+    table_ref = f"{shy_catalog}.{_duckdb_quote_ident(shape_table)}"
+    parts: list[str] = []
+    for role in roles:
+        col = _duckdb_quote_ident(role)
+        parts.append(
+            f"""
+            SELECT
+                regexp_replace(trim(CAST(s.focus AS VARCHAR)), '^<|>$', '', 'g') AS equipment_id,
+                '{role}' AS role,
+                l.timeseries_id
+            FROM {table_ref} AS s
+            LEFT JOIN point_ts_lookup AS l
+              ON l.point_iri = regexp_replace(trim(CAST(s.{col} AS VARCHAR)), '^<|>$', '', 'g')
+            WHERE s.{col} IS NOT NULL
+            """
+        )
+    if not parts:
+        return []
+    rows = con.execute(" UNION ALL ".join(parts)).fetchall()
+    return [(str(equip), str(role), str(ts) if ts else None) for equip, role, ts in rows if ts]
 
 
 def duckdb_load_history_from_bindings(

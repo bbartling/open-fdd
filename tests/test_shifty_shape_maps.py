@@ -157,26 +157,51 @@ def test_refresh_after_removing_binding_drops_role(tmp_path):
     )
     edited = tmp_path / "model-trim.ttl"
     edited.write_text(stripped, encoding="utf-8")
-    db1 = sm.refresh_result_database(model_path, shapes, tmp_path / "before.sqlite")
-    db2 = sm.refresh_result_database(edited, shapes, tmp_path / "after.sqlite")
-    c1 = sqlite3.connect(db1)
-    c2 = sqlite3.connect(db2)
+    db_path = tmp_path / "same.sqlite"
+    sm.refresh_result_database(model_path, shapes, db_path)
+    conn = sqlite3.connect(db_path)
+    full_focus = sm.equip_focus_iri("ahu-fc1-full")
+    before = sm.bindings_from_shape_table(
+        conn,
+        sm.RULE_SHAPE_TABLE["FC1"],
+        ["discharge_air_static_pressure"],
+        ts_map=sm.point_timeseries_map(model_path),
+    )
+    assert before[full_focus]["discharge_air_static_pressure"] == "ts-dsp-full"
+    conn.close()
+    sm.refresh_result_database(edited, shapes, db_path)
+    conn = sqlite3.connect(db_path)
     try:
-        full_focus = sm.equip_focus_iri("ahu-fc1-full")
-        before = sm.bindings_from_shape_table(
-            c1, sm.RULE_SHAPE_TABLE["FC1"], ["discharge_air_static_pressure"], ts_map=sm.point_timeseries_map(model_path)
-        )
         after = sm.bindings_from_shape_table(
-            c2,
+            conn,
             sm.RULE_SHAPE_TABLE["FC1"],
             ["discharge_air_static_pressure"],
             ts_map=sm.point_timeseries_map(edited),
         )
-        assert before[full_focus]["discharge_air_static_pressure"] == "ts-dsp-full"
         assert after[full_focus]["discharge_air_static_pressure"] is None
     finally:
-        c1.close()
-        c2.close()
+        conn.close()
+
+
+def test_fc1_cross_site_same_local_id_no_false_merge():
+    """Complementary site bindings must not merge on local equip id (Codex #2096)."""
+    duckdb = pytest.importorskip("duckdb")
+    site_a = "urn:site-a/ahu-1"
+    site_b = "urn:site-b/ahu-1"
+    bindings = [
+        (site_a, "discharge_air_static_pressure", "ts-dsp-full"),
+        (site_b, "discharge_air_static_pressure_setpoint", "ts-dsp-sp-full"),
+        (site_b, "supply_fan_speed_command", "ts-vfd-full"),
+    ]
+    series = sm.spike_fc1_point_series(fault=True)
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    sm.duckdb_load_history_from_bindings(con, bindings, series)
+    hours = sm.duckdb_fc1_fault_hours(con)
+    con.close()
+    assert set(hours) == {site_a, site_b}
+    assert hours[site_a] is None
+    assert hours[site_b] is None
 
 
 def test_duckdb_fc1_end_to_end_from_shifty_bindings(tmp_path):
@@ -185,31 +210,34 @@ def test_duckdb_fc1_end_to_end_from_shifty_bindings(tmp_path):
 
     model_path, shapes = sm.spike_data_paths()
     model = read_turtle(model_path)
-    conn_sqlite, db_path, ts_map, _, _ = _open_spike_db(tmp_path)
+    db_path = sm.refresh_result_database(model_path, shapes, tmp_path / "spike.sqlite")
+    ts_map = sm.point_timeseries_map(model_path)
     table = sm.RULE_SHAPE_TABLE["FC1"]
     rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
     required = list(rule.get("required_roles") or [])
     cat = sm.catalog_rule_bindings(model, "FC1")
-    shy = sm.bindings_from_shape_table(conn_sqlite, table, required, ts_map=ts_map)
-    conn_sqlite.close()
 
     series = sm.spike_fc1_point_series(fault=True)
     catalog_rows = sm.binding_rows_from_map(
         {sm.equip_focus_iri(e): v for e, v in cat.items()},
         by_focus_iri=True,
     )
-    shy_rows = sm.binding_rows_from_map(shy, by_focus_iri=True)
 
     con = duckdb.connect()
-    pack = sm.duckdb_install_pack_helpers(con)
+    sm.duckdb_install_pack_helpers(con)
     con.execute(f"ATTACH '{db_path}' AS shy (TYPE sqlite, READ_ONLY)")
+    with pytest.raises(duckdb.CatalogException):
+        sm.duckdb_binding_rows_from_attached_shy(con, table, required, ts_map, shy_catalog="not_attached")
+    shy_rows = sm.duckdb_binding_rows_from_attached_shy(con, table, required, ts_map)
     sm.duckdb_load_history_from_bindings(con, catalog_rows, series)
     baseline = sm.duckdb_fc1_fault_hours(con)
     sm.duckdb_load_history_from_bindings(con, shy_rows, series)
     shifty_hours = sm.duckdb_fc1_fault_hours(con)
     con.close()
 
-    assert baseline["ahu-fc1-full"] is not None and baseline["ahu-fc1-full"] > 0
-    assert shifty_hours["ahu-fc1-full"] == pytest.approx(baseline["ahu-fc1-full"], abs=0.02)
-    assert shifty_hours["ahu-fc1-missing"] is None
-    assert baseline["ahu-fc1-missing"] is not None and baseline["ahu-fc1-missing"] >= 0
+    full = sm.equip_focus_iri("ahu-fc1-full")
+    missing = sm.equip_focus_iri("ahu-fc1-missing")
+    assert baseline[full] is not None and baseline[full] > 0
+    assert shifty_hours[full] == pytest.approx(baseline[full], abs=0.02)
+    assert shifty_hours[missing] is None
+    assert baseline[missing] is not None and baseline[missing] >= 0
