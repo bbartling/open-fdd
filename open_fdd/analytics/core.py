@@ -1647,6 +1647,18 @@ def _mech_oat_sql_bin(oat_c: float) -> tuple[int, str]:
     return len(edges), labels[-1]
 
 
+def _mech_oat_label_for_bin_start(bin_start: int) -> str:
+    """Label for a bucket index (same lookup as ``_mech_oat_sql_bin``)."""
+    edges = MECH_OAT_BIN_EDGES_C
+    if bin_start == 0:
+        probe = float(edges[0]) - 1.0
+    elif bin_start < len(edges):
+        probe = (float(edges[bin_start - 1]) + float(edges[bin_start])) / 2.0
+    else:
+        probe = float(edges[-1]) + 1.0
+    return _mech_oat_sql_bin(probe)[1]
+
+
 def _mech_mask_durations(mask: pd.Series, nominal_seconds: float) -> tuple[pd.Series, pd.Series]:
     """Full interval durations on the mask timeline and on flags (coverage uses all durations)."""
     aligned_mask = mask.groupby(level=0).max().sort_index().fillna(False).astype(bool)
@@ -1744,15 +1756,10 @@ def _bin_runtime_rows(
     coverage_pct = round(100.0 * valid_elapsed / span, 2) if span > 0 else 0.0
     rows: list[dict[str, Any]] = []
     if metric:
-        tmp = pd.DataFrame(
-            {
-                "bin_key": [_mech_oat_sql_bin(float(v))[1] for v in oat_np],
-                "bin_start": [_mech_oat_sql_bin(float(v))[0] for v in oat_np],
-                "seconds": sec_np,
-            }
-        )
-        for (bin_key, b_start), g in tmp.groupby(["bin_key", "bin_start"], sort=False):
-            hours = float(g["seconds"].sum() / 3600.0)
+        by_start = _seconds_in_oat_bins_si(oat_np, sec_np)
+        for b_start in sorted(by_start):
+            hours = float(by_start[b_start] / 3600.0)
+            bin_key = _mech_oat_label_for_bin_start(b_start)
             rows.append(
                 {
                     "equipment_id": equipment_id,

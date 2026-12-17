@@ -198,7 +198,8 @@ def test_textbook_mech_pandas_helpers_on_bin_runtime_path():
     durs, on = _mech_mask_durations(mask, 300.0)
     oat_c, sec = _mech_oat_run_seconds_si(durs, on, oat, oat_needs_f_to_c=False)
     assert sec.size > 0
-    assert _seconds_in_oat_bins_si(oat_c, sec)
+    by_bin = _seconds_in_oat_bins_si(oat_c, sec)
+    assert by_bin
     rows = _bin_runtime_rows(
         equipment_id="eq1",
         source="eq1 (proof)",
@@ -212,6 +213,7 @@ def test_textbook_mech_pandas_helpers_on_bin_runtime_path():
         unit_system="metric",
     )
     assert rows and sum(r["runtime_hours"] for r in rows) > 0
+    assert sum(r["runtime_hours"] for r in rows) == round(sum(by_bin.values()) / 3600.0, 2)
 
 
 def test_textbook_zone_pandas_source_shows_coverage_fraction():
