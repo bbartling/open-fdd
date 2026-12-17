@@ -63,7 +63,6 @@ function renderFddList(entries) {
         ${e.reason ? `<span class="fdd-reason">${esc(e.reason)}</span>` : ""}
       </button>
       ${e.correlation ? `<details class="fdd-symptom"><summary>${esc(fddSymptomText(e.correlation))}</summary>${e.correlation.causes.map((c) => `<p>${esc(c.rule_id)} on ${esc(c.role)}${c.series_id ? ` (${esc(c.series_id)})` : ""}</p>`).join("")}</details>` : ""}
-      ${e.upstreamCause ? `<details class="fdd-symptom"><summary>${esc(fddUpstreamCauseText(e.upstreamCause))}</summary>${e.upstreamCause.causes.map((c) => `<p>${esc(c.rule_id)} on ${esc(c.equipment_id)}${c.subject_point_id ? ` (${esc(c.subject_point_id)})` : ""}</p>`).join("")}</details>` : ""}
       <div class="fdd-slot"></div></div>`).join("")
     || `<p class="sub">${!tabEquip() ? "Pick an equipment to see its rules." : fddView.filter ? `No ${esc(FDD_STATUS_LABELS[fddView.filter].toLowerCase())} rules on this equipment.` : "No faults or data problems on this equipment. Use show all for metric, passing and skipped rules."}</p>`;
   const openItem = shown.find(isOpen);

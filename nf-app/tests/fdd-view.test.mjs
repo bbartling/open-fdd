@@ -31,17 +31,6 @@ test("statuses: fault, pass, skipped (no run proof, missing inputs, meter data),
   assert.deepEqual([of(row("H"), null).status, of(row("H"), null).reason], ["insufficient", "no result written yet"]);
 });
 
-test("mechanical upstream_cause stays a fault and explains overlapping upstream equipment", () => {
-  const of = (r, p) => get("fddEntryOf")(r, p);
-  const link = JSON.stringify({
-    kind: "mechanical_upstream",
-    causes: [{ equipment_id: "ahu-1", rule_id: "FC6", subject_point_id: null, overlap_start: "2026-01-05T00:00:00Z", overlap_end: "2026-01-05T01:00:00Z" }],
-  });
-  const downstream = of(row("ZONE-TEMP-SP"), result(3, { fddStatus: "fault", fddUpstreamCause: link }));
-  assert.equal(downstream.status, "fault");
-  assert.match(get("fddUpstreamCauseText")(downstream.upstreamCause), /FC6 on ahu-1/);
-});
-
 test("a secondary symptom stays a fault, stays on screen, and sorts after a sensor fault with fewer hours", () => {
   const of = (r, p) => get("fddEntryOf")(r, p);
   const link = JSON.stringify({

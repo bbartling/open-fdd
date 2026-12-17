@@ -6,6 +6,10 @@ and Haystack ``airRef`` / ``chilledWaterRef`` / ``hotWaterRef`` from an NF model
 from downstream toward upstream. When a downstream fault interval overlaps an active upstream
 fault interval on a feeder, the downstream result gets ``upstream_cause`` naming the upstream
 equipment, optional subject point, and rule id. Fault hours and timelines are not modified.
+
+Open on #2032: ranked multi-hop cause chains and upstream faults that start slightly before the
+downstream window. Equipment/point binding and sidecar rules are normative in #2076
+(``sql/fdd/input_contract.json``). NF plugin surfacing is out of scope for the portable core (#1834).
 """
 
 from __future__ import annotations
@@ -293,6 +297,7 @@ def annotate_results(results: Sequence[Mapping[str, Any]], links: Sequence[Mappi
     out: list[dict[str, Any]] = []
     for result in results:
         copied = dict(result)
+        copied.pop("upstream_cause", None)
         series = result.get("subject_point_id") or result.get("series_id") or ""
         payload = upstream_cause_payload(
             by_key.get(
@@ -308,6 +313,35 @@ def annotate_results(results: Sequence[Mapping[str, Any]], links: Sequence[Mappi
             copied["upstream_cause"] = payload
         out.append(copied)
     return out
+
+
+def apply_upstream_cause(
+    results: Sequence[Mapping[str, Any]],
+    intervals: Sequence[Mapping[str, Any]],
+    topology: Any | None = None,
+    catalog: Mapping[str, Any] | None = None,
+    *,
+    site_id: str | None = None,
+    assume_single_feeder: bool = True,
+) -> list[dict[str, Any]]:
+    """Optional post-rule step: link fault intervals through feeder topology, then annotate results.
+
+    When ``topology`` is ``None``, no links are computed and any stale ``upstream_cause`` on a result is cleared.
+    Pass an RDF/Turtle source, :class:`~rdflib.Graph`, :class:`~open_fdd.rca.graph.TopologyGraph`, or an NF model dict.
+    """
+    if topology is None:
+        links: list[dict[str, Any]] = []
+    elif isinstance(topology, Mapping) and "equips" in topology:
+        links = link_from_model(intervals, topology, catalog, assume_single_feeder=assume_single_feeder)
+    else:
+        links = link_from_rdf(
+            intervals,
+            topology,
+            catalog,
+            site_id=site_id,
+            assume_single_feeder=assume_single_feeder,
+        )
+    return annotate_results(results, links)
 
 
 def proof_nodes_from_rdf(source: Any, catalog: Mapping[str, Any] | None = None) -> list[ProofNode]:

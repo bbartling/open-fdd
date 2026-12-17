@@ -96,6 +96,54 @@ def test_sensor_sweep_series_id_round_trip():
     assert annotated[0]["upstream_cause"]["causes"][0]["subject_point_id"] == "pt-dat"
 
 
+def test_annotate_results_clears_stale_upstream_cause_when_links_empty():
+    from open_fdd.upstream_cause import annotate_results, link_from_rdf
+
+    intervals = [
+        _interval("ahu-1", "FC6", 1000.0, 2000.0),
+        _interval("vav-1", "ZONE-TEMP-SP", 1500.0, 2500.0),
+    ]
+    links = link_from_rdf(intervals, FIXTURE_TTL)
+    stale = {
+        "equipment_id": "vav-1",
+        "rule_id": "ZONE-TEMP-SP",
+        "fault_hours": 0.28,
+        "status": "FAULT",
+        "upstream_cause": {"kind": "mechanical_upstream", "causes": [{"equipment_id": "ahu-1", "rule_id": "FC6"}]},
+    }
+    refreshed = annotate_results([stale], [])
+    assert "upstream_cause" not in refreshed[0]
+    assert refreshed[0]["fault_hours"] == 0.28
+    assert refreshed[0]["status"] == "FAULT"
+    again = annotate_results([dict(stale)], links)
+    assert again[0]["upstream_cause"]["causes"][0]["equipment_id"] == "ahu-1"
+
+
+def test_apply_upstream_cause_without_topology_clears_annotation():
+    from open_fdd.upstream_cause import apply_upstream_cause
+
+    results = [{"equipment_id": "vav-1", "rule_id": "ZONE-TEMP-SP", "upstream_cause": {"kind": "mechanical_upstream", "causes": []}}]
+    out = apply_upstream_cause(results, [_interval("vav-1", "ZONE-TEMP-SP", 0, 10)], topology=None)
+    assert "upstream_cause" not in out[0]
+
+
+def test_apply_upstream_cause_end_to_end_with_rdf():
+    from open_fdd.upstream_cause import apply_upstream_cause
+
+    intervals = [
+        _interval("ahu-1", "FC6", 1000.0, 2000.0),
+        _interval("vav-1", "ZONE-TEMP-SP", 1500.0, 2500.0),
+    ]
+    results = [
+        {"equipment_id": "ahu-1", "rule_id": "FC6", "fault_hours": 0.28},
+        {"equipment_id": "vav-1", "rule_id": "ZONE-TEMP-SP", "fault_hours": 0.28},
+    ]
+    out = apply_upstream_cause(results, intervals, FIXTURE_TTL)
+    assert "upstream_cause" not in out[0]
+    assert out[1]["upstream_cause"]["causes"][0]["rule_id"] == "FC6"
+    assert out[1]["fault_hours"] == 0.28
+
+
 def test_nf_model_feeders_without_full_223p_connections():
     from open_fdd.upstream_cause import link_from_model
 

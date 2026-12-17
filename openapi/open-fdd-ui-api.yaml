@@ -683,15 +683,6 @@ components:
           oneOf:
             - type: "null"
             - $ref: "#/components/schemas/FaultCorrelation"
-        upstream_cause:
-          description: |
-            Present when this fault interval overlaps an active fault on upstream equipment connected by
-            223P/Brick/Haystack feeder topology (`feeds`, `connectedTo`, `airRef`, and related refs).
-            The downstream fault stays visible; this only names the overlapping upstream mechanical fault.
-            Omitted when there is no overlap or no topology graph is available.
-          oneOf:
-            - type: "null"
-            - $ref: "#/components/schemas/MechanicalUpstreamCause"
       example:
         equipment_id: ahu-1
         rule_id: FC1
@@ -737,38 +728,6 @@ components:
           type: array
           minItems: 1
           items: { $ref: "#/components/schemas/FaultCorrelationCause" }
-
-    MechanicalUpstreamCauseItem:
-      type: object
-      additionalProperties: false
-      required: [equipment_id, rule_id, overlap_start, overlap_end]
-      properties:
-        equipment_id:
-          type: string
-          minLength: 1
-          description: Upstream equipment the feeder graph names.
-        rule_id:
-          type: string
-          minLength: 1
-          description: The upstream rule that was active during the overlap.
-        subject_point_id:
-          type: [string, "null"]
-          description: Per-sensor upstream rule subject, or null for equipment-level results.
-        overlap_start: { $ref: "#/components/schemas/Timestamp" }
-        overlap_end: { $ref: "#/components/schemas/Timestamp" }
-
-    MechanicalUpstreamCause:
-      type: object
-      additionalProperties: false
-      required: [kind, causes]
-      properties:
-        kind:
-          type: string
-          const: mechanical_upstream
-        causes:
-          type: array
-          minItems: 1
-          items: { $ref: "#/components/schemas/MechanicalUpstreamCauseItem" }
 
     RuleInput:
       type: object
