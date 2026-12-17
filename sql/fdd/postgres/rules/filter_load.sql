@@ -1,21 +1,4 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- filter_load.sql — AHU filter loading / fouling (#1783), applied by bound roles (never by equipment names).
---
--- Path per equipment, the first one with data:
---   filter_air_pressure_delta:  filter differential pressure above DP_DIRTY (Pa) with the fan on and, where discharge_air_volume_flow_rate is bound,
---               airflow known and >= FLOW_FRAC x the series' own 90th percentile airflow (fan-on samples), so a
---               start-up spike at low flow is not a fault. A reading outside 0-2500 Pa is a sensor problem (SV-RANGE /
---               SV-FLATLINE), not a filter fault: that sample is never a fault here.
---   fan_effort: no filter DP; supply_fan_electric_power and discharge_air_volume_flow_rate both bound. Advisory, like with like: fan effort (kW per L/s)
---               rises with airflow on a clean filter, so each fan-on sample at airflow >= FLOW_FRAC x the 90th
---               percentile falls in an airflow bin (0.1-wide fractions of that percentile, 12 and up as one bin) and
---               is a fault when its effort > EFFORT_RATIO x the 10th percentile effort of its own bin. A bin needs
---               1 h of samples to be judged; under 4 h in judged bins -> 'insufficient_baseline' (not assessed).
--- filter_path names the path; assessment is 'assessed' on either path.
--- Neither path -> assessment 'no_filter_inputs': fault_hours NULL, covered_hours 0 (never a silent pass).
--- Percentiles are the lowest value whose 1-based rank r satisfies r x 10 >= n x k (portable; no PERCENTILE_CONT).
--- Run-proof gated like the other air-side rules (#1608).
+-- FILTER-LOAD: filter DP or fan-effort baseline path (#1783); run-proof gated.
 WITH {{> run_proof_rp_status}},
 h AS (
   SELECT

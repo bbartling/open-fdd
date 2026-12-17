@@ -1,23 +1,5 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- sched_motor_offhrs.sql — Motor running outside occupancy while the zones are already satisfied (SCHED-MOTOR-OFFHRS)
--- Raw fault at a sample: occupancy_status is unoccupied (<= 0.05) AND zone_satisfied_fraction >= ZONE_SAT_FRACTION AND the
--- motor is proven ON.
---   * zone_satisfied_fraction is a site-derived input, never a point: the FDD hook computes the share of VAV zones whose
---     zone_air_temperature is inside the shared zone band (sql/analytics/zone_satisfied_fraction.sql; per feeding AHU for an
---     air handler, site-wide for plant motors) and writes it as PERCENT 0-100 like every ratio role. ZONE_SAT_FRACTION is a
---     fraction (0.5 = half of the zones).
---   * Motor proof is the ranked run-proof list of sql/fdd/run_proof.json: the first non-NULL status (on when > 0.05) wins over
---     the commands (on when > 0.5). A sample with no proof is UNKNOWN, never a proven OFF. Only the equipment's OWN proof
---     roles count here; feeder proof (run_proof tier 2) is not used.
---   * Occupancy: a NULL occupancy_status is unknown. Any non-NULL value that is not a recognised unoccupied label or a number
---     <= 0.05 (including an unrecognised string) is treated as OCCUPIED, so it is assessed and never a fault; this matches
---     the other SCHED rules.
---   * A sample is assessed only when occupancy_status, zone_satisfied_fraction and the proof are all known (NULL); an
---     unassessed sample is not fault time, not covered time, and it breaks confirmation.
---   * The threshold compare carries a 1e-9 tolerance on the percent value so 30.0 >= 100 * 0.3 holds despite float rounding.
--- Elapsed hours: the SCHED-1 tail (forward hold, a gap longer than MAX_GAP_HOURS is unknown, CONFIRM_SECONDS streaks).
-WITH base AS (
+-- SCHED-MOTOR-OFFHRS: motor ON while unoccupied and zones satisfied (zone_satisfied_fraction from hook).
+WITH motor_inputs AS (
   SELECT
     equipment_id,
     timestamp_utc,
@@ -45,7 +27,7 @@ WITH base AS (
     zone_satisfied_fraction
   FROM history
 ),
-rated AS (
+base AS (
   SELECT
     equipment_id,
     timestamp_utc,
@@ -55,36 +37,9 @@ rated AS (
       WHEN on_bit = 1 AND unocc = 1 AND zone_satisfied_fraction >= 100.0 * {{ZONE_SAT_FRACTION}} - 1e-9 THEN 1
       ELSE 0
     END AS INT) AS raw_fault
-  FROM base
+  FROM motor_inputs
 ),
-elapsed_hold AS (
-  -- Forward sample-and-hold. A gap longer than MAX_GAP_HOURS is unknown:
-  -- it is not fault time, not covered time, and it breaks confirmation.
-  -- The last sample has no forward interval.
-  SELECT
-    stepped.*,
-    CASE
-      WHEN stepped.dt_seconds IS NULL
-        OR stepped.dt_seconds <= 0.0
-        OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
-      THEN 0.0
-      ELSE stepped.dt_seconds
-    END AS held_seconds,
-    CASE
-      WHEN stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0) THEN 1
-      ELSE 0
-    END AS gap_after
-  FROM (
-    SELECT
-      src.*,
-      EXTRACT(EPOCH FROM (
-        LEAD(src.timestamp_utc) OVER (
-          PARTITION BY src.equipment_id ORDER BY src.timestamp_utc
-        ) - src.timestamp_utc
-      )) AS dt_seconds
-    FROM rated src
-  ) stepped
-),
+{{> elapsed_hold}},
 {{> confirm_streak}},
 final AS (
   SELECT
