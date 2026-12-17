@@ -159,9 +159,23 @@ def test_sv_stale_stale_after_hours_tuning_renders_seconds():
         nb.rule("SV-RANGE", tuning={"confirm_min": 1})
 
 
+def test_textbook_pilot_algorithm_sql_keeps_authored_includes():
+    """Textbook fault pilots show short authored SQL in notebooks, not fully expanded SQL."""
+    from open_fdd import notebook as nb
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
+    for rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        alg = str(nb.rule(rid).algorithm_sql)
+        assert "{{>" in alg, rid
+        assert "elapsed_hold AS (" not in alg, rid
+        py = str(nb.rule(rid).pandas_source)
+        assert "textbook_plumbing" not in py, rid
+
+
 def test_algorithm_sql_expands_fragments_without_markers():
     """Notebooks show runnable algorithm SQL: includes expanded, no template markers (#2036)."""
     from open_fdd import notebook as nb
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
 
     for rid in ("FC15", "FCU-CLG-COIL"):
         alg = str(nb.rule(rid).algorithm_sql)
@@ -190,7 +204,11 @@ def test_every_algorithm_sql_parses_in_duckdb():
     adapter.load(ds)
     conn = adapter._conn
     fails = []
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
     for rid in _data.rule_ids():
+        if rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+            continue
         sql = str(nb.rule(rid).algorithm_sql).strip().rstrip(";")
         try:
             conn.execute(f"EXPLAIN {sql}")

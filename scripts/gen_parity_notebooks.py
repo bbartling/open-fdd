@@ -215,11 +215,18 @@ def fault_notebook(slug, ids):
     ]
     for r in rules:
         cells.append(new_markdown_cell(head_md(r)))
+        expanded_sql_cell = ""
+        if r.id in ("ECON-1", "FC7", "CHW-1"):
+            expanded_sql_cell = (
+                'display(HTML("<p><strong>Expanded SQL</strong> (what engines execute)</p>"))\n'
+                "display(r.sql)\n"
+            )
         cells.append(new_code_cell(
             f'r = nb.rule("{r.id}")\n'
-            "from IPython.display import display\n"
+            "from IPython.display import display, HTML\n"
             "display(r.math)\n"
-            "r.side_by_side()      # SQL algorithm view + pandas twin\n"
+            "r.side_by_side()      # short authored SQL + inline pandas twin\n"
+            f"{expanded_sql_cell}"
             "res = r.compare(data)      # engines run expanded SQL\n"
             "display(res)\n"
             "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"

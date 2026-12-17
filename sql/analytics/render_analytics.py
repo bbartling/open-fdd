@@ -13,7 +13,7 @@ LOADER_FILES = (
     "zsf_asof_plumbing.sql",
     "mwr_src_chosen_series.sql",
     "mwr_week_occ_slots.sql",
-    "mwr_oat_weekly_tail.sql",
+    "mwr_oat_carry.sql",
     "mech_bins_plumbing.sql",
     "mech_bins_oat_binned.sql",
     "mech_bins_final_select.sql",

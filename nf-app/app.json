@@ -51,7 +51,7 @@
     "/rules/analytics/fragments/mech_bins_final_select.sql": "rules/analytics/fragments/mech_bins_final_select.sql",
     "/rules/analytics/fragments/mech_bins_oat_binned.sql": "rules/analytics/fragments/mech_bins_oat_binned.sql",
     "/rules/analytics/fragments/mech_bins_plumbing.sql": "rules/analytics/fragments/mech_bins_plumbing.sql",
-    "/rules/analytics/fragments/mwr_oat_weekly_tail.sql": "rules/analytics/fragments/mwr_oat_weekly_tail.sql",
+    "/rules/analytics/fragments/mwr_oat_carry.sql": "rules/analytics/fragments/mwr_oat_carry.sql",
     "/rules/analytics/fragments/mwr_src_chosen_series.sql": "rules/analytics/fragments/mwr_src_chosen_series.sql",
     "/rules/analytics/fragments/mwr_week_occ_slots.sql": "rules/analytics/fragments/mwr_week_occ_slots.sql",
     "/rules/analytics/fragments/zsf_asof_plumbing.sql": "rules/analytics/fragments/zsf_asof_plumbing.sql",

@@ -14,7 +14,26 @@ counted AS (
               THEN x.dt_ms ELSE 0 END AS on_ms
   FROM series x
 ),
-{{> mwr_oat_weekly_tail}}
+{{> mwr_oat_carry}},
+weekly AS (
+SELECT equipment_id,
+       role AS signal,
+       family AS motor_family,
+       week_ms AS week_start_ms,
+       SUM(on_ms) / 3600000.0 AS run_hours,
+       COUNT(*) AS n_samples,
+       CASE WHEN MAX(t) - MIN(t) < 518400000 THEN 1 ELSE 0 END AS partial_week,
+       AVG(CASE WHEN on_ms > 0 AND oat IS NOT NULL AND t - oat_t <= {max_gap_ms} THEN oat END) AS avg_oat_c,
+       CASE WHEN {use_occ} = 1 THEN SUM(CASE WHEN occ_flag = 1 THEN on_ms ELSE 0 END) / 3600000.0 END AS in_hours
+FROM carried
+WHERE src = 2
+GROUP BY equipment_id, role, family, week_ms
+HAVING SUM(on_ms) > 0
+),
+capped AS (
+  SELECT w.*, MAX(week_start_ms) OVER (PARTITION BY equipment_id, motor_family) AS last_week_ms
+  FROM weekly w
+)
 SELECT equipment_id, signal, motor_family, week_start_ms, run_hours, n_samples, partial_week, avg_oat_c, in_hours
 FROM capped
 WHERE week_start_ms > last_week_ms - {cap_ms}

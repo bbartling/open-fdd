@@ -112,6 +112,7 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/plant_chw_proof_h.sql',
     f'{FRAGMENTS_REL}/plant_proof_on_chw.sql',
     f'{FRAGMENTS_REL}/plant_startup_holdoff_proof.sql',
+    f'{FRAGMENTS_REL}/textbook_startup_fan.sql',
     f'{FRAGMENTS_REL}/textbook_confirm_tail.sql',
     f'{FRAGMENTS_REL}/textbook_econ1_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc7_operating.sql',
@@ -136,30 +137,30 @@ def _fragment_sql(path):
     return ''.join(lines[i:]).rstrip('\n')
 
 def _expand_includes(text, source_name):
-    """Replace each {{> fragment}} with the fragment body. Fragments may not include other fragments."""
-    out, pos = [], 0
-    for match in _INCLUDE_MARKER_RE.finditer(text):
-        out.append(text[pos:match.start()])
-        marker = match.group(0)
-        name = marker[3:-2].strip()  # between '{{>' and '}}'
-        if not _INCLUDE_NAME_RE.fullmatch(name):
-            raise ValueError(f'malformed include {marker!r} in {source_name}')
-        if name in GENERATED_HOLD_FRAGMENTS:
-            body = GENERATED_HOLD_FRAGMENTS[name]()
-        else:
-            path = FRAGMENTS_DIR / f'{name}.sql'
-            if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
-                raise ValueError(f'unknown fragment {name!r} included from {source_name}')
-            body = _fragment_sql(path)
-        if _INCLUDE_MARKER_RE.search(body) or '{{>' in body:
-            raise ValueError(f'nested include in fragment {name!r} (included from {source_name})')
-        out.append(body)
-        pos = match.end()
-    out.append(text[pos:])
-    result = ''.join(out)
-    if '{{>' in result:
-        raise ValueError(f'unclosed or leftover include marker in {source_name}')
-    return result
+    """Replace each ``{{> fragment}}`` with the fragment body (iterative, bounded depth)."""
+    result = text
+    for _ in range(32):
+        if "{{>" not in result:
+            return result
+        out, pos = [], 0
+        for match in _INCLUDE_MARKER_RE.finditer(result):
+            out.append(result[pos : match.start()])
+            marker = match.group(0)
+            name = marker[3:-2].strip()  # between '{{>' and '}}'
+            if not _INCLUDE_NAME_RE.fullmatch(name):
+                raise ValueError(f"malformed include {marker!r} in {source_name}")
+            if name in GENERATED_HOLD_FRAGMENTS:
+                body = GENERATED_HOLD_FRAGMENTS[name]()
+            else:
+                path = FRAGMENTS_DIR / f"{name}.sql"
+                if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
+                    raise ValueError(f"unknown fragment {name!r} included from {source_name}")
+                body = _fragment_sql(path)
+            out.append(body)
+            pos = match.end()
+        out.append(result[pos:])
+        result = "".join(out)
+    raise ValueError(f"too many include expansion passes in {source_name}")
 
 # outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather
 # series does (history column, or a weather-table sample that as-of joins a history row of this

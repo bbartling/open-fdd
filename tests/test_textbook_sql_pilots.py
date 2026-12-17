@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 sys.path.insert(0, str(ROOT / "sql" / "fdd"))
 sys.path.insert(0, str(ROOT / "sql" / "analytics"))
 import render_analytics  # noqa: E402
@@ -25,6 +26,10 @@ PILOT_ANALYTICS = (
     "motor_weekly_runtime.sql",
     "mech_cooling_oat_bins.sql",
 )
+
+
+def _fixture_doc() -> dict:
+    return json.loads(FIXTURES.read_text(encoding="utf-8"))
 
 
 def _expanded_fault(rule: str) -> list[str]:
@@ -156,33 +161,16 @@ def _expanded_analytics(name: str, raw: str) -> list[str]:
 
 
 @pytest.mark.parametrize("rule", PILOT_RULES)
-def test_pilot_expanded_sql_unchanged_vs_release(rule: str):
-    release = subprocess.check_output(
-        ["git", "show", f"origin/release/5.1.2:sql/fdd/postgres/rules/{rule}"],
-        text=True,
-        cwd=ROOT,
-    )
-    tmp = render_rule.RULES_DIR / "_textbook_parity_probe.sql"
-    tmp.write_text(release, encoding="utf-8")
-    try:
-        old = _expanded_fault("_textbook_parity_probe.sql")
-    finally:
-        tmp.unlink(missing_ok=True)
-    new = _expanded_fault(rule)
-    assert old == new, f"{rule}: expanded SQL must match release/5.1.2 (parity)"
+def test_pilot_expanded_sql_matches_pinned_baseline(rule: str):
+    expected = _fixture_doc()["fault"][rule]
+    assert _expanded_fault(rule) == expected, f"{rule}: expanded SQL must match pinned baseline"
 
 
 @pytest.mark.parametrize("name", PILOT_ANALYTICS)
-def test_analytics_pilot_expanded_sql_unchanged_vs_release(name: str):
-    release = subprocess.check_output(
-        ["git", "show", f"origin/release/5.1.2:sql/analytics/{name}"],
-        text=True,
-        cwd=ROOT,
-    )
+def test_analytics_pilot_expanded_sql_matches_pinned_baseline(name: str):
+    expected = _fixture_doc()["analytics"][name]
     new_raw = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
-    old = _expanded_analytics(name, release)
-    new = _expanded_analytics(name, new_raw)
-    assert old == new, f"{name}: expanded SQL must match release/5.1.2 (parity)"
+    assert _expanded_analytics(name, new_raw) == expected, f"{name}: expanded SQL must match pinned baseline"
 
 
 def test_authored_line_check_script_passes():
