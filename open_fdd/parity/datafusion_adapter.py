@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Any, Sequence
 
+from open_fdd.parity.datafusion_dialect import prepare_datafusion_session, rewrite_rule_sql_for_datafusion
 from open_fdd.parity.datafusion_helpers import register_fdd_helpers
 from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
 from open_fdd.parity.duckdb_adapter import PACK_PG_PATH, _cell_value, _peak_rss_mb, _table_columns
@@ -98,6 +99,7 @@ class DataFusionAdapter:
         self._pack = json.loads(self.pack_path.read_text(encoding="utf-8"))
         self._ctx = SessionContext()
         register_fdd_helpers(self._ctx)
+        prepare_datafusion_session(self._ctx)
 
         t0 = time.time()
         cols = _table_columns(self._pack, dataset)
@@ -144,10 +146,16 @@ class DataFusionAdapter:
             t_rule = time.perf_counter()
             try:
                 sql = prepare_rule_sql_for_datafusion(sql)
-                frame = self._ctx.sql(sql)
-                data = frame.to_pydict()
-                columns = list(data.keys())
-                results[rid] = _pydict_to_rows(columns, data)
+                sql = rewrite_rule_sql_for_datafusion(sql)
+                import pyarrow as pa
+
+                batches = self._ctx.sql(sql).collect()
+                if not batches:
+                    results[rid] = []
+                else:
+                    data = pa.Table.from_batches(batches).to_pydict()
+                    columns = list(data.keys())
+                    results[rid] = _pydict_to_rows(columns, data)
             except Exception as exc:
                 errors[f"datafusion {rid}"] = str(exc)
                 results[rid] = []

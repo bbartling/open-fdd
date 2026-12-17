@@ -1,0 +1,50 @@
+# Three-engine parity (#1835 slice D): rules stress + inventory; analytics when datafusion leg lands.
+name: pandas == SQL == DataFusion
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master, "release/*"]
+  push:
+    branches: [master, "release/*"]
+
+permissions:
+  contents: read
+
+jobs:
+  three-engine:
+    name: full inventory (rules + analytics)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install oracle, DuckDB, DataFusion
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[oracle,test,duckdb,datafusion]"
+          cd nf-app && npm ci
+
+      - name: Inventory and rule execution smoke
+        env:
+          OPENFDD_REQUIRE_DATAFUSION: "1"
+        run: python -m pytest tests/parity/test_three_engine_inventory.py -q
+
+      - name: FDD + analytics stress (2x3 basic and edge)
+        env:
+          OPENFDD_THREE_ENGINE_STRICT: "1"
+        run: |
+          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile basic --analytics --out /tmp/stress-basic.json
+          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile edge --analytics --out /tmp/stress-edge.json
+          python3 scripts/parity/three_engine_stress_check.py /tmp/stress-basic.json /tmp/stress-edge.json

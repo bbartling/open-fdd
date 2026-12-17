@@ -16,7 +16,7 @@ import math
 from importlib import resources
 from typing import Any, Iterable, Sequence
 
-ENGINES = ("sqlite", "duckdb", "postgres", "timescale")
+ENGINES = ("sqlite", "duckdb", "postgres", "timescale", "datafusion")
 DEFAULT_SITE = "local"
 
 
@@ -24,7 +24,7 @@ def normalize_engine(engine: str) -> str:
     """``timescale`` uses the PostgreSQL statements. Any other unknown name is an error."""
     if engine == "timescale":
         return "postgres"
-    if engine not in ("sqlite", "duckdb", "postgres"):
+    if engine not in ("sqlite", "duckdb", "postgres", "datafusion"):
         raise ValueError(f"unknown engine {engine!r}; choose from {', '.join(ENGINES)}")  # pragma: no cover
     return engine
 
@@ -93,6 +93,8 @@ def create_core(conn: Any, engine: str) -> None:
                      "WHERE value IS NOT NULL")
         return
     ts_type = "TIMESTAMPTZ" if engine == "postgres" else "TIMESTAMP"
+    if engine == "datafusion":
+        ts_type = "TIMESTAMP"
     for stmt in (
         "CREATE SCHEMA IF NOT EXISTS fdd",
         "CREATE TABLE fdd.point (site_id TEXT NOT NULL, point_key TEXT NOT NULL, equipment_id TEXT, role TEXT, "
@@ -132,6 +134,15 @@ def load_core(
         conn.execute("INSERT INTO fdd.sample_store SELECT * FROM _ofdd_samples")
         conn.unregister("_ofdd_points")
         conn.unregister("_ofdd_samples")
+        return
+    if engine == "datafusion":
+        import pandas as pd
+
+        pts = pd.DataFrame(point_rows, columns=["site_id", "point_key", "equipment_id", "role"])
+        smp = pd.DataFrame(list(samples), columns=["site_id", "point_key", "ts", "value"])
+        smp["ts"] = pd.to_datetime(smp["ts"], unit="ms", utc=True)
+        smp["value"] = smp["value"].astype(float)
+        conn.insert_core_from_frames(pts, smp)
         return
     if engine == "postgres":
         with conn.cursor() as cur:

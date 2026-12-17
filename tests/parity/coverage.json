@@ -10,7 +10,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -25,7 +26,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -40,7 +42,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -48,9 +51,9 @@
    "known_difference": null
   },
   "AVG-ZONE-TEMP": {
-   "pandas": null,
-   "exempt": "metric (zone temperature average), no fault hours to compare",
-   "test": null,
+   "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
    "other_tests": [
     "nf-app/tests/engines.test.mjs"
    ],
@@ -58,7 +61,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -73,7 +77,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -88,7 +93,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -103,7 +109,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -118,7 +125,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -133,7 +141,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -148,7 +157,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -163,7 +173,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -178,7 +189,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -193,7 +205,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -208,7 +221,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -223,7 +237,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -238,7 +253,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -253,7 +269,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -268,7 +285,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -283,7 +301,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -298,7 +317,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -313,7 +333,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -328,7 +349,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -336,9 +358,9 @@
    "known_difference": null
   },
   "FAN-RUNTIME-HOURS": {
-   "pandas": null,
-   "exempt": "metric (fan run hours), no fault hours to compare",
-   "test": null,
+   "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
    "other_tests": [
     "nf-app/tests/duckdb-engine.test.mjs"
    ],
@@ -346,7 +368,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -354,9 +377,9 @@
    "known_difference": null
   },
   "FAULT-ELAPSED-HOURS": {
-   "pandas": null,
-   "exempt": "metric (comfort fault samples to hours), no fault hours to compare",
-   "test": null,
+   "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
    "other_tests": [
     "nf-app/tests/engines.test.mjs"
    ],
@@ -364,7 +387,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -379,7 +403,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -394,7 +419,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -409,7 +435,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -424,7 +451,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -439,7 +467,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -454,7 +483,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -469,7 +499,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -484,7 +515,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -499,7 +531,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -514,7 +547,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -529,7 +563,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -544,7 +579,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -559,7 +595,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -574,7 +611,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -589,7 +627,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -604,7 +643,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -619,7 +659,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -634,7 +675,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -649,7 +691,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -664,7 +707,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -679,7 +723,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -694,7 +739,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -709,12 +755,13 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "FCU-VALVE-PASS-CLG"
+   "known_difference": null
   },
   "FCU-VALVE-PASS-HTG": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-VALVE-PASS-HTG]",
@@ -724,7 +771,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -739,7 +787,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -754,7 +803,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -769,7 +819,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -784,7 +835,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -799,7 +851,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -814,7 +867,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -829,7 +883,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -844,7 +899,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -859,7 +915,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -874,7 +931,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -889,7 +947,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -904,7 +963,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -919,7 +979,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -934,7 +995,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -949,12 +1011,13 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "SV-RATE"
+   "known_difference": null
   },
   "SV-SPIKE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SV-SPIKE]",
@@ -964,7 +1027,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -979,7 +1043,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -994,7 +1059,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1009,7 +1075,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1024,7 +1091,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1032,9 +1100,9 @@
    "known_difference": null
   },
   "UTIL-INTERVAL": {
-   "pandas": null,
-   "exempt": "energy metric (BAS interval kWh vs utility), no fault hours to compare",
-   "test": null,
+   "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
    "other_tests": [
     "nf-app/tests/energy.test.mjs"
    ],
@@ -1042,7 +1110,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1050,9 +1119,9 @@
    "known_difference": null
   },
   "UTIL-MONTHLY": {
-   "pandas": null,
-   "exempt": "energy metric (BAS monthly kWh vs utility bills), no fault hours to compare",
-   "test": null,
+   "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
    "other_tests": [
     "nf-app/tests/energy.test.mjs"
    ],
@@ -1060,7 +1129,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1075,7 +1145,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1090,7 +1161,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1105,7 +1177,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1120,7 +1193,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1135,7 +1209,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1150,7 +1225,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1165,7 +1241,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1180,7 +1257,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1195,7 +1273,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1210,7 +1289,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1225,7 +1305,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1240,7 +1321,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1255,7 +1337,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1270,7 +1353,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1285,7 +1369,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1300,7 +1385,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1308,9 +1394,9 @@
    "known_difference": null
   },
   "ZONE-COMFORT-PCT": {
-   "pandas": null,
-   "exempt": "metric (comfort percentage), no fault hours to compare",
-   "test": null,
+   "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
+   "exempt": null,
+   "test": "tests/parity/test_parity.py",
    "other_tests": [
     "nf-app/tests/engines.test.mjs"
    ],
@@ -1318,7 +1404,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1333,7 +1420,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1348,7 +1436,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1363,7 +1452,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1378,7 +1468,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1393,7 +1484,8 @@
    "engines": [
     "duckdb",
     "postgres",
-    "timescale"
+    "timescale",
+    "datafusion"
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
@@ -1409,7 +1501,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1422,7 +1515,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1435,7 +1529,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "bas",
@@ -1448,7 +1543,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "renderer-parity",
@@ -1461,7 +1557,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "boxplot",
@@ -1474,7 +1571,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "boxplot",
@@ -1487,7 +1585,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1500,7 +1599,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "econ",
@@ -1513,7 +1613,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "renderer-parity",
@@ -1526,7 +1627,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "mech",
@@ -1539,7 +1641,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1552,7 +1655,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "runtime",
@@ -1565,7 +1669,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "renderer-parity",
@@ -1578,7 +1683,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1591,7 +1697,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1604,7 +1711,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1617,7 +1725,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1630,7 +1739,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1643,7 +1753,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1656,7 +1767,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": null,
@@ -1669,7 +1781,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "zoneband",
@@ -1682,7 +1795,8 @@
    "engines": [
     "sqlite",
     "duckdb",
-    "postgres"
+    "postgres",
+    "datafusion"
    ],
    "postgres_lane": true,
    "node_leg": "renderer-parity",

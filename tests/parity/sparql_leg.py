@@ -166,6 +166,29 @@ def client_frames(ds: Dataset, query: str = QUERY, *, source: str = "nf", **fetc
     return answer, {k[1]: v for k, v in fr.items()}, (None if wx is None else wx[~wx.index.duplicated(keep="last")].sort_index()), calls
 
 
+def _history_from_sparql_frames(ds: Dataset, frames: Mapping[str, Any]) -> list[dict]:
+    """Wide history the metric twins read: only columns present in the SPARQL client's frames."""
+    import pandas as pd
+
+    col_names = [c["name"] for c in ds.history_columns]
+    out: list[dict] = []
+    for eid, df in frames.items():
+        for ts, row in df.iterrows():
+            if not isinstance(ts, pd.Timestamp):
+                continue
+            rec: dict[str, Any] = {"equipment_id": eid, "ts": int(ts.timestamp() * 1000)}
+            for name in col_names:
+                if name not in df.columns:
+                    continue
+                val = row.get(name)
+                if val is not None and (not isinstance(val, float) or not math.isnan(val)):
+                    if pd.isna(val):
+                        continue
+                    rec[name] = val
+            out.append(rec)
+    return out
+
+
 def sparql_reference(
     ds: Dataset,
     rules: Iterable[str] | None = None,
@@ -178,9 +201,13 @@ def sparql_reference(
     answer, frames, weather, calls = client_frames(ds, **fetch_kw)
     info = {"hook_calls": calls, "points": len(answer["points"]), "equipment": len(frames), "source": answer["source"],
             "samples": sum(len(s) for s in answer["series"].values()), "sweep_mismatches": sweep_mismatches(ds, frames)}
+    from dataclasses import replace
+
+    ds_view = replace(ds, history=_history_from_sparql_frames(ds, frames))
     return reference_from_frames(
         frames, weather, float(ds.step_seconds), rules, params=params,
         input_point=getattr(ds, "input_point", None) or [],
+        dataset=ds_view,
     ), info
 
 
