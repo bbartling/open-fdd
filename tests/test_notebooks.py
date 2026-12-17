@@ -656,26 +656,63 @@ def test_notebook_datafusion_rules_full_coverage_on_inject():
 
 def test_notebook_datafusion_analytics_coverage():
     pytest.importorskip("datafusion")
-    from open_fdd.notebook.analytics import (
-        DATAFUSION_ANALYTICS_KNOWN_GAPS,
-        analytics_datafusion_coverage,
-        analytics_names,
-    )
+    from open_fdd.notebook.analytics import analytics_datafusion_coverage, analytics_names
     from open_fdd.notebook.data import dataset
 
     cov = analytics_datafusion_coverage(dataset(equips=2, days=7, seed=0))
     assert cov["installed"]
-    assert cov["executed"] == cov["expected_executed"] == len(analytics_names()) - len(DATAFUSION_ANALYTICS_KNOWN_GAPS)
+    n = len(analytics_names())
+    assert cov["executed"] == cov["expected_executed"] == n == 22
     assert cov["match_duckdb"] == cov["executed"]
     assert cov["errors"] == 0
 
 
-def test_notebooks_sql_display_not_line_truncated(built):
-    """Rule SQL sections must not cut mid-query (Codex #2071)."""
-    for path in built.glob("faults_*.ipynb"):
-        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
-        assert "remainder in [DataFusion appendix]" not in md, path.name
-        assert "truncated for reading" not in md, path.name
+def test_inject_three_engine_parity_for_pandas_twins():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import three_engine_parity_coverage
+
+    cov = three_engine_parity_coverage(dataset(equips=4, days=7, profile="inject", seed=0))
+    assert cov["installed"]
+    assert cov["rules_with_pandas"] == 86
+    assert cov["known_difference"] == 1  # SV-RATE (#1854)
+    assert cov["mismatch"] == 0
+    assert cov["ok"] == 85
+
+
+def test_sql_only_rules_datafusion_matches_sql_on_inject():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule, sql_only_rule_ids
+
+    data = dataset(equips=4, days=7, profile="inject", seed=0)
+    for rid in sorted(sql_only_rule_ids()):
+        res = rule(rid).compare(data)
+        assert res.verdict == "SQL ONLY"
+        assert res.ev.datafusion_match is True
+
+
+def test_notebooks_sql_sections_use_fragment_placeholders(built):
+    """Authored SQL in rule sections keeps ``{{> fragment}}`` calls; long SQL links to appendices."""
+    from open_fdd.notebook import source_blocks as sb
+
+    path = built / "faults_ahu_air_side.ipynb"
+    assert path.is_file()
+    md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+    assert "{{>" in md
+    assert "authored-sql-appendix" in md or "Authored SQL appendix" in md
+    block, _ = sb.sql_template_block("AHU-SIMUL")
+    assert len(block.splitlines()) <= sb.DISPLAY_MAX_LINES + 2
+    assert "remainder in the appendix" in block or len(block.splitlines()) <= sb.DISPLAY_MAX_LINES
+
+
+def test_sanitize_shown_source_strips_issue_refs_without_dangling_commas():
+    from open_fdd.notebook.source_blocks import sanitize_shown_source
+
+    text = "-- archived 4.x (issue #1757, see docs)\n"
+    out = sanitize_shown_source(text)
+    assert "(issue ," not in out
+    assert "archived" in out
 
 
 def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):

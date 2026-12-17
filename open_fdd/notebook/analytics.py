@@ -17,14 +17,6 @@ from open_fdd.notebook import _data, style as st_
 from open_fdd.notebook.data import Data, current
 from open_fdd.notebook.rules import Source
 
-# Analytics queries that still fail DataFusion planning on the pinned engine (documented gaps, #1835).
-DATAFUSION_ANALYTICS_KNOWN_GAPS: frozenset[str] = frozenset({
-    "box_plot_outliers",
-    "box_plot_stats",
-    "economizer_metrics",
-    "motor_weekly_runtime",
-})
-
 #: query -> the pandas twin ``module:function`` (``tests/parity/coverage.json`` lists the same; a test compares them)
 TWINS = {
     "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
@@ -293,13 +285,10 @@ def analytics_datafusion_coverage(data=None) -> dict:
     data = current(data)
     names = analytics_names()
     executed = match = errors = 0
-    gaps = sorted(DATAFUSION_ANALYTICS_KNOWN_GAPS)
     if not df.available():
-        return {"installed": False, "queries": len(names), "executed": 0, "match_duckdb": 0, "errors": 0, "known_gaps": gaps}
+        return {"installed": False, "queries": len(names), "executed": 0, "match_duckdb": 0, "errors": 0}
     for n in names:
         r = analytics(n).compare(data)
-        if n in DATAFUSION_ANALYTICS_KNOWN_GAPS:
-            continue
         if r.datafusion is None:
             errors += 1
             continue
@@ -312,8 +301,7 @@ def analytics_datafusion_coverage(data=None) -> dict:
         "executed": executed,
         "match_duckdb": match,
         "errors": errors,
-        "known_gaps": gaps,
-        "expected_executed": len(names) - len(DATAFUSION_ANALYTICS_KNOWN_GAPS),
+        "expected_executed": len(names),
     }
 
 

@@ -156,7 +156,7 @@ HOW_TO_READ = (
     "(pandas vs DuckDB SQL, and DataFusion fault hours vs DuckDB when ``open-fdd[datafusion]`` is installed) "
     "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. "
     "The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: panels show the rule's inputs in SI, "
-    "then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
+    "then the pandas (blue), DuckDB SQL (red), and DataFusion (green) fault lanes when installed, 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "
     "*Run proof*: evidence that the equipment is really running (a status point, else a command or current); a rule that uses it ignores off time. "
     "*Startup holdoff*: samples right after a start are skipped while the equipment settles. *Confirmation*: how long a condition must hold before it is reported. "

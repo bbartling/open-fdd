@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+from functools import lru_cache
 
 import matplotlib as mpl
 import pandas as pd
@@ -237,8 +238,8 @@ class Result:
 
     @property
     def ok(self) -> bool:
-        """True when pandas and DuckDB agree (or a listed known difference) and DataFusion matches DuckDB when installed."""
-        if self.verdict not in ("MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"):
+        """True when pandas, DuckDB SQL, and DataFusion all agree on fault hours (no known gaps or SQL-only metrics)."""
+        if self.verdict not in ("MATCH", "NO FAULT"):
             return False
         if self.ev.datafusion_match is False:
             return False
@@ -327,6 +328,61 @@ def scoreboard_frame(ids=None, data=None) -> pd.DataFrame:
             row["Δ SQL − DF"] = _delta(q, d)
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+@lru_cache(maxsize=1)
+def _coverage_manifest() -> dict:
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    return json.loads((root / "tests/parity/coverage.json").read_text(encoding="utf-8"))["rules"]
+
+
+def sql_only_rule_ids() -> frozenset[str]:
+    """Rules with no pandas oracle (metrics/utilities); SQL and DataFusion still run in the notebook."""
+    rules = _coverage_manifest()
+    return frozenset(rid for rid, row in rules.items() if not row.get("pandas"))
+
+
+def pandas_twin_rule_ids() -> frozenset[str]:
+    rules = _coverage_manifest()
+    return frozenset(rid for rid, row in rules.items() if row.get("pandas"))
+
+
+def three_engine_parity_coverage(data=None) -> dict:
+    """Strict pandas == DuckDB == DataFusion fault-hour parity for rules that have a pandas twin."""
+    from open_fdd.notebook import datafusion as df
+
+    data = current(data)
+    todo = sorted(pandas_twin_rule_ids())
+    data.prefetch(todo)
+    ok = known = mismatch = sql_err = pan_err = df_bad = 0
+    for rid in todo:
+        res = rule(rid).compare(data)
+        if res.status in ("SQL ERROR", "PANDAS ERROR"):
+            sql_err += int(res.status == "SQL ERROR")
+            pan_err += int(res.status == "PANDAS ERROR")
+            continue
+        if res.status == "KNOWN DIFFERENCE":
+            known += 1
+            continue
+        if res.status == "MISMATCH" or not res.ok:
+            if res.ev.datafusion_match is False:
+                df_bad += 1
+            mismatch += 1
+            continue
+        ok += 1
+    return {
+        "installed": df.available(),
+        "rules_with_pandas": len(todo),
+        "ok": ok,
+        "known_difference": known,
+        "mismatch": mismatch,
+        "sql_errors": sql_err,
+        "pandas_errors": pan_err,
+        "datafusion_mismatch": df_bad,
+    }
 
 
 def datafusion_coverage(data=None) -> dict:

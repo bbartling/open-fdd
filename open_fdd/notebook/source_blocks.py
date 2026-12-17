@@ -8,13 +8,21 @@ from functools import lru_cache
 from types import ModuleType
 
 from open_fdd.notebook import _data
-from open_fdd.notebook.render import _expand_includes, _strip_authored_boilerplate
+from open_fdd.notebook.render import _strip_authored_boilerplate
 
 _INCLUDE = re.compile(r"\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _ISSUE_REF = re.compile(r"\(#\d+\)")
 _HASH_ISSUE = re.compile(r"(?<!\w)#(\d{3,})\b")
 _SYNTH_LINE = re.compile(r"^\s*--.*Synth-\d+", re.M)
 _TEST_NOTE = re.compile(r"^\s*#.*\bSynth-\d+.*$", re.M)
+_ISSUE_COMMA = re.compile(r"\(\s*issue\s*,\s*", re.IGNORECASE)
+_ISSUE_ARCHIVED = re.compile(r"\bissue\s*,\s*archived\b", re.IGNORECASE)
+
+DISPLAY_MAX_LINES = 40
+_APPENDIX_NOTE = (
+    "-- … remainder in the appendix for this rule (see [Authored SQL appendix](#authored-sql-appendix) "
+    "or [DataFusion appendix](#datafusion-appendix)).\n"
+)
 
 
 def sanitize_shown_source(text: str) -> str:
@@ -23,13 +31,32 @@ def sanitize_shown_source(text: str) -> str:
         return text
     out = _ISSUE_REF.sub("", text)
     out = _HASH_ISSUE.sub("", out)
+    out = _ISSUE_COMMA.sub("(", out)
+    out = _ISSUE_ARCHIVED.sub("archived", out)
     out = _SYNTH_LINE.sub("", out)
     out = _TEST_NOTE.sub("", out)
     # collapse runs of blank lines left by removed comment lines
-    return re.sub(r"\n{3,}", "\n\n", out).strip("\n") + ("\n" if text.endswith("\n") else "")
+    out = re.sub(r"\n{3,}", "\n\n", out).strip("\n")
+    return out + ("\n" if text.endswith("\n") else "")
+
+
+def _truncate_for_display(full: str) -> tuple[str, bool]:
+    lines = full.splitlines()
+    if len(lines) <= DISPLAY_MAX_LINES:
+        body = full if full.endswith("\n") or not full else full + "\n"
+        return body, False
+    head = "\n".join(lines[:DISPLAY_MAX_LINES]) + "\n" + _APPENDIX_NOTE
+    return head, True
+
+
+def _authored_sql_template(rule_id: str) -> str:
+    raw = _data.authored_rule_sql(rule_id)
+    return sanitize_shown_source(_strip_authored_boilerplate(raw))
 
 
 def _authored_sql_expanded(rule_id: str) -> str:
+    from open_fdd.notebook.render import _expand_includes
+
     raw = _data.authored_rule_sql(rule_id)
     try:
         raw = _expand_includes(raw, rule_id)
@@ -39,9 +66,10 @@ def _authored_sql_expanded(rule_id: str) -> str:
 
 
 def sql_template_block(rule_id: str, *, display: bool = True) -> tuple[str, bool]:
-    """Authored rule SQL with ``{{> fragment}}`` bodies expanded (see the fragments section for names)."""
-    full = _authored_sql_expanded(rule_id)
-    return full + ("\n" if full and not full.endswith("\n") else ""), False
+    """Authored rule SQL with ``{{> fragment}}`` placeholders (bodies live in the fragments section)."""
+    full = _authored_sql_template(rule_id)
+    block, truncated = _truncate_for_display(full)
+    return block, truncated
 
 
 def _pack_sql_prepared_for_datafusion(rule_id: str) -> str:
@@ -67,24 +95,40 @@ def datafusion_dialect_note(rule_id: str) -> str:
 
 
 def datafusion_rule_sql_block(rule_id: str, *, display: bool = True) -> tuple[str, bool]:
-    """Pack SQL as DataFusion executes it (full statement; dialect note when rewrites apply)."""
+    """Pack SQL as DataFusion executes it (truncated in the rule section when long)."""
     note = datafusion_dialect_note(rule_id) if display else ""
     full = note + sanitize_shown_source(_pack_sql_prepared_for_datafusion(rule_id))
-    return full + ("\n" if full and not full.endswith("\n") else ""), False
+    block, truncated = _truncate_for_display(full)
+    return block, truncated
 
 
 def datafusion_analytics_sql_block(name: str, *, display: bool = True) -> tuple[str, bool]:
-    """Analytics query as rendered for DuckDB (the notebook DataFusion leg runs the same text)."""
+    """Analytics query as rendered for DuckDB (the notebook DataFusion leg runs the same text + rewrites)."""
     sql = sanitize_shown_source(_data.analytics_sql(name))
-    return sql + ("\n" if sql and not sql.endswith("\n") else ""), False
+    block, truncated = _truncate_for_display(sql)
+    return block, truncated
 
 
 def collect_datafusion_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
-    return []
+    out: list[tuple[str, str]] = []
+    for rid in rule_ids:
+        _, truncated = datafusion_rule_sql_block(rid)
+        if not truncated:
+            continue
+        note = datafusion_dialect_note(rid)
+        full = note + sanitize_shown_source(_pack_sql_prepared_for_datafusion(rid))
+        out.append((rid, full + ("" if full.endswith("\n") else "\n")))
+    return out
 
 
 def collect_authored_sql_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
-    return []
+    out: list[tuple[str, str]] = []
+    for rid in rule_ids:
+        _, truncated = sql_template_block(rid)
+        if not truncated:
+            continue
+        out.append((rid, _authored_sql_expanded(rid) + "\n"))
+    return out
 
 
 def fragment_names_in_sql(text: str) -> list[str]:

@@ -36,7 +36,9 @@ class DataFusionAnalyticsConn:
         self._ctx = ctx
 
     def execute(self, sql: str) -> _DFResult:
-        sql = adapt_duckdb_analytics_sql(sql.strip())
+        from open_fdd.parity.analytics_datafusion_sql import prepare_analytics_sql_for_datafusion
+
+        sql = prepare_analytics_sql_for_datafusion(adapt_duckdb_analytics_sql(sql.strip()))
         frame = self._ctx.sql(sql)
         try:
             data = frame.to_pydict()
