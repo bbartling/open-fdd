@@ -82,9 +82,13 @@ function buildFeederMap(equips, kindsOf, idOf, assumeSingle = true) {
 function ancestors(equipId, direct, maxHops) {
   const best = new Map([[equipId, 0]]);
   const out = [];
+  /** @type {[string, number][]} */
   const queue = [[equipId, 0]];
   while (queue.length) {
-    const [cur, hop] = queue.shift();
+    const entry = queue.shift();
+    if (!entry) break;
+    const cur = entry[0];
+    const hop = entry[1];
     if (hop !== best.get(cur)) continue;
     for (const up of direct.get(cur) || []) {
       const nh = hop + 1;
