@@ -177,6 +177,35 @@ def test_manifest_counts_match_live_tree(cas):
     assert mf["compliant_lines_count"] == live["lines_in_band"]
 
 
+def test_write_manifest_refuses_expanded_structure_baseline(cas, tmp_path, monkeypatch):
+    fdd_resolve = {"X": ("x.sql", tmp_path / "x.sql")}
+    (tmp_path / "x.sql").write_text("-- ok\nSELECT 1;\n", encoding="utf-8")
+    old = {
+        "version": 2,
+        "fdd": {"pending_lines": {}, "pending_structure": {"X": ["x.sql:1: old violation"]}},
+        "analytics": {"pending_lines": {}, "pending_structure": {}},
+    }
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(json.dumps(old), encoding="utf-8")
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "RULES_DIR", tmp_path)
+    monkeypatch.setattr(cas, "REGISTRY", tmp_path / "registry.yaml")
+    (tmp_path / "registry.yaml").write_text("rules:\n- rule_id: X\n  sql_file: x.sql\n", encoding="utf-8")
+    monkeypatch.setattr(cas, "ANALYTICS_DIR", tmp_path / "an")
+    (tmp_path / "an").mkdir()
+    monkeypatch.setattr(cas, "_load_registry", lambda: {"X": "x.sql"})
+    monkeypatch.setattr(cas, "_load_analytics", lambda: {})
+    with pytest.raises(SystemExit, match="expanded pending_structure"):
+        cas._assert_manifest_ratchet(
+            old,
+            {},
+            {},
+            {"X": ["x.sql:1: old violation", "x.sql:2: new violation"]},
+            {},
+            force=False,
+        )
+
+
 def test_write_manifest_refuses_new_grandfather(cas, tmp_path, monkeypatch):
     mf_path = tmp_path / "authored_sql_manifest.json"
     mf_path.write_text(

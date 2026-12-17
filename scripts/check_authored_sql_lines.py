@@ -60,7 +60,7 @@ FRAGMENT_BANNED = re.compile(
 )
 _NEVER_GRANDFATHER_MARKERS = ("dev/PR reference",)
 TRUNCATION = re.compile(r"(?i)(\.\.\.|truncat|omitted|\bsnippet\b)")
-COMMENT_TRUNCATION = re.compile(r"(?i)(\.\.\.|truncat|\.\.\.\s*omitted)")
+COMMENT_TRUNCATION = re.compile(r"(?i)(\.\.\.|\.\.\.\s*omitted\b|\btruncat(?:e|ed|ion)?\b)")
 CRAM_CASES = re.compile(r"\bCASE\b", re.IGNORECASE)
 CRAM_WHEN = re.compile(r"\bWHEN\b", re.IGNORECASE)
 _NESTED_CASE = re.compile(r"\(\s*CASE\b.*?END\s*\)", re.IGNORECASE | re.DOTALL)
@@ -126,9 +126,15 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
             errors.append(f"{sql_file}:{i}: four or more WHEN on one line")
         if ";" in s.rstrip(";"):
             errors.append(f"{sql_file}:{i}: multiple statements on one line")
-        code = s.split("--", 1)[0]
+        code, _, inline_comment = s.partition("--")
         if TRUNCATION.search(code):
             errors.append(f"{sql_file}:{i}: truncation marker in SQL")
+        if inline_comment and (
+            DEV_REF.search(inline_comment)
+            or re.search(r"(?i)\bPR\s*#", inline_comment)
+            or COMMENT_TRUNCATION.search(inline_comment)
+        ):
+            errors.append(f"{sql_file}:{i}: dev/PR or truncation marker in inline SQL comment")
         if DEV_REF.search(s) or re.search(r"(?i)\bPR\s*#", s):
             errors.append(f"{sql_file}:{i}: dev/PR reference in authored SQL")
     return errors
@@ -293,7 +299,7 @@ def _compute_live_counts(
         struct_clean = not _structure_gate_errors(rid, fname, text, pending_fdd_struct)
         if in_band:
             lines_ok += 1
-        if in_band and struct_clean and rid not in pending_fdd_lines and rid not in pending_fdd_struct:
+        if in_band and struct_clean:
             both_ok += 1
     for aid, fname in by_an.items():
         path = ANALYTICS_DIR / fname
@@ -305,7 +311,7 @@ def _compute_live_counts(
         struct_clean = not _structure_gate_errors(aid, fname, text, pending_an_struct)
         if in_band:
             lines_ok += 1
-        if in_band and struct_clean and aid not in pending_an_lines and aid not in pending_an_struct:
+        if in_band and struct_clean:
             both_ok += 1
     return {"lines_in_band": lines_ok, "lines_and_structure": both_ok}
 
@@ -500,10 +506,16 @@ def _assert_manifest_ratchet(
         **_normalize_pending_structure(old_an.get("pending_structure"), old_an_r),
     }
     new_struct = {**new_fdd_struct, **new_an_struct}
-    for key in new_struct:
+    for key, viols in new_struct.items():
         if key not in old_struct:
             raise SystemExit(
                 f"refusing new pending_structure baseline for {key}; "
+                "use --force-manifest-write only when Ben approves a new exemption"
+            )
+        extra = sorted(set(viols) - set(old_struct[key]))
+        if extra:
+            raise SystemExit(
+                f"refusing expanded pending_structure for {key}: {extra}; "
                 "use --force-manifest-write only when Ben approves a new exemption"
             )
 
