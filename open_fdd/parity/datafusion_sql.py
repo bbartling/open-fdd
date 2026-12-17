@@ -89,6 +89,11 @@ def _strip_leading_line_comments(sql: str) -> str:
     return "\n".join(lines[idx:]).lstrip()
 
 
+def _sql_without_line_comments(sql: str) -> str:
+    """Drop ``--`` line comments for pattern matching (pack rewrite applies to executable SQL)."""
+    return "\n".join(line.split("--", 1)[0] for line in sql.splitlines())
+
+
 def _weather_asof_equipment_fragment_text() -> str:
     """Shipped in the wheel as ``open_fdd/data/datafusion_weather_asof_equipment.sql``."""
     return (
@@ -107,7 +112,7 @@ def weather_asof_equipment_cte(bound_seconds: float) -> str:
 
 def decorrelate_nested_weather_exists(sql: str) -> str:
     """Rewrite nested weather/history NOT EXISTS for DataFusion; no-op when pattern absent."""
-    bounds = [float(m.group("bound")) for m in _NESTED_WEATHER_NOT_EXISTS.finditer(sql)]
+    bounds = [float(m.group("bound")) for m in _NESTED_WEATHER_NOT_EXISTS.finditer(_sql_without_line_comments(sql))]
     if not bounds:
         return sql
     uniq = sorted(set(bounds))
