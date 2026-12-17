@@ -42,9 +42,25 @@ def _threshold_for_role(role: str, p: dict, sweep_limits: dict | None = None) ->
 
 def _timing(p: dict) -> tuple[float, float]:
     rt = _runtime()
-    max_gap_s = float(p.get("max_gap_hours", rt["MAX_GAP_HOURS"])) * 3600.0
+    # Shipped SQL uses runtime MAX_GAP_HOURS, not the cookbook sweep default (2 h).
+    max_gap_s = float(rt["MAX_GAP_HOURS"]) * 3600.0
     confirm_s = float(p.get("confirm_min", 10.0)) * 60.0
     return max_gap_s, confirm_s
+
+
+def _rateable_roles_for_population(p: dict, columns: set[str]) -> tuple[str, ...]:
+    """Honor an explicit (possibly empty) sweep population from the runner."""
+    sweep_units = p.get("sweep_units")
+    if isinstance(sweep_units, dict):
+        if not sweep_units:
+            return ()
+        allowed = {str(k) for k in sweep_units if k in columns}
+        return tuple(r for r in _RATEABLE if r in allowed)
+    units_map = p.get("units_map")
+    if isinstance(units_map, dict) and units_map:
+        allowed = {str(k) for k in units_map if k in columns}
+        return tuple(r for r in _RATEABLE if r in allowed)
+    return tuple(r for r in _RATEABLE if r in columns)
 
 
 def fault_hours_sql_twin(
@@ -133,7 +149,7 @@ def fault_hours_sql_twin(
     for i in range(n):
         if held[i] > 0.0:
             covered_sec += held[i]
-        if raw[i] and fault_streak[i] >= confirm_s:
+        if raw[i] and fault_streak[i] >= confirm_s and held[i] > 0.0:
             fault_sec += held[i]
             confirmed_mask[i] = True
 
@@ -162,8 +178,9 @@ def sv_rate_sql_screening(
     mask = pd.Series(False, index=idx)
     evidence: list[dict[str, Any]] = []
     sweep_limits = _limits_doc()
-    for role in _RATEABLE:
-        if role not in d.columns or not d[role].notna().any():
+    colset = set(d.columns)
+    for role in _rateable_roles_for_population(p, colset):
+        if not d[role].notna().any():
             continue
         s = pd.to_numeric(d[role], errors="coerce")
         ok = s.notna()

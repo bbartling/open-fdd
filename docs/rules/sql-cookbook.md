@@ -2657,7 +2657,7 @@ Cooling valve passing with both commands shut
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#fcu-valve-pass-clg), except on edge data
+**Parity** [match](parity.html#fcu-valve-pass-clg)
 
 
 ### FCU-VALVE-PASS-HTG {#fcu-valve-pass-htg}

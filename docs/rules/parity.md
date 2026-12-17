@@ -87,7 +87,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fcu-htg-coil"></a>[FCU-HTG-COIL](sql-cookbook.html#fcu-htg-coil) | match |  |
 | <a id="fcu-mode-cycle"></a>[FCU-MODE-CYCLE](sql-cookbook.html#fcu-mode-cycle) | match |  |
 | <a id="fcu-sensor-null"></a>[FCU-SENSOR-NULL](sql-cookbook.html#fcu-sensor-null) | match |  |
-| <a id="fcu-valve-pass-clg"></a>[FCU-VALVE-PASS-CLG](sql-cookbook.html#fcu-valve-pass-clg) | match | match; differs only on edge data: Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832). |
+| <a id="fcu-valve-pass-clg"></a>[FCU-VALVE-PASS-CLG](sql-cookbook.html#fcu-valve-pass-clg) | match |  |
 | <a id="fcu-valve-pass-htg"></a>[FCU-VALVE-PASS-HTG](sql-cookbook.html#fcu-valve-pass-htg) | match |  |
 | <a id="filter-load"></a>[FILTER-LOAD](sql-cookbook.html#filter-load) | match |  |
 | <a id="hp-1"></a>[HP-1](sql-cookbook.html#hp-1) | match |  |
@@ -138,9 +138,8 @@ pandas (a skipped pandas side counts as 0 h), with a tolerance, for the canonica
 when an observed delta leaves its band, so a known difference cannot grow unnoticed; a rule that matches on a dataset is pinned at 0 h.
 The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, keyed `profile/seed/equips/days`).
 
-| Rule | Scope | edge, 4 equip x 3 d | edge, 8 equip x 7 d (CI stress size) |
-|---|---|---|---|
-| [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | 0 h &plusmn; 0.01 | 0 h &plusmn; 0.01 |
+| Rule | Scope |
+|---|---|
 
 Known differences: [KNOWN_DIFFERENCES.md](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/KNOWN_DIFFERENCES.md). Wider SI stress run: `python tests/parity/stress.py --equips 8 --days 7`.
 

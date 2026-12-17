@@ -423,7 +423,8 @@ nav_order: 2
                 opt = [x for x in tun.get("optional_roles") or [] if x not in req]
                 cols = d["pack"][rid].get("output_columns") or d["tuning"][rid].get("output_columns") or []
                 out.append("**Inputs**\n\n" + inputs_table(d, req, opt, rid) + "\n")
-                out.append("**Parameters**\n\n_None._\n")
+                prow, _has_delta, _info = param_rows(tun.get("parameters") or {})
+                out.append("**Parameters**\n\n" + ("\n".join(PARAM_HEADER + prow) if prow else "_None._") + "\n")
                 out.append("**Outputs**\n\n" + "\n".join(output_rows(cols)) + "\n")
                 out.append(parity_line(d, rid) + "\n")
                 continue

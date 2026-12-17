@@ -2455,7 +2455,7 @@ Fan on and both valves shut, but zone temperature exceeds discharge air by more 
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#fcu-valve-pass-clg), except on edge data
+**Parity** [match](parity.html#fcu-valve-pass-clg)
 
 
 ### FCU-VALVE-PASS-HTG {#fcu-valve-pass-htg}
@@ -2976,7 +2976,9 @@ Fan on, zone &lt; 20.6 °C, discharge SAT &lt; 29.4 °C.
 
 **Parameters**
 
-_None._
+| Parameter | Label | Default | Min | Max | SI unit |
+|---|---|---:|---:|---:|---|
+| `util_interval_mae` | Interval MAE threshold | 5 | 0.5 | 100 | kWh |
 
 **Outputs**
 
@@ -3003,7 +3005,9 @@ _None._
 
 **Parameters**
 
-_None._
+| Parameter | Label | Default | Min | Max | SI unit |
+|---|---|---:|---:|---:|---|
+| `util_pct_err` | Monthly kWh deviation | 10 | 2 | 50 | % |
 
 **Outputs**
 
@@ -3366,7 +3370,10 @@ _None._
 
 **Parameters**
 
-_None._
+| Parameter | Label | Default | Min | Max | SI unit |
+|---|---|---:|---:|---:|---|
+| `zone_t_hi` | Zone comfort high | 24.4444 | 22.2222 | 29.4444 | °C |
+| `zone_t_lo` | Zone comfort low | 20 | 15.5556 | 22.2222 | °C |
 
 **Outputs**
 
@@ -3393,7 +3400,10 @@ _None._
 
 **Parameters**
 
-_None._
+| Parameter | Label | Default | Min | Max | SI unit |
+|---|---|---:|---:|---:|---|
+| `zone_t_hi` | Zone comfort high | 24.4444 | 22.2222 | 29.4444 | °C |
+| `zone_t_lo` | Zone comfort low | 20 | 15.5556 | 22.2222 | °C |
 
 **Outputs**
 

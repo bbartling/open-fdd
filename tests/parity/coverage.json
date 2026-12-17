@@ -761,7 +761,7 @@
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
    "node_leg": null,
-   "known_difference": "FCU-VALVE-PASS-CLG"
+   "known_difference": null
   },
   "FCU-VALVE-PASS-HTG": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-VALVE-PASS-HTG]",
