@@ -92,7 +92,13 @@ def test_remaining_families_use_shared_output_and_skip_fragments():
     samples = {
         "fc2_mat_low.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated_cov"),
         "ahu_satdev.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated"),
-        "chw1_low_dt.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
+        "chw1_low_dt.sql": (
+            "run_proof_rp_status", "plant_proof_on_chw_full", "proof_startup_holdoff", "run_proof_proof_active",
+            "confirm_streak", "skip_required", "output_gated",
+        ),
+        "cw_apr_1.sql": (
+            "plant_proof_on_run_status", "proof_startup_holdoff_run_status", "run_proof_proof_active",
+        ),
         "fcu_htg_coil.sql": ("fan_on_else_0", "confirm_streak", "skip_required", "output_simple"),
         "trim3_hwst.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
         "econ6_econ_freezing.sql": ("run_proof_rp_fan", "wx_oa_asof", "confirm_streak", "skip_required", "output_gated"),
