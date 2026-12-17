@@ -302,6 +302,18 @@ def test_semicolon_with_trailing_inline_comment_allowed(cas):
     assert cas._structure_errors("t.sql", sql) == []
 
 
+def test_quoted_dash_dash_not_treated_as_comment(cas):
+    sql = "SELECT '--', CASE WHEN TRUE THEN 1 END, CASE WHEN TRUE THEN 2 END;\n"
+    errs = cas._structure_errors("t.sql", sql)
+    assert any("multiple CASE" in e for e in errs), errs
+
+
+def test_quoted_dash_dash_does_not_hide_second_statement(cas):
+    sql = "SELECT '--'; SELECT 2;\n"
+    errs = cas._structure_errors("t.sql", sql)
+    assert any("multiple statements" in e for e in errs), errs
+
+
 def test_manifest_ratchet_rejects_raised_ceiling(cas, tmp_path, monkeypatch):
     mf_path = tmp_path / "authored_sql_manifest.json"
     base_mf = {

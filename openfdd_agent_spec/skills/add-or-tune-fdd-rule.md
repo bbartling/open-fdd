@@ -33,8 +33,8 @@ an expandable appendix. Include mechanical explanation, equation, inputs/units, 
 
 **Analytics edits:** change `sql/analytics/<name>.sql`, keep the pandas twin in `open_fdd/analytics/sql_<name>.py` in
 sync, and run portability plus three-engine parity for that metric. No separate line-count exemption for aggregate
-`SELECT`s. **DataFusion analytics parity** in CI is tracked on **#2098** (DuckDB/Timescale analytics parity runs today;
-stress excludes DataFusion for analytics until that lands).
+`SELECT`s. **DataFusion analytics parity** is tracked on **#2098**. **Timescale analytics parity** is likewise not in the
+stress runner (`tests/parity/stress.py` omits analytics on Timescale); DuckDB analytics parity runs in CI today.
 
 **CI:** `sql-portability.yml` runs **`--inventory`** on all **114** templates (manifest validated against the PR base;
 anti–line-cramming, anti-truncation, dev/PR reference guards). **`--check`** on contract pilots runs on the contract

@@ -67,6 +67,29 @@ CRAM_WHEN = re.compile(r"\bWHEN\b", re.IGNORECASE)
 _NESTED_CASE = re.compile(r"\(\s*CASE\b.*?END\s*\)", re.IGNORECASE | re.DOTALL)
 
 
+def _split_sql_code_and_comment(line: str) -> tuple[str, str]:
+    """Split on the first ``--`` not inside a single-quoted SQL string."""
+    in_single = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == "'" and not in_single:
+            in_single = True
+            i += 1
+            continue
+        if ch == "'" and in_single:
+            if i + 1 < len(line) and line[i + 1] == "'":
+                i += 2
+                continue
+            in_single = False
+            i += 1
+            continue
+        if not in_single and ch == "-" and i + 1 < len(line) and line[i + 1] == "-":
+            return line[:i].strip(), line[i + 2 :].lstrip()
+        i += 1
+    return line.strip(), ""
+
+
 def _top_level_case_count(line: str) -> int:
     """Count CASE keywords after stripping one level of parenthesized nested CASE…END."""
     stripped = line
@@ -133,7 +156,7 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
         if s.startswith("--"):
             errors.extend(_comment_reference_errors(sql_file, i, s))
             continue
-        code, _, inline_comment = s.partition("--")
+        code, inline_comment = _split_sql_code_and_comment(s)
         code_stripped = code.strip()
         if _top_level_case_count(code_stripped) >= 2:
             errors.append(f"{sql_file}:{i}: multiple CASE on one line")
@@ -144,7 +167,7 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
         if TRUNCATION.search(code):
             errors.append(f"{sql_file}:{i}: truncation marker in SQL")
         if inline_comment.strip():
-            errors.extend(_comment_reference_errors(sql_file, i, f"--{inline_comment}"))
+            errors.extend(_comment_reference_errors(sql_file, i, f"-- {inline_comment.strip()}"))
         if DEV_REF.search(s) or re.search(r"(?i)\bPR\s*#", s):
             errors.append(f"{sql_file}:{i}: dev/PR reference in authored SQL")
         if FRAGMENT_BANNED.search(s):
