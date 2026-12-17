@@ -41,6 +41,12 @@ def test_shifty_bindings_match_catalog_on_spike_fixture(rule_id, tmp_path):
             assert shifty[equip].get(role) == cat_roles.get(role)
 
 
+# Catalog marker scoring can satisfy a role without an explicit ofddRole on that slot.
+KNOWN_SHY_ONLY_MISSING: dict[str, dict[str, list[str]]] = {
+    "FC1": {"ahu-fc1-missing": ["discharge_air_static_pressure"]},
+}
+
+
 @pytest.mark.parametrize("rule_id", ["FC1", "FC3", "VAV-1"])
 def test_missing_required_roles_match_catalog(rule_id, tmp_path):
     model_path, _ = sm.spike_data_paths()
@@ -53,6 +59,9 @@ def test_missing_required_roles_match_catalog(rule_id, tmp_path):
         shy_miss.setdefault(equip, []).append(field)
     for equip, fields in cat_miss.items():
         assert sorted(shy_miss.get(equip, [])) == sorted(fields)
+    expected_shy_only = KNOWN_SHY_ONLY_MISSING.get(rule_id, {})
+    shy_only = {equip: sorted(fields) for equip, fields in shy_miss.items() if equip not in cat_miss}
+    assert shy_only == {equip: sorted(fields) for equip, fields in expected_shy_only.items()}
 
 
 def test_duplicate_oat_is_ambiguous_in_shifty(tmp_path):
