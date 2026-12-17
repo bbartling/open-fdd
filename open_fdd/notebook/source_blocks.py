@@ -16,7 +16,7 @@ _HASH_ISSUE = re.compile(r"(?<!\w)#(\d{3,})\b")
 _SYNTH_LINE = re.compile(r"^\s*--.*Synth-\d+", re.M)
 _TEST_NOTE = re.compile(r"^\s*#.*\bSynth-\d+.*$", re.M)
 SQL_DISPLAY_MAX_LINES = 40
-_TRUNC_SUFFIX = "\n-- … remainder in [DataFusion appendix](#datafusion-appendix) (this block is truncated for reading).\n"
+_TRUNC_SUFFIX = "\n-- ... remainder in [DataFusion appendix](#datafusion-appendix) (this block is truncated for reading).\n"
 
 
 def sanitize_shown_source(text: str) -> str:
