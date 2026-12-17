@@ -30,7 +30,7 @@ Shapes model **required** slots only (`qualifiedMinCount 1`). Catalog optional r
 
 ## DuckDB bridge
 
-Tests attach the Shifty SQLite file, build `history` by joining generic `point_series` to equip/role/timeseries bindings, and run the **unchanged** shipped FC1 SQL from `pack-postgres.json`. Golden equip shows **nonzero** `fault_hours` matching the catalog-bound baseline; `ahu-fc1-missing` is **ineligible** (`fault_hours` NULL) on the Shifty binding path.
+Tests attach the Shifty SQLite file, read shape binding columns through DuckDB joined to `_shifty_result_validation` (only `conforms` equipment feeds FC1; others are `NOT_ASSESSED`), build `history` with **normalized focus IRIs** as `equipment_id`, join generic `point_series`, and run the **unchanged** shipped FC1 SQL from `pack-postgres.json`. FC1 shapes include an extra required **proof** slot: `ahu-fc1-sensors-only` binds all catalog sensor roles but stays nonconforming without proof and must not pick up fault hours. `point_timeseries_map` rejects multiple distinct historian IDs on one point. Complementary bindings on two sites that share a local equip label must not merge into one false fault row.
 
 ## Recommendation
 

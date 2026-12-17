@@ -34,6 +34,10 @@ ofdd:Fc1Shape a sh:NodeShape ;
         sh:path [ sh:inversePath phIoT:equipRef ] ;
         sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_fan_speed_command" ] ] ;
         sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "proof" ;
+        sh:path local:requiredProof ;
+        sh:minCount 1
     ] .
 
 ofdd:Fc3Shape a sh:NodeShape ;

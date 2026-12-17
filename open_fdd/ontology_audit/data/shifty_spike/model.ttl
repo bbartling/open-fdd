@@ -16,12 +16,19 @@ local:site1 a phIoT:site ;
 local:ahu-fc1-full a phIoT:equip ;
     rdfs:label "AHU FC1 full" ;
     ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 ;
+    local:requiredProof local:pt-proof-full .
+
+local:ahu-fc1-sensors-only a phIoT:equip ;
+    rdfs:label "AHU FC1 sensors only (no validation proof)" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
     phIoT:siteRef local:site1 .
 
 local:ahu-fc1-missing a phIoT:equip ;
     rdfs:label "AHU FC1 missing DSP" ;
     ph:hasTag phIoT:equip, phIoT:ahu ;
-    phIoT:siteRef local:site1 .
+    phIoT:siteRef local:site1 ;
+    local:requiredProof local:pt-proof-missing-case .
 
 local:ahu-fc3-full a phIoT:equip ;
     rdfs:label "AHU FC3 full" ;
@@ -61,6 +68,44 @@ local:pt-vfd-full a phIoT:point ;
     phIoT:equipRef local:ahu-fc1-full ;
     local:ofddRole "supply_fan_speed_command" ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-vfd-full" ] .
+
+local:pt-proof-full a phIoT:point ;
+    rdfs:label "Validation proof" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-full ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-proof" ] .
+
+local:pt-dsp-so a phIoT:point ;
+    rdfs:label "DSP sensors-only" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-sensors-only ;
+    local:ofddRole "discharge_air_static_pressure" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-full" ] .
+
+local:pt-dsp-sp-so a phIoT:point ;
+    rdfs:label "DSP SP sensors-only" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:sp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-sensors-only ;
+    local:ofddRole "discharge_air_static_pressure_setpoint" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-sp-full" ] .
+
+local:pt-vfd-so a phIoT:point ;
+    rdfs:label "VFD sensors-only" ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:vfd, phIoT:speed, phIoT:discharge, phIoT:fan, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-sensors-only ;
+    local:ofddRole "supply_fan_speed_command" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-vfd-full" ] .
+
+local:pt-proof-missing-case a phIoT:point ;
+    rdfs:label "Proof for missing-DSP row" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc1-missing ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-proof" ] .
 
 local:pt-dsp-sp-miss a phIoT:point ;
     rdfs:label "DSP SP only" ;

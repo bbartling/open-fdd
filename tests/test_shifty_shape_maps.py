@@ -100,8 +100,12 @@ def test_fc3_dup_oat_null_column_blocks_assessment(tmp_path):
 
 
 def test_rule_readiness_helper_matches_grouped_sql(tmp_path):
+    from open_fdd.binding.model import load_catalog
+
     conn, _, _, _, _ = _open_spike_db(tmp_path)
     table = sm.RULE_SHAPE_TABLE["FC1"]
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = set(rule.get("required_roles") or [])
     rows = sm.rule_readiness_rows(conn, "FC1")
     sql = sm.RULE_READINESS_SQL.format(shape_table=table)
     raw = conn.execute(sql).fetchall()
@@ -110,7 +114,7 @@ def test_rule_readiness_helper_matches_grouped_sql(tmp_path):
     for focus_iri, conforms, miss_csv in raw:
         firi = sm.normalize_iri(focus_iri)
         row = by_iri[firi]
-        miss = tuple(sorted(x for x in (miss_csv or "").split(",") if x))
+        miss = tuple(sorted(x for x in (miss_csv or "").split(",") if x in required))
         assert bool(conforms) == row.conforms
         assert miss == row.missing_roles
 
@@ -204,6 +208,47 @@ def test_fc1_cross_site_same_local_id_no_false_merge():
     assert hours[site_b] is None
 
 
+def test_fc1_sensors_only_nonconforming_not_assessed(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    from open_fdd.binding.model import load_catalog
+
+    model_path, shapes = sm.spike_data_paths()
+    db_path = sm.refresh_result_database(model_path, shapes, tmp_path / "spike.sqlite")
+    ts_map = sm.point_timeseries_map(model_path)
+    table = sm.RULE_SHAPE_TABLE["FC1"]
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    sensors_only = sm.equip_focus_iri("ahu-fc1-sensors-only")
+    conn = sqlite3.connect(db_path)
+    assert sm.conforms_by_focus(conn, table)[sensors_only] is False
+    conn.close()
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    con.execute(f"ATTACH '{db_path}' AS shy (TYPE sqlite, READ_ONLY)")
+    assessment = sm.duckdb_fc1_shifty_assessment(
+        con, table, required, ts_map, sm.spike_fc1_point_series(fault=True)
+    )
+    con.close()
+    by_id = {row["equipment_id"]: row for row in assessment}
+    assert by_id[sensors_only]["assessment"] == "NOT_ASSESSED"
+    assert by_id[sensors_only]["fault_hours"] is None
+
+
+def test_point_timeseries_map_rejects_duplicate_historian_ids(tmp_path):
+    model_path, _ = sm.spike_data_paths()
+    text = model_path.read_text(encoding="utf-8")
+    dup = text.replace(
+        'ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-full" ]',
+        'ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-full" ] ;\n'
+        '    ref:hasExternalReference [ ref:hasTimeseriesId "ts-other" ]',
+        1,
+    )
+    bad = tmp_path / "dup-historian.ttl"
+    bad.write_text(dup, encoding="utf-8")
+    with pytest.raises(sm.PointTimeseriesConflictError, match="ts-dsp-full"):
+        sm.point_timeseries_map(bad)
+
+
 def test_duckdb_fc1_end_to_end_from_shifty_bindings(tmp_path):
     duckdb = pytest.importorskip("duckdb")
     from open_fdd.binding.model import load_catalog
@@ -228,16 +273,19 @@ def test_duckdb_fc1_end_to_end_from_shifty_bindings(tmp_path):
     con.execute(f"ATTACH '{db_path}' AS shy (TYPE sqlite, READ_ONLY)")
     with pytest.raises(duckdb.CatalogException):
         sm.duckdb_binding_rows_from_attached_shy(con, table, required, ts_map, shy_catalog="not_attached")
-    shy_rows = sm.duckdb_binding_rows_from_attached_shy(con, table, required, ts_map)
+    assessment = sm.duckdb_fc1_shifty_assessment(con, table, required, ts_map, series)
     sm.duckdb_load_history_from_bindings(con, catalog_rows, series)
     baseline = sm.duckdb_fc1_fault_hours(con)
-    sm.duckdb_load_history_from_bindings(con, shy_rows, series)
-    shifty_hours = sm.duckdb_fc1_fault_hours(con)
     con.close()
 
+    by_id = {row["equipment_id"]: row for row in assessment}
     full = sm.equip_focus_iri("ahu-fc1-full")
     missing = sm.equip_focus_iri("ahu-fc1-missing")
+    sensors_only = sm.equip_focus_iri("ahu-fc1-sensors-only")
     assert baseline[full] is not None and baseline[full] > 0
-    assert shifty_hours[full] == pytest.approx(baseline[full], abs=0.02)
-    assert shifty_hours[missing] is None
-    assert baseline[missing] is not None and baseline[missing] >= 0
+    assert by_id[full]["assessment"] == "ASSESSED"
+    assert by_id[full]["fault_hours"] == pytest.approx(baseline[full], abs=0.02)
+    assert by_id[missing]["assessment"] == "NOT_ASSESSED"
+    assert by_id[missing]["fault_hours"] is None
+    assert by_id[sensors_only]["assessment"] == "NOT_ASSESSED"
+    assert by_id[sensors_only]["fault_hours"] is None

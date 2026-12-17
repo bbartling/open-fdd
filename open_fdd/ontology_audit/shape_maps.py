@@ -26,6 +26,10 @@ RULE_SHAPE_TABLE: dict[str, str] = {
 }
 
 # Catalog marker scoring fills these slots; spike shapes keep explicit ofddRole only (#2016 / Codex).
+class PointTimeseriesConflictError(ValueError):
+    """Raised when one point carries multiple distinct ``ref:hasTimeseriesId`` values."""
+
+
 CATALOG_VS_SHIFTY_BINDING_CONTRACT: dict[tuple[str, str, str], dict[str, str | None]] = {
     ("FC1", "ahu-fc1-missing", "discharge_air_static_pressure"): {
         "catalog": "ts-dsp-sp-miss",
@@ -88,26 +92,35 @@ def equip_focus_iri(local_equip_id: str) -> str:
 
 
 def point_timeseries_map(model_path: Path) -> dict[str, str]:
-    """Point IRI (``urn:ofdd-spike:pt-…``) -> ``ref:hasTimeseriesId``."""
+    """Point IRI (``urn:ofdd-spike:pt-…``) -> unique ``ref:hasTimeseriesId``."""
     from rdflib import Graph, Literal, Namespace, URIRef
 
     ref = Namespace("https://brickschema.org/schema/Brick/ref#")
     g = Graph().parse(model_path, format="turtle")
     spike_ns = SPIKE_EQUIP_NS
 
-    out: dict[str, str] = {}
+    by_point: dict[str, set[str]] = {}
     for point in g.subjects(None, None):
         if not isinstance(point, URIRef):
             continue
+        iri = normalize_iri(str(point))
         for ref_node in g.objects(point, ref.hasExternalReference):
             tid = g.value(ref_node, ref.hasTimeseriesId)
             if isinstance(tid, Literal):
-                iri = normalize_iri(str(point))
-                out[iri] = str(tid)
-                if iri.startswith(spike_ns):
-                    local = iri[len(spike_ns) :]
-                    if local not in out:
-                        out[local] = str(tid)
+                by_point.setdefault(iri, set()).add(str(tid))
+    out: dict[str, str] = {}
+    for iri, tids in by_point.items():
+        if len(tids) > 1:
+            raise PointTimeseriesConflictError(f"{iri} has ambiguous historian ids: {sorted(tids)}")
+        if not tids:
+            continue
+        tid = next(iter(tids))
+        out[iri] = tid
+        if iri.startswith(spike_ns):
+            local = iri[len(spike_ns) :]
+            if local in out and out[local] != tid:
+                raise PointTimeseriesConflictError(f"{iri} local alias conflicts on historian id")
+            out[local] = tid
     return out
 
 
@@ -395,6 +408,28 @@ def duckdb_load_point_ts_lookup(con, ts_map: Mapping[str, str]) -> None:
         con.execute("INSERT INTO point_ts_lookup VALUES (?, ?)", [norm, tid])
 
 
+def duckdb_shy_focus_validation(
+    con,
+    shape_table: str,
+    *,
+    shy_catalog: str = "shy",
+) -> list[tuple[str, bool]]:
+    """``(normalized focus IRI, conforms)`` from an ATTACHed Shifty validation join."""
+    table_ref = f"{shy_catalog}.{_duckdb_quote_ident(shape_table)}"
+    val_ref = f"{shy_catalog}._shifty_result_validation"
+    rows = con.execute(
+        f"""
+        SELECT
+            regexp_replace(trim(CAST(s.focus AS VARCHAR)), '^<|>$', '', 'g') AS equipment_id,
+            CAST(v.conforms AS BOOLEAN) AS conforms
+        FROM {table_ref} AS s
+        JOIN {val_ref} AS v ON v.result_id = s.result_id
+        ORDER BY equipment_id
+        """
+    ).fetchall()
+    return [(str(equip), bool(conforms)) for equip, conforms in rows]
+
+
 def duckdb_binding_rows_from_attached_shy(
     con,
     shape_table: str,
@@ -402,10 +437,17 @@ def duckdb_binding_rows_from_attached_shy(
     ts_map: Mapping[str, str],
     *,
     shy_catalog: str = "shy",
+    eligible_only: bool = True,
 ) -> list[tuple[str, str, str | None]]:
     """Read equip/role/timeseries rows from an ATTACHed Shifty SQLite schema via DuckDB."""
     duckdb_load_point_ts_lookup(con, ts_map)
     table_ref = f"{shy_catalog}.{_duckdb_quote_ident(shape_table)}"
+    val_ref = f"{shy_catalog}._shifty_result_validation"
+    validation_join = (
+        f"JOIN {val_ref} AS v ON v.result_id = s.result_id AND v.conforms = TRUE"
+        if eligible_only
+        else ""
+    )
     parts: list[str] = []
     for role in roles:
         col = _duckdb_quote_ident(role)
@@ -416,6 +458,7 @@ def duckdb_binding_rows_from_attached_shy(
                 '{role}' AS role,
                 l.timeseries_id
             FROM {table_ref} AS s
+            {validation_join}
             LEFT JOIN point_ts_lookup AS l
               ON l.point_iri = regexp_replace(trim(CAST(s.{col} AS VARCHAR)), '^<|>$', '', 'g')
             WHERE s.{col} IS NOT NULL
@@ -425,6 +468,44 @@ def duckdb_binding_rows_from_attached_shy(
         return []
     rows = con.execute(" UNION ALL ".join(parts)).fetchall()
     return [(str(equip), str(role), str(ts) if ts else None) for equip, role, ts in rows if ts]
+
+
+def duckdb_fc1_shifty_assessment(
+    con,
+    shape_table: str,
+    roles: Sequence[str],
+    ts_map: Mapping[str, str],
+    series: Mapping[str, Sequence[tuple[datetime, float]]],
+    *,
+    shy_catalog: str = "shy",
+) -> list[dict[str, Any]]:
+    """Run FC1 only for validation-eligible focuses; others are ``NOT_ASSESSED``."""
+    focuses = duckdb_shy_focus_validation(con, shape_table, shy_catalog=shy_catalog)
+    eligible_rows = duckdb_binding_rows_from_attached_shy(
+        con,
+        shape_table,
+        roles,
+        ts_map,
+        shy_catalog=shy_catalog,
+        eligible_only=True,
+    )
+    duckdb_load_history_from_bindings(con, eligible_rows, series)
+    hours = duckdb_fc1_fault_hours(con)
+    out: list[dict[str, Any]] = []
+    for equip_id, conforms in focuses:
+        if not conforms:
+            out.append(
+                {"equipment_id": equip_id, "assessment": "NOT_ASSESSED", "fault_hours": None}
+            )
+            continue
+        out.append(
+            {
+                "equipment_id": equip_id,
+                "assessment": "ASSESSED",
+                "fault_hours": hours.get(equip_id),
+            }
+        )
+    return out
 
 
 def duckdb_load_history_from_bindings(
