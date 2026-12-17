@@ -30,10 +30,11 @@ except ImportError as exc:     # the notebook extra is optional: say how to get 
 from open_fdd.notebook.analytics import (Analytic, AnalyticResult, analytics, analytics_frame, analytics_names, analytics_scoreboard,
                                          analytics_stress)
 from open_fdd.notebook.data import Data, dataset
-from open_fdd.notebook.rules import Result, Rule, Source, rule, rule_ids, scoreboard, scoreboard_frame
+from open_fdd.notebook.rules import (Result, Rule, Source, datafusion_coverage, rule, rule_ids, scoreboard, scoreboard_frame)
 from open_fdd.notebook.style import apply_style
 
 analytic = analytics       # singular alias: nb.analytic("zone_satisfied_fraction")
 
 __all__ = ["Analytic", "AnalyticResult", "Data", "Result", "Rule", "Source", "analytic", "analytics", "analytics_frame", "analytics_names",
-           "analytics_scoreboard", "analytics_stress", "apply_style", "dataset", "rule", "rule_ids", "scoreboard", "scoreboard_frame"]
+           "analytics_scoreboard", "analytics_stress", "apply_style", "datafusion_coverage", "dataset", "rule", "rule_ids",
+           "scoreboard", "scoreboard_frame"]

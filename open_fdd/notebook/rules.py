@@ -169,7 +169,7 @@ class Rule:
 
     # ---------------------------------------------------------------- compare
     def compare(self, data=None, tuning: dict | None = None) -> "Result":
-        """Run the SQL (DuckDB) and the pandas twin on ``data`` (default: the latest ``dataset(...)``) and compare them."""
+        """Run DuckDB SQL, DataFusion (when installed), and the pandas twin on ``data`` and compare fault hours."""
         data = current(data)
         tuning = tuning if tuning is not None else self.tuning
         return Result(self, data, data.evaluate(self.id, tuning), dict(tuning) if tuning else None)
@@ -186,7 +186,7 @@ class Result:
         self.tuning = tuning
 
     def __repr__(self) -> str:
-        p, q = self.totals
+        p, q = self.totals[0], self.totals[1]
         return f"Result({self.rule_id}: {self.verdict}, pandas {_dur(p)}, SQL {_dur(q)})"
 
     @property
@@ -196,15 +196,15 @@ class Result:
 
     @property
     def hours(self) -> dict:
-        """``{equipment: (pandas hours | None, SQL hours | None)}`` of confirmed fault time."""
+        """``{equipment: (pandas, DuckDB SQL, DataFusion | None)}`` fault hours per equipment."""
         return {e: tuple(v) for e, v in self.ev.hours.items()}
 
     @property
     def totals(self) -> tuple:
-        """(pandas hours, SQL hours) summed over the equipment; None when that side has no number."""
+        """(pandas, DuckDB SQL, DataFusion) summed over equipment; DataFusion is None when not installed."""
         out = []
-        for i in (0, 1):
-            vals = [v[i] for v in self.ev.hours.values() if v[i] is not None]
+        for i in (0, 1, 2):
+            vals = [v[i] for v in self.ev.hours.values() if len(v) > i and v[i] is not None]
             out.append(sum(vals) if vals else None)
         return tuple(out)
 
@@ -217,20 +217,32 @@ class Result:
         return self.totals[1]
 
     @property
+    def datafusion_hours(self):
+        return self.totals[2]
+
+    @property
+    def datafusion_installed(self) -> bool:
+        return self.ev.datafusion_match is not None
+
+    @property
     def verdict(self) -> str:
         """MATCH, KNOWN DIFFERENCE, MISMATCH, SQL ONLY (no pandas twin), NO FAULT (agree, nothing fired), or the raw status."""
         s = self.status
         if s == "NO PANDAS TWIN":
             return "SQL ONLY"
         if s == "MATCH":
-            p, q = self.totals
+            p, q = self.totals[0], self.totals[1]
             return "NO FAULT" if not (p or 0) and not (q or 0) else "MATCH"
         return s
 
     @property
     def ok(self) -> bool:
-        """True when the two sides agree (MATCH, NO FAULT) or the difference is a listed known one."""
-        return self.verdict in ("MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY")
+        """True when pandas and DuckDB agree (or a listed known difference) and DataFusion matches DuckDB when installed."""
+        if self.verdict not in ("MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"):
+            return False
+        if self.ev.datafusion_match is False:
+            return False
+        return True
 
     @property
     def known_difference(self) -> str | None:
@@ -238,16 +250,32 @@ class Result:
         return self.data.policy.known.get(self.rule_id) if self.status == "KNOWN DIFFERENCE" else None
 
     def table(self) -> pd.DataFrame:
-        """Fault time per equipment: pandas, SQL and the difference."""
-        rows = [{"Equipment": e, "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q)} for e, (p, q) in self.hours.items()]
-        return pd.DataFrame(rows, columns=["Equipment", "pandas", "SQL", "Δ pandas − SQL"])
+        """Fault time per equipment: pandas, DuckDB SQL, optional DataFusion."""
+        rows = []
+        for e, vals in self.hours.items():
+            p = vals[0] if len(vals) > 0 else None
+            q = vals[1] if len(vals) > 1 else None
+            d = vals[2] if len(vals) > 2 else None
+            row = {"Equipment": e, "pandas": _dur(p), "SQL (DuckDB)": _dur(q), "Δ pandas − SQL": _delta(p, q)}
+            if self.datafusion_installed:
+                row["DataFusion"] = _dur(d)
+                row["Δ SQL − DataFusion"] = _delta(q, d)
+            rows.append(row)
+        cols = ["Equipment", "pandas", "SQL (DuckDB)", "Δ pandas − SQL"]
+        if self.datafusion_installed:
+            cols += ["DataFusion", "Δ SQL − DataFusion"]
+        return pd.DataFrame(rows, columns=cols)
 
     def _repr_html_(self) -> str:
         v = self.verdict
         if not self.ev.hours:
             return f"<b>{self.rule_id}</b> {_badge(v)} No equipment was assessed on this dataset."
-        p, q = self.totals
+        p, q, d = self.totals[0], self.totals[1], self.totals[2] if len(self.totals) > 2 else None
         out = [f"{_badge(v)} &nbsp;fault time, all equipment: pandas <b>{_dur(p)}</b> · SQL <b>{_dur(q)}</b> · Δ {_delta(p, q)}"]
+        if self.datafusion_installed:
+            out[0] += f" · DataFusion <b>{_dur(d)}</b> · Δ SQL−DF {_delta(q, d)}"
+        if self.ev.datafusion_error and self.status not in ("SQL ERROR", "PANDAS ERROR"):
+            out.append(f"<div style='color:#b45309;font-size:12px'><b>DataFusion:</b> {self.ev.datafusion_error}</div>")
         if self.known_difference:
             out.append("<div style='border-left:3px solid #e0a100;background:#fff8e1;padding:4px 10px;font-size:12px'>"
                        f"<b>Known difference.</b> {self.known_difference}</div>")
@@ -266,7 +294,7 @@ class Result:
         if self.verdict == "NO FAULT":
             print("No fault hours on this dataset (both sides agree); parity lanes are still drawn.")
         hrs = self.ev.hours
-        equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0)))
+        equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0), (hrs[e][2] or 0.0) if len(hrs[e]) > 2 else 0.0))
         print(f"Plotted: {equip}" + (", the equipment with most fault time" if len(hrs) > 1 else ""))
         with mpl.rc_context(st_.STYLE):
             figures.draw(self, equip)
@@ -290,11 +318,34 @@ def scoreboard_frame(ids=None, data=None) -> pd.DataFrame:
     rows = []
     for rid in ids:
         res = rule(rid).compare(data)
-        p, q = res.totals
+        p, q, d = res.totals[0], res.totals[1], res.totals[2] if len(res.totals) > 2 else None
         cat = _data.catalog().get(rid, {})
-        rows.append({"Rule": rid, "What it detects": cat.get("description") or "", "Equipment": ", ".join(cat.get("equipment_kinds") or []) or "any",
-                     "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q), "Verdict": res.verdict})
+        row = {"Rule": rid, "What it detects": cat.get("description") or "", "Equipment": ", ".join(cat.get("equipment_kinds") or []) or "any",
+               "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q), "Verdict": res.verdict}
+        if res.datafusion_installed:
+            row["DataFusion"] = _dur(d)
+            row["Δ SQL − DF"] = _delta(q, d)
+        rows.append(row)
     return pd.DataFrame(rows)
+
+
+def datafusion_coverage(data=None) -> dict:
+    """How many rules ran on DataFusion and matched DuckDB fault hours (requires ``open-fdd[datafusion]``)."""
+    from open_fdd.notebook import datafusion as df
+
+    data = current(data)
+    ids = rule_ids()
+    data.prefetch(ids)
+    if not df.available():
+        return {"installed": False, "rules": len(ids), "executed": 0, "match_sql": 0}
+    executed = match = 0
+    for rid in ids:
+        ev = data.evaluate(rid)
+        if ev.df_rows is not None:
+            executed += 1
+        if ev.datafusion_match:
+            match += 1
+    return {"installed": True, "rules": len(ids), "executed": executed, "match_sql": match}
 
 
 def scoreboard(ids=None, data=None) -> None:

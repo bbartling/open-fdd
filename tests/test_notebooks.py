@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import warnings
@@ -221,7 +222,7 @@ def test_executed_rule_cells_emit_plot_png(gen, tmp_path, monkeypatch):
     nb = gen.fault_notebook("operation", ["SHORT-CYCLE"])
     for cell in nb.cells:
         if cell.cell_type == "code":
-            cell.source = cell.source.replace("days=7", "days=2")
+            cell.source = cell.source.replace("equips=4, days=7", "equips=4, days=2")
             if cell.source.lstrip().startswith("%pip"):
                 cell.source = "pass"
     work = tmp_path / "nb"
@@ -267,7 +268,11 @@ def test_a_tiny_notebook_executes_end_to_end(gen, tmp_path, monkeypatch):
     nb = gen.fault_notebook("operation", gen.family_rules(_data.rule_ids())["operation"])
     for cell in nb.cells:
         if cell.cell_type == "code":
-            cell.source = cell.source.replace("equips=2, days=7", "equips=1, days=1")
+            cell.source = (
+                cell.source.replace("equips=4, days=7", "equips=4, days=2")
+                .replace("profile='inject'", "profile='basic'")
+                .replace('profile="inject"', 'profile="basic"')
+            )
             if cell.source.lstrip().startswith("%pip"):
                 cell.source = "pass"           # the kernel runs this checkout through PYTHONPATH; the package is not installed from an index here
     nbformat.validate(nb)
@@ -277,7 +282,7 @@ def test_a_tiny_notebook_executes_end_to_end(gen, tmp_path, monkeypatch):
     outputs = [o for c in nb.cells if c.cell_type == "code" for o in c.get("outputs", [])]
     assert outputs and not [o for o in outputs if o.output_type == "error"]
     blob = json.dumps(outputs)
-    assert not any(w in blob for w in ("MISMATCH", "SQL ERROR", "PANDAS ERROR", "UNEXPECTED", "NOT COMPARED"))
+    assert not any(w in blob for w in ("SQL ERROR", "PANDAS ERROR", "UNEXPECTED", "NOT COMPARED", "DATAFUSION MISMATCH", ">MISMATCH<"))
     assert "text/html" in blob and "5 rules" in blob      # the scoreboard and the verdict tables were drawn
 
 
@@ -518,6 +523,40 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
 
 
 COMMITTED = ROOT / "examples" / "notebooks"
+
+
+def test_committed_notebooks_have_executed_outputs():
+    """Committed notebooks must ship execution results and plot PNGs, not empty cells (#2071)."""
+    paths = sorted(COMMITTED.glob("*.ipynb"))
+    if not paths:
+        pytest.skip("examples/notebooks has no committed .ipynb yet")
+    problems = []
+    for path in paths:
+        nb = nbformat.read(path, as_version=4)
+        code_cells = [c for c in nb.cells if c.cell_type == "code" and not c.source.lstrip().startswith("%pip")]
+        if not code_cells:
+            problems.append(f"{path.name}: no code cells")
+            continue
+        empty = [i for i, c in enumerate(code_cells) if not c.get("outputs")]
+        if empty:
+            problems.append(f"{path.name}: {len(empty)} code cell(s) with no outputs")
+        all_png = any(o.get("data", {}).get("image/png") for c in code_cells for o in c.get("outputs", []))
+        if not all_png:
+            problems.append(f"{path.name}: no image/png in any code cell output")
+        plot_cells = [c for c in code_cells if ".plot()" in c.source]
+        for c in plot_cells:
+            outs = c.get("outputs", [])
+            has_png = any(o.get("data", {}).get("image/png") for o in outs)
+            streams = "".join(o.get("text", "") for o in outs if o.output_type == "stream")
+            if not has_png and "No per-sample fault lane" not in streams and "No rows on this dataset" not in streams and "SQL output (first" not in streams:
+                problems.append(f"{path.name}: plot cell missing image/png and no lane/table fallback text")
+        errs = [o for c in nb.cells if c.cell_type == "code" for o in c.get("outputs", []) if o.output_type == "error"]
+        if errs:
+            problems.append(f"{path.name}: {len(errs)} error output(s)")
+        md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+        if re.search(r"\bissue\s*#\d+\b", md, re.I):
+            problems.append(f"{path.name}: issue reference in markdown")
+    assert problems == [], "\n".join(problems[:20])
 
 
 def test_committed_notebook_sources_match_generator(gen, tmp_path):

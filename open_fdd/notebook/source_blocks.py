@@ -15,6 +15,8 @@ _ISSUE_REF = re.compile(r"\(#\d+\)")
 _HASH_ISSUE = re.compile(r"(?<!\w)#(\d{3,})\b")
 _SYNTH_LINE = re.compile(r"^\s*--.*Synth-\d+", re.M)
 _TEST_NOTE = re.compile(r"^\s*#.*\bSynth-\d+.*$", re.M)
+SQL_DISPLAY_MAX_LINES = 40
+_TRUNC_SUFFIX = "\n-- … remainder in [DataFusion appendix](#datafusion-appendix) (this block is truncated for reading).\n"
 
 
 def sanitize_shown_source(text: str) -> str:
@@ -29,12 +31,25 @@ def sanitize_shown_source(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", out).strip("\n") + ("\n" if text.endswith("\n") else "")
 
 
-def sql_template_block(rule_id: str) -> str:
-    """Authored rule SQL (``{{> fragment}}`` includes intact) for the notebook markdown cell."""
-    return sanitize_shown_source(_strip_authored_boilerplate(_data.authored_rule_sql(rule_id)))
+def truncate_sql_display(sql: str, *, max_lines: int = SQL_DISPLAY_MAX_LINES) -> tuple[str, bool]:
+    """Shorten long SQL for the notebook body; return ``(text, truncated)``."""
+    sql = sql.rstrip("\n")
+    lines = sql.splitlines()
+    if len(lines) <= max_lines:
+        return sql + ("\n" if sql else ""), False
+    head = "\n".join(lines[:max_lines])
+    return head + _TRUNC_SUFFIX, True
 
 
-def datafusion_rule_sql_block(rule_id: str) -> str:
+def sql_template_block(rule_id: str, *, display: bool = True) -> tuple[str, bool]:
+    """Authored rule SQL (``{{> fragment}}`` includes intact). When ``display``, may truncate for the notebook body."""
+    full = sanitize_shown_source(_strip_authored_boilerplate(_data.authored_rule_sql(rule_id)))
+    if not display:
+        return full, False
+    return truncate_sql_display(full)
+
+
+def datafusion_rule_sql_block(rule_id: str, *, display: bool = True) -> tuple[str, bool]:
     """Pack SQL as DataFusion executes it (parity rewrites when ``open_fdd.parity.datafusion_sql`` is installed)."""
     from open_fdd.notebook.render import render_sql
 
@@ -45,10 +60,13 @@ def datafusion_rule_sql_block(rule_id: str) -> str:
         sql = prepare_rule_sql_for_datafusion(sql)
     except ImportError:
         pass
-    return sanitize_shown_source(sql)
+    full = sanitize_shown_source(sql)
+    if not display:
+        return full, False
+    return truncate_sql_display(full)
 
 
-def datafusion_analytics_sql_block(name: str) -> str:
+def datafusion_analytics_sql_block(name: str, *, display: bool = True) -> tuple[str, bool]:
     """Analytics query text prepared for DataFusion when the parity layer provides a rewriter."""
     sql = _data.analytics_sql(name)
     try:
@@ -57,7 +75,32 @@ def datafusion_analytics_sql_block(name: str) -> str:
         sql = prepare_rule_sql_for_datafusion(sql)
     except ImportError:
         pass
-    return sanitize_shown_source(sql)
+    full = sanitize_shown_source(sql)
+    if not display:
+        return full, False
+    return truncate_sql_display(full)
+
+
+def collect_datafusion_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
+    """Full DataFusion-prepared SQL for rules whose display block was truncated."""
+    out: list[tuple[str, str]] = []
+    for rid in rule_ids:
+        _, truncated = datafusion_rule_sql_block(rid, display=True)
+        if truncated:
+            full, _ = datafusion_rule_sql_block(rid, display=False)
+            out.append((rid, full))
+    return out
+
+
+def collect_authored_sql_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
+    """Full authored SQL templates whose notebook display block was truncated."""
+    out: list[tuple[str, str]] = []
+    for rid in rule_ids:
+        _, truncated = sql_template_block(rid, display=True)
+        if truncated:
+            full, _ = sql_template_block(rid, display=False)
+            out.append((rid, full))
+    return out
 
 
 def fragment_names_in_sql(text: str) -> list[str]:

@@ -150,8 +150,10 @@ HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
     "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, **SQL** (authored template with "
-    "named ``{{> fragment}}`` includes; bodies once in [SQL fragments](#sql-fragments)), **DataFusion** (expanded pack SQL with DataFusion parity rewrites when installed), "
-    "**pandas** (the real algorithm; shared helpers in [Shared pandas helpers](#shared-pandas-helpers)), a **parity run** on this notebook's inject dataset (verdict and fault time; DuckDB runs expanded pack SQL) "
+    "named ``{{> fragment}}`` includes; bodies once in [SQL fragments](#sql-fragments); long templates truncated with the rest in [Authored SQL appendix](#authored-sql-appendix)), "
+    "**DataFusion** (expanded pack SQL with parity rewrites; truncated blocks link to [DataFusion appendix](#datafusion-appendix)), "
+    "**pandas** (the real algorithm; shared helpers in [Shared pandas helpers](#shared-pandas-helpers)), a **parity run** on this notebook's inject dataset "
+    "(pandas vs DuckDB SQL, and DataFusion fault hours vs DuckDB when ``open-fdd[datafusion]`` is installed) "
     "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. "
     "The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: panels show the rule's inputs in SI, "
     "then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
@@ -224,8 +226,8 @@ def rule_section_cells(rule, shared_pandas: set[str]):
     cells = [
         new_markdown_cell(head_md(rule)),
         new_markdown_cell(rule.math.markdown()),
-        new_markdown_cell("#### SQL\n\n" + fenced("sql", sb.sql_template_block(rule.id))),
-        new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_rule_sql_block(rule.id))),
+        new_markdown_cell("#### SQL\n\n" + fenced("sql", sb.sql_template_block(rule.id)[0])),
+        new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_rule_sql_block(rule.id)[0])),
     ]
     py, refs = sb.pandas_notebook_block(rule.id)
     shared_pandas.update(refs)
@@ -236,7 +238,7 @@ def rule_section_cells(rule, shared_pandas: set[str]):
     cells.append(new_code_cell(
         f'r = nb.rule("{rule.id}")\n'
         "from IPython.display import display\n"
-        "res = r.compare(data)      # engines run expanded pack SQL\n"
+        "res = r.compare(data)      # DuckDB + pandas (+ DataFusion when installed)\n"
         "display(res)\n"
         "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
     ))
@@ -259,6 +261,18 @@ def appendix_cells(rule_ids: list[str], shared_pandas: set[str]):
         cells.append(new_markdown_cell(f"## Shared pandas helpers\n\n{links}"))
         for name, src in appendix:
             cells.append(new_markdown_cell(f"### {name}\n\n" + fenced("python", src)))
+    authored = sb.collect_authored_sql_appendix(rule_ids)
+    if authored:
+        links = " · ".join(f"[{rid}](#{anchor('authored-' + rid)})" for rid, _ in authored)
+        cells.append(new_markdown_cell(f"## Authored SQL appendix\n\nFull authored templates for rules whose SQL section above is truncated. {links}"))
+        for rid, src in authored:
+            cells.append(new_markdown_cell(f"### authored-{rid}\n\n" + fenced("sql", src)))
+    df_appendix = sb.collect_datafusion_appendix(rule_ids)
+    if df_appendix:
+        links = " · ".join(f"[{rid}](#{anchor('df-' + rid)})" for rid, _ in df_appendix)
+        cells.append(new_markdown_cell(f"## DataFusion appendix\n\nFull DataFusion-prepared pack SQL for truncated blocks above. {links}"))
+        for rid, src in df_appendix:
+            cells.append(new_markdown_cell(f"### df-{rid}\n\n" + fenced("sql", src)))
     return cells
 
 
@@ -272,9 +286,9 @@ def fault_notebook(slug, ids):
     cells = [
         new_markdown_cell(
             f"# {title}: SQL, DataFusion, and pandas\n\n{notebook_nav(current_slug=slug)}\n\n{blurb} {len(ids)} rules. Each one shows authored SQL, "
-            f"the DataFusion-prepared pack SQL, and the inlined pandas twin, then compares pandas against DuckDB SQL on the same deterministic "
-            f"synthetic SI data (three-engine parity in CI).{stamp_line()}\n\n"
-            f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [How to read a rule](#how-to-read-a-rule) · {toc_rules} · {extra}"
+            f"the DataFusion-prepared pack SQL, and the inlined pandas twin, then runs pandas, DuckDB, and DataFusion (when installed) on the same deterministic "
+            f"synthetic SI data.{stamp_line()}\n\n"
+            f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [DataFusion coverage](#datafusion-coverage) · [How to read a rule](#how-to-read-a-rule) · {toc_rules} · {extra}"
         ),
         new_markdown_cell(install_note()),
         new_code_cell(install_cell()),
@@ -284,8 +298,10 @@ def fault_notebook(slug, ids):
             f"from open_fdd import notebook as nb\nfrom IPython.display import display\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
-        new_markdown_cell("## Scoreboard\n\nFault time is summed over the equipment; the difference is pandas minus SQL."),
+        new_markdown_cell("## Scoreboard\n\nFault time is summed over the equipment; the difference is pandas minus SQL. When DataFusion is installed, its columns compare fault hours to DuckDB."),
         new_code_cell(f"nb.scoreboard({ids!r}, data)"),
+        new_markdown_cell("## DataFusion coverage\n\nRules executed on DataFusion and whose fault hours match DuckDB (requires ``open-fdd[datafusion]``)."),
+        new_code_cell("nb.datafusion_coverage(data)"),
         new_markdown_cell("## How to read a rule\n\n" + HOW_TO_READ),
         new_markdown_cell("## Rules"),
     ]
@@ -307,8 +323,8 @@ def analytics_notebook():
             "# Analytics queries: SQL, DataFusion, and pandas\n\n"
             f"{notebook_nav(analytics=True)}\n\n"
             "The analytics behind the NF app's charts (box plots, zone band, economizer, motor run hours, ...) are SQL queries, each with a pandas "
-            f"twin in `open_fdd.analytics`. CI proves pandas, SQL, and DataFusion return the same answer. This notebook shows SQL, DataFusion, and pandas side by side for all {len(names)} "
-            "queries, then the verdict and a figure.\n\n"
+            f"twin in `open_fdd.analytics`. Nightly stress proves DuckDB SQL and pandas match (PostgreSQL when configured). This notebook compares DuckDB SQL and pandas for all {len(names)} "
+            "queries, shows DataFusion-prepared SQL text (analytics execution on DataFusion is not run here), then the DuckDB vs pandas verdict and a figure.\n\n"
             "**How to read a query.** A short description, **SQL**, **DataFusion**, and **pandas**, then a verdict badge with the comparison note and one figure or "
             "table: SQL is red, pandas is blue (dotted line or x), so a match shows the two drawn on top of each other. All times are UTC. "
             "Units are SI (degC, K for differences, percent, hours); legacy API names ending in `_f` carry SI values. "
@@ -335,7 +351,7 @@ def analytics_notebook():
         py = sb.sanitize_shown_source(str(q.pandas_source))
         cells.append(new_markdown_cell(f"### {name}\n\n{q.description}."))
         cells.append(new_markdown_cell("#### SQL\n\n" + fenced("sql", sb.sanitize_shown_source(str(q.sql)))))
-        cells.append(new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_analytics_sql_block(name))))
+        cells.append(new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_analytics_sql_block(name)[0])))
         cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
         cells.append(new_code_cell(
             f'q = nb.analytics("{name}")\n'

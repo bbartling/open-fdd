@@ -84,7 +84,10 @@ def _describe(name: str) -> str:
     """The first comment line of the query file: what it computes."""
     text = _data.analytics_sql(name)
     first = next((ln.lstrip("- ").strip() for ln in text.splitlines() if ln.startswith("--") and ln.lstrip("- ").strip()), "")
-    return re.sub(r"\s*\((issue|#)[^)]*\)", "", first).rstrip(".")
+    out = re.sub(r"\s*\([^)]*\)", "", first)
+    out = re.sub(r"\bissue\s*#\d+\b", "", out, flags=re.I)
+    out = re.sub(r"\s{2,}", " ", out).strip().rstrip(".")
+    return out
 
 
 class Analytic:

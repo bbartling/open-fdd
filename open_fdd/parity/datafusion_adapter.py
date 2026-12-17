@@ -95,7 +95,10 @@ class DataFusionAdapter:
 
         self.close()
         self._pack = json.loads(self.pack_path.read_text(encoding="utf-8"))
+        from open_fdd.parity.datafusion_dialect import prepare_datafusion_session
+
         self._ctx = SessionContext()
+        prepare_datafusion_session(self._ctx)
         register_fdd_helpers(self._ctx)
 
         t0 = time.time()
