@@ -18,7 +18,7 @@ Test-only exploration on `release/5.1.2`. Shifty `ResultDatabase` is **not** a r
 | Duplicate OAT on one AHU | Picks one point (name order) | `value_count = 2`, wide column `NULL` |
 | Overlapping pressure / pressure-SP markers | Can bind one point to two roles | `qualifiedMaxCount 1` keeps columns distinct |
 
-Binding precedence from #2076 (own before site, weather sidecar, zone fraction) is **not** encoded in these shapes yet; wait for that contract before extending the generator.
+Binding precedence from #2076 (own before site, weather sidecar, zone fraction) is documented on `release/5.1.2` in `docs/rules/borrowing-sql.md` and parity tests; the spike shapes still bind via explicit `local:ofddRole` only — generator work to encode the contract in SHACL is a follow-up after this PR lands.
 
 ## Refresh timing
 
