@@ -46,10 +46,13 @@ def test_elapsed_hold_include_expands_to_canonical_cte():
     assert "elapsed_hold AS (" in text
     # Leading fragment header is stripped; contract comments do not appear in expanded SQL.
     assert "Shared forward sample-and-hold" not in text
-    # A rule that still needs a non-equivalent hold keeps its own inline CTE (no include).
+    # VAV-4 uses the mode-unknown hold fragment (not canonical elapsed_hold); expanded SQL still has the CTE.
     raw = (render_rule.RULES_DIR / "vav4_damper_full_open.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw
-    assert "elapsed_hold AS (" in raw
+    assert "{{> elapsed_hold_mode_unknown}}" in raw
+    assert "hold_src AS (" in raw
+    vav4 = render_rule.load_rule_source("vav4_damper_full_open.sql")
+    assert "elapsed_hold AS (" in vav4
 
 
 def test_pilot_rules_expand_shared_output_wrappers():

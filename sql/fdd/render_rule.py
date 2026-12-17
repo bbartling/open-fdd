@@ -93,6 +93,12 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/mech_oat_weather_asof.sql',
     f'{FRAGMENTS_REL}/mech_proof_fault_when.sql',
     f'{FRAGMENTS_REL}/econ7_h.sql',
+    f'{FRAGMENTS_REL}/elapsed_hold_mode_unknown.sql',
+    f'{FRAGMENTS_REL}/fc4_os_hourly_chain.sql',
+    f'{FRAGMENTS_REL}/output_gated_cov_mode_loop.sql',
+    f'{FRAGMENTS_REL}/fan_on_vav_airflow.sql',
+    f'{FRAGMENTS_REL}/vav4_sustain_confirm.sql',
+    f'{FRAGMENTS_REL}/output_vav4_rp_scalar.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
