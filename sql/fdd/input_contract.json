@@ -817,9 +817,7 @@
   },
   "unit_tokens": {
     "A": [
-      "A",
-      "ampere",
-      "amps"
+      "A"
     ],
     "DEG_C": [
       "DEG_C",
@@ -827,7 +825,6 @@
       "celsius",
       "degC",
       "deg_c",
-      "degrees-celsius",
       "°C"
     ],
     "K": [
@@ -835,35 +832,25 @@
       "kelvin"
     ],
     "KiloW": [
-      "KiloW",
       "kW"
     ],
     "KiloW-HR": [
-      "KiloW-HR",
       "kWh"
     ],
     "L-PER-SEC": [
       "L-PER-SEC",
       "L/s",
       "L/sec",
-      "liters per second",
-      "liters-per-second",
-      "liters/second",
-      "litres per second",
-      "litres/second",
-      "lps",
       "l-per-sec",
       "l/s"
     ],
     "NUM": [
-      "NUM",
       "count"
     ],
     "PA": [
       "PA",
       "Pa",
       "pascal",
-      "pascals",
       "pa"
     ],
     "PERCENT": [
@@ -914,19 +901,12 @@
     "si:L/s": [
       "L/s",
       "L/sec",
-      "liters per second",
-      "liters-per-second",
-      "liters/second",
-      "litres per second",
-      "litres/second",
-      "lps",
       "l-per-sec",
       "l/s"
     ],
     "si:Pa": [
       "Pa",
       "pascal",
-      "pascals",
       "pa"
     ],
     "si:count": [
@@ -937,7 +917,6 @@
       "C",
       "celsius",
       "deg_c",
-      "degrees-celsius",
       "°C"
     ],
     "si:kW": [

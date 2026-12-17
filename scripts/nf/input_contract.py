@@ -53,8 +53,6 @@ _STATIC_UNIT_TOKENS = {
     "enumeration": ["enumeration", "text"],
     "text": ["text"],
     "K": ["K", "kelvin"],
-    "A": ["A", "ampere", "amps"],
-    "NUM": ["NUM", "count"],
     "PERCENT": ["PERCENT", "%", "percent", "pct"],
 }
 
@@ -73,7 +71,64 @@ _EXTRA_WIRE_SPELLINGS = {
     "si:Pa": ["pa"],
     "L-PER-SEC": ["l-per-sec", "l/s"],
     "si:L/s": ["l-per-sec", "l/s"],
+    "KiloW": ["kW"],
+    "si:kW": ["kW"],
+    "NUM": ["count"],
+    "si:count": ["count"],
 }
+
+# Long-form sensor_history.unit gates (fdd.unit_declares_quantity in postgres_helpers.sql).
+_SCALE_SWEEP_QUANTITY: dict[str, str] = {
+    "DEG_C": "absolute_temperature",
+    "si:degC": "absolute_temperature",
+    "PA": "air_pressure",
+    "si:Pa": "air_pressure",
+    "L-PER-SEC": "volume_flow",
+    "si:L/s": "volume_flow",
+    "KiloW": "power",
+    "si:kW": "power",
+    "KiloW-HR": "energy",
+    "si:kWh": "energy",
+    "A": "electric_current",
+    "si:A": "electric_current",
+    "PPM": "concentration",
+    "si:ppm": "concentration",
+    "NUM": "count",
+    "si:count": "count",
+    "PERCENT": "relative_humidity",
+    "PERCENT_RH": "relative_humidity",
+    "percent_rh": "relative_humidity",
+}
+
+
+def _norm_unit(value: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9]", "", (value or "").strip().lower())
+
+
+def _sweep_accepts_unit(unit: str, quantity: str) -> bool:
+    """Twin of fdd.unit_declares_quantity for published wire tokens."""
+    if not (unit or "").strip():
+        return False
+    nu = _norm_unit(unit)
+    if quantity == "absolute_temperature":
+        return nu in ("c", "degc", "celsius")
+    if quantity == "relative_humidity":
+        return nu in ("pct", "percent", "percent0100", "rh", "percentrelativehumidity", "percentrh") or "%" in unit
+    if quantity == "air_pressure":
+        return nu in ("pa", "pascal")
+    if quantity == "volume_flow":
+        return nu in ("ls", "lpersec", "lsec")
+    if quantity == "power":
+        return nu == "kw"
+    if quantity == "energy":
+        return nu == "kwh"
+    if quantity == "electric_current":
+        return nu == "a"
+    if quantity == "concentration":
+        return nu == "ppm"
+    if quantity == "count":
+        return nu == "count"
+    return False
 
 
 def _identity_alias_names(units_doc: dict) -> dict[str, list[str]]:
@@ -119,6 +174,9 @@ def expected_unit_tokens() -> dict[str, list[str]]:
             if n not in seen:
                 seen.add(n)
                 uniq.append(n)
+        sweep_q = _SCALE_SWEEP_QUANTITY.get(scale)
+        if sweep_q:
+            uniq = [n for n in uniq if _sweep_accepts_unit(n, sweep_q)]
         tokens[scale] = uniq
     return tokens
 

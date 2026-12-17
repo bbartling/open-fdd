@@ -64,6 +64,21 @@ def test_wire_unit_tokens_exclude_non_si_conversion_aliases():
         assert bad not in tokens["KiloW-HR"], bad
 
 
+def test_unit_tokens_match_sql_sensor_sweep_gates():
+    """Long-form sensor_history.unit spellings must pass fdd.unit_declares_quantity (postgres_helpers)."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts" / "nf"))
+    from input_contract import _SCALE_SWEEP_QUANTITY, _sweep_accepts_unit
+
+    tokens = _contract()["unit_tokens"]
+    assert "degrees-celsius" not in tokens["DEG_C"]
+    assert "kW" in tokens["KiloW"]
+    for scale, quantity in _SCALE_SWEEP_QUANTITY.items():
+        for spell in tokens[scale]:
+            assert _sweep_accepts_unit(spell, quantity), (scale, spell, quantity)
+
+
 def test_wire_si_spellings_imply_identity_not_mislabeled_values():
     """68 on a degF point is ~20 °C; listing degF as a DEG_C token would let 68 pass as °C without conversion."""
     tokens = _contract()["unit_tokens"]

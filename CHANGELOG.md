@@ -15,7 +15,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   bound the old short names should map to `weather_service_air_temperature` and related roles.
 - **Input contract binding precedence (#2076).** `sql/fdd/input_contract.json` documents own-before-site binding, weather
   sidecar scope, and zone-satisfied-fraction scope; `unit_tokens` lists QUDT local names and SI-scale wire spellings
-  (no ingest-conversion aliases). Directed parity: `tests/parity/test_binding_precedence_parity.py` (node engines, SPARQL,
+  (no ingest-conversion aliases; long-form spellings match SQL sensor-sweep gates). Directed parity: `tests/parity/test_binding_precedence_parity.py` (node engines, SPARQL,
   Postgres lane in CI). Docs:
   [Using SQL rules outside Open-FDD](docs/rules/borrowing-sql.md#point-binding-precedence).
 
