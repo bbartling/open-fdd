@@ -380,10 +380,8 @@ def notebook_cell_sources(nb) -> str:
     """Normalized markdown+code sources for drift checks (outputs and execution counts ignored)."""
     parts = []
     for cell in nb.cells:
-        if cell.cell_type == "markdown":
-            parts.append(cell.source.rstrip())
-        elif cell.cell_type == "code":
-            parts.append(cell.source.rstrip())
+        if cell.cell_type in ("markdown", "code"):
+            parts.append(cell.source.replace("\r\n", "\n").rstrip())
     return "\n\n---\n\n".join(parts) + "\n"
 
 
@@ -485,8 +483,11 @@ def main() -> int:
     def finish(item):
         name, notebook = item
         t = time.time()
+        sources = [c.source for c in notebook.cells]
         if not args.no_execute:
             execute(notebook, args.timeout, out)
+            for cell, src in zip(notebook.cells, sources, strict=True):
+                cell.source = src
         nbformat.validate(notebook)
         nbformat.write(notebook, out / name)
         print(f"{name}: {len(notebook.cells)} cells, {(out / name).stat().st_size / 1e6:.2f} MB, {time.time() - t:.0f} s", flush=True)
