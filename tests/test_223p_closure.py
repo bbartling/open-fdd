@@ -48,8 +48,10 @@ def test_pins_name_the_vendored_files_and_the_open223_hash():
     assert S223_ROOT not in iris
     for item in pins:
         path = vendored_223p_dir() / item["filename"]
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        assert digest == item["sha256"]
+        raw = path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        lf_digest = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+        assert digest == item["sha256"] or lf_digest == item["sha256"], path.name
         assert not path.read_bytes().lstrip()[:16].lower().startswith(b"<html")
 
 

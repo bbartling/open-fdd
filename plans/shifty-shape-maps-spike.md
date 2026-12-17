@@ -4,32 +4,36 @@ Test-only exploration on `release/5.1.2`. Shifty `ResultDatabase` is **not** a r
 
 ## What landed
 
-- `open_fdd/ontology_audit/data/shifty_spike/{model.ttl,shapes.ttl}` — fixture export plus SHACL rule shapes for **FC1**, **FC3**, and **VAV-1** (explicit `local:ofddRole` slots, AHU/VAV SPARQL targets).
-- `open_fdd/ontology_audit/shape_maps.py` — refresh SQLite, compare bindings and missing roles to the catalog binder, portable rule-readiness SQL.
-- `tests/test_shifty_shape_maps.py` — parity on golden equipment, duplicate-OAT ambiguity, DuckDB `ATTACH`, refresh timing.
+- `open_fdd/ontology_audit/data/shifty_spike/{model.ttl,shapes.ttl}` — fixture export plus SHACL rule shapes for **FC1**, **FC3**, and **VAV-1** (explicit `local:ofddRole` slots, AHU/VAV SPARQL targets). Includes two-site collision equips (`ahu-collision-east` / `ahu-collision-west`).
+- `open_fdd/ontology_audit/shape_maps.py` — refresh SQLite, full-focus-IRI binding compare (with explicit contract rows), DuckDB history bridge from generic `point_series`, shipped **FC1** SQL execution.
+- `tests/test_shifty_shape_maps.py` — nine equip/shape rows, contract gaps, ambiguity, optional-role note, refresh-after-removal, DuckDB FC1 fault-hour parity + ineligible equip.
 - **pyshifty** pin **0.6.0 → 0.7.0** (0.7 ships `shifty.experimental.result_database`).
 
 ## Parity results (spike fixture)
 
 | Case | Catalog binder | Shifty shape map |
 |------|----------------|------------------|
-| Golden AHU/VAV with unique `ofddRole` per required slot | Same `(equip, role) → timeseries_id` | Matches |
-| `ahu-fc1-missing` (DSP SP only, pressure markers) | No FC1 gap (markers score static pressure from the setpoint point) | Reports `discharge_air_static_pressure` missing (`ofddRole` is setpoint-only) |
-| Duplicate OAT on one AHU | Picks one point (name order) | `value_count = 2`, wide column `NULL` |
-| Catalog marker vs explicit `ofddRole` | One point can satisfy two role keys via Haystack tags | Spike uses separate points per role; not a proof that `qualifiedMaxCount` blocks dual-`ofddRole` points |
+| Golden AHU/VAV with unique `ofddRole` per required slot | Same `(focus IRI, role) → timeseries_id` | Matches |
+| `ahu-fc1-missing` static pressure | Marks setpoint point as pressure + setpoint (no missing-role gap) | `discharge_air_static_pressure` missing; `conforms = 0` |
+| `ahu-fc3-dup-oat` outdoor air | Picks one OAT (`ts-oat-dup1`) | `value_count = 2`, column `NULL`, `conforms = 0` |
+| Two-site same label, different focus IRI | N/A (partial marker bind on collision fixture) | Distinct `urn:ofdd-spike:ahu-collision-{east,west}` columns |
 
-Binding precedence from #2076 (own before site, weather sidecar, zone fraction) is documented on `release/5.1.2` in `docs/rules/borrowing-sql.md` and parity tests; the spike shapes still bind via explicit `local:ofddRole` only — generator work to encode the contract in SHACL is a follow-up after this PR lands.
+Binding precedence from #2076 (own before site, weather sidecar, zone fraction) is on `release/5.1.2` in docs and parity tests; **this spike does not implement #2076 in SHACL** (explicit `ofddRole` only). #2016 stays open until generated shapes + production ingest exist.
+
+## Optional roles
+
+Shapes model **required** slots only (`qualifiedMinCount 1`). Catalog optional roles (e.g. FC3 `supply_fan_operating_status`, VAV-1 `occupancy_status`) are not shape columns; missing optionals do not flip `conforms` when required slots bind. Production shapes would add `qualifiedMinCount 0` / `qualifiedMaxCount 1` optional property shapes per catalog optional roles.
 
 ## Refresh timing
 
-`ResultDatabase.refresh()` on the spike fixture (four AHUs, one VAV, fifteen points, three shapes) completes in **well under one second** on CI hardware.
+`ResultDatabase.refresh()` on the spike fixture completes in **well under one second** on CI hardware.
 
 ## DuckDB bridge
 
-DuckDB attaches the intermediate SQLite file read-only and reads shape tables plus `_shifty_result_validation`. Rules still consume history from DuckDB/Parquet; SQLite is discardable after ingest.
+Tests attach the Shifty SQLite file, build `history` by joining generic `point_series` to equip/role/timeseries bindings, and run the **unchanged** shipped FC1 SQL from `pack-postgres.json`. Golden equip shows **nonzero** `fault_hours` matching the catalog-bound baseline; `ahu-fc1-missing` is **ineligible** (`fault_hours` NULL) on the Shifty binding path.
 
 ## Recommendation
 
-1. Keep SHACL shapes **generated** from `fdd-catalog.json` + `roles/openfdd-roles.json` once #2076 contract text is merged (encode precedence in SPARQL targets / qualified shapes).
-2. Stay test-only until Shifty stabilizes the result-database schema; then prototype metadata ingest into DuckDB/Timescale on model sync.
-3. Do not replace the JS catalog binder in NF hooks until shapes cover marker/class scoring parity or exports always carry authoritative `ofddRole`.
+1. Generate SHACL from `fdd-catalog.json` + `roles/openfdd-roles.json` and encode #2076 precedence in targets (not Haystack marker scoring alone).
+2. Stay test-only until Shifty stabilizes the result-database schema.
+3. Do not replace the NF catalog binder until exports always carry authoritative `ofddRole` or shapes cover marker parity.

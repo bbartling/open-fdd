@@ -13,71 +13,103 @@ from open_fdd.ontology_audit import shape_maps as sm
 pytest.importorskip("shifty")
 
 
-def _open_spike_db(tmp_path: Path) -> tuple[sqlite3.Connection, Path, dict[str, str]]:
-    model, shapes = sm.spike_data_paths()
-    db_path = sm.refresh_result_database(model, shapes, tmp_path / "spike.sqlite")
+def _open_spike_db(tmp_path: Path, model: Path | None = None, shapes: Path | None = None):
+    model_path = model or sm.spike_data_paths()[0]
+    shapes_path = shapes or sm.spike_data_paths()[1]
+    db_path = sm.refresh_result_database(model_path, shapes_path, tmp_path / "spike.sqlite")
     conn = sqlite3.connect(db_path)
-    return conn, db_path, sm.point_timeseries_map(model)
+    return conn, db_path, sm.point_timeseries_map(model_path), model_path, shapes_path
 
 
 @pytest.mark.parametrize("rule_id", ["FC1", "FC3", "VAV-1"])
-def test_shifty_bindings_match_catalog_on_spike_fixture(rule_id, tmp_path):
+def test_required_bindings_match_catalog_on_contract(rule_id, tmp_path):
     model_path, _ = sm.spike_data_paths()
     model = read_turtle(model_path)
-    conn, _, ts_map = _open_spike_db(tmp_path)
+    conn, _, ts_map, _, _ = _open_spike_db(tmp_path)
     table = sm.RULE_SHAPE_TABLE[rule_id]
     from open_fdd.binding.model import load_catalog
 
     cat = load_catalog()
     rule = next(r for r in cat["rules"] if r["id"] == rule_id)
-    roles = list(rule.get("required_roles") or [])
+    required = list(rule.get("required_roles") or [])
     catalog = sm.catalog_rule_bindings(model, rule_id, catalog=cat)
-    shifty = sm.bindings_from_shape_table(conn, table, roles, ts_map=ts_map)
-    golden = {"FC1": ["ahu-fc1-full"], "FC3": ["ahu-fc3-full"], "VAV-1": ["vav-1"]}[rule_id]
-    for equip in golden:
-        cat_roles = catalog[equip]
-        assert len({cat_roles[r] for r in roles if r in cat_roles}) == len([r for r in roles if r in cat_roles])
-        for role in roles:
-            assert shifty[equip].get(role) == cat_roles.get(role)
-
-
-# Catalog marker scoring can satisfy a role without an explicit ofddRole on that slot.
-KNOWN_SHY_ONLY_MISSING: dict[str, dict[str, list[str]]] = {
-    "FC1": {"ahu-fc1-missing": ["discharge_air_static_pressure"]},
-}
+    cat_by_iri = {sm.equip_focus_iri(e): {r: catalog[e].get(r) for r in required} for e in catalog}
+    shifty = sm.bindings_from_shape_table(conn, table, required, ts_map=ts_map)
+    sm.assert_binding_matrix(rule_id, cat_by_iri, shifty, required_roles=required)
 
 
 @pytest.mark.parametrize("rule_id", ["FC1", "FC3", "VAV-1"])
-def test_missing_required_roles_match_catalog(rule_id, tmp_path):
+def test_missing_required_diagnostics_full_matrix(rule_id, tmp_path):
     model_path, _ = sm.spike_data_paths()
     model = read_turtle(model_path)
-    conn, _, _ = _open_spike_db(tmp_path)
+    conn, _, _, _, _ = _open_spike_db(tmp_path)
     table = sm.RULE_SHAPE_TABLE[rule_id]
+    from open_fdd.binding.model import load_catalog
+
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == rule_id)
+    required = set(rule.get("required_roles") or [])
     cat_miss = sm.catalog_missing_required(model, rule_id)
     shy_miss: dict[str, list[str]] = {}
-    for equip, field in sm.missing_required_from_db(conn, table):
-        shy_miss.setdefault(equip, []).append(field)
-    for equip, fields in cat_miss.items():
-        assert sorted(shy_miss.get(equip, [])) == sorted(fields)
-    expected_shy_only = KNOWN_SHY_ONLY_MISSING.get(rule_id, {})
-    shy_only = {equip: sorted(fields) for equip, fields in shy_miss.items() if equip not in cat_miss}
-    assert shy_only == {equip: sorted(fields) for equip, fields in expected_shy_only.items()}
+    for focus, field in sm.missing_required_from_db(conn, table):
+        shy_miss.setdefault(sm.focus_local_id(focus), []).append(field)
+    focuses = {sm.focus_local_id(f) for f in sm.shape_table_focus_iris(conn, table)}
+    for equip in sorted(focuses):
+        cat_gap = set(cat_miss.get(equip, []))
+        shy_gap = set(shy_miss.get(equip, []))
+        contract_roles = {
+            role
+            for (rid, eq, role), _spec in sm.CATALOG_VS_SHIFTY_BINDING_CONTRACT.items()
+            if rid == rule_id and eq == equip
+        }
+        if rule_id == "FC3" and equip == "ahu-fc3-dup-oat":
+            assert sm.conforms_by_focus(conn, table)[sm.equip_focus_iri(equip)] is False
+            continue
+        if contract_roles:
+            assert shy_gap & required, (equip, shy_gap)
+            assert not (contract_roles & cat_gap), (equip, cat_gap, contract_roles)
+            continue
+        assert shy_gap & required == cat_gap & required, (equip, shy_gap, cat_gap)
 
 
-def test_duplicate_oat_is_ambiguous_in_shifty(tmp_path):
-    conn, _, _ = _open_spike_db(tmp_path)
-    amb = sm.binding_ambiguity(conn, sm.RULE_SHAPE_TABLE["FC3"])
-    assert ("ahu-fc3-dup-oat", "outdoor_air_intake_temperature", 2) in amb
+def test_fc1_missing_pressure_shifty_blocks_assessment(tmp_path):
+    conn, _, _, _, _ = _open_spike_db(tmp_path)
+    table = sm.RULE_SHAPE_TABLE["FC1"]
+    focus = sm.equip_focus_iri("ahu-fc1-missing")
+    conforms = sm.conforms_by_focus(conn, table)[focus]
+    assert conforms is False
+    miss = {
+        field
+        for f, field in sm.missing_required_from_db(conn, table)
+        if sm.focus_local_id(f) == "ahu-fc1-missing"
+    }
+    assert "discharge_air_static_pressure" in miss
 
 
-def test_rule_readiness_sql_and_pandas_twin_agree(tmp_path):
-    conn, _, _ = _open_spike_db(tmp_path)
+def test_fc3_dup_oat_null_column_blocks_assessment(tmp_path):
+    conn, _, _, _, _ = _open_spike_db(tmp_path)
+    table = sm.RULE_SHAPE_TABLE["FC3"]
+    focus = sm.equip_focus_iri("ahu-fc3-dup-oat")
+    row = conn.execute(
+        f'SELECT outdoor_air_intake_temperature, v.conforms FROM "{table}" s '
+        "JOIN _shifty_result_validation v USING (result_id) WHERE s.focus LIKE ?",
+        (f"%{focus}%",),
+    ).fetchone()
+    assert row[0] is None
+    assert row[1] == 0
+    assert (focus, "outdoor_air_intake_temperature", 2) in sm.binding_ambiguity(conn, table)
+
+
+def test_rule_readiness_helper_matches_grouped_sql(tmp_path):
+    conn, _, _, _, _ = _open_spike_db(tmp_path)
     table = sm.RULE_SHAPE_TABLE["FC1"]
     rows = sm.rule_readiness_rows(conn, "FC1")
     sql = sm.RULE_READINESS_SQL.format(shape_table=table)
     raw = conn.execute(sql).fetchall()
     assert len(raw) == len(rows)
-    for (_, conforms, miss_csv), row in zip(raw, rows):
+    by_iri = {r.focus_iri: r for r in rows}
+    for focus_iri, conforms, miss_csv in raw:
+        firi = sm.normalize_iri(focus_iri)
+        row = by_iri[firi]
         miss = tuple(sorted(x for x in (miss_csv or "").split(",") if x))
         assert bool(conforms) == row.conforms
         assert miss == row.missing_roles
@@ -91,25 +123,93 @@ def test_refresh_timing_is_interactive(tmp_path):
     assert elapsed < 2.0, f"refresh took {elapsed:.2f}s on spike fixture"
 
 
-def test_duckdb_attaches_sqlite_result_db(tmp_path):
-    duckdb = pytest.importorskip("duckdb")
-    _, db_path, ts_map = _open_spike_db(tmp_path)
+def test_two_site_collision_keeps_distinct_focus_iris(tmp_path):
+    conn, _, ts_map, _, _ = _open_spike_db(tmp_path)
     table = sm.RULE_SHAPE_TABLE["FC1"]
+    required = ["discharge_air_static_pressure"]
+    shifty = sm.bindings_from_shape_table(conn, table, required, ts_map=ts_map)
+    east = sm.equip_focus_iri("ahu-collision-east")
+    west = sm.equip_focus_iri("ahu-collision-west")
+    assert shifty.get(east) == {"discharge_air_static_pressure": "ts-dsp-collision-east"}
+    assert shifty.get(west) == {"discharge_air_static_pressure": "ts-dsp-collision-west"}
+
+
+def test_fc3_optional_role_absence_does_not_break_conforms(tmp_path):
+    """Optional ``supply_fan_operating_status`` is not a shape column; required slots still conform on full AHU."""
+    conn, _, _, _, _ = _open_spike_db(tmp_path)
+    table = sm.RULE_SHAPE_TABLE["FC3"]
+    focus = sm.equip_focus_iri("ahu-fc3-full")
+    assert sm.conforms_by_focus(conn, table).get(focus) is True
+
+
+def test_refresh_after_removing_binding_drops_role(tmp_path):
+    model_path, shapes = sm.spike_data_paths()
+    text = model_path.read_text(encoding="utf-8")
+    stripped = text.replace(
+        "local:pt-dsp-full a phIoT:point ;\n"
+        "    rdfs:label \"DSP\" ;\n"
+        "    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:his, phIoT:cur ;\n"
+        "    phIoT:siteRef local:site1 ;\n"
+        "    phIoT:equipRef local:ahu-fc1-full ;\n"
+        "    local:ofddRole \"discharge_air_static_pressure\" ;\n"
+        "    ref:hasExternalReference [ ref:hasTimeseriesId \"ts-dsp-full\" ] .\n\n",
+        "",
+    )
+    edited = tmp_path / "model-trim.ttl"
+    edited.write_text(stripped, encoding="utf-8")
+    db1 = sm.refresh_result_database(model_path, shapes, tmp_path / "before.sqlite")
+    db2 = sm.refresh_result_database(edited, shapes, tmp_path / "after.sqlite")
+    c1 = sqlite3.connect(db1)
+    c2 = sqlite3.connect(db2)
+    try:
+        full_focus = sm.equip_focus_iri("ahu-fc1-full")
+        before = sm.bindings_from_shape_table(
+            c1, sm.RULE_SHAPE_TABLE["FC1"], ["discharge_air_static_pressure"], ts_map=sm.point_timeseries_map(model_path)
+        )
+        after = sm.bindings_from_shape_table(
+            c2,
+            sm.RULE_SHAPE_TABLE["FC1"],
+            ["discharge_air_static_pressure"],
+            ts_map=sm.point_timeseries_map(edited),
+        )
+        assert before[full_focus]["discharge_air_static_pressure"] == "ts-dsp-full"
+        assert after[full_focus]["discharge_air_static_pressure"] is None
+    finally:
+        c1.close()
+        c2.close()
+
+
+def test_duckdb_fc1_end_to_end_from_shifty_bindings(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    from open_fdd.binding.model import load_catalog
+
+    model_path, shapes = sm.spike_data_paths()
+    model = read_turtle(model_path)
+    conn_sqlite, db_path, ts_map, _, _ = _open_spike_db(tmp_path)
+    table = sm.RULE_SHAPE_TABLE["FC1"]
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    cat = sm.catalog_rule_bindings(model, "FC1")
+    shy = sm.bindings_from_shape_table(conn_sqlite, table, required, ts_map=ts_map)
+    conn_sqlite.close()
+
+    series = sm.spike_fc1_point_series(fault=True)
+    catalog_rows = sm.binding_rows_from_map(
+        {sm.equip_focus_iri(e): v for e, v in cat.items()},
+        by_focus_iri=True,
+    )
+    shy_rows = sm.binding_rows_from_map(shy, by_focus_iri=True)
+
     con = duckdb.connect()
+    pack = sm.duckdb_install_pack_helpers(con)
     con.execute(f"ATTACH '{db_path}' AS shy (TYPE sqlite, READ_ONLY)")
-    rows = con.execute(
-        f"""
-        SELECT s.focus, s.supply_fan_speed_command
-        FROM shy."{table}" AS s
-        JOIN shy._shifty_result_validation AS v USING (result_id)
-        WHERE v.conforms = 1
-        """
-    ).fetchall()
-    assert rows
-    # Bound VFD command resolves to the same history id the catalog binder uses.
-    model = read_turtle(sm.spike_data_paths()[0])
-    catalog = sm.catalog_rule_bindings(model, "FC1")["ahu-fc1-full"]["supply_fan_speed_command"]
-    focus, nt = rows[0]
-    assert "ahu-fc1-full" in focus
-    assert sm._nt_to_timeseries(nt, ts_map) == catalog
+    sm.duckdb_load_history_from_bindings(con, catalog_rows, series)
+    baseline = sm.duckdb_fc1_fault_hours(con)
+    sm.duckdb_load_history_from_bindings(con, shy_rows, series)
+    shifty_hours = sm.duckdb_fc1_fault_hours(con)
     con.close()
+
+    assert baseline["ahu-fc1-full"] is not None and baseline["ahu-fc1-full"] > 0
+    assert shifty_hours["ahu-fc1-full"] == pytest.approx(baseline["ahu-fc1-full"], abs=0.02)
+    assert shifty_hours["ahu-fc1-missing"] is None
+    assert baseline["ahu-fc1-missing"] is not None and baseline["ahu-fc1-missing"] >= 0

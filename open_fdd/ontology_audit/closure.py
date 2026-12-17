@@ -101,13 +101,21 @@ def _sha256(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _lf_normalize(payload: bytes) -> bytes:
+    """Git and Linux checkouts use LF; a Windows CRLF working tree keeps the same RDF."""
+    return payload.replace(b"\r\n", b"\n")
+
+
 def _read_pinned_rdf(path: Path, expected_sha256: str) -> bytes:
     if not path.is_file():
         raise FileNotFoundError(path)
     payload = path.read_bytes()
     digest = _sha256(payload)
     if digest != expected_sha256:
-        raise ValueError(f"{path} sha256 {digest} != {expected_sha256}")
+        normalized = _lf_normalize(payload)
+        if _sha256(normalized) != expected_sha256:
+            raise ValueError(f"{path} sha256 {digest} != {expected_sha256}")
+        payload = normalized
     head = payload.lstrip()[:16].lower()
     if head.startswith(b"<!doctype") or head.startswith(b"<html"):
         raise ValueError(f"{path} is HTML, not RDF")

@@ -158,5 +158,37 @@ local:pt-zone-t a phIoT:point ;
     local:ofddRole "zone_air_temperature" ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-zone-t" ] .
 
+local:site-east a phIoT:site ;
+    rdfs:label "East site" ;
+    ph:hasTag phIoT:site .
+
+local:site-west a phIoT:site ;
+    rdfs:label "West site" ;
+    ph:hasTag phIoT:site .
+
+local:ahu-collision-east a phIoT:equip ;
+    rdfs:label "AHU collision twin" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site-east .
+
+local:ahu-collision-west a phIoT:equip ;
+    rdfs:label "AHU collision twin" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site-west .
+
+local:pt-dsp-collision-east a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site-east ;
+    phIoT:equipRef local:ahu-collision-east ;
+    local:ofddRole "discharge_air_static_pressure" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-collision-east" ] .
+
+local:pt-dsp-collision-west a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:pressure, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site-west ;
+    phIoT:equipRef local:ahu-collision-west ;
+    local:ofddRole "discharge_air_static_pressure" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-collision-west" ] .
+
 local:ofddRole a rdf:Property ;
     rdfs:label "ofddRole" .
