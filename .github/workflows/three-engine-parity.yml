@@ -41,7 +41,7 @@ jobs:
           OPENFDD_REQUIRE_DATAFUSION: "1"
         run: python -m pytest tests/parity/test_three_engine_inventory.py -q
 
-      - name: FDD stress (2x3 basic and edge)
+      - name: FDD + analytics stress (2x3 basic and edge)
         run: |
-          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile basic
-          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile edge
+          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile basic --analytics
+          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile edge --analytics

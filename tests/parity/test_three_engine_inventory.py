@@ -43,7 +43,6 @@ def test_datafusion_executes_all_rules_on_empty_schema():
     assert ad.stats["errors"] == {}, ad.stats["errors"]
 
 
-@pytest.mark.skip(reason="#1835 slice D: analytics_leg has no datafusion engine yet")
 def test_datafusion_analytics_all_22_match():
     pytest.importorskip("datafusion")
     from open_fdd.parity import analytics_leg as al

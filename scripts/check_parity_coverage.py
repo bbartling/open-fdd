@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "tests/parity/coverage.json"
-ENGINES = {"sqlite", "duckdb", "postgres", "timescale"}
+ENGINES = {"sqlite", "duckdb", "postgres", "timescale", "datafusion"}
 ROW_KEYS = {"pandas", "exempt", "test", "engines", "postgres_lane", "node_leg", "known_difference"}
 
 

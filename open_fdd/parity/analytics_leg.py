@@ -51,7 +51,7 @@ from open_fdd.analytics.weather_resolver import bas_vs_web_oat_stats, default_we
 SITE = "parity"
 H = 3_600_000
 DAY = 24 * H
-ENGINES = ("duckdb", "postgres")        # sqlite is also accepted by run_analytics (the unit tests cover it)
+ENGINES = ("duckdb", "postgres", "datafusion")  # sqlite is also accepted by run_analytics (the unit tests cover it)
 SKIPPED: dict[str, str] = {}            # query -> reason it is not exercised at stress size (none today)
 
 # (rel, abs): |a - b| <= max(rel * max(|a|, |b|), abs); the value the query's unit test uses
@@ -189,6 +189,10 @@ def database(engine: str, points=None, samples=None):
         import duckdb
 
         conn = duckdb.connect(":memory:")
+    elif engine == "datafusion":
+        from open_fdd.parity.datafusion_analytics_conn import connect_analytics
+
+        conn = connect_analytics()
     else:
         import sqlite3
 
@@ -205,7 +209,8 @@ def database(engine: str, points=None, samples=None):
 def load_relation(conn, engine: str, table: str, columns: str, rows: list[tuple]) -> None:
     """A session temp table (the zone queries read ``zb_sample`` / ``zsf_sample`` / ``zsf_grid``); PostgreSQL uses COPY."""
     conn.execute(f"DROP TABLE IF EXISTS {table}")
-    conn.execute(f"CREATE TEMP TABLE {table} ({columns})")
+    temp = "" if engine == "datafusion" else "TEMP "
+    conn.execute(f"CREATE {temp}TABLE {table} ({columns})")
     if not rows:
         return
     if engine == "postgres":
@@ -674,8 +679,8 @@ def run_analytics(ds, engines=("duckdb",), *, only: list[str] | None = None, slo
     """Run every case on ``ds`` on each engine; returns the report (``ok`` is False on any mismatch or error)."""
     engines = [e for e in dict.fromkeys(engines)]
     for e in engines:
-        if e not in ("duckdb", "postgres", "sqlite"):
-            raise ValueError(f"analytics engine {e!r}: choose duckdb, postgres or sqlite")
+        if e not in ("duckdb", "postgres", "sqlite", "datafusion"):
+            raise ValueError(f"analytics engine {e!r}: choose duckdb, postgres, sqlite or datafusion")
     if "postgres" in engines and not postgres_configured():
         raise RuntimeError("the postgres analytics leg needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
     t_all = time.perf_counter()
