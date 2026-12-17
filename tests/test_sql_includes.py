@@ -92,7 +92,8 @@ def test_remaining_families_use_shared_output_and_skip_fragments():
     samples = {
         "fc2_mat_low.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated_cov"),
         "ahu_satdev.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated"),
-        "chw1_low_dt.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
+        # Textbook pilot (#2107): shared confirm/skip live in textbook_confirm_tail.
+        "chw1_low_dt.sql": ("textbook_chw1_operating", "textbook_confirm_tail", "output_gated"),
         "fcu_htg_coil.sql": ("fan_on_else_0", "confirm_streak", "skip_required", "output_simple"),
         "trim3_hwst.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
         "econ6_econ_freezing.sql": ("run_proof_rp_fan", "wx_oa_asof", "confirm_streak", "skip_required", "output_gated"),
@@ -148,10 +149,14 @@ def test_option_a_skip_is_registry_driven_and_shared():
     for name in (
         "vav1_comfort_fault.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql",
         "trim1_duct_static.sql", "vav_reheat_leak.sql", "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql",
-        "fc2_mat_low.sql", "ahu_satdev.sql", "chw1_low_dt.sql", "fcu_htg_coil.sql", "vav_reheat.sql",
+        "fc2_mat_low.sql", "ahu_satdev.sql", "fcu_htg_coil.sql", "vav_reheat.sql",
     ):
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         assert "{{> skip_required}}" in raw, name
+    chw1 = (render_rule.RULES_DIR / "chw1_low_dt.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_confirm_tail}}" in chw1
+    chw1_exp = render_rule.load_rule_source("chw1_low_dt.sql")
+    assert "skip AS (" in chw1_exp and "skip_equipment" in chw1_exp
     fc14 = render_rule.render("FC14")
     assert "{{REQUIRED_ROLES_ALL_NULL}}" not in fc14
     assert "COUNT(cooling_coil_inlet_air_temperature) = 0" in fc14

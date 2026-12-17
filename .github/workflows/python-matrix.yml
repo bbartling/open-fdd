@@ -65,6 +65,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Fetch release branch (textbook pilot expanded-SQL baseline)
+        run: git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2
 
       # tests/ includes the pandas == SQL parity suite, which runs the SQL pack through nf-app's Node engines.
       - uses: actions/setup-node@v7
