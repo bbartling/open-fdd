@@ -263,7 +263,7 @@
   },
   "SV-RATE": {
    "file": "sv_rate.sql",
-   "sql": "-- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.\n-- Sensor-series input and output are keyed by the bound point UUID, not the role.\nWITH {{> sv_sweep_through_valid}},\n{{> sv_sweep_rate_confirm}}\n{{> sv_sweep_per_sensor_select}}"
+   "sql": "-- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.\n-- Sensor-series input and output are keyed by the bound point UUID, not the role.\nWITH {{> sv_sweep_through_valid}},\n{{> sv_sweep_rate_confirm}}\n{{> sv_sweep_per_sensor_select}}\n"
   },
   "SV-SPIKE": {
    "file": "sv_spike.sql",
@@ -271,7 +271,7 @@
   },
   "SV-STALE": {
    "file": "sv_stale.sql",
-   "sql": "-- SV-STALE: missing data longer than STALE_AFTER_HOURS (no value test; not run-proof gated).\nWITH {{> sv_stale_expected}},\n{{> sv_stale_intervals}}\n{{> sv_stale_select}}"
+   "sql": "-- SV-STALE: missing data longer than STALE_AFTER_HOURS (no value test; not run-proof gated).\nWITH {{> sv_stale_expected}},\n{{> sv_stale_intervals}}\n{{> sv_stale_select}}\n"
   },
   "TRIM-1": {
    "file": "trim1_duct_static.sql",
