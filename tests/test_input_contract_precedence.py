@@ -44,6 +44,8 @@ def test_unit_tokens_include_qudt_local_names_and_common_aliases():
     assert "°C" in tokens["DEG_C"]
     assert "PERCENT" in tokens["PERCENT"]
     assert "boolean" in tokens["boolean"]
+    assert "%" not in tokens["fraction"]
+    assert "%" in tokens["PERCENT"]
     assert "pa" in tokens["PA"]
     assert "Pa" in tokens["PA"]
     assert "pascal" in tokens["PA"]

@@ -166,7 +166,12 @@ def client_frames(ds: Dataset, query: str = QUERY, *, source: str = "nf", **fetc
     return answer, {k[1]: v for k, v in fr.items()}, (None if wx is None else wx[~wx.index.duplicated(keep="last")].sort_index()), calls
 
 
-def sparql_reference(ds: Dataset, rules: Iterable[str] | None = None, **fetch_kw: Any) -> tuple[dict, dict]:
+def sparql_reference(
+    ds: Dataset,
+    rules: Iterable[str] | None = None,
+    params: dict | None = None,
+    **fetch_kw: Any,
+) -> tuple[dict, dict]:
     """``(results shaped like open_fdd.parity.reference, info)`` for the SPARQL-client leg."""
     from open_fdd.parity.pandas_ref import reference_from_frames
 
@@ -174,7 +179,8 @@ def sparql_reference(ds: Dataset, rules: Iterable[str] | None = None, **fetch_kw
     info = {"hook_calls": calls, "points": len(answer["points"]), "equipment": len(frames), "source": answer["source"],
             "samples": sum(len(s) for s in answer["series"].values()), "sweep_mismatches": sweep_mismatches(ds, frames)}
     return reference_from_frames(
-        frames, weather, float(ds.step_seconds), rules, input_point=getattr(ds, "input_point", None) or [],
+        frames, weather, float(ds.step_seconds), rules, params=params,
+        input_point=getattr(ds, "input_point", None) or [],
     ), info
 
 

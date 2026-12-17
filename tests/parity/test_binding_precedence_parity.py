@@ -16,7 +16,8 @@ if shutil.which("node") is None:
     pytest.skip("node required", allow_module_level=True)
 
 from adapters import ADAPTERS, postgres_configured, timescale_configured  # noqa: E402
-from open_fdd.parity import generate, reference  # noqa: E402
+from open_fdd.parity import Policy, compare, generate, reference  # noqa: E402
+from open_fdd.parity.policy import pandas_assessed  # noqa: E402
 from open_fdd.parity.zone_fraction import parity_zone_band, zone_satisfied_percent_by_ts  # noqa: E402
 from open_fdd.parity.pandas_ref import equip_frame  # noqa: E402
 
@@ -24,13 +25,20 @@ import sparql_leg as leg  # noqa: E402
 
 RULES_OAT = ("MECH-OAT-1", "HW-OAT-1")
 ZONE_RULE = "SCHED-MOTOR-OFFHRS"
+DIRECTED_RULES = (*RULES_OAT, ZONE_RULE)
 NODE_ENGINES = ("duckdb", "duckdb-py", "duckdb-parquet")
+# Match the SQL pack default: both sides use the same run-proof gate in assessment checks.
+RUN_PARAMS = {"require_run_proof": 1}
+POLICY = Policy.default(stress=False, require_all_twins=False)
 
 
-def _fault_hours(rows, equipment_id: str):
-    row = next(r for r in rows if r["equipment_id"] == equipment_id)
-    fh = row.get("fault_hours")
-    return None if fh is None else float(fh)
+def _configured_sql_engines() -> tuple[str, ...]:
+    engines = list(NODE_ENGINES)
+    if postgres_configured():
+        engines.append("postgres")
+    if timescale_configured():
+        engines.append("timescale")
+    return tuple(engines)
 
 
 def _run_adapter(name: str, ds, rule_ids: list[str]):
@@ -43,28 +51,30 @@ def _run_adapter(name: str, ds, rule_ids: list[str]):
         ad.close()
 
 
-def _assert_rules_on_engines(ds, rule_ids: tuple[str, ...], engines: tuple[str, ...], *, require_postgres: bool):
-    ref = reference(ds, list(rule_ids), params={"require_run_proof": 0})
-    eids = [e["equipment_id"] for e in ds.equipment]
-    for rule in rule_ids:
-        for eid in eids:
-            want_h = ref[rule][eid]["pandas"]
-            want_status = ref[rule][eid]["status"]
-            for name in engines:
-                if name == "postgres":
-                    if require_postgres and not postgres_configured():
-                        pytest.fail("postgres binding-precedence parity requires POSTGRES_TEST_URL in CI")
-                    if not postgres_configured():
-                        continue
-                if name == "timescale" and not timescale_configured():
-                    continue
-                got_h = _fault_hours(_run_adapter(name, ds, [rule])[rule], eid)
-                if want_h is None:
-                    assert got_h is None, (rule, eid, name, got_h, want_status)
-                else:
-                    assert got_h == pytest.approx(float(want_h), abs=1e-6), (rule, eid, name, got_h, want_h)
-                assert want_status, (rule, eid, want_status)
-    sparql, _info = leg.sparql_reference(ds, list(rule_ids))
+def _assert_rules_on_engines(
+    ds,
+    rule_ids: tuple[str, ...],
+    engines: tuple[str, ...],
+    *,
+    require_postgres: bool,
+    params: dict | None = None,
+):
+    params = params or RUN_PARAMS
+    ref = reference(ds, list(rule_ids), params=params)
+    for name in engines:
+        if name == "postgres":
+            if require_postgres and not postgres_configured():
+                pytest.fail("postgres binding-precedence parity requires POSTGRES_TEST_URL in CI")
+            if not postgres_configured():
+                continue
+        if name == "timescale" and not timescale_configured():
+            continue
+        sql_rows = _run_adapter(name, ds, list(rule_ids))
+        verdict = compare(sql_rows, ref, POLICY)
+        scoped = [m for m in verdict.proof_mismatches if m.split(":")[0].split("/")[0] in rule_ids]
+        assert scoped == [], (name, scoped, verdict.per_rule)
+        assert not [r for r in verdict.diverged if r in rule_ids], (name, verdict.diverged, verdict.per_rule)
+    sparql, _info = leg.sparql_reference(ds, list(rule_ids), params=params)
     bad = leg.oracle_mismatches(sparql, ref)
     assert [m for m in bad if any(m.startswith(f"{r}/") for r in rule_ids)] == [], bad
 
@@ -85,14 +95,19 @@ def test_basic_generator_weather_precedence_columns(ds_basic):
     assert ds_basic.weather and ds_basic.weather[0].get("weather_service_air_temperature") is not None
 
 
-def test_mech_and_hw_oat_rules_match_pandas_on_node_engines(ds_basic):
-    _assert_rules_on_engines(ds_basic, RULES_OAT, NODE_ENGINES, require_postgres=False)
+def test_mech_and_hw_oat_rules_match_pandas_on_configured_engines(ds_basic):
+    _assert_rules_on_engines(ds_basic, RULES_OAT, _configured_sql_engines(), require_postgres=False)
 
 
 @pytest.mark.skipif(not postgres_configured(), reason="standalone PostgreSQL CI (POSTGRES_TEST_URL)")
 def test_binding_precedence_postgres(ds_basic):
     """Selected explicitly in parity.yml standalone PostgreSQL job."""
-    _assert_rules_on_engines(ds_basic, RULES_OAT, ("postgres",), require_postgres=True)
+    _assert_rules_on_engines(ds_basic, DIRECTED_RULES, ("postgres",), require_postgres=True)
+
+
+@pytest.mark.skipif(not timescale_configured(), reason="Timescale parity (PGURL)")
+def test_binding_precedence_timescale(ds_basic):
+    _assert_rules_on_engines(ds_basic, DIRECTED_RULES, ("timescale",), require_postgres=False)
 
 
 def _directed_sidecar_dataset():
@@ -113,22 +128,45 @@ def _directed_sidecar_dataset():
 
 
 def test_sidecar_weather_binding_on_all_configured_engines():
-    ds, first_id = _directed_sidecar_dataset()
-    full_ref = reference(ds, ["MECH-OAT-1"], params={"require_run_proof": 0})
-    ref = full_ref["MECH-OAT-1"]
-    want_h = ref[first_id]["pandas"]
-    assert want_h is not None and float(want_h) > 0.0
-    engines = list(NODE_ENGINES)
-    if postgres_configured():
-        engines.append("postgres")
-    if timescale_configured():
-        engines.append("timescale")
-    for name in engines:
-        got_h = _fault_hours(_run_adapter(name, ds, ["MECH-OAT-1"])["MECH-OAT-1"], first_id)
-        assert got_h == pytest.approx(float(want_h), abs=0.02), (name, got_h, want_h)
-    sparql, _ = leg.sparql_reference(ds, ["MECH-OAT-1"])
-    bad = leg.oracle_mismatches(sparql, full_ref)
-    assert [m for m in bad if m.startswith("MECH-OAT-1/")] == [], bad
+    ds, _first_id = _directed_sidecar_dataset()
+    _assert_rules_on_engines(ds, ("MECH-OAT-1",), _configured_sql_engines(), require_postgres=False, params=RUN_PARAMS)
+
+
+def test_no_run_proof_equipment_skipped_on_both_sides():
+    """AHU-4 (no run proof): pandas SKIPPED_NO_RUN_PROOF and SQL fault_hours NULL — not a silent PASS."""
+    ds = generate(0, 4, 3, "basic")
+    rule, eid = "FC4", "AHU-4"
+    ref_item = reference(ds, [rule], params=RUN_PARAMS)[rule][eid]
+    assert ref_item["status"] == "SKIPPED_NO_RUN_PROOF"
+    assert not pandas_assessed(ref_item["status"])
+    subset = {rule: {eid: ref_item}}
+    for name in _configured_sql_engines():
+        sql_rows = _run_adapter(name, ds, [rule])
+        verdict = compare(sql_rows, subset, POLICY)
+        assert verdict.proof_mismatches == [], (name, verdict.proof_mismatches)
+        row = next(r for r in sql_rows[rule] if r["equipment_id"] == eid)
+        assert row.get("fault_hours") is None, (name, row)
+        assert float(row.get("covered_hours") or 0) == 0.0
+
+
+def test_missing_zone_sensors_not_assessed_for_zone_rule():
+    """No zone_air_temperature: SCHED-MOTOR-OFFHRS is not assessed and must not read as a covered PASS."""
+    ds = generate(0, 1, 1, "basic")
+    eid = ds.equipment[0]["equipment_id"]
+    rows = [dict(r, zone_air_temperature=None) for r in ds.history]
+    ds2 = dataclasses.replace(ds, history=rows)
+    ref_item = reference(ds2, [ZONE_RULE], params=RUN_PARAMS)[ZONE_RULE][eid]
+    assert ref_item["pandas"] is None
+    assert not pandas_assessed(ref_item["status"])
+    subset = {ZONE_RULE: {eid: ref_item}}
+    for name in _configured_sql_engines():
+        sql_rows = _run_adapter(name, ds2, [ZONE_RULE])
+        verdict = compare(sql_rows, subset, POLICY)
+        assert verdict.proof_mismatches == [], (name, verdict.proof_mismatches)
+        row = next(r for r in sql_rows[ZONE_RULE] if r["equipment_id"] == eid)
+        covered = float(row.get("covered_hours") or 0)
+        assert covered == 0.0, (name, row)
+        assert not (row.get("fault_hours") == 0 and covered > 0), (name, row, ref_item["status"])
 
 
 def test_single_zone_ahu_zone_fraction_matches_oracle_and_zone_rule_engines(ds_basic):
@@ -148,4 +186,4 @@ def test_single_zone_ahu_zone_fraction_matches_oracle_and_zone_rule_engines(ds_b
             assert float(got) == pytest.approx(expect, abs=1e-6)
     lo, hi = parity_zone_band()
     assert lo < hi
-    _assert_rules_on_engines(ds_basic, (ZONE_RULE,), NODE_ENGINES, require_postgres=False)
+    _assert_rules_on_engines(ds_basic, (ZONE_RULE,), _configured_sql_engines(), require_postgres=False)

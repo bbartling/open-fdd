@@ -47,7 +47,8 @@ _SCALE_QUANTITY = {
 }
 
 _STATIC_UNIT_TOKENS = {
-    "fraction": ["fraction", "0-1", "ratio", "%"],
+    # PERCENT is 0-100 on the wire; fraction is 0-1 only ("% " is not an alias here).
+    "fraction": ["fraction", "0-1", "ratio"],
     "boolean": ["boolean", "bool", "0/1"],
     "enumeration": ["enumeration", "text"],
     "text": ["text"],

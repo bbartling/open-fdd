@@ -897,8 +897,7 @@
     "fraction": [
       "fraction",
       "0-1",
-      "ratio",
-      "%"
+      "ratio"
     ],
     "percent_rh": [
       "percent_rh",
