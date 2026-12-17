@@ -15,7 +15,7 @@ pytest.importorskip("pandas")
 if shutil.which("node") is None:
     pytest.skip("node required", allow_module_level=True)
 
-from adapters import ADAPTERS, postgres_configured, timescale_configured  # noqa: E402
+from adapters import ADAPTERS, datafusion_configured, postgres_configured, timescale_configured  # noqa: E402
 from open_fdd.parity import Policy, compare, generate, reference  # noqa: E402
 from open_fdd.parity.policy import pandas_assessed  # noqa: E402
 from open_fdd.parity.zone_fraction import parity_zone_band, zone_satisfied_percent_by_ts  # noqa: E402
@@ -38,6 +38,8 @@ def _configured_sql_engines() -> tuple[str, ...]:
         engines.append("postgres")
     if timescale_configured():
         engines.append("timescale")
+    if datafusion_configured():
+        engines.append("datafusion")
     return tuple(engines)
 
 
@@ -68,6 +70,8 @@ def _assert_rules_on_engines(
             if not postgres_configured():
                 continue
         if name == "timescale" and not timescale_configured():
+            continue
+        if name == "datafusion" and not datafusion_configured():
             continue
         sql_rows = _run_adapter(name, ds, list(rule_ids))
         verdict = compare(sql_rows, ref, POLICY)
