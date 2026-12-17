@@ -156,7 +156,7 @@ ontology-shacl = [
 ontology-align = [
     "open-fdd[ontology-shacl]",
     "ontoenv==0.6.4",
-    "pyshifty==0.6.0",
+    "pyshifty==0.7.0",
 ]
 test = [
     "pytest>=9.2.0",
@@ -188,7 +188,7 @@ include = ["open_fdd*"]
 
 [tool.setuptools.package-data]
 "open_fdd" = ["data/*.json", "data/*.sql"]
-"open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*"]
+"open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*", "data/shifty_spike/*"]
 "open_fdd.rca" = ["data/*.ttl", "data/*.json"]
 "open_fdd.scorecard" = ["*.sql"]
 "open_fdd.ecm_engineering" = [
