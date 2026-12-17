@@ -9,11 +9,22 @@ oat_win AS (
   WHERE s.site_id = {site_id}
 ),
 stream AS (
-  SELECT equipment_id, role, family, t, week_ms, occ_flag, on_ms, 2 AS src, CAST(NULL AS DOUBLE PRECISION) AS oat
+  SELECT equipment_id, role, family, t, week_ms, occ_flag,
+         CAST(COALESCE(on_ms, 0) AS BIGINT) AS on_ms,
+         2 AS src,
+         CAST(NULL AS DOUBLE PRECISION) AS oat
   FROM counted
   WHERE week_ms IS NOT NULL
   UNION ALL
-  SELECT equipment_id, NULL, NULL, t, NULL, NULL, NULL, 1, value
+  SELECT equipment_id,
+         CAST(NULL AS VARCHAR) AS role,
+         CAST(NULL AS VARCHAR) AS family,
+         t,
+         CAST(NULL AS BIGINT) AS week_ms,
+         CAST(NULL AS INTEGER) AS occ_flag,
+         CAST(0 AS BIGINT) AS on_ms,
+         1 AS src,
+         value AS oat
   FROM oat_win
   WHERE 1 = 1{window_filter}
 ),

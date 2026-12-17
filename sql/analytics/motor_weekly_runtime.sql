@@ -4,8 +4,8 @@ WITH {{> mwr_src_chosen_series}},
 {{> mwr_aligned_intervals}},
 counted AS (
   SELECT equipment_id, role, family, t, week_ms, occ_flag,
-         CASE WHEN (CASE WHEN value > 1.5 THEN value / 100.0 ELSE value END) > 0.05
-              AND dt_ms > 0 AND dt_ms <= {max_gap_ms} THEN dt_ms ELSE 0 END AS on_ms
+         CAST(CASE WHEN (CASE WHEN value > 1.5 THEN value / 100.0 ELSE value END) > 0.05
+              AND dt_ms > 0 AND dt_ms <= {max_gap_ms} THEN dt_ms ELSE 0 END AS BIGINT) AS on_ms
   FROM aligned
 ),
 {{> mwr_oat_carry}},
