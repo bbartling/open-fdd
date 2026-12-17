@@ -1298,14 +1298,12 @@ def fc6(d, p, poll):
 
 
 def fc7(d, p, poll):
+    from open_fdd.rules.textbook_plumbing import fault_fc7_sat_low_heating
+
     sat_err = _gl36_value(p, "eps_sat", "sat_err", 0.638889)
     htg_full = _f(p, "htg_full_min", 0.9)
     fan = _fan(d)
-    htg = norm_cmd(d["heating_valve_position_command"]).fillna(0)
-    raw = (
-        d["discharge_air_temperature"].notna() & d["discharge_air_temperature_setpoint"].notna()
-        & (fan > FAN_ON_MIN) & (d["discharge_air_temperature"] < d["discharge_air_temperature_setpoint"] - sat_err) & (htg >= htg_full)
-    )
+    raw = (fan > FAN_ON_MIN) & fault_fc7_sat_low_heating(d, sat_err, htg_full)
     return _gl36_fault(raw, d, p, poll)
 
 
@@ -1476,10 +1474,10 @@ def ahu_simul_heat_cool(d, p, poll):
 
 
 def econ1(d, p, poll):
+    from open_fdd.rules.textbook_plumbing import econ1_with_fan_gate
+
     oat_min = _f(p, "econ1_oat_min", 12.777778)
-    fan = _fan(d)
-    econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0)
-    return (fan > FAN_ON_MIN) & d["outdoor_air_intake_damper_position_command"].notna() & d["outdoor_air_intake_temperature"].notna() & (econ < 0.05) & (d["outdoor_air_intake_temperature"] > oat_min)
+    return econ1_with_fan_gate(d, oat_min)
 
 
 def econ2(d, p, poll):
@@ -2077,13 +2075,10 @@ def short_cycle(d, p, poll):
 
 
 def chw1(d, p, poll):
+    from open_fdd.rules.textbook_plumbing import fault_chw1_low_dt
+
     min_dt = _f(p, "min_dt", 2.222222)
-    dt = d["return_chilled_water_temperature"] - d["supply_chilled_water_temperature"]
-    return (
-        d["supply_chilled_water_temperature"].notna()
-        & d["return_chilled_water_temperature"].notna()
-        & (dt < min_dt)
-    )
+    return fault_chw1_low_dt(d, min_dt)
 
 
 def chw2(d, p, poll):
