@@ -18,7 +18,7 @@ from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from open_fdd.correlation import _islands, iso_epoch
+from open_fdd.correlation import iso_epoch
 from open_fdd.rca.graph import TopologyGraph, load_graph
 from open_fdd.run_proof import ProofNode, nodes_from_graph, nodes_from_model, spec
 
@@ -41,6 +41,49 @@ def intervals_from_timeline(rule_id: str, rows: Sequence[Mapping[str, Any]], equ
     return _layer1(rule_id, rows, equipment_id=equipment_id)
 
 
+def _fault_islands(intervals: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Merge fault spans like :func:`~open_fdd.correlation._islands`, preserving optional ``site_id``."""
+    groups: dict[tuple[str, str, str, str, str], list[tuple[float, float]]] = {}
+    for row in intervals:
+        start, end = float(row["ts_start"]), float(row["ts_end"])
+        if not (end > start):
+            continue
+        site = str(row.get("site_id") or "")
+        key = (
+            str(row["equipment_id"]),
+            str(row["rule_id"]),
+            str(row.get("series_id") or ""),
+            str(row.get("sensor_role") or ""),
+            site,
+        )
+        groups.setdefault(key, []).append((start, end))
+    islands: list[dict[str, Any]] = []
+    for (equip, rule, series, role, site), spans in groups.items():
+        spans.sort()
+        cur_s, cur_e = spans[0]
+        merged: list[tuple[float, float]] = []
+        for start, end in spans[1:]:
+            if start > cur_e:
+                merged.append((cur_s, cur_e))
+                cur_s, cur_e = start, end
+            else:
+                cur_e = max(cur_e, end)
+        merged.append((cur_s, cur_e))
+        for start, end in merged:
+            item = {
+                "equipment_id": equip,
+                "rule_id": rule,
+                "series_id": series,
+                "sensor_role": role,
+                "ts_start": start,
+                "ts_end": end,
+            }
+            if site:
+                item["site_id"] = site
+            islands.append(item)
+    return islands
+
+
 def _overlap(a_start: float, a_end: float, b_start: float, b_end: float) -> tuple[float, float] | None:
     start = max(a_start, b_start)
     end = min(a_end, b_end)
@@ -49,40 +92,51 @@ def _overlap(a_start: float, a_end: float, b_start: float, b_end: float) -> tupl
     return None
 
 
-def _index_nodes(nodes: Sequence[ProofNode]) -> dict[str, ProofNode]:
-    out: dict[str, ProofNode] = {}
-    for node in nodes:
-        out.setdefault(node.id, node)
-        for alias in node.aliases:
-            out.setdefault(alias, node)
-    return out
-
-
 def _equip_sites(nodes: Sequence[ProofNode]) -> dict[str, frozenset[str]]:
     out: dict[str, set[str]] = {}
     for node in nodes:
-        for key in (node.id, *node.aliases):
+        for key in node.names():
             out.setdefault(key, set()).add(node.site)
     return {k: frozenset(v) for k, v in out.items()}
 
 
-def _interval_site(
-    equipment_id: str,
-    equip_sites: Mapping[str, frozenset[str]],
-    *,
-    site_id: str | None,
-) -> str | None:
-    sites = equip_sites.get(equipment_id, frozenset())
-    if not sites:
-        return site_id
-    if len(sites) == 1:
-        return next(iter(sites))
-    if site_id and site_id in sites:
-        return site_id
+def _node_at_site(site: str, equipment_id: str, nodes: Sequence[ProofNode]) -> ProofNode | None:
+    hits = [n for n in nodes if n.site == site and equipment_id in n.names()]
+    if len(hits) == 1:
+        return hits[0]
     return None
 
 
-def _find_target(target: str, node: ProofNode, by_id: Mapping[str, ProofNode], site_nodes: Sequence[ProofNode]) -> ProofNode | None:
+def _resolve_row_site_graph(row: Mapping[str, Any], graph: TopologyGraph, *, site_id: str | None) -> str | None:
+    explicit = row.get("site_id")
+    if explicit is not None and str(explicit) != "":
+        return str(explicit)
+    equip = str(row["equipment_id"])
+    node = graph.resolve_node(equip, site_id=site_id)
+    if node is not None and node.site_id:
+        return node.site_id
+    return site_id
+
+
+def _resolve_row_site(
+    row: Mapping[str, Any],
+    equip_sites: Mapping[str, frozenset[str]],
+) -> str | None:
+    """Site for a fault interval row, or ``None`` when equipment id is ambiguous across sites."""
+    equip = str(row["equipment_id"])
+    sites = equip_sites.get(equip, frozenset())
+    explicit = row.get("site_id")
+    if explicit is not None and str(explicit) != "":
+        site = str(explicit)
+        if sites and site not in sites:
+            return None
+        return site
+    if len(sites) == 1:
+        return next(iter(sites))
+    return None
+
+
+def _find_target(target: str, node: ProofNode, site_nodes: Sequence[ProofNode]) -> ProofNode | None:
     from open_fdd.run_proof import _ref_id
 
     t = _ref_id(target)
@@ -91,9 +145,6 @@ def _find_target(target: str, node: ProofNode, by_id: Mapping[str, ProofNode], s
     hits = [n for n in site_nodes if n is not node and t in n.names()]
     if len(hits) == 1:
         return hits[0]
-    direct = by_id.get(t)
-    if direct is not None and direct is not node:
-        return direct
     return None
 
 
@@ -109,15 +160,14 @@ def direct_feeders(
 
     site_nodes = [n for n in nodes if n.site == node.site]
     pool = [n for n in site_nodes if n is not node]
-    by_id = _index_nodes(nodes)
     feeder_ids: list[str] = []
     for ref in contract["feeders"]["refs"]:
         target = node.refs.get(ref, "")
-        hit = _find_target(target, node, by_id, site_nodes) if target else None
+        hit = _find_target(target, node, site_nodes) if target else None
         if hit is not None:
             feeder_ids.append(hit.id)
     for target in node.is_fed_by:
-        hit = _find_target(target, node, by_id, site_nodes)
+        hit = _find_target(target, node, site_nodes)
         if hit is not None:
             feeder_ids.append(hit.id)
     mine = node.names()
@@ -133,38 +183,37 @@ def direct_feeders(
 
 def ancestor_feeders(
     equipment_id: str,
+    site: str,
     nodes: Sequence[ProofNode],
     contract: Mapping[str, Any],
     *,
-    site_id: str | None = None,
     max_hops: int = 16,
     assume_single_feeder: bool = True,
 ) -> list[tuple[str, int]]:
-    """Transitive upstream equipment ids with hop counts (shortest path first)."""
-    by_id = _index_nodes(nodes)
-    start = by_id.get(equipment_id)
+    """Transitive upstream equipment ids with hop counts (shortest path first), within one site."""
+    start = _node_at_site(site, equipment_id, nodes)
     if start is None:
         return []
-    if site_id and start.site and start.site != site_id:
-        return []
-    best: dict[str, int] = {start.id: 0}
+    best: dict[tuple[str, str], int] = {(start.site, start.id): 0}
     out: list[tuple[str, int]] = []
-    queue: deque[tuple[str, int]] = deque([(start.id, 0)])
+    queue: deque[tuple[ProofNode, int]] = deque([(start, 0)])
     while queue:
-        cur_id, hop = queue.popleft()
-        if hop != best.get(cur_id):
-            continue
-        cur = by_id.get(cur_id)
-        if cur is None:
+        cur, hop = queue.popleft()
+        key = (cur.site, cur.id)
+        if hop != best.get(key):
             continue
         for feeder_id in direct_feeders(cur, nodes, contract, assume_single_feeder=assume_single_feeder):
-            new_hop = hop + 1
-            if new_hop > max_hops or new_hop >= best.get(feeder_id, max_hops + 1):
+            feeder = _node_at_site(cur.site, feeder_id, nodes)
+            if feeder is None:
                 continue
-            if feeder_id not in best:
-                best[feeder_id] = new_hop
+            fkey = (feeder.site, feeder.id)
+            new_hop = hop + 1
+            if new_hop > max_hops or new_hop >= best.get(fkey, max_hops + 1):
+                continue
+            if fkey not in best:
+                best[fkey] = new_hop
                 out.append((feeder_id, new_hop))
-                queue.append((feeder_id, new_hop))
+                queue.append((feeder, new_hop))
     out.sort(key=lambda item: (item[1], item[0]))
     return out
 
@@ -201,59 +250,67 @@ def link_intervals(
     if graph is None and proof_nodes is None:
         return []
     contract = contract or spec()
-    islands = _islands(intervals)
+    islands = _fault_islands(intervals)
     equip_sites = _equip_sites(proof_nodes) if proof_nodes else {}
     by_equip: dict[str, list[dict[str, Any]]] = {}
     by_site_equip: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    scoped_islands: list[tuple[dict[str, Any], str | None]] = []
     for row in islands:
         equip = str(row["equipment_id"])
         by_equip.setdefault(equip, []).append(row)
-        row_site = _interval_site(equip, equip_sites, site_id=site_id)
+        if proof_nodes and equip_sites:
+            row_site = _resolve_row_site(row, equip_sites)
+        elif graph is not None:
+            row_site = _resolve_row_site_graph(row, graph, site_id=site_id)
+        else:
+            row_site = _resolve_row_site(row, equip_sites) if equip_sites else site_id
+        scoped_islands.append((row, row_site))
         if row_site:
             by_site_equip.setdefault((row_site, equip), []).append(row)
 
     links: list[dict[str, Any]] = []
 
-    def upstream_of(equip_id: str) -> list[tuple[str, int]]:
+    def upstream_of(equip_id: str, at_site: str | None) -> list[tuple[str, int]]:
         ancestors: list[tuple[str, int]] = []
-        if proof_nodes is not None:
+        if proof_nodes is not None and at_site:
             ancestors.extend(
                 ancestor_feeders(
                     equip_id,
+                    at_site,
                     proof_nodes,
                     contract,
-                    site_id=site_id,
                     max_hops=max_hops,
                     assume_single_feeder=assume_single_feeder,
                 )
             )
         if graph is not None:
             seen = {a[0] for a in ancestors}
-            for equip, hop in _equipment_ancestors_from_graph(graph, equip_id, site_id=site_id, max_hops=max_hops):
+            for equip, hop in _equipment_ancestors_from_graph(graph, equip_id, site_id=at_site or site_id, max_hops=max_hops):
                 if equip not in seen:
                     ancestors.append((equip, hop))
                     seen.add(equip)
         ancestors.sort(key=lambda item: (item[1], item[0]))
         return ancestors
 
-    for symptom in islands:
-        symptom_equip = str(symptom["equipment_id"])
-        symptom_site = _interval_site(symptom_equip, equip_sites, site_id=site_id)
+    for symptom, symptom_site in scoped_islands:
+        if symptom_site is None:
+            continue
         if site_id and symptom_site != site_id:
             continue
-        if proof_nodes and equip_sites and symptom_site is None:
-            continue
+        symptom_equip = str(symptom["equipment_id"])
         symptom_rule = str(symptom["rule_id"])
         symptom_series = str(symptom.get("series_id") or "")
-        upstream_pool_key = (symptom_site, symptom_equip) if symptom_site and by_site_equip else None
-        for upstream_equip, _hop in upstream_of(symptom_equip):
+        for upstream_equip, _hop in upstream_of(symptom_equip, symptom_site):
             if upstream_equip == symptom_equip:
                 continue
-            if upstream_pool_key is not None and symptom_site is not None:
-                upstream_rows = by_site_equip.get((symptom_site, upstream_equip), ())
+            if (symptom_site, upstream_equip) in by_site_equip:
+                upstream_rows = by_site_equip[(symptom_site, upstream_equip)]
             else:
-                upstream_rows = by_equip.get(upstream_equip, ())
+                upstream_rows = by_equip.get(upstream_equip, ()) if not equip_sites else ()
             for upstream in upstream_rows:
+                upstream_site = _resolve_row_site(upstream, equip_sites) if equip_sites else symptom_site
+                if upstream_site is not None and upstream_site != symptom_site:
+                    continue
                 ov = _overlap(
                     float(symptom["ts_start"]),
                     float(symptom["ts_end"]),
@@ -264,6 +321,7 @@ def link_intervals(
                     continue
                 links.append(
                     {
+                        "downstream_site": symptom_site,
                         "downstream_equipment_id": symptom_equip,
                         "downstream_rule_id": symptom_rule,
                         "downstream_series_id": symptom_series,
@@ -324,31 +382,58 @@ def upstream_cause_payload(links: Sequence[Mapping[str, Any]]) -> dict[str, Any]
     return {"kind": "mechanical_upstream", "causes": ordered}
 
 
-def annotate_results(results: Sequence[Mapping[str, Any]], links: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+def _result_site(result: Mapping[str, Any], default_site_id: str | None) -> str:
+    raw = result.get("site_id")
+    if raw is not None and str(raw) != "":
+        return str(raw)
+    return str(default_site_id or "")
+
+
+def _links_for_result(
+    result: Mapping[str, Any],
+    links: Sequence[Mapping[str, Any]],
+    *,
+    site_id: str | None = None,
+) -> list[dict[str, Any]]:
+    series = str(result.get("subject_point_id") or result.get("series_id") or "")
+    equip = str(result.get("equipment_id") or "")
+    rule = str(result.get("rule_id") or "")
+    pool = [
+        dict(row)
+        for row in links
+        if str(row["downstream_equipment_id"]) == equip
+        and str(row["downstream_rule_id"]) == rule
+        and str(row.get("downstream_series_id") or "") == series
+    ]
+    if not pool:
+        return []
+    res_site = _result_site(result, None)
+    if res_site:
+        return [row for row in pool if str(row.get("downstream_site") or "") == res_site]
+    site_values = {str(row.get("downstream_site") or "") for row in pool}
+    site_values.discard("")
+    if len(site_values) > 1:
+        return []
+    if site_id:
+        return [row for row in pool if str(row.get("downstream_site") or "") in ("", site_id)]
+    if len(site_values) == 1:
+        only_site = next(iter(site_values))
+        return [row for row in pool if str(row.get("downstream_site") or "") in ("", only_site)]
+    return pool
+
+
+def annotate_results(
+    results: Sequence[Mapping[str, Any]],
+    links: Sequence[Mapping[str, Any]],
+    *,
+    site_id: str | None = None,
+) -> list[dict[str, Any]]:
     """Copy each result and attach ``upstream_cause`` when a feeder fault overlaps. Fault fields stay unchanged."""
-    by_key: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
-    for row in links:
-        key = (
-            str(row["downstream_equipment_id"]),
-            str(row["downstream_rule_id"]),
-            str(row["downstream_series_id"] or ""),
-        )
-        by_key.setdefault(key, []).append(dict(row))
     out: list[dict[str, Any]] = []
     for result in results:
         copied = dict(result)
         copied.pop("upstream_cause", None)
-        series = result.get("subject_point_id") or result.get("series_id") or ""
-        payload = upstream_cause_payload(
-            by_key.get(
-                (
-                    str(result.get("equipment_id") or ""),
-                    str(result.get("rule_id") or ""),
-                    str(series),
-                ),
-                [],
-            )
-        )
+        payload = upstream_cause_payload(_links_for_result(result, links, site_id=site_id))
         if payload:
             copied["upstream_cause"] = payload
         out.append(copied)
@@ -387,7 +472,7 @@ def apply_upstream_cause(
             site_id=site_id,
             assume_single_feeder=assume_single_feeder,
         )
-    return annotate_results(results, links)
+    return annotate_results(results, links, site_id=site_id)
 
 
 def proof_nodes_from_rdf(source: Any, catalog: Mapping[str, Any] | None = None) -> list[ProofNode]:

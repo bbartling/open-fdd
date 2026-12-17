@@ -10,8 +10,17 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_TTL = ROOT / "open_fdd" / "data" / "fixtures" / "graph_cause_fixture.ttl"
 
 
-def _interval(equip: str, rule: str, start: float, end: float, series: str = "", role: str = "") -> dict:
-    return {
+def _interval(
+    equip: str,
+    rule: str,
+    start: float,
+    end: float,
+    series: str = "",
+    role: str = "",
+    *,
+    site_id: str = "",
+) -> dict:
+    row = {
         "equipment_id": equip,
         "rule_id": rule,
         "series_id": series,
@@ -19,6 +28,9 @@ def _interval(equip: str, rule: str, start: float, end: float, series: str = "",
         "ts_start": start,
         "ts_end": end,
     }
+    if site_id:
+        row["site_id"] = site_id
+    return row
 
 
 def test_ahu_fault_links_overlapping_vav_downstream():
@@ -193,26 +205,56 @@ def test_link_from_model_site_id_match_and_mismatch():
     assert "upstream_cause" not in out[0]
 
 
+def _dual_site_model(*, reverse_equips: bool = False) -> dict:
+    equips = [
+        {"name": "ahu-1", "uuid": "s1-ahu", "attrs": {"siteRef": "site-1"}},
+        {"name": "vav-1", "uuid": "s1-vav", "attrs": {"siteRef": "site-1", "airRef": "ahu-1"}},
+        {"name": "ahu-1", "uuid": "s2-ahu", "attrs": {"siteRef": "site-2"}},
+        {"name": "vav-1", "uuid": "s2-vav", "attrs": {"siteRef": "site-2", "airRef": "ahu-1"}},
+    ]
+    if reverse_equips:
+        equips = list(reversed(equips))
+    return {"equips": equips, "points": []}
+
+
+def _dual_site_tagged_intervals() -> list[dict]:
+    return [
+        _interval("ahu-1", "FC6", 0.0, 100.0, site_id="site-1"),
+        _interval("vav-1", "ZONE-TEMP-SP", 50.0, 150.0, site_id="site-1"),
+        _interval("ahu-1", "FC6", 0.0, 100.0, site_id="site-2"),
+        _interval("vav-1", "ZONE-TEMP-SP", 50.0, 150.0, site_id="site-2"),
+    ]
+
+
 def test_duplicate_equip_names_across_sites_stay_scoped():
     from open_fdd.upstream_cause import link_from_model
 
-    model = {
-        "equips": [
-            {"name": "ahu-1", "uuid": "s1-ahu", "attrs": {"siteRef": "site-1"}},
-            {"name": "vav-1", "uuid": "s1-vav", "attrs": {"siteRef": "site-1", "airRef": "ahu-1"}},
-            {"name": "ahu-1", "uuid": "s2-ahu", "attrs": {"siteRef": "site-2"}},
-            {"name": "vav-1", "uuid": "s2-vav", "attrs": {"siteRef": "site-2", "airRef": "ahu-1"}},
-        ],
-        "points": [],
-    }
-    intervals = [
+    tagged = _dual_site_tagged_intervals()
+    for reverse in (False, True):
+        model = _dual_site_model(reverse_equips=reverse)
+        assert len(link_from_model(tagged, model, site_id="site-1")) == 1
+        assert len(link_from_model(tagged, model, site_id="site-2")) == 1
+        assert len(link_from_model(tagged, model)) == 2
+
+    ambiguous = [
         _interval("ahu-1", "FC6", 0.0, 100.0),
         _interval("vav-1", "ZONE-TEMP-SP", 50.0, 150.0),
     ]
-    assert len(link_from_model(intervals, model, site_id="site-1")) == 1
-    # Scoped to site-2: must not attribute site-1 feeder faults to site-2 downstream.
-    assert link_from_model(intervals, model, site_id="site-2") == []
-    assert link_from_model(intervals, model) == []
+    assert link_from_model(ambiguous, _dual_site_model()) == []
+
+
+def test_apply_upstream_cause_annotates_mixed_site_results_only_for_matching_site():
+    from open_fdd.upstream_cause import apply_upstream_cause
+
+    model = _dual_site_model()
+    intervals = _dual_site_tagged_intervals()
+    results = [
+        {"site_id": "site-1", "equipment_id": "vav-1", "rule_id": "ZONE-TEMP-SP", "fault_hours": 0.1},
+        {"site_id": "site-2", "equipment_id": "vav-1", "rule_id": "ZONE-TEMP-SP", "fault_hours": 0.2},
+    ]
+    out = apply_upstream_cause(results, intervals, model, site_id="site-1")
+    assert out[0]["upstream_cause"]["causes"][0]["rule_id"] == "FC6"
+    assert "upstream_cause" not in out[1]
 
 
 @pytest.mark.parametrize("path", [FIXTURE_TTL])
