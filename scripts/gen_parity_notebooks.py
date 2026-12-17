@@ -153,7 +153,7 @@ HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
     "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, a two-column **SQL algorithm view** "
-    "(shared SQL from the authored rules expanded inline; tuning defaults as named literals) beside the pandas twin, the comparison (verdict and fault time; engines run expanded pack SQL) "
+    "(for most rules, SQL expanded inline with tuning defaults as named literals; ECON-1, FC7, and CHW-1 show short authored SQL with ``{{> }}`` includes, then a separate expanded SQL cell) beside the inline pandas twin, the comparison (verdict and fault time; engines run expanded pack SQL) "
     "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
     "panels show the rule's inputs in SI, then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "

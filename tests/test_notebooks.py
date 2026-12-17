@@ -167,9 +167,33 @@ def test_textbook_pilot_algorithm_sql_keeps_authored_includes():
     for rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
         alg = str(nb.rule(rid).algorithm_sql)
         assert "{{>" in alg, rid
+        assert alg.count("\n") < 35, (rid, alg.count("\n") + 1)
         assert "elapsed_hold AS (" not in alg, rid
         py = str(nb.rule(rid).pandas_source)
         assert "textbook_plumbing" not in py, rid
+
+
+def test_generated_notebooks_textbook_pilot_cells_show_short_sql(gen):
+    """Parity notebook sources: textbook pilots call side_by_side then display(r.sql), not long SQL in the twin column."""
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
+    gen.self_checks()
+    fam = {
+        "ECON-1": gen.fault_notebook("ahu-economizer", ["ECON-1"]),
+        "FC7": gen.fault_notebook("ahu-air-side", ["FC7"]),
+        "CHW-1": gen.fault_notebook("central-plant", ["CHW-1"]),
+    }
+    for rid, nb_doc in fam.items():
+        assert rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES
+        hits = [
+            "".join(c.source)
+            for c in nb_doc.cells
+            if c.cell_type == "code" and f'nb.rule("{rid}")' in "".join(c.source)
+        ]
+        assert len(hits) == 1, rid
+        src = hits[0]
+        assert "r.side_by_side()" in src and "display(r.sql)" in src, rid
+        assert "textbook_plumbing" not in src, rid
 
 
 def test_algorithm_sql_expands_fragments_without_markers():

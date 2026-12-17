@@ -1,4 +1,4 @@
-"""5.1.1 PR 2: load_rule_source expands {{> fragment}} includes; rejects traversal, unknowns and nesting."""
+"""5.1.1 PR 2: load_rule_source expands {{> fragment}} includes; rejects traversal, unknowns."""
 import sys
 from pathlib import Path
 
@@ -21,12 +21,11 @@ def test_expand_includes_unknown_fragment(tmp_path, monkeypatch):
         render_rule._expand_includes("{{> missing}}", "probe.sql")
 
 
-def test_expand_includes_rejects_nested_fragment(tmp_path, monkeypatch):
+def test_expand_includes_expands_nested_fragments(tmp_path, monkeypatch):
     monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
     (tmp_path / "outer.sql").write_text("{{> inner}}\n", encoding="utf-8")
     (tmp_path / "inner.sql").write_text("SELECT 1\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="nested include in fragment 'outer'"):
-        render_rule._expand_includes("{{> outer}}", "probe.sql")
+    assert render_rule._expand_includes("{{> outer}}", "probe.sql").strip() == "SELECT 1"
 
 
 def test_expand_includes_rejects_malformed_markers():

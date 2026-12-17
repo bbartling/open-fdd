@@ -142,8 +142,11 @@ def _expand_includes(text, source_name):
     for _ in range(32):
         if "{{>" not in result:
             return result
+        matches = list(_INCLUDE_MARKER_RE.finditer(result))
+        if not matches:
+            raise ValueError(f"unclosed or leftover include marker in {source_name}")
         out, pos = [], 0
-        for match in _INCLUDE_MARKER_RE.finditer(result):
+        for match in matches:
             out.append(result[pos : match.start()])
             marker = match.group(0)
             name = marker[3:-2].strip()  # between '{{>' and '}}'
