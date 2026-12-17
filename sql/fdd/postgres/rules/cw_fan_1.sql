@@ -13,15 +13,7 @@ h AS (
     chiller_operating_status,
     chilled_water_volume_flow_rate,
     chilled_water_pump_command,
-    CASE
-      WHEN pump_operating_status IS NOT NULL THEN CASE WHEN pump_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN chiller_operating_status IS NOT NULL THEN CASE WHEN chiller_operating_status > 0.05 THEN 1 ELSE 0 END
-      WHEN chilled_water_volume_flow_rate IS NOT NULL THEN CASE WHEN chilled_water_volume_flow_rate > 0.0630902 THEN 1 ELSE 0 END
-      WHEN chilled_water_pump_command IS NOT NULL THEN CASE WHEN chilled_water_pump_command > 0.5 THEN 1 ELSE 0 END
-      -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, #1710)
-      ELSE NULL
-    END AS proof_on
-
+    {{> plant_proof_on_run_status}} AS proof_on
   FROM history
 ),
 {{> startup_holdoff_proof_or_operating_gt005}},
@@ -38,8 +30,7 @@ base AS (
        AND supply_condenser_water_temperature > weather_service_air_wet_bulb_temperature + {{CW_APPROACH}} + {{EXCESS_BEYOND_APPROACH}} THEN 1
       ELSE 0
     END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+    {{> run_proof_proof_active}}
   FROM started
 ),
 {{> elapsed_hold}},
