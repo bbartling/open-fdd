@@ -102,6 +102,56 @@ def test_inflated_pending_ceiling_fails_even_below_cap(cas, tmp_path, monkeypatc
     assert any("must equal live authored lines" in e for e in errors), errors
 
 
+def test_pilot_analytics_rejects_line_growth(cas, tmp_path, monkeypatch):
+    """#2107 pilots stay in pending_lines until shrink; growth fails under --inventory."""
+    an_dir = tmp_path / "analytics"
+    an_dir.mkdir()
+    base_lines = 149
+    grown_lines = base_lines + 100
+    (an_dir / "motor_weekly_runtime.sql").write_text(("-- pad\n" * grown_lines) + "SELECT 1;\n", encoding="utf-8")
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "compliant_count": 0,
+                "compliant_lines_count": 0,
+                "fdd": {"pending_lines": {}, "pending_structure": {}},
+                "analytics": {
+                    "pending_lines": {"motor_weekly_runtime": base_lines},
+                    "pending_structure": {},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "ANALYTICS_DIR", an_dir)
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "AUTHORED_JSON", tmp_path / "missing.json")
+    monkeypatch.setattr(cas, "RULES_DIR", tmp_path / "rules")
+    (tmp_path / "rules").mkdir()
+    monkeypatch.setattr(cas, "_load_registry", lambda: {})
+    monkeypatch.setattr(cas, "_load_analytics", lambda: {"motor_weekly_runtime": "motor_weekly_runtime.sql"})
+    monkeypatch.setattr(cas, "_manifest_base_ref", lambda: None)
+    errors: list[str] = []
+    cas._check_inventory(errors)
+    assert any("motor_weekly_runtime" in e and "exceeds grandfather ceiling" in e for e in errors), errors
+
+
+def test_synth_test_note_same_line_replacement(cas):
+    """Synth-/AHU_CASE test notes use the same guard as audited fragments (Codex)."""
+    path = ROOT / "sql/analytics/anomaly_series_coverage.sql"
+    assert path.is_file()
+    real = path.read_text(encoding="utf-8")
+    swapped = re.sub(r"^--[^\n]*\n", "-- Synth-59 AHU_CASE_FC1\n", real, count=1)
+    direct = cas._structure_errors(path.name, swapped)
+    assert direct and any("dev/PR/test reference" in e for e in direct), direct
+    gate = cas._structure_gate_errors(
+        "anomaly_series_coverage", path.name, swapped, {"anomaly_series_coverage": []}
+    )
+    assert gate and any("new structure violation" in e for e in gate), gate
+
+
 def test_structure_baseline_rejects_new_violation(cas):
     """Grandfathered structure allows only baselined violations, not new ones (Codex)."""
     pending = {"anomaly_series_coverage": []}

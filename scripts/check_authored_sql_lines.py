@@ -117,6 +117,8 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
         if s.startswith("--"):
             if DEV_REF.search(s) or re.search(r"(?i)\bPR\s*#", s):
                 errors.append(f"{sql_file}:{i}: dev/PR reference in authored SQL comment")
+            if FRAGMENT_BANNED.search(s):
+                errors.append(f"{sql_file}:{i}: dev/PR/test reference in authored SQL comment")
             if COMMENT_TRUNCATION.search(s):
                 errors.append(f"{sql_file}:{i}: truncation marker in authored SQL comment")
             continue
@@ -132,11 +134,14 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
         if inline_comment and (
             DEV_REF.search(inline_comment)
             or re.search(r"(?i)\bPR\s*#", inline_comment)
+            or FRAGMENT_BANNED.search(inline_comment)
             or COMMENT_TRUNCATION.search(inline_comment)
         ):
             errors.append(f"{sql_file}:{i}: dev/PR or truncation marker in inline SQL comment")
         if DEV_REF.search(s) or re.search(r"(?i)\bPR\s*#", s):
             errors.append(f"{sql_file}:{i}: dev/PR reference in authored SQL")
+        if FRAGMENT_BANNED.search(s):
+            errors.append(f"{sql_file}:{i}: dev/PR/test reference in authored SQL")
     return errors
 
 
@@ -224,29 +229,26 @@ def _line_check(
     path: Path,
     pending_lines: dict[str, int],
     pending_structure: dict[str, list[str]],
-    *,
-    skip_line_budget: bool,
 ) -> None:
     if not path.is_file():
         errors.append(f"missing authored SQL for {label} {item_id}: {fname}")
         return
     text = path.read_text(encoding="utf-8")
-    if not skip_line_budget:
-        n = authored_line_count(path)
-        if item_id in pending_lines:
-            ceiling = int(pending_lines[item_id])
-            if n > ceiling:
-                errors.append(f"{item_id} ({fname}): authored lines {n} exceeds grandfather ceiling {ceiling}")
-            elif n != ceiling:
-                errors.append(
-                    f"{item_id} ({fname}): pending_lines ceiling {ceiling} must equal live authored lines {n} "
-                    "(cannot inflate grandfather ceiling above current file; shrink SQL and --write-manifest)"
-                )
-        elif n < AUTHORED_MIN or n > AUTHORED_MAX:
+    n = authored_line_count(path)
+    if item_id in pending_lines:
+        ceiling = int(pending_lines[item_id])
+        if n > ceiling:
+            errors.append(f"{item_id} ({fname}): authored lines {n} exceeds grandfather ceiling {ceiling}")
+        elif n != ceiling:
             errors.append(
-                f"{item_id} ({fname}): authored SQL must be {AUTHORED_MIN}–{AUTHORED_MAX} lines (got {n}); "
-                "refactor or run scripts/check_authored_sql_lines.py --write-manifest only when intentionally grandfathering"
+                f"{item_id} ({fname}): pending_lines ceiling {ceiling} must equal live authored lines {n} "
+                "(cannot inflate grandfather ceiling above current file; shrink SQL and --write-manifest)"
             )
+    elif n < AUTHORED_MIN or n > AUTHORED_MAX:
+        errors.append(
+            f"{item_id} ({fname}): authored SQL must be {AUTHORED_MIN}–{AUTHORED_MAX} lines (got {n}); "
+            "refactor or run scripts/check_authored_sql_lines.py --write-manifest only when intentionally grandfathering"
+        )
     errors.extend(_structure_gate_errors(item_id, fname, text, pending_structure))
 
 
@@ -445,20 +447,18 @@ def _check_inventory(errors: list[str]) -> None:
     if len(by_rule) != FDD_RULE_COUNT:
         errors.append(f"registry has {len(by_rule)} rules, expected {FDD_RULE_COUNT}")
     for rid, fname in sorted(by_rule.items()):
-        skip = fname in PILOT_RULES
         _line_check(
             errors, "rule", rid, fname, RULES_DIR / fname,
-            pending_fdd, pending_fdd_struct, skip_line_budget=skip,
+            pending_fdd, pending_fdd_struct,
         )
 
     by_an = _load_analytics()
     if len(by_an) != ANALYTICS_COUNT:
         errors.append(f"sql/analytics has {len(by_an)} files, expected {ANALYTICS_COUNT}")
     for aid, fname in sorted(by_an.items()):
-        skip = fname in PILOT_ANALYTICS
         _line_check(
             errors, "analytic", aid, fname, ANALYTICS_DIR / fname,
-            pending_an, pending_an_struct, skip_line_budget=skip,
+            pending_an, pending_an_struct,
         )
 
     _check_fragments(errors)
@@ -535,13 +535,12 @@ def _write_manifest(*, force: bool) -> None:
     by_rule = _load_registry()
     for rid, fname in sorted(by_rule.items()):
         path = RULES_DIR / fname
-        if fname in PILOT_RULES:
-            if in_band(path) and not _structure_errors(fname, path.read_text(encoding="utf-8")):
-                pilot_fdd_ok += 1
-            continue
         n = authored_line_count(path)
         text = path.read_text(encoding="utf-8")
         struct = sorted(_structure_errors(fname, text))
+        if fname in PILOT_RULES:
+            if in_band(path) and not struct:
+                pilot_fdd_ok += 1
         if n < AUTHORED_MIN or n > AUTHORED_MAX:
             pending_fdd[rid] = n
         elif not struct:
@@ -556,15 +555,12 @@ def _write_manifest(*, force: bool) -> None:
     by_an = _load_analytics()
     for aid, fname in sorted(by_an.items()):
         path = ANALYTICS_DIR / fname
-        if fname in PILOT_ANALYTICS:
-            if in_band(path) and not _structure_errors(fname, path.read_text(encoding="utf-8")):
-                pilot_an_ok += 1
-            if _structure_errors(fname, path.read_text(encoding="utf-8")):
-                pending_an_struct[aid] = sorted(_structure_errors(fname, path.read_text(encoding="utf-8")))
-            continue
         n = authored_line_count(path)
         text = path.read_text(encoding="utf-8")
         struct = sorted(_structure_errors(fname, text))
+        if fname in PILOT_ANALYTICS:
+            if in_band(path) and not struct:
+                pilot_an_ok += 1
         if n < AUTHORED_MIN or n > AUTHORED_MAX:
             pending_an[aid] = n
         elif not struct:

@@ -16,6 +16,7 @@
       "AHU-OA-DMP-POS": 26,
       "AHU-SATDEV": 57,
       "AHU-SIMUL": 37,
+      "CHW-1": 72,
       "CHW-2": 47,
       "CHW-3": 64,
       "CHW-4": 45,
@@ -26,6 +27,7 @@
       "CW-FAN-1": 63,
       "CW-OPT-1": 61,
       "DMP-1": 37,
+      "ECON-1": 54,
       "ECON-2": 27,
       "ECON-3": 65,
       "ECON-4": 78,
@@ -46,6 +48,7 @@
       "FC4": 31,
       "FC5": 56,
       "FC6": 61,
+      "FC7": 52,
       "FC8": 57,
       "FC9": 57,
       "FCU-DEADBAND": 42,
@@ -92,6 +95,9 @@
       "ZONE-TEMP-SP": 65
     },
     "pending_structure": {
+      "FC1": [
+        "fc1_duct_static_low.sql:17: dev/PR/test reference in authored SQL comment"
+      ],
       "FC2": [
         "fc2_mat_low.sql:29: line length 246 > 240"
       ],
@@ -140,7 +146,9 @@
       "diurnal_hourly": 28,
       "economizer_metrics": 96,
       "economizer_points": 59,
+      "mech_cooling_oat_bins": 159,
       "meter_daily": 24,
+      "motor_weekly_runtime": 149,
       "motor_weekly_runtime_skipped": 35,
       "mv_change_point_daily": 47,
       "pid_hunting_proxy": 39,
@@ -148,7 +156,8 @@
       "sensor_stats": 34,
       "setpoints_latest": 22,
       "zone_comfort": 31,
-      "zone_percentile_band": 51
+      "zone_percentile_band": 51,
+      "zone_satisfied_fraction": 62
     },
     "pending_structure": {
       "diurnal_hourly": [
