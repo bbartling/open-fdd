@@ -146,6 +146,7 @@ jobs:
           python3 scripts/nf/build_unit_factors.py --check
           python3 scripts/nf/gen_rule_docs.py --check
           python3 -m pip install --quiet pandas numpy
+          python3 scripts/nf/export_integration_reference.py --check
           python3 scripts/nf/gen_cookbook.py --check
           python3 scripts/nf/gen_roles_223p.py --check
           python3 scripts/check_eof_newline.py

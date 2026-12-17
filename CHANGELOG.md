@@ -23,6 +23,13 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   downstream faults. Rule SQL and fault hours are unchanged. Topology and binding semantics follow #2076; ranked chains and
   slightly leading upstream faults remain open scope on #2032. NF plugin surfacing is tracked separately (#1834).
 
+### Integration
+
+- **Engine-neutral reference bundle (5.1.2 seed).** Generic synthetic package under `open_fdd/data/integration_reference/`
+  (bind layer + scratch dataset + directed pandas golden rows). Python helpers in `open_fdd.integration`, export script
+  `scripts/nf/export_integration_reference.py`, gate `tests/test_integration_reference.py`, and published
+  [Integration contract](docs/integration-contract.md).
+
 ### Parity
 
 - **DataFusion binding-precedence cases (#1835 E).** `DataFusionAdapter.load` applies `zone_satisfied_fraction` like the DuckDB parity path; `tests/parity/test_binding_precedence_parity.py` includes the optional in-process DataFusion leg (MECH-OAT-1, HW-OAT-1, SCHED-MOTOR-OFFHRS, sidecar) when `open-fdd[datafusion]` is installed. Contract docs land with #2091 (#2076).
