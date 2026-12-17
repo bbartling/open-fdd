@@ -10,17 +10,16 @@ def _passing_stress_report() -> dict:
     twins, _ = twin_rule_ids()
     names = analytics_query_names()
     status = {rid: "matched" for rid in twins}
-    status["SV-RATE"] = "known_divergent"
     return {
         "engines": ["duckdb-py", "datafusion"],
-        "rules_executed_by_engine": {"duckdb-py": 92, "datafusion": 92},
-        "rules_compared": len(twins),
+        "rules_executed_by_engine": {"duckdb-py": FAULT_RULE_COUNT, "datafusion": FAULT_RULE_COUNT},
+        "rules_compared": FAULT_RULE_COUNT,
         "missing_rules_by_engine": {"duckdb-py": [], "datafusion": []},
         "sql_cross_engine_mismatches": {"duckdb-py_vs_datafusion": []},
         "verdict": {
-            "compared": len(twins),
-            "matched": len(twins) - 1,
-            "known_divergent": 1,
+            "compared": FAULT_RULE_COUNT,
+            "matched": FAULT_RULE_COUNT,
+            "known_divergent": 0,
             "unexpected": 0,
             "unexpected_rules": [],
             "ok": True,
@@ -50,7 +49,7 @@ def test_coverage_from_stress_report_uses_measured_fields():
     c = coverage_from_stress_report(rep)
     assert c.rules_executed == FAULT_RULE_COUNT
     assert c.rules_compared_pandas == len(twin_rule_ids()[0])
-    assert c.rules_matched_pandas == len(twin_rule_ids()[0]) - 1
+    assert c.rules_matched_pandas == len(twin_rule_ids()[0])
     assert c.rules_sql_cross_matched == FAULT_RULE_COUNT
     assert c.analytics_parity == 22
 

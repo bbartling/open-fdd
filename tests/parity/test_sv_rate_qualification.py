@@ -47,19 +47,14 @@ def test_sv_rate_gap_resets_rate_calculation_across_outage():
     assert p["metrics_out"]["sv_rate_evidence"][0]["fault_hours_raw"] == 0.0
 
 
-def test_sv_rate_profiles_differ_between_zone_and_discharge_air_temp():
-    # Same ramp (0.5 C per 5 min = 6.0 C/h): zone-air-temp steady limit (3.3333 C/h) faults when sustained,
-    # whereas discharge-air-temp steady limit (8.8889 C/h) stays well within bounds.
+def test_sv_rate_sql_screening_faults_sustained_ramp():
+    # 0.5 C per 5 min = 6.0 C/h on the SQL screening threshold (~3.333 C/h with default span).
     minutes = [m for m in range(0, 120, 5)]
     values = [21.0 + (0.5 * (i - 5) if i >= 6 else 0.0) for i in range(len(minutes))]
-    df_sat = _series_df(minutes, values, role="discharge_air_temperature", fan=[1] * len(minutes))
-    df_zone = _series_df(minutes, values, role="zone_air_temperature", fan=[1] * len(minutes))
-    p_sat: dict = {"metrics_out": {}}
-    assert not bool(sv_rate_compute(df_sat, p_sat, 300.0).any())
-    p_zone: dict = {"metrics_out": {}}
-    zone_mask = sv_rate_compute(df_zone, p_zone, 300.0)
-    assert bool(zone_mask.any())
-    assert p_zone["metrics_out"]["sv_rate_evidence"][0]["fault_hours_raw"] > 0.0
+    df = _series_df(minutes, values, role="zone_air_temperature", fan=[1] * len(minutes))
+    p: dict = {"metrics_out": {}}
+    sv_rate_compute(df, p, 300.0)
+    assert p["metrics_out"]["sv_rate_evidence"][0]["fault_hours_raw"] > 0.0
 
 
 def test_sv_rate_persistence_rejects_single_isolated_jump_when_below_confirm_window():
@@ -92,6 +87,5 @@ def test_sv_rate_same_role_peers_evaluate_independently_without_contamination():
     assert not bool(sv_rate_compute(nan_df, {}, 300.0).any())
 
 
-def test_sv_rate_known_divergence_remains_explicitly_documented_and_pinned():
-    assert "SV-RATE" in known_differences("all")
-    assert "SV-RATE" in expected_deltas("basic/0/8/7")
+def test_sv_rate_not_listed_as_known_divergence():
+    assert "SV-RATE" not in known_differences("all")

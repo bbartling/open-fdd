@@ -875,11 +875,19 @@ def run_cookbook_rule(
                 metrics["cooling_proof"] = sidecar.get("econ7_proof")
         if rule.sensor_sweep:
             metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
-            sweep_result = cb.confirm_sensor_sweep_segments(
-                d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments"), p=params
-            )
-            metrics["sv_sweep_evidence"] = sweep_result["evidence"]
-            metrics["sv_sweep_confirmed_roles"] = sweep_result["confirmed_roles"]
+            if rule.id in {"SV-RATE", "SV-SLEW"} and sidecar.get("sv_rate_sql_screening"):
+                rate_ev = list(sidecar.get("sv_rate_evidence") or [])
+                metrics["sv_rate_evidence"] = rate_ev
+                metrics["sv_sweep_evidence"] = rate_ev
+                metrics["sv_sweep_confirmed_roles"] = [
+                    r["role"] for r in rate_ev if float(r.get("fault_hours") or 0) > 0
+                ]
+            else:
+                sweep_result = cb.confirm_sensor_sweep_segments(
+                    d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments"), p=params
+                )
+                metrics["sv_sweep_evidence"] = sweep_result["evidence"]
+                metrics["sv_sweep_confirmed_roles"] = sweep_result["confirmed_roles"]
         elif rule.id in {"SV-RATE", "SV-SLEW"}:
             from open_fdd.rules.sensor_rate import RATEABLE_ROLES
 

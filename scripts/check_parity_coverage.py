@@ -51,7 +51,11 @@ def postgres_lane_files(root: Path) -> set[str]:
 
 
 def no_twin_set(root: Path) -> set[str]:
-    m = re.search(r"^NO_TWIN\s*=\s*\{([^}]*)\}", _read(root, "tests/parity/test_parity.py"), re.M)
+    text = _read(root, "tests/parity/test_parity.py")
+    m = re.search(r"^NO_TWIN[^=]*=\s*set\(\)", text, re.M)
+    if m:
+        return set()
+    m = re.search(r"^NO_TWIN[^=]*=\s*\{([^}]*)\}", text, re.M)
     if not m:
         raise SystemExit("check_parity_coverage: NO_TWIN not found in tests/parity/test_parity.py")
     return set(re.findall(r'"([A-Z0-9-]+)"', m.group(1)))

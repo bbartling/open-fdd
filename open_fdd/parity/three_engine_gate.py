@@ -117,10 +117,17 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
                 errs.append(f"{label}: pandas_compared_rule_ids length {len(ids)} != verdict compared {compared}")
             if len(ids) != len(set(ids)):
                 errs.append(f"{label}: pandas_compared_rule_ids contain duplicates")
-            no_twin_set = set(no_twin)
-            bad_ids = sorted({rid for rid in ids if rid not in catalog or rid not in twin_set or rid in no_twin_set})
+            bad_ids = sorted({rid for rid in ids if rid not in catalog or rid not in twin_set})
             if bad_ids:
                 errs.append(f"{label}: pandas_compared_rule_ids invalid for twin inventory {bad_ids[:5]}")
+            if compared != FAULT_RULE_COUNT:
+                errs.append(f"{label}: pandas compared {compared}/{FAULT_RULE_COUNT} (full inventory required)")
+            if matched != FAULT_RULE_COUNT:
+                errs.append(f"{label}: pandas matched {matched}/{FAULT_RULE_COUNT}")
+            if known != 0:
+                errs.append(f"{label}: known_divergent {known} (zero exemptions required)")
+            if no_twin:
+                errs.append(f"{label}: rules without pandas twin {no_twin}")
         status = rep.get("pandas_per_rule_status")
         if not isinstance(status, dict):
             errs.append(f"{label}: pandas_per_rule_status missing")

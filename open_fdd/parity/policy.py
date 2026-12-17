@@ -235,13 +235,15 @@ def pandas_assessed(status) -> bool:
 def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[str, dict]],
             policy: Policy | None = None) -> Verdict:
     """Compare engine rows with the pandas reference under ``policy`` (default: ``Policy.default()``)."""
+    from open_fdd.parity.metric_twins import normalize_sql_rows_for_compare
+
     policy = policy or Policy.default()
     per_rule: dict[str, dict] = {}
     agreed: dict[str, list[str]] = {}
     proof_mismatches: list[str] = []
     active_mismatches: list[str] = []
     for rule, ref_by_equip in ref_rows.items():
-        sql = sql_rows_by_equipment(sql_rows.get(rule))
+        sql = sql_rows_by_equipment(normalize_sql_rows_for_compare(rule, sql_rows.get(rule)))
         per: dict[str, dict] = {}
         for equip, ref in ref_by_equip.items():
             row = sql.get(equip)

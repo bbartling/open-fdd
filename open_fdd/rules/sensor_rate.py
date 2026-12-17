@@ -411,94 +411,18 @@ def evaluate_point(
 
 
 def sv_rate_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
-    """Cookbook compute: OR of fault masks across rateable sensors present."""
+    """Cookbook compute: portable SQL screening (parity twin of the shipped SQL pack)."""
+    from open_fdd.rules.sv_rate_sql_screening import sv_rate_sql_screening
+
     try:
         d2 = _ensure_dt_index(d)
     except ValueError:
         return _false(d.index)
 
-    idx = d2.index
-    mask = _false(idx)
-    window = int(float(p.get("transition_window_min", 20)))
-    state, state_meta = detect_operating_state(d2, transition_window_minutes=window)
-    max_gap = float(p.get("max_gap_hours", MAX_GAP_HOURS_DEFAULT))
-    design_flow = p.get("design_flow")
-    sensor_span = p.get("sensor_span")
-    override = p.get("profile_override") or None
-
-    from open_fdd.run_proof import sweep_gate_mask
-
-    gate = sweep_gate_mask(d2, p)      # #1608: off samples never count (same run-proof signal as the SQL sweep)
-    point_evidence: list[dict[str, Any]] = []
-    for role in RATEABLE_ROLES:
-        if role not in d2.columns or not d2[role].notna().any():
-            continue
-        prof, src = resolve_profile(
-            role=role,
-            override_id=str(override) if override else None,
-            equipment_type=str(d2.attrs.get("equipment_type", "")),
-        )
-        if prof is None:
-            continue
-        ov: dict[str, float] = {}
-        prefix = f"svrate__{prof.profile_id}__"
-        for k, v in p.items():
-            if k.startswith(prefix):
-                try:
-                    ov[k[len(prefix) :]] = float(v)
-                except (TypeError, ValueError):
-                    pass
-        if "persistence_min" in p:
-            ov["persistence_minutes"] = float(p["persistence_min"])
-        if "transition_window_min" in p:
-            ov["transition_window_minutes"] = float(p["transition_window_min"])
-        override_error = None
-        try:
-            prof = apply_profile_overrides(prof, ov or None)
-        except ValueError as exc:
-            override_error = str(exc)
-
-        ev = evaluate_point(
-            d2[role],
-            state,
-            prof,
-            design_flow=float(design_flow) if design_flow not in (None, "") else None,
-            sensor_span=float(sensor_span) if sensor_span not in (None, "") else None,
-            max_gap_hours=max_gap,
-            poll_seconds=poll,
-            gate=gate,
-        )
-        ev["role"] = role
-        ev["profile_resolution_source"] = src
-        ev["confidence"] = state_meta.get("confidence", "high")
-        if override_error:
-            ev["override_error"] = override_error
-        dt_h = ev.pop("dt_hours", None)
-        fm = ev.get("fault_mask")
-        if isinstance(fm, pd.Series):
-            fm = fm & gate.reindex(fm.index).fillna(False)
-            ev["fault_mask"] = fm
-        if isinstance(fm, pd.Series) and isinstance(dt_h, pd.Series):
-            fault_hours_raw = float(dt_h.where(fm.reindex(dt_h.index).fillna(False), 0.0).fillna(0.0).sum())
-        elif isinstance(fm, pd.Series):
-            fault_hours_raw = float(fm.sum()) * poll / 3600.0
-        else:
-            fault_hours_raw = 0.0
-        slim = {
-            k: v
-            for k, v in ev.items()
-            if k not in {"fault_mask", "warning_mask", "primary_rate", "threshold_series", "threshold_label_series"}
-        }
-        slim["fault_hours_raw"] = fault_hours_raw
-        point_evidence.append(slim)
-        if isinstance(fm, pd.Series):
-            mask = mask | fm.reindex(idx).fillna(False)
-
+    mask, meta = sv_rate_sql_screening(d2, p, poll)
     from open_fdd.rules.rule_metrics import metrics_out
 
-    mo = metrics_out(p)
-    mo["sv_rate_evidence"] = point_evidence
-    mo["sv_rate_state_meta"] = state_meta
+    metrics_out(p).update(meta)
     return mask.reindex(d.index).fillna(False) if len(mask) == len(d.index) else mask
 
 

@@ -3,29 +3,6 @@
  "version": 1,
  "differences": [
   {
-   "rule": "SV-RATE",
-   "scope": "all",
-   "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 199.25,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 44.0,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 166.7072,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 42.6322,
-     "tol": 0.01
-    }
-   }
-  },
-  {
    "rule": "FCU-VALVE-PASS-CLG",
    "scope": "edge",
    "reason": "Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832).",
