@@ -135,9 +135,7 @@ Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/of
 | Weather sidecar | The `weather` relation holds **site-level** weather points only (no equipment owns them). Equipment-owned weather-role samples stay in `history` columns. When a history weather column is NULL, required-input checks count a sidecar value joined as-of as present; the sidecar never substitutes another equipment's sensor. |
 | Zone satisfied fraction | `zone_satisfied_fraction` is derived (`sql/analytics/zone_satisfied_fraction.sql`), never a point. For an air handler: zones linked by `feeds` if any; else the air handler's own `zone_air_temperature` points; else NOT ASSESSED (not PASS). Plant motors use a site-wide zone set only. |
 
-Each role's `scale` maps to wire unit tokens in `unit_tokens` (spellings accepted on `sensor_history.unit` and other long-form unit fields). Tokens are filtered to match the SQL sensor-sweep gates (`fdd.unit_declares_quantity` in `postgres_helpers.sql`), e.g. `degC` and `°C` for `DEG_C`, not `degrees-celsius`. Wide `history` columns carry SI values implied by the role scale; rules never convert. `fraction` is 0-1 only; `PERCENT` is 0-100 (`%` is not a fraction alias). Ingest/display conversion stays in `units.json` and the UI. #2016 / #2032 should treat this contract as normative for `qualifiedMaxCount 1`, own-before-site, `feeds`-scoped zones, and NOT ASSESSED vs PASS.
-
-The Open-FDD NF app (`nf-app` hooks) should converge on this portable contract (#1834); until then it may differ on own-before-site point pick order, weather sidecar population, and AHU zone scope when VAVs are missing from the model. Parity tests cover the borrower/`generate()` path, not NF tagging edge cases.
+`unit_tokens` lists spellings accepted on long-form `sensor_history.unit`, filtered to the SQL sweep gates in `postgres_helpers.sql` (e.g. `degC` for `DEG_C`). Wide `history` is already SI per role scale. #2016 / #2032 should treat this contract as normative for binding and NOT ASSESSED vs PASS. The NF app may still differ until #1834; parity covers `generate()`, not live NF tagging.
 
 ## Fault correlation
 
