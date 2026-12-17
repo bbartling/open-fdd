@@ -48,6 +48,8 @@ jobs:
       # pandas oracle vs the SQL pack (Node DuckDB), all in SI. Known divergences are pinned
       # in open_fdd/data/parity_known_differences.json; the test fails if that set changes.
       - name: Python tests (pandas == SQL parity, engine matrix, NF agent tools, deploy tool)
+        env:
+          OPENFDD_REQUIRE_DATAFUSION: "1"
         run: |
           set -o pipefail
           python -m pytest tests -q --ignore=tests/parity/test_sparql_parity.py --ignore=tests/parity/test_sparql_motor_gate.py --ignore=tests/parity/test_sparql_parity_slow.py -k "not test_postgres_4x3_basic_and_edge_parity and not test_timescale_through_the_core_tables and not test_timescale_native_unit_ingestion"
