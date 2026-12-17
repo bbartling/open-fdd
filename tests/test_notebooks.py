@@ -192,7 +192,9 @@ def test_generated_notebooks_textbook_pilot_cells_show_short_sql(gen):
         ]
         assert len(hits) == 1, rid
         src = hits[0]
-        assert "r.side_by_side()" in src and "display(r.sql)" in src, rid
+        assert "r.side_by_side()" in src, rid
+        assert "<details>" in src and "html.escape(str(r.sql))" in src, rid
+        assert src.index("res.plot()") < src.index("<details>"), rid
         assert "textbook_plumbing" not in src, rid
 
 
