@@ -40,7 +40,14 @@ test("every module a listed hook requires is listed in app.json", () => {
 });
 
 test("every SQL analytics template is listed in app.json", () => {
-  const sql = readdirSync(path.join(appDir, "rules", "analytics")).filter((f) => f.endsWith(".sql"));
+  const analyticsDir = path.join(appDir, "rules", "analytics");
+  const sql = readdirSync(analyticsDir).filter((f) => f.endsWith(".sql"));
+  const fragDir = path.join(analyticsDir, "fragments");
+  const frags = existsSync(fragDir) ? readdirSync(fragDir).filter((f) => f.endsWith(".sql")) : [];
   assert.ok(sql.length >= 6);
-  assert.deepEqual(sql.map((f) => `rules/analytics/${f}`).filter((f) => !listed.has(f)), []);
+  const paths = [
+    ...sql.map((f) => `rules/analytics/${f}`),
+    ...frags.map((f) => `rules/analytics/fragments/${f}`),
+  ];
+  assert.deepEqual(paths.filter((f) => !listed.has(f)), []);
 });
