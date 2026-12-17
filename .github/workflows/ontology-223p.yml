@@ -48,6 +48,7 @@ jobs:
             "ontoenv==0.6.4" \
             "pyshifty==0.7.0" \
             "pyshacl==0.40.2" \
+            "duckdb>=2.0.1" \
             pytest
 
       - name: Role file matches the generator
