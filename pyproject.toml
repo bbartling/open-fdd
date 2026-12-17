@@ -115,6 +115,7 @@ postgres = [
 # DataFusion parity engine (#1835): test-only until the full pandas == SQL == DataFusion harness ships.
 datafusion = [
     "datafusion==55.0.0",
+    "pandas>=3.1.1",
     "numpy>=2.5.5; python_version >= '3.12'",
     "numpy>=2.4.6; python_version < '3.12'",
 ]

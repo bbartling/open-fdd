@@ -19,6 +19,10 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   Postgres lane in CI). Docs:
   [Using SQL rules outside Open-FDD](docs/rules/borrowing-sql.md#point-binding-precedence).
 
+### Parity
+
+- **DataFusion binding-precedence cases (#1835 E).** `DataFusionAdapter.load` applies `zone_satisfied_fraction` like the DuckDB parity path; `tests/parity/test_binding_precedence_parity.py` includes the optional in-process DataFusion leg (MECH-OAT-1, HW-OAT-1, SCHED-MOTOR-OFFHRS, sidecar) when `open-fdd[datafusion]` is installed. Contract docs land with #2091 (#2076).
+
 ## 5.1.1 - 2026-12-16 (app) / open-fdd 4.6.1 (PyPI)
 
 ### Upgrade

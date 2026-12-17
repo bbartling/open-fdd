@@ -42,12 +42,14 @@ jobs:
           # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
           bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
-          python -m pip install -e ".[oracle,test,rdf,duckdb,notebook,datafusion]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+          python -m pip install -e ".[oracle,test,rdf,duckdb,datafusion,notebook]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
           cd nf-app && npm ci
 
       # pandas oracle vs the SQL pack (Node DuckDB), all in SI. Known divergences are pinned
       # in open_fdd/data/parity_known_differences.json; the test fails if that set changes.
       - name: Python tests (pandas == SQL parity, engine matrix, NF agent tools, deploy tool)
+        env:
+          OPENFDD_REQUIRE_DATAFUSION: "1"
         run: |
           set -o pipefail
           python -m pytest tests -q --ignore=tests/parity/test_sparql_parity.py --ignore=tests/parity/test_sparql_motor_gate.py --ignore=tests/parity/test_sparql_parity_slow.py -k "not test_postgres_4x3_basic_and_edge_parity and not test_timescale_through_the_core_tables and not test_timescale_native_unit_ingestion"
