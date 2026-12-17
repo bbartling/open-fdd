@@ -54,6 +54,19 @@ DAY = 24 * H
 ENGINES = ("duckdb", "postgres", "datafusion")  # sqlite is also accepted by run_analytics (the unit tests cover it)
 SKIPPED: dict[str, str] = {}            # query -> reason it is not exercised at stress size (none today)
 
+_ANALYTICS_LEG_ENGINES = frozenset({"duckdb", "postgres", "sqlite", "datafusion"})
+
+
+def analytics_engines_from_stress_cli(engine_list: list[str]) -> list[str]:
+    """Map ``stress.py --engines`` names to analytics leg engine ids (no silent duckdb fallback)."""
+    out: list[str] = []
+    for e in engine_list:
+        if e.startswith("duckdb"):
+            out.append("duckdb")
+        elif e in _ANALYTICS_LEG_ENGINES:
+            out.append(e)
+    return list(dict.fromkeys(out))
+
 # (rel, abs): |a - b| <= max(rel * max(|a|, |b|), abs); the value the query's unit test uses
 TOL_POINT_STATS = (1e-12, 1e-9)         # test_sql_point_stats.py
 TOL_ABS = (0.0, 1e-9)                   # bas_web, reset scatter, motor runtime, zone band

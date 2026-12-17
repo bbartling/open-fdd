@@ -35,10 +35,23 @@ sys.path.insert(0, str(HERE))
 import harness as h  # noqa: E402
 from adapters import ADAPTERS  # noqa: E402
 from open_fdd.parity import Policy, compare, generate, known_differences, reference  # noqa: E402
+from open_fdd.parity.analytics_leg import analytics_engines_from_stress_cli  # noqa: E402
 from open_fdd.parity.pandas_ref import twin_rule_ids  # noqa: E402
+from open_fdd.parity.policy import sql_rows_by_equipment  # noqa: E402
 
 
 BASELINE = HERE / "baseline.json"
+
+
+def _total_fault_hours(rows: list[dict] | None) -> float | None:
+    """Sum equipment-level fault hours for SQL-only rule reporting (sweeps use max per equip)."""
+    if not rows:
+        return None
+    by_eq = sql_rows_by_equipment(rows)
+    vals = [v.get("fault_hours") for v in by_eq.values() if v.get("fault_hours") is not None]
+    if not vals:
+        return None
+    return round(sum(float(x) for x in vals), 4)
 
 
 def baseline_applies(args) -> dict | None:
@@ -136,9 +149,16 @@ def main() -> int:
         problems = al.coverage_problems()
         if problems:
             ap.error("analytics coverage: " + "; ".join(problems))
-        a_engines = list(dict.fromkeys("duckdb" if e.startswith("duckdb") else e for e in engine_list
-                                       if e.startswith("duckdb") or e in ("postgres", "sqlite"))) or ["duckdb"]
+        a_engines = analytics_engines_from_stress_cli(engine_list)
+        if not a_engines:
+            ap.error(
+                "no analytics-capable engine in --engines "
+                f"{engine_list}; need duckdb*, postgres, sqlite, or datafusion"
+            )
+        if "datafusion" in engine_list and "datafusion" not in a_engines:
+            ap.error("datafusion listed in --engines but was not selected for the analytics leg")
         arep = al.run_analytics(ds, a_engines)
+        arep["cli_engines"] = list(engine_list)
         text = al.summary(arep)
         print(text, file=sys.stderr)
         summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -174,6 +194,7 @@ def main() -> int:
         "profile": args.profile, "seed": args.seed, "dataset_hash": ds.content_hash(),
         "equips": args.equips, "days": args.days, "rows": len(ds.history),
         "engines": engine_list,
+        "rules_executed_by_engine": {kind: len(results[kind]) for kind in engine_list},
         "sql_wall_s": round(sql_wall, 2), "sql_timing_ms": timing, "sql_memory_mb": memory, "sql_errors": errors,
     }
     ok = not errors
@@ -242,6 +263,10 @@ def main() -> int:
             "now_matching_but_listed": sorted(listed_all - set(v.diverged)),
             "rules_without_pandas_twin": no_twin,
         })
+        rep["sql_only_rule_fault_hours"] = {
+            rid: {kind: _total_fault_hours(results[kind].get(rid)) for kind in engine_list}
+            for rid in no_twin
+        }
         rep["verdict"] = v.to_dict()
         rep["known_difference_deltas_h"] = {r: round(d, 4) for r, d in sorted(v.deltas.items())}
         ok = ok and v.ok
@@ -270,6 +295,23 @@ def main() -> int:
                                                                          "unexpected_rules"))
                 ok = ok and ve.ok and same_verdict
         rep["verdict_by_engine"] = verdict_by_engine
+        rep["three_way_pandas_verified"] = {
+            "engines_compared_to_pandas": list(verdict_by_engine),
+            "per_engine": {
+                kind: {
+                    "compared": ved["compared"],
+                    "matched": ved["matched"],
+                    "known_divergent": ved["known_divergent"],
+                    "unexpected": ved["unexpected"],
+                    "ok": ved["ok"],
+                }
+                for kind, ved in verdict_by_engine.items()
+            },
+        }
+        if "datafusion" in engine_list:
+            dfv = verdict_by_engine.get("datafusion")
+            rep["datafusion_pandas_parity"] = dfv
+            ok = ok and dfv is not None and dfv["ok"] and dfv["unexpected"] == 0
         if args.sparql:
             from sparql_leg import oracle_mismatches, sparql_reference
 

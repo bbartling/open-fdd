@@ -46,3 +46,21 @@ class CoverageCounts:
             f"**Parity coverage (pandas == DuckDB == DataFusion):** "
             f"{self.rules_line()}; {self.analytics_line()}."
         )
+
+
+def coverage_from_inventory(
+    *,
+    rules_executed: int,
+    rules_parity_compared: int,
+    analytics_executed: int,
+    analytics_parity: int,
+) -> CoverageCounts:
+    """Build N/M counters from pytest inventory or stress JSON (wired in three-engine CI)."""
+    return CoverageCounts(
+        rules_executed=rules_executed,
+        rules_total=FAULT_RULE_COUNT,
+        rules_parity=rules_parity_compared,
+        analytics_executed=analytics_executed,
+        analytics_total=ANALYTICS_QUERY_COUNT,
+        analytics_parity=analytics_parity,
+    )

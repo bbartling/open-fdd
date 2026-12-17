@@ -11,6 +11,7 @@ from open_fdd.parity.three_engine_coverage import (  # noqa: E402
     ANALYTICS_QUERY_COUNT,
     FAULT_RULE_COUNT,
     analytics_query_names,
+    coverage_from_inventory,
     fault_rule_ids,
 )
 
@@ -28,6 +29,7 @@ def test_datafusion_executes_all_rules_on_empty_schema():
     from open_fdd.parity import generate
     from open_fdd.parity.datafusion_adapter import DataFusionAdapter
 
+    expected = set(fault_rule_ids())
     ds = generate(0, 1, 1, "basic")
     ds.history.clear()
     ds.weather.clear()
@@ -37,10 +39,11 @@ def test_datafusion_executes_all_rules_on_empty_schema():
     ad = DataFusionAdapter(pack_path=ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json")
     ad.load(ds)
     try:
-        ad.run()
+        out = ad.run()
     finally:
         ad.close()
     assert ad.stats["errors"] == {}, ad.stats["errors"]
+    assert set(out) == expected, f"missing rules: {expected - set(out)} extra: {set(out) - expected}"
 
 
 def test_datafusion_analytics_all_22_match():
@@ -48,6 +51,37 @@ def test_datafusion_analytics_all_22_match():
     from open_fdd.parity import analytics_leg as al
     from open_fdd.parity import generate
 
-    rep = al.run_analytics(generate(0, 2, 1, "basic"), ["duckdb", "datafusion"])
-    bad = {n: q for n, q in rep["queries"].items() if q.get("verdict") != "match"}
+    names = set(analytics_query_names())
+    engines = ["duckdb", "datafusion"]
+    rep = al.run_analytics(generate(0, 2, 1, "basic"), engines)
+    assert rep["engines"] == engines
+    assert set(rep["queries"]) == names
+    bad = {}
+    for n in names:
+        q = rep["queries"][n]
+        assert set(q["engines"]) == set(engines), (n, q.get("engines"))
+        for eng in engines:
+            v = q["engines"][eng].get("verdict")
+            if v != "match":
+                bad.setdefault(n, {})[eng] = q["engines"][eng]
     assert not bad, al.summary(rep)
+
+
+def test_datafusion_analytics_edge_profile_matches():
+    pytest.importorskip("datafusion")
+    from open_fdd.parity import analytics_leg as al
+    from open_fdd.parity import generate
+
+    rep = al.run_analytics(generate(0, 2, 1, "edge"), ["duckdb", "datafusion"])
+    assert rep["ok"], al.summary(rep)
+
+
+def test_coverage_counts_helpers():
+    c = coverage_from_inventory(
+        rules_executed=92,
+        rules_parity_compared=85,
+        analytics_executed=22,
+        analytics_parity=22,
+    )
+    assert c.rules_executed == 92 and c.analytics_parity == 22
+    assert "92/92" in c.rules_line() and "22/22" in c.analytics_line()
