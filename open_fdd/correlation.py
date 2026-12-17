@@ -94,10 +94,11 @@ def _islands(intervals: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         start, end = float(row["ts_start"]), float(row["ts_end"])
         if not (end > start):
             continue
-        key = (str(row["equipment_id"]), str(row["rule_id"]), str(row.get("series_id") or ""), str(row.get("sensor_role") or ""))
+        site = str(row.get("site_id") or "")
+        key = (str(row["equipment_id"]), str(row["rule_id"]), str(row.get("series_id") or ""), str(row.get("sensor_role") or ""), site)
         groups.setdefault(key, []).append((start, end))
     islands: list[dict[str, Any]] = []
-    for (equip, rule, series, role), spans in groups.items():
+    for (equip, rule, series, role, site), spans in groups.items():
         spans.sort()
         cur_s, cur_e = spans[0]
         merged = []
@@ -109,10 +110,17 @@ def _islands(intervals: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 cur_e = max(cur_e, end)
         merged.append((cur_s, cur_e))
         for start, end in merged:
-            islands.append({
-                "equipment_id": equip, "rule_id": rule, "series_id": series, "sensor_role": role,
-                "ts_start": start, "ts_end": end,
-            })
+            item = {
+                "equipment_id": equip,
+                "rule_id": rule,
+                "series_id": series,
+                "sensor_role": role,
+                "ts_start": start,
+                "ts_end": end,
+            }
+            if site:
+                item["site_id"] = site
+            islands.append(item)
     return islands
 
 

@@ -243,6 +243,35 @@ def test_duplicate_equip_names_across_sites_stay_scoped():
     assert link_from_model(ambiguous, _dual_site_model()) == []
 
 
+def test_graph_only_cross_site_tagged_intervals_do_not_link():
+    from open_fdd.rca.graph import load_graph
+
+    from open_fdd.upstream_cause import link_intervals
+
+    graph = load_graph(FIXTURE_TTL)
+    rows = [
+        _interval("ahu-1", "FC6", 0.0, 100.0, site_id="site-2"),
+        _interval("vav-1", "ZONE-TEMP-SP", 50.0, 150.0, site_id="site-1"),
+    ]
+    assert link_intervals(rows, graph=graph) == []
+
+
+def test_graph_only_same_site_tagged_intervals_link():
+    from open_fdd.rca.graph import load_graph
+
+    from open_fdd.upstream_cause import link_intervals
+
+    graph = load_graph(FIXTURE_TTL)
+    rows = [
+        _interval("ahu-1", "FC6", 1000.0, 2000.0, site_id="site-1"),
+        _interval("vav-1", "ZONE-TEMP-SP", 1500.0, 2500.0, site_id="site-1"),
+    ]
+    links = link_intervals(rows, graph=graph)
+    assert len(links) == 1
+    assert links[0]["downstream_site"] == "site-1"
+    assert links[0]["upstream_equipment_id"] == "ahu-1"
+
+
 def test_apply_upstream_cause_annotates_mixed_site_results_only_for_matching_site():
     from open_fdd.upstream_cause import apply_upstream_cause
 

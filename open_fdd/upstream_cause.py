@@ -18,7 +18,7 @@ from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from open_fdd.correlation import iso_epoch
+from open_fdd.correlation import _islands, iso_epoch
 from open_fdd.rca.graph import TopologyGraph, load_graph
 from open_fdd.run_proof import ProofNode, nodes_from_graph, nodes_from_model, spec
 
@@ -39,49 +39,6 @@ def intervals_from_timeline(rule_id: str, rows: Sequence[Mapping[str, Any]], equ
     from open_fdd.correlation import intervals_from_timeline as _layer1
 
     return _layer1(rule_id, rows, equipment_id=equipment_id)
-
-
-def _fault_islands(intervals: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Merge fault spans like :func:`~open_fdd.correlation._islands`, preserving optional ``site_id``."""
-    groups: dict[tuple[str, str, str, str, str], list[tuple[float, float]]] = {}
-    for row in intervals:
-        start, end = float(row["ts_start"]), float(row["ts_end"])
-        if not (end > start):
-            continue
-        site = str(row.get("site_id") or "")
-        key = (
-            str(row["equipment_id"]),
-            str(row["rule_id"]),
-            str(row.get("series_id") or ""),
-            str(row.get("sensor_role") or ""),
-            site,
-        )
-        groups.setdefault(key, []).append((start, end))
-    islands: list[dict[str, Any]] = []
-    for (equip, rule, series, role, site), spans in groups.items():
-        spans.sort()
-        cur_s, cur_e = spans[0]
-        merged: list[tuple[float, float]] = []
-        for start, end in spans[1:]:
-            if start > cur_e:
-                merged.append((cur_s, cur_e))
-                cur_s, cur_e = start, end
-            else:
-                cur_e = max(cur_e, end)
-        merged.append((cur_s, cur_e))
-        for start, end in merged:
-            item = {
-                "equipment_id": equip,
-                "rule_id": rule,
-                "series_id": series,
-                "sensor_role": role,
-                "ts_start": start,
-                "ts_end": end,
-            }
-            if site:
-                item["site_id"] = site
-            islands.append(item)
-    return islands
 
 
 def _overlap(a_start: float, a_end: float, b_start: float, b_end: float) -> tuple[float, float] | None:
@@ -250,14 +207,12 @@ def link_intervals(
     if graph is None and proof_nodes is None:
         return []
     contract = contract or spec()
-    islands = _fault_islands(intervals)
+    islands = _islands(intervals)
     equip_sites = _equip_sites(proof_nodes) if proof_nodes else {}
-    by_equip: dict[str, list[dict[str, Any]]] = {}
     by_site_equip: dict[tuple[str, str], list[dict[str, Any]]] = {}
     scoped_islands: list[tuple[dict[str, Any], str | None]] = []
     for row in islands:
         equip = str(row["equipment_id"])
-        by_equip.setdefault(equip, []).append(row)
         if proof_nodes and equip_sites:
             row_site = _resolve_row_site(row, equip_sites)
         elif graph is not None:
@@ -303,13 +258,15 @@ def link_intervals(
         for upstream_equip, _hop in upstream_of(symptom_equip, symptom_site):
             if upstream_equip == symptom_equip:
                 continue
-            if (symptom_site, upstream_equip) in by_site_equip:
-                upstream_rows = by_site_equip[(symptom_site, upstream_equip)]
-            else:
-                upstream_rows = by_equip.get(upstream_equip, ()) if not equip_sites else ()
+            upstream_rows = by_site_equip.get((symptom_site, upstream_equip), ())
             for upstream in upstream_rows:
-                upstream_site = _resolve_row_site(upstream, equip_sites) if equip_sites else symptom_site
-                if upstream_site is not None and upstream_site != symptom_site:
+                if equip_sites:
+                    upstream_site = _resolve_row_site(upstream, equip_sites)
+                elif graph is not None:
+                    upstream_site = _resolve_row_site_graph(upstream, graph, site_id=None)
+                else:
+                    upstream_site = symptom_site
+                if upstream_site != symptom_site:
                     continue
                 ov = _overlap(
                     float(symptom["ts_start"]),
