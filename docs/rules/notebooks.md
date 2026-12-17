@@ -22,12 +22,12 @@ Each notebook is self-contained: `%pip install "open-fdd[notebook]"` (pin matche
 | `faults_weather_utility_metrics` | WX-1, OAT-METEO, UTIL-*, summary metrics |
 | `analytics_sql_vs_pandas` | the 22 SQL analytics queries |
 
-**Per rule:** contents table (with cross-links to the index and other families), scoreboard, then the same headings — description, equation, **SQL** (authored template with named `{{> fragment}}` includes), **DataFusion** (pack SQL with parity rewrites when the DataFusion layer is installed), **pandas** (algorithm with rule-specific helpers inlined; shared helpers once in an appendix), parity on the **`inject`** profile (4 equipment × 7 days), and `image/png` lane plots. Notebook markdown must not link to PRs, commits, or non-`master` GitHub refs; CI enforces that in `tests/test_notebooks.py`.
+**Per rule:** contents table (with cross-links to the index and other families), scoreboard, a **DataFusion coverage** summary (`nb.datafusion_coverage()`, requires `open-fdd[datafusion]`), then the same headings — description, equation, **SQL** (authored template; long bodies truncated with full text in appendices), **DataFusion** (executed pack SQL when DataFusion is installed; parity rewrites; truncated blocks link to appendices), **pandas** (algorithm with rule-specific helpers inlined; shared helpers once in an appendix), parity on the **`inject`** profile (4 equipment × 7 days, DuckDB + pandas + DataFusion fault hours), and `image/png` lane plots when a per-sample lane exists. Analytics notebooks compare DuckDB SQL and pandas and show prepared DataFusion SQL without executing DataFusion yet. Committed notebooks must include executed verdict tables and plots; `tests/test_notebooks.py` fails on empty outputs. Notebook markdown must not link to PRs, commits, or non-`master` GitHub refs; CI enforces that in `tests/test_notebooks.py`.
 
 **Per release** (after parity is green on the release branch):
 
 ```bash
-pip install -e ".[notebook]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+pip install -e ".[notebook,datafusion]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
 python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3
 ```
 
