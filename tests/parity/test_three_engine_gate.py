@@ -127,6 +127,22 @@ def test_stress_check_rejects_analytics_only_report():
     assert any("FDD engines" in e or "rules_executed" in e for e in errs)
 
 
+def test_validate_rejects_missing_duckdb_datafusion_cross_entry():
+    rep = _passing_stress_report()
+    rep["sql_cross_engine_mismatches"] = {}
+    errs = validate_stress_report(rep, label="empty-cross.json")
+    assert any("duckdb-py_vs_datafusion" in e for e in errs)
+
+
+def test_validate_rejects_hollow_analytics_skipped_with_inflated_counts():
+    rep = _passing_stress_report()
+    rep["analytics"]["queries"]["zone_comfort"] = {"verdict": "skipped"}
+    rep["analytics"]["counts"]["match"] = 22
+    errs = validate_stress_report(rep, label="skipped-analytics.json")
+    assert any("zone_comfort" in e for e in errs)
+    assert any("measured match" in e or "analytics_executed" in e for e in errs)
+
+
 def test_stress_gate_fails_on_sql_cross_engine_divergence():
     import sys
     from pathlib import Path

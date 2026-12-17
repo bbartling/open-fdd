@@ -7,15 +7,15 @@ from typing import Any, Mapping
 
 import pandas as pd
 
-_ROOT = Path(__file__).resolve().parents[2]
+from open_fdd.parity.packaged_sql_data import load_json
 
 
 def _runtime() -> dict[str, Any]:
-    return json.loads((_ROOT / "sql" / "fdd" / "runtime_defaults.json").read_text(encoding="utf-8"))
+    return load_json("runtime_defaults.json")
 
 
 def _tuning_default(rule_id: str, key: str) -> float:
-    doc = json.loads((_ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))
+    doc = load_json("tuning_catalog.json")
     for rule in doc["rules"]:
         if rule["rule_id"] == rule_id:
             return float(rule["parameters"][key]["default"])
@@ -51,7 +51,7 @@ def avg_zone_temp_twin(df: pd.DataFrame) -> tuple[float | None, str]:
 def fan_runtime_hours_twin(df: pd.DataFrame) -> tuple[float | None, str]:
     col = "supply_fan_command"
     if col not in df.columns or not df[col].notna().any():
-        return None, "NOT_ASSESSED"
+        return 0.0, "PASS"
     cmd = pd.to_numeric(df[col], errors="coerce")
     gap = _max_gap_s()
     held = _held_seconds(df.index, gap)
@@ -133,10 +133,13 @@ def util_interval_twin(
     bas = _bas_kwh_series(history, gap)
     if bas.empty or not utility_interval:
         return 0.0, "PASS"
+    util_rows = [r for r in utility_interval if r.get("electric_energy") is not None]
+    if not util_rows:
+        return 0.0, "PASS"
     util = pd.DataFrame(
         {
-            "ts": pd.to_datetime([r["ts"] for r in utility_interval], unit="ms", utc=True),
-            "util_kwh": [float(r["electric_energy"]) for r in utility_interval],
+            "ts": pd.to_datetime([r["ts"] for r in util_rows], unit="ms", utc=True),
+            "util_kwh": [float(r["electric_energy"]) for r in util_rows],
         }
     )
     joined = bas.merge(util, on="ts", how="inner")
@@ -154,11 +157,16 @@ def util_monthly_twin(
 ) -> tuple[float, str]:
     gap = _max_gap_s()
     bas = _bas_kwh_series(history, gap)
-    if bas.empty or not utility_monthly:
+    bill_rows = [r for r in utility_monthly if r.get("electric_energy") is not None]
+    if not bill_rows:
         return 0.0, "PASS"
-    bas["billing_period"] = bas["ts"].dt.strftime("%Y-%m")
-    bas_m = bas.groupby("billing_period", as_index=False)["bas_kwh"].sum()
-    util_m = pd.DataFrame(utility_monthly)
+    if bas.empty:
+        bas_m = pd.DataFrame(columns=["billing_period", "bas_kwh"])
+    else:
+        bas = bas.copy()
+        bas["billing_period"] = bas["ts"].dt.strftime("%Y-%m")
+        bas_m = bas.groupby("billing_period", as_index=False)["bas_kwh"].sum()
+    util_m = pd.DataFrame(bill_rows)
     joined = util_m.merge(bas_m, on="billing_period", how="left")
     faults = 0
     for _, row in joined.iterrows():

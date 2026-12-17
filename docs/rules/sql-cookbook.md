@@ -3229,7 +3229,7 @@ Energy and demand meters, utility bill analytics.
 
 BAS 15m vs utility interval (MAE threshold)
 
-**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_interval_fault.sql) · SQL only
+**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_interval_fault.sql) · [pandas twin](pandas-cookbook.html#util-interval)
 
 **Inputs**
 
@@ -3260,7 +3260,7 @@ BAS 15m vs utility interval (MAE threshold)
 
 BAS monthly kWh vs utility monthly bills (% deviation)
 
-**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_monthly_fault.sql) · SQL only
+**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_monthly_fault.sql) · [pandas twin](pandas-cookbook.html#util-monthly)
 
 **Inputs**
 
@@ -3677,7 +3677,7 @@ Rules that apply to any equipment: runtime, comfort and elapsed-time analytics.
 
 Average zone temperature per equipment
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/avg_zone_temp.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/avg_zone_temp.sql) · [pandas twin](pandas-cookbook.html#avg-zone-temp)
 
 **Inputs**
 
@@ -3705,7 +3705,7 @@ _None._
 
 Fan running hours where supply_fan_command is above 0.05 (on)
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fan_runtime_hours.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fan_runtime_hours.sql) · [pandas twin](pandas-cookbook.html#fan-runtime-hours)
 
 **Inputs**
 
@@ -3732,7 +3732,7 @@ _None._
 
 Comfort fault sample count → hours
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fault_elapsed_hours.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fault_elapsed_hours.sql) · [pandas twin](pandas-cookbook.html#fault-elapsed-hours)
 
 **Inputs**
 
@@ -3764,7 +3764,7 @@ Comfort fault sample count → hours
 
 Percent of samples in comfort band
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/zone_comfort_pct.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/zone_comfort_pct.sql) · [pandas twin](pandas-cookbook.html#zone-comfort-pct)
 
 **Inputs**
 

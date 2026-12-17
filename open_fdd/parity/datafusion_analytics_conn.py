@@ -59,10 +59,15 @@ class DataFusionAnalyticsConn:
         if not rows:
             return
         for row in rows:
-            stmt = sql
-            for val in row:
-                stmt = stmt.replace("?", _sql_lit(val), 1)
-            self.execute(stmt)
+            idx = 0
+
+            def _repl(_: re.Match[str]) -> str:
+                nonlocal idx
+                lit = _sql_lit(row[idx])
+                idx += 1
+                return lit
+
+            self.execute(re.sub(r"\?", _repl, sql, count=len(row)))
 
     def insert_core_from_frames(self, points, samples) -> None:
         import pyarrow as pa

@@ -981,6 +981,23 @@ def run_cookbook_rule(
             result.fault_hours = float(sweep_result["fault_hours"])
             result.status = "FAULT" if result.fault_sample_count else "PASS"
             result.notes = f"{result.fault_hours:.1f}h fault" if result.fault_sample_count else "No confirmed faults"
+        elif rule.id in {"SV-RATE", "SV-SLEW"} and sidecar.get("sv_rate_sql_screening"):
+            rate_ev = list(sidecar.get("sv_rate_evidence") or [])
+            total_fh = sum(float(r.get("fault_hours") or 0) for r in rate_ev)
+            conf_mask = sidecar.get("sv_rate_confirmed_mask")
+            if isinstance(conf_mask, pd.Series):
+                result.raw_fault = conf_mask.reindex(d.index).fillna(False).astype(bool)
+                result.confirmed_fault = result.raw_fault
+                result.fault_sample_count = int(result.confirmed_fault.sum())
+            result.fault_hours = round(total_fh, 2)
+            result.status = "FAULT" if total_fh > 0 else "PASS"
+            pct_base = float((metrics.get("active_hours") if metrics else None) or 0.0)
+            if not pct_base and proof_ok is not None:
+                pct_base = hours_true(proof_ok.reindex(d.index).fillna(False), poll_seconds)
+            if not pct_base:
+                pct_base = hours_true(pd.Series(True, index=d.index), poll_seconds)
+            result.fault_pct = round(100.0 * total_fh / pct_base, 2) if pct_base else 0.0
+            result.notes = f"{total_fh:.1f}h fault" if total_fh > 0 else "No confirmed faults"
         return result
     except Exception as exc:
         return error_result(

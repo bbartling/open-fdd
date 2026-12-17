@@ -1,35 +1,43 @@
 """SV-RATE portable SQL screening (pandas twin of the shipped SQL pack)."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP
+from open_fdd.parity.packaged_sql_data import load_json
+from open_fdd.rules.sensor_sweep_catalog import ASSESSABLE_ROLES_BY_SWEEP, ROLE_LIMITS, explicit_role_value
 
 _RATEABLE = ASSESSABLE_ROLES_BY_SWEEP["SV-RATE"]
-_PKG = Path(__file__).resolve().parents[1]
-_REPO = Path(__file__).resolve().parents[2]
-_LIMITS = json.loads((_PKG / "data" / "sensor_sweep_limits.json").read_text(encoding="utf-8"))
+_LIMITS = ROLE_LIMITS
+_PKG = __import__("pathlib").Path(__file__).resolve().parents[1]
+_LIMITS_JSON = _PKG / "data" / "sensor_sweep_limits.json"
+
+
+def _limits_doc() -> dict:
+    import json
+
+    return json.loads(_LIMITS_JSON.read_text(encoding="utf-8"))
 
 
 def _runtime() -> dict[str, Any]:
-    return json.loads((_REPO / "sql" / "fdd" / "runtime_defaults.json").read_text(encoding="utf-8"))
+    return load_json("runtime_defaults.json")
 
 
-def _threshold_for_role(role: str, p: dict) -> float:
-    lim = _LIMITS["defaults"]
+def _threshold_for_role(role: str, p: dict, sweep_limits: dict | None = None) -> float:
+    lim = (sweep_limits or _limits_doc())["defaults"]
     span = float(p.get("sensor_span", 100.0) or 0.0)
     if span <= 0.0:
-        span = 100.0  # cookbook default 0 means "use span percent" (same as SQL {{SENSOR_SPAN}})
+        span = 100.0
     base = float(p.get("steady_fault_per_hour", lim["rate_per_h"])) * span / 100.0
-    for entry in _LIMITS.get("roles", []):
-        if entry.get("role") == role and entry.get("rate_per_h") is not None:
-            return float(entry["rate_per_h"]) * span / 100.0
-    return float(p.get("rate_per_h", base))
+    role_entry = next((e for e in (sweep_limits or _limits_doc()).get("roles", []) if e.get("role") == role), None)
+    inherited = p.get("rate_per_h", base)
+    if role_entry is not None:
+        explicit = explicit_role_value(role_entry, "rate_per_h", sweep_limits or _LIMITS)
+        if explicit is not None:
+            return float(explicit) * span / 100.0
+    return float(inherited)
 
 
 def _timing(p: dict) -> tuple[float, float]:
@@ -47,12 +55,14 @@ def fault_hours_sql_twin(
     threshold: float,
     max_gap_s: float,
     confirm_s: float,
-) -> tuple[float, float]:
-    """Per-series fault_hours and covered_hours matching sv_rate.sql scoring."""
+    observed_end: float | None = None,
+) -> tuple[float, float, np.ndarray]:
+    """Per-series fault_hours, covered_hours, and a confirmed-fault mask (SQL streak semantics)."""
     n = int(len(epochs))
+    confirmed_mask = np.zeros(n, dtype=bool)
     if n == 0:
-        return 0.0, 0.0
-    observed_end = float(epochs[-1])
+        return 0.0, 0.0, confirmed_mask
+    observed_end = float(observed_end if observed_end is not None else epochs[-1])
 
     data_segment = np.zeros(n, dtype=np.int64)
     seg = 0
@@ -71,10 +81,8 @@ def fault_hours_sql_twin(
         prev_ep, prev_val = ep, val
 
     over = np.zeros(n, dtype=np.int8)
-    prev_over = 0
     for i in range(n):
         if i == 0:
-            prev_ep = float(epochs[0])
             continue
         ep = float(epochs[i])
         pep = float(epochs[i - 1])
@@ -84,7 +92,6 @@ def fault_hours_sql_twin(
             dt_h = (ep - pep) / 3600.0
             delta = abs(float(values[i]) - float(values[i - 1]))
             over[i] = 1 if dt_h > 0.0 and (delta / dt_h) > threshold else 0
-        prev_over = int(over[i])
 
     held = np.zeros(n, dtype=float)
     raw = np.zeros(n, dtype=np.int8)
@@ -128,8 +135,9 @@ def fault_hours_sql_twin(
             covered_sec += held[i]
         if raw[i] and fault_streak[i] >= confirm_s:
             fault_sec += held[i]
+            confirmed_mask[i] = True
 
-    return fault_sec / 3600.0, covered_sec / 3600.0
+    return fault_sec / 3600.0, covered_sec / 3600.0, confirmed_mask
 
 
 def sv_rate_sql_screening(
@@ -149,9 +157,11 @@ def sv_rate_sql_screening(
     gate = sweep_gate_mask(d, p).reindex(idx).fillna(False)
     max_gap_s, confirm_s = _timing(p)
     epochs_full = _index_epoch_seconds(pd.DatetimeIndex(idx))
+    observed_end = float(epochs_full[-1]) if len(epochs_full) else 0.0
     energized_full = gate.to_numpy(dtype=bool)
     mask = pd.Series(False, index=idx)
     evidence: list[dict[str, Any]] = []
+    sweep_limits = _limits_doc()
     for role in _RATEABLE:
         if role not in d.columns or not d[role].notna().any():
             continue
@@ -162,13 +172,17 @@ def sv_rate_sql_screening(
         ep = epochs_full[ok.to_numpy()]
         vals = s[ok].to_numpy(dtype=float)
         en = energized_full[ok.to_numpy()]
-        thr = _threshold_for_role(role, p)
-        fh, _cov = fault_hours_sql_twin(
-            ep, vals, en, threshold=thr, max_gap_s=max_gap_s, confirm_s=confirm_s
+        thr = _threshold_for_role(role, p, sweep_limits)
+        fh, _cov, conf = fault_hours_sql_twin(
+            ep, vals, en, threshold=thr, max_gap_s=max_gap_s, confirm_s=confirm_s, observed_end=observed_end
         )
+        sub_idx = idx[ok]
+        role_mask = pd.Series(conf, index=sub_idx)
+        mask = mask | role_mask.reindex(idx).fillna(False)
         evidence.append({"role": role, "fault_hours": fh, "fault_hours_raw": fh})
     return mask, {
         "sv_rate_evidence": evidence,
         "sv_sweep_evidence": evidence,
         "sv_rate_sql_screening": True,
+        "sv_rate_confirmed_mask": mask,
     }

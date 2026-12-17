@@ -53,8 +53,15 @@ def test_sv_rate_sql_screening_faults_sustained_ramp():
     values = [21.0 + (0.5 * (i - 5) if i >= 6 else 0.0) for i in range(len(minutes))]
     df = _series_df(minutes, values, role="zone_air_temperature", fan=[1] * len(minutes))
     p: dict = {"metrics_out": {}}
-    sv_rate_compute(df, p, 300.0)
+    mask = sv_rate_compute(df, p, 300.0)
     assert p["metrics_out"]["sv_rate_evidence"][0]["fault_hours_raw"] > 0.0
+    assert bool(mask.any())
+    from open_fdd.rules.cookbook_catalog import RULES_BY_ID
+    from open_fdd.rules.runner import run_cookbook_rule
+
+    res = run_cookbook_rule(RULES_BY_ID["SV-RATE"], df, equipment_id="AHU-QUAL", equipment_kind="ahu", poll_seconds=300.0)
+    assert res.status == "FAULT"
+    assert (res.fault_hours or 0) > 0
 
 
 def test_sv_rate_persistence_rejects_single_isolated_jump_when_below_confirm_window():

@@ -173,7 +173,26 @@ def load() -> dict:
     tuning = {r["rule_id"]: r for r in json.loads(TUNING.read_text(encoding="utf-8"))["rules"]}
     rules = sorted(cat["rules"], key=lambda r: r["id"])
     from open_fdd.rules.cookbook_catalog import RULES_BY_ID  # noqa: E402 - needs sys.path set above
+    from open_fdd.parity.metric_ids import METRIC_RULE_IDS
+    from types import SimpleNamespace
+
     twins = {r["id"]: RULES_BY_ID[PANDAS_ID.get(r["id"], r["id"])] for r in rules if PANDAS_ID.get(r["id"], r["id"]) in RULES_BY_ID}
+    for rid in METRIC_RULE_IDS:
+        if rid in twins:
+            continue
+        t = tuning.get(rid, {})
+        twins[rid] = SimpleNamespace(
+            id=rid,
+            title=t.get("title") or rid,
+            equation="",
+            summary="",
+            equipment_kinds=("any equipment",),
+            confirm_seconds=0.0,
+            required_roles=tuple(),
+            optional_roles=tuple(),
+            params=(),
+            compute=__import__("open_fdd.parity.metric_twins", fromlist=["reference_metric_rule"]).reference_metric_rule,
+        )
     pack = json.loads(PACK.read_text(encoding="utf-8"))["rules"]  # the columns each rendered SQL really returns
     known, other, no_twin = read_parity()
     return {"cat": cat, "tuning": tuning, "pack": pack, "rules": rules, "twins": twins, "known": known, "other": other,
@@ -417,7 +436,13 @@ nav_order: 2
 # --------------------------------------------------------------------------------------------------------------------
 
 
-DATASET_TITLES = {"basic/0/4/3": "4 equip x 3 d", "basic/0/8/7": "8 equip x 7 d (CI stress size)", "edge/0/2/3": "edge, 2 equip x 3 d"}
+DATASET_TITLES = {
+    "basic/0/4/3": "4 equip x 3 d",
+    "basic/0/8/7": "8 equip x 7 d (CI stress size)",
+    "edge/0/2/3": "edge, 2 equip x 3 d",
+    "edge/0/4/3": "edge, 4 equip x 3 d",
+    "edge/0/8/7": "edge, 8 equip x 7 d (CI stress size)",
+}
 
 
 def pinned_deltas_table(d: dict) -> str:

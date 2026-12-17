@@ -57,7 +57,7 @@ def coverage_from_stress_report(rep: dict) -> CoverageCounts:
     analytics_executed = sum(1 for n in names if n in aq and aq[n].get("verdict") != "skipped")
     analytics_parity = int((analytics.get("counts") or {}).get("match", 0))
     mism = rep.get("sql_cross_engine_mismatches") or {}
-    sql_ok = all(not v for v in mism.values())
+    sql_ok = bool(mism) and "duckdb-py_vs_datafusion" in mism and all(not v for v in mism.values())
     rules_sql_cross = FAULT_RULE_COUNT if sql_ok and rules_executed == FAULT_RULE_COUNT else 0
     return CoverageCounts(
         rules_executed=rules_executed,
@@ -89,8 +89,11 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
             errs.append(f"{label}: {eng} executed {rex.get(eng, 0)}/{FAULT_RULE_COUNT} rules")
     if "missing_rules_by_engine" not in rep:
         errs.append(f"{label}: missing_rules_by_engine absent")
-    if "sql_cross_engine_mismatches" not in rep:
+    cross_map = rep.get("sql_cross_engine_mismatches")
+    if not isinstance(cross_map, dict):
         errs.append(f"{label}: sql_cross_engine_mismatches absent")
+    elif "duckdb-py_vs_datafusion" not in cross_map:
+        errs.append(f"{label}: duckdb-py_vs_datafusion comparison entry missing")
     verdict = rep.get("verdict")
     if not isinstance(verdict, dict) or not verdict:
         errs.append(f"{label}: pandas verdict block missing or empty")
@@ -154,27 +157,29 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
     miss = rep.get("missing_rules_by_engine") or {}
     if any(miss.values()):
         errs.append(f"{label}: missing rule ids {miss}")
-    cross = rep.get("sql_cross_engine_mismatches") or {}
+    cross = cross_map if isinstance(cross_map, dict) else {}
     if any(cross.values()):
         errs.append(f"{label}: sql cross-engine mismatches {cross}")
     an = rep.get("analytics") or {}
     if an.get("engines") != list(_REQUIRED_ANALYTICS_ENGINES):
         errs.append(f"{label}: analytics engines {an.get('engines')}")
+    expected_analytics = analytics_query_names()
+    aq = an.get("queries") or {}
     counts = an.get("counts") or {}
-    if counts.get("match") != ANALYTICS_QUERY_COUNT:
-        errs.append(f"{label}: analytics match count {counts.get('match')}")
+    measured_match = sum(1 for n in expected_analytics if (aq.get(n) or {}).get("verdict") == "match")
+    if measured_match != ANALYTICS_QUERY_COUNT:
+        errs.append(f"{label}: analytics measured match {measured_match}/{ANALYTICS_QUERY_COUNT}")
+    if counts.get("match") != measured_match:
+        errs.append(f"{label}: analytics counts.match {counts.get('match')} != measured {measured_match}")
     if counts.get("mismatch") or counts.get("error"):
         errs.append(f"{label}: analytics counts report mismatch/error {counts}")
-    aq = an.get("queries") or {}
-    expected_analytics = analytics_query_names()
     missing_q = sorted(set(expected_analytics) - set(aq))
     if missing_q:
         errs.append(f"{label}: analytics queries missing ids {missing_q[:5]}{'...' if len(missing_q) > 5 else ''}")
     for name in expected_analytics:
         q = aq.get(name)
         if not q or q.get("verdict") == "skipped":
-            if name not in (an.get("skipped") or {}):
-                errs.append(f"{label}: analytics query {name} missing or not measured")
+            errs.append(f"{label}: analytics query {name} missing or not measured")
             continue
         if q.get("verdict") != "match":
             errs.append(f"{label}: analytics query {name} verdict {q.get('verdict')!r} (expected match)")
@@ -186,6 +191,8 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
     c = coverage_from_stress_report(rep)
     if c.rules_executed < FAULT_RULE_COUNT:
         errs.append(f"{label}: coverage rules_executed {c.rules_executed}/{FAULT_RULE_COUNT}")
+    if c.analytics_executed != ANALYTICS_QUERY_COUNT:
+        errs.append(f"{label}: coverage analytics_executed {c.analytics_executed}/{ANALYTICS_QUERY_COUNT}")
     if c.analytics_parity != ANALYTICS_QUERY_COUNT:
         errs.append(f"{label}: coverage analytics parity {c.analytics_parity}/{ANALYTICS_QUERY_COUNT}")
     return errs

@@ -16,8 +16,8 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 | | Rules |
 |---|---:|
 | SQL rules | **92** |
-| With a pandas twin | **86** |
-| Match on the synthetic suite | **86** |
+| With a pandas twin | **92** |
+| Match on the synthetic suite | **92** |
 | Known divergence | **0** |
 | SQL only (no twin) | **0** |
 
@@ -138,9 +138,9 @@ pandas (a skipped pandas side counts as 0 h), with a tolerance, for the canonica
 when an observed delta leaves its band, so a known difference cannot grow unnoticed; a rule that matches on a dataset is pinned at 0 h.
 The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, keyed `profile/seed/equips/days`).
 
-| Rule | Scope |
-|---|---|
-| [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge |  |
+| Rule | Scope | edge, 4 equip x 3 d | edge, 8 equip x 7 d (CI stress size) |
+|---|---|---|---|
+| [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | 0 h &plusmn; 0.01 | 0 h &plusmn; 0.01 |
 
 Known differences: [KNOWN_DIFFERENCES.md](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/KNOWN_DIFFERENCES.md). Wider SI stress run: `python tests/parity/stress.py --equips 8 --days 7`.
 
