@@ -20,10 +20,13 @@ def main() -> int:
     rc = 0
     for p in paths:
         rep = json.loads(p.read_text(encoding="utf-8"))
-        print(gate_summary_lines(rep)[0])
-        for err in validate_stress_report(rep, label=str(p)):
-            print(f"FAIL {err}", file=sys.stderr)
+        errs = validate_stress_report(rep, label=str(p))
+        if errs:
+            for err in errs:
+                print(f"FAIL {err}", file=sys.stderr)
             rc = 1
+        else:
+            print(gate_summary_lines(rep)[0])
     return rc
 
 

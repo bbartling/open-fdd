@@ -57,7 +57,8 @@ def coverage_from_stress_report(rep: dict) -> CoverageCounts:
     analytics_executed = sum(1 for n in names if n in aq and aq[n].get("verdict") != "skipped")
     analytics_parity = int((analytics.get("counts") or {}).get("match", 0))
     mism = rep.get("sql_cross_engine_mismatches") or {}
-    sql_ok = bool(mism) and "duckdb-py_vs_datafusion" in mism and all(not v for v in mism.values())
+    cross_entry = mism.get("duckdb-py_vs_datafusion")
+    sql_ok = isinstance(cross_entry, list) and len(cross_entry) == 0
     rules_sql_cross = FAULT_RULE_COUNT if sql_ok and rules_executed == FAULT_RULE_COUNT else 0
     return CoverageCounts(
         rules_executed=rules_executed,
@@ -87,13 +88,31 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
     for eng in _REQUIRED_RULE_ENGINES:
         if int(rex.get(eng, 0)) < FAULT_RULE_COUNT:
             errs.append(f"{label}: {eng} executed {rex.get(eng, 0)}/{FAULT_RULE_COUNT} rules")
-    if "missing_rules_by_engine" not in rep:
-        errs.append(f"{label}: missing_rules_by_engine absent")
+    sql_err = rep.get("sql_errors")
+    if sql_err:
+        errs.append(f"{label}: sql_errors {sql_err!r}")
+    miss_map = rep.get("missing_rules_by_engine")
+    if not isinstance(miss_map, dict):
+        errs.append(f"{label}: missing_rules_by_engine absent or not a dict")
+    else:
+        for eng in sorted(_REQUIRED_RULE_ENGINES):
+            if eng not in miss_map:
+                errs.append(f"{label}: missing_rules_by_engine missing key {eng!r}")
+            elif not isinstance(miss_map[eng], list):
+                errs.append(f"{label}: missing_rules_by_engine[{eng!r}] must be a list")
+            elif miss_map[eng]:
+                errs.append(f"{label}: missing rule ids for {eng}: {miss_map[eng]}")
     cross_map = rep.get("sql_cross_engine_mismatches")
     if not isinstance(cross_map, dict):
         errs.append(f"{label}: sql_cross_engine_mismatches absent")
     elif "duckdb-py_vs_datafusion" not in cross_map:
         errs.append(f"{label}: duckdb-py_vs_datafusion comparison entry missing")
+    else:
+        cross_lines = cross_map["duckdb-py_vs_datafusion"]
+        if not isinstance(cross_lines, list):
+            errs.append(f"{label}: duckdb-py_vs_datafusion must be a list of mismatch lines")
+        elif cross_lines:
+            errs.append(f"{label}: sql cross-engine mismatches duckdb-py_vs_datafusion: {cross_lines[:3]}")
     verdict = rep.get("verdict")
     if not isinstance(verdict, dict) or not verdict:
         errs.append(f"{label}: pandas verdict block missing or empty")
@@ -154,12 +173,6 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
         if rc != compared:
             errs.append(f"{label}: rules_compared {rc} != verdict.compared {compared}")
 
-    miss = rep.get("missing_rules_by_engine") or {}
-    if any(miss.values()):
-        errs.append(f"{label}: missing rule ids {miss}")
-    cross = cross_map if isinstance(cross_map, dict) else {}
-    if any(cross.values()):
-        errs.append(f"{label}: sql cross-engine mismatches {cross}")
     an = rep.get("analytics") or {}
     if an.get("engines") != list(_REQUIRED_ANALYTICS_ENGINES):
         errs.append(f"{label}: analytics engines {an.get('engines')}")
@@ -199,7 +212,10 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
 
 
 def gate_summary_lines(rep: dict) -> list[str]:
-    """Human-readable executed / compared / matched lines for CI summaries."""
+    """Human-readable executed / compared / matched lines for CI summaries (admits only validated reports)."""
+    gate_errs = validate_stress_report(rep)
+    if gate_errs:
+        return [f"INVALID stress report: {gate_errs[0]}"]
     c = coverage_from_stress_report(rep)
     v = rep.get("verdict") or {}
     lines = [c.summary_markdown()]

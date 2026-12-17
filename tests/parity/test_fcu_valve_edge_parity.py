@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import tempfile
 
 import pytest
 
@@ -12,10 +11,10 @@ from tests.parity import harness as h
 
 
 @pytest.mark.parametrize("key", ["edge/0/8/7", "edge/0/4/3"])
-def test_fcu_valve_pass_clg_matches_sql_on_edge_stress(key: str) -> None:
+def test_fcu_valve_pass_clg_matches_sql_on_edge_stress(key: str, tmp_path: Path) -> None:
     assert "FCU-VALVE-PASS-CLG" not in known_differences("edge")
     profile, seed, equips, days = key.split("/")
-    out = Path(tempfile.mkdtemp()) / "sql.json"
+    out = tmp_path / "sql.json"
     data = h.run_sql(equips=int(equips), days=int(days), profile=profile, seed=int(seed), out=out)
     pol = Policy.default(profile, stress=True, dataset=key)
     ref = reference(data["dataset"])

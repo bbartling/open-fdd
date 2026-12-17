@@ -143,6 +143,57 @@ def test_validate_rejects_hollow_analytics_skipped_with_inflated_counts():
     assert any("measured match" in e or "analytics_executed" in e for e in errs)
 
 
+def test_validate_rejects_sql_errors():
+    rep = _passing_stress_report()
+    rep["sql_errors"] = {"SV-RATE": "engine failed"}
+    assert any("sql_errors" in e for e in validate_stress_report(rep))
+
+
+def test_validate_rejects_empty_missing_rules_by_engine_map():
+    rep = _passing_stress_report()
+    rep["missing_rules_by_engine"] = {}
+    errs = validate_stress_report(rep, label="empty-miss.json")
+    assert any("missing_rules_by_engine missing key" in e for e in errs)
+
+
+def test_validate_rejects_dict_instead_of_list_cross_mismatches():
+    rep = _passing_stress_report()
+    rep["sql_cross_engine_mismatches"] = {"duckdb-py_vs_datafusion": {}}
+    assert any("must be a list" in e for e in validate_stress_report(rep))
+
+
+def test_three_engine_stress_check_cli_rejects_bogus_reports(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    script = root / "scripts" / "parity" / "three_engine_stress_check.py"
+    base = _passing_stress_report()
+    cases = [
+        ({**base, "sql_errors": {"SV-RATE": "engine failed"}}, "sql_errors"),
+        ({**base, "missing_rules_by_engine": {}}, "missing_rules_by_engine"),
+        ({**base, "sql_cross_engine_mismatches": {"duckdb-py_vs_datafusion": {}}}, "duckdb-py_vs_datafusion"),
+    ]
+    for rep, needle in cases:
+        path = tmp_path / f"bad-{needle}.json"
+        path.write_text(json.dumps(rep), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, str(script), str(path)],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode != 0, (needle, proc.stdout, proc.stderr)
+        assert needle in proc.stderr or "FAIL" in proc.stderr
+    good = tmp_path / "ok.json"
+    good.write_text(json.dumps(base), encoding="utf-8")
+    ok = subprocess.run([sys.executable, str(script), str(good)], cwd=root, capture_output=True, text=True)
+    assert ok.returncode == 0, ok.stderr
+    assert "92" in ok.stdout
+
+
 def test_stress_gate_fails_on_sql_cross_engine_divergence():
     import sys
     from pathlib import Path
