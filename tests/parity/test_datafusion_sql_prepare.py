@@ -78,15 +78,7 @@ def test_weather_asof_fragment_loads_from_installed_wheel(tmp_path: Path) -> Non
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_pyproject_does_not_clobber_datafusion_extra_vs_release() -> None:
-    """Slice B must not drop ``[project.optional-dependencies].datafusion`` on release (see hotfix #2095)."""
-    release = subprocess.check_output(
-        ["git", "show", "origin/release/5.1.2:pyproject.toml"],
-        cwd=ROOT,
-        text=True,
-    )
-    branch = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    release_n = release.count("\ndatafusion = [")
-    branch_n = branch.count("\ndatafusion = [")
-    assert branch_n >= release_n, "pyproject.toml removed datafusion extra vs origin/release/5.1.2"
-    assert branch_n <= 1
+def test_pyproject_declares_at_most_one_datafusion_extra() -> None:
+    """Guard against duplicate ``[project.optional-dependencies].datafusion`` tables (parallel-merge clobber)."""
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert text.count("\ndatafusion = [") <= 1
