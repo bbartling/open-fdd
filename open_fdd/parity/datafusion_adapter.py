@@ -147,10 +147,15 @@ class DataFusionAdapter:
             try:
                 sql = prepare_rule_sql_for_datafusion(sql)
                 sql = rewrite_rule_sql_for_datafusion(sql)
-                frame = self._ctx.sql(sql)
-                data = frame.to_pydict()
-                columns = list(data.keys())
-                results[rid] = _pydict_to_rows(columns, data)
+                import pyarrow as pa
+
+                batches = self._ctx.sql(sql).collect()
+                if not batches:
+                    results[rid] = []
+                else:
+                    data = pa.Table.from_batches(batches).to_pydict()
+                    columns = list(data.keys())
+                    results[rid] = _pydict_to_rows(columns, data)
             except Exception as exc:
                 errors[f"datafusion {rid}"] = str(exc)
                 results[rid] = []

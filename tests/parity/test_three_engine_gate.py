@@ -41,6 +41,28 @@ def test_coverage_from_inventory_requires_explicit_parity_counts():
     assert "86" in c.rules_line() or c.rules_parity == 86
 
 
+def test_stress_check_rejects_analytics_only_report():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "parity"))
+    from three_engine_stress_check import validate_report  # noqa: E402
+
+    from open_fdd.parity.three_engine_coverage import analytics_query_names
+
+    names = analytics_query_names()
+    rep = {
+        "analytics": {
+            "engines": ["duckdb", "datafusion"],
+            "counts": {"match": 22},
+            "queries": {n: {"verdict": "match"} for n in names},
+        }
+    }
+    errs = validate_report(rep, label="analytics-only.json")
+    assert errs, "full-inventory checker must reject reports without FDD engines"
+    assert any("rules_executed" in e or "FDD engines" in e for e in errs)
+
+
 def test_stress_gate_fails_on_sql_cross_engine_divergence():
     import sys
     from pathlib import Path

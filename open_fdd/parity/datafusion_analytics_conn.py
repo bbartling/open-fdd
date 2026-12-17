@@ -46,11 +46,13 @@ class DataFusionAnalyticsConn:
         prepare_datafusion_session(self._ctx)
 
     def execute(self, sql: str) -> _Result:
+        import pyarrow as pa
+
         sql = _prepare_sql(sql)
         batches = self._ctx.sql(sql).collect()
         if not batches:
             return _Result([])
-        table = batches[0].to_pandas()
+        table = pa.Table.from_batches(batches).to_pandas()
         return _Result([tuple(row) for row in table.itertuples(index=False, name=None)])
 
     def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> None:
