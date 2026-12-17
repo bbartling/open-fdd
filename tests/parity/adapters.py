@@ -48,7 +48,6 @@ def node() -> str:
     return exe
 
 
-from open_fdd.parity.datafusion_adapter import DataFusionAdapter  # noqa: E402
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
     DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
 from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql  # noqa: E402
@@ -348,4 +347,10 @@ ADAPTERS = {
     "timescale": lambda: TimescaleAdapter(ingest="si"),
 }
 if datafusion_configured():
-    ADAPTERS["datafusion"] = lambda: DataFusionAdapter(pack_path=PACK_PG_PATH)
+
+    def _datafusion_adapter():
+        from open_fdd.parity.datafusion_adapter import DataFusionAdapter
+
+        return DataFusionAdapter(pack_path=PACK_PG_PATH)
+
+    ADAPTERS["datafusion"] = _datafusion_adapter
