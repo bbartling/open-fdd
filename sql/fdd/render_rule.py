@@ -99,6 +99,15 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/fan_on_vav_airflow.sql',
     f'{FRAGMENTS_REL}/vav4_sustain_confirm.sql',
     f'{FRAGMENTS_REL}/output_vav4_rp_scalar.sql',
+    f'{FRAGMENTS_REL}/xs_copy_pair_matches.sql',
+    f'{FRAGMENTS_REL}/xs_copy_run_spans.sql',
+    f'{FRAGMENTS_REL}/xs_assessed_streak_final.sql',
+    f'{FRAGMENTS_REL}/xs_assessed_hours_output.sql',
+    f'{FRAGMENTS_REL}/xs_clip_fan_gated_values.sql',
+    f'{FRAGMENTS_REL}/xs_clip_top_flags.sql',
+    f'{FRAGMENTS_REL}/xs_mix_inputs.sql',
+    f'{FRAGMENTS_REL}/xs_mix_streak_final.sql',
+    f'{FRAGMENTS_REL}/xs_mix_runproof_output.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

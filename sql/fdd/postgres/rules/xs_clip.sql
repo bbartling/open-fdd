@@ -1,48 +1,8 @@
 -- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
 -- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- xs_clip.sql — Cross-sensor consistency (#1780): a transmitter clipped at a round full scale (an instrumentation
--- finding, not a range fault: the value may be inside the SV-RANGE bounds).
--- Roles and their round step (SI): zone_air_co2 (CO2_ROUND ppm), discharge_air_static_pressure (STATIC_ROUND Pa), discharge_air_volume_flow_rate (FLOW_ROUND L/s).
--- discharge_air_static_pressure and discharge_air_volume_flow_rate count only fan-on samples (supply_fan_operating_status, else supply_fan_command, else operating_status, else every sample).
--- A role is clipped when its highest counted value is a positive multiple of its round step, at least CLIP_SHARE
--- percent of its counted samples sit at that value (within 1e-6; CLIP_SHARE is 0-100, QUDT PERCENT), and the series
--- is not flat (some sample is lower). A design maximum
--- that is not round, or reached once, is not clipped.
--- Fault: a counted sample of a clipped role at the clip value, held for CONFIRM_SECONDS. No role with data ->
--- assessment 'no_clip_role': fault_hours NULL, covered_hours 0 (never a silent pass).
-WITH v AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    zone_air_co2 AS v1,
-    CASE WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN discharge_air_static_pressure END
-         WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN discharge_air_static_pressure END
-         WHEN operating_status IS NOT NULL THEN CASE WHEN operating_status > 0.05 THEN discharge_air_static_pressure END
-         ELSE discharge_air_static_pressure END AS v2,
-    CASE WHEN supply_fan_operating_status IS NOT NULL THEN CASE WHEN supply_fan_operating_status > {{FAN_ON_MIN}} THEN discharge_air_volume_flow_rate END
-         WHEN supply_fan_command IS NOT NULL THEN CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN discharge_air_volume_flow_rate END
-         WHEN operating_status IS NOT NULL THEN CASE WHEN operating_status > 0.05 THEN discharge_air_volume_flow_rate END
-         ELSE discharge_air_volume_flow_rate END AS v3,
-    CASE WHEN zone_air_co2 IS NULL AND discharge_air_static_pressure IS NULL AND discharge_air_volume_flow_rate IS NULL THEN 0 ELSE 1 END AS has_role
-  FROM history
-),
-tops AS (
-  SELECT equipment_id,
-    MAX(v1) AS t1, MIN(v1) AS l1, COUNT(v1) AS c1,
-    MAX(v2) AS t2, MIN(v2) AS l2, COUNT(v2) AS c2,
-    MAX(v3) AS t3, MIN(v3) AS l3, COUNT(v3) AS c3,
-    CASE WHEN SUM(has_role) = 0 THEN 'no_clip_role' ELSE 'assessed' END AS assessment
-  FROM v
-  GROUP BY equipment_id
-),
-at_top AS (
-  SELECT v.equipment_id, v.timestamp_utc,
-    CASE WHEN v.v1 IS NOT NULL AND v.v1 >= t.t1 - 0.000001 THEN 1 ELSE 0 END AS a1,
-    CASE WHEN v.v2 IS NOT NULL AND v.v2 >= t.t2 - 0.000001 THEN 1 ELSE 0 END AS a2,
-    CASE WHEN v.v3 IS NOT NULL AND v.v3 >= t.t3 - 0.000001 THEN 1 ELSE 0 END AS a3
-  FROM v
-  JOIN tops t ON t.equipment_id = v.equipment_id
-),
+-- xs_clip.sql — Transmitter clipped at a round full-scale step (instrumentation finding).
+WITH {{> xs_clip_fan_gated_values}},
+{{> xs_clip_top_flags}},
 clipped AS (
   SELECT t.equipment_id, t.assessment,
     CASE WHEN t.t1 > 0 AND t.l1 < t.t1 - 0.000001
@@ -73,48 +33,6 @@ base AS (
   JOIN clipped k ON k.equipment_id = a.equipment_id
 ),
 {{> elapsed_hold}},
-lagged AS (
-  SELECT
-    *,
-    CASE
-      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-       AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
-      THEN 0 ELSE 1
-    END AS is_new_streak
-  FROM elapsed_hold
-),
-grp AS (
-  SELECT
-    *,
-    SUM(is_new_streak)
-      OVER (PARTITION BY equipment_id ORDER BY timestamp_utc ROWS UNBOUNDED PRECEDING) AS streak_id
-  FROM lagged
-),
-ranked AS (
-  SELECT
-    *,
-    SUM(held_seconds) OVER (
-      PARTITION BY equipment_id, streak_id ORDER BY timestamp_utc
-      ROWS UNBOUNDED PRECEDING
-    ) AS streak_elapsed
-  FROM grp
-),
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    assessment,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
-SELECT
-  equipment_id,
-  CASE WHEN MAX(assessment) = 'assessed'
-       THEN SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 ELSE NULL END AS fault_hours,
-  CASE WHEN MAX(assessment) = 'assessed' THEN SUM(held_seconds) / 3600.0 ELSE 0.0 END AS covered_hours,
-  CASE WHEN MAX(assessment) = 'assessed'
-       THEN 100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(held_seconds), 0.0)
-       ELSE NULL END AS fault_pct,
-  MAX(assessment) AS assessment
-FROM final
-GROUP BY equipment_id;
+{{> confirm_streak}},
+{{> xs_assessed_streak_final}}
+{{> xs_assessed_hours_output}}
