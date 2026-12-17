@@ -58,6 +58,30 @@ def _index_nodes(nodes: Sequence[ProofNode]) -> dict[str, ProofNode]:
     return out
 
 
+def _equip_sites(nodes: Sequence[ProofNode]) -> dict[str, frozenset[str]]:
+    out: dict[str, set[str]] = {}
+    for node in nodes:
+        for key in (node.id, *node.aliases):
+            out.setdefault(key, set()).add(node.site)
+    return {k: frozenset(v) for k, v in out.items()}
+
+
+def _interval_site(
+    equipment_id: str,
+    equip_sites: Mapping[str, frozenset[str]],
+    *,
+    site_id: str | None,
+) -> str | None:
+    sites = equip_sites.get(equipment_id, frozenset())
+    if not sites:
+        return site_id
+    if len(sites) == 1:
+        return next(iter(sites))
+    if site_id and site_id in sites:
+        return site_id
+    return None
+
+
 def _find_target(target: str, node: ProofNode, by_id: Mapping[str, ProofNode], site_nodes: Sequence[ProofNode]) -> ProofNode | None:
     from open_fdd.run_proof import _ref_id
 
@@ -178,9 +202,15 @@ def link_intervals(
         return []
     contract = contract or spec()
     islands = _islands(intervals)
+    equip_sites = _equip_sites(proof_nodes) if proof_nodes else {}
     by_equip: dict[str, list[dict[str, Any]]] = {}
+    by_site_equip: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in islands:
-        by_equip.setdefault(str(row["equipment_id"]), []).append(row)
+        equip = str(row["equipment_id"])
+        by_equip.setdefault(equip, []).append(row)
+        row_site = _interval_site(equip, equip_sites, site_id=site_id)
+        if row_site:
+            by_site_equip.setdefault((row_site, equip), []).append(row)
 
     links: list[dict[str, Any]] = []
 
@@ -208,12 +238,22 @@ def link_intervals(
 
     for symptom in islands:
         symptom_equip = str(symptom["equipment_id"])
+        symptom_site = _interval_site(symptom_equip, equip_sites, site_id=site_id)
+        if site_id and symptom_site != site_id:
+            continue
+        if proof_nodes and equip_sites and symptom_site is None:
+            continue
         symptom_rule = str(symptom["rule_id"])
         symptom_series = str(symptom.get("series_id") or "")
+        upstream_pool_key = (symptom_site, symptom_equip) if symptom_site and by_site_equip else None
         for upstream_equip, _hop in upstream_of(symptom_equip):
             if upstream_equip == symptom_equip:
                 continue
-            for upstream in by_equip.get(upstream_equip, ()):
+            if upstream_pool_key is not None and symptom_site is not None:
+                upstream_rows = by_site_equip.get((symptom_site, upstream_equip), ())
+            else:
+                upstream_rows = by_equip.get(upstream_equip, ())
+            for upstream in upstream_rows:
                 ov = _overlap(
                     float(symptom["ts_start"]),
                     float(symptom["ts_end"]),
@@ -332,7 +372,13 @@ def apply_upstream_cause(
     if topology is None:
         links: list[dict[str, Any]] = []
     elif isinstance(topology, Mapping) and "equips" in topology:
-        links = link_from_model(intervals, topology, catalog, assume_single_feeder=assume_single_feeder)
+        links = link_from_model(
+            intervals,
+            topology,
+            catalog,
+            site_id=site_id,
+            assume_single_feeder=assume_single_feeder,
+        )
     else:
         links = link_from_rdf(
             intervals,
@@ -365,6 +411,7 @@ def link_from_model(
     model: Any,
     catalog: Mapping[str, Any] | None = None,
     *,
+    site_id: str | None = None,
     assume_single_feeder: bool = True,
 ) -> list[dict[str, Any]]:
     """Link intervals using Haystack feeder refs from an NF ``Model`` or ``{equips, points}`` dict."""
@@ -373,7 +420,13 @@ def link_from_model(
 
         model = SimpleNamespace(equips=model["equips"], points=model.get("points") or [])
     nodes = nodes_from_model(model, catalog)
-    return link_intervals(intervals, proof_nodes=nodes, contract=spec(catalog), assume_single_feeder=assume_single_feeder)
+    return link_intervals(
+        intervals,
+        proof_nodes=nodes,
+        contract=spec(catalog),
+        site_id=site_id,
+        assume_single_feeder=assume_single_feeder,
+    )
 
 
 def link_from_rdf(

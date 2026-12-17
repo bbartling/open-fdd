@@ -144,10 +144,8 @@ def test_apply_upstream_cause_end_to_end_with_rdf():
     assert out[1]["fault_hours"] == 0.28
 
 
-def test_nf_model_feeders_without_full_223p_connections():
-    from open_fdd.upstream_cause import link_from_model
-
-    model = {
+def _nf_two_equip_model() -> dict:
+    return {
         "equips": [
             {"name": "ahu-1", "uuid": "u-ahu", "attrs": {"siteRef": "site-1", "dis": "ahu-1"}},
             {
@@ -158,13 +156,63 @@ def test_nf_model_feeders_without_full_223p_connections():
         ],
         "points": [],
     }
+
+
+def test_nf_model_feeders_without_full_223p_connections():
+    from open_fdd.upstream_cause import link_from_model
+
     intervals = [
         _interval("ahu-1", "FC6", 0.0, 100.0),
         _interval("vav-1", "ZONE-TEMP-SP", 50.0, 150.0),
     ]
-    links = link_from_model(intervals, model)
+    links = link_from_model(intervals, _nf_two_equip_model())
     assert len(links) == 1
     assert links[0]["upstream_equipment_id"] == "ahu-1"
+
+
+def test_link_from_model_site_id_match_and_mismatch():
+    from open_fdd.upstream_cause import apply_upstream_cause, link_from_model, link_from_rdf
+
+    model = _nf_two_equip_model()
+    intervals = [
+        _interval("ahu-1", "FC6", 0.0, 100.0),
+        _interval("vav-1", "ZONE-TEMP-SP", 50.0, 150.0),
+    ]
+    assert len(link_from_model(intervals, model, site_id="site-1")) == 1
+    assert link_from_model(intervals, model, site_id="site-2") == []
+
+    rdf_intervals = [
+        _interval("ahu-1", "FC6", 1000.0, 2000.0),
+        _interval("vav-1", "ZONE-TEMP-SP", 1500.0, 2500.0),
+    ]
+    assert len(link_from_rdf(rdf_intervals, FIXTURE_TTL, site_id="site-1")) == 1
+    assert link_from_rdf(rdf_intervals, FIXTURE_TTL, site_id="site-2") == []
+
+    results = [{"equipment_id": "vav-1", "rule_id": "ZONE-TEMP-SP", "fault_hours": 0.1}]
+    out = apply_upstream_cause(results, intervals, model, site_id="site-2")
+    assert "upstream_cause" not in out[0]
+
+
+def test_duplicate_equip_names_across_sites_stay_scoped():
+    from open_fdd.upstream_cause import link_from_model
+
+    model = {
+        "equips": [
+            {"name": "ahu-1", "uuid": "s1-ahu", "attrs": {"siteRef": "site-1"}},
+            {"name": "vav-1", "uuid": "s1-vav", "attrs": {"siteRef": "site-1", "airRef": "ahu-1"}},
+            {"name": "ahu-1", "uuid": "s2-ahu", "attrs": {"siteRef": "site-2"}},
+            {"name": "vav-1", "uuid": "s2-vav", "attrs": {"siteRef": "site-2", "airRef": "ahu-1"}},
+        ],
+        "points": [],
+    }
+    intervals = [
+        _interval("ahu-1", "FC6", 0.0, 100.0),
+        _interval("vav-1", "ZONE-TEMP-SP", 50.0, 150.0),
+    ]
+    assert len(link_from_model(intervals, model, site_id="site-1")) == 1
+    # Scoped to site-2: must not attribute site-1 feeder faults to site-2 downstream.
+    assert link_from_model(intervals, model, site_id="site-2") == []
+    assert link_from_model(intervals, model) == []
 
 
 @pytest.mark.parametrize("path", [FIXTURE_TTL])
