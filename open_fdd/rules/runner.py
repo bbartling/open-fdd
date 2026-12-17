@@ -996,7 +996,13 @@ def run_cookbook_rule(
                 pct_base = hours_true(proof_ok.reindex(d.index).fillna(False), poll_seconds)
             if not pct_base:
                 pct_base = hours_true(pd.Series(True, index=d.index), poll_seconds)
-            union_h = hours_true(result.confirmed_fault, poll_seconds) if isinstance(conf_mask, pd.Series) else 0.0
+            if sidecar.get("sv_rate_sql_screening"):
+                # Screening fault hours use irregular sample holds; sparse flags on the poll grid under-count.
+                union_h = float(total_fh)
+            elif isinstance(conf_mask, pd.Series):
+                union_h = hours_true(result.confirmed_fault, poll_seconds)
+            else:
+                union_h = 0.0
             result.fault_pct = round(100.0 * union_h / pct_base, 2) if pct_base else 0.0
             result.notes = f"{total_fh:.1f}h fault" if total_fh > 0 else "No confirmed faults"
         return result

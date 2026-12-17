@@ -143,8 +143,5 @@ def test_sv_rate_runner_fault_pct_uses_union_mask_hours():
     assert res.status == "FAULT"
     assert res.fault_pct is not None
     active_h = float(res.metrics.get("active_hours") or 0.0)
-    if active_h:
-        from open_fdd.rules.base import hours_true
-
-        union_h = hours_true(res.confirmed_fault, 300.0)
-        assert res.fault_pct == pytest.approx(100.0 * union_h / active_h, rel=1e-3)
+    if active_h and res.fault_hours:
+        assert res.fault_pct == pytest.approx(100.0 * float(res.fault_hours) / active_h, rel=1e-3)

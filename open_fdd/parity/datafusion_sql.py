@@ -261,7 +261,7 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
    AND w.value = pt_map.value
 )"""
         sql = _BOX_ALIGNED.sub(replacement, sql, count=1)
-        sql = _BOX_KEEP_SCALAR.sub(r"WHEN pval.value > \1", sql, count=1)
+        sql = _BOX_KEEP_SCALAR.sub(r"WHEN pval.value IS NOT NULL AND pval.value > \1", sql, count=1)
         sql = sql.replace(
             "FROM aligned a\n  LEFT JOIN proof_pt pp ON pp.equipment_id = a.equipment_id",
             "FROM aligned a\n  LEFT JOIN proof_pt pp ON pp.equipment_id = a.equipment_id\n"
