@@ -1,4 +1,4 @@
--- Forward hold from base; unknown operating mode (mode_known = 0) is not covered time.
+-- Forward hold from hold_src; unknown mode (mode_known = 0) is not covered time.
 elapsed_hold AS (
   SELECT
     stepped.*,
@@ -22,6 +22,6 @@ elapsed_hold AS (
           PARTITION BY src.equipment_id ORDER BY src.timestamp_utc
         ) - src.timestamp_utc
       )) AS dt_seconds
-    FROM base src
+    FROM hold_src src
   ) stepped
 )

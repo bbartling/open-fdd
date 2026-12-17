@@ -49,7 +49,8 @@ def test_elapsed_hold_include_expands_to_canonical_cte():
     # VAV-4 uses the mode-unknown hold fragment (not canonical elapsed_hold); expanded SQL still has the CTE.
     raw = (render_rule.RULES_DIR / "vav4_damper_full_open.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw
-    assert "{{> elapsed_hold_mode_unknown_cond}}" in raw
+    assert "{{> elapsed_hold_mode_unknown}}" in raw
+    assert "hold_src AS (" in raw
     vav4 = render_rule.load_rule_source("vav4_damper_full_open.sql")
     assert "elapsed_hold AS (" in vav4
 
