@@ -114,6 +114,12 @@ class Data:
         from open_fdd.parity import compare
         from open_fdd.parity.pandas_ref import reference_from_frames
         from open_fdd.notebook import datafusion as df
+        from open_fdd.notebook.metric_twins import (
+            METRIC_KEYS,
+            METRIC_RULE_IDS,
+            _reference_metric,
+            compare_metric_rows,
+        )
         from open_fdd.notebook.render import render_sql
 
         key = tuple(sorted((tuning or {}).items()))
@@ -139,6 +145,27 @@ class Data:
                 status, v, err = "PANDAS ERROR", None, broken
             elif err or rows is None:
                 status, v = "SQL ERROR", None
+            elif rid in METRIC_RULE_IDS:
+                if rows is None:
+                    status, v = "SQL ERROR", None
+                else:
+                    pan = _reference_metric(
+                        rid,
+                        self.frames,
+                        poll_seconds=float(self.ds.step_seconds),
+                        utility_interval=getattr(self.ds, "utility_interval", None),
+                        utility_monthly=getattr(self.ds, "utility_monthly", None),
+                    )
+                    ok, note = compare_metric_rows(rows, pan, metric_keys=METRIC_KEYS[rid])
+                    status = "MATCH" if ok else "MISMATCH"
+                    if not ok:
+                        err = note
+                    ref = ref.copy()
+                    ref[rid] = {
+                        e: {"pandas": None, "status": "METRIC", **vals}
+                        for e, vals in pan.items()
+                    }
+                    v = None
             elif rid not in ref:
                 status, v = "NO PANDAS TWIN", None
             else:
@@ -157,6 +184,12 @@ class Data:
                     df_rows = None
                 elif df_rows is None:
                     df_ok, df_note = False, "DataFusion returned no rows"
+                elif rid in METRIC_RULE_IDS and rows is not None:
+                    df_ok, df_note = compare_metric_rows(
+                        rows,
+                        {str(r["equipment_id"]): r for r in df_rows if r.get("equipment_id")},
+                        metric_keys=METRIC_KEYS[rid],
+                    )
                 else:
                     df_ok, df_note = df.fault_hours_agree(rows, df_rows)
             else:

@@ -64,7 +64,8 @@ def datafusion_lane(res, equip):
     sql = prepare_rule_sql_for_datafusion(tl)
     try:
         data = ad._ctx.sql(sql).to_pydict()
-    except Exception:
+    except Exception as exc:
+        print(f"DataFusion lane failed: {exc}")
         return None
     if not data:
         return None

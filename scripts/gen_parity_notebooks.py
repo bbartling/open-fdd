@@ -226,15 +226,20 @@ def rule_section_cells(rule, shared_pandas: set[str]):
     cells = [
         new_markdown_cell(head_md(rule)),
         new_markdown_cell(rule.math.markdown()),
-        new_markdown_cell("#### SQL\n\n" + fenced("sql", sb.sql_template_block(rule.id)[0])),
-        new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_rule_sql_block(rule.id)[0])),
+        new_markdown_cell(sb.sql_section_markdown(rule.id, appendix_anchor=anchor(f"authored-{rule.id}"))),
+        new_markdown_cell(sb.datafusion_section_markdown(rule.id, appendix_anchor=anchor(f"df-{rule.id}"))),
     ]
     py, refs = sb.pandas_notebook_block(rule.id)
     shared_pandas.update(refs)
     if py:
         cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
     else:
-        cells.append(new_markdown_cell("#### pandas\n\n*SQL only — no pandas twin.*"))
+        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+        if rule.id in METRIC_RULE_IDS:
+            cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py or "# metric twin (see open_fdd.notebook.metric_twins)")))
+        else:
+            cells.append(new_markdown_cell("#### pandas\n\n*SQL only — no pandas twin.*"))
     cells.append(new_code_cell(
         f'r = nb.rule("{rule.id}")\n'
         "from IPython.display import display\n"
@@ -282,7 +287,10 @@ def fault_notebook(slug, ids):
     title, blurb = FAMILIES[slug]
     rules = [nb.rule(r) for r in ids]
     toc_rules = " · ".join(f"[{r.id}](#{anchor(f'{r.id} · {r.title}')})" for r in rules)
-    extra = "[SQL fragments](#sql-fragments) · [Shared pandas helpers](#shared-pandas-helpers)"
+    extra = (
+        "[SQL fragments](#sql-fragments) · [Shared pandas helpers](#shared-pandas-helpers) · "
+        "[Authored SQL appendix](#authored-sql-appendix) · [DataFusion appendix](#datafusion-appendix)"
+    )
     cells = [
         new_markdown_cell(
             f"# {title}: SQL, DataFusion, and pandas\n\n{notebook_nav(current_slug=slug)}\n\n{blurb} {len(ids)} rules. Each one shows authored SQL, "
@@ -350,8 +358,8 @@ def analytics_notebook():
         q = nb.analytics(name)
         py = sb.sanitize_shown_source(str(q.pandas_source))
         cells.append(new_markdown_cell(f"### {name}\n\n{q.description}."))
-        cells.append(new_markdown_cell("#### SQL\n\n" + fenced("sql", sb.sanitize_shown_source(str(q.sql)))))
-        cells.append(new_markdown_cell("#### DataFusion\n\n" + fenced("sql", sb.datafusion_analytics_sql_block(name)[0])))
+        cells.append(new_markdown_cell(sb.analytics_sql_section_markdown(name, appendix_anchor=anchor(f"analytics-{name}"))))
+        cells.append(new_markdown_cell("#### DataFusion\n\n*Analytics uses the same SQL text on DuckDB and DataFusion (with parity rewrites at execution).*"))
         cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
         cells.append(new_code_cell(
             f'q = nb.analytics("{name}")\n'
@@ -359,6 +367,12 @@ def analytics_notebook():
             "display(res)\n"
             "res.plot()"
         ))
+    ana_appendix = sb.collect_analytics_sql_appendix(names)
+    if ana_appendix:
+        links = " · ".join(f"[{n}](#{anchor('analytics-' + n)})" for n, _ in ana_appendix)
+        cells.append(new_markdown_cell(f"## Analytics SQL appendix\n\n{links}"))
+        for n, src in ana_appendix:
+            cells.append(new_markdown_cell(f"### analytics-{n}\n\n" + fenced("sql", src)))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"
                             "print(sum(results.values()), \"of\", len(results), \"queries MATCH\")\n"

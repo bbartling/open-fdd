@@ -667,43 +667,54 @@ def test_notebook_datafusion_analytics_coverage():
     assert cov["errors"] == 0
 
 
-def test_inject_three_engine_parity_for_pandas_twins():
+def test_inject_three_engine_parity_all_rules():
     pytest.importorskip("datafusion")
     from open_fdd.notebook.data import dataset
-    from open_fdd.notebook.rules import three_engine_parity_coverage
-
-    cov = three_engine_parity_coverage(dataset(equips=4, days=7, profile="inject", seed=0))
-    assert cov["installed"]
-    assert cov["rules_with_pandas"] == 86
-    assert cov["known_difference"] == 1  # SV-RATE (#1854)
-    assert cov["mismatch"] == 0
-    assert cov["ok"] == 85
-
-
-def test_sql_only_rules_datafusion_matches_sql_on_inject():
-    pytest.importorskip("datafusion")
-    from open_fdd.notebook.data import dataset
-    from open_fdd.notebook.rules import rule, sql_only_rule_ids
+    from open_fdd.notebook.rules import rule, rule_ids, three_engine_parity_coverage
 
     data = dataset(equips=4, days=7, profile="inject", seed=0)
-    for rid in sorted(sql_only_rule_ids()):
-        res = rule(rid).compare(data)
-        assert res.verdict == "SQL ONLY"
-        assert res.ev.datafusion_match is True
+    cov = three_engine_parity_coverage(data)
+    assert cov["installed"]
+    assert cov["rules"] == len(rule_ids()) == 92
+    assert cov["mismatch"] == 0
+    assert cov["ok"] == 92
 
 
-def test_notebooks_sql_sections_use_fragment_placeholders(built):
-    """Authored SQL in rule sections keeps ``{{> fragment}}`` calls; long SQL links to appendices."""
-    from open_fdd.notebook import source_blocks as sb
+def test_notebooks_sql_sections_no_midquery_truncation(built):
+    """SQL fences must not contain markdown links or mid-query ``… remainder`` slices."""
+    for path in built.glob("faults_*.ipynb"):
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert "remainder in the appendix" not in md, path.name
+        assert "[Authored SQL appendix]" not in md or "#authored-" in md
+    for path in (built / "analytics_sql_vs_pandas.ipynb",):
+        assert path.is_file()
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert "remainder in the appendix" not in md
 
-    path = built / "faults_ahu_air_side.ipynb"
-    assert path.is_file()
-    md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
-    assert "{{>" in md
-    assert "authored-sql-appendix" in md or "Authored SQL appendix" in md
-    block, _ = sb.sql_template_block("AHU-SIMUL")
-    assert len(block.splitlines()) <= sb.DISPLAY_MAX_LINES + 2
-    assert "remainder in the appendix" in block or len(block.splitlines()) <= sb.DISPLAY_MAX_LINES
+
+def test_notebook_appendix_anchors_exist(built):
+    """Markdown links to authored / DataFusion / analytics appendices resolve to headings."""
+    import re
+
+    paths = list(built.glob("faults_*.ipynb")) + [built / "analytics_sql_vs_pandas.ipynb"]
+    for path in paths:
+        if not path.is_file():
+            continue
+        nb = nbformat.read(path, as_version=4)
+        md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+        anchors = {m.group(1).lower().replace(" ", "-") for m in re.finditer(r"^#{1,3}\s+(.+)$", md, re.M)}
+        for m in re.finditer(r"\]\(#([^)]+)\)", md):
+            aid = m.group(1)
+            assert aid in anchors or aid.replace("_", "-") in anchors, f"{path.name}: missing #{aid}"
+
+
+def test_github_links_in_notebook_outputs(built, gen):
+    """Committed notebook outputs and HTML must pass the master-link guard."""
+    for path in sorted(built.glob("*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        blob = path.name + nbformat.writes(nb)
+        hits = gen.find_forbidden_links(blob)
+        assert hits == [], f"{path.name}: {hits[:3]}"
 
 
 def test_sanitize_shown_source_strips_issue_refs_without_dangling_commas():

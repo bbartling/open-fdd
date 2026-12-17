@@ -238,10 +238,10 @@ class Result:
 
     @property
     def ok(self) -> bool:
-        """True when pandas, DuckDB SQL, and DataFusion all agree on fault hours (no known gaps or SQL-only metrics)."""
+        """True when pandas, DuckDB SQL, and DataFusion all agree (fault hours or metric outputs)."""
         if self.verdict not in ("MATCH", "NO FAULT"):
             return False
-        if self.ev.datafusion_match is False:
+        if self.datafusion_installed and self.ev.datafusion_match is not True:
             return False
         return True
 
@@ -351,37 +351,30 @@ def pandas_twin_rule_ids() -> frozenset[str]:
 
 
 def three_engine_parity_coverage(data=None) -> dict:
-    """Strict pandas == DuckDB == DataFusion fault-hour parity for rules that have a pandas twin."""
+    """Strict three-engine parity for all 92 rules (fault hours or metric outputs on inject)."""
     from open_fdd.notebook import datafusion as df
 
     data = current(data)
-    todo = sorted(pandas_twin_rule_ids())
+    todo = rule_ids()
     data.prefetch(todo)
-    ok = known = mismatch = sql_err = pan_err = df_bad = 0
+    ok = mismatch = sql_err = pan_err = 0
     for rid in todo:
         res = rule(rid).compare(data)
         if res.status in ("SQL ERROR", "PANDAS ERROR"):
             sql_err += int(res.status == "SQL ERROR")
             pan_err += int(res.status == "PANDAS ERROR")
             continue
-        if res.status == "KNOWN DIFFERENCE":
-            known += 1
-            continue
-        if res.status == "MISMATCH" or not res.ok:
-            if res.ev.datafusion_match is False:
-                df_bad += 1
+        if res.ok:
+            ok += 1
+        else:
             mismatch += 1
-            continue
-        ok += 1
     return {
         "installed": df.available(),
-        "rules_with_pandas": len(todo),
+        "rules": len(todo),
         "ok": ok,
-        "known_difference": known,
         "mismatch": mismatch,
         "sql_errors": sql_err,
         "pandas_errors": pan_err,
-        "datafusion_mismatch": df_bad,
     }
 
 

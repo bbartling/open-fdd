@@ -19,10 +19,6 @@ _ISSUE_COMMA = re.compile(r"\(\s*issue\s*,\s*", re.IGNORECASE)
 _ISSUE_ARCHIVED = re.compile(r"\bissue\s*,\s*archived\b", re.IGNORECASE)
 
 DISPLAY_MAX_LINES = 40
-_APPENDIX_NOTE = (
-    "-- … remainder in the appendix for this rule (see [Authored SQL appendix](#authored-sql-appendix) "
-    "or [DataFusion appendix](#datafusion-appendix)).\n"
-)
 
 
 def sanitize_shown_source(text: str) -> str:
@@ -35,18 +31,12 @@ def sanitize_shown_source(text: str) -> str:
     out = _ISSUE_ARCHIVED.sub("archived", out)
     out = _SYNTH_LINE.sub("", out)
     out = _TEST_NOTE.sub("", out)
-    # collapse runs of blank lines left by removed comment lines
     out = re.sub(r"\n{3,}", "\n\n", out).strip("\n")
     return out + ("\n" if text.endswith("\n") else "")
 
 
-def _truncate_for_display(full: str) -> tuple[str, bool]:
-    lines = full.splitlines()
-    if len(lines) <= DISPLAY_MAX_LINES:
-        body = full if full.endswith("\n") or not full else full + "\n"
-        return body, False
-    head = "\n".join(lines[:DISPLAY_MAX_LINES]) + "\n" + _APPENDIX_NOTE
-    return head, True
+def _line_count(text: str) -> int:
+    return len(text.splitlines()) if text else 0
 
 
 def _authored_sql_template(rule_id: str) -> str:
@@ -66,10 +56,12 @@ def _authored_sql_expanded(rule_id: str) -> str:
 
 
 def sql_template_block(rule_id: str, *, display: bool = True) -> tuple[str, bool]:
-    """Authored rule SQL with ``{{> fragment}}`` placeholders (bodies live in the fragments section)."""
+    """Authored rule SQL with ``{{> fragment}}`` placeholders (never line-truncated)."""
     full = _authored_sql_template(rule_id)
-    block, truncated = _truncate_for_display(full)
-    return block, truncated
+    if _line_count(full) <= DISPLAY_MAX_LINES:
+        return full + ("" if full.endswith("\n") else "\n"), False
+    stub = f"-- Authored SQL is {_line_count(full)} lines; open the appendix link above.\n"
+    return stub, True
 
 
 def _pack_sql_prepared_for_datafusion(rule_id: str) -> str:
@@ -81,7 +73,6 @@ def _pack_sql_prepared_for_datafusion(rule_id: str) -> str:
 
 
 def datafusion_dialect_note(rule_id: str) -> str:
-    """One-line note when parity rewrites change pack SQL (display only)."""
     from open_fdd.notebook.render import render_sql
 
     pack = (render_sql(rule_id) or "").strip()
@@ -95,18 +86,44 @@ def datafusion_dialect_note(rule_id: str) -> str:
 
 
 def datafusion_rule_sql_block(rule_id: str, *, display: bool = True) -> tuple[str, bool]:
-    """Pack SQL as DataFusion executes it (truncated in the rule section when long)."""
     note = datafusion_dialect_note(rule_id) if display else ""
     full = note + sanitize_shown_source(_pack_sql_prepared_for_datafusion(rule_id))
-    block, truncated = _truncate_for_display(full)
-    return block, truncated
+    if _line_count(full) <= DISPLAY_MAX_LINES:
+        return full + ("" if full.endswith("\n") else "\n"), False
+    stub = note + f"-- Prepared pack SQL is {_line_count(full)} lines; open the DataFusion appendix link above.\n"
+    return stub, True
 
 
 def datafusion_analytics_sql_block(name: str, *, display: bool = True) -> tuple[str, bool]:
-    """Analytics query as rendered for DuckDB (the notebook DataFusion leg runs the same text + rewrites)."""
     sql = sanitize_shown_source(_data.analytics_sql(name))
-    block, truncated = _truncate_for_display(sql)
-    return block, truncated
+    if _line_count(sql) <= DISPLAY_MAX_LINES:
+        return sql + ("" if sql.endswith("\n") else "\n"), False
+    return f"-- Analytics SQL is {_line_count(sql)} lines; open the analytics appendix link above.\n", True
+
+
+def sql_section_markdown(rule_id: str, *, appendix_anchor: str) -> str:
+    """Markdown for #### SQL: link outside the fence when the template is long."""
+    body, appendix = sql_template_block(rule_id)
+    link = ""
+    if appendix:
+        link = f"[Full authored SQL (`{rule_id}`)](#{appendix_anchor})\n\n"
+    return f"#### SQL\n\n{link}```sql\n{body.rstrip()}\n```"
+
+
+def datafusion_section_markdown(rule_id: str, *, appendix_anchor: str) -> str:
+    body, appendix = datafusion_rule_sql_block(rule_id)
+    link = ""
+    if appendix:
+        link = f"[Full DataFusion-prepared SQL (`{rule_id}`)](#{appendix_anchor})\n\n"
+    return f"#### DataFusion\n\n{link}```sql\n{body.rstrip()}\n```"
+
+
+def analytics_sql_section_markdown(name: str, *, appendix_anchor: str) -> str:
+    body, appendix = datafusion_analytics_sql_block(name)
+    link = ""
+    if appendix:
+        link = f"[Full analytics SQL (`{name}`)](#{appendix_anchor})\n\n"
+    return f"#### SQL\n\n{link}```sql\n{body.rstrip()}\n```"
 
 
 def collect_datafusion_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
@@ -128,6 +145,15 @@ def collect_authored_sql_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
         if not truncated:
             continue
         out.append((rid, _authored_sql_expanded(rid) + "\n"))
+    return out
+
+
+def collect_analytics_sql_appendix(names: list[str]) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for name in names:
+        _, truncated = datafusion_analytics_sql_block(name)
+        if truncated:
+            out.append((name, sanitize_shown_source(_data.analytics_sql(name)) + "\n"))
     return out
 
 
@@ -160,7 +186,6 @@ def collect_fragment_names(rule_ids: list[str]) -> list[str]:
 
 @lru_cache(maxsize=1)
 def _cookbook_shared_names() -> frozenset[str]:
-    """Top-of-file helpers in ``cookbook_catalog`` (before the rule dataclasses)."""
     import open_fdd.rules.cookbook_catalog as mod
 
     path = inspect.getfile(mod)
@@ -206,9 +231,15 @@ def _source_of(mod: ModuleType, name: str) -> str:
 
 
 def pandas_notebook_block(rule_id: str) -> tuple[str | None, set[str]]:
-    """Pandas algorithm for one rule: rule-specific defs inlined, shared helper names referenced for the appendix."""
     fn, qual = _resolve_pandas_callable(rule_id)
     if fn is None:
+        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+        if rule_id in METRIC_RULE_IDS:
+            import open_fdd.notebook.metric_twins as mt
+
+            fn = mt._reference_metric
+            return sanitize_shown_source(inspect.getsource(fn).rstrip("\n") + "\n"), set()
         return None, set()
     mod = inspect.getmodule(fn)
     if mod is None:
@@ -220,7 +251,6 @@ def pandas_notebook_block(rule_id: str) -> tuple[str | None, set[str]]:
     if root not in defs:
         return sanitize_shown_source(inspect.getsource(fn).rstrip("\n") + "\n"), set()
 
-    # Rule-local helpers: transitive closure of callees defined in-module, excluding shared appendix names.
     local: set[str] = set()
     stack = [root]
     while stack:
@@ -234,11 +264,9 @@ def pandas_notebook_block(rule_id: str) -> tuple[str | None, set[str]]:
 
     shared_used = {n for n in local if n in shared}
     local_rule = [n for n in sorted(local - shared_used) if n in defs]
-    # Show the main compute last; helpers above it in the block (helpers first is easier to read top-down).
     ordered = [n for n in local_rule if n != root] + [root]
     parts = [_source_of(mod, n) for n in ordered]
     block = sanitize_shown_source("\n\n".join(parts) + "\n")
-    # Also record shared helpers called directly from the rule closure (including via names only used in locals).
     refs: set[str] = set(shared_used)
     for name in local:
         for callee in _called_names(defs[name]):
@@ -248,7 +276,6 @@ def pandas_notebook_block(rule_id: str) -> tuple[str | None, set[str]]:
 
 
 def pandas_appendix_blocks(names: set[str]) -> list[tuple[str, str]]:
-    """Shared pandas helpers (name, sanitized source) in stable order."""
     import open_fdd.rules.cookbook_catalog as mod
 
     shared = _cookbook_shared_names()
