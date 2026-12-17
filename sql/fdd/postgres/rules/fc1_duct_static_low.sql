@@ -13,9 +13,8 @@ h AS (
     discharge_air_static_pressure_setpoint,
     supply_fan_command AS supply_fan_command,
     {{> fan_on_else_null}} AS fan_on,
-    -- Match pandas cookbook `_fan()`: prefer supply_fan_operating_status for the "full fan" gate.
-    -- Synth-59 AHU_CASE_FC1 has status=1 with cmd=0.6 for most fault hours;
-    -- cmd-only gating under-counts (1h vs 40h).
+    -- Match pandas cookbook `_fan()`: prefer supply_fan_operating_status for the "full fan" gate
+    -- (status-led, not cmd-only, so partial cmd with status on does not under-count fault hours).
     supply_fan_speed_command AS fan_for_hi
   FROM history
 ),

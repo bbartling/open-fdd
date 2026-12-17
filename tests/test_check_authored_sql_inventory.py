@@ -102,6 +102,65 @@ def test_inflated_pending_ceiling_fails_even_below_cap(cas, tmp_path, monkeypatc
     assert any("must equal live authored lines" in e for e in errors), errors
 
 
+def test_pending_lines_cannot_grandfather_below_minimum(cas, tmp_path, monkeypatch):
+    """Codex: pending_lines=1 with a one-line file must fail (min 10 enforced)."""
+    an_dir = tmp_path / "analytics"
+    an_dir.mkdir()
+    (an_dir / "motor_weekly_runtime.sql").write_text("SELECT 1;\n", encoding="utf-8")
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "compliant_count": 0,
+                "compliant_lines_count": 0,
+                "fdd": {"pending_lines": {}, "pending_structure": {}},
+                "analytics": {
+                    "pending_lines": {"motor_weekly_runtime": 1},
+                    "pending_structure": {},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "ANALYTICS_DIR", an_dir)
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "AUTHORED_JSON", tmp_path / "missing.json")
+    monkeypatch.setattr(cas, "RULES_DIR", tmp_path / "rules")
+    (tmp_path / "rules").mkdir()
+    monkeypatch.setattr(cas, "_load_registry", lambda: {})
+    monkeypatch.setattr(cas, "_load_analytics", lambda: {"motor_weekly_runtime": "motor_weekly_runtime.sql"})
+    monkeypatch.setattr(cas, "_manifest_base_ref", lambda: None)
+    errors: list[str] = []
+    cas._check_inventory(errors)
+    assert any("below minimum" in e for e in errors), errors
+    assert any("invalid" in e and "grandfather only" in e for e in errors), errors
+
+
+def test_issue_citation_swap_not_grandfathered(cas):
+    """Pinned violation text must match exactly (Codex Synth-59 -> Synth-99)."""
+    baseline = {
+        "X": [
+            'rule.sql:1: dev/PR/test reference in authored SQL comment: -- Synth-59 AHU_CASE_FC1',
+        ]
+    }
+    old = "-- Synth-59 AHU_CASE_FC1\nSELECT 1;\n"
+    assert cas._structure_gate_errors("X", "rule.sql", old, baseline) == []
+    swapped = "-- Synth-99 AHU_CASE_NEW\nSELECT 1;\n"
+    errs = cas._structure_gate_errors("X", "rule.sql", swapped, baseline)
+    assert errs and any("new structure violation" in e for e in errs), errs
+
+
+def test_issue_ref_in_authored_comment(cas):
+    errs = cas._structure_errors("rule.sql", "-- Follow #2107 for results\nSELECT 1;\n")
+    assert errs and any("issue citation" in e and "#2107" in e for e in errs)
+
+
+def test_fragment_release_branch_ref(cas):
+    errs = cas._dev_reference_errors("foo.sql", "-- release/5.1.2\n")
+    assert errs and "release/5.1.2" in errs[0]
+
+
 def test_pilot_analytics_rejects_line_growth(cas, tmp_path, monkeypatch):
     """#2107 pilots stay in pending_lines until shrink; growth fails under --inventory."""
     an_dir = tmp_path / "analytics"
@@ -235,7 +294,7 @@ def test_fdd_fragment_with_ordinary_name_audited(cas, tmp_path):
     frag = tmp_path / "foo.sql"
     frag.write_text("SELECT 1 AS x WHERE 1=1 -- PR #2106\n", encoding="utf-8")
     errs = cas._dev_reference_errors(frag.name, frag.read_text(encoding="utf-8"))
-    assert errs and "dev/PR/test reference" in errs[0]
+    assert errs and "PR #2106" in errs[0]
 
 
 def test_semicolon_with_trailing_inline_comment_allowed(cas):

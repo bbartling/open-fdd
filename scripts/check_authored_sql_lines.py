@@ -54,7 +54,7 @@ MAX_PHYS_LINE_LEN = 240
 
 ISSUE_REF = re.compile(r"#\d{3,5}\b")
 DEV_REF = re.compile(
-    r"(?i)\b(?:pull/\d+|PR\s*#|github\.com/[^\s]+|cursor/|release/\d|parity-stress|pytest\b|TODO\b|FIXME\b)"
+    r"(?i)\b(?:pull/\d+|PR\s*#|github\.com/[^\s]+|cursor/|release/[\w.]+|parity-stress|pytest\b|TODO\b|FIXME\b)"
 )
 FRAGMENT_BANNED = re.compile(
     r"(?i)(?:\bPR\s*#|pull/\d+|github\.com/|cursor/|parity-stress|pytest\b|Synth-\d+|AHU_CASE)"
@@ -107,6 +107,21 @@ def _load_analytics() -> dict[str, str]:
     return out
 
 
+def _comment_reference_errors(sql_file: str, line_no: int, comment: str) -> list[str]:
+    """Pinned violation text includes the full comment so swaps fail unless re-baselined."""
+    errs: list[str] = []
+    s = comment.strip()
+    if DEV_REF.search(s) or re.search(r"(?i)\bPR\s*#", s):
+        errs.append(f"{sql_file}:{line_no}: dev/PR reference in authored SQL comment: {s}")
+    if FRAGMENT_BANNED.search(s):
+        errs.append(f"{sql_file}:{line_no}: dev/PR/test reference in authored SQL comment: {s}")
+    if ISSUE_REF.search(s):
+        errs.append(f"{sql_file}:{line_no}: issue citation in authored SQL comment: {s}")
+    if COMMENT_TRUNCATION.search(s):
+        errs.append(f"{sql_file}:{line_no}: truncation marker in authored SQL comment")
+    return errs
+
+
 def _structure_errors(sql_file: str, text: str) -> list[str]:
     errors = []
     for i, line in enumerate(text.splitlines(), start=1):
@@ -116,12 +131,7 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
             errors.append(f"{sql_file}:{i}: line length {len(line)} > {MAX_PHYS_LINE_LEN}")
         s = line.strip()
         if s.startswith("--"):
-            if DEV_REF.search(s) or re.search(r"(?i)\bPR\s*#", s):
-                errors.append(f"{sql_file}:{i}: dev/PR reference in authored SQL comment")
-            if FRAGMENT_BANNED.search(s):
-                errors.append(f"{sql_file}:{i}: dev/PR/test reference in authored SQL comment")
-            if COMMENT_TRUNCATION.search(s):
-                errors.append(f"{sql_file}:{i}: truncation marker in authored SQL comment")
+            errors.extend(_comment_reference_errors(sql_file, i, s))
             continue
         code, _, inline_comment = s.partition("--")
         code_stripped = code.strip()
@@ -133,13 +143,8 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
             errors.append(f"{sql_file}:{i}: multiple statements on one line")
         if TRUNCATION.search(code):
             errors.append(f"{sql_file}:{i}: truncation marker in SQL")
-        if inline_comment and (
-            DEV_REF.search(inline_comment)
-            or re.search(r"(?i)\bPR\s*#", inline_comment)
-            or FRAGMENT_BANNED.search(inline_comment)
-            or COMMENT_TRUNCATION.search(inline_comment)
-        ):
-            errors.append(f"{sql_file}:{i}: dev/PR or truncation marker in inline SQL comment")
+        if inline_comment.strip():
+            errors.extend(_comment_reference_errors(sql_file, i, f"--{inline_comment}"))
         if DEV_REF.search(s) or re.search(r"(?i)\bPR\s*#", s):
             errors.append(f"{sql_file}:{i}: dev/PR reference in authored SQL")
         if FRAGMENT_BANNED.search(s):
@@ -237,8 +242,23 @@ def _line_check(
         return
     text = path.read_text(encoding="utf-8")
     n = authored_line_count(path)
+    if n < AUTHORED_MIN:
+        errors.append(
+            f"{item_id} ({fname}): authored lines {n} below minimum {AUTHORED_MIN} "
+            "(grandfather ceilings apply only above the 20-line cap)"
+        )
     if item_id in pending_lines:
         ceiling = int(pending_lines[item_id])
+        if ceiling <= AUTHORED_MAX:
+            errors.append(
+                f"{item_id} ({fname}): pending_lines ceiling {ceiling} invalid "
+                f"(grandfather only for files still above {AUTHORED_MAX} lines)"
+            )
+        if AUTHORED_MIN <= n <= AUTHORED_MAX:
+            errors.append(
+                f"{item_id} ({fname}): {n} lines is in band but still listed in pending_lines; "
+                "shrink SQL and run scripts/check_authored_sql_lines.py --write-manifest"
+            )
         if n > ceiling:
             errors.append(f"{item_id} ({fname}): authored lines {n} exceeds grandfather ceiling {ceiling}")
         elif n != ceiling:
@@ -246,7 +266,7 @@ def _line_check(
                 f"{item_id} ({fname}): pending_lines ceiling {ceiling} must equal live authored lines {n} "
                 "(cannot inflate grandfather ceiling above current file; shrink SQL and --write-manifest)"
             )
-    elif n < AUTHORED_MIN or n > AUTHORED_MAX:
+    elif n > AUTHORED_MAX:
         errors.append(
             f"{item_id} ({fname}): authored SQL must be {AUTHORED_MIN}–{AUTHORED_MAX} lines (got {n}); "
             "refactor or run scripts/check_authored_sql_lines.py --write-manifest only when intentionally grandfathering"
@@ -265,8 +285,8 @@ def _dev_reference_errors(sql_file: str, text: str) -> list[str]:
         if not line.strip():
             continue
         s = line.strip()
-        if FRAGMENT_BANNED.search(s):
-            errors.append(f"{sql_file}:{i}: dev/PR/test reference in SQL fragment")
+        if FRAGMENT_BANNED.search(s) or DEV_REF.search(s):
+            errors.append(f"{sql_file}:{i}: dev/PR/test/branch reference in SQL fragment: {s}")
     return errors
 
 
@@ -395,6 +415,10 @@ def _validate_manifest_ratchet_ci(errors: list[str], head_mf: dict, fdd_r: dict,
     base_lines = _pending_lines_union(base_mf)
     head_lines = _pending_lines_union(head_mf)
     for key, val in head_lines.items():
+        if val <= AUTHORED_MAX:
+            errors.append(
+                f"manifest ratchet: pending_lines {key}={val} invalid (grandfather only above {AUTHORED_MAX} lines)"
+            )
         if key not in base_lines:
             errors.append(
                 f"manifest ratchet: new pending_lines exemption {key} ({val}); not allowed without owner review"
@@ -511,6 +535,10 @@ def _assert_manifest_ratchet(
     old_lines = {**(old_fdd.get("pending_lines") or {}), **(old_an.get("pending_lines") or {})}
     new_lines = {**new_fdd_lines, **new_an_lines}
     for key, val in new_lines.items():
+        if int(val) <= AUTHORED_MAX:
+            raise SystemExit(
+                f"refusing pending_lines {key}={val} (grandfather only above {AUTHORED_MAX} authored lines)"
+            )
         if key not in old_lines:
             raise SystemExit(
                 f"refusing new pending_lines grandfather for {key} ({val} lines); "
@@ -561,9 +589,9 @@ def _write_manifest(*, force: bool) -> None:
         if fname in PILOT_RULES:
             if in_band(path) and not struct:
                 pilot_fdd_ok += 1
-        if n < AUTHORED_MIN or n > AUTHORED_MAX:
+        if n > AUTHORED_MAX:
             pending_fdd[rid] = n
-        elif not struct:
+        elif not struct and AUTHORED_MIN <= n <= AUTHORED_MAX:
             compliant_fdd += 1
         if struct:
             pending_fdd_struct[rid] = struct
@@ -581,9 +609,9 @@ def _write_manifest(*, force: bool) -> None:
         if fname in PILOT_ANALYTICS:
             if in_band(path) and not struct:
                 pilot_an_ok += 1
-        if n < AUTHORED_MIN or n > AUTHORED_MAX:
+        if n > AUTHORED_MAX:
             pending_an[aid] = n
-        elif not struct:
+        elif not struct and AUTHORED_MIN <= n <= AUTHORED_MAX:
             compliant_an += 1
         if struct:
             pending_an_struct[aid] = struct

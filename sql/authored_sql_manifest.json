@@ -36,7 +36,7 @@
       "ECON-7": 29,
       "FAN-RUNTIME-HOURS": 35,
       "FAULT-ELAPSED-HOURS": 42,
-      "FC1": 46,
+      "FC1": 45,
       "FC10": 47,
       "FC11": 47,
       "FC12": 47,
@@ -95,14 +95,158 @@
       "ZONE-TEMP-SP": 65
     },
     "pending_structure": {
+      "AHU-CLG-VLV-POS": [
+        "ahu_clg_valve_pos.sql:3: issue citation in authored SQL comment: -- ahu_clg_valve_pos.sql \u2014 AHU cooling valve command vs feedback (#2002)"
+      ],
+      "AHU-HTG-VLV-POS": [
+        "ahu_htg_valve_pos.sql:3: issue citation in authored SQL comment: -- ahu_htg_valve_pos.sql \u2014 AHU heating valve command vs feedback (#2002)"
+      ],
+      "AHU-OA-DMP-POS": [
+        "ahu_oa_damper_pos.sql:3: issue citation in authored SQL comment: -- ahu_oa_damper_pos.sql \u2014 AHU OA damper command vs feedback (#2002)"
+      ],
+      "AHU-SATDEV": [
+        "ahu_satdev.sql:24: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on",
+        "ahu_satdev.sql:49: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "ahu_satdev.sql:4: issue citation in authored SQL comment: -- Gate: fan-on from supply_fan_operating_status then supply_fan_command. A sample with neither is UNKNOWN (NULL, #1916):",
+        "ahu_satdev.sql:7: issue citation in authored SQL comment: -- Quality (#1253): SQL does NOT apply open_fdd.quality OUT_OF_RANGE/sentinel"
+      ],
+      "AHU-SIMUL": [
+        "ahu_simul.sql:29: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "CHW-1": [
+        "chw1_low_dt.sql:38: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the proof has been on",
+        "chw1_low_dt.sql:64: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "CHW-2": [
+        "chw2_dp_low.sql:39: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "CHW-3": [
+        "chw3_supply_band.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "chw3_supply_band.sql:56: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "CHW-4": [
+        "chw4_flow_high.sql:37: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "COIL-PERF": [
+        "coil_perf.sql:17: issue citation in authored SQL comment: -- fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated like the other air-side rules (#1608).",
+        "coil_perf.sql:3: issue citation in authored SQL comment: -- coil_perf.sql \u2014 Generic coil performance (#1641): a heating or cooling coil commanded open does not change the air",
+        "coil_perf.sql:72: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "CW-APR-1": [
+        "cw_apr_1.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, CW-FAN/OPT)",
+        "cw_apr_1.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "cw_apr_1.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "CW-FAN-1": [
+        "cw_fan_1.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, #1710)",
+        "cw_fan_1.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "cw_fan_1.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "CW-OPT-1": [
+        "cw_opt_1.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, #1710)",
+        "cw_opt_1.sql:27: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "cw_opt_1.sql:53: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "DMP-1": [
+        "dmp1_oa_damper_leak.sql:29: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "ECON-1": [
+        "econ1_stuck_closed.sql:19: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "econ1_stuck_closed.sql:46: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "econ1_stuck_closed.sql:8: issue citation in authored SQL comment: -- Fan on as pandas _fan: the status first, else the command, each above FAN_ON_MIN, else off (#1910, #1916)."
+      ],
+      "ECON-2": [
+        "economizer_fault.sql:19: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "ECON-3": [
+        "econ3_mech_without_econ.sql:30: issue citation in authored SQL comment: -- Startup holdoff (#1646, as ECON-4 #1758 and pandas operational_gate.apply_startup_delay): a sample counts only once",
+        "econ3_mech_without_econ.sql:4: issue citation in authored SQL comment: -- Web DB+DP: equipment web weather when the unit has its own dry-bulb sample; else the site row as-of (#1952).",
+        "econ3_mech_without_econ.sql:57: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "ECON-4": [
+        "econ4_low_oa_frac.sql:17: issue citation in authored SQL comment: -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means",
+        "econ4_low_oa_frac.sql:25: issue citation in authored SQL comment: -- #1999: a bound design OA fraction (in 0-100, not the \"0 = no minimum\" case) always drives assessment. Otherwise a damper",
+        "econ4_low_oa_frac.sql:43: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on",
+        "econ4_low_oa_frac.sql:4: issue citation in authored SQL comment: -- #2008 Option A: a required temperature NULL on every row of the equipment is the run-proof skip shape.",
+        "econ4_low_oa_frac.sql:65: issue citation in authored SQL comment: -- #1642: fan = status when bound, else command (fan_on above), as pandas _fan",
+        "econ4_low_oa_frac.sql:70: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "ECON-5": [
+        "econ5_preheat_over.sql:21: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "econ5_preheat_over.sql:50: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "ECON-6": [
+        "econ6_econ_freezing.sql:27: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "econ6_econ_freezing.sql:53: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
       "FC1": [
-        "fc1_duct_static_low.sql:17: dev/PR/test reference in authored SQL comment"
+        "fc1_duct_static_low.sql:33: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc1_duct_static_low.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC10": [
+        "fc10_mat_oa_clg.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc10_mat_oa_clg.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC11": [
+        "fc11_oa_sat_sp_clg.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc11_oa_sat_sp_clg.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC12": [
+        "fc12_sat_mat_clg.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc12_sat_mat_clg.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC13-SAT-HIGH": [
+        "sat_high_fault.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "sat_high_fault.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC14": [
+        "fc14_chw_coil_dt_inactive.sql:10: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,",
+        "fc14_chw_coil_dt_inactive.sql:38: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc14_chw_coil_dt_inactive.sql:7: issue citation in authored SQL comment: -- below the inactive ceiling (GL36 OS#1: cooling off). Each sensor error has its own key (eps_ccet, eps_cclt), as pandas (#1914).",
+        "fc14_chw_coil_dt_inactive.sql:8: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0)."
+      ],
+      "FC15": [
+        "fc15_hw_coil_dt_inactive.sql:10: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0).",
+        "fc15_hw_coil_dt_inactive.sql:12: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,",
+        "fc15_hw_coil_dt_inactive.sql:44: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc15_hw_coil_dt_inactive.sql:9: issue citation in authored SQL comment: -- closed: the coil's state cannot be told, so the sample is not assessed (#1955)."
       ],
       "FC2": [
-        "fc2_mat_low.sql:29: line length 246 > 240"
+        "fc2_mat_low.sql:29: line length 246 > 240",
+        "fc2_mat_low.sql:31: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc2_mat_low.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
       ],
       "FC3": [
-        "fc3_mat_high.sql:30: line length 246 > 240"
+        "fc3_mat_high.sql:30: line length 246 > 240",
+        "fc3_mat_high.sql:32: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc3_mat_high.sql:37: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
+        "fc3_mat_high.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC5": [
+        "fc5_sat_cold_heating.sql:28: issue citation in authored SQL comment: -- #1642: the fan is the status when bound, else the command (fan_on above), as pandas _fan; never the command",
+        "fc5_sat_cold_heating.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc5_sat_cold_heating.sql:39: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
+        "fc5_sat_cold_heating.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC6": [
+        "fc6_oa_frac_mismatch.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc6_oa_frac_mismatch.sql:41: issue citation in authored SQL comment: -- Startup holdoff (#1646, pandas operational_gate.apply_startup_delay): the fan has been on for MODE_DELAY_ROWS",
+        "fc6_oa_frac_mismatch.sql:7: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC7": [
+        "fc7_sat_low_heating.sql:19: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "fc7_sat_low_heating.sql:43: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc7_sat_low_heating.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC8": [
+        "fc8_sat_mat_econ.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc8_sat_mat_econ.sql:40: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
+        "fc8_sat_mat_econ.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
+      ],
+      "FC9": [
+        "fc9_oa_sat_sp_econ.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "fc9_oa_sat_sp_econ.sql:40: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
+        "fc9_oa_sat_sp_econ.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
       ],
       "FCU-CLG-COIL": [
         "fcu_clg_coil.sql:14: line length 248 > 240"
@@ -110,32 +254,132 @@
       "FCU-HTG-COIL": [
         "fcu_htg_coil.sql:14: line length 243 > 240"
       ],
+      "FCU-MODE-CYCLE": [
+        "fcu_mode_cycle.sql:5: issue citation in authored SQL comment: -- #1642: each sample holds the time to the NEXT sample of any mode (forward sample-and-hold); the change count runs"
+      ],
       "FCU-VALVE-PASS-CLG": [
         "fcu_valve_pass_clg.sql:14: line length 247 > 240"
       ],
       "FCU-VALVE-PASS-HTG": [
         "fcu_valve_pass_htg.sql:14: line length 247 > 240"
       ],
+      "FILTER-LOAD": [
+        "filter_load.sql:18: issue citation in authored SQL comment: -- Run-proof gated like the other air-side rules (#1608).",
+        "filter_load.sql:3: issue citation in authored SQL comment: -- filter_load.sql \u2014 AHU filter loading / fouling (#1783), applied by bound roles (never by equipment names)."
+      ],
+      "HP-1": [
+        "hp1_discharge_cold.sql:11: issue citation in authored SQL comment: -- #1642: the fan is the status when bound, else the command, as pandas _fan (never the command alone)",
+        "hp1_discharge_cold.sql:25: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the compressor proof has",
+        "hp1_discharge_cold.sql:50: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "HW-OAT-1": [
+        "hw_oat_1.sql:22: issue citation in authored SQL comment: -- Window as-of (#1927): weather times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the",
+        "hw_oat_1.sql:3: issue citation in authored SQL comment: -- hw_oat_1.sql \u2014 Hot-water plant proven on above 18.3 \u00b0C web OAT (#1782): the summer-lockout twin of MECH-OAT-1."
+      ],
+      "OA-1": [
+        "oa1_low_oa_frac.sql:17: issue citation in authored SQL comment: -- #1999: the per-sample fault threshold (PERCENT). A bound AHU minimum (0-100) less the margin, floored at 0; a bound 0 means",
+        "oa1_low_oa_frac.sql:25: issue citation in authored SQL comment: -- #1999: a bound design OA fraction (in 0-100, not the \"0 = no minimum\" case) always drives assessment. Otherwise a damper",
+        "oa1_low_oa_frac.sql:43: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on",
+        "oa1_low_oa_frac.sql:4: issue citation in authored SQL comment: -- #2008 Option A: a required temperature NULL on every row of the equipment is the run-proof skip shape.",
+        "oa1_low_oa_frac.sql:68: issue citation in authored SQL comment: -- #1642: fan = status when bound, else command, as pandas _fan",
+        "oa1_low_oa_frac.sql:71: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "OAT-METEO": [
+        "oat_meteo_fault.sql:5: issue citation in authored SQL comment: -- Plumbing: postgres/fragments/oat_meteo_*.sql and wx_oa_asof.sql (#1949 shared point_id)."
+      ],
       "PID-HUNT-1": [
+        "pid_hunt_1.sql:25: issue citation in authored SQL comment: -- #1922: the control-loop gate also needs the operating mode on, with a missing sample carried or unknown; see mode_asof.",
+        "pid_hunt_1.sql:40: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "pid_hunt_1.sql:53: issue citation in authored SQL comment: -- #1922: an unknown operating mode is not covered time",
         "pid_hunt_1.sql:82: line length 290 > 240"
       ],
+      "RESET-1": [
+        "reset1_sat_oa_reset.sql:37: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "reset1_sat_oa_reset.sql:5: issue citation in authored SQL comment: -- #1998: a constant SAT SP (expanding max\u2212min \u2264 RESET_ERR) is \"no reset implemented\", not a"
+      ],
+      "SCHED-1": [
+        "sched1_unoccupied_runtime.sql:7: issue citation in authored SQL comment: -- keep the unoccupied + fan test only (#1946 optional role, same as pandas)."
+      ],
+      "SCHED-247": [
+        "sched247_always_on.sql:3: issue citation in authored SQL comment: -- sched247_always_on.sql \u2014 Always-on fan or pump runtime (#1670)"
+      ],
       "SHORT-CYCLE": [
+        "short_cycle.sql:3: issue citation in authored SQL comment: -- short_cycle.sql \u2014 Boiler / compressor short cycling (#1781): too many starts in the trailing hour, or repeated",
         "short_cycle.sql:49: four or more WHEN on one line"
       ],
+      "SV-FLATLINE": [
+        "sv_flatline.sql:6: issue citation in authored SQL comment: -- Control-context exemption (#2000): for mapped roles (discharge / zone / CHW supply air or water"
+      ],
       "SV-STALE": [
+        "sv_stale.sql:1: issue citation in authored SQL comment: -- SV-STALE (#1673): missing data. A sensor series is stale while it has no valid sample for longer than",
         "sv_stale.sql:47: truncation marker in authored SQL comment"
       ],
+      "TRIM-1": [
+        "trim1_duct_static.sql:23: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "trim1_duct_static.sql:6: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0)."
+      ],
+      "TRIM-3": [
+        "trim3_hwst.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate above decides",
+        "trim3_hwst.sql:27: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the plant proof (else",
+        "trim3_hwst.sql:29: issue citation in authored SQL comment: -- the series counts as a start. No proof at all is unknown, not OFF (#1631).",
+        "trim3_hwst.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "TRIM-4": [
+        "trim4_chw_reset.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate above decides",
+        "trim4_chw_reset.sql:27: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the plant proof (else",
+        "trim4_chw_reset.sql:29: issue citation in authored SQL comment: -- the series counts as a start. No proof at all is unknown, not OFF (#1631).",
+        "trim4_chw_reset.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "VAV-1": [
+        "vav1_comfort_fault.sql:8: issue citation in authored SQL comment: -- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and"
+      ],
+      "VAV-3": [
+        "vav3_excessive_reheat.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "VAV-5": [
+        "vav5_airflow_bias.sql:33: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
       "VAV-6": [
-        "vav6_reheat_free_cool.sql:40: line length 290 > 240"
+        "vav6_reheat_free_cool.sql:28: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "vav6_reheat_free_cool.sql:40: line length 290 > 240",
+        "vav6_reheat_free_cool.sql:4: issue citation in authored SQL comment: -- Shared run-proof / confirm / final fragments; output stays the pre-#2008 SELECT (no skip_required)."
+      ],
+      "VAV-7": [
+        "vav7_min_airflow.sql:19: issue citation in authored SQL comment: -- No fan point (#1935): airflow above the VAV_AIRFLOW_PROOF_LPS proof is the run gate, as pandas' resolve_fan_running; no airflow is not running.",
+        "vav7_min_airflow.sql:4: issue citation in authored SQL comment: -- The under-min branch has no airflow floor (#1912): a box starved below its minimum is the fault, as in pandas.",
+        "vav7_min_airflow.sql:51: issue citation in authored SQL comment: -- The two stuck-flow branches need air moving: airflow above FLOW_ON_MIN, as pandas' air_on (#1914).",
+        "vav7_min_airflow.sql:63: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "VAV-AHU-LEAVE": [
+        "vav_ahu_leave.sql:23: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on",
+        "vav_ahu_leave.sql:49: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "VAV-REHEAT": [
+        "vav_reheat.sql:23: issue citation in authored SQL comment: -- Startup holdoff (#1910, as VAV-AHU-LEAVE #1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
+        "vav_reheat.sql:51: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
       ],
       "VAV-REHEAT-LEAK": [
+        "vav_reheat_leak.sql:38: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
+        "vav_reheat_leak.sql:8: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0).",
         "vav_reheat_leak.sql:9: truncation marker in authored SQL comment"
+      ],
+      "VLV-1": [
+        "vlv1_clg_valve_leak.sql:32: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
+      ],
+      "ZONE-CO2-HI": [
+        "zone_co2_hi.sql:6: issue citation in authored SQL comment: -- is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0, never a"
+      ],
+      "ZONE-RH": [
+        "zone_rh.sql:9: issue citation in authored SQL comment: -- the equipment is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0."
+      ],
+      "ZONE-TEMP-SP": [
+        "zone_temp_sp.sql:9: issue citation in authored SQL comment: -- (#2008 Option A: fault_hours NULL, covered_hours 0, never a clean pass)."
       ]
     }
   },
   "analytics": {
     "file_count": 22,
-    "compliant_count": 1,
+    "compliant_count": 0,
     "pending_lines": {
       "anomaly_series_coverage": 41,
       "anomaly_zscore": 66,
@@ -160,11 +404,65 @@
       "zone_satisfied_fraction": 62
     },
     "pending_structure": {
+      "anomaly_series_coverage": [
+        "anomaly_series_coverage.sql:1: issue citation in authored SQL comment: -- Coverage of the series the z-score anomaly screen reads (issue #1757, archived 4.x `sql_anomaly_series`)."
+      ],
+      "anomaly_zscore": [
+        "anomaly_zscore.sql:17: issue citation in authored SQL comment: -- {flag_filter} is empty (every scored sample) or WHERE is_anomaly = 1 (flagged samples only, #1962). It sits after the",
+        "anomaly_zscore.sql:1: issue citation in authored SQL comment: -- Rolling z-score anomaly flags over the core sample view fdd.input_sample (issue #1649)."
+      ],
+      "bas_vs_web_oat": [
+        "bas_vs_web_oat.sql:1: issue citation in authored SQL comment: -- BAS vs web outdoor-air temperature per equipment over the core sample view fdd.input_sample (issue #1649)."
+      ],
+      "bas_vs_web_points": [
+        "bas_vs_web_points.sql:1: issue citation in authored SQL comment: -- BAS vs web outdoor-air temperature, one row per paired BAS sample (issue #1649: the NF chart points)."
+      ],
       "diurnal_hourly": [
+        "diurnal_hourly.sql:1: issue citation in authored SQL comment: -- Mean by UTC hour of day per point over fdd.input_sample (issue #1757, archived 4.x `diurnal`).",
         "diurnal_hourly.sql:4: line length 282 > 240"
       ],
+      "economizer_metrics": [
+        "economizer_metrics.sql:1: issue citation in authored SQL comment: -- Economizer free-cooling metrics per air handler over the core sample view fdd.input_sample (issue #1649)."
+      ],
+      "economizer_points": [
+        "economizer_points.sql:1: issue citation in authored SQL comment: -- Economizer free-cooling points per air handler over the core sample view fdd.input_sample (issue #1649)."
+      ],
+      "mech_cooling_oat_bins": [
+        "mech_cooling_oat_bins.sql:1: issue citation in authored SQL comment: -- Mechanical-cooling run hours by outdoor-air-temperature bin over the core sample view fdd.input_sample (issue #1649)."
+      ],
+      "meter_daily": [
+        "meter_daily.sql:1: issue citation in authored SQL comment: -- Daily meter aggregates per point over fdd.input_sample (issue #1757, archived 4.x `metering` and `fuel`: the same"
+      ],
+      "motor_weekly_runtime": [
+        "motor_weekly_runtime.sql:1: issue citation in authored SQL comment: -- Weekly motor run hours over the core sample view fdd.input_sample (issue #1649)."
+      ],
+      "motor_weekly_runtime_skipped": [
+        "motor_weekly_runtime_skipped.sql:1: issue citation in authored SQL comment: -- Motor families that motor_weekly_runtime.sql leaves out because they are ambiguous (issue #1649)."
+      ],
+      "mv_change_point_daily": [
+        "mv_change_point_daily.sql:1: issue citation in authored SQL comment: -- Day-over-day change in the daily mean per point (issue #1757, archived 4.x `mv-change-point`). A coarse screen; the"
+      ],
       "pid_hunting_proxy": [
+        "pid_hunting_proxy.sql:1: issue citation in authored SQL comment: -- Control-loop hunting proxy: per-point spread over fdd.input_sample (issue #1757, archived 4.x `pid-hunting`).",
         "pid_hunting_proxy.sql:34: multiple CASE on one line"
+      ],
+      "reset_scatter": [
+        "reset_scatter.sql:1: issue citation in authored SQL comment: -- Reset scatters: each sample of a supply / leaving temperature paired with outdoor air (issue #1757, the RCx SAT, HW,"
+      ],
+      "role_timeseries": [
+        "role_timeseries.sql:1: issue citation in authored SQL comment: -- Bounded samples of the given roles over fdd.input_sample (issue #1757, archived 4.x `role-timeseries`)."
+      ],
+      "sensor_stats": [
+        "sensor_stats.sql:1: issue citation in authored SQL comment: -- Per-point sample statistics over the core sample view fdd.input_sample (issue #1757, archived 4.x `sensor-stats`)."
+      ],
+      "setpoints_latest": [
+        "setpoints_latest.sql:1: issue citation in authored SQL comment: -- Latest value per setpoint point over fdd.input_sample (issue #1757, archived 4.x `setpoints`)."
+      ],
+      "zone_comfort": [
+        "zone_comfort.sql:1: issue citation in authored SQL comment: -- Zone comfort: share of occupied samples inside the comfort band per zone temperature point (issue #1757, the"
+      ],
+      "zone_satisfied_fraction": [
+        "zone_satisfied_fraction.sql:20: issue citation in authored SQL comment: -- One window as-of per zone, not a range join (a range join plans as a nested loop, grid x every sample, #1927): the distinct"
       ]
     }
   }
