@@ -12,7 +12,7 @@ nav_order: 2
 
 **Conventions**
 
-- SI `DataFrame`, UTC `DatetimeIndex`, one column per signal (units table below). Haystack column names. Roles: `roles/openfdd-roles.json` (1.1.0-draft.1). A rule never converts units.
+- SI `DataFrame`, UTC index, Haystack roles (`roles/openfdd-roles.json` 1.1.0-draft.1); no unit conversion inside rules.
 - `run_rule` returns `status`, `fault_hours` (h) and fault masks; set `df.attrs["equipment_id"]` and `equipment_type`.
 
 ```python

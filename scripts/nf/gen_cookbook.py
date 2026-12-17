@@ -378,6 +378,7 @@ def render_pandas(d: dict) -> str:
     sql_only = [r for r in d["rules"] if r["id"] not in twins]
     n = len(twins)
     quick, quick_note = example_code(twins["FC1"])
+    roles_ver = d["contract"].roles_version
     out = [f"""---
 title: Pandas cookbook
 parent: Rules
@@ -392,7 +393,7 @@ nav_order: 2
 
 **Conventions**
 
-- SI `DataFrame`, UTC index, Haystack roles (`roles/openfdd-roles.json` {d["contract"].roles_version}); no unit conversion inside rules.
+- SI `DataFrame`, UTC index, Haystack roles (`roles/openfdd-roles.json` {roles_ver}); no unit conversion inside rules.
 - `run_rule` returns `status`, `fault_hours` (h) and fault masks; set `df.attrs["equipment_id"]` and `equipment_type`.
 
 ```python
