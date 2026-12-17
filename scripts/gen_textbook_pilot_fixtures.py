@@ -4,8 +4,10 @@
 Run once when release parity semantics change intentionally:
   python3 scripts/gen_textbook_pilot_fixtures.py
 
-Sources release/5.1.2 rule bodies (in-repo tag or branch), expands fragments, and writes
-tests/fixtures/textbook_pilot_expanded_lines.json.
+Resolves ``release/5.1.2`` to one commit SHA. Reads rule templates, ``motor_roles.json``, and
+``si_thresholds.py`` at that SHA (not the working tree). Writes
+``tests/fixtures/textbook_pilot_expanded_lines.json``. Tests still render the checkout and compare
+to the pinned snapshot.
 """
 from __future__ import annotations
 
@@ -24,6 +26,17 @@ import render_rule  # noqa: E402
 RELEASE_REF = "release/5.1.2"
 OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 
+_release_sha_cache: str | None = None
+
+
+def _release_sha() -> str:
+    global _release_sha_cache
+    if _release_sha_cache is None:
+        _release_sha_cache = subprocess.check_output(
+            ["git", "rev-parse", RELEASE_REF], text=True, cwd=ROOT
+        ).strip()
+    return _release_sha_cache
+
 FAULT = (
     "econ1_stuck_closed.sql",
     "fc7_sat_low_heating.sql",
@@ -36,8 +49,9 @@ ANALYTICS = (
 )
 
 
-def _git_show(path: str) -> str:
-    return subprocess.check_output(["git", "show", f"{RELEASE_REF}:{path}"], text=True, cwd=ROOT)
+def _git_show(path: str, sha: str | None = None) -> str:
+    ref = sha or _release_sha()
+    return subprocess.check_output(["git", "show", f"{ref}:{path}"], text=True, cwd=ROOT)
 
 
 def _fault_lines(rule: str, source: str) -> list[str]:
@@ -81,8 +95,8 @@ def _sql_inline(columns: list[tuple[str, str]], rows: list[tuple]) -> str:
     )
 
 
-def _motor_probe_format() -> dict[str, str | int]:
-    doc = json.loads((ROOT / "open_fdd" / "data" / "motor_roles.json").read_text(encoding="utf-8"))
+def _motor_probe_format(sha: str | None = None) -> dict[str, str | int]:
+    doc = json.loads(_git_show("open_fdd/data/motor_roles.json", sha=sha))
     roles: dict[str, tuple[str, int]] = {}
     for fam in doc["families"]:
         for pref, key in ((1, "status"), (2, "command")):
@@ -117,10 +131,10 @@ def _motor_probe_format() -> dict[str, str | int]:
     }
 
 
-def _mech_probe_format() -> dict[str, str | int]:
+def _mech_probe_format(sha: str | None = None) -> dict[str, str | int]:
     ns: dict = {}
-    path = ROOT / "open_fdd" / "analytics" / "si_thresholds.py"
-    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), ns)
+    src = _git_show("open_fdd/analytics/si_thresholds.py", sha=sha)
+    exec(compile(src, "open_fdd/analytics/si_thresholds.py", "exec"), ns)
     edges = ns["MECH_OAT_BIN_EDGES_C"]
     cases = " ".join(f"WHEN oat < {float(e)!r} THEN {i}" for i, e in enumerate(edges))
     cases += f" ELSE {len(edges)}"
@@ -147,20 +161,22 @@ def _mech_probe_format() -> dict[str, str | int]:
     }
 
 
-def _analytics_lines(name: str, raw: str) -> list[str]:
+def _analytics_lines(name: str, raw: str, sha: str) -> list[str]:
     body = _strip_sql_comments(render_analytics.expand_includes(raw, name))
     if name == "zone_satisfied_fraction.sql":
         sql = body.format(lo=repr(20.0), hi=repr(24.0), max_gap_ms=3600000, min_valid=10)
     elif name == "motor_weekly_runtime.sql":
-        sql = body.format(**_motor_probe_format())
+        sql = body.format(**_motor_probe_format(sha=sha))
     else:
-        sql = body.format(**_mech_probe_format())
+        sql = body.format(**_mech_probe_format(sha=sha))
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip()]
 
 
 def main() -> None:
+    sha = _release_sha()
     doc = {
         "release_ref": RELEASE_REF,
+        "release_sha": sha,
         "fault": {},
         "analytics": {},
     }
@@ -169,7 +185,7 @@ def main() -> None:
         doc["fault"][rule] = _fault_lines(rule, src)
     for name in ANALYTICS:
         src = _git_show(f"sql/analytics/{name}")
-        doc["analytics"][name] = _analytics_lines(name, src)
+        doc["analytics"][name] = _analytics_lines(name, src, sha)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}")
