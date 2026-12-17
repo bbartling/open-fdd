@@ -38,3 +38,4 @@ started AS (
     END AS startup_ok
   FROM h
 )
+
