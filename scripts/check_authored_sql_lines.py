@@ -11,6 +11,7 @@ Counts every physical line (comments included). Expanded render output is not me
 from __future__ import annotations
 
 import argparse
+from typing import Literal
 import json
 import os
 import re
@@ -122,13 +123,14 @@ def _structure_errors(sql_file: str, text: str) -> list[str]:
             if COMMENT_TRUNCATION.search(s):
                 errors.append(f"{sql_file}:{i}: truncation marker in authored SQL comment")
             continue
-        if _top_level_case_count(s) >= 2:
-            errors.append(f"{sql_file}:{i}: multiple CASE on one line")
-        if len(CRAM_WHEN.findall(s)) >= 4:
-            errors.append(f"{sql_file}:{i}: four or more WHEN on one line")
-        if ";" in s.rstrip(";"):
-            errors.append(f"{sql_file}:{i}: multiple statements on one line")
         code, _, inline_comment = s.partition("--")
+        code_stripped = code.strip()
+        if _top_level_case_count(code_stripped) >= 2:
+            errors.append(f"{sql_file}:{i}: multiple CASE on one line")
+        if len(CRAM_WHEN.findall(code_stripped)) >= 4:
+            errors.append(f"{sql_file}:{i}: four or more WHEN on one line")
+        if ";" in code_stripped.rstrip(";"):
+            errors.append(f"{sql_file}:{i}: multiple statements on one line")
         if TRUNCATION.search(code):
             errors.append(f"{sql_file}:{i}: truncation marker in SQL")
         if inline_comment and (
@@ -253,10 +255,7 @@ def _line_check(
 
 
 def _fragment_must_audit(path: Path) -> bool:
-    name = path.name
-    if path.parent.name == "fragments" and "analytics" in path.parts:
-        return True
-    return name.startswith("textbook_")
+    return path.parent.name == "fragments"
 
 
 def _dev_reference_errors(sql_file: str, text: str) -> list[str]:
@@ -352,16 +351,31 @@ def _manifest_base_ref() -> str | None:
         return None
 
 
-def _load_manifest_json_at_ref(ref: str) -> dict | None:
+def _load_manifest_json_at_ref(ref: str) -> dict | Literal["missing"] | None:
+    """Return parsed manifest, ``missing`` when the file is absent at *ref*, or ``None`` on ref/read errors."""
     try:
-        raw = subprocess.check_output(
-            ["git", "show", f"{ref}:sql/authored_sql_manifest.json"],
+        subprocess.check_output(
+            ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"],
             cwd=ROOT,
             text=True,
             stderr=subprocess.DEVNULL,
         )
-        return json.loads(raw)
-    except (subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+    proc = subprocess.run(
+        ["git", "show", f"{ref}:sql/authored_sql_manifest.json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or "").lower()
+        if "does not exist" in err or "exists on disk, but not" in err or "bad revision" in err:
+            return "missing"
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError:
         return None
 
 
@@ -369,9 +383,15 @@ def _validate_manifest_ratchet_ci(errors: list[str], head_mf: dict, fdd_r: dict,
     ref = _manifest_base_ref()
     if not ref:
         return
-    base_mf = _load_manifest_json_at_ref(ref)
-    if not base_mf:
+    loaded = _load_manifest_json_at_ref(ref)
+    if loaded is None:
+        errors.append(
+            f"manifest ratchet: cannot resolve base ref or read sql/authored_sql_manifest.json at {ref}"
+        )
         return
+    if loaded == "missing":
+        return
+    base_mf = loaded
     base_lines = _pending_lines_union(base_mf)
     head_lines = _pending_lines_union(head_mf)
     for key, val in head_lines.items():

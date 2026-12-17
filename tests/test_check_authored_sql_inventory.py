@@ -191,6 +191,58 @@ def test_inventory_manifest_ratchet_on_tampered_file(cas, tmp_path, monkeypatch)
     assert any("manifest ratchet: raised pending_lines ceiling" in e for e in errors), errors
 
 
+def test_manifest_ratchet_fails_when_base_unreadable(cas, tmp_path, monkeypatch):
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "fdd": {"pending_lines": {}, "pending_structure": {}},
+                "analytics": {"pending_lines": {}, "pending_structure": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setenv("OPENFDD_MANIFEST_BASE_REF", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
+    monkeypatch.setattr(cas, "_load_manifest_json_at_ref", lambda _ref: None)
+    errors: list[str] = []
+    cas._validate_manifest_ratchet_ci(errors, cas._load_manifest(), {}, {})
+    assert any("manifest ratchet: cannot resolve base ref" in e for e in errors), errors
+
+
+def test_manifest_ratchet_skips_missing_manifest_at_base(cas, tmp_path, monkeypatch):
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "fdd": {"pending_lines": {}, "pending_structure": {}},
+                "analytics": {"pending_lines": {"x": 99}, "pending_structure": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setenv("OPENFDD_MANIFEST_BASE_REF", "basebootstrap")
+    monkeypatch.setattr(cas, "_load_manifest_json_at_ref", lambda _ref: "missing")
+    errors: list[str] = []
+    cas._validate_manifest_ratchet_ci(errors, cas._load_manifest(), {}, {})
+    assert errors == []
+
+
+def test_fdd_fragment_with_ordinary_name_audited(cas, tmp_path):
+    frag = tmp_path / "foo.sql"
+    frag.write_text("SELECT 1 AS x WHERE 1=1 -- PR #2106\n", encoding="utf-8")
+    errs = cas._dev_reference_errors(frag.name, frag.read_text(encoding="utf-8"))
+    assert errs and "dev/PR/test reference" in errs[0]
+
+
+def test_semicolon_with_trailing_inline_comment_allowed(cas):
+    sql = "SELECT 1 AS x LIMIT 10; -- cap rows\n"
+    assert cas._structure_errors("t.sql", sql) == []
+
+
 def test_manifest_ratchet_rejects_raised_ceiling(cas, tmp_path, monkeypatch):
     mf_path = tmp_path / "authored_sql_manifest.json"
     base_mf = {

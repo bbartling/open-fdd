@@ -23,8 +23,9 @@ Supersedes softer 20–40 line bands. Applies to **all 114** computations: fault
 
 **Inline in the authored file:** engineering logic only (fault equation or analytic definition, thresholds, conditions).
 
-**Named fragments** (documented, shared): timestamp alignment, missing sensors, unit conversion, equipment run proof,
+**Named fragments** (documented, shared): timestamp alignment, missing sensors, equipment run proof,
 holdoffs, weather as-of, `confirm_fault`, `calculate_fault_hours`, `confirmed_fault_output`, and other DB plumbing.
+(Unit conversion happens at ingest only; rules stay in SI.)
 The pack renderer emits **full standalone SQL** for engines and for appendix cells. Notebook element 3 shows the
 **complete short authored file** beside the inline pandas equation; standalone expansions and fragment definitions live in
 an expandable appendix. Include mechanical explanation, equation, inputs/units, three-engine results, and plots; target
@@ -32,7 +33,8 @@ an expandable appendix. Include mechanical explanation, equation, inputs/units, 
 
 **Analytics edits:** change `sql/analytics/<name>.sql`, keep the pandas twin in `open_fdd/analytics/sql_<name>.py` in
 sync, and run portability plus three-engine parity for that metric. No separate line-count exemption for aggregate
-`SELECT`s.
+`SELECT`s. **DataFusion analytics parity** in CI is tracked on **#2098** (DuckDB/Timescale analytics parity runs today;
+stress excludes DataFusion for analytics until that lands).
 
 **CI:** `sql-portability.yml` runs **`--inventory`** on all **114** templates (manifest validated against the PR base;
 anti–line-cramming, anti-truncation, dev/PR reference guards). **`--check`** on contract pilots runs on the contract

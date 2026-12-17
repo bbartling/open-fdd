@@ -112,8 +112,10 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
    **CI (required):** `sql-portability.yml` runs **`--inventory`** on the full **114**-computation catalog,
    validating `sql/authored_sql_manifest.json` against the PR base ref (no raised `pending_lines` ceilings or new
    exemptions) and rejecting line cramming, truncation markers, and dev/PR references on non-grandfathered templates.
-   **`--check`** on the six contract pilots belongs on the contract PR stack; run **`--check --inventory`** locally
-   before merge. **`Pandas`** mirrors the same split: helpers such as
+   **`--check`** on the six contract pilots (still above 20 lines until **#2107**) belongs on the contract PR stack only.
+   **Do not** pass **`--check`** on unrelated edits: it fails until pilots shrink. CI runs **`--inventory`** only;
+   run **`--inventory`** before merge on spec/CI PRs, and **`--check --inventory`** on the **#2107** contract stack.
+   **`Pandas`** mirrors the same split: helpers such as
    `confirmed_fault_output(raw_fault, df)`—never hide the fault equation. **Sequence for mass refactors:** contract-first
    PR (fragment library + pilots at 10–20 lines for fault and analytics) → **CODEX APPROVED** → parallel refactor of the
    remaining computations (shrink the manifest as each complies) → regenerate parity notebooks. See
@@ -176,7 +178,8 @@ python3 scripts/nf/build_rule_catalog.py --check && python3 scripts/nf/build_sql
 python3 scripts/nf/gen_rule_docs.py --check && python3 scripts/nf/gen_cookbook.py --check
 python3 scripts/check_links.py && python3 scripts/check_pages.py
 python3 scripts/check_skills_sync.py && python3 scripts/check_agent_spec.py
-python3 scripts/check_authored_sql_lines.py --check --inventory
+python3 scripts/check_authored_sql_lines.py --inventory
+# Contract / pilot stack (#2107): also run --check on the six pilot templates
 python3 scripts/check_parity_coverage.py
 ```
 
