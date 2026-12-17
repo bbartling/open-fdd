@@ -60,7 +60,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install (sqlglot pinned, as in the script)
-        run: python -m pip install --quiet "sqlglot==30.33.0" pytest pyyaml
+        run: python -m pip install --quiet "sqlglot==30.33.0" pytest numpy pyyaml
       - name: Check
         run: |
           python scripts/check_sql_portability.py --md portability.md --json portability.json
