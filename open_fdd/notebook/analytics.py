@@ -18,6 +18,10 @@ from open_fdd.notebook.data import Data, current
 from open_fdd.notebook.rules import Source
 
 #: query -> the pandas twin ``module:function`` (``tests/parity/coverage.json`` lists the same; a test compares them)
+TEXTBOOK_ANALYTICS_PANDAS = frozenset(
+    {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
+)
+
 TWINS = {
     "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
     "anomaly_series_coverage": "open_fdd.analytics.point_stats:anomaly_coverage",
@@ -119,6 +123,10 @@ class Analytic:
 
     @property
     def pandas_source(self) -> Source:
+        if self.name in TEXTBOOK_ANALYTICS_PANDAS:
+            from open_fdd.analytics.textbook_notebook_pandas import TEXTBOOK_PANDAS_SOURCE
+
+            return Source(TEXTBOOK_PANDAS_SOURCE[self.name], "python")
         return Source(inspect.getsource(self.pandas), "python")
 
     def compare(self, data=None) -> "AnalyticResult":

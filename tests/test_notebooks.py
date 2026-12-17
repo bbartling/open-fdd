@@ -173,6 +173,24 @@ def test_textbook_pilot_algorithm_sql_keeps_authored_includes():
         assert "textbook_plumbing" not in py, rid
 
 
+def test_generated_analytics_notebook_textbook_appendix(gen):
+    """Analytics parity notebook: three textbook pilots get collapsed expanded SQL after res.plot()."""
+    textbook = {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
+    gen.self_checks()
+    nb_doc = gen.analytics_notebook()
+    expanded_cells = 0
+    code = ["".join(c.source) for c in nb_doc.cells if c.cell_type == "code"]
+    for name in textbook:
+        hits = [src for src in code if "res.plot()" in src and f"data/{name}.sql" in src]
+        assert len(hits) == 1, name
+        src = hits[0]
+        assert "<details>" in src and "expand_includes" in src, name
+        assert f"data/{name}.sql" in src, name
+        assert src.index("res.plot()") < src.index("<details>"), name
+        expanded_cells += 1
+    assert expanded_cells == 3
+
+
 def test_generated_notebooks_textbook_pilot_cells_show_short_sql(gen):
     """Parity notebook sources: textbook pilots call side_by_side then display(r.sql), not long SQL in the twin column."""
     from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES

@@ -151,7 +151,7 @@ def anchor(text: str) -> str:
 
 TEXTBOOK_FAULT_RULES = frozenset({"ECON-1", "FC7", "CHW-1"})
 TEXTBOOK_ANALYTICS = frozenset(
-    {"zone_satisfied_fraction.sql", "motor_weekly_runtime.sql", "mech_cooling_oat_bins.sql"}
+    {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
 )
 
 # Collapsed HTML appendix after plots (fault: full pack SQL; analytics: includes expanded).
@@ -162,17 +162,18 @@ _FAULT_EXPANDED_APPENDIX = (
     '    f\'<pre style="white-space:pre-wrap">{html.escape(str(r.sql))}</pre></details>\'\n'
     "))\n"
 )
-_ANALYTICS_EXPANDED_APPENDIX = (
-    "import html\n"
-    "from importlib.resources import files\n"
-    "from open_fdd.analytics.template_expand import expand_includes\n"
-    "_tpl = files('open_fdd').joinpath(f'data/{q.name}.sql').read_text(encoding='utf-8')\n"
-    "_exp = expand_includes(_tpl, f'{q.name}.sql')\n"
-    "display(HTML(\n"
-    '    "<details><summary><strong>Expanded SQL</strong> (fragments inlined)</summary>"\n'
-    '    f\'<pre style="white-space:pre-wrap">{html.escape(_exp)}</pre></details>\'\n'
-    "))\n"
-)
+def _analytics_expanded_appendix(name: str) -> str:
+    return (
+        "import html\n"
+        "from importlib.resources import files\n"
+        "from open_fdd.analytics.template_expand import expand_includes\n"
+        f"_tpl = files('open_fdd').joinpath('data/{name}.sql').read_text(encoding='utf-8')\n"
+        f"_exp = expand_includes(_tpl, '{name}.sql')\n"
+        "display(HTML(\n"
+        '    "<details><summary><strong>Expanded SQL</strong> (fragments inlined)</summary>"\n'
+        '    f\'<pre style="white-space:pre-wrap">{html.escape(_exp)}</pre></details>\'\n'
+        "))\n"
+    )
 
 HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
@@ -275,6 +276,7 @@ def analytics_notebook():
         new_markdown_cell("## Setup\n\n`nb.dataset` generates deterministic synthetic SI data; the queries read it as the NF app's core tables "
                           "(`fdd.point`, `fdd.input_sample`) on in-process DuckDB."),
         new_code_cell(
+            f"from IPython.display import display, HTML\n"
             f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
@@ -293,7 +295,7 @@ def analytics_notebook():
         cells.append(new_code_cell("res = q.compare(data)      # SQL (DuckDB) and pandas on the same data\nres                       # the verdict"))
         plot_cell = "res.plot()"
         if name in TEXTBOOK_ANALYTICS:
-            plot_cell += "\n" + _ANALYTICS_EXPANDED_APPENDIX
+            plot_cell += "\n" + _analytics_expanded_appendix(name)
         cells.append(new_code_cell(plot_cell))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"

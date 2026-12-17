@@ -1,3 +1,4 @@
+-- Mechanical cooling run hours by outdoor-air bin (on_flag and thresholds in expanded fragments).
 WITH {{> mech_bins_plumbing}},
 {{> mech_bins_dur_ms}},
 {{> mech_bins_oat_binned}},

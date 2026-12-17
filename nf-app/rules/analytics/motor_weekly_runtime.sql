@@ -1,4 +1,5 @@
 -- GENERATED COPY of sql/analytics/motor_weekly_runtime.sql by scripts/nf/sync_shared.py: edit the source, then re-run the script.
+-- Weekly motor run hours: on_ms counts samples with normalized command/status > 5% and valid interval.
 WITH {{> mwr_src_chosen_series}},
 {{> mwr_week_occ_slots}},
 {{> mwr_counted_on_ms}},
