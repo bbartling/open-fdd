@@ -57,6 +57,8 @@ SHARED: dict[str, list[str]] = {
 for _name in ("motor_weekly_runtime", "mech_cooling_oat_bins", "economizer_metrics", "economizer_points", "bas_vs_web_oat", "bas_vs_web_points", "zone_satisfied_fraction", "zone_percentile_band", "box_plot_stats", "box_plot_outliers"):
     SHARED[f"sql/analytics/{_name}.sql"] = [f"nf-app/rules/analytics/{_name}.sql"]
 SHARED["sql/analytics/motor_weekly_runtime_skipped.sql"] = ["nf-app/rules/analytics/motor_weekly_runtime_skipped.sql"]
+for _frag in (ROOT / "sql" / "analytics" / "fragments").glob("*.sql"):
+    SHARED[f"sql/analytics/fragments/{_frag.name}"] = [f"nf-app/rules/analytics/fragments/{_frag.name}"]
 # JSON: no banner (no comments). The Overview motor chart reads the same file as a script global (static/motor-roles.js)
 SHARED["sql/analytics/motor_roles.json"] = ["nf-app/rules/analytics/motor_roles.json", "nf-app/static/motor-roles.js"]
 for _name in ("nf.js", "model.js", "theme-init.js", "tree.css", "version.js",

@@ -22,8 +22,29 @@ const ECON_DIAG_DT_MIN_C = 10.0 * 5.0 / 9.0;
 const BAS_WEB_BAND_C = 2.0;
 
 const templates = {};
+const analyticsFragments = {};
+const FRAGMENT_DIR = path.join(TEMPLATE_DIR, "fragments");
+
+function analyticsFragment(name) {
+  if (!analyticsFragments[name]) {
+    analyticsFragments[name] = fs.readFileSync(path.join(FRAGMENT_DIR, `${name}.sql`), "utf8").replace(/\r\n/g, "\n");
+  }
+  return analyticsFragments[name];
+}
+
+function expandAnalyticsIncludes(text, sourceName) {
+  return text.replace(/\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g, (_, name) => {
+    const body = analyticsFragment(name).replace(/^\s*(?:--[^\n]*\n)*/m, "");
+    if (/\{\{>/.test(body)) throw new Error(`${sourceName}: nested analytics fragment ${name}`);
+    return body.replace(/\s+$/, "");
+  });
+}
+
 function template(name) {
-  if (!templates[name]) templates[name] = fs.readFileSync(path.join(TEMPLATE_DIR, `${name}.sql`), "utf8").replace(/\r\n/g, "\n");
+  if (!templates[name]) {
+    const raw = fs.readFileSync(path.join(TEMPLATE_DIR, `${name}.sql`), "utf8").replace(/\r\n/g, "\n");
+    templates[name] = expandAnalyticsIncludes(raw, name);
+  }
   return templates[name];
 }
 

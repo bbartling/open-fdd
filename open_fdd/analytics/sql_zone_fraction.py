@@ -23,6 +23,7 @@ import pandas as pd
 
 from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.sql_anomaly import normalize_engine
+from open_fdd.analytics.template_expand import expand_includes
 
 COLUMNS = ("t_ms", "n_valid", "n_satisfied", "zone_satisfied_fraction")
 DEFAULT_MIN_VALID_SHARE = 0.5
@@ -70,7 +71,8 @@ def render_zone_fraction_sql(lo: float, hi: float, max_gap_seconds: float = ELAP
     """The query with checked literals: comment lines dropped, ``{lo}`` / ``{hi}`` (Python repr floats), ``{max_gap_ms}``, ``{min_valid}``."""
     lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
     min_valid = min_valid_zones(n_zones, min_valid_share)
-    body = "\n".join(ln for ln in zone_fraction_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    raw = expand_includes(zone_fraction_sql_template(), "zone_satisfied_fraction")
+    body = "\n".join(ln for ln in raw.splitlines() if not ln.lstrip().startswith("--"))
     return body.format(lo=repr(lo), hi=repr(hi), max_gap_ms=gap_ms, min_valid=min_valid)
 
 

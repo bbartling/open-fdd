@@ -16,6 +16,7 @@ from importlib import resources
 from typing import Any, Iterable
 
 from open_fdd.analytics.motor_runtime import cap_ms, check_max_weeks, family_kind, motor_sql_parts, role_family
+from open_fdd.analytics.template_expand import expand_includes
 from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.sql_anomaly import (
     DEFAULT_SITE, ENGINES, _connect, _quote, create_core, load_core, normalize_engine,
@@ -136,7 +137,7 @@ def render_runtime_sql(
         raise ValueError("max_gap_seconds must be a positive number")
     weeks_kept = check_max_weeks(max_weeks)
     filters = _filters(engine, site_id, equipment_ids, start_ms, end_ms)
-    return _strip_comments(runtime_sql_template()).format(
+    return _strip_comments(expand_includes(runtime_sql_template(), "motor_weekly_runtime")).format(
         **filters,
         max_weeks=weeks_kept,
         cap_ms=cap_ms(weeks_kept),
