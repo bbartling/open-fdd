@@ -59,17 +59,23 @@ def refresh_result_database(
     except ImportError as exc:  # pragma: no cover - guarded by tests
         raise ImportError("pyshifty>=0.7.0 with result_database is required") from exc
 
+    owned_temp = False
     if database == ":memory:":
         import tempfile
 
         handle = tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False)
         handle.close()
         database = Path(handle.name)
+        owned_temp = True
     db_path = Path(database)
-    db = ResultDatabase(db_path)
-    db.add_shape_tables(shapes_path)
-    db.refresh(model_path)
-    db.close()
+    try:
+        with ResultDatabase(db_path) as db:
+            db.add_shape_tables(shapes_path)
+            db.refresh(model_path)
+    except Exception:
+        if owned_temp and db_path.exists():
+            db_path.unlink(missing_ok=True)
+        raise
     return db_path
 
 
@@ -105,9 +111,9 @@ def point_timeseries_map(model_path: Path) -> dict[str, str]:
             continue
         iri = normalize_iri(str(point))
         for ref_node in g.objects(point, ref.hasExternalReference):
-            tid = g.value(ref_node, ref.hasTimeseriesId)
-            if isinstance(tid, Literal):
-                by_point.setdefault(iri, set()).add(str(tid))
+            for tid in g.objects(ref_node, ref.hasTimeseriesId):
+                if isinstance(tid, Literal):
+                    by_point.setdefault(iri, set()).add(str(tid))
     out: dict[str, str] = {}
     for iri, tids in by_point.items():
         if len(tids) > 1:
@@ -130,8 +136,11 @@ def _timeseries_for_point(nt: str | None, ts_map: Mapping[str, str]) -> str | No
     iri = normalize_iri(nt)
     if iri in ts_map:
         return ts_map[iri]
-    local = focus_local_id(iri) if iri.startswith(SPIKE_EQUIP_NS) else iri.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
-    return ts_map.get(local)
+    if iri.startswith(SPIKE_EQUIP_NS):
+        return ts_map.get(focus_local_id(iri))
+    if ":" in iri or "#" in iri:
+        return None
+    return ts_map.get(iri)
 
 
 def bindings_from_shape_table(
@@ -380,6 +389,17 @@ def spike_fc1_point_series(*, fault: bool = True) -> dict[str, list[tuple[dateti
     return series
 
 
+def duckdb_attach_sqlite_readonly(con, db_path: Path | str, catalog: str = "shy") -> None:
+    """ATTACH a SQLite file for Shifty reads (escape single quotes in paths)."""
+    escaped = str(db_path).replace("'", "''")
+    con.execute(f"ATTACH '{escaped}' AS {catalog} (TYPE sqlite, READ_ONLY)")
+
+
+def duckdb_history_equipment_ids(con) -> set[str]:
+    rows = con.execute("SELECT DISTINCT equipment_id FROM history").fetchall()
+    return {str(row[0]) for row in rows}
+
+
 def duckdb_install_pack_helpers(con) -> dict[str, Any]:
     pack = _load_pack()
     helpers = pack.get("duckdb_helpers_sql") or ""
@@ -498,11 +518,17 @@ def duckdb_fc1_shifty_assessment(
                 {"equipment_id": equip_id, "assessment": "NOT_ASSESSED", "fault_hours": None}
             )
             continue
+        fault_hours = hours.get(equip_id)
+        if fault_hours is None:
+            out.append(
+                {"equipment_id": equip_id, "assessment": "NOT_ASSESSED", "fault_hours": None}
+            )
+            continue
         out.append(
             {
                 "equipment_id": equip_id,
                 "assessment": "ASSESSED",
-                "fault_hours": hours.get(equip_id),
+                "fault_hours": float(fault_hours),
             }
         )
     return out

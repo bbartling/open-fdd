@@ -62,11 +62,19 @@ def test_missing_required_diagnostics_full_matrix(rule_id, tmp_path):
             if rid == rule_id and eq == equip
         }
         if rule_id == "FC3" and equip == "ahu-fc3-dup-oat":
-            assert sm.conforms_by_focus(conn, table)[sm.equip_focus_iri(equip)] is False
+            focus = sm.equip_focus_iri(equip)
+            assert sm.conforms_by_focus(conn, table)[focus] is False
+            assert (focus, "outdoor_air_intake_temperature", 2) in sm.binding_ambiguity(conn, table)
+            assert shy_gap & required == set()
+            assert cat_gap & required == set()
             continue
         if contract_roles:
-            assert shy_gap & required, (equip, shy_gap)
-            assert not (contract_roles & cat_gap), (equip, cat_gap, contract_roles)
+            if rule_id == "FC1" and equip == "ahu-fc1-missing":
+                assert shy_gap & required == {"discharge_air_static_pressure"}
+                assert cat_gap & required == set()
+            else:
+                assert shy_gap & required, (equip, shy_gap)
+                assert not (contract_roles & cat_gap), (equip, cat_gap, contract_roles)
             continue
         assert shy_gap & required == cat_gap & required, (equip, shy_gap, cat_gap)
 
@@ -175,14 +183,20 @@ def test_refresh_after_removing_binding_drops_role(tmp_path):
     conn.close()
     sm.refresh_result_database(edited, shapes, db_path)
     conn = sqlite3.connect(db_path)
+    table = sm.RULE_SHAPE_TABLE["FC1"]
     try:
         after = sm.bindings_from_shape_table(
             conn,
-            sm.RULE_SHAPE_TABLE["FC1"],
+            table,
             ["discharge_air_static_pressure"],
             ts_map=sm.point_timeseries_map(edited),
         )
         assert after[full_focus]["discharge_air_static_pressure"] is None
+        row = conn.execute(
+            f'SELECT discharge_air_static_pressure FROM "{table}" WHERE focus LIKE ?',
+            (f"%{full_focus}%",),
+        ).fetchone()
+        assert row is not None and row[0] is None
     finally:
         conn.close()
 
@@ -224,14 +238,34 @@ def test_fc1_sensors_only_nonconforming_not_assessed(tmp_path):
     conn.close()
     con = duckdb.connect()
     sm.duckdb_install_pack_helpers(con)
-    con.execute(f"ATTACH '{db_path}' AS shy (TYPE sqlite, READ_ONLY)")
+    sm.duckdb_attach_sqlite_readonly(con, db_path)
     assessment = sm.duckdb_fc1_shifty_assessment(
         con, table, required, ts_map, sm.spike_fc1_point_series(fault=True)
     )
+    hist = sm.duckdb_history_equipment_ids(con)
     con.close()
+    assert sm.equip_focus_iri("ahu-fc1-full") in hist
+    assert sensors_only not in hist
     by_id = {row["equipment_id"]: row for row in assessment}
     assert by_id[sensors_only]["assessment"] == "NOT_ASSESSED"
     assert by_id[sensors_only]["fault_hours"] is None
+
+
+def test_point_timeseries_map_rejects_two_ids_on_one_reference(tmp_path):
+    model_path, _ = sm.spike_data_paths()
+    text = model_path.read_text(encoding="utf-8")
+    dup = text.replace(
+        'ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-full" ]',
+        'ref:hasExternalReference [\n'
+        '    ref:hasTimeseriesId "ts-dsp-full" ;\n'
+        '    ref:hasTimeseriesId "ts-other"\n'
+        " ]",
+        1,
+    )
+    bad = tmp_path / "dup-one-ref.ttl"
+    bad.write_text(dup, encoding="utf-8")
+    with pytest.raises(sm.PointTimeseriesConflictError):
+        sm.point_timeseries_map(bad)
 
 
 def test_point_timeseries_map_rejects_duplicate_historian_ids(tmp_path):
@@ -247,6 +281,34 @@ def test_point_timeseries_map_rejects_duplicate_historian_ids(tmp_path):
     bad.write_text(dup, encoding="utf-8")
     with pytest.raises(sm.PointTimeseriesConflictError, match="ts-dsp-full"):
         sm.point_timeseries_map(bad)
+
+
+def test_timeseries_for_point_no_cross_namespace_suffix():
+    ts_map = sm.point_timeseries_map(sm.spike_data_paths()[0])
+    foreign = "<urn:other-site/pt-dsp-full>"
+    assert sm._timeseries_for_point(foreign, ts_map) is None
+
+
+def test_fc1_empty_series_stays_not_assessed(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    from open_fdd.binding.model import load_catalog
+
+    model_path, shapes = sm.spike_data_paths()
+    db_path = sm.refresh_result_database(model_path, shapes, tmp_path / "spike.sqlite")
+    ts_map = sm.point_timeseries_map(model_path)
+    table = sm.RULE_SHAPE_TABLE["FC1"]
+    required = list(
+        next(r for r in load_catalog()["rules"] if r["id"] == "FC1").get("required_roles") or []
+    )
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    sm.duckdb_attach_sqlite_readonly(con, db_path)
+    assessment = sm.duckdb_fc1_shifty_assessment(con, table, required, ts_map, {})
+    con.close()
+    full = sm.equip_focus_iri("ahu-fc1-full")
+    row = next(r for r in assessment if r["equipment_id"] == full)
+    assert row["assessment"] == "NOT_ASSESSED"
+    assert row["fault_hours"] is None
 
 
 def test_duckdb_fc1_end_to_end_from_shifty_bindings(tmp_path):
@@ -270,10 +332,14 @@ def test_duckdb_fc1_end_to_end_from_shifty_bindings(tmp_path):
 
     con = duckdb.connect()
     sm.duckdb_install_pack_helpers(con)
-    con.execute(f"ATTACH '{db_path}' AS shy (TYPE sqlite, READ_ONLY)")
+    sm.duckdb_attach_sqlite_readonly(con, db_path)
     with pytest.raises(duckdb.CatalogException):
         sm.duckdb_binding_rows_from_attached_shy(con, table, required, ts_map, shy_catalog="not_attached")
     assessment = sm.duckdb_fc1_shifty_assessment(con, table, required, ts_map, series)
+    hist_after_shy = sm.duckdb_history_equipment_ids(con)
+    full_iri = sm.equip_focus_iri("ahu-fc1-full")
+    assert full_iri in hist_after_shy
+    assert sm.equip_focus_iri("ahu-fc1-sensors-only") not in hist_after_shy
     sm.duckdb_load_history_from_bindings(con, catalog_rows, series)
     baseline = sm.duckdb_fc1_fault_hours(con)
     con.close()
