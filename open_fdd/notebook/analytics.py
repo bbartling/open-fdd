@@ -22,11 +22,11 @@ TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
     "motor_weekly_runtime": ("open_fdd.analytics.core", ("_is_on", "_weekly_run_hours_by_week")),
     "mech_cooling_oat_bins": (
         "open_fdd.analytics.core",
-        ("_is_on", "_above_threshold", "_running_interval_seconds", "_seconds_in_oat_bins_si"),
+        ("_mech_mask_durations", "_mech_oat_run_seconds_si", "_seconds_in_oat_bins_si"),
     ),
     "zone_satisfied_fraction": (
         "open_fdd.analytics.sql_zone_fraction",
-        ("min_valid_zones", "_zone_valid_satisfied_counts"),
+        ("min_valid_zones", "_zone_valid_satisfied_counts", "_zone_satisfied_fraction_values"),
     ),
 }
 

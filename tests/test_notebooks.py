@@ -182,6 +182,45 @@ def test_textbook_analytics_pandas_source_parses():
         ast.parse(str(nb.analytics(name).pandas_source))
 
 
+def test_textbook_mech_pandas_helpers_on_bin_runtime_path():
+    import pandas as pd
+
+    from open_fdd.analytics.core import (
+        _bin_runtime_rows,
+        _mech_mask_durations,
+        _mech_oat_run_seconds_si,
+        _seconds_in_oat_bins_si,
+    )
+
+    idx = pd.date_range("2024-01-01", periods=4, freq="5min", tz="UTC")
+    mask = pd.Series([True, True, False, True], index=idx)
+    oat = pd.Series([10.0, 12.0, 11.0, 14.0], index=idx)
+    durs, on = _mech_mask_durations(mask, 300.0)
+    oat_c, sec = _mech_oat_run_seconds_si(durs, on, oat, oat_needs_f_to_c=False)
+    assert sec.size > 0
+    assert _seconds_in_oat_bins_si(oat_c, sec)
+    rows = _bin_runtime_rows(
+        equipment_id="eq1",
+        source="eq1 (proof)",
+        source_kind="proof",
+        series_kind="individual_device",
+        series_id="eq1",
+        oat=oat,
+        mask=mask,
+        nominal_seconds=300.0,
+        bin_width_f=5.0,
+        unit_system="metric",
+    )
+    assert rows and sum(r["runtime_hours"] for r in rows) > 0
+
+
+def test_textbook_zone_pandas_source_shows_coverage_fraction():
+    from open_fdd import notebook as nb
+
+    src = str(nb.analytics("zone_satisfied_fraction").pandas_source)
+    assert "np.where" in src and "min_valid" in src
+
+
 def test_textbook_zone_pandas_helpers_match_reference():
     import numpy as np
     import pandas as pd
@@ -197,7 +236,9 @@ def test_textbook_zone_pandas_helpers_match_reference():
     ref = zone_satisfied_fraction_pandas(samples, grid, 20.0, 24.0, max_gap_seconds=3600, n_zones=2)
     t, n_valid, n_sat = _zone_valid_satisfied_counts(samples, grid, 20.0, 24.0, 3600)
     min_v = min_valid_zones(2, 0.5)
-    frac = np.where(n_valid >= min_v, n_sat / np.maximum(n_valid, 1), np.nan)
+    from open_fdd.analytics.sql_zone_fraction import _zone_satisfied_fraction_values
+
+    frac = _zone_satisfied_fraction_values(n_valid, n_sat, min_v)
     assert (ref["n_valid"].to_numpy() == n_valid).all()
     assert (ref["zone_satisfied_fraction"].to_numpy() == frac).all()
     stale = zone_satisfied_fraction_pandas([("z1", 0, 22.0)], [4_000_000], 20.0, 24.0, n_zones=1)

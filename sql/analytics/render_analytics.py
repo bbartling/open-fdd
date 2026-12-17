@@ -22,7 +22,8 @@ LOADER_FILES = (
     "mech_bins_tier_setup.sql",
     "mech_bins_tier_grid.sql",
     "mech_bins_oat_binned.sql",
-    "mech_bins_final_select.sql",
+    "mech_bins_output_metrics.sql",
+    "mech_bins_output_from.sql",
 )
 
 

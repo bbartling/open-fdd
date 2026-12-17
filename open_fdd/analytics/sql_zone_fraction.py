@@ -115,6 +115,16 @@ def _zone_valid_satisfied_counts(
     return t, n_valid, n_sat
 
 
+def _zone_satisfied_fraction_values(
+    n_valid: np.ndarray,
+    n_sat: np.ndarray,
+    min_valid: int,
+) -> np.ndarray:
+    """Fraction in [0, 1] when enough valid zones; otherwise missing (never 0 or 1 by default)."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(n_valid >= min_valid, n_sat / np.maximum(n_valid, 1), np.nan)
+
+
 def zone_satisfied_fraction_pandas(
     samples: Iterable[tuple] | pd.DataFrame,
     grid: Iterable[int],
@@ -127,8 +137,7 @@ def zone_satisfied_fraction_pandas(
     """The reference: columns :data:`COLUMNS`, one row per grid timestamp (sorted, duplicates kept once)."""
     min_valid = min_valid_zones(n_zones, min_valid_share)
     t, n_valid, n_sat = _zone_valid_satisfied_counts(samples, grid, lo, hi, max_gap_seconds)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        frac = np.where(n_valid >= min_valid, n_sat / np.maximum(n_valid, 1), np.nan)
+    frac = _zone_satisfied_fraction_values(n_valid, n_sat, min_valid)
     out = pd.DataFrame({"t_ms": t, "n_valid": n_valid, "n_satisfied": n_sat, "zone_satisfied_fraction": frac})
     out["zone_satisfied_fraction"] = pd.Series([float(f) if n >= min_valid else None for f, n in zip(frac, n_valid)], dtype=object, index=out.index)
     return out
