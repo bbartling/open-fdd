@@ -31,7 +31,7 @@
   },
   "CHW-1": {
    "file": "chw1_low_dt.sql",
-   "sql": "-- CHW-1: Low chilled-water delta-T\nWITH {{> textbook_chw1_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN supply_chilled_water_temperature IS NULL OR return_chilled_water_temperature IS NULL THEN 0\n      WHEN proof_on IS NULL THEN 0\n      WHEN proof_on = 0 THEN 0\n      WHEN startup_ok = 0 THEN 0\n      WHEN (return_chilled_water_temperature - supply_chilled_water_temperature) < {{MIN_DT}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM started\n),\n{{> textbook_confirm_tail}}\n{{> output_gated}}"
+   "sql": "-- CHW-1: Low chilled-water delta-T\nWITH {{> textbook_chw1_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN supply_chilled_water_temperature IS NULL OR return_chilled_water_temperature IS NULL THEN 0\n      WHEN proof_on IS NULL THEN 0\n      WHEN proof_on = 0 THEN 0\n      WHEN startup_ok = 0 THEN 0\n      WHEN (return_chilled_water_temperature - supply_chilled_water_temperature) < {{MIN_DT}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM started\n),\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
   },
   "CHW-2": {
    "file": "chw2_dp_low.sql",
@@ -75,7 +75,7 @@
   },
   "ECON-1": {
    "file": "econ1_stuck_closed.sql",
-   "sql": "-- ECON-1: Economizer stuck closed\nWITH {{> textbook_econ1_operating}},\nbase AS (\n  SELECT\n    operating_status,\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN startup_ok = 0 THEN 0\n      WHEN outdoor_air_intake_damper_position_command IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL\n       AND CAST(outdoor_air_intake_damper_position_command AS DOUBLE PRECISION) < {{ECON1_DAMPER_MAX}}\n       AND CAST(outdoor_air_intake_temperature AS DOUBLE PRECISION) > {{ECON1_OAT_MIN}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM started\n),\n{{> textbook_confirm_tail}}\n{{> output_gated}}"
+   "sql": "-- ECON-1: Economizer stuck closed\nWITH {{> textbook_econ1_operating}},\nbase AS (\n  SELECT\n    operating_status,\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN startup_ok = 0 THEN 0\n      WHEN outdoor_air_intake_damper_position_command IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL\n       AND CAST(outdoor_air_intake_damper_position_command AS DOUBLE PRECISION) < {{ECON1_DAMPER_MAX}}\n       AND CAST(outdoor_air_intake_temperature AS DOUBLE PRECISION) > {{ECON1_OAT_MIN}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM started\n),\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
   },
   "ECON-2": {
    "file": "economizer_fault.sql",
@@ -159,7 +159,7 @@
   },
   "FC7": {
    "file": "fc7_sat_low_heating.sql",
-   "sql": "-- FC7: SAT low while heating valve full\nWITH {{> textbook_fc7_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN startup_ok = 0 THEN 0\n      WHEN discharge_air_temperature IS NOT NULL AND discharge_air_temperature_setpoint IS NOT NULL\n       AND discharge_air_temperature < discharge_air_temperature_setpoint - {{EPS_SAT}} AND heating_valve_position_command >= {{HTG_FULL_MIN}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM started\n),\n{{> textbook_confirm_tail}}\n,\n{{> output_gated_cov}}"
+   "sql": "-- FC7: SAT low while heating valve full\nWITH {{> textbook_fc7_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN startup_ok = 0 THEN 0\n      WHEN discharge_air_temperature IS NOT NULL AND discharge_air_temperature_setpoint IS NOT NULL\n       AND discharge_air_temperature < discharge_air_temperature_setpoint - {{EPS_SAT}} AND heating_valve_position_command >= {{HTG_FULL_MIN}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM started\n),\n{{> textbook_confirm_tail}}\n,\n{{> output_gated_cov}}\n"
   },
   "FC8": {
    "file": "fc8_sat_mat_econ.sql",
