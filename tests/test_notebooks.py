@@ -173,6 +173,38 @@ def test_textbook_pilot_algorithm_sql_keeps_authored_includes():
         assert "textbook_plumbing" not in py, rid
 
 
+def test_textbook_analytics_pandas_source_parses():
+    import ast
+
+    from open_fdd import notebook as nb
+
+    for name in ("zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"):
+        ast.parse(str(nb.analytics(name).pandas_source))
+
+
+def test_textbook_zone_pandas_helpers_match_reference():
+    import numpy as np
+    import pandas as pd
+
+    from open_fdd.analytics.sql_zone_fraction import (
+        _zone_valid_satisfied_counts,
+        min_valid_zones,
+        zone_satisfied_fraction_pandas,
+    )
+
+    grid = [1000, 2000, 3000]
+    samples = [("z1", 500, 21.0), ("z1", 1500, 23.0), ("z2", 500, 30.0)]
+    ref = zone_satisfied_fraction_pandas(samples, grid, 20.0, 24.0, max_gap_seconds=3600, n_zones=2)
+    t, n_valid, n_sat = _zone_valid_satisfied_counts(samples, grid, 20.0, 24.0, 3600)
+    min_v = min_valid_zones(2, 0.5)
+    frac = np.where(n_valid >= min_v, n_sat / np.maximum(n_valid, 1), np.nan)
+    assert (ref["n_valid"].to_numpy() == n_valid).all()
+    assert (ref["zone_satisfied_fraction"].to_numpy() == frac).all()
+    stale = zone_satisfied_fraction_pandas([("z1", 0, 22.0)], [4_000_000], 20.0, 24.0, n_zones=1)
+    assert stale["n_valid"].iloc[0] == 0
+    assert pd.isna(stale["zone_satisfied_fraction"].iloc[0])
+
+
 def test_generated_analytics_notebook_textbook_appendix(gen):
     """Analytics parity notebook: three textbook pilots get collapsed expanded SQL after res.plot()."""
     textbook = {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}

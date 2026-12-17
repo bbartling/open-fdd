@@ -184,7 +184,8 @@ def main() -> None:
         src = _git_show(f"sql/fdd/postgres/rules/{rule}")
         doc["fault"][rule] = _fault_lines(rule, src)
     for name in ANALYTICS:
-        src = _git_show(f"sql/analytics/{name}")
+        # Analytics pilots are authored on the branch; pin expanded output from the checkout.
+        src = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
         doc["analytics"][name] = _analytics_lines(name, src, sha)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")

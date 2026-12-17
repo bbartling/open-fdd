@@ -795,6 +795,24 @@ def discover_plant_motor_series(
     return found
 
 
+def _weekly_run_hours_by_week(
+    on: pd.Series,
+    idx: pd.DatetimeIndex,
+    poll: float,
+    week_starts,
+) -> pd.Series:
+    """Sum motor run hours per week key (intervals with 0 < dt <= 3600 s, on above 5 %)."""
+    dur = interval_durations(
+        idx, nominal_seconds=poll, max_gap_seconds=ELAPSED_MAX_GAP_SECONDS, preserve_row_order=True
+    )
+    dur.index = idx
+    hours = on.astype(float) * (dur / 3600.0)
+    hours.index = idx
+    keys = _week_keys(idx, week_starts)
+    keep = keys.notna().to_numpy()
+    return hours[keep].groupby(keys[keep].to_numpy()).sum()
+
+
 def motor_run_hours_weekly(
     frames: dict[str, pd.DataFrame],
     role_map: dict,
@@ -870,15 +888,16 @@ def motor_run_hours_weekly(
             idx = on.index
         if not isinstance(idx, pd.DatetimeIndex) or len(on) == 0:
             continue
+        eq_week_starts = _per_equipment(week_starts, eq_id)
+        weekly = _weekly_run_hours_by_week(on, idx, poll, eq_week_starts)
+        keys = _week_keys(idx, eq_week_starts)
+        keep = keys.notna().to_numpy()
         dur = interval_durations(
             idx, nominal_seconds=poll, max_gap_seconds=ELAPSED_MAX_GAP_SECONDS, preserve_row_order=True
         )
         dur.index = idx
-        hours = on * (dur / 3600.0)
+        hours = on.astype(float) * (dur / 3600.0)
         hours.index = idx
-        keys = _week_keys(idx, _per_equipment(week_starts, eq_id))
-        keep = keys.notna().to_numpy()
-        weekly = hours[keep].groupby(keys[keep].to_numpy()).sum()
         oat = oat_by_eq.get(eq_id)
         weekly_oat = None
         if oat is not None:
@@ -1626,6 +1645,32 @@ def _mech_oat_sql_bin(oat_c: float) -> tuple[int, str]:
         if oat_c < edges[idx]:
             return idx, labels[idx]
     return len(edges), labels[-1]
+
+
+def _seconds_in_oat_bins_si(oat_c: np.ndarray, seconds: np.ndarray) -> dict[int, float]:
+    """Sum interval seconds into SI OAT bucket indices (edges from MECH_OAT_BIN_EDGES_C)."""
+    tmp = pd.DataFrame(
+        {
+            "bin_start": [_mech_oat_sql_bin(float(v))[0] for v in oat_c],
+            "seconds": seconds,
+        }
+    )
+    grouped = tmp.groupby("bin_start", sort=False)["seconds"].sum()
+    return {int(k): float(v) for k, v in grouped.items()}
+
+
+def _running_interval_seconds(
+    mask: pd.Series,
+    nominal_seconds: float,
+) -> tuple[pd.Series, pd.Series]:
+    """Interval durations (max gap 3600 s) only while ``mask`` is true."""
+    aligned_mask = mask.groupby(level=0).max().sort_index().fillna(False).astype(bool)
+    durations = interval_durations(
+        aligned_mask.index, nominal_seconds=nominal_seconds, max_gap_seconds=ELAPSED_MAX_GAP_SECONDS
+    )
+    on = aligned_mask.reindex(durations.index).fillna(False).astype(bool)
+    usable = on & (durations > 0)
+    return durations[usable], on[usable]
 
 
 def _bin_runtime_rows(

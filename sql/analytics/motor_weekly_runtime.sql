@@ -1,18 +1,18 @@
--- Weekly motor run hours: on_ms counts samples with normalized command/status > 5% and valid interval.
+-- Weekly motor run hours: normalized > 5%, valid dt_ms <= max_gap.
 WITH {{> mwr_src_chosen_series}},
 {{> mwr_week_occ_slots}},
-{{> mwr_counted_on_ms}},
+{{> mwr_aligned_intervals}},
+counted AS (
+  SELECT equipment_id, role, family, t, week_ms, occ_flag,
+         CASE WHEN (CASE WHEN value > 1.5 THEN value / 100.0 ELSE value END) > 0.05
+              AND dt_ms > 0 AND dt_ms <= {max_gap_ms} THEN dt_ms ELSE 0 END AS on_ms
+  FROM aligned
+),
 {{> mwr_oat_carry}},
 weekly AS (
-SELECT equipment_id,
-       role AS signal,
-       family AS motor_family,
-       week_ms AS week_start_ms,
+SELECT equipment_id, role AS signal, family AS motor_family, week_ms AS week_start_ms,
        SUM(on_ms) / 3600000.0 AS run_hours,
-       COUNT(*) AS n_samples,
-       CASE WHEN MAX(t) - MIN(t) < 518400000 THEN 1 ELSE 0 END AS partial_week,
-       AVG(CASE WHEN on_ms > 0 AND oat IS NOT NULL AND t - oat_t <= {max_gap_ms} THEN oat END) AS avg_oat_c,
-       CASE WHEN {use_occ} = 1 THEN SUM(CASE WHEN occ_flag = 1 THEN on_ms ELSE 0 END) / 3600000.0 END AS in_hours
+{{> mwr_weekly_extra_metrics}}
 {{> mwr_weekly_from_carried}}
 ),
 {{> mwr_weekly_capped}}

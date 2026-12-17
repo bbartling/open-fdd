@@ -1,18 +1,20 @@
--- Mechanical cooling run hours by outdoor-air bin (on_flag and thresholds in expanded fragments).
-WITH {{> mech_bins_plumbing}},
-{{> mech_bins_dur_ms}},
-{{> mech_bins_oat_binned}},
-{{> mech_bins_binned}}
-SELECT b.equipment_id,
-       c.tier,
-       a.alt,
-       b.bin,
-       SUM(b.d_ms) AS on_ms,
-       MAX(v.valid_ms) AS valid_ms,
-       MAX(v.span_ms) AS span_ms
-FROM binned b
-JOIN chosen c ON c.equipment_id = b.equipment_id
-JOIN alt_pick a ON a.equipment_id = c.equipment_id AND a.tier = c.tier
-JOIN coverage v ON v.equipment_id = b.equipment_id
-GROUP BY b.equipment_id, c.tier, a.alt, b.bin
-ORDER BY b.equipment_id, b.bin
+-- Mechanical cooling OAT bins: proof > 5% or thr, run d_ms, bin sum.
+WITH {{> mech_bins_tier_setup}},
+point_on AS (
+  SELECT p.equipment_id, p.tier, w.t,
+         CASE WHEN p.kind = 'on'
+           THEN CASE WHEN (CASE WHEN w.value > 1.5 THEN w.value / 100.0 ELSE w.value END) > 0.05 THEN 1 ELSE 0 END
+           ELSE CASE WHEN w.value > p.thr THEN 1 ELSE 0 END END AS on_flag
+  FROM tier_points p JOIN win w ON w.point_key = p.point_key
+),
+{{> mech_bins_tier_grid}},
+dur AS (
+  SELECT equipment_id, t, on_flag,
+         CASE WHEN dt_ms > 0 AND dt_ms <= {max_gap_ms} THEN dt_ms ELSE 0 END AS d_ms
+  FROM grid
+), {{> mech_bins_oat_binned}},
+binned AS (
+  SELECT equipment_id, d_ms, CASE {bin_cases} END AS bin FROM oat_carried
+  WHERE src = 2 AND oat IS NOT NULL AND t - oat_t <= {max_gap_ms}
+)
+{{> mech_bins_final_select}}

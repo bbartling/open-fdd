@@ -17,10 +17,18 @@ from open_fdd.notebook import _data, style as st_
 from open_fdd.notebook.data import Data, current
 from open_fdd.notebook.rules import Source
 
-#: query -> the pandas twin ``module:function`` (``tests/parity/coverage.json`` lists the same; a test compares them)
-TEXTBOOK_ANALYTICS_PANDAS = frozenset(
-    {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
-)
+#: Textbook analytics pilots: notebook ``pandas_source`` shows these real helpers (not the full twin).
+TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "motor_weekly_runtime": ("open_fdd.analytics.core", ("_is_on", "_weekly_run_hours_by_week")),
+    "mech_cooling_oat_bins": (
+        "open_fdd.analytics.core",
+        ("_is_on", "_above_threshold", "_running_interval_seconds", "_seconds_in_oat_bins_si"),
+    ),
+    "zone_satisfied_fraction": (
+        "open_fdd.analytics.sql_zone_fraction",
+        ("min_valid_zones", "_zone_valid_satisfied_counts"),
+    ),
+}
 
 TWINS = {
     "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
@@ -123,10 +131,12 @@ class Analytic:
 
     @property
     def pandas_source(self) -> Source:
-        if self.name in TEXTBOOK_ANALYTICS_PANDAS:
-            from open_fdd.analytics.textbook_notebook_pandas import TEXTBOOK_PANDAS_SOURCE
-
-            return Source(TEXTBOOK_PANDAS_SOURCE[self.name], "python")
+        spec = TEXTBOOK_ANALYTICS_PANDAS.get(self.name)
+        if spec is not None:
+            mod_name, names = spec
+            mod = importlib.import_module(mod_name)
+            text = "\n\n".join(inspect.getsource(getattr(mod, fn)) for fn in names)
+            return Source(text, "python")
         return Source(inspect.getsource(self.pandas), "python")
 
     def compare(self, data=None) -> "AnalyticResult":
