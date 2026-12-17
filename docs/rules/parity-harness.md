@@ -68,7 +68,8 @@ Each tier fails on unexpected disagreement under the pinned known-difference pol
 | Tier | Data | When | Workflow / job |
 | --- | --- | --- | --- |
 | PR | unit-level parity tests (Node DuckDB, Parquet through DuckDB) | every PR | `parity.yml` / `pandas oracle vs SQL pack` (required on `master`) |
-| PR | 2x3 `basic` and `edge`, three-way | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
+| PR | 2x3 `basic` and `edge`, three-way (`stress.py --sparql`); SPARQL pytest on 2×1 `basic` only | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
+| Large | SPARQL pytest slow tier (`test_sparql_parity_slow.py`, 11 cases; `OPENFDD_SPARQL_PARITY_SLOW=1`) | `parity-stress.yml`, 4×3 basic seed 0 (beside `test_inject_profile.py`) | `parity-stress.yml` |
 | PR | 2x3, standalone PostgreSQL | same as SPARQL-client | `parity.yml` / `standalone PostgreSQL parity (no Timescale)` |
 | Large | 4x3 and 8x7, `basic` and `edge`, three-way (Parquet too) and standalone PostgreSQL | nightly on `master` and the newest-updated `release/*` branch on origin; every pull request into `master`; before each release (`workflow_dispatch`) | `parity-stress.yml` |
 | Speed | per-rule time at 16x28 and 32x28 on Python DuckDB, Parquet and PostgreSQL (`tests/parity/bench.py`); regression diff vs last weekly artifact | weekly; on demand | `sql-bench.yml` (report, not a gate) |
