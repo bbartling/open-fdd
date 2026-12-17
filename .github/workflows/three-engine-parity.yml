@@ -42,6 +42,9 @@ jobs:
         run: python -m pytest tests/parity/test_three_engine_inventory.py -q
 
       - name: FDD + analytics stress (2x3 basic and edge)
+        env:
+          OPENFDD_THREE_ENGINE_STRICT: "1"
         run: |
-          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile basic --analytics
-          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile edge --analytics
+          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile basic --analytics --out /tmp/stress-basic.json
+          python tests/parity/stress.py --engines duckdb-py,datafusion --equips 2 --days 3 --profile edge --analytics --out /tmp/stress-edge.json
+          python3 scripts/parity/three_engine_stress_check.py /tmp/stress-basic.json /tmp/stress-edge.json

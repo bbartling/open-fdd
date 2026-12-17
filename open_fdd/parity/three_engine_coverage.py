@@ -31,9 +31,18 @@ class CoverageCounts:
     analytics_executed: int
     analytics_total: int
     analytics_parity: int
+    rules_compared_pandas: int | None = None
+    rules_matched_pandas: int | None = None
+    rules_sql_cross_matched: int | None = None
 
     def rules_line(self) -> str:
-        return f"{self.rules_parity}/{self.rules_total} rules (executed {self.rules_executed}/{self.rules_total})"
+        base = f"executed {self.rules_executed}/{self.rules_total}"
+        if self.rules_sql_cross_matched is not None:
+            base += f"; SQL cross-engine matched {self.rules_sql_cross_matched}/{self.rules_total}"
+        if self.rules_compared_pandas is not None:
+            m = self.rules_matched_pandas if self.rules_matched_pandas is not None else self.rules_parity
+            base += f"; pandas compared {self.rules_compared_pandas}, matched {m}"
+        return base
 
     def analytics_line(self) -> str:
         return (
@@ -44,7 +53,7 @@ class CoverageCounts:
     def summary_markdown(self) -> str:
         return (
             f"**Parity coverage (pandas == DuckDB == DataFusion):** "
-            f"{self.rules_line()}; {self.analytics_line()}."
+            f"rules ({self.rules_line()}); {self.analytics_line()}."
         )
 
 

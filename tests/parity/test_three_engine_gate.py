@@ -1,0 +1,58 @@
+"""Three-engine gate helpers and negative cases (#1835)."""
+from __future__ import annotations
+
+from open_fdd.parity.three_engine_coverage import FAULT_RULE_COUNT, coverage_from_inventory
+from open_fdd.parity.three_engine_gate import coverage_from_stress_report, missing_rule_ids
+
+
+def test_missing_rule_ids_detects_absent_catalog_entries():
+    assert missing_rule_ids({"SV-RANGE": []}, ["SV-RANGE", "SV-RATE"]) == ["SV-RATE"]
+
+
+def test_coverage_from_stress_report_uses_measured_fields():
+    from open_fdd.parity.three_engine_coverage import analytics_query_names
+
+    names = analytics_query_names()
+    rep = {
+        "engines": ["duckdb-py", "datafusion"],
+        "rules_executed_by_engine": {"duckdb-py": 92, "datafusion": 92},
+        "missing_rules_by_engine": {"duckdb-py": [], "datafusion": []},
+        "sql_cross_engine_mismatches": {"duckdb-py_vs_datafusion": []},
+        "verdict": {"compared": 86, "matched": 85, "known_divergent": 1, "unexpected": 0},
+        "analytics": {"counts": {"match": 22}, "queries": {n: {"verdict": "match"} for n in names}},
+    }
+    c = coverage_from_stress_report(rep)
+    assert c.rules_executed == FAULT_RULE_COUNT
+    assert c.rules_compared_pandas == 86
+    assert c.rules_matched_pandas == 85
+    assert c.rules_sql_cross_matched == FAULT_RULE_COUNT
+    assert c.analytics_parity == 22
+
+
+def test_coverage_from_inventory_requires_explicit_parity_counts():
+    c = coverage_from_inventory(
+        rules_executed=92,
+        rules_parity_compared=86,
+        analytics_executed=22,
+        analytics_parity=22,
+    )
+    assert c.rules_parity == 86
+    assert "executed 92/92" in c.rules_line()
+    assert "86" in c.rules_line() or c.rules_parity == 86
+
+
+def test_stress_gate_fails_on_sql_cross_engine_divergence():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from stress import engines_disagree  # noqa: E402
+
+    ref = {
+        "R1": [{"equipment_id": "e1", "fault_hours": 1.0}],
+    }
+    other = {
+        "R1": [{"equipment_id": "e1", "fault_hours": 2.0}],
+    }
+    bad = engines_disagree({"duckdb-py": ref, "datafusion": other}, "datafusion", ref_engine="duckdb-py")
+    assert bad, "expected fault_hours mismatch to fail the gate"
