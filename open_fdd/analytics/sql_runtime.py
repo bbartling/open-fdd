@@ -27,9 +27,7 @@ TS_MS = {
     "duckdb": "epoch_ms(s.ts)",
     "postgres": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
     "timescale": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
-    "datafusion": (
-        "CAST(date_part('epoch', s.ts) AS BIGINT) * 1000 + CAST(date_part('millisecond', s.ts) AS BIGINT)"
-    ),
+    "datafusion": "CAST(ROUND(EXTRACT(EPOCH FROM s.ts) * 1000) AS BIGINT)",
 }
 
 #: Motor roles (sql/analytics/motor_roles.json, 223P names): the pandas analytics roles are the same names.

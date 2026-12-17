@@ -153,30 +153,41 @@ def _outside_string_index(sql: str, pos: int) -> bool:
     return not in_str
 
 
-def _find_exists_keyword(sql: str, *, negated: bool) -> re.Match[str] | None:
+def _find_exists_keyword(sql: str, *, negated: bool, start: int = 0) -> re.Match[str] | None:
     """Locate the next executable EXISTS / NOT EXISTS (not inside string literals)."""
-    key = "NOT EXISTS" if negated else "EXISTS"
     if negated:
         pattern = re.compile(r"\bNOT\s+EXISTS\s*\(", re.IGNORECASE)
     else:
         pattern = re.compile(r"(?<![A-Za-z0-9_])EXISTS\s*\(", re.IGNORECASE)
-    for m in pattern.finditer(sql):
+    for m in pattern.finditer(sql, start):
         if _outside_string_index(sql, m.start()) and _outside_string_index(sql, m.end() - 1):
             return m
     return None
 
 
+# zone_comfort.sql: DataFusion 55 plans this EXISTS; COUNT scalar subqueries do not execute.
+_ZONE_OCCUPIED_SEMIJOIN = re.compile(
+    r"SELECT\s+1\s+FROM\s+occupied\s+o\s+WHERE\s+src\.t\s*>=\s*o\.start_ms\s+AND\s+src\.t\s*<\s*o\.end_ms",
+    re.IGNORECASE,
+)
+
+
 def _replace_exists_once(sql: str, *, negated: bool) -> tuple[str, bool]:
-    m = _find_exists_keyword(sql, negated=negated)
-    if not m:
-        return sql, False
-    open_paren = m.end() - 1
-    close_paren = _balanced_close(sql, open_paren)
-    inner = sql[open_paren + 1 : close_paren].strip()
-    inner = re.sub(r"^\s*SELECT\s+1\b", "SELECT COUNT(*)", inner, count=1, flags=re.IGNORECASE)
-    scalar = f"({inner})"
-    repl = f"({scalar} = 0)" if negated else f"({scalar} > 0)"
-    return sql[: m.start()] + repl + sql[close_paren +  1 :], True
+    start = 0
+    while True:
+        m = _find_exists_keyword(sql, negated=negated, start=start)
+        if not m:
+            return sql, False
+        open_paren = m.end() - 1
+        close_paren = _balanced_close(sql, open_paren)
+        inner = sql[open_paren + 1 : close_paren].strip()
+        if not negated and _ZONE_OCCUPIED_SEMIJOIN.search(inner):
+            start = close_paren + 1
+            continue
+        inner = re.sub(r"^\s*SELECT\s+1\b", "SELECT COUNT(*)", inner, count=1, flags=re.IGNORECASE)
+        scalar = f"({inner})"
+        repl = f"({scalar} = 0)" if negated else f"({scalar} > 0)"
+        return sql[: m.start()] + repl + sql[close_paren + 1 :], True
 
 
 def rewrite_exists_to_count(sql: str) -> str:
@@ -217,30 +228,6 @@ _MOTOR_ON_MS = re.compile(
     r"AND x\.dt_ms > 0 AND x\.dt_ms <= (\d+)\s+THEN x\.dt_ms ELSE 0 END AS on_ms",
     re.IGNORECASE,
 )
-
-_ZONE_OCC_EXISTS = re.compile(
-    r"occ AS \(\s*SELECT point_key, equipment_id, role, value\s+FROM src\s+"
-    r"WHERE EXISTS \(SELECT 1 FROM occupied o WHERE src\.t >= o\.start_ms AND src\.t < o\.end_ms\)"
-    r"(?P<window>(?:\s+AND\s+t\s+>=\s+\d+)?(?:\s+AND\s+t\s+<\s+\d+)?)\s*\)",
-    re.IGNORECASE | re.DOTALL,
-)
-
-_ZONE_OCC_COUNT = re.compile(
-    r"occ AS \(\s*SELECT point_key, equipment_id, role, value\s+FROM src\s+"
-    r"WHERE \(\(SELECT COUNT\(\*\) FROM occupied o WHERE src\.t >= o\.start_ms AND src\.t < o\.end_ms\) > 0\)"
-    r"(?P<window>(?:\s+AND\s+t\s+>=\s+\d+)?(?:\s+AND\s+t\s+<\s+\d+)?)\s*\)",
-    re.IGNORECASE | re.DOTALL,
-)
-
-
-def _zone_occ_count_cte(window: str) -> str:
-    return (
-        "occ AS (\n  SELECT point_key, equipment_id, role, value\n"
-        "  FROM src\n"
-        f"  WHERE ((SELECT COUNT(*) FROM occupied o "
-        f"WHERE src.t >= o.start_ms AND src.t < o.end_ms) > 0){window}\n)"
-    )
-
 
 def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
     """Correlated scalars in analytics templates that DataFusion 55 cannot plan yet."""
@@ -286,10 +273,6 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
         r"THEN CAST(COALESCE(x.dt_ms, 0.0) AS DOUBLE) ELSE CAST(0.0 AS DOUBLE) END AS on_ms",
         sql,
     )
-    m = _ZONE_OCC_EXISTS.search(sql)
-    if m:
-        window = m.group("window") or ""
-        sql = sql[: m.start()] + _zone_occ_count_cte(window) + sql[m.end() :]
     return sql
 
 

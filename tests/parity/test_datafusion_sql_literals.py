@@ -10,10 +10,7 @@ def test_exists_inside_string_literal_is_unchanged():
 
 
 def test_executable_exists_still_rewritten():
-    sql = (
-        "SELECT 1 FROM src WHERE EXISTS (SELECT 1 FROM occupied o "
-        "WHERE src.t >= o.start_ms AND src.t < o.end_ms)"
-    )
+    sql = "SELECT 1 FROM motor m WHERE EXISTS (SELECT 1 FROM run_proof p WHERE p.id = m.id)"
     out = rewrite_exists_to_count(sql)
     assert "EXISTS" not in out
     assert "COUNT(*)" in out
@@ -32,6 +29,6 @@ occ AS (
 )
 SELECT * FROM occ"""
     out = prepare_rule_sql_for_datafusion(sql)
-    assert "> 0) AND t >= 500 AND t < 2000\n)" in out
-    assert "DISTINCT" not in out
-    assert "EXISTS" not in out
+    assert "EXISTS (SELECT 1 FROM occupied o WHERE src.t >= o.start_ms AND src.t < o.end_ms)" in out
+    assert "AND t >= 500 AND t < 2000" in out
+    assert "COUNT(*) FROM occupied" not in out
