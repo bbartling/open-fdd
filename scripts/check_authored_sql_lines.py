@@ -228,8 +228,14 @@ def _line_check(
     if not skip_line_budget:
         n = authored_line_count(path)
         if item_id in pending_lines:
-            if n > int(pending_lines[item_id]):
-                errors.append(f"{item_id} ({fname}): authored lines {n} exceeds grandfather ceiling {pending_lines[item_id]}")
+            ceiling = int(pending_lines[item_id])
+            if n > ceiling:
+                errors.append(f"{item_id} ({fname}): authored lines {n} exceeds grandfather ceiling {ceiling}")
+            elif n != ceiling:
+                errors.append(
+                    f"{item_id} ({fname}): pending_lines ceiling {ceiling} must equal live authored lines {n} "
+                    "(cannot inflate grandfather ceiling above current file; shrink SQL and --write-manifest)"
+                )
         elif n < AUTHORED_MIN or n > AUTHORED_MAX:
             errors.append(
                 f"{item_id} ({fname}): authored SQL must be {AUTHORED_MIN}–{AUTHORED_MAX} lines (got {n}); "

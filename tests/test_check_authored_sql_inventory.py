@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -67,6 +68,40 @@ def test_pending_line_ceiling_enforced(cas, tmp_path, monkeypatch):
     assert any("exceeds grandfather ceiling" in e for e in errors)
 
 
+def test_inflated_pending_ceiling_fails_even_below_cap(cas, tmp_path, monkeypatch):
+    """Ceiling must equal live line count (Codex: 41 -> 141 in manifest with 41-line file)."""
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    lines = [f"-- line {i}\n" for i in range(15)]
+    lines.append("WITH x AS (SELECT 1 AS raw_fault FROM history)\nSELECT * FROM x;\n")
+    (rules / "bad.sql").write_text("".join(lines), encoding="utf-8")
+    reg = tmp_path / "registry.yaml"
+    reg.write_text("rules:\n- rule_id: BAD-1\n  sql_file: bad.sql\n", encoding="utf-8")
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "fdd": {"pending_lines": {"BAD-1": 141}, "pending_structure": {}},
+                "analytics": {"pending_lines": {}, "pending_structure": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "RULES_DIR", rules)
+    monkeypatch.setattr(cas, "REGISTRY", reg)
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "AUTHORED_JSON", tmp_path / "missing.json")
+    monkeypatch.setattr(cas, "ANALYTICS_DIR", tmp_path / "empty_analytics")
+    (tmp_path / "empty_analytics").mkdir()
+    monkeypatch.setattr(cas, "_load_analytics", lambda: {})
+    monkeypatch.setattr(cas, "_load_registry", lambda: {"BAD-1": "bad.sql"})
+    monkeypatch.setattr(cas, "_manifest_base_ref", lambda: None)
+    errors: list[str] = []
+    cas._check_inventory(errors)
+    assert any("must equal live authored lines" in e for e in errors), errors
+
+
 def test_structure_baseline_rejects_new_violation(cas):
     """Grandfathered structure allows only baselined violations, not new ones (Codex)."""
     pending = {"anomaly_series_coverage": []}
@@ -78,6 +113,14 @@ def test_structure_baseline_rejects_new_violation(cas):
         "anomaly_series_coverage", "anomaly_series_coverage.sql", dirty, pending
     )
     assert errors and any("dev/PR" in e for e in errors), errors
+    path = ROOT / "sql/analytics/anomaly_series_coverage.sql"
+    if path.is_file():
+        real = path.read_text(encoding="utf-8")
+        swapped = re.sub(r"^--[^\n]*\n", "-- PR #1234\n", real, count=1)
+        gate = cas._structure_gate_errors(
+            "anomaly_series_coverage", path.name, swapped, {"anomaly_series_coverage": []}
+        )
+        assert gate and any("dev/PR" in e for e in gate), gate
 
 
 def test_inventory_manifest_ratchet_on_tampered_file(cas, tmp_path, monkeypatch):
