@@ -142,9 +142,9 @@ class DataFusionAdapter:
         t0 = time.time()
         for rid in target_ids:
             sql = (rule_sql or {}).get(rid) or self._pack["rules"][rid]["sql"]
-            sql = prepare_rule_sql_for_datafusion(sql)
             t_rule = time.perf_counter()
             try:
+                sql = prepare_rule_sql_for_datafusion(sql)
                 frame = self._ctx.sql(sql)
                 data = frame.to_pydict()
                 columns = list(data.keys())
