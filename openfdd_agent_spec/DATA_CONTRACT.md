@@ -1,4 +1,4 @@
-# Data contract (5.0)
+# Data contract (5.1.2+)
 
 ## Units: SI inside, display on top
 
@@ -93,3 +93,25 @@ Hard rules (GitHub #1537, #1538; tests in `nf-app/tests/binding-issues.test.mjs`
 - **Site-scoped equips.** Equip ids are only unique within a site: a point belongs to an equip only when both `equipRef`
   and `siteRef` match. Never bind across sites.
 - Equipment membership comes only from the point's current `equipRef` and `siteRef`.
+
+## Parity expectations (5.1.2+)
+
+Every fault rule and every SQL analytic must produce **identical** verdicts and comparable numeric outputs on **pandas**,
+**SQL** (DuckDB and Timescale on the NF hook path), and **DataFusion** (PyPI `open-fdd[datafusion]`, #1835). The Postgres
+pack on disk is the single source of truth; NF engines and DataFusion consume those bytes (DataFusion through adapter
+rewrites only where the planner requires them).
+
+Fix parity bugs in the rule, fragment, or adapter—do not add new rows to
+`open_fdd/data/parity_known_differences.json` (grandfathered exceptions only). Scratch tables and SI columns come from
+`sql/fdd/input_contract.json`; roles and units must match this document.
+
+**Authored SQL (114 computations):** every fault template (`sql/fdd/postgres/rules/`) and every analytics file
+(`sql/analytics/*.sql`, pandas twins `open_fdd/analytics/sql_*.py`) must stay within **10–20 physical lines** with the
+metric or fault equation visible inline; no line-count exemptions. CI `scripts/check_authored_sql_lines.py --inventory`
+ratchets `sql/authored_sql_manifest.json`. Contract pilots: three fault rules (ECON-1, FC7, CHW-1) and three analytics
+(`zone_satisfied_fraction`, `motor_weekly_runtime`, `mech_cooling_oat_bins`) must reach the band before mass parallel
+refactor; **CODEX APPROVED** on that fragment architecture is required.
+
+Parity notebooks regen from the same catalog: element 3 shows the short authored SQL (fragment includes) beside inline
+pandas; standalone engine SQL and fragment text belong in an expandable appendix. DataFusion-prepared SQL and three-engine
+results follow `AGENTS.md` (verify rendered display).

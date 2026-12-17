@@ -1,0 +1,162 @@
+{
+  "version": 2,
+  "_doc": "Ratchet until all 114 computations are 10\u201320 authored lines with structure clean. pending_* must shrink only (--write-manifest refuses new keys/raised ceilings unless --force-manifest-write). pending_structure maps id -> exact grandfathered violation strings; new violations fail CI.",
+  "computations_total": 114,
+  "min_lines": 10,
+  "max_lines": 20,
+  "compliant_count": 6,
+  "compliant_lines_count": 10,
+  "fdd": {
+    "rule_count": 92,
+    "compliant_count": 5,
+    "pending_lines": {
+      "AHU-CLG-VLV-POS": 26,
+      "AHU-DUCTHI": 36,
+      "AHU-HTG-VLV-POS": 26,
+      "AHU-OA-DMP-POS": 26,
+      "AHU-SATDEV": 57,
+      "AHU-SIMUL": 37,
+      "CHW-2": 47,
+      "CHW-3": 64,
+      "CHW-4": 45,
+      "CHW-NOLOAD-1": 76,
+      "CMD-1": 27,
+      "COIL-PERF": 98,
+      "CW-APR-1": 63,
+      "CW-FAN-1": 63,
+      "CW-OPT-1": 61,
+      "DMP-1": 37,
+      "ECON-2": 27,
+      "ECON-3": 65,
+      "ECON-4": 78,
+      "ECON-5": 58,
+      "ECON-6": 61,
+      "ECON-7": 29,
+      "FAN-RUNTIME-HOURS": 35,
+      "FAULT-ELAPSED-HOURS": 42,
+      "FC1": 46,
+      "FC10": 47,
+      "FC11": 47,
+      "FC12": 47,
+      "FC13-SAT-HIGH": 48,
+      "FC14": 50,
+      "FC15": 56,
+      "FC2": 44,
+      "FC3": 54,
+      "FC4": 31,
+      "FC5": 56,
+      "FC6": 61,
+      "FC8": 57,
+      "FC9": 57,
+      "FCU-DEADBAND": 42,
+      "FCU-MODE-CYCLE": 64,
+      "FCU-SENSOR-NULL": 55,
+      "FILTER-LOAD": 102,
+      "HP-1": 58,
+      "HW-OAT-1": 119,
+      "MECH-OAT-1": 37,
+      "OA-1": 79,
+      "OAT-METEO": 61,
+      "PID-HUNT-1": 84,
+      "RESET-1": 45,
+      "SCHED-1": 39,
+      "SCHED-247": 140,
+      "SCHED-MOTOR-OFFHRS": 103,
+      "SHORT-CYCLE": 115,
+      "SV-FLATLINE": 66,
+      "SV-RATE": 67,
+      "SV-STALE": 99,
+      "TRIM-1": 39,
+      "TRIM-3": 63,
+      "TRIM-4": 63,
+      "UTIL-INTERVAL": 57,
+      "UTIL-MONTHLY": 59,
+      "VAV-1": 44,
+      "VAV-2": 57,
+      "VAV-3": 42,
+      "VAV-4": 37,
+      "VAV-5": 41,
+      "VAV-6": 42,
+      "VAV-7": 71,
+      "VAV-AHU-LEAVE": 57,
+      "VAV-REHEAT": 59,
+      "VAV-REHEAT-LEAK": 46,
+      "VLV-1": 40,
+      "WX-1": 39,
+      "XS-CLIP": 38,
+      "XS-COPY": 31,
+      "XS-MIX": 27,
+      "ZONE-CO2-HI": 58,
+      "ZONE-COMFORT-PCT": 35,
+      "ZONE-RH": 83,
+      "ZONE-TEMP-SP": 65
+    },
+    "pending_structure": {
+      "FC2": [
+        "fc2_mat_low.sql:29: line length 246 > 240"
+      ],
+      "FC3": [
+        "fc3_mat_high.sql:30: line length 246 > 240"
+      ],
+      "FCU-CLG-COIL": [
+        "fcu_clg_coil.sql:14: line length 248 > 240"
+      ],
+      "FCU-HTG-COIL": [
+        "fcu_htg_coil.sql:14: line length 243 > 240"
+      ],
+      "FCU-VALVE-PASS-CLG": [
+        "fcu_valve_pass_clg.sql:14: line length 247 > 240"
+      ],
+      "FCU-VALVE-PASS-HTG": [
+        "fcu_valve_pass_htg.sql:14: line length 247 > 240"
+      ],
+      "PID-HUNT-1": [
+        "pid_hunt_1.sql:82: line length 290 > 240"
+      ],
+      "SHORT-CYCLE": [
+        "short_cycle.sql:49: four or more WHEN on one line"
+      ],
+      "SV-STALE": [
+        "sv_stale.sql:47: truncation marker in authored SQL comment"
+      ],
+      "VAV-6": [
+        "vav6_reheat_free_cool.sql:40: line length 290 > 240"
+      ],
+      "VAV-REHEAT-LEAK": [
+        "vav_reheat_leak.sql:9: truncation marker in authored SQL comment"
+      ]
+    }
+  },
+  "analytics": {
+    "file_count": 22,
+    "compliant_count": 1,
+    "pending_lines": {
+      "anomaly_series_coverage": 41,
+      "anomaly_zscore": 66,
+      "bas_vs_web_oat": 65,
+      "bas_vs_web_points": 51,
+      "box_plot_outliers": 119,
+      "box_plot_stats": 137,
+      "diurnal_hourly": 28,
+      "economizer_metrics": 96,
+      "economizer_points": 59,
+      "meter_daily": 24,
+      "motor_weekly_runtime_skipped": 35,
+      "mv_change_point_daily": 47,
+      "pid_hunting_proxy": 39,
+      "reset_scatter": 52,
+      "sensor_stats": 34,
+      "setpoints_latest": 22,
+      "zone_comfort": 31,
+      "zone_percentile_band": 51
+    },
+    "pending_structure": {
+      "diurnal_hourly": [
+        "diurnal_hourly.sql:4: line length 282 > 240"
+      ],
+      "pid_hunting_proxy": [
+        "pid_hunting_proxy.sql:34: multiple CASE on one line"
+      ]
+    }
+  }
+}

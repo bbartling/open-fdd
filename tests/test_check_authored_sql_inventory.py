@@ -1,0 +1,178 @@
+"""Full-inventory tests for scripts/check_authored_sql_lines.py (--inventory)."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "check_authored_sql_lines.py"
+
+
+def _load_mod():
+    spec = importlib.util.spec_from_file_location("check_authored_sql_lines", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["check_authored_sql_lines"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def cas():
+    return _load_mod()
+
+
+def test_inventory_check_passes_on_repo_tree(cas):
+    manifest = json.loads((ROOT / "sql/authored_sql_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["version"] == 2
+    assert manifest["computations_total"] == 114
+    errors: list[str] = []
+    cas._check_inventory(errors)
+    assert errors == [], errors
+
+
+def test_pending_line_ceiling_enforced(cas, tmp_path, monkeypatch):
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    lines = [f"-- line {i}\n" for i in range(22)]
+    lines.append("WITH x AS (SELECT 1 AS raw_fault FROM history)\n")
+    lines.append("SELECT * FROM x;\n")
+    (rules / "bad.sql").write_text("".join(lines), encoding="utf-8")
+    reg = tmp_path / "registry.yaml"
+    reg.write_text("rules:\n- rule_id: BAD-1\n  sql_file: bad.sql\n", encoding="utf-8")
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "fdd": {"pending_lines": {"BAD-1": 22}, "pending_structure": []},
+                "analytics": {"pending_lines": {}, "pending_structure": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "RULES_DIR", rules)
+    monkeypatch.setattr(cas, "REGISTRY", reg)
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "AUTHORED_JSON", tmp_path / "missing.json")
+    monkeypatch.setattr(cas, "ANALYTICS_DIR", tmp_path / "empty_analytics")
+    (tmp_path / "empty_analytics").mkdir()
+    monkeypatch.setattr(cas, "_load_analytics", lambda: {})
+    monkeypatch.setattr(cas, "_load_registry", lambda: {"BAD-1": "bad.sql"})
+    errors: list[str] = []
+    cas._check_inventory(errors)
+    assert any("exceeds grandfather ceiling" in e for e in errors)
+
+
+def test_structure_baseline_rejects_new_violation(cas):
+    """Grandfathered structure allows only baselined violations, not new ones (Codex)."""
+    pending = {"anomaly_series_coverage": []}
+    clean = "-- metric\n" * 12 + "SELECT 1;\n"
+    assert cas._structure_gate_errors("anomaly_series_coverage", "anomaly_series_coverage.sql", clean, pending) == []
+    dirty = "-- ok\n" * 9 + "SELECT 1;\n"
+    dirty = "-- PR #1234\n" + dirty
+    errors = cas._structure_gate_errors(
+        "anomaly_series_coverage", "anomaly_series_coverage.sql", dirty, pending
+    )
+    assert errors and any("dev/PR" in e for e in errors), errors
+
+
+def test_inventory_manifest_ratchet_on_tampered_file(cas, tmp_path, monkeypatch):
+    """Regression: _check_inventory must fail when manifest raises a ceiling (CI path)."""
+    base = json.loads((ROOT / "sql/authored_sql_manifest.json").read_text(encoding="utf-8"))
+    head = json.loads(json.dumps(base))
+    pending = head["analytics"]["pending_lines"]
+    assert pending, "need at least one analytics pending_lines entry"
+    key = next(iter(pending))
+    head["analytics"]["pending_lines"][key] = int(pending[key]) + 100
+    tampered = tmp_path / "authored_sql_manifest.json"
+    tampered.write_text(json.dumps(head), encoding="utf-8")
+    monkeypatch.setattr(cas, "MANIFEST", tampered)
+    monkeypatch.setattr(cas, "_manifest_base_ref", lambda: "base-ref")
+    monkeypatch.setattr(cas, "_load_manifest_json_at_ref", lambda _ref: base)
+    errors: list[str] = []
+    cas._check_inventory(errors)
+    assert any("manifest ratchet: raised pending_lines ceiling" in e for e in errors), errors
+
+
+def test_manifest_ratchet_rejects_raised_ceiling(cas, tmp_path, monkeypatch):
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    base_mf = {
+        "version": 2,
+        "fdd": {"pending_lines": {}, "pending_structure": {}},
+        "analytics": {"pending_lines": {"anomaly_series_coverage": 41}, "pending_structure": {}},
+    }
+    head_mf = {
+        "version": 2,
+        "fdd": {"pending_lines": {}, "pending_structure": {}},
+        "analytics": {"pending_lines": {"anomaly_series_coverage": 141}, "pending_structure": {}},
+    }
+    mf_path.write_text(json.dumps(head_mf), encoding="utf-8")
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "_manifest_base_ref", lambda: "basedeadbeef")
+    monkeypatch.setattr(cas, "_load_manifest_json_at_ref", lambda _ref: base_mf)
+    errors: list[str] = []
+    cas._validate_manifest_ratchet_ci(errors, cas._load_manifest(), {}, {})
+    assert any("raised pending_lines ceiling" in e for e in errors), errors
+
+
+def test_manifest_counts_match_live_tree(cas):
+    mf = json.loads((ROOT / "sql/authored_sql_manifest.json").read_text(encoding="utf-8"))
+    fdd_r, an_r = cas._inventory_resolve_maps()
+    fdd_sec = cas._section(mf, "fdd", fdd_r)
+    an_sec = cas._section(mf, "analytics", an_r)
+    live = cas._compute_live_counts(
+        fdd_sec["pending_lines"],
+        an_sec["pending_lines"],
+        fdd_sec["pending_structure"],
+        an_sec["pending_structure"],
+    )
+    assert mf["compliant_count"] == live["lines_and_structure"]
+    assert mf["compliant_lines_count"] == live["lines_in_band"]
+
+
+def test_write_manifest_refuses_new_grandfather(cas, tmp_path, monkeypatch):
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "fdd": {"pending_lines": {"OLD": 30}, "pending_structure": {}},
+                "analytics": {"pending_lines": {}, "pending_structure": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    with pytest.raises(SystemExit, match="refusing new pending_lines"):
+        cas._write_manifest(force=False)
+
+
+def test_analytics_pending_ceiling(cas, tmp_path, monkeypatch):
+    an_dir = tmp_path / "analytics"
+    an_dir.mkdir()
+    (an_dir / "long.sql").write_text("-- pad\n" * 25 + "SELECT 1;\n", encoding="utf-8")
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "fdd": {"pending_lines": {}, "pending_structure": []},
+                "analytics": {"pending_lines": {"long_metric": 25}, "pending_structure": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cas, "ANALYTICS_DIR", an_dir)
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "AUTHORED_JSON", tmp_path / "missing.json")
+    monkeypatch.setattr(cas, "RULES_DIR", tmp_path / "rules")
+    (tmp_path / "rules").mkdir()
+    monkeypatch.setattr(cas, "_load_registry", lambda: {})
+    monkeypatch.setattr(cas, "_load_analytics", lambda: {"long_metric": "long.sql"})
+    errors: list[str] = []
+    cas._check_inventory(errors)
+    assert any("long_metric" in e and "exceeds grandfather ceiling" in e for e in errors)
