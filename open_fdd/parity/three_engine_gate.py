@@ -22,8 +22,21 @@ def coverage_from_stress_report(rep: dict) -> CoverageCounts:
     """Measured N/M from a ``stress.py`` JSON report (pandas + analytics + SQL engines)."""
     expected = fault_rule_ids()
     executed_map = rep.get("rules_executed_by_engine") or {}
+    engine_list = list(rep.get("engines") or [])
+    if not engine_list or not executed_map:
+        return CoverageCounts(
+            rules_executed=0,
+            rules_total=FAULT_RULE_COUNT,
+            rules_parity=0,
+            analytics_executed=0,
+            analytics_total=ANALYTICS_QUERY_COUNT,
+            analytics_parity=int((rep.get("analytics") or {}).get("counts", {}).get("match", 0)),
+            rules_compared_pandas=None,
+            rules_matched_pandas=None,
+            rules_sql_cross_matched=None,
+        )
     rules_executed = FAULT_RULE_COUNT
-    for eng in rep.get("engines", []):
+    for eng in engine_list:
         miss = (rep.get("missing_rules_by_engine") or {}).get(eng) or []
         rules_executed = min(rules_executed, FAULT_RULE_COUNT - len(miss))
         if executed_map.get(eng, 0) < FAULT_RULE_COUNT:

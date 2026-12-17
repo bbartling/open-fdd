@@ -285,6 +285,12 @@ def main() -> int:
             for rid in no_twin
         }
         rep["verdict"] = v.to_dict()
+        rep["pandas_compared_rule_ids"] = list(v.compared_rule_ids)
+        rep["pandas_per_rule_status"] = {
+            rid: ("known_divergent" if rid in v.diverged and rid in policy.known else
+                  "diverged" if rid in v.diverged else "matched")
+            for rid in v.compared_rule_ids
+        }
         rep["known_difference_deltas_h"] = {r: round(d, 4) for r, d in sorted(v.deltas.items())}
         ok = ok and v.ok
         pinned = baseline_applies(args)

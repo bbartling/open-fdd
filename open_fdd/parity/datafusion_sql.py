@@ -139,9 +139,35 @@ def _balanced_close(s: str, open_idx: int) -> int:
     raise ValueError("unbalanced parentheses")
 
 
-def _replace_exists_once(sql: str, *, negated: bool) -> tuple[str, bool]:
+def _outside_string_index(sql: str, pos: int) -> bool:
+    """True when ``pos`` is not inside a single-quoted SQL string literal."""
+    in_str = False
+    i = 0
+    while i < pos:
+        if sql[i] == "'":
+            if in_str and i + 1 < len(sql) and sql[i + 1] == "'":
+                i += 2
+                continue
+            in_str = not in_str
+        i += 1
+    return not in_str
+
+
+def _find_exists_keyword(sql: str, *, negated: bool) -> re.Match[str] | None:
+    """Locate the next executable EXISTS / NOT EXISTS (not inside string literals)."""
     key = "NOT EXISTS" if negated else "EXISTS"
-    m = re.search(rf"\b{key}\s*\(", sql, re.IGNORECASE)
+    if negated:
+        pattern = re.compile(r"\bNOT\s+EXISTS\s*\(", re.IGNORECASE)
+    else:
+        pattern = re.compile(r"(?<![A-Za-z0-9_])EXISTS\s*\(", re.IGNORECASE)
+    for m in pattern.finditer(sql):
+        if _outside_string_index(sql, m.start()) and _outside_string_index(sql, m.end() - 1):
+            return m
+    return None
+
+
+def _replace_exists_once(sql: str, *, negated: bool) -> tuple[str, bool]:
+    m = _find_exists_keyword(sql, negated=negated)
     if not m:
         return sql, False
     open_paren = m.end() - 1
@@ -194,9 +220,26 @@ _MOTOR_ON_MS = re.compile(
 
 _ZONE_OCC_EXISTS = re.compile(
     r"occ AS \(\s*SELECT point_key, equipment_id, role, value\s+FROM src\s+"
-    r"WHERE EXISTS \(SELECT 1 FROM occupied o WHERE src\.t >= o\.start_ms AND src\.t < o\.end_ms\)",
+    r"WHERE EXISTS \(SELECT 1 FROM occupied o WHERE src\.t >= o\.start_ms AND src\.t < o\.end_ms\)"
+    r"(?P<window>(?:\s+AND\s+t\s+>=\s+\d+)?(?:\s+AND\s+t\s+<\s+\d+)?)\s*\)",
     re.IGNORECASE | re.DOTALL,
 )
+
+_ZONE_OCC_COUNT = re.compile(
+    r"occ AS \(\s*SELECT point_key, equipment_id, role, value\s+FROM src\s+"
+    r"WHERE \(\(SELECT COUNT\(\*\) FROM occupied o WHERE src\.t >= o\.start_ms AND src\.t < o\.end_ms\) > 0\)"
+    r"(?P<window>(?:\s+AND\s+t\s+>=\s+\d+)?(?:\s+AND\s+t\s+<\s+\d+)?)\s*\)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _zone_occ_count_cte(window: str) -> str:
+    return (
+        "occ AS (\n  SELECT point_key, equipment_id, role, value\n"
+        "  FROM src\n"
+        f"  WHERE ((SELECT COUNT(*) FROM occupied o "
+        f"WHERE src.t >= o.start_ms AND src.t < o.end_ms) > 0){window}\n)"
+    )
 
 
 def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
@@ -209,7 +252,7 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
   FROM (
     SELECT w.equipment_id, w.role, w.point_key, w.t, w.value, ps.t AS pt,
            ROW_NUMBER() OVER (
-             PARTITION BY w.equipment_id, w.role, w.point_key, w.t
+             PARTITION BY w.equipment_id, w.role, w.point_key, w.t, w.value
              ORDER BY ps.t DESC NULLS LAST
            ) AS rn
     FROM win w
@@ -225,7 +268,11 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
         sql = sql.replace(
             "FROM aligned a\n  LEFT JOIN proof_pt pp ON pp.equipment_id = a.equipment_id",
             "FROM aligned a\n  LEFT JOIN proof_pt pp ON pp.equipment_id = a.equipment_id\n"
-            "  LEFT JOIN proof_s pval ON pval.equipment_id = a.equipment_id AND pval.t = a.pt",
+            "  LEFT JOIN (\n"
+            "    SELECT equipment_id, t, MAX(value) AS value\n"
+            "    FROM proof_s\n"
+            "    GROUP BY equipment_id, t\n"
+            "  ) pval ON pval.equipment_id = a.equipment_id AND pval.t = a.pt",
             1,
         )
     sql = _ECON_ON_MS.sub(
@@ -239,23 +286,10 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
         r"THEN CAST(COALESCE(x.dt_ms, 0.0) AS DOUBLE) ELSE CAST(0.0 AS DOUBLE) END AS on_ms",
         sql,
     )
-    zone_join = (
-        "occ AS (\n  SELECT point_key, equipment_id, role, value\n"
-        "  FROM (\n    SELECT DISTINCT src.point_key, src.equipment_id, src.role, src.value, src.t\n"
-        "    FROM src\n    INNER JOIN occupied o ON src.t >= o.start_ms AND src.t < o.end_ms\n"
-        "  ) z\n)"
-    )
-    m = _ZONE_OCC_EXISTS.search(sql) or re.search(
-        r"occ AS \(\s*SELECT point_key, equipment_id, role, value\s+FROM src\s+"
-        r"WHERE \(\(SELECT COUNT\(\*\) FROM occupied o WHERE src\.t >= o\.start_ms AND src\.t < o\.end_ms\) > 0\)",
-        sql,
-        re.IGNORECASE | re.DOTALL,
-    )
+    m = _ZONE_OCC_EXISTS.search(sql)
     if m:
-        rest = sql[m.end() :]
-        if rest.lstrip().startswith(")"):
-            rest = rest.lstrip()[1:]
-        sql = sql[: m.start()] + zone_join + rest
+        window = m.group("window") or ""
+        sql = sql[: m.start()] + _zone_occ_count_cte(window) + sql[m.end() :]
     return sql
 
 

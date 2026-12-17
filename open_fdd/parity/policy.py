@@ -94,6 +94,7 @@ class Verdict:
     now_matching_but_listed: list[str]
     no_twin: list[str]
     per_rule: dict
+    compared_rule_ids: list[str]
     ok: bool
     deltas: dict = field(default_factory=dict)
     pin_violations: list[str] = field(default_factory=list)
@@ -302,10 +303,13 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
     violations = pin_violations(per_rule, policy.known, policy.pins) if policy.pins else []
     v = verdict_from_counts(len(per_rule) + len(fully_skipped), len(ref_rows) if policy.require_all_twins else 0,
                             diverged, policy.known)
+    compared_rules = sorted(list(per_rule.keys()) + fully_skipped)
     return Verdict(
         compared=v["compared"], twins=len(ref_rows), matched=v["matched"], known_divergent=v["known_divergent"],
         unexpected_rules=v["unexpected_rules"], diverged=diverged,
         now_matching_but_listed=sorted(r for r in policy.known if r in per_rule and r not in diverged),
-        no_twin=sorted(r for r in sql_rows if r not in ref_rows), per_rule=per_rule, ok=v["ok"] and not violations and not proof_mismatches and not active_mismatches,
+        no_twin=sorted(r for r in sql_rows if r not in ref_rows), per_rule=per_rule,
+        compared_rule_ids=compared_rules,
+        ok=v["ok"] and not violations and not proof_mismatches and not active_mismatches,
         deltas={r: rule_delta(per) for r, per in per_rule.items() if r in policy.known}, pin_violations=violations,
         no_run_proof=agreed, proof_mismatches=proof_mismatches, active_hours_mismatches=sorted(active_mismatches))
