@@ -3253,7 +3253,7 @@ BAS 15m vs utility interval (MAE threshold)
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [SQL only](parity.html#util-interval)
+**Parity** [match](parity.html#util-interval)
 
 
 ### UTIL-MONTHLY {#util-monthly}
@@ -3284,7 +3284,7 @@ BAS monthly kWh vs utility monthly bills (% deviation)
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [SQL only](parity.html#util-monthly)
+**Parity** [match](parity.html#util-monthly)
 
 
 ## Sensor validation and control loops {#group-sensors}
@@ -3496,7 +3496,7 @@ Context-aware sensor rate of change
 | `fault_hours` | h | confirmed fault time |
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 
-**Parity** [known divergence](parity.html#sv-rate)
+**Parity** [match](parity.html#sv-rate)
 
 
 ### SV-SPIKE {#sv-spike}
@@ -3698,7 +3698,7 @@ _None._
 | `min_zone_temp` | °C | lowest zone temperature |
 | `max_zone_temp` | °C | highest zone temperature |
 
-**Parity** [SQL only](parity.html#avg-zone-temp)
+**Parity** [match](parity.html#avg-zone-temp)
 
 
 ### FAN-RUNTIME-HOURS {#fan-runtime-hours}
@@ -3725,7 +3725,7 @@ _None._
 | `fan_runtime_hours` | h | fan running time |
 | `total_hours` | h | assessed time |
 
-**Parity** [SQL only](parity.html#fan-runtime-hours)
+**Parity** [match](parity.html#fan-runtime-hours)
 
 
 ### FAULT-ELAPSED-HOURS {#fault-elapsed-hours}
@@ -3757,7 +3757,7 @@ Comfort fault sample count → hours
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [SQL only](parity.html#fault-elapsed-hours)
+**Parity** [match](parity.html#fault-elapsed-hours)
 
 
 ### ZONE-COMFORT-PCT {#zone-comfort-pct}
@@ -3786,4 +3786,4 @@ Percent of samples in comfort band
 | `equipment_id` | - | equipment the row describes |
 | `comfort_pct` | % | share of assessed time inside the comfort band |
 
-**Parity** [SQL only](parity.html#zone-comfort-pct)
+**Parity** [match](parity.html#zone-comfort-pct)

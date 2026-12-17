@@ -158,7 +158,7 @@ does not follow an equipment `feeds` link.
 | 5 | pandas startup holdoff of 600 s; SQL `startup_delay_min` defaults to 0 | Set the same delay on both sides |
 | 6 | NULL handling vs `fillna(False)` | Keep unknown as unknown; compare on covered time |
 | 7 | `fault_hours` denominator | It is eligible hold time, not calendar hours or a row count |
-| 8 | Weather as-of window, duplicate timestamps, gate order | De-duplicate and sort first; `SV-RATE` uses a different algorithm (known divergence) |
+| 8 | Weather as-of window, duplicate timestamps, gate order | De-duplicate and sort first; sensor sweeps including `SV-RATE` use forward sample holds and run-proof as-of like the SQL pack |
 
 Rules that differ on purpose are listed on the [parity](parity.html) page.
 

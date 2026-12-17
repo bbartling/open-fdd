@@ -3118,7 +3118,7 @@ Implausible sustained rate-of-change for mapped sensors. Thresholds depend on qu
 | `fault_hours` | h | confirmed fault time |
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 
-**Parity** [known divergence](parity.html#sv-rate)
+**Parity** [match](parity.html#sv-rate)
 
 
 ### SV-SPIKE {#sv-spike}
