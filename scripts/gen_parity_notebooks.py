@@ -222,6 +222,7 @@ def head_md(rule) -> str:
 
 def rule_section_cells(rule, shared_pandas: set[str]):
     from open_fdd.notebook import source_blocks as sb
+    from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
 
     cells = [
         new_markdown_cell(head_md(rule)),
@@ -234,19 +235,21 @@ def rule_section_cells(rule, shared_pandas: set[str]):
     if py:
         cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
     else:
-        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
-
         if rule.id in METRIC_RULE_IDS:
             cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py or "# metric twin (see open_fdd.notebook.metric_twins)")))
         else:
             cells.append(new_markdown_cell("#### pandas\n\n*SQL only — no pandas twin.*"))
-    cells.append(new_code_cell(
+    run_cell = (
         f'r = nb.rule("{rule.id}")\n'
         "from IPython.display import display\n"
         "res = r.compare(data)      # DuckDB + pandas (+ DataFusion when installed)\n"
         "display(res)\n"
-        "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
-    ))
+    )
+    if rule.id in METRIC_RULE_IDS:
+        run_cell += "# metric rule: parity is on numeric outputs, not fault lanes"
+    else:
+        run_cell += "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
+    cells.append(new_code_cell(run_cell))
     return cells
 
 

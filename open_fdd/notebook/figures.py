@@ -315,6 +315,11 @@ def zoom(res, equip, data, groups, links, pd_lane, sql_lane_, df_lane_, main, wi
 
 def draw(res, equip: str) -> None:
     """The episode table, the overview of the whole dataset and the zoom on the main episode of one equipment."""
+    from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+    if res.rule_id in METRIC_RULE_IDS:
+        print("Metric rule: parity is on numeric outputs, not fault lanes — no lane plot.")
+        return
     step = res.data.ds.step_seconds
     sl = sql_lane(res, equip)
     dl = datafusion_lane(res, equip) if res.datafusion_installed else None
