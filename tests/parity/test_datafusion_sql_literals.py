@@ -9,6 +9,11 @@ def test_exists_inside_string_literal_is_unchanged():
     assert prepare_rule_sql_for_datafusion(sql) == sql
 
 
+def test_exists_inside_double_quoted_identifier_is_unchanged():
+    sql = 'SELECT 1 AS "EXISTS(1)" FROM t'
+    assert prepare_rule_sql_for_datafusion(sql) == sql
+
+
 def test_executable_exists_still_rewritten():
     sql = "SELECT 1 FROM motor m WHERE EXISTS (SELECT 1 FROM run_proof p WHERE p.id = m.id)"
     out = rewrite_exists_to_count(sql)

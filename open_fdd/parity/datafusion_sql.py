@@ -139,18 +139,25 @@ def _balanced_close(s: str, open_idx: int) -> int:
     raise ValueError("unbalanced parentheses")
 
 
-def _outside_string_index(sql: str, pos: int) -> bool:
-    """True when ``pos`` is not inside a single-quoted SQL string literal."""
-    in_str = False
+def _outside_quoted_sql(sql: str, pos: int) -> bool:
+    """True when ``pos`` is not inside a single- or double-quoted SQL literal/identifier."""
+    in_single = False
+    in_double = False
     i = 0
     while i < pos:
-        if sql[i] == "'":
-            if in_str and i + 1 < len(sql) and sql[i + 1] == "'":
+        ch = sql[i]
+        if ch == "'" and not in_double:
+            if in_single and i + 1 < len(sql) and sql[i + 1] == "'":
                 i += 2
                 continue
-            in_str = not in_str
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            if in_double and i + 1 < len(sql) and sql[i + 1] == '"':
+                i += 2
+                continue
+            in_double = not in_double
         i += 1
-    return not in_str
+    return not in_single and not in_double
 
 
 def _find_exists_keyword(sql: str, *, negated: bool, start: int = 0) -> re.Match[str] | None:
@@ -160,7 +167,7 @@ def _find_exists_keyword(sql: str, *, negated: bool, start: int = 0) -> re.Match
     else:
         pattern = re.compile(r"(?<![A-Za-z0-9_])EXISTS\s*\(", re.IGNORECASE)
     for m in pattern.finditer(sql, start):
-        if _outside_string_index(sql, m.start()) and _outside_string_index(sql, m.end() - 1):
+        if _outside_quoted_sql(sql, m.start()) and _outside_quoted_sql(sql, m.end() - 1):
             return m
     return None
 
@@ -235,23 +242,26 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
     if gap:
         ms = gap.group(1)
         replacement = f"""aligned AS (
-  SELECT equipment_id, role, point_key, t, value, pt
-  FROM (
-    SELECT w.equipment_id, w.role, w.point_key, w.t, w.value, ps.t AS pt,
-           ROW_NUMBER() OVER (
-             PARTITION BY w.equipment_id, w.role, w.point_key, w.t, w.value
-             ORDER BY ps.t DESC NULLS LAST
-           ) AS rn
-    FROM win w
+  SELECT w.equipment_id, w.role, w.point_key, w.t, w.value, pt_map.pt
+  FROM win w
+  LEFT JOIN (
+    SELECT w2.equipment_id, w2.role, w2.point_key, w2.t, w2.value,
+           MAX(ps.t) AS pt
+    FROM win w2
     LEFT JOIN proof_s ps
-      ON ps.equipment_id = w.equipment_id
-     AND ps.t <= w.t
-     AND ps.t >= w.t - {ms}
-  ) z
-  WHERE rn = 1
+      ON ps.equipment_id = w2.equipment_id
+     AND ps.t <= w2.t
+     AND ps.t >= w2.t - {ms}
+    GROUP BY w2.equipment_id, w2.role, w2.point_key, w2.t, w2.value
+  ) pt_map
+    ON w.equipment_id = pt_map.equipment_id
+   AND w.role = pt_map.role
+   AND w.point_key = pt_map.point_key
+   AND w.t = pt_map.t
+   AND w.value = pt_map.value
 )"""
         sql = _BOX_ALIGNED.sub(replacement, sql, count=1)
-        sql = _BOX_KEEP_SCALAR.sub(r"WHEN COALESCE(pval.value, 0) > \1", sql, count=1)
+        sql = _BOX_KEEP_SCALAR.sub(r"WHEN pval.value > \1", sql, count=1)
         sql = sql.replace(
             "FROM aligned a\n  LEFT JOIN proof_pt pp ON pp.equipment_id = a.equipment_id",
             "FROM aligned a\n  LEFT JOIN proof_pt pp ON pp.equipment_id = a.equipment_id\n"

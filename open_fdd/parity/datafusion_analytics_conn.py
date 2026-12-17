@@ -59,8 +59,9 @@ class DataFusionAnalyticsConn:
         if not rows:
             return
         for row in rows:
-            lit = ", ".join(_sql_lit(v) for v in row)
-            stmt = re.sub(r"\(\s*(\?\s*,\s*)*\?\s*\)", f"({lit})", sql, count=1)
+            stmt = sql
+            for val in row:
+                stmt = stmt.replace("?", _sql_lit(val), 1)
             self.execute(stmt)
 
     def insert_core_from_frames(self, points, samples) -> None:
