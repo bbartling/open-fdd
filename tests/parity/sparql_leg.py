@@ -181,6 +181,7 @@ def sparql_reference(
     return reference_from_frames(
         frames, weather, float(ds.step_seconds), rules, params=params,
         input_point=getattr(ds, "input_point", None) or [],
+        dataset=ds,
     ), info
 
 

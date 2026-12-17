@@ -235,7 +235,7 @@ def pandas_assessed(status) -> bool:
 def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[str, dict]],
             policy: Policy | None = None) -> Verdict:
     """Compare engine rows with the pandas reference under ``policy`` (default: ``Policy.default()``)."""
-    from open_fdd.parity.metric_twins import normalize_sql_rows_for_compare
+    from open_fdd.parity.metric_ids import normalize_sql_rows_for_compare
 
     policy = policy or Policy.default()
     per_rule: dict[str, dict] = {}

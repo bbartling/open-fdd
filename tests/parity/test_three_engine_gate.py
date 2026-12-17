@@ -57,13 +57,13 @@ def test_coverage_from_stress_report_uses_measured_fields():
 def test_coverage_from_inventory_requires_explicit_parity_counts():
     c = coverage_from_inventory(
         rules_executed=92,
-        rules_parity_compared=86,
+        rules_parity_compared=92,
         analytics_executed=22,
         analytics_parity=22,
     )
-    assert c.rules_parity == 86
+    assert c.rules_parity == 92
     assert "executed 92/92" in c.rules_line()
-    assert "86" in c.rules_line() or c.rules_parity == 86
+    assert "92" in c.rules_line() or c.rules_parity == 92
 
 
 def test_validate_passing_stress_report_from_disk_profile():

@@ -79,10 +79,10 @@ def test_datafusion_analytics_edge_profile_matches():
 def test_coverage_counts_helpers():
     c = coverage_from_inventory(
         rules_executed=92,
-        rules_parity_compared=86,
+        rules_parity_compared=92,
         analytics_executed=22,
         analytics_parity=22,
     )
-    assert c.rules_executed == 92 and c.rules_parity == 86 and c.analytics_parity == 22
+    assert c.rules_executed == 92 and c.rules_parity == 92 and c.analytics_parity == 22
     assert "executed 92/92" in c.rules_line()
     assert "22/22" in c.analytics_line()

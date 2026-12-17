@@ -33,7 +33,7 @@ def sql_rule_ids() -> list[str]:
 
 def twin_rule_ids() -> tuple[list[str], list[str]]:
     """``(rules with a pandas twin, SQL-only rules)``."""
-    from open_fdd.parity.metric_twins import METRIC_RULE_IDS
+    from open_fdd.parity.metric_ids import METRIC_RULE_IDS
     from open_fdd.rules import RULES_BY_ID
 
     ids = sql_rule_ids()
@@ -178,7 +178,8 @@ def reference_from_frames(
     wanted = set(rules) if rules is not None else None
     hs_to_sql = {v: k for k, v in role_map().items()}
     equips = list(frames)
-    from open_fdd.parity.metric_twins import METRIC_RULE_IDS, reference_metric_rule
+    from open_fdd.parity.metric_ids import METRIC_RULE_IDS
+    from open_fdd.parity.metric_twins import reference_metric_rule
 
     out: dict[str, dict[str, dict]] = {}
     for rule in twins:
