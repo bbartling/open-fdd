@@ -1,6 +1,8 @@
 """Textbook SQL contract: pilot templates, parity, and authored line limits."""
 from __future__ import annotations
 
+import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -34,51 +36,118 @@ def _strip_sql_comments(sql: str) -> str:
     return "\n".join(ln for ln in sql.splitlines() if ln.strip() and not ln.lstrip().startswith("--"))
 
 
+def _sql_quote(text: str) -> str:
+    return "'" + str(text).replace("'", "''") + "'"
+
+
+def _sql_inline(columns: list[tuple[str, str]], rows: list[tuple]) -> str:
+    """Same empty-table / UNION ALL semantics as open_fdd.analytics.sql_runtime._inline."""
+
+    def lit(value, sql_type: str) -> str:
+        if value is None:
+            return f"CAST(NULL AS {sql_type})"
+        if sql_type == "TEXT":
+            return _sql_quote(value)
+        if sql_type == "INTEGER":
+            return str(int(value))
+        v = float(value)
+        if not math.isfinite(v):
+            raise ValueError("inline numbers must be finite")
+        return f"CAST({v!r} AS DOUBLE PRECISION)"
+
+    if not rows:
+        cols = ", ".join(f"{lit(None, t)} AS {c}" for c, t in columns)
+        return f"  SELECT {cols} WHERE 1 = 0"
+    return "\n  UNION ALL\n".join(
+        "  SELECT "
+        + ", ".join(f"{lit(v, t)} AS {c}" for v, (c, t) in zip(row, columns))
+        for row in rows
+    )
+
+
+def _motor_role_sql_parts() -> dict[str, str]:
+    doc = json.loads((ROOT / "open_fdd" / "data" / "motor_roles.json").read_text(encoding="utf-8"))
+    roles: dict[str, tuple[str, int]] = {}
+    for fam in doc["families"]:
+        for pref, key in ((1, "status"), (2, "command")):
+            for role in fam[key]:
+                roles[role] = (fam["family"], pref)
+    status = [r for r, (_, pref) in roles.items() if pref == 1]
+    whens = " ".join(f"WHEN {_sql_quote(r)} THEN {_sql_quote(f)}" for r, (f, _) in roles.items())
+    return {
+        "motor_roles": ", ".join(_sql_quote(r) for r in roles),
+        "status_roles": ", ".join(_sql_quote(r) for r in status),
+        "family_case": f"CASE role {whens} END",
+    }
+
+
+def _motor_probe_format() -> dict[str, str | int]:
+    doc = json.loads((ROOT / "open_fdd" / "data" / "motor_roles.json").read_text(encoding="utf-8"))
+    week_ms = 604_800_000
+    weeks_kept = int(doc["max_weeks"])
+    cap = (weeks_kept - 1) * week_ms + week_ms // 2
+    gap_ms = int(round(3600.0 * 1000.0))
+    empty_oat = [("equipment_id", "TEXT"), ("point_key", "TEXT")]
+    return {
+        **_motor_role_sql_parts(),
+        "site_id": _sql_quote("local"),
+        "equipment_filter": "",
+        "window_filter": "",
+        "ts_ms": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
+        "max_weeks": weeks_kept,
+        "cap_ms": cap,
+        "max_gap_ms": gap_ms,
+        "oats": _sql_inline(empty_oat, []),
+        "weeks": _sql_inline([("equipment_id", "TEXT"), ("week_ms", "INTEGER")], []),
+        "occ": _sql_inline(
+            [("equipment_id", "TEXT"), ("start_ms", "INTEGER"), ("end_ms", "INTEGER")], []
+        ),
+        "use_occ": 0,
+    }
+
+
+def _mech_oat_bin_edges_c() -> tuple[float, ...]:
+    ns: dict = {}
+    path = ROOT / "open_fdd" / "analytics" / "si_thresholds.py"
+    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), ns)
+    return ns["MECH_OAT_BIN_EDGES_C"]
+
+
+def _mech_probe_format() -> dict[str, str | int]:
+    edges = _mech_oat_bin_edges_c()
+    cases = " ".join(f"WHEN oat < {float(e)!r} THEN {i}" for i, e in enumerate(edges))
+    cases += f" ELSE {len(edges)}"
+    gap_ms = int(round(3600.0 * 1000.0))
+    return {
+        "candidates": _sql_inline(
+            [
+                ("equipment_id", "TEXT"),
+                ("tier", "INTEGER"),
+                ("alt", "INTEGER"),
+                ("point_key", "TEXT"),
+                ("kind", "TEXT"),
+                ("thr", "DOUBLE PRECISION"),
+            ],
+            [],
+        ),
+        "gates": _sql_inline([("equipment_id", "TEXT"), ("point_key", "TEXT")], []),
+        "oats": _sql_inline([("equipment_id", "TEXT"), ("point_key", "TEXT")], []),
+        "ts_ms": "s.ts",
+        "site_id": _sql_quote("local"),
+        "window_filter": "",
+        "max_gap_ms": gap_ms,
+        "bin_cases": cases,
+    }
+
+
 def _render_analytics_from_raw(name: str, raw: str) -> str:
     """Expand fragments and substitute placeholders (canonical probe literals)."""
     body = _strip_sql_comments(render_analytics.expand_includes(raw, name))
     if name == "zone_satisfied_fraction.sql":
         return body.format(lo=repr(20.0), hi=repr(24.0), max_gap_ms=3600000, min_valid=10)
     if name == "motor_weekly_runtime.sql":
-        from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
-        from open_fdd.analytics.sql_anomaly import DEFAULT_SITE
-        from open_fdd.analytics.sql_runtime import _filters, _inline, cap_ms, check_max_weeks
-
-        weeks_kept = check_max_weeks(None)
-        gap_ms = int(round(ELAPSED_MAX_GAP_SECONDS * 1000.0))
-        return body.format(
-            **_filters("postgres", DEFAULT_SITE, None, None, None),
-            max_weeks=weeks_kept,
-            cap_ms=cap_ms(weeks_kept),
-            max_gap_ms=gap_ms,
-            oats=_inline([("equipment_id", "TEXT"), ("point_key", "TEXT")], []),
-            weeks=_inline([("equipment_id", "TEXT"), ("week_ms", "INTEGER")], []),
-            occ=_inline([("equipment_id", "TEXT"), ("start_ms", "INTEGER"), ("end_ms", "INTEGER")], []),
-            use_occ=0,
-        )
-    from open_fdd.analytics.si_thresholds import MECH_OAT_BIN_EDGES_C
-    from open_fdd.analytics.sql_anomaly import DEFAULT_SITE
-    from open_fdd.analytics.sql_mech_cooling import build_plan
-    from open_fdd.analytics.sql_runtime import TS_MS, _inline, _quote
-
-    plan = build_plan([])
-    cases = " ".join(f"WHEN oat < {float(e)!r} THEN {i}" for i, e in enumerate(MECH_OAT_BIN_EDGES_C))
-    cases += f" ELSE {len(MECH_OAT_BIN_EDGES_C)}"
-    gap_ms = int(round(3600.0 * 1000.0))
-    return body.format(
-        candidates=_inline(
-            [("equipment_id", "TEXT"), ("tier", "INTEGER"), ("alt", "INTEGER"), ("point_key", "TEXT"),
-             ("kind", "TEXT"), ("thr", "DOUBLE PRECISION")],
-            plan.candidates,
-        ),
-        gates=_inline([("equipment_id", "TEXT"), ("point_key", "TEXT")], plan.gates),
-        oats=_inline([("equipment_id", "TEXT"), ("point_key", "TEXT")], plan.oats),
-        ts_ms=TS_MS["sqlite"],
-        site_id=_quote(DEFAULT_SITE),
-        window_filter="",
-        max_gap_ms=gap_ms,
-        bin_cases=cases,
-    )
+        return body.format(**_motor_probe_format())
+    return body.format(**_mech_probe_format())
 
 
 def _expanded_analytics(name: str, raw: str) -> list[str]:
