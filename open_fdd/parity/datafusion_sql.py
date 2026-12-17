@@ -7,10 +7,7 @@ weather-skip rules (slice B).
 from __future__ import annotations
 
 import re
-from pathlib import Path
-
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_WEATHER_ASOF_FRAGMENT = _REPO_ROOT / "sql" / "fdd" / "df-parity" / "fragments" / "weather_asof_equipment.sql"
+from importlib import resources
 
 # DataFusion binds AND tighter than IS NOT DISTINCT FROM; PostgreSQL does not.
 # Pack join: ON m.sensor_role IS NOT DISTINCT FROM s.sensor_role AND m.unit IS NOT DISTINCT FROM s.unit
@@ -92,9 +89,18 @@ def _strip_leading_line_comments(sql: str) -> str:
     return "\n".join(lines[idx:]).lstrip()
 
 
+def _weather_asof_equipment_fragment_text() -> str:
+    """Shipped in the wheel as ``open_fdd/data/datafusion_weather_asof_equipment.sql``."""
+    return (
+        resources.files("open_fdd.data")
+        .joinpath("datafusion_weather_asof_equipment.sql")
+        .read_text(encoding="utf-8")
+    )
+
+
 def weather_asof_equipment_cte(bound_seconds: float) -> str:
     """Return the ``weather_asof_equipment`` CTE body (without a trailing comma)."""
-    tpl = _strip_leading_line_comments(_WEATHER_ASOF_FRAGMENT.read_text(encoding="utf-8"))
+    tpl = _strip_leading_line_comments(_weather_asof_equipment_fragment_text())
     bound_text = str(int(bound_seconds)) if bound_seconds == int(bound_seconds) else str(bound_seconds)
     return tpl.replace("{{BOUND_SECONDS}}", bound_text).strip().rstrip(",")
 

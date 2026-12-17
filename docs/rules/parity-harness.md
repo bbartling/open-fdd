@@ -121,7 +121,7 @@ NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duck
 `datafusion` optional extra is installed. Pack bytes stay unchanged: `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
 registers Python UDFs named `fdd.*` to twin `sql/fdd/postgres/postgres_helpers.sql`, and
 `open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites before planning
-(operator precedence, correlated scalar subqueries, and nested weather ``Exists`` decorrelation via `sql/fdd/df-parity/fragments/`).
+(operator precedence, correlated scalar subqueries, and nested weather ``Exists`` decorrelation via `open_fdd/data/datafusion_weather_asof_equipment.sql`, mirrored under `sql/fdd/df-parity/fragments/` in the repo).
 Full pandas == SQL == DataFusion parity in CI lands in a later #1835 slice; slice A guarantees helper-dependent rules execute and slice B the sixteen shared skip-predicate rules.
 
 ## Adapter contract for apps that store data in the core tables
