@@ -121,9 +121,23 @@ DENY_SOURCE = {
 # placeholder is a suffix (" AND ..."), so it becomes empty; a list or CASE body gets a minimal valid fragment.
 ANALYTICS_STUBS = {
     "bin_cases": "WHEN 1 = 1 THEN 0",
-    "candidates": "'x'", "motor_roles": "'x'", "proof_roles": "'x'", "roles": "'x'", "status_roles": "'x'",
-    "placeholders": "'x'", "oats": "0", "site_id": "'x'",
+    "candidates": "SELECT 'x' AS equipment_id, 0 AS tier, 0 AS alt, 'x' AS point_key, 'on' AS kind, 0.0 AS thr WHERE 1 = 0",
+    "motor_roles": "'x'", "proof_roles": "'x'", "roles": "'x'", "status_roles": "'x'",
+    "placeholders": "'x'", "oats": "SELECT 'x' AS equipment_id, 'x' AS point_key WHERE 1 = 0",
+    "gates": "SELECT 'x' AS equipment_id, 'x' AS point_key WHERE 1 = 0",
+    "weeks": "SELECT 'x' AS equipment_id, 0 AS week_ms WHERE 1 = 0",
+    "occ": "SELECT 'x' AS equipment_id, 0 AS start_ms, 0 AS end_ms WHERE 1 = 0",
+    "site_id": "'x'",
     "use_filter": "0",  # a 0/1 flag, not a filter suffix
+    "ts_ms": "0",
+    "family_case": "'x'",
+    "lo": "0.0",
+    "hi": "0.0",
+    "min_valid": "1",
+    "max_gap_ms": "3600000",
+    "cap_ms": "1",
+    "max_weeks": "52",
+    "use_occ": "0",
 }
 
 def _stub(name: str) -> str:
@@ -164,11 +178,22 @@ def join_shape_errors(name: str, trees) -> list[str]:
 def check_analytics(folder: Path = ANALYTICS) -> list[str]:
     """Join-shape check over sql/analytics/*.sql (placeholders stubbed so each file parses)."""
     import re
+    import sys
+
     import sqlglot
+
+    sys.path.insert(0, str(ROOT / "sql" / "analytics"))
+    import render_analytics  # noqa: WPS433
+
     errors = []
     for path in sorted(folder.glob("*.sql")):
-        sql = re.sub(r"\{([a-z_]+)\}", lambda m: _stub(m.group(1)), path.read_text(encoding="utf-8"))
         name = f"sql/analytics/{path.name}"
+        try:
+            expanded = render_analytics.expand_includes(path.read_text(encoding="utf-8"), path.stem)
+        except ValueError as exc:
+            errors.append(f"{name}: fragment include error ({exc})")
+            continue
+        sql = re.sub(r"\{([a-z_]+)\}", lambda m: _stub(m.group(1)), expanded)
         try:
             trees = [t for t in sqlglot.parse(sql, read="postgres") if t is not None]
         except Exception as exc:  # noqa: BLE001
