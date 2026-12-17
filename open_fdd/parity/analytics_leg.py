@@ -205,7 +205,8 @@ def database(engine: str, points=None, samples=None):
 def load_relation(conn, engine: str, table: str, columns: str, rows: list[tuple]) -> None:
     """A session temp table (the zone queries read ``zb_sample`` / ``zsf_sample`` / ``zsf_grid``); PostgreSQL uses COPY."""
     conn.execute(f"DROP TABLE IF EXISTS {table}")
-    conn.execute(f"CREATE TEMP TABLE {table} ({columns})")
+    kind = "TABLE" if engine == "datafusion" else "TEMP TABLE"
+    conn.execute(f"CREATE {kind} {table} ({columns})")
     if not rows:
         return
     if engine == "postgres":

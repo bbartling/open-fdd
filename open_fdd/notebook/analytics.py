@@ -17,6 +17,14 @@ from open_fdd.notebook import _data, style as st_
 from open_fdd.notebook.data import Data, current
 from open_fdd.notebook.rules import Source
 
+# Analytics queries that still fail DataFusion planning on the pinned engine (documented gaps, #1835).
+DATAFUSION_ANALYTICS_KNOWN_GAPS: frozenset[str] = frozenset({
+    "box_plot_outliers",
+    "box_plot_stats",
+    "economizer_metrics",
+    "motor_weekly_runtime",
+})
+
 #: query -> the pandas twin ``module:function`` (``tests/parity/coverage.json`` lists the same; a test compares them)
 TWINS = {
     "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
@@ -125,16 +133,18 @@ class Analytic:
         return Source(inspect.getsource(self.pandas), "python")
 
     def compare(self, data=None) -> "AnalyticResult":
-        """Run the SQL (in-process DuckDB) and the pandas twin on ``data`` (default: the latest ``dataset(...)``) and compare them."""
+        """Run DuckDB SQL, the pandas twin, and DataFusion SQL (when installed) on ``data``."""
         data = current(data)
         key = ("analytics", self.name)
         if key not in data._cache:
             data._cache[key] = _evaluate(data, self.name)
-        sql, pan, diff = data._cache[key]
-        return AnalyticResult(self, data, sql, pan, diff)
+        sql, pan, diff, got_df = data._cache[key]
+        return AnalyticResult(self, data, sql, pan, diff, got_df)
 
 
 def _evaluate(data: Data, name: str):
+    from open_fdd.notebook import datafusion as df
+
     from open_fdd.parity import analytics_leg as leg
 
     if data._leg is None:
@@ -142,27 +152,60 @@ def _evaluate(data: Data, name: str):
     ctx, cs = data._leg, leg.CASES[name]
     prep = cs.prepare(ctx) if cs.prepare else {}
     want = leg._frame(cs.ref(ctx, prep))
-    if prep.get("core") is not None:
-        with leg.database("duckdb", *prep["core"]) as conn:
-            got = leg._frame(cs.run(ctx, conn, "duckdb", prep))
-    elif "load" in prep:
-        with leg.database("duckdb") as conn:
-            prep["load"](conn, "duckdb")
-            got = leg._frame(cs.run(ctx, conn, "duckdb", prep))
-    else:
+
+    def _duckdb_sql():
+        if prep.get("core") is not None:
+            with leg.database("duckdb", *prep["core"]) as conn:
+                return leg._frame(cs.run(ctx, conn, "duckdb", prep))
+        if "load" in prep:
+            with leg.database("duckdb") as conn:
+                prep["load"](conn, "duckdb")
+                return leg._frame(cs.run(ctx, conn, "duckdb", prep))
         if data._core is None:
             cm = leg.database("duckdb", ctx.points, ctx.samples)
             data._core = (cm, cm.__enter__())
-        got = leg._frame(cs.run(ctx, data._core[1], "duckdb", prep))
-    return got, want, leg.compare_frames(got, want, cs.key, cs.cols, cs.tol)
+        return leg._frame(cs.run(ctx, data._core[1], "duckdb", prep))
+
+    def _datafusion_sql(got_duck: pd.DataFrame):
+        if not df.available():
+            return None, None
+        from open_fdd.notebook.analytics_df import analytics_connection
+
+        points, samples = prep["core"] if prep.get("core") is not None else (ctx.points, ctx.samples)
+        local_prep = dict(prep) if prep else {}
+        try:
+            with analytics_connection(points, samples) as conn:
+                if "load" in local_prep:
+                    local_prep["load"](conn, "datafusion")
+                got_df = leg._frame(cs.run(ctx, conn, "datafusion", local_prep))
+        except Exception as exc:
+            return None, [str(exc)]
+        return got_df, leg.compare_frames(got_df, got_duck, cs.key, cs.cols, cs.tol)
+
+    got = _duckdb_sql()
+    got_df, df_diff_sql = _datafusion_sql(got)
+    pan_diff = leg.compare_frames(got, want, cs.key, cs.cols, cs.tol)
+    diff = list(pan_diff)
+    if df_diff_sql:
+        diff.extend(f"DataFusion vs DuckDB: {m}" if got_df is not None else str(m) for m in df_diff_sql[:3])
+    return got, want, diff, got_df
 
 
 class AnalyticResult:
-    """SQL and pandas output of one query: ``.verdict`` (MATCH or MISMATCH), the two frames and ``.plot()``."""
+    """SQL, pandas and optional DataFusion outputs: ``.verdict``, frames and ``.plot()``."""
 
-    def __init__(self, analytic: Analytic, data: Data, sql: pd.DataFrame, pan: pd.DataFrame, diff: list[str]):
+    def __init__(
+        self,
+        analytic: Analytic,
+        data: Data,
+        sql: pd.DataFrame,
+        pan: pd.DataFrame,
+        diff: list[str],
+        datafusion: pd.DataFrame | None = None,
+    ):
         self.analytic, self.name, self.data = analytic, analytic.name, data
         self.sql, self.pandas, self.diff = sql, pan, diff
+        self.datafusion = datafusion
 
     @property
     def ok(self) -> bool:
@@ -222,7 +265,15 @@ def analytics_frame(names=None, data=None) -> pd.DataFrame:
     rows = []
     for n in (list(names) if names else analytics_names()):
         r = analytics(n).compare(data)
-        rows.append({"Query": n, "What it computes": r.analytic.description, "SQL rows": len(r.sql), "pandas rows": len(r.pandas), "Verdict": r.verdict})
+        df_rows = len(r.datafusion) if r.datafusion is not None else None
+        rows.append({
+            "Query": n,
+            "What it computes": r.analytic.description,
+            "SQL rows": len(r.sql),
+            "pandas rows": len(r.pandas),
+            "DataFusion rows": df_rows,
+            "Verdict": r.verdict,
+        })
     return pd.DataFrame(rows)
 
 
@@ -233,6 +284,37 @@ def analytics_scoreboard(names=None, data=None) -> None:
     df = analytics_frame(names, data)
     print(f"MATCH: {int((df['Verdict'] == 'MATCH').sum())}   MISMATCH: {int((df['Verdict'] == 'MISMATCH').sum())}   (total {len(df)} queries)")
     display(st_.base_style(df).map(st_.verdict_css, subset=["Verdict"]))
+
+
+def analytics_datafusion_coverage(data=None) -> dict:
+    """DataFusion analytics leg vs DuckDB on this dataset (``open-fdd[datafusion]`` required)."""
+    from open_fdd.notebook import datafusion as df
+
+    data = current(data)
+    names = analytics_names()
+    executed = match = errors = 0
+    gaps = sorted(DATAFUSION_ANALYTICS_KNOWN_GAPS)
+    if not df.available():
+        return {"installed": False, "queries": len(names), "executed": 0, "match_duckdb": 0, "errors": 0, "known_gaps": gaps}
+    for n in names:
+        r = analytics(n).compare(data)
+        if n in DATAFUSION_ANALYTICS_KNOWN_GAPS:
+            continue
+        if r.datafusion is None:
+            errors += 1
+            continue
+        executed += 1
+        if not any(m.startswith("DataFusion") for m in r.diff):
+            match += 1
+    return {
+        "installed": True,
+        "queries": len(names),
+        "executed": executed,
+        "match_duckdb": match,
+        "errors": errors,
+        "known_gaps": gaps,
+        "expected_executed": len(names) - len(DATAFUSION_ANALYTICS_KNOWN_GAPS),
+    }
 
 
 def analytics_stress(equips: int = 2, days: int = 2) -> dict:
@@ -281,8 +363,13 @@ def _draw(res: AnalyticResult):
             p = pd.Series(pd.to_numeric(pan[spec["y"]], errors="coerce").to_numpy(), index=pan[spec["x"]].astype(str).to_numpy())
         labels = list(dict.fromkeys(list(s.index) + list(p.index)))[:40]
         i = np.arange(len(labels))
-        ax.bar(i - 0.2, [_num(s.get(k)) for k in labels], 0.4, color=st_.SQL, label="SQL")
-        ax.bar(i + 0.2, [_num(p.get(k)) for k in labels], 0.4, color=st_.PANDAS, label="pandas")
+        dfn = res.datafusion
+        w = 0.25 if dfn is not None and len(dfn) else 0.4
+        ax.bar(i - w, [_num(s.get(k)) for k in labels], w, color=st_.SQL, label="SQL (DuckDB)")
+        ax.bar(i, [_num(p.get(k)) for k in labels], w, color=st_.PANDAS, label="pandas")
+        if dfn is not None and len(dfn):
+            dser = pd.Series(pd.to_numeric(dfn[spec["y"]], errors="coerce").to_numpy(), index=dfn[spec["x"]].astype(str).to_numpy())
+            ax.bar(i + w, [_num(dser.get(k)) for k in labels], w, color=st_.DATAFUSION, label="DataFusion")
         ax.set_xticks(i)
         ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=7)
     elif kind in ("line", "scatter"):
@@ -292,12 +379,20 @@ def _draw(res: AnalyticResult):
             pg = pan if g is None else pan[pan[spec["by"]] == g]
             sg, pg = sg.sort_values(spec["x"]), pg.sort_values(spec["x"])
             lab = "" if g is None else f" {g}"
+            dfg = res.datafusion if res.datafusion is not None and g is None else (
+                res.datafusion[res.datafusion[spec["by"]] == g] if res.datafusion is not None and "by" in spec and g is not None else None
+            )
             if kind == "line":
-                ax.plot(_x(sg, spec), sg[spec["y"]], "-", color=st_.SQL, lw=2, alpha=0.6, label="SQL" + lab)
+                ax.plot(_x(sg, spec), sg[spec["y"]], "-", color=st_.SQL, lw=2, alpha=0.6, label="SQL (DuckDB)" + lab)
                 ax.plot(_x(pg, spec), pg[spec["y"]], ":", lw=1.2, color=st_.PANDAS, label="pandas" + lab)
+                if dfg is not None and len(dfg):
+                    ax.plot(_x(dfg.sort_values(spec["x"]), spec), dfg[spec["y"]], "-.", color=st_.DATAFUSION, lw=1.4,
+                            alpha=0.75, label="DataFusion" + lab)
             else:
-                ax.scatter(_x(sg, spec), sg[spec["y"]], s=18, marker="o", alpha=0.5, label="SQL" + lab)
+                ax.scatter(_x(sg, spec), sg[spec["y"]], s=18, marker="o", alpha=0.5, label="SQL (DuckDB)" + lab)
                 ax.scatter(_x(pg, spec), pg[spec["y"]], s=8, marker="x", color=st_.PANDAS, linewidths=0.8, label="pandas" + lab)
+                if dfg is not None and len(dfg):
+                    ax.scatter(_x(dfg, spec), dfg[spec["y"]], s=10, marker=".", color=st_.DATAFUSION, label="DataFusion" + lab)
     elif kind == "band":
         t = pd.to_datetime(sql[spec["x"]], unit="ms", utc=True)
         tp = pd.to_datetime(pan[spec["x"]], unit="ms", utc=True)

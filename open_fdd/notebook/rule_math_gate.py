@@ -123,8 +123,8 @@ G("ZONE-RH", "Not gated by run proof. A zone humidity sample always counts; a re
 G("ZONE-TEMP-SP", "Not gated by run proof or by a fan test. Samples with no zone temperature are dropped (the previous sample is held across them).")
 G("VAV-3", FAN_1 + " The airflow point must be bound.")
 G("VAV-4", "The supply fan must be on: its status above 0.05, else its command above 0.05 (`FAN_ON_MIN`); with no fan point, an airflow above 23.6 L/s (the 50 CFM proof) counts as running, and no airflow is not running. "
-  "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, then the sample is not assessed (no fault, not covered time).",
-  "After a gate break (fan off, mode off or unknown) the SQL restarts the sustain time and the pandas twin does not (#1959).",
+  "When `operating_mode_status` is bound the mode must be above 0.05; a missing sample carries the last known mode for 1 h, then the sample is not assessed (no fault, not covered time). "
+  "After a gate break (fan off, mode off or unknown) both SQL and pandas restart the sustain window.",
   confirm="Two stages: the condition must first hold without interruption for the sustain time H (`sustain_hours`, default 1.5 h); "
           "the sustained state must then hold a further 15 min (fixed, not a tuning parameter). A data gap longer than one hour restarts both counts.")
 G("VAV-5", FAN_1)

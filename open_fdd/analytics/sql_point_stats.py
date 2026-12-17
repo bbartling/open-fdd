@@ -31,6 +31,7 @@ def template(name: str) -> str:
 def _render(name: str, engine: str, *, site_id: str, point_keys: Iterable[str] | None, roles: Iterable[str] | None,
             start_ms: int | None, end_ms: int | None, window: int = 0, limit: int = 0,
             extra: dict | None = None) -> str:
+    engine = normalize_engine(engine)
     if engine not in TS_MS:
         raise ValueError(f"unknown engine {engine!r}")
     if start_ms is not None and end_ms is not None and int(end_ms) <= int(start_ms):

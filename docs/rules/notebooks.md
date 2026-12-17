@@ -22,7 +22,7 @@ Each notebook is self-contained: `%pip install "open-fdd[notebook]"` (pin matche
 | `faults_weather_utility_metrics` | WX-1, OAT-METEO, UTIL-*, summary metrics |
 | `analytics_sql_vs_pandas` | the 22 SQL analytics queries |
 
-**Per rule:** contents, scoreboard, **DataFusion coverage** (`nb.datafusion_coverage()` with `open-fdd[datafusion]`), then description, equation, **SQL** (authored template; long bodies in appendices), **DataFusion** (DuckDB fault-hour compare when installed), **pandas** (inlined twin; shared helpers in an appendix), parity on **`inject`** (4 equipment × 7 days), and lane `image/png` plots when a mask exists. Analytics: DuckDB vs pandas only; DataFusion SQL is display-only. Git keeps executed verdicts and plots; `tests/test_notebooks.py` checks drift, outputs, and master-only links.
+**Per rule:** contents, scoreboard, **DataFusion coverage** (`nb.datafusion_coverage()` with `open-fdd[datafusion]`; CI expects 92/92 executed and matching DuckDB on `inject`), then description, equation, **SQL** (authored templates with fragments expanded; named fragment appendix), **DataFusion** (prepared pack SQL with a dialect note when rewrites apply), **pandas** (inlined twin), parity on **`inject`**, and lane plots. **Analytics:** DuckDB, pandas, and DataFusion where the engine supports the query (`nb.analytics_datafusion_coverage()`; four queries remain documented DataFusion gaps). Git keeps executed verdicts and plots; `tests/test_notebooks.py` checks drift, outputs, and master-only links.
 
 **Per release** (after parity is green on the release branch):
 

@@ -16,14 +16,16 @@ import math
 from importlib import resources
 from typing import Any, Iterable, Sequence
 
-ENGINES = ("sqlite", "duckdb", "postgres", "timescale")
+ENGINES = ("sqlite", "duckdb", "postgres", "timescale", "datafusion")
 DEFAULT_SITE = "local"
 
 
 def normalize_engine(engine: str) -> str:
-    """``timescale`` uses the PostgreSQL statements. Any other unknown name is an error."""
+    """``timescale`` uses the PostgreSQL statements. ``datafusion`` is the notebook third leg (DuckDB-rendered SQL)."""
     if engine == "timescale":
         return "postgres"
+    if engine == "datafusion":
+        return "datafusion"
     if engine not in ("sqlite", "duckdb", "postgres"):
         raise ValueError(f"unknown engine {engine!r}; choose from {', '.join(ENGINES)}")  # pragma: no cover
     return engine

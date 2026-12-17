@@ -330,22 +330,36 @@ def scoreboard_frame(ids=None, data=None) -> pd.DataFrame:
 
 
 def datafusion_coverage(data=None) -> dict:
-    """How many rules ran on DataFusion and matched DuckDB fault hours (requires ``open-fdd[datafusion]``)."""
+    """DataFusion rule leg vs DuckDB on this dataset (requires ``open-fdd[datafusion]``).
+
+    ``executed`` counts rules that planned without error; ``errors`` counts planning or runtime failures.
+    ``match_sql`` counts executed rules whose fault hours agree with DuckDB.
+    """
     from open_fdd.notebook import datafusion as df
 
     data = current(data)
     ids = rule_ids()
     data.prefetch(ids)
     if not df.available():
-        return {"installed": False, "rules": len(ids), "executed": 0, "match_sql": 0}
-    executed = match = 0
+        return {"installed": False, "rules": len(ids), "attempted": 0, "executed": 0, "match_sql": 0, "errors": 0}
+    executed = match = errors = 0
     for rid in ids:
         ev = data.evaluate(rid)
+        if ev.datafusion_error:
+            errors += 1
+            continue
         if ev.df_rows is not None:
             executed += 1
-        if ev.datafusion_match:
-            match += 1
-    return {"installed": True, "rules": len(ids), "executed": executed, "match_sql": match}
+            if ev.datafusion_match:
+                match += 1
+    return {
+        "installed": True,
+        "rules": len(ids),
+        "attempted": len(ids),
+        "executed": executed,
+        "match_sql": match,
+        "errors": errors,
+    }
 
 
 def scoreboard(ids=None, data=None) -> None:

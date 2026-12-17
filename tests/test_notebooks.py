@@ -642,6 +642,42 @@ def test_pandas_wrapper_is_not_shown_alone():
     assert py and "_ahu_actuator_cmd_fb_mismatch" in py and "ahu_clg_valve_pos" in py
 
 
+def test_notebook_datafusion_rules_full_coverage_on_inject():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import datafusion_coverage
+
+    cov = datafusion_coverage(dataset(equips=4, days=7, profile="inject", seed=0))
+    assert cov["installed"]
+    assert cov["executed"] == cov["rules"] == 92
+    assert cov["match_sql"] == 92
+    assert cov["errors"] == 0
+
+
+def test_notebook_datafusion_analytics_coverage():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.analytics import (
+        DATAFUSION_ANALYTICS_KNOWN_GAPS,
+        analytics_datafusion_coverage,
+        analytics_names,
+    )
+    from open_fdd.notebook.data import dataset
+
+    cov = analytics_datafusion_coverage(dataset(equips=2, days=7, seed=0))
+    assert cov["installed"]
+    assert cov["executed"] == cov["expected_executed"] == len(analytics_names()) - len(DATAFUSION_ANALYTICS_KNOWN_GAPS)
+    assert cov["match_duckdb"] == cov["executed"]
+    assert cov["errors"] == 0
+
+
+def test_notebooks_sql_display_not_line_truncated(built):
+    """Rule SQL sections must not cut mid-query (Codex #2071)."""
+    for path in built.glob("faults_*.ipynb"):
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert "remainder in [DataFusion appendix]" not in md, path.name
+        assert "truncated for reading" not in md, path.name
+
+
 def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):
     from open_fdd import notebook as nb
     from open_fdd.parity import analytics_leg

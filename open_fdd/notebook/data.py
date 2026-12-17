@@ -154,6 +154,7 @@ class Data:
             if df.available():
                 if df_err:
                     df_ok, df_note = False, df_err
+                    df_rows = None
                 elif df_rows is None:
                     df_ok, df_note = False, "DataFusion returned no rows"
                 else:
