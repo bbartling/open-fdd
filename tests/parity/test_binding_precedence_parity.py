@@ -173,12 +173,6 @@ def test_missing_zone_sensors_not_assessed_for_zone_rule():
         assert not (row.get("fault_hours") == 0 and covered > 0), (name, row, ref_item["status"])
 
 
-@pytest.mark.skipif(not datafusion_configured(), reason="open-fdd[datafusion]")
-def test_sched_motor_offhrs_fault_hours_agree_on_datafusion(ds_basic):
-    """``generate(0, 2, 3, 'basic')``: SCHED-MOTOR-OFFHRS on every AHU must match pandas (zone fraction ingest)."""
-    _assert_rules_on_engines(ds_basic, (ZONE_RULE,), ("datafusion",), require_postgres=False)
-
-
 def test_single_zone_ahu_zone_fraction_matches_oracle_and_zone_rule_engines(ds_basic):
     """Own zone_air_temperature scope: oracle fraction matches pandas twin; SCHED-MOTOR-OFFHRS agrees on hours."""
     equip = "AHU-1"
@@ -196,4 +190,5 @@ def test_single_zone_ahu_zone_fraction_matches_oracle_and_zone_rule_engines(ds_b
             assert float(got) == pytest.approx(expect, abs=1e-6)
     lo, hi = parity_zone_band()
     assert lo < hi
+    # Includes DataFusion when ``open-fdd[datafusion]`` is installed (zone fraction on load).
     _assert_rules_on_engines(ds_basic, (ZONE_RULE,), _configured_sql_engines(), require_postgres=False)
