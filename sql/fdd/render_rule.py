@@ -83,6 +83,8 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/short_cycle_duty_events.sql',
     f'{FRAGMENTS_REL}/fan_startup_holdoff.sql',
     f'{FRAGMENTS_REL}/pid_hunt_output_chain.sql',
+    f'{FRAGMENTS_REL}/pid_window_inputs.sql',
+    f'{FRAGMENTS_REL}/pid_any_output_by_time.sql',
     f'{FRAGMENTS_REL}/sv_sweep_flatline_through_valid.sql',
     f'{FRAGMENTS_REL}/sv_sweep_rate_streak_scored.sql',
     f'{FRAGMENTS_REL}/textbook_sv_flatline_window.sql',
@@ -110,6 +112,7 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/xs_assessed_hours_output.sql',
     f'{FRAGMENTS_REL}/xs_clip_fan_gated_values.sql',
     f'{FRAGMENTS_REL}/xs_clip_top_flags.sql',
+    f'{FRAGMENTS_REL}/xs_clip_signal_stats.sql',
     f'{FRAGMENTS_REL}/xs_mix_inputs.sql',
     f'{FRAGMENTS_REL}/xs_mix_streak_final.sql',
     f'{FRAGMENTS_REL}/xs_mix_runproof_output.sql',
@@ -179,6 +182,13 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_fcu_inputs.sql',
     f'{FRAGMENTS_REL}/textbook_fcu_mode_cycle_plumbing.sql',
     f'{FRAGMENTS_REL}/textbook_fcu_sensor_null_plumbing.sql',
+    f'{FRAGMENTS_REL}/textbook_fan_runtime_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_fault_elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_vlv1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_pid_hunt_elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_pid_hunt_hours.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_copy_assessment.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_mix_operating.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
