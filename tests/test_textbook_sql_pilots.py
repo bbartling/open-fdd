@@ -48,6 +48,14 @@ def test_fixture_has_union_pilot_fault_keys():
     )
 
 
+def test_slice_snapshots_are_self_contained():
+    """Union generator must not depend on worker branch refs in CI (CodeRabbit / coordinator)."""
+    root = FIXTURES.parent
+    for name, n in (("textbook_pilot_slice_2116.json", 14), ("textbook_pilot_slice_2112.json", 17)):
+        doc = json.loads((root / name).read_text(encoding="utf-8"))
+        assert len(doc["fault"]) == n
+
+
 def _expanded_fault(rule: str) -> list[str]:
     sql = render_rule.load_rule_source(rule)
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip() and not ln.strip().startswith("--")]

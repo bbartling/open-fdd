@@ -20,6 +20,8 @@ on:
       - "tests/test_sql_portability.py"
       - "scripts/check_authored_sql_lines.py"
       - "tests/test_textbook_sql_pilots.py"
+      - "tests/fixtures/textbook_pilot_slice_*.json"
+      - "scripts/gen_textbook_pilot_fixtures.py"
       - ".github/workflows/sql-portability.yml"
   pull_request:
     paths:
@@ -35,6 +37,8 @@ on:
       - "tests/test_sql_portability.py"
       - "scripts/check_authored_sql_lines.py"
       - "tests/test_textbook_sql_pilots.py"
+      - "tests/fixtures/textbook_pilot_slice_*.json"
+      - "scripts/gen_textbook_pilot_fixtures.py"
       - ".github/workflows/sql-portability.yml"
   workflow_dispatch:
 
@@ -54,11 +58,8 @@ jobs:
       - name: Record manifest base ref (PR merge base)
         if: github.event_name == 'pull_request'
         run: echo "OPENFDD_MANIFEST_BASE_REF=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_ENV"
-      - name: Fetch release and sibling pilot branches (fixture union)
-        run: |
-          git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2
-          git fetch --depth=1 origin cursor/textbook-sql-misc-util-a
-          git fetch --depth=1 origin cursor/vav-zone-trim-textbook-a09e
+      - name: Fetch release branch (optional; PR CI uses OPENFDD_MANIFEST_BASE_REF)
+        run: git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2 || true
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"

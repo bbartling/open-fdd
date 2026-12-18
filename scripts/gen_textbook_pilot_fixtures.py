@@ -7,8 +7,9 @@ sibling branches cherry-pick — do not fork).
   python3 scripts/gen_textbook_pilot_fixtures.py
   python3 scripts/gen_textbook_pilot_fixtures.py --check
 
-``release/5.1.2`` supplies the commit SHA and the three original fault pilots (unchanged expanded SQL).
-Rules refactored on #2116 / #2112 load expanded lines from those branch pins. Rules on #2115 render from the
+``release/5.1.2`` (or ``OPENFDD_MANIFEST_BASE_REF`` on PR CI) supplies the commit SHA and the three original
+fault pilots (unchanged expanded SQL). Sibling slices **#2116** / **#2112** load from committed snapshot JSON
+(``tests/fixtures/textbook_pilot_slice_*.json``) — not worker branch tips. Rules on **#2115** render from the
 working tree. Analytics pilots render from the working tree.
 """
 from __future__ import annotations
@@ -27,13 +28,11 @@ sys.path.insert(0, str(ROOT / "sql" / "analytics"))
 import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
 
-# Resolves after: git fetch origin release/5.1.2 (CI) and sibling pilot branches below.
 RELEASE_GIT_REF = "origin/release/5.1.2"
 RELEASE_REF_LABEL = "release/5.1.2"
 OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
-
-REF_MISC_UTIL = "origin/cursor/textbook-sql-misc-util-a"
-REF_VAV_TRIM = "origin/cursor/vav-zone-trim-textbook-a09e"
+SLICE_2116 = ROOT / "tests" / "fixtures" / "textbook_pilot_slice_2116.json"
+SLICE_2112 = ROOT / "tests" / "fixtures" / "textbook_pilot_slice_2112.json"
 
 FAULT_BASELINE_RELEASE = (
     "econ1_stuck_closed.sql",
@@ -143,15 +142,17 @@ def _git_show(path: str, ref: str) -> str:
     return subprocess.check_output(["git", "show", f"{ref}:{path}"], text=True, cwd=ROOT)
 
 
-def _load_branch_fixture(ref: str) -> dict:
-    if _git_ref_exists(ref):
-        return json.loads(_git_show("tests/fixtures/textbook_pilot_expanded_lines.json", ref))
-    if OUT.is_file():
-        return json.loads(OUT.read_text(encoding="utf-8"))
-    raise SystemExit(
-        f"cannot load fixture from {ref} and {OUT.relative_to(ROOT)} is missing "
-        "(git fetch the sibling pilot branch or keep the pinned fixture in-tree)"
-    )
+def _load_slice_snapshot(path: Path, rules: tuple[str, ...]) -> dict[str, list[str]]:
+    if not path.is_file():
+        raise SystemExit(f"{path.relative_to(ROOT)} missing (commit slice snapshot for union generator)")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    fault = doc.get("fault")
+    if not isinstance(fault, dict):
+        raise SystemExit(f"{path.relative_to(ROOT)} must contain a fault object")
+    missing = [r for r in rules if r not in fault]
+    if missing:
+        raise SystemExit(f"{path.relative_to(ROOT)} missing fault keys: {missing}")
+    return {rule: fault[rule] for rule in rules}
 
 
 def _fault_lines(rule: str, source: str) -> list[str]:
@@ -288,15 +289,15 @@ def _fixture_payload(doc: dict) -> dict:
 
 def build_doc() -> dict:
     sha = _release_sha()
-    fix2116 = _load_branch_fixture(REF_MISC_UTIL)
-    fix2112 = _load_branch_fixture(REF_VAV_TRIM)
+    snap2116 = _load_slice_snapshot(SLICE_2116, FAULT_SLICES_2116)
+    snap2112 = _load_slice_snapshot(SLICE_2112, FAULT_SLICES_2112)
     fault: dict[str, list[str]] = {}
     for rule in FAULT_BASELINE_RELEASE:
         fault[rule] = _fault_from_release(rule, sha)
     for rule in FAULT_SLICES_2116:
-        fault[rule] = fix2116["fault"][rule]
+        fault[rule] = snap2116[rule]
     for rule in FAULT_SLICES_2112:
-        fault[rule] = fix2112["fault"][rule]
+        fault[rule] = snap2112[rule]
     for rule in FAULT_SLICES_2115:
         fault[rule] = _fault_from_checkout(rule)
     missing = [r for r in FAULT_PILOT_ALL if r not in fault]
