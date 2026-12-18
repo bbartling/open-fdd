@@ -1,6 +1,0 @@
-paired AS (
-  SELECT c.equipment_id, c.bas - c.web AS d
-  FROM carried c
-  JOIN pairs p ON p.equipment_id = c.equipment_id
-  WHERE c.src = 2 AND c.web IS NOT NULL AND c.t - c.web_t <= p.max_age_ms
-)

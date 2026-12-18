@@ -3,7 +3,7 @@
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
 -- Order is newest first, then point_key, then larger value (stable LIMIT cut).
 -- {limit} caps rows after the stable sort.
-WITH {{> role_timeseries_p0 }}
+WITH {{> role_timeseries_plumbing }}
 SELECT point_key, equipment_id, role, t, value
 FROM src
 WHERE 1 = 1{window_filter}

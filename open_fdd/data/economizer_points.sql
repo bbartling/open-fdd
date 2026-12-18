@@ -1,8 +1,5 @@
 -- Economizer fan-on grid points with MAT residual and OA fraction.
-WITH {{> economizer_points_p0 }},
-{{> economizer_points_p1 }},
-{{> economizer_points_p2 }},
-{{> economizer_points_p3 }}
+WITH {{> economizer_points_plumbing }}
 SELECT equipment_id, t,
        oat, return_air_temperature, mixed_air_temperature,
        oat - return_air_temperature AS d_or,

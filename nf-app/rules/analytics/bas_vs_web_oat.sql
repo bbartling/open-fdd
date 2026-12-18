@@ -1,13 +1,13 @@
 -- GENERATED COPY of sql/analytics/bas_vs_web_oat.sql by scripts/nf/sync_shared.py: edit the source, then re-run the script.
 -- BAS vs web OAT: bias, MAE and within-band counts per equipment.
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
-WITH {{> bas_vs_web_oat_p0 }},
-{{> bas_vs_web_oat_p1 }},
-{{> bas_vs_web_oat_p2 }},
-{{> bas_vs_web_oat_p3 }},
-{{> bas_vs_web_oat_p4 }},
-{{> bas_vs_web_oat_p5 }},
-{{> bas_vs_web_oat_p6 }}
+WITH {{> bas_vs_web_oat_carry_chain }},
+paired AS (
+  SELECT c.equipment_id, c.bas - c.web AS d
+  FROM carried c
+  JOIN pairs p ON p.equipment_id = c.equipment_id
+  WHERE c.src = 2 AND c.web IS NOT NULL AND c.t - c.web_t <= p.max_age_ms
+)
 SELECT equipment_id,
        COUNT(*) AS n,
        AVG(d) AS bias,

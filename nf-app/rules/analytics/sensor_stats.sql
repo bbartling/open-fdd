@@ -1,8 +1,7 @@
 -- GENERATED COPY of sql/analytics/sensor_stats.sql by scripts/nf/sync_shared.py: edit the source, then re-run the script.
 -- Per-point sample statistics (variance, first/last ms) over the window.
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
-WITH {{> sensor_stats_p0 }},
-{{> sensor_stats_p1 }}
+WITH {{> sensor_stats_plumbing }}
 SELECT w.point_key, w.equipment_id, w.role,
        COUNT(*) AS n,
        MIN(w.value) AS min_val,

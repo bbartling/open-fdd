@@ -1,9 +1,6 @@
 -- Box-plot statistics per series with optional fan-running filter.
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
-WITH {{> box_plot_stats_p0 }},
-{{> box_plot_stats_p1 }},
-{{> box_plot_stats_p2 }},
-{{> box_plot_stats_p3 }}
+WITH {{> box_plot_stats_plumbing }}
 SELECT {site_id} AS site_id, t.equipment_id, t.role, t.point_key, COALESCE(u.n, 0) AS n, t.n_total,
        f.mn AS min, f.p25, f.med AS median, f.p75, f.mx AS max, f.mean, f.iqr,
        w.whisker_lo, w.whisker_hi, w.n_outliers, t.filter_status, t.n_filtered_out

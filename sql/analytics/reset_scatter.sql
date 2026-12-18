@@ -1,11 +1,8 @@
 -- Reset scatter pairs: supply temperature vs outdoor air as-of.
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
-WITH {{> reset_scatter_p0 }},
-{{> reset_scatter_p1 }},
-{{> reset_scatter_p2 }},
-{{> reset_scatter_p3 }},
-{{> reset_scatter_p4 }},
-{{> reset_scatter_p5 }}
+-- Rows keep paired (x, y) only inside each scatter max_age_ms window.
+-- As-of carry for each reset role lives in reset_scatter_plumbing.
+WITH {{> reset_scatter_plumbing }}
 SELECT c.scatter_id, p.equipment_id, c.t, c.x, c.y
 FROM carried c
 JOIN pairs p ON p.scatter_id = c.scatter_id

@@ -1,10 +1,7 @@
 -- GENERATED COPY of sql/analytics/anomaly_series_coverage.sql by scripts/nf/sync_shared.py: edit the source, then re-run the script.
 -- Z-score screen: per-point coverage, variance and short/constant flags.
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
-WITH {{> anomaly_series_coverage_p0 }},
-{{> anomaly_series_coverage_p1 }},
-{{> anomaly_series_coverage_p2 }},
-{{> anomaly_series_coverage_p3 }}
+WITH {{> anomaly_series_coverage_plumbing }}
 SELECT pts.point_key, pts.equipment_id, pts.role,
        COALESCE(a.n, 0) AS n,
        CASE WHEN a.n > 1 THEN sp.ss / (a.n - 1) END AS var_val,

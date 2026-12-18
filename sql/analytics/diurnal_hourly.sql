@@ -1,9 +1,9 @@
 -- Mean by UTC hour of day per point over the window.
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
 -- UTC hour uses integer ms-of-day arithmetic (portable across engines).
-WITH {{> diurnal_hourly_p0 }},
-{{> diurnal_hourly_p1 }},
-{{> diurnal_hourly_p2 }}
+-- AVG(value) is the visible hourly mean per point after window filter.
+-- Hour buckets and window filter are in diurnal_hourly_plumbing.
+WITH {{> diurnal_hourly_plumbing }}
 SELECT point_key, equipment_id, role, hour_utc, AVG(value) AS avg_val, COUNT(*) AS n
 FROM hourly
 GROUP BY point_key, equipment_id, role, hour_utc

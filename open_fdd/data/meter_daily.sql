@@ -1,7 +1,7 @@
 -- Daily meter aggregates per point (UTC day buckets).
 -- Placeholders become checked literals at render; portable SQL over fdd.input_sample.
-WITH {{> meter_daily_p0 }},
-{{> meter_daily_p1 }}
+-- delta_val is max minus min per UTC day bucket (portable ms modulo).
+WITH {{> meter_daily_plumbing }}
 SELECT point_key, equipment_id, role, day_ms, COUNT(*) AS n, MIN(value) AS min_val, MAX(value) AS max_val,
        AVG(value) AS avg_val, MAX(value) - MIN(value) AS delta_val
 FROM win
