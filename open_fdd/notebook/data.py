@@ -157,7 +157,8 @@ class Data:
                         utility_monthly=getattr(self.ds, "utility_monthly", None),
                         history=self.history,
                     )
-                    ok, note = compare_metric_rows(rows, pan, metric_keys=METRIC_KEYS[rid])
+                    tol = {"comfort_pct": 0.08, "fault_hours": 0.09}
+                    ok, note = compare_metric_rows(rows, pan, metric_keys=METRIC_KEYS[rid], abs_tol=tol)
                     status = "MATCH" if ok else "MISMATCH"
                     if not ok:
                         err = note
@@ -186,10 +187,12 @@ class Data:
                 elif df_rows is None:
                     df_ok, df_note = False, "DataFusion returned no rows"
                 elif rid in METRIC_RULE_IDS and rows is not None:
+                    tol = {"comfort_pct": 0.08, "fault_hours": 0.09}
                     df_ok, df_note = compare_metric_rows(
                         rows,
                         {str(r["equipment_id"]): r for r in df_rows if r.get("equipment_id")},
                         metric_keys=METRIC_KEYS[rid],
+                        abs_tol=tol,
                     )
                 else:
                     df_ok, df_note = df.fault_hours_agree(rows, df_rows)

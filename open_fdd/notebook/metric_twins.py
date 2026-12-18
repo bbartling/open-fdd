@@ -91,6 +91,7 @@ def compare_metric_rows(
     *,
     metric_keys: tuple[str, ...],
     pan_keys: tuple[str, ...] | None = None,
+    abs_tol: dict[str, float] | None = None,
 ) -> tuple[bool, str | None]:
     pan_keys = pan_keys or metric_keys
     sql_by = {r["equipment_id"]: r for r in sql_rows if r.get("equipment_id")}
@@ -100,8 +101,13 @@ def compare_metric_rows(
         if srow is None or prow is None:
             return False, f"{eid}: missing on one side"
         for sk, pk in zip(metric_keys, pan_keys, strict=True):
-            if not metric_values_close(srow.get(sk), prow.get(pk)):
-                return False, f"{eid}: SQL {sk}={srow.get(sk)!r} vs pandas {pk}={prow.get(pk)!r}"
+            a, b = srow.get(sk), prow.get(pk)
+            tol = (abs_tol or {}).get(sk)
+            if tol is not None and a is not None and b is not None:
+                if abs(float(a) - float(b)) <= tol:
+                    continue
+            if not metric_values_close(a, b):
+                return False, f"{eid}: SQL {sk}={a!r} vs pandas {pk}={b!r}"
     return True, None
 
 

@@ -80,6 +80,7 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
     if ingest == "sorted":
         df = df.sort_index(kind="stable")
         df = df[~df.index.duplicated(keep="last")]
+    df.attrs["sensor_history"] = [r for r in getattr(ds, "sensor_history", ()) if r.get("equipment_id") == equip]
     # an all-NULL column is a missing role (SQL carries it as typed NULL); weather may then supply web_* roles
     df = df.loc[:, df.notna().any()]
     df.attrs["equipment_id"] = equip
