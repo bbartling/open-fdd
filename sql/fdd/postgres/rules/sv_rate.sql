@@ -1,4 +1,5 @@
--- SV-RATE: |delta|/dt above threshold for two consecutive over-rate intervals; confirm_seconds (CONFIRM_SECONDS); energized on current sample only.
+-- SV-RATE: |delta|/dt > threshold for two consecutive over-rate samples.
+-- confirm_seconds (CONFIRM_SECONDS); only the current sample must be energized.
 WITH {{> sv_sweep_through_valid}},
 rates AS (
   SELECT valid.*, (epoch_seconds - previous_epoch) / 3600.0 AS dt_hours, ABS(value - previous_value) AS delta FROM valid

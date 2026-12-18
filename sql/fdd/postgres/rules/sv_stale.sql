@@ -1,4 +1,5 @@
--- SV-STALE: stale when no sample longer than stale_after_hours; sweep_series lists fetchable series.
+-- SV-STALE: stale when no valid sample for longer than stale_after_hours.
+-- sweep_series lists fetched series; NULL readings do not close the gap.
 WITH {{> textbook_sv_stale_plumbing}},
 final AS (
   SELECT equipment_id, series_id, sensor_role, epoch_seconds AS segment_epoch, 0 AS confirmed,
