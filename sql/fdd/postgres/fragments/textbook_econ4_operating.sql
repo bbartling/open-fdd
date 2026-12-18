@@ -15,7 +15,15 @@ h AS (
 {{> textbook_startup_fan}},
 row_ready AS (
   SELECT *,
-    100.0 * (mixed_air_temperature - return_air_temperature)
-      / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0) AS oa_frac_pct
+    mixed_air_temperature AS mat,
+    return_air_temperature AS rat,
+    outdoor_air_intake_temperature AS oat,
+    CASE
+      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
+      WHEN COALESCE(fan_on, 0) = 0 OR startup_ok = 0 OR oa_mode_ok = 0 THEN 0
+      WHEN mixed_air_temperature IS NULL OR return_air_temperature IS NULL OR outdoor_air_intake_temperature IS NULL THEN 0
+      WHEN ABS(return_air_temperature - outdoor_air_intake_temperature) <= {{OAT_RAT_DELTA_MIN}} THEN 0
+      ELSE 1
+    END AS eligible
   FROM started
 )

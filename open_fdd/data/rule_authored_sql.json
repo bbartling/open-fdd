@@ -87,7 +87,7 @@
   },
   "ECON-4": {
    "file": "econ4_low_oa_frac.sql",
-   "sql": "-- ECON-4: Low estimated outdoor-air fraction\nWITH {{> textbook_econ4_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR startup_ok = 0 OR oa_mode_ok = 0 THEN 0\n      WHEN fan_on = 1 AND mixed_air_temperature IS NOT NULL AND return_air_temperature IS NOT NULL AND outdoor_air_intake_temperature IS NOT NULL\n       AND ABS(return_air_temperature - outdoor_air_intake_temperature) > {{OAT_RAT_DELTA_MIN}}\n       AND oa_frac_pct < oa_thr\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-4: Low estimated outdoor-air fraction\nWITH {{> textbook_econ4_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN eligible = 1\n       AND 100.0 * (mat - rat) / NULLIF(oat - rat, 0) < oa_thr\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-5": {
    "file": "econ5_preheat_over.sql",
@@ -223,7 +223,7 @@
   },
   "OA-1": {
    "file": "oa1_low_oa_frac.sql",
-   "sql": "-- OA-1: Low outdoor-air fraction\nWITH {{> textbook_oa1_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR startup_ok = 0 OR oa_mode_ok = 0 THEN 0\n      WHEN mixed_air_temperature IS NULL OR return_air_temperature IS NULL OR outdoor_air_intake_temperature IS NULL THEN 0\n      WHEN ABS(return_air_temperature - outdoor_air_intake_temperature) <= {{OAT_RAT_GUARD}} THEN 0\n      WHEN oa_frac_pct < oa_thr AND fan_on = 1 THEN 1\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
+   "sql": "-- OA-1: Low outdoor-air fraction\nWITH {{> textbook_oa1_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN eligible = 1 AND fan_on = 1\n       AND ABS(rat - oat) > {{OAT_RAT_GUARD}}\n       AND 100.0 * (mat - rat) / NULLIF(oat - rat, 0) < oa_thr\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "OAT-METEO": {
    "file": "oat_meteo_fault.sql",
