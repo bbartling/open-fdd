@@ -4,16 +4,12 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 34,
-  "compliant_lines_count": 34,
+  "compliant_count": 38,
+  "compliant_lines_count": 38,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 26,
+    "compliant_count": 30,
     "pending_lines": {
-      "CHW-2": 47,
-      "CHW-3": 64,
-      "CHW-4": 45,
-      "CHW-NOLOAD-1": 76,
       "CW-APR-1": 63,
       "CW-FAN-1": 63,
       "CW-OPT-1": 61,
@@ -74,16 +70,6 @@
       "ZONE-TEMP-SP": 65
     },
     "pending_structure": {
-      "CHW-2": [
-        "chw2_dp_low.sql:39: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-3": [
-        "chw3_supply_band.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
-        "chw3_supply_band.sql:56: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-4": [
-        "chw4_flow_high.sql:37: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
       "CW-APR-1": [
         "cw_apr_1.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, CW-FAN/OPT)",
         "cw_apr_1.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
