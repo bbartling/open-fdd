@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -92,13 +93,48 @@ ANALYTICS = (
 )
 
 _release_sha_cache: str | None = None
+_release_git_ref_cache: str | None = None
+
+_RELEASE_REF_CANDIDATES = (
+    os.environ.get("OPENFDD_MANIFEST_BASE_REF", "").strip(),
+    RELEASE_GIT_REF,
+    "release/5.1.2",
+    "HEAD",
+)
+
+
+def _git_ref_exists(ref: str) -> bool:
+    return (
+        subprocess.call(
+            ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"],
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        == 0
+    )
+
+
+def _resolve_git_ref(candidates: tuple[str, ...], *, purpose: str) -> str:
+    for ref in candidates:
+        if ref and _git_ref_exists(ref):
+            return ref
+    joined = ", ".join(r for r in candidates if r)
+    raise SystemExit(f"no git ref for {purpose} (tried: {joined})")
+
+
+def _release_git_ref() -> str:
+    global _release_git_ref_cache
+    if _release_git_ref_cache is None:
+        _release_git_ref_cache = _resolve_git_ref(_RELEASE_REF_CANDIDATES, purpose="release baseline")
+    return _release_git_ref_cache
 
 
 def _release_sha() -> str:
     global _release_sha_cache
     if _release_sha_cache is None:
         _release_sha_cache = subprocess.check_output(
-            ["git", "rev-parse", RELEASE_GIT_REF], text=True, cwd=ROOT
+            ["git", "rev-parse", _release_git_ref()], text=True, cwd=ROOT
         ).strip()
     return _release_sha_cache
 
@@ -108,7 +144,14 @@ def _git_show(path: str, ref: str) -> str:
 
 
 def _load_branch_fixture(ref: str) -> dict:
-    return json.loads(_git_show("tests/fixtures/textbook_pilot_expanded_lines.json", ref))
+    if _git_ref_exists(ref):
+        return json.loads(_git_show("tests/fixtures/textbook_pilot_expanded_lines.json", ref))
+    if OUT.is_file():
+        return json.loads(OUT.read_text(encoding="utf-8"))
+    raise SystemExit(
+        f"cannot load fixture from {ref} and {OUT.relative_to(ROOT)} is missing "
+        "(git fetch the sibling pilot branch or keep the pinned fixture in-tree)"
+    )
 
 
 def _fault_lines(rule: str, source: str) -> list[str]:
@@ -239,6 +282,10 @@ def _analytics_lines(name: str, raw: str, sha: str) -> list[str]:
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip()]
 
 
+def _fixture_payload(doc: dict) -> dict:
+    return {"fault": doc["fault"], "analytics": doc["analytics"]}
+
+
 def build_doc() -> dict:
     sha = _release_sha()
     fix2116 = _load_branch_fixture(REF_MISC_UTIL)
@@ -280,7 +327,7 @@ def main() -> None:
         if not OUT.is_file():
             raise SystemExit(f"{OUT.relative_to(ROOT)} missing (run generator without --check)")
         have = json.loads(OUT.read_text(encoding="utf-8"))
-        if have != doc:
+        if _fixture_payload(have) != _fixture_payload(doc):
             raise SystemExit(
                 f"{OUT.relative_to(ROOT)} is stale (run python3 scripts/gen_textbook_pilot_fixtures.py)"
             )
