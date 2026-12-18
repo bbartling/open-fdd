@@ -18,6 +18,7 @@ from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.si_thresholds import ECON_DIAG_DT_MIN_C
 from open_fdd.analytics.sql_anomaly import DEFAULT_SITE, _connect, _quote, create_core, load_core, normalize_engine
 from open_fdd.analytics.sql_runtime import TS_MS, _inline
+from open_fdd.analytics.template_expand import expand_template
 
 ROLES = ("fan", "oat", "return_air_temperature", "mixed_air_temperature", "damper_position")
 AIR_TYPES = frozenset({"AHU", "RTU"})
@@ -58,7 +59,7 @@ def render_economizer_sql(
         window_filter += f" AND t >= {int(start_ms)}"
     if end_ms is not None:
         window_filter += f" AND t < {int(end_ms)}"
-    body = "\n".join(ln for ln in economizer_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    body = expand_template(economizer_sql_template(), "economizer_metrics.sql")
     return body.format(
         roles=_inline([("equipment_id", "TEXT"), ("role", "TEXT"), ("point_key", "TEXT")], rows),
         ts_ms=TS_MS[engine],
@@ -224,7 +225,7 @@ def render_economizer_points_sql(
         window_filter += f" AND t >= {int(start_ms)}"
     if end_ms is not None:
         window_filter += f" AND t < {int(end_ms)}"
-    body = "\n".join(ln for ln in economizer_points_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    body = expand_template(economizer_points_sql_template(), "economizer_points.sql")
     return body.format(
         roles=_inline([("equipment_id", "TEXT"), ("role", "TEXT"), ("point_key", "TEXT")], rows),
         ts_ms=TS_MS[engine],
