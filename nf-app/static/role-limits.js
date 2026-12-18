@@ -26,6 +26,20 @@
   const NO_FAULT_SPIKE_LIMIT = '1.0e100';
   const NO_FAULT_RANGE_LOW = '-1.0e100';
   const NO_FAULT_RANGE_HIGH = '1.0e100';
+  const LEGACY_ROLE_LIMIT_SENTINELS = ['SV_RANGE_BANDS', 'SV_SPIKE_BANDS'];
+  const ROLE_LIMIT_SENTINEL_RE = /__OFDD_[A-Z0-9_]+__/g;
+  function assertRoleLimitTemplateResolved(templateSql, ruleId) {
+    for (const key of LEGACY_ROLE_LIMIT_SENTINELS) {
+      const tok = `__OFDD_${key}__`;
+      if (templateSql.includes(tok)) {
+        throw new Error(`${ruleId} role-limit template uses deprecated ${tok}; upgrade the SQL pack and NF app together (role_limit_templates version >= 2).`);
+      }
+    }
+    const left = templateSql.match(ROLE_LIMIT_SENTINEL_RE);
+    if (left) {
+      throw new Error(`${ruleId} role-limit template has unresolved sentinels ${left.join(', ')}; the app is newer than the pack.`);
+    }
+  }
   const QUANTITIES = ['absolute_temperature', 'relative_humidity', 'air_pressure', 'volume_flow', 'power'];
   const DEFAULT_KEYS = ['flat_tol_temperature', 'stale_tol_temperature', 'rate_per_h', 'flat_s', 'stale_s'];
   const ROLE_KEYS = ['role', 'quantity', 'lo', 'hi', 'spike_delta', 'flat_tol', 'stale_tol', 'rate_per_h', 'source'];
@@ -402,6 +416,7 @@
       });
       out = out.split(`__OFDD_${key}__`).join(resolved);
     }
+    assertRoleLimitTemplateResolved(out, ruleId);
     return out;
   }
   /** {ruleId: {sql, timeline_sql}} of the five sweeps for these limits, from a postgres pack's role_limit_templates. */
@@ -418,7 +433,8 @@
 
   const exported = { LIMITS_RULE_ID, SITE_SCOPE, EQUIP_SCOPE_PREFIX, SWEEP_RULES, FIELD_KIND, FIELD_RULES, FRAGMENT_KEYS, SI_UNIT, MULTIPLY,
     displayUnits, toSi, fromSi, validateRoleLimits, equipScope, normalizeOverride, merge, effectiveRoleLimits,
-    pyRepr, num, pyJson, configText, explicitRoleValue, sweepFragments, fillTemplate, renderSweeps };
+    pyRepr, num, pyJson, configText, explicitRoleValue, sweepFragments, fillTemplate, renderSweeps,
+    assertRoleLimitTemplateResolved, LEGACY_ROLE_LIMIT_SENTINELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   root.ofddRoleLimits = exported;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

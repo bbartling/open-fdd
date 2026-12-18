@@ -22,6 +22,32 @@ test("the hook and the browser get the same file (generated copies of shared/rol
   assert.equal(body("../hooks/lib/role-limits.js"), body("../static/role-limits.js"));
 });
 
+test("legacy role_limit_templates v1 fails loudly instead of leaving SV_*_BANDS sentinels", () => {
+  const legacy = JSON.parse(readFileSync(new URL("./fixtures/role-limit-pack-v1.json", import.meta.url), "utf8"));
+  const limits = RL.effectiveRoleLimits(legacy.templates.shipped, legacy.templates.allowlists);
+  const packV1 = { role_limit_templates: legacy.templates };
+  assert.throws(
+    () => RL.renderSweeps(packV1, limits),
+  /deprecated __OFDD_SV_RANGE_BANDS__|role_limit_templates version >= 2/);
+  for (const id of ["SV-RANGE", "SV-SPIKE"]) {
+    const tpl = legacy.templates.rules[id];
+    assert.throws(
+      () => RL.fillTemplate(tpl.sql, id, tpl.values, tpl.sql_roles, limits),
+      /deprecated __OFDD_SV_/);
+    if (tpl.timeline_sql) {
+      assert.throws(
+        () => RL.fillTemplate(tpl.timeline_sql, id, tpl.values, tpl.sql_roles, limits),
+        /deprecated __OFDD_SV_/);
+    }
+  }
+});
+
+test("current pack exposes fragments list for SV-RANGE (low + high)", () => {
+  assert.equal(T.version, 2);
+  assert.deepEqual(T.rules["SV-RANGE"].fragments, ["SV_RANGE_LOW", "SV_RANGE_HIGH"]);
+  assert.equal(T.rules["SV-SPIKE"].fragments[0], "SV_SPIKE_LIMIT");
+});
+
 test("templates filled with the shipped limits are byte-identical to the pack SQL and timelines", () => {
   const limits = RL.effectiveRoleLimits(T.shipped, T.allowlists);
   const out = RL.renderSweeps(pack, limits);

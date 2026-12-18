@@ -476,8 +476,11 @@ def role_limit_templates(pg_rules):
             got = render_rule.fill_template(tmpl, rid, t["values"], t["sql_roles"], limits) if tmpl else None
             if got != want:
                 raise SystemExit(f"role-limit template of {rid} {name} does not reproduce the pack SQL")
-        rules[rid] = {"sql": t["sql"], "timeline_sql": tl, "fragment": t["fragment"], "sql_roles": t["sql_roles"], "values": t["values"]}
-    return {"version": 1, "rule_config_id": "SV-LIMITS", "shipped": shipped, "allowlists": allow, "rules": rules}
+        rules[rid] = {
+            "sql": t["sql"], "timeline_sql": tl, "fragment": t["fragment"], "fragments": t["fragments"],
+            "sql_roles": t["sql_roles"], "values": t["values"],
+        }
+    return {"version": 2, "rule_config_id": "SV-LIMITS", "shipped": shipped, "allowlists": allow, "rules": rules}
 
 
 

@@ -131,6 +131,23 @@ def test_saved_overrides_reach_the_rendered_sql():
     assert sql != render_rule.render("SV-RANGE")
 
 
+V1_PACK = ROOT / "nf-app" / "tests" / "fixtures" / "role-limit-pack-v1.json"
+
+
+def test_legacy_role_limit_pack_v1_raises_instead_of_leaving_sentinels():
+    """Pack v1 (SV_*_BANDS) with a v2 renderer must not return SQL still containing sentinels."""
+    legacy = json.loads(V1_PACK.read_text(encoding="utf-8"))["templates"]
+    limits = cat.load_role_limits(legacy["shipped"])
+    for rid in ("SV-RANGE", "SV-SPIKE"):
+        tpl = legacy["rules"][rid]
+        for name in ("sql", "timeline_sql"):
+            text = tpl.get(name)
+            if not text:
+                continue
+            with pytest.raises(ValueError, match=r"deprecated __OFDD_SV_(RANGE|SPIKE)_BANDS__"):
+                render_rule.fill_template(text, rid, tpl["values"], tpl["sql_roles"], limits)
+
+
 def test_templates_reproduce_the_renderer():
     shipped = cat.load_role_limits()
     for rid in o.SWEEP_RULES:
@@ -143,6 +160,8 @@ def test_templates_reproduce_the_renderer():
     pack = json.loads((ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json").read_text(encoding="utf-8"))
     assert set(pack["role_limit_templates"]["rules"]) == set(o.SWEEP_RULES)
     assert pack["role_limit_templates"]["rule_config_id"] == o.LIMITS_RULE_ID
+    assert pack["role_limit_templates"]["version"] == 2
+    assert pack["role_limit_templates"]["rules"]["SV-RANGE"]["fragments"] == ["SV_RANGE_LOW", "SV_RANGE_HIGH"]
 
 
 class _Cursor:

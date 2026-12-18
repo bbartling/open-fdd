@@ -326,6 +326,25 @@ _PLACEHOLDER = re.compile(r'\{\{([A-Z_0-9]+)\}\}')
 def sentinel(key):
     return f'__OFDD_{key}__'
 
+_LEGACY_ROLE_LIMIT_SENTINELS = frozenset({'SV_RANGE_BANDS', 'SV_SPIKE_BANDS'})
+_ROLE_LIMIT_SENTINEL_RE = re.compile(r'__OFDD_[A-Z0-9_]+__')
+
+def assert_role_limit_template_resolved(template_sql, rule_id):
+    """Refuse silent half-filled SQL when the pack and renderer disagree on SV-* limit fragment keys."""
+    for key in _LEGACY_ROLE_LIMIT_SENTINELS:
+        tok = sentinel(key)
+        if tok in template_sql:
+            raise ValueError(
+                f'{rule_id} role-limit template uses deprecated {tok}; upgrade the SQL pack and NF app together '
+                '(role_limit_templates version >= 2: SV_RANGE_LOW/SV_RANGE_HIGH and SV_SPIKE_LIMIT).'
+            )
+    left = _ROLE_LIMIT_SENTINEL_RE.findall(template_sql)
+    if left:
+        raise ValueError(
+            f'{rule_id} role-limit template has unresolved sentinels {left}; '
+            'the app is newer than the pack (install the matching open-fdd pack).'
+        )
+
 def _format_value(value):
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
@@ -366,6 +385,7 @@ def fill_template(template_sql, rule_id, values, sql_roles, role_limits):
     for key, text in frags.items():
         resolved = resolve(text)
         out = out.replace(sentinel(key), resolved)
+    assert_role_limit_template_resolved(out, rule_id)
     return out
 
 def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, role_limits=None, sentinels=False, zone_band=None):
