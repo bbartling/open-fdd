@@ -141,6 +141,17 @@ class Rule:
             return None
         return Source(inspect.getsource(fn), "python")
 
+    @property
+    def inline_pandas_source(self) -> Source | None:
+        """Notebook display: real helpers inlined via ``pandas_notebook_block`` (textbook pilots)."""
+        from open_fdd.notebook import source_blocks as sb
+
+        if self.id in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+            block, _ = sb.pandas_notebook_block(self.id)
+            if block:
+                return Source(block, "python")
+        return self.pandas_source
+
     def side_by_side(self) -> None:
         """SQL algorithm view and the pandas twin in a two-column layout (IPython / Jupyter)."""
         from importlib.metadata import PackageNotFoundError, version
@@ -152,7 +163,7 @@ class Rule:
         except PackageNotFoundError:
             pkg = "editable"
         sql = str(self.algorithm_sql).rstrip()
-        py = str(self.pandas_source).rstrip() if self.pandas_source else None
+        py = str(self.inline_pandas_source).rstrip() if self.inline_pandas_source else None
         esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;")
         py_block = (
             f'<pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(py)}</pre>'

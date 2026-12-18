@@ -105,7 +105,14 @@ def test_notebooks_need_no_checkout(built):
         assert pin in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
         assert "from open_fdd import notebook as nb" in text
-        assert "side_by_side" not in text, path.name
+        # Textbook fault pilots (#2107): side_by_side in code cells only in those three families.
+        textbook_side = {
+            "faults_ahu_economizer.ipynb",
+            "faults_ahu_air_side.ipynb",
+            "faults_central_plant.ipynb",
+        }
+        if path.name not in textbook_side:
+            assert "side_by_side" not in text, path.name
         for bad in ("sys.path", "examples/notebooks", "../", "nbhelpers", "analytics_helpers", "tests/"):
             assert bad not in text, f"{path.name}: code cells use {bad!r}"
 
