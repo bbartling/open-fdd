@@ -236,10 +236,16 @@ def test_inventory_manifest_ratchet_on_tampered_file(cas, tmp_path, monkeypatch)
     """Regression: _check_inventory must fail when manifest raises a ceiling (CI path)."""
     base = json.loads((ROOT / "sql/authored_sql_manifest.json").read_text(encoding="utf-8"))
     head = json.loads(json.dumps(base))
-    pending = head["analytics"]["pending_lines"]
-    assert pending, "need at least one analytics pending_lines entry"
+    section = ""
+    pending: dict = {}
+    for sec in ("fdd", "analytics"):
+        cand = head[sec]["pending_lines"]
+        if cand:
+            section, pending = sec, cand
+            break
+    assert pending, "need at least one pending_lines entry (fdd or analytics)"
     key = next(iter(pending))
-    head["analytics"]["pending_lines"][key] = int(pending[key]) + 100
+    head[section]["pending_lines"][key] = int(pending[key]) + 100
     tampered = tmp_path / "authored_sql_manifest.json"
     tampered.write_text(json.dumps(head), encoding="utf-8")
     monkeypatch.setattr(cas, "MANIFEST", tampered)
