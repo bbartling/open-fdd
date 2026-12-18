@@ -235,11 +235,24 @@ def test_structure_baseline_rejects_new_violation(cas):
 def test_inventory_manifest_ratchet_on_tampered_file(cas, tmp_path, monkeypatch):
     """Regression: _check_inventory must fail when manifest raises a ceiling (CI path)."""
     base = json.loads((ROOT / "sql/authored_sql_manifest.json").read_text(encoding="utf-8"))
+    section = ""
+    pending: dict = {}
+    for sec in ("fdd", "analytics"):
+        cand = base[sec]["pending_lines"]
+        if cand:
+            section, pending = sec, cand
+            break
+    if pending:
+        key = next(iter(pending))
+        ceiling = int(pending[key])
+    else:
+        section = "fdd"
+        key = "SYNTH-RATCHET-RULE"
+        ceiling = 55
+        base = json.loads(json.dumps(base))
+        base["fdd"].setdefault("pending_lines", {})[key] = ceiling
     head = json.loads(json.dumps(base))
-    pending = head["analytics"]["pending_lines"]
-    assert pending, "need at least one analytics pending_lines entry"
-    key = next(iter(pending))
-    head["analytics"]["pending_lines"][key] = int(pending[key]) + 100
+    head[section]["pending_lines"][key] = ceiling + 100
     tampered = tmp_path / "authored_sql_manifest.json"
     tampered.write_text(json.dumps(head), encoding="utf-8")
     monkeypatch.setattr(cas, "MANIFEST", tampered)
@@ -248,6 +261,23 @@ def test_inventory_manifest_ratchet_on_tampered_file(cas, tmp_path, monkeypatch)
     errors: list[str] = []
     cas._check_inventory(errors)
     assert any("manifest ratchet: raised pending_lines ceiling" in e for e in errors), errors
+
+
+def test_inventory_manifest_ratchet_passes_with_zero_pending(cas, tmp_path, monkeypatch):
+    """When base and head have no pending_lines, CI ratchet must not false-fail."""
+    empty = {
+        "version": 2,
+        "fdd": {"pending_lines": {}, "pending_structure": {}},
+        "analytics": {"pending_lines": {}, "pending_structure": {}},
+    }
+    mf_path = tmp_path / "authored_sql_manifest.json"
+    mf_path.write_text(json.dumps(empty), encoding="utf-8")
+    monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "_manifest_base_ref", lambda: "base-ref")
+    monkeypatch.setattr(cas, "_load_manifest_json_at_ref", lambda _ref: json.loads(json.dumps(empty)))
+    errors: list[str] = []
+    cas._validate_manifest_ratchet_ci(errors, empty, {}, {})
+    assert errors == []
 
 
 def test_manifest_ratchet_fails_when_base_unreadable(cas, tmp_path, monkeypatch):

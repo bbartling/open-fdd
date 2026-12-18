@@ -1,11 +1,8 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- ahu_oa_damper_pos.sql — AHU OA damper command vs feedback (#2002)
+-- AHU-OA-DMP-POS: Outdoor-air damper command vs feedback
 WITH {{> run_proof_rp_fan}},
 normalized AS (
   SELECT equipment_id, timestamp_utc,
-    outdoor_air_intake_damper_position_command AS cmd,
-    outdoor_air_intake_damper_position AS pos,
+    outdoor_air_intake_damper_position_command AS cmd, outdoor_air_intake_damper_position AS pos,
     {{> fan_on_else_null}} AS fan_on
   FROM history
 ),
@@ -19,8 +16,5 @@ base AS (
       ELSE 0 END AS INT) AS raw_fault
   FROM normalized
 ),
-{{> elapsed_hold}},
-{{> confirm_streak}},
-{{> skip_required}},
-{{> final_confirmed}}
+{{> textbook_confirm_simple_tail}}
 {{> output_simple_rp_fan}}

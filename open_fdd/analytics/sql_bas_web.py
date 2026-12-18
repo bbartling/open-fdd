@@ -12,6 +12,7 @@ from typing import Any, Iterable
 
 from open_fdd.analytics.sql_anomaly import DEFAULT_SITE, _quote, normalize_engine
 from open_fdd.analytics.sql_runtime import TS_MS, _inline
+from open_fdd.analytics.template_expand import expand_template
 from open_fdd.analytics.weather_resolver import BAS_WEB_BAND_C
 
 COLUMNS = ("equipment_id", "n", "bias", "mae", "max_abs", "n_within")
@@ -57,7 +58,8 @@ def render_bas_web_sql(
         window_filter += f" AND t < {int(end_ms)}"
         web_window_filter += f" AND w.t < {int(end_ms)}"
     template = bas_web_sql_template() if _template is None else _template
-    body = "\n".join(ln for ln in template.splitlines() if not ln.lstrip().startswith("--"))
+    src_name = "bas_vs_web_points.sql" if _template is not None else "bas_vs_web_oat.sql"
+    body = expand_template(template, src_name)
     return body.format(
         pairs=_inline([("equipment_id", "TEXT"), ("bas_key", "TEXT"), ("web_key", "TEXT"), ("max_age_ms", "INTEGER")],
                       rows),

@@ -1,6 +1,7 @@
 ---
 title: Data model
 nav_order: 1
+has_children: true
 ---
 
 # Data model
@@ -115,3 +116,6 @@ else the catalog binding (NF class, then markers). The client holds no fault mat
 `open_fdd.nf.model.frames_from_samples` and the rules are the package's. The parity harness proves it: the SPARQL
 client through the shipped hook gives the same results as the pandas oracle and the SQL pack (see
 [parity](rules/parity.html)).
+
+External hosts that are not NF follow the engine-neutral [integration contract](integration-contract.html): bind roles,
+build scratch tables, run the same SQL pack, and compare against the shipped generic reference bundle.

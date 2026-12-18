@@ -1,0 +1,56 @@
+{
+  "rules": {
+    "ECON-1": {
+      "AHU-1": {
+        "active_hours": 14.0,
+        "active_samples": 167,
+        "pandas": 0.0,
+        "status": "PASS"
+      },
+      "AHU-2": {
+        "active_hours": 11.5,
+        "active_samples": 135,
+        "pandas": 2.5,
+        "status": "FAULT"
+      }
+    },
+    "FC1": {
+      "AHU-1": {
+        "active_hours": 14.0,
+        "active_samples": 168,
+        "pandas": 0.0,
+        "status": "PASS"
+      },
+      "AHU-2": {
+        "active_hours": 11.5,
+        "active_samples": 138,
+        "pandas": 2.583333333333333,
+        "status": "FAULT"
+      }
+    },
+    "HW-OAT-1": {
+      "AHU-1": {
+        "active_samples": 288,
+        "pandas": 6.166666666666666,
+        "status": "FAULT"
+      },
+      "AHU-2": {
+        "active_samples": 288,
+        "pandas": 7.416666666666666,
+        "status": "FAULT"
+      }
+    },
+    "MECH-OAT-1": {
+      "AHU-1": {
+        "active_samples": 288,
+        "pandas": 0.0,
+        "status": "PASS"
+      },
+      "AHU-2": {
+        "active_samples": 288,
+        "pandas": 3.083333333333333,
+        "status": "FAULT"
+      }
+    }
+  }
+}

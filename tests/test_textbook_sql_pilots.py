@@ -20,6 +20,13 @@ PILOT_RULES = (
     "econ1_stuck_closed.sql",
     "fc7_sat_low_heating.sql",
     "chw1_low_dt.sql",
+    "fan_runtime_hours.sql",
+    "fault_elapsed_hours.sql",
+    "pid_hunt_1.sql",
+    "vlv1_clg_valve_leak.sql",
+    "xs_clip.sql",
+    "xs_copy.sql",
+    "xs_mix.sql",
     "vav1_comfort_fault.sql",
     "vav2_night_setback.sql",
     "vav3_excessive_reheat.sql",
@@ -47,6 +54,23 @@ PILOT_ANALYTICS = (
 
 def _fixture_doc() -> dict:
     return json.loads(FIXTURES.read_text(encoding="utf-8"))
+
+
+def test_fixture_has_union_pilot_fault_keys():
+    """Canonical JSON union (#2115 + #2112 + #2116) — siblings cherry-pick the same file."""
+    fault = _fixture_doc()["fault"]
+    expected_count = 41
+    assert len(fault) == expected_count, (
+        f"expected {expected_count} fault pilot keys in fixture, got {len(fault)}"
+    )
+
+
+def test_slice_snapshots_are_self_contained():
+    """Union generator must not depend on worker branch refs in CI (CodeRabbit / coordinator)."""
+    root = FIXTURES.parent
+    for name, n in (("textbook_pilot_slice_2116.json", 14), ("textbook_pilot_slice_2112.json", 17)):
+        doc = json.loads((root / name).read_text(encoding="utf-8"))
+        assert len(doc["fault"]) == n
 
 
 def _expanded_fault(rule: str) -> list[str]:

@@ -49,7 +49,7 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2920,   # +3 AHU actuator cmd/fb rules (#2002)
     "rules/pandas-cookbook.md": 2840,  # +3 AHU actuator cmd/fb rules (#2002). Generated reference
 }
-TOTAL_BUDGET = 13100  # +docs/rules/notebooks.md (#2036); sql-fragments.md is docs/scratch/ only
+TOTAL_BUDGET = 13500  # +integration-contract.md (5.1.2); #2111 fragment library fits under release bump
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 
