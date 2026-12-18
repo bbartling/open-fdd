@@ -4,11 +4,11 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 20,
-  "compliant_lines_count": 20,
+  "compliant_count": 27,
+  "compliant_lines_count": 27,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 12,
+    "compliant_count": 19,
     "pending_lines": {
       "AHU-CLG-VLV-POS": 26,
       "AHU-DUCTHI": 36,
