@@ -19,7 +19,10 @@ from open_fdd.notebook.rules import Source
 
 #: Textbook analytics pilots: notebook ``pandas_source`` shows these real helpers (not the full twin).
 TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "motor_weekly_runtime": ("open_fdd.analytics.core", ("_is_on", "_weekly_run_hours_by_week")),
+    "motor_weekly_runtime": (
+        "open_fdd.analytics.motor_runtime",
+        ("_motor_interval_on", "weekly_totals_from_sorted_samples"),
+    ),
     "mech_cooling_oat_bins": (
         "open_fdd.analytics.core",
         ("_mech_mask_durations", "_mech_oat_run_seconds_si", "_seconds_in_oat_bins_si"),

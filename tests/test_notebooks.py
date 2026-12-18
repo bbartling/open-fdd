@@ -169,8 +169,79 @@ def test_textbook_pilot_algorithm_sql_keeps_authored_includes():
         assert "{{>" in alg, rid
         assert alg.count("\n") < 35, (rid, alg.count("\n") + 1)
         assert "elapsed_hold AS (" not in alg, rid
+        assert "/* REQUIRE_RUN_PROOF */" not in alg, rid
+        assert "{{REQUIRE_RUN_PROOF}}" in alg or "{{" in alg, rid
         py = str(nb.rule(rid).pandas_source)
         assert "textbook_plumbing" not in py, rid
+
+
+def test_textbook_pilot_algorithm_sql_matches_authored_file():
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import _data
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES, _strip_authored_boilerplate
+
+    def _norm(text: str) -> str:
+        return text.replace("\r\n", "\n").rstrip("\n") + "\n"
+
+    for rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        want = _norm(_strip_authored_boilerplate(_data.authored_rule_sql(rid)))
+        got = _norm(str(nb.rule(rid).algorithm_sql))
+        assert got == want, rid
+
+
+def test_textbook_motor_pandas_source_shows_reference_helpers():
+    from open_fdd import notebook as nb
+
+    src = str(nb.analytics("motor_weekly_runtime").pandas_source)
+    assert "weekly_totals_from_sorted_samples" in src
+    assert "_motor_interval_on" in src
+
+
+def test_textbook_motor_helpers_match_weekly_motor_hours_totals():
+    from open_fdd.analytics import motor_runtime as mr
+    from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+    from open_fdd.parity import generate
+
+    ds = generate(0, 4, 7, "inject")
+    points, samples = ds.to_core_rows("local")
+    rows, _ = mr.weekly_motor_hours(points, samples, site_id="local")
+    assert rows
+    gap_ms = int(round(ELAPSED_MAX_GAP_SECONDS * 1000.0))
+    ser = [(0, 1.0), (300_000, 1.0), (600_000, 0.0)]
+    totals = mr.weekly_totals_from_sorted_samples(ser, gap_ms=gap_ms)
+    assert sum(t[0] for t in totals.values()) > 0
+    assert not mr._motor_interval_on(10_000_000, 1.0, gap_ms)
+    ref_hours = sum(r["run_hours"] for r in rows)
+    helper_hours = 0.0
+    fam_of = mr.role_family()
+    info = {}
+    for p in points:
+        if p["site_id"] != "local" or p.get("equipment_id") is None or p.get("role") not in fam_of:
+            continue
+        fam, pref = fam_of[p["role"]]
+        info[p["point_key"]] = (p["equipment_id"], fam, pref, p["role"])
+    series: dict[str, list[tuple[int, float]]] = {}
+    for site, key, t, v in samples:
+        if site != "local" or key not in info or v is None:
+            continue
+        series.setdefault(key, []).append((int(t), float(v)))
+    tiers: dict[tuple[str, str], dict[int, list[str]]] = {}
+    for key in series:
+        eq, fam, pref, _ = info[key]
+        tiers.setdefault((eq, fam), {}).setdefault(pref, []).append(key)
+    for (eq, fam), by_pref in tiers.items():
+        keys = by_pref[min(by_pref)]
+        if len(keys) != 1:
+            continue
+        key = keys[0]
+        by_week = mr.weekly_totals_from_sorted_samples(series[key], gap_ms=gap_ms)
+        limit = mr.cap_ms(mr.check_max_weeks(None))
+        newest = max(w for w, a in by_week.items() if a[0] > 0)
+        for w, (on_ms, n, tmin, tmax) in by_week.items():
+            if on_ms <= 0 or w <= newest - limit:
+                continue
+            helper_hours += on_ms / 3_600_000.0
+    assert abs(helper_hours - ref_hours) < 1e-6
 
 
 def test_textbook_analytics_pandas_source_parses():

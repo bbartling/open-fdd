@@ -246,9 +246,8 @@ def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float 
     """Algorithm SQL for notebooks: expanded for most rules; short authored includes for textbook pilots."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
     if rule_id in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
-        expanded = raw
-    else:
-        expanded = _expand_includes(raw, rule_id)
+        return raw.rstrip("\n") + "\n"
+    expanded = _expand_includes(raw, rule_id)
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)
         text = expanded
