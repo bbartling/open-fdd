@@ -87,8 +87,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/sv_sweep_rate_streak_scored.sql',
     f'{FRAGMENTS_REL}/textbook_sv_flatline_window.sql',
     f'{FRAGMENTS_REL}/textbook_sv_stale_plumbing.sql',
-    f'{FRAGMENTS_REL}/textbook_sv_stale_scored.sql',
-    f'{FRAGMENTS_REL}/textbook_sv_rate_inputs.sql',
     f'{FRAGMENTS_REL}/filter_load_effort_baseline.sql',
     f'{FRAGMENTS_REL}/fan_startup_holdoff_demand.sql',
     f'{FRAGMENTS_REL}/mech_proof_pick.sql',
