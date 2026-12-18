@@ -15,6 +15,14 @@ def _fragments() -> dict[str, str]:
     return doc.get("fragments") or {}
 
 
+def expand_template(text: str, source_name: str, *, strip_comments: bool = True) -> str:
+    """Expand ``{{> }}`` includes, then optionally drop ``--`` comment lines (before ``str.format``)."""
+    expanded = expand_includes(text, source_name)
+    if not strip_comments:
+        return expanded
+    return "\n".join(ln for ln in expanded.splitlines() if not ln.lstrip().startswith("--"))
+
+
 def expand_includes(text: str, source_name: str) -> str:
     frags = _fragments()
     out, pos = [], 0

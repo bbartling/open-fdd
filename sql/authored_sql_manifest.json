@@ -4,8 +4,8 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 23,
-  "compliant_lines_count": 23,
+  "compliant_count": 41,
+  "compliant_lines_count": 41,
   "fdd": {
     "rule_count": 92,
     "compliant_count": 15,
@@ -338,79 +338,8 @@
   },
   "analytics": {
     "file_count": 22,
-    "compliant_count": 3,
-    "pending_lines": {
-      "anomaly_series_coverage": 41,
-      "anomaly_zscore": 66,
-      "bas_vs_web_oat": 65,
-      "bas_vs_web_points": 51,
-      "box_plot_outliers": 119,
-      "box_plot_stats": 137,
-      "diurnal_hourly": 28,
-      "economizer_metrics": 96,
-      "economizer_points": 59,
-      "meter_daily": 24,
-      "motor_weekly_runtime_skipped": 35,
-      "mv_change_point_daily": 47,
-      "pid_hunting_proxy": 39,
-      "reset_scatter": 52,
-      "sensor_stats": 34,
-      "setpoints_latest": 22,
-      "zone_comfort": 31,
-      "zone_percentile_band": 51
-    },
-    "pending_structure": {
-      "anomaly_series_coverage": [
-        "anomaly_series_coverage.sql:1: issue citation in authored SQL comment: -- Coverage of the series the z-score anomaly screen reads (issue #1757, archived 4.x `sql_anomaly_series`)."
-      ],
-      "anomaly_zscore": [
-        "anomaly_zscore.sql:17: issue citation in authored SQL comment: -- {flag_filter} is empty (every scored sample) or WHERE is_anomaly = 1 (flagged samples only, #1962). It sits after the",
-        "anomaly_zscore.sql:1: issue citation in authored SQL comment: -- Rolling z-score anomaly flags over the core sample view fdd.input_sample (issue #1649)."
-      ],
-      "bas_vs_web_oat": [
-        "bas_vs_web_oat.sql:1: issue citation in authored SQL comment: -- BAS vs web outdoor-air temperature per equipment over the core sample view fdd.input_sample (issue #1649)."
-      ],
-      "bas_vs_web_points": [
-        "bas_vs_web_points.sql:1: issue citation in authored SQL comment: -- BAS vs web outdoor-air temperature, one row per paired BAS sample (issue #1649: the NF chart points)."
-      ],
-      "diurnal_hourly": [
-        "diurnal_hourly.sql:1: issue citation in authored SQL comment: -- Mean by UTC hour of day per point over fdd.input_sample (issue #1757, archived 4.x `diurnal`).",
-        "diurnal_hourly.sql:4: line length 282 > 240"
-      ],
-      "economizer_metrics": [
-        "economizer_metrics.sql:1: issue citation in authored SQL comment: -- Economizer free-cooling metrics per air handler over the core sample view fdd.input_sample (issue #1649)."
-      ],
-      "economizer_points": [
-        "economizer_points.sql:1: issue citation in authored SQL comment: -- Economizer free-cooling points per air handler over the core sample view fdd.input_sample (issue #1649)."
-      ],
-      "meter_daily": [
-        "meter_daily.sql:1: issue citation in authored SQL comment: -- Daily meter aggregates per point over fdd.input_sample (issue #1757, archived 4.x `metering` and `fuel`: the same"
-      ],
-      "motor_weekly_runtime_skipped": [
-        "motor_weekly_runtime_skipped.sql:1: issue citation in authored SQL comment: -- Motor families that motor_weekly_runtime.sql leaves out because they are ambiguous (issue #1649)."
-      ],
-      "mv_change_point_daily": [
-        "mv_change_point_daily.sql:1: issue citation in authored SQL comment: -- Day-over-day change in the daily mean per point (issue #1757, archived 4.x `mv-change-point`). A coarse screen; the"
-      ],
-      "pid_hunting_proxy": [
-        "pid_hunting_proxy.sql:1: issue citation in authored SQL comment: -- Control-loop hunting proxy: per-point spread over fdd.input_sample (issue #1757, archived 4.x `pid-hunting`).",
-        "pid_hunting_proxy.sql:34: multiple CASE on one line"
-      ],
-      "reset_scatter": [
-        "reset_scatter.sql:1: issue citation in authored SQL comment: -- Reset scatters: each sample of a supply / leaving temperature paired with outdoor air (issue #1757, the RCx SAT, HW,"
-      ],
-      "role_timeseries": [
-        "role_timeseries.sql:1: issue citation in authored SQL comment: -- Bounded samples of the given roles over fdd.input_sample (issue #1757, archived 4.x `role-timeseries`)."
-      ],
-      "sensor_stats": [
-        "sensor_stats.sql:1: issue citation in authored SQL comment: -- Per-point sample statistics over the core sample view fdd.input_sample (issue #1757, archived 4.x `sensor-stats`)."
-      ],
-      "setpoints_latest": [
-        "setpoints_latest.sql:1: issue citation in authored SQL comment: -- Latest value per setpoint point over fdd.input_sample (issue #1757, archived 4.x `setpoints`)."
-      ],
-      "zone_comfort": [
-        "zone_comfort.sql:1: issue citation in authored SQL comment: -- Zone comfort: share of occupied samples inside the comfort band per zone temperature point (issue #1757, the"
-      ]
-    }
+    "compliant_count": 22,
+    "pending_lines": {},
+    "pending_structure": {}
   }
 }
