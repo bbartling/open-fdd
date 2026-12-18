@@ -4,11 +4,11 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 16,
-  "compliant_lines_count": 16,
+  "compliant_count": 33,
+  "compliant_lines_count": 33,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 8,
+    "compliant_count": 25,
     "pending_lines": {
       "AHU-CLG-VLV-POS": 26,
       "AHU-DUCTHI": 36,
@@ -66,30 +66,13 @@
       "SV-FLATLINE": 66,
       "SV-RATE": 67,
       "SV-STALE": 99,
-      "TRIM-1": 39,
-      "TRIM-3": 63,
-      "TRIM-4": 63,
       "UTIL-INTERVAL": 57,
       "UTIL-MONTHLY": 59,
-      "VAV-1": 44,
-      "VAV-2": 57,
-      "VAV-3": 42,
-      "VAV-4": 37,
-      "VAV-5": 41,
-      "VAV-6": 42,
-      "VAV-7": 71,
-      "VAV-AHU-LEAVE": 57,
-      "VAV-REHEAT": 59,
-      "VAV-REHEAT-LEAK": 46,
       "VLV-1": 40,
       "WX-1": 39,
       "XS-CLIP": 38,
       "XS-COPY": 31,
-      "XS-MIX": 27,
-      "ZONE-CO2-HI": 58,
-      "ZONE-COMFORT-PCT": 35,
-      "ZONE-RH": 83,
-      "ZONE-TEMP-SP": 65
+      "XS-MIX": 27
     },
     "pending_structure": {
       "AHU-CLG-VLV-POS": [
@@ -297,66 +280,8 @@
         "sv_stale.sql:1: issue citation in authored SQL comment: -- SV-STALE (#1673): missing data. A sensor series is stale while it has no valid sample for longer than",
         "sv_stale.sql:47: truncation marker in authored SQL comment"
       ],
-      "TRIM-1": [
-        "trim1_duct_static.sql:23: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "trim1_duct_static.sql:6: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0)."
-      ],
-      "TRIM-3": [
-        "trim3_hwst.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate above decides",
-        "trim3_hwst.sql:27: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the plant proof (else",
-        "trim3_hwst.sql:29: issue citation in authored SQL comment: -- the series counts as a start. No proof at all is unknown, not OFF (#1631).",
-        "trim3_hwst.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "TRIM-4": [
-        "trim4_chw_reset.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate above decides",
-        "trim4_chw_reset.sql:27: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the plant proof (else",
-        "trim4_chw_reset.sql:29: issue citation in authored SQL comment: -- the series counts as a start. No proof at all is unknown, not OFF (#1631).",
-        "trim4_chw_reset.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "VAV-1": [
-        "vav1_comfort_fault.sql:8: issue citation in authored SQL comment: -- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and"
-      ],
-      "VAV-3": [
-        "vav3_excessive_reheat.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "VAV-5": [
-        "vav5_airflow_bias.sql:33: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "VAV-6": [
-        "vav6_reheat_free_cool.sql:28: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "vav6_reheat_free_cool.sql:40: line length 290 > 240",
-        "vav6_reheat_free_cool.sql:4: issue citation in authored SQL comment: -- Shared run-proof / confirm / final fragments; output stays the pre-#2008 SELECT (no skip_required)."
-      ],
-      "VAV-7": [
-        "vav7_min_airflow.sql:19: issue citation in authored SQL comment: -- No fan point (#1935): airflow above the VAV_AIRFLOW_PROOF_LPS proof is the run gate, as pandas' resolve_fan_running; no airflow is not running.",
-        "vav7_min_airflow.sql:4: issue citation in authored SQL comment: -- The under-min branch has no airflow floor (#1912): a box starved below its minimum is the fault, as in pandas.",
-        "vav7_min_airflow.sql:51: issue citation in authored SQL comment: -- The two stuck-flow branches need air moving: airflow above FLOW_ON_MIN, as pandas' air_on (#1914).",
-        "vav7_min_airflow.sql:63: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "VAV-AHU-LEAVE": [
-        "vav_ahu_leave.sql:23: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the fan has been on",
-        "vav_ahu_leave.sql:49: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "VAV-REHEAT": [
-        "vav_reheat.sql:23: issue citation in authored SQL comment: -- Startup holdoff (#1910, as VAV-AHU-LEAVE #1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
-        "vav_reheat.sql:51: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "VAV-REHEAT-LEAK": [
-        "vav_reheat_leak.sql:38: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "vav_reheat_leak.sql:8: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0).",
-        "vav_reheat_leak.sql:9: truncation marker in authored SQL comment"
-      ],
       "VLV-1": [
         "vlv1_clg_valve_leak.sql:32: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "ZONE-CO2-HI": [
-        "zone_co2_hi.sql:6: issue citation in authored SQL comment: -- is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0, never a"
-      ],
-      "ZONE-RH": [
-        "zone_rh.sql:9: issue citation in authored SQL comment: -- the equipment is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0."
-      ],
-      "ZONE-TEMP-SP": [
-        "zone_temp_sp.sql:9: issue citation in authored SQL comment: -- (#2008 Option A: fault_hours NULL, covered_hours 0, never a clean pass)."
       ]
     }
   },
