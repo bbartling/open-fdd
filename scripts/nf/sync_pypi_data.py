@@ -30,15 +30,8 @@ PAIRS = [
     ("sql/fdd/generated/fdd-catalog.json", "open_fdd/data/fdd-catalog.json"),
     ("sql/fdd/role_scales.json", "open_fdd/data/role_scales.json"),
     ("sql/fdd/role_map.json", "open_fdd/data/role_map.json"),
-    # the motor-family weekly run hours (#1857): the one family list and its SQL, used by open_fdd.analytics.motor_runtime
+    # Analytics SQL templates (#1649): byte-identical copies for wheel tests and open_fdd.analytics renderers.
     ("sql/analytics/motor_roles.json", "open_fdd/data/motor_roles.json"),
-    ("sql/analytics/motor_weekly_runtime.sql", "open_fdd/data/motor_weekly_runtime.sql"),
-    ("sql/analytics/motor_weekly_runtime_skipped.sql", "open_fdd/data/motor_weekly_runtime_skipped.sql"),
-    # the site zone fraction of SCHED-MOTOR-OFFHRS: open_fdd.analytics.sql_zone_fraction
-    ("sql/analytics/zone_satisfied_fraction.sql", "open_fdd/data/zone_satisfied_fraction.sql"),
-    # the Overview all-zones percentile band: open_fdd.analytics.sql_zone_band
-    ("sql/analytics/zone_percentile_band.sql", "open_fdd/data/zone_percentile_band.sql"),
-    ("sql/analytics/mech_cooling_oat_bins.sql", "open_fdd/data/mech_cooling_oat_bins.sql"),
     # the notebook API (open_fdd.notebook, #1958): the rule SQL pack and the tuning defaults and units, so a notebook
     # needs no checkout
     ("sql/fdd/generated/pack-postgres.json", "open_fdd/data/pack-postgres.json"),
@@ -46,6 +39,8 @@ PAIRS = [
     # post-rule sensor-fault correlation SELECT (open_fdd.correlation)
     ("sql/fdd/fault_correlation.sql", "open_fdd/data/fault_correlation.sql"),
 ]
+for _sql in sorted((ROOT / "sql" / "analytics").glob("*.sql")):
+    PAIRS.append((f"sql/analytics/{_sql.name}", f"open_fdd/data/{_sql.name}"))
 
 
 def parity_contract() -> bytes:
