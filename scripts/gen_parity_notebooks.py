@@ -146,17 +146,50 @@ def fname(slug: str) -> str:
 
 ANALYTICS_FILE = "analytics_sql_vs_pandas.ipynb"
 
+# ----------------------------------------------------------------------------------------------------------------------
+# markdown pieces
+# ----------------------------------------------------------------------------------------------------------------------
+
+def anchor(text: str) -> str:
+    """GitHub heading slug: lowercase, punctuation other than hyphen and underscore dropped, spaces to hyphens."""
+    return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
+
+
+TEXTBOOK_FAULT_RULES = frozenset({"ECON-1", "FC7", "CHW-1"})
+TEXTBOOK_ANALYTICS = frozenset(
+    {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
+)
+
+# Collapsed HTML appendix after plots (fault: full pack SQL; analytics: includes expanded).
+_FAULT_EXPANDED_APPENDIX = (
+    "import html\n"
+    "display(HTML(\n"
+    '    "<details><summary><strong>Expanded SQL</strong> (engine appendix)</summary>"\n'
+    '    f\'<pre style="white-space:pre-wrap">{html.escape(str(r.sql))}</pre></details>\'\n'
+    "))\n"
+)
+def _analytics_expanded_appendix(name: str) -> str:
+    return (
+        "import html\n"
+        "from importlib.resources import files\n"
+        "from open_fdd.analytics.template_expand import expand_includes\n"
+        f"_tpl = files('open_fdd').joinpath('data/{name}.sql').read_text(encoding='utf-8')\n"
+        f"_exp = expand_includes(_tpl, '{name}.sql')\n"
+        "display(HTML(\n"
+        '    "<details><summary><strong>Expanded SQL</strong> (fragments inlined)</summary>"\n'
+        '    f\'<pre style="white-space:pre-wrap">{html.escape(_exp)}</pre></details>\'\n'
+        "))\n"
+    )
+
 HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
-    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, **SQL** (authored template with "
-    "named ``{{> fragment}}`` includes; bodies once in [SQL fragments](#sql-fragments); long templates truncated with the rest in [Authored SQL appendix](#authored-sql-appendix)), "
-    "**DataFusion** (expanded pack SQL with parity rewrites; truncated blocks link to [DataFusion appendix](#datafusion-appendix)), "
-    "**pandas** (the real algorithm; shared helpers in [Shared pandas helpers](#shared-pandas-helpers)), a **parity run** on this notebook's inject dataset "
-    "(pandas vs DuckDB SQL, and DataFusion fault hours vs DuckDB when ``open-fdd[datafusion]`` is installed) "
-    "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. "
-    "The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: panels show the rule's inputs in SI, "
-    "then the pandas (blue), DuckDB SQL (red), and DataFusion (green) fault lanes when installed, 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
+    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults. Textbook pilots (ECON-1, FC7, CHW-1) "
+    "use a two-column **SQL algorithm view**: short authored SQL with ``{{> }}`` includes beside the inline pandas twin, then a collapsed **Expanded SQL** appendix. "
+    "Other rules show **SQL**, **DataFusion**, and **pandas** in fenced blocks (fragments and long templates link to appendices at the end). "
+    "The **parity run** compares pandas, DuckDB SQL, and DataFusion when ``open-fdd[datafusion]`` is installed; a passing verdict requires all installed legs to agree. "
+    "Each rule ends with a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days). The plot shows inputs in SI, then fault lanes "
+    "(pandas blue, DuckDB red, DataFusion green when installed). All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "
     "*Run proof*: evidence that the equipment is really running (a status point, else a command or current); a rule that uses it ignores off time. "
     "*Startup holdoff*: samples right after a start are skipped while the equipment settles. *Confirmation*: how long a condition must hold before it is reported. "
@@ -182,11 +215,6 @@ def default_stamp() -> str:
 def _meta():
     return {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
             "language_info": {"name": "python"}}
-
-
-def anchor(text: str) -> str:
-    """GitHub heading slug: lowercase, punctuation other than hyphen and underscore dropped, spaces to hyphens."""
-    return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
 
 
 def notebook_nav(*, current_slug: str | None = None, analytics: bool = False) -> str:
@@ -318,7 +346,20 @@ def fault_notebook(slug, ids):
     ]
     shared_pandas: set[str] = set()
     for r in rules:
-        cells.extend(rule_section_cells(r, shared_pandas))
+        if r.id in TEXTBOOK_FAULT_RULES:
+            cells.append(new_markdown_cell(head_md(r)))
+            cells.append(new_code_cell(
+                f'r = nb.rule("{r.id}")\n'
+                "from IPython.display import display, HTML\n"
+                "display(r.math)\n"
+                "r.side_by_side()      # short authored SQL + inline pandas twin\n"
+                "res = r.compare(data)      # DuckDB + pandas (+ DataFusion when installed)\n"
+                "display(res)\n"
+                "res.plot()      # signals and fault lanes (saved as image/png when executed)\n"
+                f"{_FAULT_EXPANDED_APPENDIX}"
+            ))
+        else:
+            cells.extend(rule_section_cells(r, shared_pandas))
     cells.extend(appendix_cells(ids, shared_pandas))
     return new_notebook(cells=cells, metadata=_meta())
 
@@ -347,7 +388,8 @@ def analytics_notebook():
         new_markdown_cell("## Setup\n\n`nb.dataset` generates deterministic synthetic SI data; the queries read it as the NF app's core tables "
                           "(`fdd.point`, `fdd.input_sample`) on in-process DuckDB."),
         new_code_cell(
-            f"from open_fdd import notebook as nb\nfrom IPython.display import display\n%matplotlib inline\n\n"
+            f"from IPython.display import display, HTML\n"
+            f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
         new_markdown_cell("## Stress verdict\n\nThe nightly run (`tests/parity/stress.py --analytics`) repeats every query on the generated parity dataset at 4 and 8 "
@@ -361,21 +403,13 @@ def analytics_notebook():
         q = nb.analytics(name)
         py = sb.sanitize_shown_source(str(q.pandas_source))
         cells.append(new_markdown_cell(f"### {name}\n\n{q.description}."))
-        cells.append(new_markdown_cell(sb.analytics_sql_section_markdown(name, appendix_anchor=anchor(f"analytics-{name}"))))
-        cells.append(new_markdown_cell("#### DataFusion\n\n*Analytics uses the same SQL text on DuckDB and DataFusion (with parity rewrites at execution).*"))
-        cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
-        cells.append(new_code_cell(
-            f'q = nb.analytics("{name}")\n'
-            "res = q.compare(data)      # SQL (DuckDB) and pandas on the same data\n"
-            "display(res)\n"
-            "res.plot()"
-        ))
-    ana_appendix = sb.collect_analytics_sql_appendix(names)
-    if ana_appendix:
-        links = " · ".join(f"[{n}](#{anchor('analytics-' + n)})" for n, _ in ana_appendix)
-        cells.append(new_markdown_cell(f"## Analytics SQL appendix\n\n{links}"))
-        for n, src in ana_appendix:
-            cells.append(new_markdown_cell(f"### analytics-{n}\n\n" + fenced("sql", src)))
+        cells.append(new_code_cell(f'q = nb.analytics("{name}")\nq.sql      # template; render fills {{...}} placeholders'))
+        cells.append(new_code_cell(f"q.pandas_source      # pandas twin ({q.pandas_name})"))
+        cells.append(new_code_cell("res = q.compare(data)      # DuckDB SQL, pandas, and DataFusion when installed\nres"))
+        plot_cell = "res.plot()"
+        if name in TEXTBOOK_ANALYTICS:
+            plot_cell += "\n" + _analytics_expanded_appendix(name)
+        cells.append(new_code_cell(plot_cell))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"
                             "print(sum(results.values()), \"of\", len(results), \"queries MATCH\")\n"

@@ -347,6 +347,20 @@ def read_parity() -> tuple[dict, dict, set]:
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "NO_TWIN":
             return known, other, set(ast.literal_eval(node.value))
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "NO_TWIN"
+            and node.value is not None
+        ):
+            if (
+                isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name)
+                and node.value.func.id == "set"
+                and not node.value.args
+            ):
+                return known, other, set()
+            return known, other, set(ast.literal_eval(node.value))
     raise RuntimeError("NO_TWIN not found in tests/parity/test_parity.py")
 
 

@@ -17,7 +17,22 @@ from open_fdd.notebook import _data, style as st_
 from open_fdd.notebook.data import Data, current
 from open_fdd.notebook.rules import Source
 
-#: query -> the pandas twin ``module:function`` (``tests/parity/coverage.json`` lists the same; a test compares them)
+#: Textbook analytics pilots: notebook ``pandas_source`` shows these real helpers (not the full twin).
+TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "motor_weekly_runtime": (
+        "open_fdd.analytics.motor_runtime",
+        ("_motor_value_normalized", "_motor_interval_on", "weekly_totals_from_sorted_samples"),
+    ),
+    "mech_cooling_oat_bins": (
+        "open_fdd.analytics.core",
+        ("_mech_mask_durations", "_mech_oat_run_seconds_si", "_seconds_in_oat_bins_si"),
+    ),
+    "zone_satisfied_fraction": (
+        "open_fdd.analytics.sql_zone_fraction",
+        ("min_valid_zones", "_zone_valid_satisfied_counts", "_zone_satisfied_fraction_values"),
+    ),
+}
+
 TWINS = {
     "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
     "anomaly_series_coverage": "open_fdd.analytics.point_stats:anomaly_coverage",
@@ -122,6 +137,17 @@ class Analytic:
 
     @property
     def pandas_source(self) -> Source:
+        spec = TEXTBOOK_ANALYTICS_PANDAS.get(self.name)
+        if spec is not None:
+            mod_name, names = spec
+            mod = importlib.import_module(mod_name)
+            parts: list[str] = []
+            if self.name == "motor_weekly_runtime" and hasattr(mod, "ON_THRESHOLD"):
+                parts.append(
+                    f"ON_THRESHOLD = {mod.ON_THRESHOLD!r}  # normalized run-proof threshold (fraction 0–1)"
+                )
+            parts.extend(inspect.getsource(getattr(mod, fn)) for fn in names)
+            return Source("\n\n".join(parts), "python")
         return Source(inspect.getsource(self.pandas), "python")
 
     def compare(self, data=None) -> "AnalyticResult":

@@ -107,6 +107,20 @@ def test_overlap_links_only_the_shared_role_and_window():
     _same(correlate_duckdb(rows, ROLES, duck_sql), got)
 
 
+def test_site_id_on_intervals_does_not_split_layer1_correlation():
+    """Layer-1 correlation is site-agnostic; ``site_id`` must not partition islands (matches SQL)."""
+    rows = [
+        {**_iv("vav-1", "SV-RANGE", 0, 100, series="z", role="zone_air_temperature"), "site_id": "site-1"},
+        {**_iv("vav-1", "SV-RANGE", 0, 100, series="z", role="zone_air_temperature"), "site_id": "site-2"},
+        {**_iv("vav-1", "ZONE-TEMP-SP", 50, 150), "site_id": "site-1"},
+    ]
+    roles = [("ZONE-TEMP-SP", "zone_air_temperature")]
+    got = correlate_rows(rows, roles)
+    duck = correlate_duckdb(rows, roles, SOURCE_SQL)
+    assert len(got) == 1
+    _same(got, duck)
+
+
 def test_postgres_matches_duckdb_and_python():
     url = _postgres_url()
     if not url:

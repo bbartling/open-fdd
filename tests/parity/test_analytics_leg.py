@@ -46,6 +46,16 @@ def test_smoke_all_queries_match_on_duckdb_2x1():
     assert rep["counts"]["match"] == len(al.CASES)
 
 
+def test_smoke_all_queries_match_on_datafusion_2x1():
+    pytest.importorskip("datafusion")
+    from open_fdd.parity import generate
+
+    rep = al.run_analytics(generate(0, 2, 1, "basic"), ["datafusion"])
+    bad = {n: q for n, q in rep["queries"].items() if q["verdict"] != "match"}
+    assert not bad, al.summary(rep)
+    assert rep["counts"]["match"] == len(al.CASES)
+
+
 def test_smoke_all_queries_match_on_duckdb_2x3_edge():
     """Edge stamps can repeat (dupes, jitter); analytics ingest must match pandas_ref sorted equip frames."""
     pytest.importorskip("duckdb")

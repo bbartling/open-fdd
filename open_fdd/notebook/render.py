@@ -233,6 +233,9 @@ def _wrap_assessable_roles_in_list(sql: str, rule_id: str) -> str:
 
 _SCALE_ONE_RE = re.compile(r" \* 1(?:\.0)? /\* (RANGE_SCALE_[A-Z_]+) \*/")
 
+# Textbook fault pilots: notebook algorithm_sql shows short authored SQL (includes visible).
+TEXTBOOK_ALGORITHM_AUTHORED_RULES = frozenset({"ECON-1", "FC7", "CHW-1"})
+
 
 def _drop_unit_scale_noise(text: str) -> str:
     """When a range scale is 1, omit the redundant ``* 1.0`` multiplier in the algorithm view."""
@@ -240,8 +243,10 @@ def _drop_unit_scale_noise(text: str) -> str:
 
 
 def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
-    """Expanded, runnable algorithm SQL for notebooks: fragments inlined, defaults as named literals."""
+    """Algorithm SQL for notebooks: expanded for most rules; short authored includes for textbook pilots."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
+    if rule_id in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        return raw.rstrip("\n") + "\n"
     expanded = _expand_includes(raw, rule_id)
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)

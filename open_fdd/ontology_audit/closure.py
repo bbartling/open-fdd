@@ -101,13 +101,21 @@ def _sha256(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _lf_normalize(payload: bytes) -> bytes:
+    """Git and Linux checkouts use LF; a Windows CRLF working tree keeps the same RDF."""
+    return payload.replace(b"\r\n", b"\n")
+
+
 def _read_pinned_rdf(path: Path, expected_sha256: str) -> bytes:
     if not path.is_file():
         raise FileNotFoundError(path)
     payload = path.read_bytes()
     digest = _sha256(payload)
     if digest != expected_sha256:
-        raise ValueError(f"{path} sha256 {digest} != {expected_sha256}")
+        normalized = _lf_normalize(payload)
+        if _sha256(normalized) != expected_sha256:
+            raise ValueError(f"{path} sha256 {digest} != {expected_sha256}")
+        payload = normalized
     head = payload.lstrip()[:16].lower()
     if head.startswith(b"<!doctype") or head.startswith(b"<html"):
         raise ValueError(f"{path} is HTML, not RDF")
@@ -165,28 +173,42 @@ def materialize_223p_closure(dest: Path, shapes_path: Path | None = None) -> lis
     return names
 
 
+def _write_pinned_load_path(path: Path, expected_sha256: str, dest: Path) -> Path:
+    """Return a path OntoEnv can load (LF-normalized bytes when the pin requires it)."""
+    body = _read_pinned_rdf(path, expected_sha256)
+    if path.read_bytes() == body:
+        return path
+    target = dest / path.name
+    target.write_bytes(body)
+    return target
+
+
 def copy_223p_closure(shapes_path: Path | None = None, ontology_dir: Path | None = None):
     """``(closure graph, ontology IRIs)`` for the pinned 223P file. Offline and strict."""
+    import tempfile
+
     _check_vendored()
     shapes_path = Path(shapes_path) if shapes_path else vendored_223p_ttl()
     root_pin = next(item for item in closure_pins() if item["filename"] == "223p.ttl")
-    _read_pinned_rdf(shapes_path, root_pin["sha256"])
-    files_to_add = [shapes_path]
-    if ontology_dir is not None:
-        files_to_add.extend(_ontology_files(Path(ontology_dir)))
-    else:
-        for item in imported_pins():
-            source = vendored_223p_dir() / item["filename"]
-            _read_pinned_rdf(source, item["sha256"])
-            files_to_add.append(source)
-    OntoEnv = _require_ontoenv()
-    with OntoEnv(temporary=True, offline=True, strict=True) as env:
-        for path in files_to_add:
-            _add_local_ontology(env, str(path))
-        missing = [str(item) for item in env.missing_imports(S223_ROOT)]
-        if missing:
-            raise ValueError("Unresolved owl:imports: " + ", ".join(missing))
-        closure, names = env.copy_closure(S223_ROOT)
-    if not len(closure):
-        raise ValueError(f"Empty dependency closure for {S223_ROOT}")
-    return closure, [str(name) for name in names]
+    with tempfile.TemporaryDirectory(prefix="223p-norm-") as tmp:
+        norm_root = Path(tmp)
+        files_to_add = [_write_pinned_load_path(shapes_path, root_pin["sha256"], norm_root)]
+        if ontology_dir is not None:
+            files_to_add.extend(_ontology_files(Path(ontology_dir)))
+        else:
+            for item in imported_pins():
+                source = vendored_223p_dir() / item["filename"]
+                files_to_add.append(
+                    _write_pinned_load_path(source, item["sha256"], norm_root)
+                )
+        OntoEnv = _require_ontoenv()
+        with OntoEnv(temporary=True, offline=True, strict=True) as env:
+            for path in files_to_add:
+                _add_local_ontology(env, str(path))
+            missing = [str(item) for item in env.missing_imports(S223_ROOT)]
+            if missing:
+                raise ValueError("Unresolved owl:imports: " + ", ".join(missing))
+            closure, names = env.copy_closure(S223_ROOT)
+        if not len(closure):
+            raise ValueError(f"Empty dependency closure for {S223_ROOT}")
+        return closure, [str(name) for name in names]

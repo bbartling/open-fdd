@@ -155,6 +155,7 @@ class Data:
                         poll_seconds=float(self.ds.step_seconds),
                         utility_interval=getattr(self.ds, "utility_interval", None),
                         utility_monthly=getattr(self.ds, "utility_monthly", None),
+                        history=self.history,
                     )
                     ok, note = compare_metric_rows(rows, pan, metric_keys=METRIC_KEYS[rid])
                     status = "MATCH" if ok else "MISMATCH"

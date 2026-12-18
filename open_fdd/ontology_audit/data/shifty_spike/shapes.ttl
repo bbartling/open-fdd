@@ -1,0 +1,92 @@
+# Rule input shapes for Shifty ResultDatabase spike (#2016): FC1, FC3, VAV-1.
+# Binds points by explicit local:ofddRole (NF export overlay). Equipment targeting uses SPARQL.
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix ph: <https://project-haystack.org/def/ph/4.0.0#> .
+@prefix local: <urn:ofdd-spike:> .
+@prefix ofdd: <urn:open-fdd:shapes:> .
+
+ofdd:Fc1Shape a sh:NodeShape ;
+    rdfs:label "FC1 duct static low at full fan" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a phIoT:equip .
+                ?this ph:hasTag phIoT:ahu .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:name "discharge_air_static_pressure" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "discharge_air_static_pressure" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "discharge_air_static_pressure_setpoint" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "discharge_air_static_pressure_setpoint" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "supply_fan_speed_command" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_fan_speed_command" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "proof" ;
+        sh:path local:requiredProof ;
+        sh:minCount 1
+    ] .
+
+ofdd:Fc3Shape a sh:NodeShape ;
+    rdfs:label "FC3 mixed air high" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a phIoT:equip .
+                ?this ph:hasTag phIoT:ahu .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:name "mixed_air_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "mixed_air_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "outdoor_air_intake_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "outdoor_air_intake_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "return_air_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "return_air_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "supply_fan_command" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_fan_command" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] .
+
+ofdd:Vav1Shape a sh:NodeShape ;
+    rdfs:label "VAV-1 zone comfort" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a phIoT:equip .
+                ?this ph:hasTag phIoT:vav .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:name "zone_air_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "zone_air_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] .

@@ -23,6 +23,7 @@ import pandas as pd
 
 from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.sql_anomaly import normalize_engine
+from open_fdd.analytics.template_expand import expand_includes
 
 COLUMNS = ("t_ms", "n_valid", "n_satisfied", "zone_satisfied_fraction")
 DEFAULT_MIN_VALID_SHARE = 0.5
@@ -70,7 +71,8 @@ def render_zone_fraction_sql(lo: float, hi: float, max_gap_seconds: float = ELAP
     """The query with checked literals: comment lines dropped, ``{lo}`` / ``{hi}`` (Python repr floats), ``{max_gap_ms}``, ``{min_valid}``."""
     lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
     min_valid = min_valid_zones(n_zones, min_valid_share)
-    body = "\n".join(ln for ln in zone_fraction_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    raw = expand_includes(zone_fraction_sql_template(), "zone_satisfied_fraction")
+    body = "\n".join(ln for ln in raw.splitlines() if not ln.lstrip().startswith("--"))
     return body.format(lo=repr(lo), hi=repr(hi), max_gap_ms=gap_ms, min_valid=min_valid)
 
 
@@ -86,6 +88,43 @@ def _clean(samples: Iterable[tuple] | pd.DataFrame) -> pd.DataFrame:
     return df[np.isfinite(df["value"].to_numpy())].reset_index(drop=True)
 
 
+def _zone_valid_satisfied_counts(
+    samples: Iterable[tuple] | pd.DataFrame,
+    grid: Iterable[int],
+    lo: float,
+    hi: float,
+    max_gap_seconds: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per grid timestamp: count valid zones (as-of, age limit) and satisfied zones inside [lo, hi]."""
+    lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
+    t = np.array(sorted({int(x) for x in grid}), dtype="int64")
+    n_valid = np.zeros(len(t), dtype="int64")
+    n_sat = np.zeros(len(t), dtype="int64")
+    df = _clean(samples)
+    for _zone, g in df.groupby("zone_key", sort=True):
+        per = g.groupby("ts_ms", sort=True)["value"].mean()
+        ts = per.index.to_numpy(dtype="int64")
+        vals = per.to_numpy(dtype=float)
+        idx = np.searchsorted(ts, t, side="right") - 1
+        ok = idx >= 0
+        age = np.where(ok, t - ts[np.clip(idx, 0, None)], 0)
+        valid = ok & (age <= gap_ms)
+        v = vals[np.clip(idx, 0, None)]
+        n_valid += valid.astype("int64")
+        n_sat += (valid & (v >= lo) & (v <= hi)).astype("int64")
+    return t, n_valid, n_sat
+
+
+def _zone_satisfied_fraction_values(
+    n_valid: np.ndarray,
+    n_sat: np.ndarray,
+    min_valid: int,
+) -> np.ndarray:
+    """Fraction in [0, 1] when enough valid zones; otherwise missing (never 0 or 1 by default)."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(n_valid >= min_valid, n_sat / np.maximum(n_valid, 1), np.nan)
+
+
 def zone_satisfied_fraction_pandas(
     samples: Iterable[tuple] | pd.DataFrame,
     grid: Iterable[int],
@@ -96,25 +135,9 @@ def zone_satisfied_fraction_pandas(
     min_valid_share: float = DEFAULT_MIN_VALID_SHARE,
 ) -> pd.DataFrame:
     """The reference: columns :data:`COLUMNS`, one row per grid timestamp (sorted, duplicates kept once)."""
-    lo, hi, gap_ms = _check_band(lo, hi, max_gap_seconds)
     min_valid = min_valid_zones(n_zones, min_valid_share)
-    t = np.array(sorted({int(x) for x in grid}), dtype="int64")
-    n_valid = np.zeros(len(t), dtype="int64")
-    n_sat = np.zeros(len(t), dtype="int64")
-    df = _clean(samples)
-    for _zone, g in df.groupby("zone_key", sort=True):
-        per = g.groupby("ts_ms", sort=True)["value"].mean()   # same instant: averaged
-        ts = per.index.to_numpy(dtype="int64")
-        vals = per.to_numpy(dtype=float)
-        idx = np.searchsorted(ts, t, side="right") - 1
-        ok = idx >= 0
-        age = np.where(ok, t - ts[np.clip(idx, 0, None)], 0)
-        valid = ok & (age <= gap_ms)
-        v = vals[np.clip(idx, 0, None)]
-        n_valid += valid
-        n_sat += valid & (v >= lo) & (v <= hi)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        frac = np.where(n_valid >= min_valid, n_sat / np.maximum(n_valid, 1), np.nan)
+    t, n_valid, n_sat = _zone_valid_satisfied_counts(samples, grid, lo, hi, max_gap_seconds)
+    frac = _zone_satisfied_fraction_values(n_valid, n_sat, min_valid)
     out = pd.DataFrame({"t_ms": t, "n_valid": n_valid, "n_satisfied": n_sat, "zone_satisfied_fraction": frac})
     out["zone_satisfied_fraction"] = pd.Series([float(f) if n >= min_valid else None for f, n in zip(frac, n_valid)], dtype=object, index=out.index)
     return out

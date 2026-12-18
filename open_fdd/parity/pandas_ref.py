@@ -33,10 +33,16 @@ def sql_rule_ids() -> list[str]:
 
 def twin_rule_ids() -> tuple[list[str], list[str]]:
     """``(rules with a pandas twin, SQL-only rules)``."""
+    from open_fdd.parity.metric_ids import METRIC_RULE_IDS
     from open_fdd.rules import RULES_BY_ID
 
     ids = sql_rule_ids()
-    return ([r for r in ids if PANDAS_ID.get(r, r) in RULES_BY_ID], [r for r in ids if PANDAS_ID.get(r, r) not in RULES_BY_ID])
+    twins = sorted(
+        r for r in ids
+        if PANDAS_ID.get(r, r) in RULES_BY_ID or r in METRIC_RULE_IDS
+    )
+    no_twin = sorted(set(ids) - set(twins))
+    return twins, no_twin
 
 
 def _rows_by_equip(ds: Dataset) -> dict[str, list[dict]]:
@@ -140,7 +146,13 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"], ingest) for e in ds.equipment}
     ip = getattr(ds, "input_point", None) or []
     return reference_from_frames(
-        frames, weather_frame(ds), float(ds.step_seconds), rules, params, input_point=ip,
+        frames,
+        weather_frame(ds),
+        float(ds.step_seconds),
+        rules,
+        params,
+        input_point=ip,
+        dataset=ds,
     )
 
 
@@ -152,6 +164,7 @@ def reference_from_frames(
     params: dict | None = None,
     *,
     input_point: list[dict] | None = None,
+    dataset: Dataset | None = None,
 ) -> dict[str, dict[str, dict]]:
     """``reference`` for frames built elsewhere (``{equipment_id: frame}``; e.g. by the SPARQL data client): the same
     pandas twin of every SQL rule, run the same way, so any difference comes from the frames alone."""
@@ -165,11 +178,26 @@ def reference_from_frames(
     wanted = set(rules) if rules is not None else None
     hs_to_sql = {v: k for k, v in role_map().items()}
     equips = list(frames)
+    from open_fdd.parity.metric_ids import METRIC_RULE_IDS
+    from open_fdd.parity.metric_twins import reference_metric_rule
+
     out: dict[str, dict[str, dict]] = {}
     for rule in twins:
         if wanted is not None and rule not in wanted:
             continue
         per: dict[str, dict] = {}
+        if rule in METRIC_RULE_IDS:
+            if dataset is None:
+                continue
+            out[rule] = reference_metric_rule(
+                rule,
+                frames=frames,
+                history=list(dataset.history),
+                utility_interval=list(dataset.utility_interval),
+                utility_monthly=list(dataset.utility_monthly),
+                params=params,
+            )
+            continue
         if rule == "OAT-METEO":
             from open_fdd.rules.oat_meteo_point import run_oat_meteo_with_bindings
 
@@ -207,12 +235,25 @@ def reference_from_frames(
                 item["active_samples"] = int(res.sample_count or 0)
                 if (res.metrics or {}).get("active_hours") is not None:
                     item["active_hours"] = float(res.metrics["active_hours"])   # #1723: the fault_pct denominator
-            evidence = (res.metrics.get("sv_sweep_evidence") or []) if res is not None and rule.startswith("SV-") else None
+            if res is not None and rule.startswith("SV-"):
+                evidence = list(res.metrics.get("sv_sweep_evidence") or [])
+                if not evidence:
+                    evidence = list(res.metrics.get("sv_rate_evidence") or [])
+            else:
+                evidence = None
             if evidence is not None:
-                roles = {hs_to_sql.get(r["role"], r["role"]): float(r["fault_hours"])
-                         for r in evidence if r.get("role") is not None and r.get("fault_hours") is not None}
+                roles = {
+                    hs_to_sql.get(r["role"], r["role"]): float(r.get("fault_hours", r.get("fault_hours_raw", 0)))
+                    for r in evidence
+                    if r.get("role") is not None and (r.get("fault_hours") is not None or r.get("fault_hours_raw") is not None)
+                }
+                if dataset is not None and rule == "SV-RATE":
+                    allowed = {s["role"] for s in dataset.series if s["equipment_id"] == e}
+                    roles = {k: v for k, v in roles.items() if k in allowed}
                 silence = {hs_to_sql.get(r["role"], r["role"]): float(r["silence_hours"])
                            for r in evidence if r.get("role") is not None and r.get("silence_hours") is not None}
+                for role_key in roles:
+                    silence.setdefault(role_key, 0.0)
                 item["pandas_sensor_fault_hours"] = roles
                 item["pandas_sensor_silence_hours"] = silence
                 # equipment-level convention is the worst sensor, not the union of faulted time

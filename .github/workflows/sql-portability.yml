@@ -1,6 +1,7 @@
 # SQL portability gate: every rule of the shipped pack must transpile from PostgreSQL to DuckDB, SQLite, Spark,
 # Databricks, Snowflake, BigQuery, Trino, ClickHouse and SQL Server (scripts/check_sql_portability.py, sqlglot pinned).
 # It proves the SQL translates; SQLite also runs the transpiled SQL for missing-function errors (#1896).
+# Authored SQL inventory (#2106): scripts/check_authored_sql_lines.py --inventory (114 computations).
 name: SQL portability
 
 on:
@@ -13,7 +14,12 @@ on:
       - "tests/test_check_tuning_keys.py"
       - "tests/test_check_eof_newline.py"
       - "scripts/check_eof_newline.py"
+      - "scripts/check_authored_sql_lines.py"
+      - "sql/authored_sql_manifest.json"
+      - "tests/test_check_authored_sql_inventory.py"
       - "tests/test_sql_portability.py"
+      - "scripts/check_authored_sql_lines.py"
+      - "tests/test_textbook_sql_pilots.py"
       - ".github/workflows/sql-portability.yml"
   pull_request:
     paths:
@@ -23,7 +29,12 @@ on:
       - "tests/test_check_tuning_keys.py"
       - "tests/test_check_eof_newline.py"
       - "scripts/check_eof_newline.py"
+      - "scripts/check_authored_sql_lines.py"
+      - "sql/authored_sql_manifest.json"
+      - "tests/test_check_authored_sql_inventory.py"
       - "tests/test_sql_portability.py"
+      - "scripts/check_authored_sql_lines.py"
+      - "tests/test_textbook_sql_pilots.py"
       - ".github/workflows/sql-portability.yml"
   workflow_dispatch:
 
@@ -32,18 +43,24 @@ permissions:
 
 jobs:
   portability:
-    name: rules transpile to every target dialect
+    name: SQL portability and authored line budget
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Record manifest base ref (PR merge base)
+        if: github.event_name == 'pull_request'
+        run: echo "OPENFDD_MANIFEST_BASE_REF=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_ENV"
+      - name: Fetch release branch (textbook pilot expanded-SQL baseline)
+        run: git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Install (sqlglot pinned, as in the script)
-        run: python -m pip install --quiet "sqlglot==30.33.0" pytest
+        run: python -m pip install --quiet "sqlglot==30.33.0" pytest numpy pyyaml
       - name: Check
         run: |
           python scripts/check_sql_portability.py --md portability.md --json portability.json
@@ -53,6 +70,10 @@ jobs:
           python -m pytest -q tests/test_check_tuning_keys.py
           python scripts/check_eof_newline.py
           python -m pytest -q tests/test_check_eof_newline.py
+          python scripts/check_authored_sql_lines.py --check
+          python scripts/check_authored_sql_lines.py --inventory
+          python -m pytest -q tests/test_textbook_sql_pilots.py
+          python -m pytest -q tests/test_check_authored_sql_inventory.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
