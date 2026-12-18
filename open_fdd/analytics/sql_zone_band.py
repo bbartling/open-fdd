@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from open_fdd.analytics.sql_anomaly import normalize_engine
+from open_fdd.analytics.template_expand import expand_template
 
 COLUMNS = ("t_ms", "n", "p10", "p50", "p90")
 #: percentiles across fewer zones mean nothing: no band
@@ -45,7 +46,7 @@ def _check(bucket_seconds: float, min_zones: int) -> tuple[int, int]:
 def render_zone_band_sql(bucket_seconds: float, min_zones: int = ZONE_BAND_MIN_ZONES) -> str:
     """The query with checked literals: comment lines dropped, ``{bucket_ms}`` and ``{min_zones}``."""
     bucket_ms, m = _check(bucket_seconds, min_zones)
-    body = "\n".join(ln for ln in zone_band_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    body = expand_template(zone_band_sql_template(), "zone_percentile_band.sql")
     return body.format(bucket_ms=bucket_ms, min_zones=m)
 
 

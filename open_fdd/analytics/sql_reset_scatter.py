@@ -12,6 +12,7 @@ from typing import Any, Iterable
 
 from open_fdd.analytics.sql_anomaly import DEFAULT_SITE, _quote, normalize_engine
 from open_fdd.analytics.sql_runtime import TS_MS, _inline
+from open_fdd.analytics.template_expand import expand_template
 
 COLUMNS = ("scatter_id", "equipment_id", "t", "x", "y")
 
@@ -40,7 +41,7 @@ def render_reset_scatter_sql(engine: str, pairs: Iterable[tuple[str, str, str, s
     if end_ms is not None:
         window_filter += f" AND t < {int(end_ms)}"
         x_window_filter += f" AND w.t < {int(end_ms)}"
-    body = "\n".join(ln for ln in reset_scatter_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    body = expand_template(reset_scatter_sql_template(), "reset_scatter.sql")
     return body.format(
         pairs=_inline([("scatter_id", "TEXT"), ("equipment_id", "TEXT"), ("y_key", "TEXT"), ("x_key", "TEXT"),
                        ("max_age_ms", "INTEGER")], rows),
