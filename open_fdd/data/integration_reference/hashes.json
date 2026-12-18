@@ -1,0 +1,9 @@
+{
+  "files": {
+    "canonical.json": "001bfe650885c98d2693a2f78a304b86ad8eac40d57fd64402bd9be4dd3de44d",
+    "golden.json": "20b2e89cd7f89336f6dcf47d5d7527a1fa42e34d622cacbda93c091cf75dba91",
+    "manifest.json": "c075fa0d943d7a3660731e0d51f61f9cdddbb5323ab9fbd0abe6221c7d5827ac",
+    "points.json": "07900492fb927e8584985115c7418d9a305181433dddcfa40dae56899adfc6fc",
+    "samples.json": "0a639c98ac1745b6c7a910daf81f1eb3139d88374d1ceaf8424b67e2705f98d6"
+  }
+}

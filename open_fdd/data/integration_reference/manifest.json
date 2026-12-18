@@ -1,0 +1,18 @@
+{
+  "bundle_version": 1,
+  "content_hash": "fb3f4dbe2a3fd42fecfeeafa8ed52f38ea29881d3ae7117ed405da2f239ea8d8",
+  "days": 1,
+  "equips": 2,
+  "generator_version": 18,
+  "golden_rules": [
+    "FC1",
+    "ECON-1",
+    "MECH-OAT-1",
+    "HW-OAT-1"
+  ],
+  "input_contract_version": 3,
+  "profile": "basic",
+  "seed": 0,
+  "site_id": "ref-site",
+  "weather_equipment_id": "site-weather"
+}
