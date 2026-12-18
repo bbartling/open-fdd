@@ -579,7 +579,13 @@ class SqlEvidenceCollector:
         columns = dict(self.columns)
         present = {name.lower() for name in self._present_columns()}
         optional = ("site_id", "value", "threshold", "running") if self.layout == "flags" else (
-            "site_id", "subject_key", "fault_hours", "covered_hours"
+            "site_id",
+            "subject_key",
+            "fault_hours",
+            "covered_hours",
+            "rule_hash",
+            "config_hash",
+            "created_at",
         )
         for key in optional:
             if key not in columns and key.lower() not in present:
