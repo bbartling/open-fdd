@@ -154,16 +154,27 @@ def require_scoped_site(conn: Any, src: SourceMap, ph: str = "?") -> None:
         )
 
 
+def _revision_dedupe_columns(src: SourceMap) -> tuple[str, str, str] | None:
+    """Revision dedupe runs only when all three columns are explicitly mapped (non-empty)."""
+    if not src.dedupe_rule_revisions or src.layout != "results":
+        return None
+    names: list[str] = []
+    for key in ("rule_hash", "config_hash", "created_at"):
+        if key not in src.columns or not src.columns[key]:
+            return None
+        names.append(ident(src.columns[key]))
+    return names[0], names[1], names[2]
+
+
 def _results_source_relation(src: SourceMap, ph: str) -> tuple[str, list[Any]]:
     """Table expression for results layout; dedupe pack revisions when revision columns exist."""
     t = ident(src.table)
     t1 = src.col("window_end")
     where, params = _filters(src, t1, ph)
-    if not src.dedupe_rule_revisions or src.layout != "results":
+    rev = _revision_dedupe_columns(src)
+    if not rev:
         return f"{t}{where}", params
-    rh, ch, ca = src.col("rule_hash"), src.col("config_hash"), src.col("created_at")
-    if not (rh and ch and ca):
-        return f"{t}{where}", params
+    rh, ch, ca = rev
     site = src.col("site_id")
     eq, rule = src.col("equipment_id"), src.col("rule_id")
     subj = src.col("subject_key")
@@ -207,6 +218,7 @@ def base_cte(src: SourceMap, ph: str = "?") -> tuple[str, list[Any]]:
         return sql, params
     if src.layout != "flags":
         raise ValueError("layout must be 'results' or 'flags'")
+    t = ident(src.table)
     ts, fl = src.col("timestamp"), src.col("flag")
     v = src.col("value") if src.columns.get("value", "value") else None
     thr = src.col("threshold") if src.columns.get("threshold", "threshold") else None
