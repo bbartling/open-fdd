@@ -53,7 +53,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          # PR: shallow head only (avoid full-history fetch timeouts); non-PR push/dispatch need ancestry for merge-base ratchet.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
           persist-credentials: false
       - name: Record manifest base ref (PR merge base)
         if: github.event_name == 'pull_request'
@@ -63,6 +64,31 @@ jobs:
         run: git fetch --depth=1 origin "${{ github.event.pull_request.base.sha }}"
       - name: Fetch release branch (textbook pilot generator fallback)
         run: git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2 || true
+      - name: Verify manifest ratchet base ref (probe)
+        run: |
+          python3 << 'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          root = Path(".")
+          ref = os.environ.get("OPENFDD_MANIFEST_BASE_REF", "").strip()
+          if not ref:
+              try:
+                  ref = subprocess.check_output(
+                      ["git", "merge-base", "HEAD", "origin/release/5.1.2"],
+                      cwd=root,
+                      text=True,
+                      stderr=subprocess.DEVNULL,
+                  ).strip()
+              except subprocess.CalledProcessError:
+                  ref = ""
+          if not ref:
+              sys.exit("manifest ratchet probe: base ref unresolved (check fetch-depth / release ref)")
+          subprocess.check_call(
+              ["git", "cat-file", "-e", f"{ref}:sql/authored_sql_manifest.json"],
+              cwd=root,
+          )
+          print(f"manifest ratchet probe OK: {ref}")
+          PY
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
