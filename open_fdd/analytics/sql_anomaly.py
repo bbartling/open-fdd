@@ -29,6 +29,9 @@ def normalize_engine(engine: str) -> str:
     return engine
 
 
+from open_fdd.analytics.template_expand import expand_template
+
+
 def zscore_sql_template() -> str:
     """The packaged SQL template (with ``{placeholders}``)."""
     return resources.files("open_fdd").joinpath("data/anomaly_zscore.sql").read_text(encoding="utf-8")
@@ -60,9 +63,7 @@ def render_zscore_sql(
     point_filter = ""
     if keys:
         point_filter = " AND s.point_key IN (" + ", ".join(_quote(k) for k in keys) + ")"
-    sql = zscore_sql_template()
-    lines = [ln for ln in sql.splitlines() if not ln.lstrip().startswith("--")]
-    body = "\n".join(lines)
+    body = expand_template(zscore_sql_template(), "anomaly_zscore.sql")
     return body.format(
         site_id=_quote(site_id),
         point_filter=point_filter,

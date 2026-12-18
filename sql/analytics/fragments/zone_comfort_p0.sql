@@ -1,0 +1,3 @@
+occupied AS (
+{occupied}
+)
