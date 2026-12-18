@@ -124,11 +124,12 @@ test("fdd hook: no overrides -> shipped pack SQL; site + equipment revisions -> 
   const v1 = t.forEquip("s", "VAV-1");
   assert.equal(v1.configRevision, 5);
   assert.deepEqual(v1.parameters.role_limits.overrides, { site: { "zone_air_temperature": { hi: 30.0, lo: 12.0 } }, equipment: { "zone_air_temperature": { hi: 27.0 } } });
-  assert.match(v1.sweeps["SV-RANGE"].sql, /sensor_role = 'zone_air_temperature' AND \(value < \(19\.5 - 7\.5 \* 1\)/);
+  assert.match(v1.sweeps["SV-RANGE"].sql, /WHEN sensor_role = 'zone_air_temperature' THEN \(19\.5 - 7\.5 \* 1\)/);
+  assert.match(v1.sweeps["SV-RANGE"].sql, /value < low_limit OR value > high_limit/);
   assert.equal(v1.ruleHashes["SV-RANGE"], sha(v1.sweeps["SV-RANGE"].sql));
   const other = t.forEquip("s", "VAV-2");
   assert.equal(other.configRevision, 3, "site revision for equipment without its own");
-  assert.match(other.sweeps["SV-RANGE"].sql, /\(21\.0 - 9\.0 \* 1\)/);
+  assert.match(other.sweeps["SV-RANGE"].sql, /WHEN sensor_role = 'zone_air_temperature' THEN \(21\.0 - 9\.0 \* 1\)/);
   assert.equal(t.forEquip("s", "VAV-RESET").configRevision, 3, "an equipment reset falls back to the site layer");
   assert.equal(t.forEquip("s", "VAV-BAD"), null, "an override that no longer validates is skipped ...");
   assert.ok(logs.some((m) => /VAV-BAD: role-limit override not applied/.test(m)), "... loudly");

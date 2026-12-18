@@ -1,4 +1,4 @@
--- Trailing window aggregates for SV-FLATLINE ({{> textbook_sv_flatline_window}}).
+-- Trailing window aggregates and elapsed-window bounds for SV-FLATLINE ({{> textbook_sv_flatline_window}}).
 windowed AS (
   SELECT valid.*,
     MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_first_epoch,
@@ -16,4 +16,14 @@ segments_window AS (
   SELECT windowed.*,
     MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_start_epoch
   FROM windowed
+),
+elapsed_window AS (
+  SELECT segments_window.*,
+    CASE WHEN window_first_epoch > epoch_seconds - {{FLATLINE_SECONDS}} AND window_first_prev_epoch <= epoch_seconds - {{FLATLINE_SECONDS}}
+      AND window_first_prev_epoch >= segment_start_epoch AND window_first_prev_value < window_min
+      THEN window_first_prev_value ELSE window_min END AS elapsed_window_min,
+    CASE WHEN window_first_epoch > epoch_seconds - {{FLATLINE_SECONDS}} AND window_first_prev_epoch <= epoch_seconds - {{FLATLINE_SECONDS}}
+      AND window_first_prev_epoch >= segment_start_epoch AND window_first_prev_value > window_max
+      THEN window_first_prev_value ELSE window_max END AS elapsed_window_max
+  FROM segments_window
 )

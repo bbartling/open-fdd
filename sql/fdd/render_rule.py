@@ -248,6 +248,17 @@ def _num(value):
 _SENSOR_RULE_FIELDS = {'SV-RANGE': ('lo', 'hi'), 'SV-SPIKE': ('spike_delta',), 'SV-FLATLINE': ('flat_tol',),
                        'SV-RATE': ('rate_per_h',)}
 
+_NO_FAULT_SPIKE_LIMIT = '1.0e100'
+_NO_FAULT_RANGE_LOW = '-1.0e100'
+_NO_FAULT_RANGE_HIGH = '1.0e100'
+
+def fragment_keys(rule_id):
+    """Placeholder keys substituted for per-role limit data on a sweep rule."""
+    keys = FRAGMENT_KEYS.get(rule_id)
+    if keys is None:
+        return ()
+    return keys if isinstance(keys, tuple) else (keys,)
+
 def _sweep_fragments(rule, role_limits, sql_by_name, names):
     """SQL fragments for the per-role limits of one sweep rule, in role-limit file order. #1763: a sensor with its own
     value for this rule gets its own arm (series_id = '<id>'), first, and its role's arm leaves it out."""
@@ -264,21 +275,26 @@ def _sweep_fragments(rule, role_limits, sql_by_name, names):
     heads = [(s, f"{sid_of(s)} AND sensor_role = '{sql_by_name[s['role']]}'") for s in own] + \
             [(e, f"sensor_role = '{sql_by_name[e['role']]}'{exclude(e['role'])}") for e in entries]
     if rid == 'SV-RANGE':
-        terms = []
+        whens_lo, whens_hi = [], []
         for e, head in heads:
             c = _num((Decimal(repr(e['lo'])) + Decimal(repr(e['hi']))) / 2)
             h = _num((Decimal(repr(e['hi'])) - Decimal(repr(e['lo']))) / 2)
             scale = _RANGE_SCALE.get(e['quantity'])
             hs = h + (' * ' + scale if scale else '')
-            terms.append(f"({head} AND (value < ({c} - {hs}) OR value > ({c} + {hs})))")
-        frag['SV_RANGE_BANDS'] = ' OR '.join(terms)
+            whens_lo.append(f"WHEN {head} THEN ({c} - {hs})")
+            whens_hi.append(f"WHEN {head} THEN ({c} + {hs})")
+        frag['SV_RANGE_LOW'] = (f"CASE {' '.join(whens_lo)} ELSE {_NO_FAULT_RANGE_LOW} END" if whens_lo
+                                else _NO_FAULT_RANGE_LOW)
+        frag['SV_RANGE_HIGH'] = (f"CASE {' '.join(whens_hi)} ELSE {_NO_FAULT_RANGE_HIGH} END" if whens_hi
+                                 else _NO_FAULT_RANGE_HIGH)
     elif rid == 'SV-SPIKE':
-        terms = []
+        whens = []
         for e, head in heads:
             scale = _SPIKE_SCALE.get(e['quantity'])
-            lim = _num(e['spike_delta']) + (' * ' + scale if scale else '') + ' * {{SPIKE_SCALE}}'
-            terms.append(f"({head} AND previous_value IS NOT NULL AND epoch_seconds - previous_epoch <= {{{{MAX_SILENCE_SECONDS}}}} AND ABS(value - previous_value) > {lim})")
-        frag['SV_SPIKE_BANDS'] = ' OR '.join(terms)
+            lim = _num(e['spike_delta']) + (' * ' + scale if scale else '')
+            whens.append(f"WHEN {head} THEN {lim}")
+        frag['SV_SPIKE_LIMIT'] = (f"CASE {' '.join(whens)} ELSE {_NO_FAULT_SPIKE_LIMIT} END" if whens
+                                  else _NO_FAULT_SPIKE_LIMIT)
     elif rid == 'SV-FLATLINE':   # SV-STALE (#1673) is a missing-data rule: no per-role value tolerance
         field, tuner = 'flat_tol', '{{FLATLINE_TOL}}'
         groups = {}
@@ -303,8 +319,8 @@ def _sweep_fragments(rule, role_limits, sql_by_name, names):
 # per-role limit fragment left as a sentinel, plus the numbers those fragments reference. fill_template() below and the
 # NF hook (nf-app/hooks/lib/role-limits.js) fill it the same way; with the shipped limits the result is byte-identical
 # to render() (scripts/nf/build_sql_pack.py checks it, nf-app/tests/role-limits.test.mjs checks the JS twin).
-FRAGMENT_KEYS = {'SV-RANGE': 'SV_RANGE_BANDS', 'SV-SPIKE': 'SV_SPIKE_BANDS', 'SV-FLATLINE': 'SV_FLATLINE_TOL',
-                 'SV-RATE': 'SV_RATE_THRESHOLD'}
+FRAGMENT_KEYS = {'SV-RANGE': ('SV_RANGE_LOW', 'SV_RANGE_HIGH'), 'SV-SPIKE': ('SV_SPIKE_LIMIT',),
+                 'SV-FLATLINE': ('SV_FLATLINE_TOL',), 'SV-RATE': ('SV_RATE_THRESHOLD',)}
 _PLACEHOLDER = re.compile(r'\{\{([A-Z_0-9]+)\}\}')
 
 def sentinel(key):
@@ -319,13 +335,14 @@ def render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, r
 def render_template(rule_id, poll_seconds=300, overrides=None, parameter_controls=None):
     """{sql, fragment, sql_roles, values} for a sweep rule: sql has the role-limit fragment as sentinel(fragment);
     values are the formatted numbers the fragment's own placeholders take; sql_roles maps canonical role -> SQL role."""
-    key = FRAGMENT_KEYS.get(rule_id)
-    if key is None:
+    keys = fragment_keys(rule_id)
+    if not keys:
         raise ValueError(f'{rule_id} has no role-limit fragment')
     sql, values, inverse = _render(rule_id, poll_seconds, overrides, parameter_controls, None, sentinels=True)
     names = json.loads(SWEEP_ROLE_SOURCE.read_text(encoding='utf-8'))[rule_id]
     used = {}
-    probe = _sweep_fragments({'rule_id': rule_id}, sweep_catalog.load_role_limits(), inverse, set(names))[key]
+    frags = _sweep_fragments({'rule_id': rule_id}, sweep_catalog.load_role_limits(), inverse, set(names))
+    probe = ''.join(frags[k] for k in keys)
     # every placeholder a fragment can reference, whatever the limits (CASE arms appear only with explicit values)
     probe += ' {{MAX_SILENCE_SECONDS}} {{SENSOR_SPAN}} {{SPIKE_SCALE}} ' + ' '.join(_RANGE_SCALE.values()) + ' ' + ' '.join(_SPIKE_SCALE.values())
     probe += ' {{FLATLINE_TOL}}' if rule_id == 'SV-FLATLINE' else ''
@@ -333,17 +350,23 @@ def render_template(rule_id, poll_seconds=300, overrides=None, parameter_control
     for k in sorted(set(_PLACEHOLDER.findall(probe))):
         if k in values:
             used[k] = _format_value(values[k])
-    return {'sql': sql, 'fragment': key, 'sql_roles': {name: inverse[name] for name in names}, 'values': used}
+    return {'sql': sql, 'fragment': keys[0], 'fragments': list(keys),
+            'sql_roles': {name: inverse[name] for name in names}, 'values': used}
 
 def fill_template(template_sql, rule_id, values, sql_roles, role_limits):
     """The rule SQL (or its timeline) for these role limits: the fragment rendered, its placeholders resolved, the sentinel replaced."""
-    key = FRAGMENT_KEYS[rule_id]
-    text = _sweep_fragments({'rule_id': rule_id}, role_limits, sql_roles, set(sql_roles))[key]
-    def replace(match):
-        if match[1] not in values:
-            raise ValueError(f'Unresolved placeholder {match[1]} in the {rule_id} fragment')
-        return values[match[1]]
-    return template_sql.replace(sentinel(key), _PLACEHOLDER.sub(replace, text))
+    frags = _sweep_fragments({'rule_id': rule_id}, role_limits, sql_roles, set(sql_roles))
+    def resolve(text):
+        def replace(match):
+            if match[1] not in values:
+                raise ValueError(f'Unresolved placeholder {match[1]} in the {rule_id} fragment')
+            return values[match[1]]
+        return _PLACEHOLDER.sub(replace, text)
+    out = template_sql
+    for key, text in frags.items():
+        resolved = resolve(text)
+        out = out.replace(sentinel(key), resolved)
+    return out
 
 def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, role_limits=None, sentinels=False, zone_band=None):
     rules = json.loads((ROOT / 'tuning_catalog.json').read_text())['rules']

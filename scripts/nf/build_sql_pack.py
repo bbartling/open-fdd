@@ -503,8 +503,7 @@ def rule_tuning_templates(catalog, pg_rules):
             names = sweep_roles[rid]
             allowed = ", ".join("'" + inverse[name].replace("'", "''") + "'" for name in names)
             sql = sql.replace("{{ASSESSABLE_ROLES}}", allowed)
-            fkey = render_rule.FRAGMENT_KEYS.get(rid)   # SV-STALE (#1673) has no per-role limit fragment
-            if fkey:
+            for fkey in render_rule.fragment_keys(rid):   # SV-STALE (#1673) has no per-role limit fragment
                 sql = sql.replace("{{" + fkey + "}}", render_rule.sentinel(fkey))
         tl = build_timeline_pg(sql) if pg_rules[rid]["timeline_sql"] else None
         controls = {}
@@ -568,9 +567,10 @@ def rule_tuning_templates(catalog, pg_rules):
                 return None
             out = tmpl_text
             if rid in render_rule.FRAGMENT_KEYS:
-                fkey = render_rule.FRAGMENT_KEYS[rid]
-                frag = render_rule._sweep_fragments({"rule_id": rid}, limits, inverse, set(sweep_roles[rid]))[fkey]
-                out = out.replace(render_rule.sentinel(fkey), frag)
+                for fkey, frag in render_rule._sweep_fragments(
+                    {"rule_id": rid}, limits, inverse, set(sweep_roles[rid])
+                ).items():
+                    out = out.replace(render_rule.sentinel(fkey), frag)
             return render_rule._PLACEHOLDER.sub(lambda m: render_rule._format_value(vals[m[1]]), out)
         if _fill_tmpl(sql) != pg_rules[rid]["sql"]:
             raise SystemExit(f"rule_tuning_templates sql mismatch for {rid}")

@@ -125,7 +125,9 @@ def test_reset_is_an_empty_override_and_renders_the_shipped_sql():
 def test_saved_overrides_reach_the_rendered_sql():
     limits = o.effective_role_limits(site={"version": 1, "roles": {"zone_air_temperature": {"lo": 12.0, "hi": 30.0}}})
     sql = render_rule.render("SV-RANGE", role_limits=limits)
-    assert "(sensor_role = 'zone_air_temperature' AND (value < (21.0 - 9.0 * 1) OR value > (21.0 + 9.0 * 1)))" in sql
+    assert "WHEN sensor_role = 'zone_air_temperature'" in sql
+    assert "value < low_limit OR value > high_limit" in sql
+    assert "(21.0 - 9.0 * 1)" in sql and "(21.0 + 9.0 * 1)" in sql
     assert sql != render_rule.render("SV-RANGE")
 
 
@@ -133,7 +135,8 @@ def test_templates_reproduce_the_renderer():
     shipped = cat.load_role_limits()
     for rid in o.SWEEP_RULES:
         t = render_rule.render_template(rid)
-        assert render_rule.sentinel(t["fragment"]) in t["sql"]
+        for fkey in render_rule.fragment_keys(rid):
+            assert render_rule.sentinel(fkey) in t["sql"]
         assert render_rule.fill_template(t["sql"], rid, t["values"], t["sql_roles"], shipped) == render_rule.render(rid)
         over = o.effective_role_limits(site=CASES[1]["site"], equipment=CASES[1]["equipment"])
         assert render_rule.fill_template(t["sql"], rid, t["values"], t["sql_roles"], over) == render_rule.render(rid, role_limits=over)
