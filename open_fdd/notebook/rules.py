@@ -9,7 +9,7 @@ import pandas as pd
 
 from open_fdd.notebook import _data, figures, style as st_
 from open_fdd.notebook.data import Data, current
-from open_fdd.notebook.render import algorithm_sql, parameters, render_sql
+from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES, algorithm_sql, parameters, render_sql
 from open_fdd.notebook.style import fmt_delta, fmt_duration
 from open_fdd.notebook.text import Math, math_for, title as rule_title
 
@@ -158,11 +158,29 @@ class Rule:
             if py
             else "<p><em>SQL only — no pandas twin.</em></p>"
         )
+        params_block = ""
+        if self.id in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+            rows = []
+            for key, meta in self.parameters.items():
+                rows.append(
+                    f"<tr><td>{esc(key)}</td><td>{esc(str(meta.get('default')))}</td>"
+                    f"<td>{esc(meta.get('unit', ''))}</td></tr>"
+                )
+            if rows:
+                params_block = (
+                    '<p style="grid-column:1/-1;margin:8px 0 4px;font-size:11px">'
+                    "<b>Parameters</b> (defaults; resolved SQL is in the appendix)</p>"
+                    '<table style="grid-column:1/-1;font-size:11px;border-collapse:collapse">'
+                    "<tr><th>key</th><th>default</th><th>unit</th></tr>"
+                    + "".join(rows)
+                    + "</table>"
+                )
         html = (
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start">'
             f'<p style="grid-column:1/-1;margin:0 0 4px;font-size:11px;color:#555">'
             f"open-fdd {pkg} · SQL algorithm view · pandas twin</p>"
-            f'<div><p><b>SQL</b> (algorithm view)</p><pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(sql)}</pre></div>'
+            f'{params_block}'
+            f'<div><p><b>SQL</b> (authored template)</p><pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(sql)}</pre></div>'
             f"<div><p><b>pandas</b></p>{py_block}</div></div>"
         )
         display(HTML(html))

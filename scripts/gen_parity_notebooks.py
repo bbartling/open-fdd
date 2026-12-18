@@ -149,11 +149,37 @@ def anchor(text: str) -> str:
     return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
 
 
+TEXTBOOK_FAULT_RULES = frozenset({"ECON-1", "FC7", "CHW-1"})
+TEXTBOOK_ANALYTICS = frozenset(
+    {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
+)
+
+# Collapsed HTML appendix after plots (fault: full pack SQL; analytics: includes expanded).
+_FAULT_EXPANDED_APPENDIX = (
+    "import html\n"
+    "display(HTML(\n"
+    '    "<details><summary><strong>Expanded SQL</strong> (engine appendix)</summary>"\n'
+    '    f\'<pre style="white-space:pre-wrap">{html.escape(str(r.sql))}</pre></details>\'\n'
+    "))\n"
+)
+def _analytics_expanded_appendix(name: str) -> str:
+    return (
+        "import html\n"
+        "from importlib.resources import files\n"
+        "from open_fdd.analytics.template_expand import expand_includes\n"
+        f"_tpl = files('open_fdd').joinpath('data/{name}.sql').read_text(encoding='utf-8')\n"
+        f"_exp = expand_includes(_tpl, '{name}.sql')\n"
+        "display(HTML(\n"
+        '    "<details><summary><strong>Expanded SQL</strong> (fragments inlined)</summary>"\n'
+        '    f\'<pre style="white-space:pre-wrap">{html.escape(_exp)}</pre></details>\'\n'
+        "))\n"
+    )
+
 HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
     "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, a two-column **SQL algorithm view** "
-    "(shared SQL from the authored rules expanded inline; tuning defaults as named literals) beside the pandas twin, the comparison (verdict and fault time; engines run expanded pack SQL) "
+    "(for most rules, SQL expanded inline with tuning defaults as named literals; ECON-1, FC7, and CHW-1 show short authored SQL with ``{{> }}`` includes beside the inline pandas twin). After the plot, a collapsed **Expanded SQL** appendix shows the engine SQL. The comparison (verdict and fault time; engines run expanded pack SQL) "
     "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
     "panels show the rule's inputs in SI, then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "
@@ -215,14 +241,16 @@ def fault_notebook(slug, ids):
     ]
     for r in rules:
         cells.append(new_markdown_cell(head_md(r)))
+        appendix = _FAULT_EXPANDED_APPENDIX if r.id in TEXTBOOK_FAULT_RULES else ""
         cells.append(new_code_cell(
             f'r = nb.rule("{r.id}")\n'
-            "from IPython.display import display\n"
+            "from IPython.display import display, HTML\n"
             "display(r.math)\n"
-            "r.side_by_side()      # SQL algorithm view + pandas twin\n"
+            "r.side_by_side()      # short authored SQL + inline pandas twin\n"
             "res = r.compare(data)      # engines run expanded SQL\n"
             "display(res)\n"
-            "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
+            "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)\n"
+            f"{appendix}"
         ))
     return new_notebook(cells=cells, metadata=_meta())
 
@@ -248,6 +276,7 @@ def analytics_notebook():
         new_markdown_cell("## Setup\n\n`nb.dataset` generates deterministic synthetic SI data; the queries read it as the NF app's core tables "
                           "(`fdd.point`, `fdd.input_sample`) on in-process DuckDB."),
         new_code_cell(
+            f"from IPython.display import display, HTML\n"
             f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
@@ -264,7 +293,10 @@ def analytics_notebook():
         cells.append(new_code_cell(f'q = nb.analytics("{name}")\nq.sql      # a template: the {{...}} placeholders are filled by the render_* function in open_fdd.analytics'))
         cells.append(new_code_cell(f"q.pandas_source      # the pandas twin, {q.pandas_name}"))
         cells.append(new_code_cell("res = q.compare(data)      # SQL (DuckDB) and pandas on the same data\nres                       # the verdict"))
-        cells.append(new_code_cell("res.plot()"))
+        plot_cell = "res.plot()"
+        if name in TEXTBOOK_ANALYTICS:
+            plot_cell += "\n" + _analytics_expanded_appendix(name)
+        cells.append(new_code_cell(plot_cell))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"
                             "print(sum(results.values()), \"of\", len(results), \"queries MATCH\")\n"

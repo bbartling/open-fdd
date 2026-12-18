@@ -795,6 +795,24 @@ def discover_plant_motor_series(
     return found
 
 
+def _weekly_run_hours_by_week(
+    on: pd.Series,
+    idx: pd.DatetimeIndex,
+    poll: float,
+    week_starts,
+) -> pd.Series:
+    """Sum motor run hours per week key (intervals with 0 < dt <= 3600 s, on above 5 %)."""
+    dur = interval_durations(
+        idx, nominal_seconds=poll, max_gap_seconds=ELAPSED_MAX_GAP_SECONDS, preserve_row_order=True
+    )
+    dur.index = idx
+    hours = on.astype(float) * (dur / 3600.0)
+    hours.index = idx
+    keys = _week_keys(idx, week_starts)
+    keep = keys.notna().to_numpy()
+    return hours[keep].groupby(keys[keep].to_numpy()).sum()
+
+
 def motor_run_hours_weekly(
     frames: dict[str, pd.DataFrame],
     role_map: dict,
@@ -870,15 +888,16 @@ def motor_run_hours_weekly(
             idx = on.index
         if not isinstance(idx, pd.DatetimeIndex) or len(on) == 0:
             continue
+        eq_week_starts = _per_equipment(week_starts, eq_id)
+        weekly = _weekly_run_hours_by_week(on, idx, poll, eq_week_starts)
+        keys = _week_keys(idx, eq_week_starts)
+        keep = keys.notna().to_numpy()
         dur = interval_durations(
             idx, nominal_seconds=poll, max_gap_seconds=ELAPSED_MAX_GAP_SECONDS, preserve_row_order=True
         )
         dur.index = idx
-        hours = on * (dur / 3600.0)
+        hours = on.astype(float) * (dur / 3600.0)
         hours.index = idx
-        keys = _week_keys(idx, _per_equipment(week_starts, eq_id))
-        keep = keys.notna().to_numpy()
-        weekly = hours[keep].groupby(keys[keep].to_numpy()).sum()
         oat = oat_by_eq.get(eq_id)
         weekly_oat = None
         if oat is not None:
@@ -1628,6 +1647,64 @@ def _mech_oat_sql_bin(oat_c: float) -> tuple[int, str]:
     return len(edges), labels[-1]
 
 
+def _mech_oat_label_for_bin_start(bin_start: int) -> str:
+    """Label for a bucket index (same lookup as ``_mech_oat_sql_bin``)."""
+    edges = MECH_OAT_BIN_EDGES_C
+    if bin_start == 0:
+        probe = float(edges[0]) - 1.0
+    elif bin_start < len(edges):
+        probe = (float(edges[bin_start - 1]) + float(edges[bin_start])) / 2.0
+    else:
+        probe = float(edges[-1]) + 1.0
+    return _mech_oat_sql_bin(probe)[1]
+
+
+def _mech_mask_durations(mask: pd.Series, nominal_seconds: float) -> tuple[pd.Series, pd.Series]:
+    """Full interval durations on the mask timeline and on flags (coverage uses all durations)."""
+    aligned_mask = mask.groupby(level=0).max().sort_index().fillna(False).astype(bool)
+    durations = interval_durations(
+        aligned_mask.index, nominal_seconds=nominal_seconds, max_gap_seconds=ELAPSED_MAX_GAP_SECONDS
+    )
+    on = aligned_mask.reindex(durations.index).fillna(False).astype(bool)
+    return durations, on
+
+
+def _mech_oat_run_seconds_si(
+    durations: pd.Series,
+    on: pd.Series,
+    oat: pd.Series,
+    *,
+    oat_needs_f_to_c: bool,
+) -> tuple[np.ndarray, np.ndarray]:
+    """OAT (degC) and seconds for mechanical-cooling on intervals with finite OAT (SI bins)."""
+    oat_aligned = (
+        oat.groupby(level=0).max().sort_index().reindex(durations.index)
+        if isinstance(oat.index, pd.DatetimeIndex)
+        else oat.reindex(durations.index)
+    )
+    usable = on & oat_aligned.notna() & (durations > 0)
+    if not bool(usable.any()):
+        return np.array([], dtype=float), np.array([], dtype=float)
+    idx = durations.index[usable.to_numpy()]
+    oat_vals = oat_aligned.reindex(idx)
+    oat_for_bins = pd.to_numeric(oat_vals, errors="coerce")
+    if oat_needs_f_to_c:
+        oat_for_bins = (oat_for_bins - 32.0) * 5.0 / 9.0
+    return oat_for_bins.to_numpy(dtype=float), durations.reindex(idx).to_numpy(dtype=float)
+
+
+def _seconds_in_oat_bins_si(oat_c: np.ndarray, seconds: np.ndarray) -> dict[int, float]:
+    """Sum interval seconds into SI OAT bucket indices (edges from MECH_OAT_BIN_EDGES_C)."""
+    tmp = pd.DataFrame(
+        {
+            "bin_start": [_mech_oat_sql_bin(float(v))[0] for v in oat_c],
+            "seconds": seconds,
+        }
+    )
+    grouped = tmp.groupby("bin_start", sort=False)["seconds"].sum()
+    return {int(k): float(v) for k, v in grouped.items()}
+
+
 def _bin_runtime_rows(
     *,
     equipment_id: str,
@@ -1648,22 +1725,28 @@ def _bin_runtime_rows(
     oat_needs_f_to_c: bool = False,
 ) -> list[dict[str, Any]]:
     """Attribute interval durations under mask into OAT bins."""
-    aligned_mask = mask.groupby(level=0).max().sort_index().fillna(False).astype(bool)
-    durations = interval_durations(
-        aligned_mask.index, nominal_seconds=nominal_seconds, max_gap_seconds=ELAPSED_MAX_GAP_SECONDS
-    )
-    oat_aligned = (
-        oat.groupby(level=0).max().sort_index().reindex(durations.index)
-        if isinstance(oat.index, pd.DatetimeIndex)
-        else oat.reindex(durations.index)
-    )
-    on = aligned_mask.reindex(durations.index).fillna(False).astype(bool)
-    usable = on & oat_aligned.notna() & (durations > 0)
-    if not bool(usable.any()):
-        return []
-    idx = durations.index[usable.to_numpy()]
-    oat_vals = oat_aligned.reindex(idx)
+    durations, on = _mech_mask_durations(mask, nominal_seconds)
     metric = str(unit_system).lower() in {"metric", "si"}
+    oat_np, sec_np = (
+        _mech_oat_run_seconds_si(
+            durations, on, oat, oat_needs_f_to_c=oat_needs_f_to_c
+        )
+        if metric
+        else (np.array([], dtype=float), np.array([], dtype=float))
+    )
+    if metric and sec_np.size == 0:
+        return []
+    if not metric:
+        oat_aligned = (
+            oat.groupby(level=0).max().sort_index().reindex(durations.index)
+            if isinstance(oat.index, pd.DatetimeIndex)
+            else oat.reindex(durations.index)
+        )
+        usable = on & oat_aligned.notna() & (durations > 0)
+        if not bool(usable.any()):
+            return []
+        idx = durations.index[usable.to_numpy()]
+        oat_vals = oat_aligned.reindex(idx)
     valid_elapsed = float(durations.sum() / 3600.0)
     span = 0.0
     if len(durations.index) > 1:
@@ -1673,20 +1756,10 @@ def _bin_runtime_rows(
     coverage_pct = round(100.0 * valid_elapsed / span, 2) if span > 0 else 0.0
     rows: list[dict[str, Any]] = []
     if metric:
-        oat_for_bins = pd.to_numeric(oat_vals, errors="coerce")
-        if oat_needs_f_to_c:
-            oat_for_bins = (oat_for_bins - 32.0) * 5.0 / 9.0
-        oat_np = oat_for_bins.to_numpy(dtype=float)
-        tmp = pd.DataFrame(
-            {
-                "bin_key": [_mech_oat_sql_bin(float(v))[1] for v in oat_np],
-                "bin_start": [_mech_oat_sql_bin(float(v))[0] for v in oat_np],
-                "seconds": durations.reindex(idx).to_numpy(dtype=float),
-            },
-            index=idx,
-        )
-        for (bin_key, b_start), g in tmp.groupby(["bin_key", "bin_start"], sort=False):
-            hours = float(g["seconds"].sum() / 3600.0)
+        by_start = _seconds_in_oat_bins_si(oat_np, sec_np)
+        for b_start in sorted(by_start):
+            hours = float(by_start[b_start] / 3600.0)
+            bin_key = _mech_oat_label_for_bin_start(b_start)
             rows.append(
                 {
                     "equipment_id": equipment_id,

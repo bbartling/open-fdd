@@ -28,5 +28,5 @@ def test_manifest_ships_every_shared_runtime_file():
     for dests in sync_shared.SHARED.values():
         for d in dests:
             rel = d.split("/", 1)
-            if rel[0] == "nf-app" and rel[1].startswith(("static/", "hooks/")):
+            if rel[0] == "nf-app" and rel[1].startswith(("static/", "hooks/", "rules/")):
                 assert rel[1] in files, f"nf-app/app.json does not list {rel[1]}"

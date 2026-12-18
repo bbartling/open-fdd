@@ -80,7 +80,7 @@ The same SI rules as the [SQL cookbook](sql-cookbook.html#units-convention):
 
 ### AHU-CLG-VLV-POS {#ahu-clg-vlv-pos}
 
-**AHU cooling valve command/feedback mismatch** · `ahu` · [`ahu_clg_valve_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2033) · [SQL](sql-cookbook.html#ahu-clg-vlv-pos)
+**AHU cooling valve command/feedback mismatch** · `ahu` · [`ahu_clg_valve_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2042) · [SQL](sql-cookbook.html#ahu-clg-vlv-pos)
 
 Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; \|command − feedback\| &gt; 15 percentage points.
 
@@ -115,7 +115,7 @@ Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; \|command − fe
 
 ### AHU-DUCTHI {#ahu-ducthi}
 
-**Duct static pressure high** · `ahu` · [`ahu_duct_high`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1455) · [SQL](sql-cookbook.html#ahu-ducthi)
+**Duct static pressure high** · `ahu` · [`ahu_duct_high`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1458) · [SQL](sql-cookbook.html#ahu-ducthi)
 
 Duct static &gt; static SP + margin. Evaluates when the fan is on (status above FAN_ON_MIN, else command above it); only where neither fan point has a sample does duct static above pressure_on_min stand in for the fan.
 
@@ -148,7 +148,7 @@ Duct static &gt; static SP + margin. Evaluates when the fan is on (status above 
 
 ### AHU-HTG-VLV-POS {#ahu-htg-vlv-pos}
 
-**AHU heating valve command/feedback mismatch** · `ahu` · [`ahu_htg_valve_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2037) · [SQL](sql-cookbook.html#ahu-htg-vlv-pos)
+**AHU heating valve command/feedback mismatch** · `ahu` · [`ahu_htg_valve_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2046) · [SQL](sql-cookbook.html#ahu-htg-vlv-pos)
 
 Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; \|command − feedback\| &gt; 15 percentage points.
 
@@ -183,7 +183,7 @@ Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; \|command − fe
 
 ### AHU-OA-DMP-POS {#ahu-oa-dmp-pos}
 
-**AHU OA damper command/feedback mismatch** · `ahu` · [`ahu_oa_damper_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2027) · [SQL](sql-cookbook.html#ahu-oa-dmp-pos)
+**AHU OA damper command/feedback mismatch** · `ahu` · [`ahu_oa_damper_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2036) · [SQL](sql-cookbook.html#ahu-oa-dmp-pos)
 
 Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; \|command − feedback\| &gt; 15 percentage points.
 
@@ -218,7 +218,7 @@ Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; \|command − fe
 
 ### AHU-SATDEV {#ahu-satdev}
 
-**SAT deviation from setpoint** · `ahu` · [`ahu_sat_dev`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1450) · [SQL](sql-cookbook.html#ahu-satdev)
+**SAT deviation from setpoint** · `ahu` · [`ahu_sat_dev`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1453) · [SQL](sql-cookbook.html#ahu-satdev)
 
 \|SAT − SAT SP\| &gt; 2.8 Δ°C.
 
@@ -251,7 +251,7 @@ Fan on; command and feedback bound; max(cmd, feedback) ≥ 15%; \|command − fe
 
 ### AHU-SIMUL {#ahu-simul}
 
-**Heating and cooling simultaneous** · `ahu` · [`ahu_simul_heat_cool`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1466) · [SQL](sql-cookbook.html#ahu-simul)
+**Heating and cooling simultaneous** · `ahu` · [`ahu_simul_heat_cool`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1469) · [SQL](sql-cookbook.html#ahu-simul)
 
 Heating valve &gt; 10% AND cooling valve &gt; 10% at once.
 
@@ -284,7 +284,7 @@ Heating valve &gt; 10% AND cooling valve &gt; 10% at once.
 
 ### CMD-1 {#cmd-1}
 
-**Fan cmd/status mismatch** · `ahu` · [`cmd1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2358) · [SQL](sql-cookbook.html#cmd-1)
+**Fan cmd/status mismatch** · `ahu` · [`cmd1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2367) · [SQL](sql-cookbook.html#cmd-1)
 
 Fan command and proven status disagree.
 
@@ -315,7 +315,7 @@ Fan command and proven status disagree.
 
 ### COIL-PERF {#coil-perf}
 
-**Coil performance (heating and cooling)** · `ahu` · [`coil_perf`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1864) · [SQL](sql-cookbook.html#coil-perf)
+**Coil performance (heating and cooling)** · `ahu` · [`coil_perf`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1873) · [SQL](sql-cookbook.html#coil-perf)
 
 Coil valve open, opposite valve shut, air temperature change below min_dt.
 
@@ -364,7 +364,7 @@ Coil valve open, opposite valve shut, air temperature change below min_dt.
 
 ### DMP-1 {#dmp-1}
 
-**OA damper leakage** · `ahu` · [`dmp1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2376) · [SQL](sql-cookbook.html#dmp-1)
+**OA damper leakage** · `ahu` · [`dmp1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2385) · [SQL](sql-cookbook.html#dmp-1)
 
 Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.
 
@@ -398,7 +398,7 @@ Damper ≤ 5% but MAT tracks OAT within 1.1 Δ°C — leaking OA damper.
 
 ### ECON-1 {#econ-1}
 
-**Economizer stuck closed** · `ahu` · [`econ1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1478) · [SQL](sql-cookbook.html#econ-1)
+**Economizer stuck closed** · `ahu` · [`econ1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1481) · [SQL](sql-cookbook.html#econ-1)
 
 Fan on, OA damper &lt; 5%, OAT &gt; 12.8 °C (should be economizing).
 
@@ -432,7 +432,7 @@ Fan on, OA damper &lt; 5%, OAT &gt; 12.8 °C (should be economizing).
 
 ### ECON-2 {#econ-2}
 
-**Economizing when outdoor unfavorable** · `ahu` · [`econ2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1485) · [SQL](sql-cookbook.html#econ-2)
+**Economizing when outdoor unfavorable** · `ahu` · [`econ2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1494) · [SQL](sql-cookbook.html#econ-2)
 
 OAT &gt; 17.2 °C AND OA damper &gt; 42% (should be at minimum).
 
@@ -466,7 +466,7 @@ OAT &gt; 17.2 °C AND OA damper &gt; 42% (should be at minimum).
 
 ### ECON-3 {#econ-3}
 
-**Mech cooling without integrated economizer** · `ahu` · [`econ2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1485) · [SQL](sql-cookbook.html#econ-3)
+**Mech cooling without integrated economizer** · `ahu` · [`econ2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1494) · [SQL](sql-cookbook.html#econ-3)
 
 Web free-cooling opportunity: 15.6 °C ≤ dry-bulb &lt; 22.2 °C AND dewpoint &lt; 15.6 °C (dewpoint from web sensor or calculated from web DB+RH). Fault when cooling valve is open while OA damper is below the integrated-economizer threshold (default 90%). No BAS OAT fallback. Screenable engineering defaults — not code limits.
 
@@ -505,7 +505,7 @@ Web free-cooling opportunity: 15.6 °C ≤ dry-bulb &lt; 22.2 °C AND dewpoint &
 
 ### ECON-4 {#econ-4}
 
-**Low estimated OA fraction** · `ahu` · [`econ4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1524) · [SQL](sql-cookbook.html#econ-4)
+**Low estimated OA fraction** · `ahu` · [`econ4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1533) · [SQL](sql-cookbook.html#econ-4)
 
 Fan on, \|RAT−OAT\| &gt; 1.2 Δ°C, estimated OA fraction &lt; 21% (or the bound AHU minimum less the margin). Skips min-OA damper mode unless a min OA is bound.
 
@@ -545,7 +545,7 @@ Fan on, \|RAT−OAT\| &gt; 1.2 Δ°C, estimated OA fraction &lt; 21% (or the bou
 
 ### ECON-5 {#econ-5}
 
-**Preheat over-conditioning** · `ahu` · [`econ5`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1537) · [SQL](sql-cookbook.html#econ-5)
+**Preheat over-conditioning** · `ahu` · [`econ5`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1546) · [SQL](sql-cookbook.html#econ-5)
 
 Preheat leaving air &gt; 1.2°C above target while preheat active.
 
@@ -692,7 +692,7 @@ DSP &lt; DSPSP − εDSP AND supply_fan_speed_command ≥ 100% − εVFDSPD.
 
 ### FC10 {#fc10}
 
-**OAT/MAT mismatch + mech cooling (GL36 H)** · `ahu` · [`fc10`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1345) · [SQL](sql-cookbook.html#fc10)
+**OAT/MAT mismatch + mech cooling (GL36 H)** · `ahu` · [`fc10`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1348) · [SQL](sql-cookbook.html#fc10)
 
 \|MATavg − OATavg\| &gt; √(εMAT² + εOAT²) in OS#3.
 
@@ -732,7 +732,7 @@ DSP &lt; DSPSP − εDSP AND supply_fan_speed_command ≥ 100% − εVFDSPD.
 
 ### FC11 {#fc11}
 
-**OAT/MAT mismatch economizer-only (GL36 I)** · `ahu` · [`fc11`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1358) · [SQL](sql-cookbook.html#fc11)
+**OAT/MAT mismatch economizer-only (GL36 I)** · `ahu` · [`fc11`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1361) · [SQL](sql-cookbook.html#fc11)
 
 OATavg + εOAT &lt; SATSP − ΔTSF − εSAT in OS#3.
 
@@ -773,7 +773,7 @@ OATavg + εOAT &lt; SATSP − ΔTSF − εSAT in OS#3.
 
 ### FC12 {#fc12}
 
-**SAT above blend in cooling (GL36 J)** · `ahu` · [`fc12`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1373) · [SQL](sql-cookbook.html#fc12)
+**SAT above blend in cooling (GL36 J)** · `ahu` · [`fc12`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1376) · [SQL](sql-cookbook.html#fc12)
 
 SATavg − εSAT − ΔTSF ≥ MATavg + εMAT in OS#3/OS#4.
 
@@ -816,7 +816,7 @@ SATavg − εSAT − ΔTSF ≥ MATavg + εMAT in OS#3/OS#4.
 
 ### FC13-SAT-HIGH {#fc13-sat-high}
 
-**SAT above SP at full cooling (GL36 K)** · `ahu` · [`fc13`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1391) · [SQL](sql-cookbook.html#fc13-sat-high)
+**SAT above SP at full cooling (GL36 K)** · `ahu` · [`fc13`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1394) · [SQL](sql-cookbook.html#fc13-sat-high)
 
 SATavg &gt; SATSP + εSAT AND CC ≥ full-cooling threshold in OS#3/OS#4.
 
@@ -856,7 +856,7 @@ SATavg &gt; SATSP + εSAT AND CC ≥ full-cooling threshold in OS#3/OS#4.
 
 ### FC14 {#fc14}
 
-**CHW coil ΔT when inactive (GL36 L)** · `ahu` · [`fc14`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1405) · [SQL](sql-cookbook.html#fc14)
+**CHW coil ΔT when inactive (GL36 L)** · `ahu` · [`fc14`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1408) · [SQL](sql-cookbook.html#fc14)
 
 Cooling-coil ΔT ≥ √(εCCET² + εCCLT²) + ΔTSF while coil should be inactive.
 
@@ -898,7 +898,7 @@ Cooling-coil ΔT ≥ √(εCCET² + εCCLT²) + ΔTSF while coil should be inact
 
 ### FC15 {#fc15}
 
-**HW coil ΔT when inactive (GL36 M)** · `ahu` · [`fc15`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1426) · [SQL](sql-cookbook.html#fc15)
+**HW coil ΔT when inactive (GL36 M)** · `ahu` · [`fc15`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1429) · [SQL](sql-cookbook.html#fc15)
 
 Heating-coil temperature rise (leaving − entering) ≥ √(εHCET² + εHCLT²) + ΔTSF while the coil should be inactive.
 
@@ -1179,7 +1179,7 @@ SATavg &lt; SATSP − εSAT AND HC ≥ full-heating threshold.
 
 ### FC8 {#fc8}
 
-**SAT/MAT mismatch in economizer (GL36)** · `ahu` · [`fc8`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1312) · [SQL](sql-cookbook.html#fc8)
+**SAT/MAT mismatch in economizer (GL36)** · `ahu` · [`fc8`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1315) · [SQL](sql-cookbook.html#fc8)
 
 \|SATavg − ΔTSF − MATavg\| &gt; √(εSAT² + εMAT²) in OS#2.
 
@@ -1221,7 +1221,7 @@ SATavg &lt; SATSP − εSAT AND HC ≥ full-heating threshold.
 
 ### FC9 {#fc9}
 
-**OAT too warm for free cooling (GL36 G)** · `ahu` · [`fc9`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1329) · [SQL](sql-cookbook.html#fc9)
+**OAT too warm for free cooling (GL36 G)** · `ahu` · [`fc9`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1332) · [SQL](sql-cookbook.html#fc9)
 
 OATavg − εOAT &gt; SATSP − ΔTSF + εSAT in OS#2.
 
@@ -1262,7 +1262,7 @@ OATavg − εOAT &gt; SATSP − ΔTSF + εSAT in OS#2.
 
 ### FILTER-LOAD {#filter-load}
 
-**Filter loading** · `ahu` · [`filter_load`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1922) · [SQL](sql-cookbook.html#filter-load)
+**Filter loading** · `ahu` · [`filter_load`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1931) · [SQL](sql-cookbook.html#filter-load)
 
 Fan on: filter DP or fan effort too high.
 
@@ -1336,7 +1336,7 @@ Proven DX/chiller mechanical cooling while web dry-bulb &lt; 15.6 °C. Uses comp
 
 ### OA-1 {#oa-1}
 
-**Low OA fraction** · `ahu` · [`oa1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2363) · [SQL](sql-cookbook.html#oa-1)
+**Low OA fraction** · `ahu` · [`oa1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2372) · [SQL](sql-cookbook.html#oa-1)
 
 Estimated OA fraction &lt; 15% with adequate OAT/RAT split. Skips min-OA damper mode unless a min OA is bound.
 
@@ -1377,7 +1377,7 @@ Estimated OA fraction &lt; 15% with adequate OAT/RAT split. Skips min-OA damper 
 
 ### RESET-1 {#reset-1}
 
-**SAT reset not tracking outdoor air** · `ahu` · [`reset1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2295) · [SQL](sql-cookbook.html#reset-1)
+**SAT reset not tracking outdoor air** · `ahu` · [`reset1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2304) · [SQL](sql-cookbook.html#reset-1)
 
 Fan on AND expanding SAT SP span &gt; reset_err AND \|SAT SP − OA reset curve\| &gt; reset_err (constant SP = no reset; #1998).
 
@@ -1415,7 +1415,7 @@ Fan on AND expanding SAT SP span &gt; reset_err AND \|SAT SP − OA reset curve\
 
 ### SCHED-1 {#sched-1}
 
-**Unoccupied runtime** · `ahu` · [`sched1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2327) · [SQL](sql-cookbook.html#sched-1)
+**Unoccupied runtime** · `ahu` · [`sched1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2336) · [SQL](sql-cookbook.html#sched-1)
 
 Fan running while occupancy is unoccupied (Overview calendar → occupancy_status). When zone_air_temperature is mapped, also require zone inside comfort_low…comfort_high (defaults 20.6–23.9 °C; synced from Overview zone band).
 
@@ -1536,7 +1536,7 @@ Unoccupied, zones satisfied, motor proven on.
 
 ### TRIM-1 {#trim-1}
 
-**Duct static trim advisory** · `ahu` · [`trim1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2263) · [SQL](sql-cookbook.html#trim-1)
+**Duct static trim advisory** · `ahu` · [`trim1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2272) · [SQL](sql-cookbook.html#trim-1)
 
 Duct static high (&gt; 336 Pa) while VAV pressure requests are low.
 
@@ -1570,7 +1570,7 @@ Duct static high (&gt; 336 Pa) while VAV pressure requests are low.
 
 ### VLV-1 {#vlv-1}
 
-**Cooling valve leakage** · `ahu` · [`vlv1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2382) · [SQL](sql-cookbook.html#vlv-1)
+**Cooling valve leakage** · `ahu` · [`vlv1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2391) · [SQL](sql-cookbook.html#vlv-1)
 
 Cooling valve ≤ 5% AND (SAT &lt; discharge_air_temperature_setpoint − sat_err OR SAT &lt; MAT − mat_leak_delta). Fan proven on when supply_fan_operating_status/supply_fan_command present (operational gate).
 
@@ -1731,7 +1731,7 @@ MAT outside OAT/RAT ± band, fan on.
 
 ### VAV-1 {#vav-1}
 
-**Zone comfort band** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`vav1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1635) · [SQL](sql-cookbook.html#vav-1)
+**Zone comfort band** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`vav1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1644) · [SQL](sql-cookbook.html#vav-1)
 
 Zone temp outside zone_lo–zone_hi (default 20.6–23.9 °C) during occupied hours when an occupancy column or Overview calendar is set (require_occupied, default on). Unoccupied setback stays on VAV-2.
 
@@ -1765,7 +1765,7 @@ Zone temp outside zone_lo–zone_hi (default 20.6–23.9 °C) during occupied ho
 
 ### VAV-2 {#vav-2}
 
-**Night setback miss** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`vav2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1692) · [SQL](sql-cookbook.html#vav-2)
+**Night setback miss** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`vav2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1701) · [SQL](sql-cookbook.html#vav-2)
 
 Unoccupied AND zone temp &gt; setback_hi (default 20 °C) — heating setback not taken.
 
@@ -1797,7 +1797,7 @@ Unoccupied AND zone temp &gt; setback_hi (default 20 °C) — heating setback no
 
 ### VAV-3 {#vav-3}
 
-**Excessive reheat during warm weather** · `vav` · [`vav3`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1699) · [SQL](sql-cookbook.html#vav-3)
+**Excessive reheat during warm weather** · `vav` · [`vav3`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1708) · [SQL](sql-cookbook.html#vav-3)
 
 Air flowing AND OAT &gt; 25.6 °C AND reheat valve &gt; 52%.
 
@@ -1832,7 +1832,7 @@ Air flowing AND OAT &gt; 25.6 °C AND reheat valve &gt; 52%.
 
 ### VAV-4 {#vav-4}
 
-**Damper stuck at full open** · `vav` · [`vav4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1707) · [SQL](sql-cookbook.html#vav-4)
+**Damper stuck at full open** · `vav` · [`vav4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1716) · [SQL](sql-cookbook.html#vav-4)
 
 Air flowing AND damper &gt; 97.5% sustained across the window.
 
@@ -1867,7 +1867,7 @@ Air flowing AND damper &gt; 97.5% sustained across the window.
 
 ### VAV-5 {#vav-5}
 
-**Airflow sensor bias** · `vav` · [`vav5`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1722) · [SQL](sql-cookbook.html#vav-5)
+**Airflow sensor bias** · `vav` · [`vav5`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1731) · [SQL](sql-cookbook.html#vav-5)
 
 Airflow &gt; ~24 L/s while damper &lt; 10% (implausible flow).
 
@@ -1899,7 +1899,7 @@ Airflow &gt; ~24 L/s while damper &lt; 10% (implausible flow).
 
 ### VAV-6 {#vav-6}
 
-**Reheat when cooling available** · `vav` · [`vav6`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1728) · [SQL](sql-cookbook.html#vav-6)
+**Reheat when cooling available** · `vav` · [`vav6`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1737) · [SQL](sql-cookbook.html#vav-6)
 
 OAT &lt; 18.3 °C AND reheat valve &gt; 25% (optional cooling-available must be true when mapped).
 
@@ -1934,7 +1934,7 @@ OAT &lt; 18.3 °C AND reheat valve &gt; 25% (optional cooling-available must be 
 
 ### VAV-7 {#vav-7}
 
-**Min airflow / fixed high flow** · `vav` · [`vav7`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1740) · [SQL](sql-cookbook.html#vav-7)
+**Min airflow / fixed high flow** · `vav` · [`vav7`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1749) · [SQL](sql-cookbook.html#vav-7)
 
 Flow below min SP (when mapped), OR airflow stays flat (low rolling std) at a high mean while air is on (mins too high / box never modulates), OR discharge_air_volume_flow_rate_minimum itself is excessively high.
 
@@ -1969,7 +1969,7 @@ Flow below min SP (when mapped), OR airflow stays flat (low rolling std) at a hi
 
 ### VAV-AHU-LEAVE {#vav-ahu-leave}
 
-**VAV leave vs parent AHU SAT (fedBy)** · `vav` · [`vav_vs_ahu_leave`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1808) · [SQL](sql-cookbook.html#vav-ahu-leave)
+**VAV leave vs parent AHU SAT (fedBy)** · `vav` · [`vav_vs_ahu_leave`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1817) · [SQL](sql-cookbook.html#vav-ahu-leave)
 
 Air flowing AND \|VAV discharge − parent AHU SAT\| &gt; band. Needs package topology (vav_to_ahu) so air_handling_unit_discharge_air_temperature is enriched from the fedBy AHU; otherwise SKIPPED_MISSING_ROLES. Flags broken reheat, bad sensors, or rogue zones.
 
@@ -2003,7 +2003,7 @@ Air flowing AND \|VAV discharge − parent AHU SAT\| &gt; band. Needs package to
 
 ### VAV-REHEAT {#vav-reheat}
 
-**Reheat valve stuck / no temp rise** · `vav` · [`vav_reheat_stuck`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1770) · [SQL](sql-cookbook.html#vav-reheat)
+**Reheat valve stuck / no temp rise** · `vav` · [`vav_reheat_stuck`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1779) · [SQL](sql-cookbook.html#vav-reheat)
 
 Air flowing AND reheat valve &gt; 30% AND box discharge temp rises &lt; 1.7 °C above duct inlet (air from AHU) — stuck or failed reheat valve/coil.
 
@@ -2039,7 +2039,7 @@ Air flowing AND reheat valve &gt; 30% AND box discharge temp rises &lt; 1.7 °C 
 
 ### VAV-REHEAT-LEAK {#vav-reheat-leak}
 
-**Reheat valve leaking (shut valve, air still warms)** · `vav` · [`vav_reheat_leak`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1791) · [SQL](sql-cookbook.html#vav-reheat-leak)
+**Reheat valve leaking (shut valve, air still warms)** · `vav` · [`vav_reheat_leak`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1800) · [SQL](sql-cookbook.html#vav-reheat-leak)
 
 Valve shut, air flowing, discharge warmer than inlet.
 
@@ -2076,7 +2076,7 @@ Valve shut, air flowing, discharge warmer than inlet.
 
 ### ZONE-CO2-HI {#zone-co2-hi}
 
-**Zone CO2 high** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`zone_co2_hi`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1657) · [SQL](sql-cookbook.html#zone-co2-hi)
+**Zone CO2 high** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`zone_co2_hi`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1666) · [SQL](sql-cookbook.html#zone-co2-hi)
 
 Zone CO2 above co2_high_ppm (1000 ppm, about 600 ppm over a 400 ppm outdoor level; an indicator, not an ASHRAE 62.1 limit; tunable) while occupied. No occupancy source: not assessed.
 
@@ -2109,7 +2109,7 @@ Zone CO2 above co2_high_ppm (1000 ppm, about 600 ppm over a 400 ppm outdoor leve
 
 ### ZONE-RH {#zone-rh}
 
-**Zone humidity out of range** · `vav`, `zone_other`, `heatpump`, `baseboard`, `ahu` · [`zone_rh`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1664) · [SQL](sql-cookbook.html#zone-rh)
+**Zone humidity out of range** · `vav`, `zone_other`, `heatpump`, `baseboard`, `ahu` · [`zone_rh`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1673) · [SQL](sql-cookbook.html#zone-rh)
 
 RH outside rh_lo to rh_hi (30 to 60 %RH, a common band; ASHRAE 170 spaces differ) while occupied. Zones use zone RH, air handlers return RH while the supply fan runs (an air handler with no fan point is not assessed). No occupancy source: not assessed.
 
@@ -2146,7 +2146,7 @@ RH outside rh_lo to rh_hi (30 to 60 %RH, a common band; ASHRAE 170 spaces differ
 
 ### ZONE-TEMP-SP {#zone-temp-sp}
 
-**Zone temperature vs setpoint** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`zone_temp_sp`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1678) · [SQL](sql-cookbook.html#zone-temp-sp)
+**Zone temperature vs setpoint** · `vav`, `zone_other`, `heatpump`, `baseboard` · [`zone_temp_sp`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1687) · [SQL](sql-cookbook.html#zone-temp-sp)
 
 Zone temperature beyond its cooling or heating setpoint by temp_tol (2.8 K; ASHRAE 55) while occupied; a lone effective setpoint judges both sides. VAV-1 scores a fixed band instead. An implausible reading faults here too: SV-RANGE flags the root cause. No occupancy source: not assessed.
 
@@ -2185,7 +2185,7 @@ Zone temperature beyond its cooling or heating setpoint by temp_tol (2.8 K; ASHR
 
 ### FCU-CLG-COIL {#fcu-clg-coil}
 
-**FCU cooling coil under-delivery** · `zone_other`, `general`, `ahu` · [`fcu_clg_coil`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1977) · [SQL](sql-cookbook.html#fcu-clg-coil)
+**FCU cooling coil under-delivery** · `zone_other`, `general`, `ahu` · [`fcu_clg_coil`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1986) · [SQL](sql-cookbook.html#fcu-clg-coil)
 
 Fan on, cooling valve ≥80%, and heating shut, but discharge air is not below zone temperature.
 
@@ -2221,7 +2221,7 @@ Fan on, cooling valve ≥80%, and heating shut, but discharge air is not below z
 
 ### FCU-CO2-DAMPER {#fcu-co2-damper}
 
-**FCU high CO2 with low outdoor-air command** · `zone_other`, `general`, `ahu` · [`fcu_co2_damper`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2041) · [SQL](sql-cookbook.html#fcu-co2-damper)
+**FCU high CO2 with low outdoor-air command** · `zone_other`, `general`, `ahu` · [`fcu_co2_damper`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2050) · [SQL](sql-cookbook.html#fcu-co2-damper)
 
 Fan on and valid CO₂ exceeds 1000 ppm while damper command remains below 10%.
 
@@ -2256,7 +2256,7 @@ Fan on and valid CO₂ exceeds 1000 ppm while damper command remains below 10%.
 
 ### FCU-DAMPER-POS {#fcu-damper-pos}
 
-**FCU damper command/position mismatch** · `zone_other`, `general`, `ahu` · [`fcu_damper_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2010) · [SQL](sql-cookbook.html#fcu-damper-pos)
+**FCU damper command/position mismatch** · `zone_other`, `general`, `ahu` · [`fcu_damper_pos`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2019) · [SQL](sql-cookbook.html#fcu-damper-pos)
 
 Fan on and damper command ≥15%, but feedback is more than 15 percentage points below command.
 
@@ -2291,7 +2291,7 @@ Fan on and damper command ≥15%, but feedback is more than 15 percentage points
 
 ### FCU-DEADBAND {#fcu-deadband}
 
-**FCU heat/cool deadband collapse** · `zone_other`, `general`, `ahu` · [`fcu_deadband`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2047) · [SQL](sql-cookbook.html#fcu-deadband)
+**FCU heat/cool deadband collapse** · `zone_other`, `general`, `ahu` · [`fcu_deadband`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2056) · [SQL](sql-cookbook.html#fcu-deadband)
 
 Pass-through cooling setpoint minus heating setpoint is less than 1°C.
 
@@ -2323,7 +2323,7 @@ Pass-through cooling setpoint minus heating setpoint is less than 1°C.
 
 ### FCU-HTG-COIL {#fcu-htg-coil}
 
-**FCU heating coil under-delivery** · `zone_other`, `general`, `ahu` · [`fcu_htg_coil`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1853) · [SQL](sql-cookbook.html#fcu-htg-coil)
+**FCU heating coil under-delivery** · `zone_other`, `general`, `ahu` · [`fcu_htg_coil`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1862) · [SQL](sql-cookbook.html#fcu-htg-coil)
 
 Fan on and heating valve ≥80%, but discharge air is less than 3 Δ°C above zone temperature.
 
@@ -2359,7 +2359,7 @@ Fan on and heating valve ≥80%, but discharge air is less than 3 Δ°C above zo
 
 ### FCU-MODE-CYCLE {#fcu-mode-cycle}
 
-**FCU heating/cooling mode cycling** · `zone_other`, `general`, `ahu` · [`fcu_mode_cycle`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2054) · [SQL](sql-cookbook.html#fcu-mode-cycle)
+**FCU heating/cooling mode cycling** · `zone_other`, `general`, `ahu` · [`fcu_mode_cycle`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2063) · [SQL](sql-cookbook.html#fcu-mode-cycle)
 
 At least four heating/cooling valve mode changes occur in the analysis window.
 
@@ -2392,7 +2392,7 @@ At least four heating/cooling valve mode changes occur in the analysis window.
 
 ### FCU-SENSOR-NULL {#fcu-sensor-null}
 
-**Missing FCU zone sensor** · `zone_other`, `general`, `ahu` · [`fcu_sensor_null`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1843) · [SQL](sql-cookbook.html#fcu-sensor-null)
+**Missing FCU zone sensor** · `zone_other`, `general`, `ahu` · [`fcu_sensor_null`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1852) · [SQL](sql-cookbook.html#fcu-sensor-null)
 
 Own zone setpoint is present while zone temperature is null for at least 90% of the window.
 
@@ -2424,7 +2424,7 @@ Own zone setpoint is present while zone temperature is null for at least 90% of 
 
 ### FCU-VALVE-PASS-CLG {#fcu-valve-pass-clg}
 
-**FCU cooling valve passing** · `zone_other`, `general`, `ahu` · [`fcu_valve_pass_clg`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1998) · [SQL](sql-cookbook.html#fcu-valve-pass-clg)
+**FCU cooling valve passing** · `zone_other`, `general`, `ahu` · [`fcu_valve_pass_clg`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2007) · [SQL](sql-cookbook.html#fcu-valve-pass-clg)
 
 Fan on and both valves shut, but zone temperature exceeds discharge air by more than 3 Δ°C.
 
@@ -2460,7 +2460,7 @@ Fan on and both valves shut, but zone temperature exceeds discharge air by more 
 
 ### FCU-VALVE-PASS-HTG {#fcu-valve-pass-htg}
 
-**FCU heating valve passing** · `zone_other`, `general`, `ahu` · [`fcu_valve_pass_htg`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1986) · [SQL](sql-cookbook.html#fcu-valve-pass-htg)
+**FCU heating valve passing** · `zone_other`, `general`, `ahu` · [`fcu_valve_pass_htg`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L1995) · [SQL](sql-cookbook.html#fcu-valve-pass-htg)
 
 Fan on and both valves shut, but discharge air exceeds zone temperature by more than 3 Δ°C.
 
@@ -2499,7 +2499,7 @@ Fan on and both valves shut, but discharge air exceeds zone temperature by more 
 
 ### CHW-1 {#chw-1}
 
-**Low chilled-water ΔT** · `chiller` · [`chw1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2079) · [SQL](sql-cookbook.html#chw-1)
+**Low chilled-water ΔT** · `chiller` · [`chw1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2088) · [SQL](sql-cookbook.html#chw-1)
 
 Pump on AND (CHWR − CHWS) &lt; 2.2 Δ°C.
 
@@ -2532,7 +2532,7 @@ Pump on AND (CHWR − CHWS) &lt; 2.2 Δ°C.
 
 ### CHW-2 {#chw-2}
 
-**DP below SP at max pump speed** · `chiller` · [`chw2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2089) · [SQL](sql-cookbook.html#chw-2)
+**DP below SP at max pump speed** · `chiller` · [`chw2`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2098) · [SQL](sql-cookbook.html#chw-2)
 
 Pump ≥ 87% AND CHW DP &lt; DP SP − 2.2.
 
@@ -2567,7 +2567,7 @@ Pump ≥ 87% AND CHW DP &lt; DP SP − 2.2.
 
 ### CHW-3 {#chw-3}
 
-**Plant supply temp outside deadband** · `chiller` · [`chw3`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2099) · [SQL](sql-cookbook.html#chw-3)
+**Plant supply temp outside deadband** · `chiller` · [`chw3`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2108) · [SQL](sql-cookbook.html#chw-3)
 
 Pump on AND \|CHWS − CHWS SP\| &gt; 1.2 Δ°C.
 
@@ -2601,7 +2601,7 @@ Pump on AND \|CHWS − CHWS SP\| &gt; 1.2 Δ°C.
 
 ### CHW-4 {#chw-4}
 
-**Flow high at max pump** · `chiller` · [`chw4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2108) · [SQL](sql-cookbook.html#chw-4)
+**Flow high at max pump** · `chiller` · [`chw4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2117) · [SQL](sql-cookbook.html#chw-4)
 
 Pump ≥ 87% AND CHW flow &gt; 69.4 L/s.
 
@@ -2674,7 +2674,7 @@ Chiller/plant proven running while building load is satisfied: all mapped zones 
 
 ### CW-APR-1 {#cw-apr-1}
 
-**High CW approach at full tower fan** · `chiller`, `cooling_tower` · [`cw_apr`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2183) · [SQL](sql-cookbook.html#cw-apr-1)
+**High CW approach at full tower fan** · `chiller`, `cooling_tower` · [`cw_apr`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2192) · [SQL](sql-cookbook.html#cw-apr-1)
 
 At full tower fan speed, leaving CW − web wet-bulb exceeds approach_max (default 4.44°C, typically 2.8–5.6°C). Suspect OA→wet-bulb / CW sensor mismatch or cooling-tower performance degradation.
 
@@ -2710,7 +2710,7 @@ At full tower fan speed, leaving CW − web wet-bulb exceeds approach_max (defau
 
 ### CW-FAN-1 {#cw-fan-1}
 
-**Excess tower fan energy vs wet-bulb limit** · `chiller`, `cooling_tower` · [`cw_fan_excess`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2201) · [SQL](sql-cookbook.html#cw-fan-1)
+**Excess tower fan energy vs wet-bulb limit** · `chiller`, `cooling_tower` · [`cw_fan_excess`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2210) · [SQL](sql-cookbook.html#cw-fan-1)
 
 Tower fans at full speed while leaving CW is well above web wet-bulb + design approach (approach + excess_beyond). Fans are chasing a CW temp that is theoretically hard/impossible — excess fan energy.
 
@@ -2747,7 +2747,7 @@ Tower fans at full speed while leaving CW is well above web wet-bulb + design ap
 
 ### CW-OPT-1 {#cw-opt-1}
 
-**Condenser water not optimized vs wet-bulb** · `chiller`, `cooling_tower` · [`cw_opt`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2151) · [SQL](sql-cookbook.html#cw-opt-1)
+**Condenser water not optimized vs wet-bulb** · `chiller`, `cooling_tower` · [`cw_opt`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2160) · [SQL](sql-cookbook.html#cw-opt-1)
 
 CW supply significantly colder than web wet-bulb + design approach (Stull WB) — tower over-cooling / not optimized.
 
@@ -2780,7 +2780,7 @@ CW supply significantly colder than web wet-bulb + design approach (Stull WB) �
 
 ### TRIM-4 {#trim-4}
 
-**CHW plant reset advisory** · `chiller` · [`trim4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2281) · [SQL](sql-cookbook.html#trim-4)
+**CHW plant reset advisory** · `chiller` · [`trim4`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2290) · [SQL](sql-cookbook.html#trim-4)
 
 CHW supply &lt; 7.2 °C while the reset request sum is at or below request_lo.
 
@@ -2852,7 +2852,7 @@ Pump on, or supply above 43.3 °C, with web dry-bulb above 18.3 °C.
 
 ### SHORT-CYCLE {#short-cycle}
 
-**Short cycling** · `boiler`, `chiller`, `heatpump`, `ahu` · [`short_cycle`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2067) · [SQL](sql-cookbook.html#short-cycle)
+**Short cycling** · `boiler`, `chiller`, `heatpump`, `ahu` · [`short_cycle`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2076) · [SQL](sql-cookbook.html#short-cycle)
 
 Too many starts per hour, or short on-times.
 
@@ -2890,7 +2890,7 @@ Too many starts per hour, or short on-times.
 
 ### TRIM-3 {#trim-3}
 
-**HWST trim advisory** · `boiler` · [`trim3`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2272) · [SQL](sql-cookbook.html#trim-3)
+**HWST trim advisory** · `boiler` · [`trim3`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2281) · [SQL](sql-cookbook.html#trim-3)
 
 HW supply &gt; 71.1 °C while the reset request sum is at or below request_lo.
 
@@ -2927,7 +2927,7 @@ HW supply &gt; 71.1 °C while the reset request sum is at or below request_lo.
 
 ### HP-1 {#hp-1}
 
-**Discharge cold when heating** · `heatpump` · [`hp1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2120) · [SQL](sql-cookbook.html#hp-1)
+**Discharge cold when heating** · `heatpump` · [`hp1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2129) · [SQL](sql-cookbook.html#hp-1)
 
 Fan on, zone &lt; 20.6 °C, discharge SAT &lt; 29.4 °C.
 
@@ -3239,7 +3239,7 @@ A sensor sent no valid sample for longer than the stale threshold (gap or missin
 
 ### OAT-METEO {#oat-meteo}
 
-**BAS outdoor-air sensor vs Open-Meteo** · `ahu` · [`oat_vs_meteo`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2220) · [SQL](sql-cookbook.html#oat-meteo)
+**BAS outdoor-air sensor vs Open-Meteo** · `ahu` · [`oat_vs_meteo`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2229) · [SQL](sql-cookbook.html#oat-meteo)
 
 BAS OAT sensor differs from Open-Meteo dry bulb by more than 2.8 Δ°C. The unit's own web OAT is a role binding, never a name match.
 
@@ -3275,7 +3275,7 @@ BAS OAT sensor differs from Open-Meteo dry bulb by more than 2.8 Δ°C. The unit
 
 ### WX-1 {#wx-1}
 
-**OA temperature spike** · `weather` · [`wx1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2135) · [SQL](sql-cookbook.html#wx-1)
+**OA temperature spike** · `weather` · [`wx1`](https://github.com/bbartling/open-fdd/blob/master/open_fdd/rules/cookbook_catalog.py#L2144) · [SQL](sql-cookbook.html#wx-1)
 
 OAT sample-to-sample jump &gt; 8.9 Δ°C.
 

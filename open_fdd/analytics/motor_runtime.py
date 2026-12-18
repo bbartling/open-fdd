@@ -24,6 +24,35 @@ ON_THRESHOLD = 0.05           # the run-proof threshold (sql/fdd/run_proof.json)
 PARTIAL_SPAN_MS = 518_400_000  # a week whose samples span under 6 days is partial
 
 
+def _motor_value_normalized(v: float) -> float:
+    """Map a sample to 0–1 (percent values above 1.5 are divided by 100)."""
+    return v / 100.0 if v > 1.5 else v
+
+
+def _motor_interval_on(dt_ms: int, value: float, gap_ms: int) -> bool:
+    """One interval counts as ON when normalized value exceeds the run-proof threshold and 0 < dt <= gap."""
+    return _motor_value_normalized(value) > ON_THRESHOLD and 0 < dt_ms <= gap_ms
+
+
+def weekly_totals_from_sorted_samples(
+    ser: Sequence[tuple[int, float]],
+    *,
+    gap_ms: int,
+) -> dict[int, tuple[int, int, int, int]]:
+    """Per UTC week: on_ms, sample count, min ts, max ts (same math as ``weekly_motor_hours``)."""
+    weeks: dict[int, list] = {}
+    ordered = sorted(ser)
+    for i, (t, v) in enumerate(ordered):
+        dt = ordered[i + 1][0] - t if i + 1 < len(ordered) else 0
+        on = _motor_interval_on(dt, v, gap_ms)
+        w = t - ((t - MONDAY_EPOCH_MS) % WEEK_MS)
+        acc = weeks.setdefault(w, [0, 0, t, t])
+        acc[0] += dt if on else 0
+        acc[1] += 1
+        acc[2], acc[3] = min(acc[2], t), max(acc[3], t)
+    return {w: (a[0], a[1], a[2], a[3]) for w, a in weeks.items()}
+
+
 @lru_cache(maxsize=1)
 def load_motor_roles() -> dict:
     """The packaged ``motor_roles.json``."""
@@ -138,17 +167,9 @@ def weekly_motor_hours(
             chosen.append((eq, fam, keys[0]))
     rows: list[dict[str, Any]] = []
     for eq, fam, key in chosen:
-        ser = sorted(series[key])
-        weeks: dict[int, list] = {}  # week -> [on_ms, n, tmin, tmax]
-        for i, (t, v) in enumerate(ser):
-            dt = ser[i + 1][0] - t if i + 1 < len(ser) else 0
-            on = (v / 100.0 if v > 1.5 else v) > ON_THRESHOLD and 0 < dt <= gap_ms
-            w = t - ((t - MONDAY_EPOCH_MS) % WEEK_MS)
-            acc = weeks.setdefault(w, [0, 0, t, t])
-            acc[0] += dt if on else 0
-            acc[1] += 1
-            acc[2], acc[3] = min(acc[2], t), max(acc[3], t)
-        kept = {w: a for w, a in weeks.items() if a[0] > 0}
+        ser = series[key]
+        by_week = weekly_totals_from_sorted_samples(ser, gap_ms=gap_ms)
+        kept = {w: a for w, a in by_week.items() if a[0] > 0}
         if not kept:
             continue
         newest = max(kept)

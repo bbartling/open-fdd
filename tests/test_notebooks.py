@@ -159,9 +159,213 @@ def test_sv_stale_stale_after_hours_tuning_renders_seconds():
         nb.rule("SV-RANGE", tuning={"confirm_min": 1})
 
 
+def test_textbook_pilot_algorithm_sql_keeps_authored_includes():
+    """Textbook fault pilots show short authored SQL in notebooks, not fully expanded SQL."""
+    from open_fdd import notebook as nb
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
+    for rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        alg = str(nb.rule(rid).algorithm_sql)
+        assert "{{>" in alg, rid
+        assert alg.count("\n") < 35, (rid, alg.count("\n") + 1)
+        assert "elapsed_hold AS (" not in alg, rid
+        assert "/* REQUIRE_RUN_PROOF */" not in alg, rid
+        assert "{{REQUIRE_RUN_PROOF}}" in alg or "{{" in alg, rid
+        py = str(nb.rule(rid).pandas_source)
+        assert "textbook_plumbing" not in py, rid
+
+
+def test_textbook_pilot_algorithm_sql_matches_authored_file():
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import _data
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES, _strip_authored_boilerplate
+
+    def _norm(text: str) -> str:
+        return text.replace("\r\n", "\n").rstrip("\n") + "\n"
+
+    for rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        want = _norm(_strip_authored_boilerplate(_data.authored_rule_sql(rid)))
+        got = _norm(str(nb.rule(rid).algorithm_sql))
+        assert got == want, rid
+
+
+def test_textbook_motor_pandas_source_shows_reference_helpers():
+    from open_fdd import notebook as nb
+
+    src = str(nb.analytics("motor_weekly_runtime").pandas_source)
+    assert "weekly_totals_from_sorted_samples" in src
+    assert "_motor_interval_on" in src
+
+
+def test_textbook_motor_helpers_match_weekly_motor_hours_totals():
+    from open_fdd.analytics import motor_runtime as mr
+    from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+    from open_fdd.parity import generate
+
+    ds = generate(0, 4, 7, "inject")
+    points, samples = ds.to_core_rows("local")
+    rows, _ = mr.weekly_motor_hours(points, samples, site_id="local")
+    assert rows
+    gap_ms = int(round(ELAPSED_MAX_GAP_SECONDS * 1000.0))
+    ser = [(0, 1.0), (300_000, 1.0), (600_000, 0.0)]
+    totals = mr.weekly_totals_from_sorted_samples(ser, gap_ms=gap_ms)
+    assert sum(t[0] for t in totals.values()) > 0
+    assert not mr._motor_interval_on(10_000_000, 1.0, gap_ms)
+    ref_hours = sum(r["run_hours"] for r in rows)
+    helper_hours = 0.0
+    fam_of = mr.role_family()
+    info = {}
+    for p in points:
+        if p["site_id"] != "local" or p.get("equipment_id") is None or p.get("role") not in fam_of:
+            continue
+        fam, pref = fam_of[p["role"]]
+        info[p["point_key"]] = (p["equipment_id"], fam, pref, p["role"])
+    series: dict[str, list[tuple[int, float]]] = {}
+    for site, key, t, v in samples:
+        if site != "local" or key not in info or v is None:
+            continue
+        series.setdefault(key, []).append((int(t), float(v)))
+    tiers: dict[tuple[str, str], dict[int, list[str]]] = {}
+    for key in series:
+        eq, fam, pref, _ = info[key]
+        tiers.setdefault((eq, fam), {}).setdefault(pref, []).append(key)
+    for (eq, fam), by_pref in tiers.items():
+        keys = by_pref[min(by_pref)]
+        if len(keys) != 1:
+            continue
+        key = keys[0]
+        by_week = mr.weekly_totals_from_sorted_samples(series[key], gap_ms=gap_ms)
+        limit = mr.cap_ms(mr.check_max_weeks(None))
+        newest = max(w for w, a in by_week.items() if a[0] > 0)
+        for w, (on_ms, n, tmin, tmax) in by_week.items():
+            if on_ms <= 0 or w <= newest - limit:
+                continue
+            helper_hours += on_ms / 3_600_000.0
+    assert abs(helper_hours - ref_hours) < 1e-6
+
+
+def test_textbook_analytics_pandas_source_parses():
+    import ast
+
+    from open_fdd import notebook as nb
+
+    for name in ("zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"):
+        ast.parse(str(nb.analytics(name).pandas_source))
+
+
+def test_textbook_mech_pandas_helpers_on_bin_runtime_path():
+    import pandas as pd
+
+    from open_fdd.analytics.core import (
+        _bin_runtime_rows,
+        _mech_mask_durations,
+        _mech_oat_run_seconds_si,
+        _seconds_in_oat_bins_si,
+    )
+
+    idx = pd.date_range("2024-01-01", periods=4, freq="5min", tz="UTC")
+    mask = pd.Series([True, True, False, True], index=idx)
+    oat = pd.Series([10.0, 12.0, 11.0, 14.0], index=idx)
+    durs, on = _mech_mask_durations(mask, 300.0)
+    oat_c, sec = _mech_oat_run_seconds_si(durs, on, oat, oat_needs_f_to_c=False)
+    assert sec.size > 0
+    by_bin = _seconds_in_oat_bins_si(oat_c, sec)
+    assert by_bin
+    rows = _bin_runtime_rows(
+        equipment_id="eq1",
+        source="eq1 (proof)",
+        source_kind="proof",
+        series_kind="individual_device",
+        series_id="eq1",
+        oat=oat,
+        mask=mask,
+        nominal_seconds=300.0,
+        bin_width_f=5.0,
+        unit_system="metric",
+    )
+    assert rows and sum(r["runtime_hours"] for r in rows) > 0
+    assert sum(r["runtime_hours"] for r in rows) == round(sum(by_bin.values()) / 3600.0, 2)
+
+
+def test_textbook_zone_pandas_source_shows_coverage_fraction():
+    from open_fdd import notebook as nb
+
+    src = str(nb.analytics("zone_satisfied_fraction").pandas_source)
+    assert "np.where" in src and "min_valid" in src
+
+
+def test_textbook_zone_pandas_helpers_match_reference():
+    import numpy as np
+    import pandas as pd
+
+    from open_fdd.analytics.sql_zone_fraction import (
+        _zone_valid_satisfied_counts,
+        min_valid_zones,
+        zone_satisfied_fraction_pandas,
+    )
+
+    grid = [1000, 2000, 3000]
+    samples = [("z1", 500, 21.0), ("z1", 1500, 23.0), ("z2", 500, 30.0)]
+    ref = zone_satisfied_fraction_pandas(samples, grid, 20.0, 24.0, max_gap_seconds=3600, n_zones=2)
+    t, n_valid, n_sat = _zone_valid_satisfied_counts(samples, grid, 20.0, 24.0, 3600)
+    min_v = min_valid_zones(2, 0.5)
+    from open_fdd.analytics.sql_zone_fraction import _zone_satisfied_fraction_values
+
+    frac = _zone_satisfied_fraction_values(n_valid, n_sat, min_v)
+    assert (ref["n_valid"].to_numpy() == n_valid).all()
+    assert (ref["zone_satisfied_fraction"].to_numpy() == frac).all()
+    stale = zone_satisfied_fraction_pandas([("z1", 0, 22.0)], [4_000_000], 20.0, 24.0, n_zones=1)
+    assert stale["n_valid"].iloc[0] == 0
+    assert pd.isna(stale["zone_satisfied_fraction"].iloc[0])
+
+
+def test_generated_analytics_notebook_textbook_appendix(gen):
+    """Analytics parity notebook: three textbook pilots get collapsed expanded SQL after res.plot()."""
+    textbook = {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
+    gen.self_checks()
+    nb_doc = gen.analytics_notebook()
+    expanded_cells = 0
+    code = ["".join(c.source) for c in nb_doc.cells if c.cell_type == "code"]
+    for name in textbook:
+        hits = [src for src in code if "res.plot()" in src and f"data/{name}.sql" in src]
+        assert len(hits) == 1, name
+        src = hits[0]
+        assert "<details>" in src and "expand_includes" in src, name
+        assert f"data/{name}.sql" in src, name
+        assert src.index("res.plot()") < src.index("<details>"), name
+        expanded_cells += 1
+    assert expanded_cells == 3
+
+
+def test_generated_notebooks_textbook_pilot_cells_show_short_sql(gen):
+    """Parity notebook sources: textbook pilots call side_by_side then display(r.sql), not long SQL in the twin column."""
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
+    gen.self_checks()
+    fam = {
+        "ECON-1": gen.fault_notebook("ahu-economizer", ["ECON-1"]),
+        "FC7": gen.fault_notebook("ahu-air-side", ["FC7"]),
+        "CHW-1": gen.fault_notebook("central-plant", ["CHW-1"]),
+    }
+    for rid, nb_doc in fam.items():
+        assert rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES
+        hits = [
+            "".join(c.source)
+            for c in nb_doc.cells
+            if c.cell_type == "code" and f'nb.rule("{rid}")' in "".join(c.source)
+        ]
+        assert len(hits) == 1, rid
+        src = hits[0]
+        assert "r.side_by_side()" in src, rid
+        assert "<details>" in src and "html.escape(str(r.sql))" in src, rid
+        assert src.index("res.plot()") < src.index("<details>"), rid
+        assert "textbook_plumbing" not in src, rid
+
+
 def test_algorithm_sql_expands_fragments_without_markers():
     """Notebooks show runnable algorithm SQL: includes expanded, no template markers (#2036)."""
     from open_fdd import notebook as nb
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
 
     for rid in ("FC15", "FCU-CLG-COIL"):
         alg = str(nb.rule(rid).algorithm_sql)
@@ -190,7 +394,11 @@ def test_every_algorithm_sql_parses_in_duckdb():
     adapter.load(ds)
     conn = adapter._conn
     fails = []
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
     for rid in _data.rule_ids():
+        if rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+            continue
         sql = str(nb.rule(rid).algorithm_sql).strip().rstrip(";")
         try:
             conn.execute(f"EXPLAIN {sql}")

@@ -236,6 +236,30 @@ _MOTOR_ON_MS = re.compile(
     re.IGNORECASE,
 )
 
+_MOTOR_ALIGNED_ON_MS = re.compile(
+    r"CAST\(CASE WHEN \(CASE WHEN value > 1\.5 THEN value / 100\.0 ELSE value END\) > 0\.05\s+"
+    r"AND dt_ms > 0 AND dt_ms <= (\d+) THEN dt_ms ELSE 0 END AS BIGINT\) AS on_ms",
+    re.IGNORECASE,
+)
+
+_MOTOR_PLAIN_ON_MS = re.compile(
+    r"CASE WHEN \(CASE WHEN value > 1\.5 THEN value / 100\.0 ELSE value END\) > 0\.05\s+"
+    r"AND dt_ms > 0 AND dt_ms <= (\d+) THEN dt_ms ELSE 0 END AS on_ms",
+    re.IGNORECASE,
+)
+
+_NON_NULL_DOUBLE_ON_MS = (
+    r"CASE WHEN (CASE WHEN value > 1.5 THEN value / 100.0 ELSE value END) > 0.05 "
+    r"AND COALESCE(dt_ms, 0) > 0 AND COALESCE(dt_ms, 0) <= \1 "
+    r"THEN CAST(COALESCE(dt_ms, 0.0) AS DOUBLE) ELSE CAST(0.0 AS DOUBLE) END AS on_ms"
+)
+
+_NON_NULL_DOUBLE_ON_MS_X = (
+    r"CASE WHEN (CASE WHEN x.value > 1.5 THEN x.value / 100.0 ELSE x.value END) > 0.05 "
+    r"AND COALESCE(x.dt_ms, 0) > 0 AND COALESCE(x.dt_ms, 0) <= \1 "
+    r"THEN CAST(COALESCE(x.dt_ms, 0.0) AS DOUBLE) ELSE CAST(0.0 AS DOUBLE) END AS on_ms"
+)
+
 def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
     """Correlated scalars in analytics templates that DataFusion 55 cannot plan yet."""
     gap = _BOX_ALIGNED.search(sql)
@@ -277,12 +301,14 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
         r"THEN CAST(COALESCE(dt_ms, 0.0) AS DOUBLE) ELSE CAST(0.0 AS DOUBLE) END AS on_ms",
         sql,
     )
-    sql = _MOTOR_ON_MS.sub(
-        r"CASE WHEN (CASE WHEN x.value > 1.5 THEN x.value / 100.0 ELSE x.value END) > 0.05 "
-        r"AND COALESCE(x.dt_ms, 0) > 0 AND COALESCE(x.dt_ms, 0) <= \1 "
-        r"THEN CAST(COALESCE(x.dt_ms, 0.0) AS DOUBLE) ELSE CAST(0.0 AS DOUBLE) END AS on_ms",
-        sql,
+    sql = _MOTOR_ON_MS.sub(_NON_NULL_DOUBLE_ON_MS_X, sql)
+    sql = _MOTOR_ALIGNED_ON_MS.sub(_NON_NULL_DOUBLE_ON_MS, sql)
+    sql = _MOTOR_PLAIN_ON_MS.sub(_NON_NULL_DOUBLE_ON_MS, sql)
+    sql = sql.replace(
+        "CAST(COALESCE(on_ms, 0) AS BIGINT) AS on_ms",
+        "CAST(COALESCE(on_ms, 0.0) AS DOUBLE) AS on_ms",
     )
+    sql = sql.replace("CAST(0 AS BIGINT) AS on_ms", "CAST(0.0 AS DOUBLE) AS on_ms")
     return sql
 
 
