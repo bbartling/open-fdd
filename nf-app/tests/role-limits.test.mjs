@@ -22,6 +22,32 @@ test("the hook and the browser get the same file (generated copies of shared/rol
   assert.equal(body("../hooks/lib/role-limits.js"), body("../static/role-limits.js"));
 });
 
+test("legacy role_limit_templates v1 fails loudly instead of leaving SV_*_BANDS sentinels", () => {
+  const legacy = JSON.parse(readFileSync(new URL("./fixtures/role-limit-pack-v1.json", import.meta.url), "utf8"));
+  const limits = RL.effectiveRoleLimits(legacy.templates.shipped, legacy.templates.allowlists);
+  const packV1 = { role_limit_templates: legacy.templates };
+  assert.throws(
+    () => RL.renderSweeps(packV1, limits),
+  /deprecated __OFDD_SV_RANGE_BANDS__|role_limit_templates version >= 2/);
+  for (const id of ["SV-RANGE", "SV-SPIKE"]) {
+    const tpl = legacy.templates.rules[id];
+    assert.throws(
+      () => RL.fillTemplate(tpl.sql, id, tpl.values, tpl.sql_roles, limits),
+      /deprecated __OFDD_SV_/);
+    if (tpl.timeline_sql) {
+      assert.throws(
+        () => RL.fillTemplate(tpl.timeline_sql, id, tpl.values, tpl.sql_roles, limits),
+        /deprecated __OFDD_SV_/);
+    }
+  }
+});
+
+test("current pack exposes fragments list for SV-RANGE (low + high)", () => {
+  assert.equal(T.version, 2);
+  assert.deepEqual(T.rules["SV-RANGE"].fragments, ["SV_RANGE_LOW", "SV_RANGE_HIGH"]);
+  assert.equal(T.rules["SV-SPIKE"].fragments[0], "SV_SPIKE_LIMIT");
+});
+
 test("templates filled with the shipped limits are byte-identical to the pack SQL and timelines", () => {
   const limits = RL.effectiveRoleLimits(T.shipped, T.allowlists);
   const out = RL.renderSweeps(pack, limits);
@@ -124,11 +150,12 @@ test("fdd hook: no overrides -> shipped pack SQL; site + equipment revisions -> 
   const v1 = t.forEquip("s", "VAV-1");
   assert.equal(v1.configRevision, 5);
   assert.deepEqual(v1.parameters.role_limits.overrides, { site: { "zone_air_temperature": { hi: 30.0, lo: 12.0 } }, equipment: { "zone_air_temperature": { hi: 27.0 } } });
-  assert.match(v1.sweeps["SV-RANGE"].sql, /sensor_role = 'zone_air_temperature' AND \(value < \(19\.5 - 7\.5 \* 1\)/);
+  assert.match(v1.sweeps["SV-RANGE"].sql, /WHEN sensor_role = 'zone_air_temperature' THEN \(19\.5 - 7\.5 \* 1\)/);
+  assert.match(v1.sweeps["SV-RANGE"].sql, /value < low_limit OR value > high_limit/);
   assert.equal(v1.ruleHashes["SV-RANGE"], sha(v1.sweeps["SV-RANGE"].sql));
   const other = t.forEquip("s", "VAV-2");
   assert.equal(other.configRevision, 3, "site revision for equipment without its own");
-  assert.match(other.sweeps["SV-RANGE"].sql, /\(21\.0 - 9\.0 \* 1\)/);
+  assert.match(other.sweeps["SV-RANGE"].sql, /WHEN sensor_role = 'zone_air_temperature' THEN \(21\.0 - 9\.0 \* 1\)/);
   assert.equal(t.forEquip("s", "VAV-RESET").configRevision, 3, "an equipment reset falls back to the site layer");
   assert.equal(t.forEquip("s", "VAV-BAD"), null, "an override that no longer validates is skipped ...");
   assert.ok(logs.some((m) => /VAV-BAD: role-limit override not applied/.test(m)), "... loudly");
