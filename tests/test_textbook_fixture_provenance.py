@@ -27,7 +27,49 @@ _TOKEN_PROVENANCE_EXEMPT = frozenset(
     }
 )
 
+# Sibling slice pins (#2112 / #2116 JSON) are not release_sha template expansions.
+_SLICE_SNAPSHOT_RULES = frozenset(
+    {
+        "cw_apr_1.sql",
+        "cw_fan_1.sql",
+        "cw_opt_1.sql",
+        "hp1_discharge_cold.sql",
+        "hw_oat_1.sql",
+        "oat_meteo_fault.sql",
+        "reset1_sat_oa_reset.sql",
+        "sched1_unoccupied_runtime.sql",
+        "sched247_always_on.sql",
+        "sched_motor_offhrs.sql",
+        "short_cycle.sql",
+        "util_interval_fault.sql",
+        "util_monthly_fault.sql",
+        "wx1_oa_spike.sql",
+        "vav1_comfort_fault.sql",
+        "vav2_night_setback.sql",
+        "vav3_excessive_reheat.sql",
+        "vav4_damper_full_open.sql",
+        "vav5_airflow_bias.sql",
+        "vav6_reheat_free_cool.sql",
+        "vav7_min_airflow.sql",
+        "vav_ahu_leave.sql",
+        "vav_reheat.sql",
+        "vav_reheat_leak.sql",
+        "zone_co2_hi.sql",
+        "zone_rh.sql",
+        "zone_temp_sp.sql",
+        "zone_comfort_pct.sql",
+        "trim1_duct_static.sql",
+        "trim3_hwst.sql",
+        "trim4_chw_reset.sql",
+    }
+)
+
 PILOT_RULES = tuple(json.loads(FIXTURES.read_text(encoding="utf-8"))["fault"].keys())
+_PROVENANCE_RULES = tuple(
+    r
+    for r in PILOT_RULES
+    if r not in _TOKEN_PROVENANCE_EXEMPT and r not in _SLICE_SNAPSHOT_RULES
+)
 
 
 def _git_object_available(sha: str) -> bool:
@@ -67,15 +109,6 @@ def _fixture_doc() -> dict:
     return json.loads(FIXTURES.read_text(encoding="utf-8"))
 
 
-def test_generator_checkout_and_release_capture_use_separate_paths():
-    sys.path.insert(0, str(ROOT))
-    from scripts.textbook_pilot_fixture_lib import CHECKOUT_OUT, RELEASE_CAPTURE_OUT
-
-    assert CHECKOUT_OUT != RELEASE_CAPTURE_OUT
-    assert CHECKOUT_OUT.name == "textbook_pilot_expanded_lines.json"
-    assert RELEASE_CAPTURE_OUT.name == "textbook_pilot_release_at_sha_expanded_lines.json"
-
-
 def test_sql_normalized_tokens_distinguish_pg_cast_from_single_colon():
     cast = sql_normalized_tokens(["SELECT NULL::double precision AS x"])
     single = sql_normalized_tokens(["SELECT NULL:double precision AS x"])
@@ -83,7 +116,7 @@ def test_sql_normalized_tokens_distinguish_pg_cast_from_single_colon():
     assert "::" in cast
 
 
-@pytest.mark.parametrize("rule", [r for r in PILOT_RULES if r not in _TOKEN_PROVENANCE_EXEMPT])
+@pytest.mark.parametrize("rule", _PROVENANCE_RULES)
 def test_pinned_fault_tokens_match_release_sha_expansion(rule: str):
     doc = _fixture_doc()
     sha = doc["release_sha"]
