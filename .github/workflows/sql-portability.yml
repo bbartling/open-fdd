@@ -53,12 +53,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
       - name: Record manifest base ref (PR merge base)
         if: github.event_name == 'pull_request'
         run: echo "OPENFDD_MANIFEST_BASE_REF=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_ENV"
-      - name: Fetch release branch (optional; PR CI uses OPENFDD_MANIFEST_BASE_REF)
+      - name: Fetch PR base commit for manifest ratchet (shallow)
+        if: github.event_name == 'pull_request'
+        run: git fetch --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+      - name: Fetch release branch (textbook pilot generator fallback)
         run: git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2 || true
       - uses: actions/setup-python@v7
         with:
