@@ -1,37 +1,10 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- ahu_simul.sql — Heating and cooling simultaneous
+-- AHU-SIMUL: Heating and cooling valves open together
+-- Valve positions are commanded fractions 0–1 from the input contract.
+-- Fault: heating and cooling valve commands both above VALVE_OPEN_PCT while fan is on.
+-- Simultaneous heating and cooling wastes energy and fights the temperature loop.
+-- Confirmation and hours plumbing use shared textbook fragments; SI thresholds from the registry.
 WITH {{> run_proof_rp_fan}},
-h AS (
-  SELECT
-    operating_status,
-    equipment_id,
-    timestamp_utc,
-    heating_valve_position_command AS htg,
-    cooling_valve_position_command AS clg,
-    supply_fan_command,
-    supply_fan_operating_status,
-    {{> fan_on_else_null}} AS fan_on
-
-  FROM history
-),
-base AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    CAST(CASE
-      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
-      WHEN COALESCE(fan_on, 0) = 0 THEN 0
-      WHEN htg IS NULL OR clg IS NULL THEN 0
-      WHEN htg > {{VALVE_OPEN_PCT}} AND clg > {{VALVE_OPEN_PCT}} THEN 1
-      ELSE 0
-    END AS INT) AS raw_fault,
-    -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)
-    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
-  FROM h
-),
-{{> elapsed_hold}},
-{{> confirm_streak}},
-{{> skip_required}},
-{{> final_confirmed_proof_active}}
+{{> ahu_simul_h}},
+{{> ahu_simul_fault_base}},
+{{> textbook_confirm_tail}}
 {{> output_gated}}
