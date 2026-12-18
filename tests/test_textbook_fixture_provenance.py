@@ -109,6 +109,19 @@ def _fixture_doc() -> dict:
     return json.loads(FIXTURES.read_text(encoding="utf-8"))
 
 
+def test_fixture_release_sha_contains_2115_textbook_fragments():
+    """``release_sha`` must be a commit that includes #2115 textbook meta SQL (not pre-merge baseline)."""
+    doc = _fixture_doc()
+    sha = doc["release_sha"]
+    _ensure_commit_object(sha)
+    for frag in ("textbook_fan_runtime_hold.sql", "textbook_xs_mix_operating.sql"):
+        path = f"sql/fdd/postgres/fragments/{frag}"
+        assert (
+            subprocess.run(["git", "cat-file", "-e", f"{sha}:{path}"], cwd=ROOT, capture_output=True).returncode
+            == 0
+        ), f"missing {path} at fixture release_sha {sha[:12]}"
+
+
 def test_sql_normalized_tokens_distinguish_pg_cast_from_single_colon():
     cast = sql_normalized_tokens(["SELECT NULL::double precision AS x"])
     single = sql_normalized_tokens(["SELECT NULL:double precision AS x"])

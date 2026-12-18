@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,7 @@ def _strip_fragment_header(text: str) -> str:
     return "".join(lines[i:]).rstrip("\n")
 
 
+@lru_cache(maxsize=16)
 def fragment_bodies_at_sha(sha: str) -> dict[str, str]:
     listing = subprocess.check_output(
         ["git", "ls-tree", "-r", "--name-only", sha, FRAGMENTS_PREFIX],
@@ -74,7 +76,7 @@ def expand_includes_at_sha(text: str, sha: str, source_name: str, fragments: dic
 def expanded_fault_lines_at_sha(rule_file: str, sha: str) -> list[str]:
     """Non-comment lines of fully expanded SQL for ``rule_file`` at ``sha``."""
     src = git_show(f"{RULES_PREFIX}{rule_file}", sha)
-    expanded = expand_includes_at_sha(src, sha, rule_file)
+    expanded = expand_includes_at_sha(src, sha, rule_file, fragments=fragment_bodies_at_sha(sha))
     return [ln.rstrip() for ln in expanded.splitlines() if ln.strip() and not ln.strip().startswith("--")]
 
 
