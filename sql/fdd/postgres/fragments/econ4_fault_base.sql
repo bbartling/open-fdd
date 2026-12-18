@@ -1,4 +1,4 @@
--- ECON-4 fault: estimated OA fraction below threshold ({{> econ4_fault_base}}).
+-- ECON-4 fault: estimated OA fraction below threshold (econ4_fault_base).
 base AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
@@ -8,6 +8,6 @@ base AS (
        AND ABS(return_air_temperature - outdoor_air_intake_temperature) > {{OAT_RAT_DELTA_MIN}}
        AND ((mixed_air_temperature - return_air_temperature) / NULLIF(outdoor_air_intake_temperature - return_air_temperature, 0)) * 100.0 < oa_thr
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
-    {{> textbook_proof_active_fan}}
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 )

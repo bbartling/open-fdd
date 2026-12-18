@@ -12,5 +12,8 @@ base AS (
     {{> textbook_proof_active_status}}
   FROM history
 ),
-{{> textbook_confirm_tail}}
+{{> elapsed_hold}},
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed_proof_active}}
 {{> output_gated}}

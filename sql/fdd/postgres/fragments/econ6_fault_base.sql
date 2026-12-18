@@ -1,4 +1,4 @@
--- ECON-6 fault: economizer open in freezing weather ({{> econ6_fault_base}}).
+-- ECON-6 fault: economizer open in freezing weather (econ6_fault_base).
 base AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
@@ -7,6 +7,6 @@ base AS (
       WHEN weather_service_air_temperature IS NULL OR oa_d IS NULL THEN 0
       WHEN weather_service_air_temperature < {{ECON6_OAT_MAX}} AND oa_d > {{ECON6_DAMPER_MAX}} THEN 1
       ELSE 0 END AS INT) AS raw_fault,
-    {{> textbook_proof_active_fan}}
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 )

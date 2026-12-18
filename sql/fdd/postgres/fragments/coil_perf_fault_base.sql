@@ -1,4 +1,4 @@
--- COIL-PERF fault equation ({{> coil_perf_fault_base}}).
+-- COIL-PERF fault equation (coil_perf_fault_base).
 base AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
@@ -12,6 +12,6 @@ base AS (
        AND (terminal_unit_heating_valve_position_command IS NULL OR terminal_unit_heating_valve_position_command <= {{VALVE_SHUT}})
        AND cool_drop IS NOT NULL AND cool_drop < {{MIN_DT}} THEN 1
       ELSE 0 END AS INT) AS raw_fault,
-    {{> textbook_proof_active_fan}}
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM h
 )

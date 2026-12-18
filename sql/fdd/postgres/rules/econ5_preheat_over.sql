@@ -6,5 +6,8 @@ WITH {{> run_proof_rp_fan}},
 {{> econ5_preheat_h}},
 {{> textbook_startup_fan}},
 {{> econ5_fault_base}},
-{{> textbook_confirm_tail}}
+{{> elapsed_hold}},
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed_proof_active}}
 {{> output_gated}}

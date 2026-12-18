@@ -1,4 +1,4 @@
--- ECON-5 fault: preheat discharge above OAT/SAT target ({{> econ5_fault_base}}).
+-- ECON-5 fault: preheat discharge above OAT/SAT target (econ5_fault_base).
 base AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
@@ -9,6 +9,6 @@ base AS (
         (outdoor_air_intake_temperature > discharge_air_temperature_setpoint AND preheat_heating_coil_outlet_air_temperature - outdoor_air_intake_temperature > {{PREHEAT_OVER}})
         OR (outdoor_air_intake_temperature < discharge_air_temperature_setpoint AND preheat_heating_coil_outlet_air_temperature - discharge_air_temperature_setpoint > {{PREHEAT_OVER}})
       ) THEN 1 ELSE 0 END AS INT) AS raw_fault,
-    {{> textbook_proof_active_fan}}
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 )

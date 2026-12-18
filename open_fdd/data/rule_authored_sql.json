@@ -19,11 +19,11 @@
   },
   "AHU-SATDEV": {
    "file": "ahu_satdev.sql",
-   "sql": "-- AHU-SATDEV: Supply air temperature deviation from setpoint\n-- Fault: |discharge_air_temperature \u2212 discharge_air_temperature_setpoint| > SAT_DEV_ERR.\n-- Assessed only after fan startup holdoff and when fan proof is known or gated off.\n-- Confirmation and hours plumbing use shared textbook fragments.\nWITH {{> run_proof_rp_fan}},\n{{> ahu_satdev_fan_h}},\n{{> textbook_startup_fan}},\n{{> ahu_satdev_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- AHU-SATDEV: Supply air temperature deviation from setpoint\n-- Fault: |discharge_air_temperature \u2212 discharge_air_temperature_setpoint| > SAT_DEV_ERR.\n-- Assessed only after fan startup holdoff and when fan proof is known or gated off.\n-- Confirmation and hours plumbing use shared textbook fragments.\nWITH {{> run_proof_rp_fan}},\n{{> ahu_satdev_fan_h}},\n{{> textbook_startup_fan}},\n{{> ahu_satdev_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "AHU-SIMUL": {
    "file": "ahu_simul.sql",
-   "sql": "-- AHU-SIMUL: Heating and cooling valves open together\n-- Valve positions are commanded fractions 0\u20131 from the input contract.\n-- Fault: heating and cooling valve commands both above VALVE_OPEN_PCT while fan is on.\n-- Simultaneous heating and cooling wastes energy and fights the temperature loop.\n-- Confirmation and hours plumbing use shared textbook fragments; SI thresholds from the registry.\nWITH {{> run_proof_rp_fan}},\n{{> ahu_simul_h}},\n{{> ahu_simul_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- AHU-SIMUL: Heating and cooling valves open together\n-- Valve positions are commanded fractions 0\u20131 from the input contract.\n-- Fault: heating and cooling valve commands both above VALVE_OPEN_PCT while fan is on.\n-- Simultaneous heating and cooling wastes energy and fights the temperature loop.\n-- Confirmation and hours plumbing use shared textbook fragments; SI thresholds from the registry.\nWITH {{> run_proof_rp_fan}},\n{{> ahu_simul_h}},\n{{> ahu_simul_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "AVG-ZONE-TEMP": {
    "file": "avg_zone_temp.sql",
@@ -71,7 +71,7 @@
   },
   "DMP-1": {
    "file": "dmp1_oa_damper_leak.sql",
-   "sql": "-- DMP-1: Outdoor-air damper leakage at commanded closed\n-- LEAK_DELTA is an absolute temperature difference in \u00b0C between mixed and outdoor air.\n-- Fault: damper commanded closed but mixed air tracks outdoor air within LEAK_DELTA.\n-- Damper command fraction \u2264 5 % is treated as commanded closed.\n-- Confirmation and hours plumbing use shared textbook fragments; SI thresholds from the registry.\nWITH {{> run_proof_rp_fan}},\n{{> dmp1_h}},\n{{> dmp1_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- DMP-1: Outdoor-air damper leakage at commanded closed\n-- LEAK_DELTA is an absolute temperature difference in \u00b0C between mixed and outdoor air.\n-- Fault: damper commanded closed but mixed air tracks outdoor air within LEAK_DELTA.\n-- Damper command fraction \u2264 5 % is treated as commanded closed.\n-- Confirmation and hours plumbing use shared textbook fragments; SI thresholds from the registry.\nWITH {{> run_proof_rp_fan}},\n{{> dmp1_h}},\n{{> dmp1_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-1": {
    "file": "econ1_stuck_closed.sql",
@@ -79,27 +79,27 @@
   },
   "ECON-2": {
    "file": "economizer_fault.sql",
-   "sql": "-- ECON-2: Economizing when outdoor air is unfavorable\n-- Damper command is a fraction 0\u20131; pandas econ2 has no fan gate.\nWITH {{> run_proof_rp_status}},\nbase AS (\n  SELECT operating_status, equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN outdoor_air_intake_temperature IS NOT NULL AND outdoor_air_intake_damper_position_command IS NOT NULL\n       AND CAST(outdoor_air_intake_temperature AS DOUBLE PRECISION) > {{ECON2_OAT_HI}}\n       AND CAST(outdoor_air_intake_damper_position_command AS DOUBLE PRECISION) > {{ECON2_DAMPER}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_status}}\n  FROM history\n),\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-2: Economizing when outdoor air is unfavorable\n-- Damper command is a fraction 0\u20131; pandas econ2 has no fan gate.\nWITH {{> run_proof_rp_status}},\nbase AS (\n  SELECT operating_status, equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN outdoor_air_intake_temperature IS NOT NULL AND outdoor_air_intake_damper_position_command IS NOT NULL\n       AND CAST(outdoor_air_intake_temperature AS DOUBLE PRECISION) > {{ECON2_OAT_HI}}\n       AND CAST(outdoor_air_intake_damper_position_command AS DOUBLE PRECISION) > {{ECON2_DAMPER}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_status}}\n  FROM history\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-3": {
    "file": "econ3_mech_without_econ.sql",
-   "sql": "-- ECON-3: Mechanical cooling without integrated economizer\n-- Fault: cooling valve open with OA damper low in favorable dry-bulb / dew-point weather.\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> wx_econ_dew_points}},\n{{> econ3_weather_h}},\n{{> textbook_startup_fan}},\n{{> econ3_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-3: Mechanical cooling without integrated economizer\n-- Fault: cooling valve open with OA damper low in favorable dry-bulb / dew-point weather.\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> wx_econ_dew_points}},\n{{> econ3_weather_h}},\n{{> textbook_startup_fan}},\n{{> econ3_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-4": {
    "file": "econ4_low_oa_frac.sql",
-   "sql": "-- ECON-4: Low estimated outdoor-air fraction\n-- Fault: mixed-air OA fraction below threshold when fan is on and OA mode allows assessment.\n-- Uses effective OAT (BAS when bound, else web weather).\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> econ4_oa_h}},\n{{> textbook_startup_fan}},\n{{> econ4_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-4: Low estimated outdoor-air fraction\n-- Fault: mixed-air OA fraction below threshold when fan is on and OA mode allows assessment.\n-- Uses effective OAT (BAS when bound, else web weather).\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> econ4_oa_h}},\n{{> textbook_startup_fan}},\n{{> econ4_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-5": {
    "file": "econ5_preheat_over.sql",
-   "sql": "-- ECON-5: Preheat over-conditioning vs OAT / SAT setpoint\n-- Fault: preheat discharge above max(OAT, SAT SP) by PREHEAT_OVER while heating valve is open.\n-- Target discharge follows economizer preheat logic: OAT when OAT > SAT SP, else SAT SP.\n-- Confirmation and hours plumbing use shared textbook fragments.\nWITH {{> run_proof_rp_fan}},\n{{> econ5_preheat_h}},\n{{> textbook_startup_fan}},\n{{> econ5_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-5: Preheat over-conditioning vs OAT / SAT setpoint\n-- Fault: preheat discharge above max(OAT, SAT SP) by PREHEAT_OVER while heating valve is open.\n-- Target discharge follows economizer preheat logic: OAT when OAT > SAT SP, else SAT SP.\n-- Confirmation and hours plumbing use shared textbook fragments.\nWITH {{> run_proof_rp_fan}},\n{{> econ5_preheat_h}},\n{{> textbook_startup_fan}},\n{{> econ5_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-6": {
    "file": "econ6_econ_freezing.sql",
-   "sql": "-- ECON-6: Economizer active in freezing outdoor weather\n-- Fault: OA damper open above limit when web dry bulb is below ECON6_OAT_MAX.\n-- Web dry bulb from equipment weather column or wx as-of; not BAS outdoor_air_intake_temperature.\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> econ6_freeze_h}},\n{{> textbook_startup_fan}},\n{{> econ6_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-6: Economizer active in freezing outdoor weather\n-- Fault: OA damper open above limit when web dry bulb is below ECON6_OAT_MAX.\n-- Web dry bulb: weather_service_air_temperature on the row or wx as-of; not BAS outdoor_air_intake_temperature.\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> econ6_freeze_h}},\n{{> textbook_startup_fan}},\n{{> econ6_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-7": {
    "file": "econ7_ok_not_economizing.sql",
-   "sql": "-- ECON-7: Economizer OK but not economizing under favorable weather\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> wx_econ_dew_points}},\n{{> econ7_h}},\n{{> mech_proof_pick}},\n{{> econ7_cooling_demand}},\n{{> fan_startup_holdoff_demand}},\n{{> econ7_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-7: Economizer OK but not economizing under favorable weather\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> wx_econ_dew_points}},\n{{> econ7_h}},\n{{> mech_proof_pick}},\n{{> econ7_cooling_demand}},\n{{> fan_startup_holdoff_demand}},\n{{> econ7_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "FAN-RUNTIME-HOURS": {
    "file": "fan_runtime_hours.sql",
@@ -223,7 +223,7 @@
   },
   "OA-1": {
    "file": "oa1_low_oa_frac.sql",
-   "sql": "-- OA-1: Low outdoor-air fraction (site ventilation)\n-- Fault: OA fraction below threshold (same mixed-air estimate as ECON-4, site defaults).\n-- Guard skips samples where return and outdoor air are within OAT_RAT_GUARD.\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> oa1_oa_h}},\n{{> textbook_startup_fan}},\n{{> oa1_fault_base}},\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- OA-1: Low outdoor-air fraction (site ventilation)\n-- Fault: OA fraction below threshold (same mixed-air estimate as ECON-4, site defaults).\n-- Guard skips samples where return and outdoor air are within OAT_RAT_GUARD.\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> oa1_oa_h}},\n{{> textbook_startup_fan}},\n{{> oa1_fault_base}},\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "OAT-METEO": {
    "file": "oat_meteo_fault.sql",

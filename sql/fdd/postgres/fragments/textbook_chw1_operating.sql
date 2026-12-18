@@ -5,6 +5,44 @@ rp AS (
   FROM history
   GROUP BY equipment_id
 ),
-{{> plant_chw_proof_h}},
-{{> plant_proof_on_chw}},
-{{> plant_startup_holdoff_proof}}
+h AS (
+  SELECT
+    operating_status,
+    equipment_id,
+    timestamp_utc,
+    supply_chilled_water_temperature, return_chilled_water_temperature,
+    chilled_water_pump_command AS pump,
+    chiller_operating_status,
+    chiller_electric_current,
+    chiller_electric_power,
+    chilled_water_volume_flow_rate,
+    pump_operating_status
+  FROM history
+),
+proof AS (
+  SELECT
+    *,
+    CASE
+      WHEN pump_operating_status IS NOT NULL THEN CASE WHEN pump_operating_status > 0.05 THEN 1 ELSE 0 END
+      WHEN chiller_operating_status IS NOT NULL THEN CASE WHEN chiller_operating_status > 0.05 THEN 1 ELSE 0 END
+      WHEN chiller_electric_current IS NOT NULL THEN CASE WHEN chiller_electric_current > 0.5 THEN 1 ELSE 0 END
+      WHEN chiller_electric_power IS NOT NULL THEN CASE WHEN chiller_electric_power > 0.5 THEN 1 ELSE 0 END
+      WHEN chilled_water_volume_flow_rate IS NOT NULL THEN CASE WHEN chilled_water_volume_flow_rate > 0.0630902 THEN 1 ELSE 0 END
+      WHEN pump IS NOT NULL THEN CASE WHEN pump > 0.5 THEN 1 ELSE 0 END
+      WHEN operating_status IS NOT NULL THEN CASE WHEN operating_status > 0.05 THEN 1 ELSE 0 END
+      ELSE NULL
+    END AS proof_on
+  FROM h
+),
+started AS (
+  SELECT
+    *,
+    CASE
+      WHEN MIN(COALESCE(proof_on, 0)) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) = 1
+       AND COUNT(*) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc
+             ROWS BETWEEN {{STARTUP_DELAY_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW) > {{STARTUP_DELAY_ROWS_PRECEDING}}
+      THEN 1 ELSE 0
+    END AS startup_ok
+  FROM proof
+)

@@ -1,4 +1,4 @@
--- ECON-3 fault: mech cooling with damper too low in favorable weather ({{> econ3_fault_base}}).
+-- ECON-3 fault: mech cooling with damper too low in favorable weather (econ3_fault_base).
 base AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
@@ -8,6 +8,6 @@ base AS (
       WHEN weather_service_air_temperature >= {{ECON3_DB_MIN}} AND weather_service_air_temperature < {{ECON3_DB_MAX}}
        AND weather_service_air_dew_point_temperature < {{ECON3_DP_MAX}} AND clg > {{CLG_OPEN_MIN}} AND oa_d < {{ECON3_DAMPER_HI}} THEN 1
       ELSE 0 END AS INT) AS raw_fault,
-    {{> textbook_proof_active_fan}}
+    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM started
 )

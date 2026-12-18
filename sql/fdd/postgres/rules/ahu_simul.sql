@@ -6,5 +6,8 @@
 WITH {{> run_proof_rp_fan}},
 {{> ahu_simul_h}},
 {{> ahu_simul_fault_base}},
-{{> textbook_confirm_tail}}
+{{> elapsed_hold}},
+{{> confirm_streak}},
+{{> skip_required}},
+{{> final_confirmed_proof_active}}
 {{> output_gated}}
