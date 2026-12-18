@@ -4,11 +4,11 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 70,
-  "compliant_lines_count": 70,
+  "compliant_count": 73,
+  "compliant_lines_count": 73,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 44,
+    "compliant_count": 47,
     "pending_lines": {
       "FAN-RUNTIME-HOURS": 35,
       "FAULT-ELAPSED-HOURS": 42,
@@ -30,9 +30,6 @@
       "FCU-MODE-CYCLE": 64,
       "FCU-SENSOR-NULL": 55,
       "PID-HUNT-1": 84,
-      "SV-FLATLINE": 66,
-      "SV-RATE": 67,
-      "SV-STALE": 99,
       "TRIM-1": 39,
       "TRIM-3": 63,
       "TRIM-4": 63,
@@ -140,13 +137,6 @@
         "pid_hunt_1.sql:40: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
         "pid_hunt_1.sql:53: issue citation in authored SQL comment: -- #1922: an unknown operating mode is not covered time",
         "pid_hunt_1.sql:82: line length 290 > 240"
-      ],
-      "SV-FLATLINE": [
-        "sv_flatline.sql:6: issue citation in authored SQL comment: -- Control-context exemption (#2000): for mapped roles (discharge / zone / CHW supply air or water"
-      ],
-      "SV-STALE": [
-        "sv_stale.sql:1: issue citation in authored SQL comment: -- SV-STALE (#1673): missing data. A sensor series is stale while it has no valid sample for longer than",
-        "sv_stale.sql:47: truncation marker in authored SQL comment"
       ],
       "TRIM-1": [
         "trim1_duct_static.sql:23: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
