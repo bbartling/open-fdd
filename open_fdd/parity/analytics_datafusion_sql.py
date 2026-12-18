@@ -76,6 +76,12 @@ _MOTOR_ON_MS = re.compile(
     re.IGNORECASE,
 )
 
+_MOTOR_COUNTED_ON_MS = re.compile(
+    r"CAST\(CASE\s+WHEN\s+\(CASE\s+WHEN\s+value\s*>\s*1\.5\s+THEN\s+value\s*/\s*100\.0\s+ELSE\s+value\s+END\)\s*>\s*0\.05\s+"
+    r"AND\s+dt_ms\s*>\s*0\s+AND\s+dt_ms\s*<=\s*(?P<gap>\d+)\s+THEN\s+dt_ms\s+ELSE\s+0\s+END\s+AS\s+BIGINT\)\s+AS\s+on_ms",
+    re.IGNORECASE,
+)
+
 _EXISTS = re.compile(r"EXISTS\s*\(", re.IGNORECASE)
 
 _ZONE_OCC_EXISTS = re.compile(
@@ -150,14 +156,24 @@ def _rewrite_box_plot_subqueries(sql: str) -> str:
 
 
 def _rewrite_motor_nullability(sql: str) -> str:
-    def _sub(m: re.Match) -> str:
+    def _aligned(m: re.Match) -> str:
         gap = m.group("gap")
         return (
             "CAST(CASE WHEN (CASE WHEN x.value > 1.5 THEN x.value / 100.0 ELSE x.value END) > 0.05 "
-            f"AND COALESCE(x.dt_ms, 0) > 0 AND COALESCE(x.dt_ms, 0) <= {gap} THEN x.dt_ms ELSE 0 END AS BIGINT) AS on_ms"
+            f"AND COALESCE(x.dt_ms, 0) > 0 AND COALESCE(x.dt_ms, 0) <= {gap} "
+            f"THEN COALESCE(x.dt_ms, 0) ELSE 0 END AS BIGINT) AS on_ms"
         )
 
-    return _MOTOR_ON_MS.sub(_sub, sql)
+    def _counted(m: re.Match) -> str:
+        gap = m.group("gap")
+        return (
+            "CAST(CASE WHEN (CASE WHEN value > 1.5 THEN value / 100.0 ELSE value END) > 0.05 "
+            f"AND COALESCE(dt_ms, 0) > 0 AND COALESCE(dt_ms, 0) <= {gap} "
+            f"THEN COALESCE(dt_ms, 0) ELSE 0 END AS BIGINT) AS on_ms"
+        )
+
+    sql = _MOTOR_ON_MS.sub(_aligned, sql)
+    return _MOTOR_COUNTED_ON_MS.sub(_counted, sql)
 
 
 def _rewrite_economizer_nullability(sql: str) -> str:
