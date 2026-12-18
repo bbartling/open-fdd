@@ -54,8 +54,11 @@ jobs:
       - name: Record manifest base ref (PR merge base)
         if: github.event_name == 'pull_request'
         run: echo "OPENFDD_MANIFEST_BASE_REF=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_ENV"
-      - name: Fetch release branch (textbook pilot expanded-SQL baseline)
-        run: git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2
+      - name: Fetch release and sibling pilot branches (fixture union)
+        run: |
+          git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2
+          git fetch --depth=1 origin cursor/textbook-sql-misc-util-a
+          git fetch --depth=1 origin cursor/vav-zone-trim-textbook-a09e
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
@@ -72,6 +75,7 @@ jobs:
           python -m pytest -q tests/test_check_eof_newline.py
           python scripts/check_authored_sql_lines.py --check
           python scripts/check_authored_sql_lines.py --inventory
+          python3 scripts/gen_textbook_pilot_fixtures.py --check
           python -m pytest -q tests/test_textbook_sql_pilots.py
           python -m pytest -q tests/test_check_authored_sql_inventory.py
       - uses: actions/upload-artifact@v7

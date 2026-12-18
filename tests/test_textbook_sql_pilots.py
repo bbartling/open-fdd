@@ -39,6 +39,15 @@ def _fixture_doc() -> dict:
     return json.loads(FIXTURES.read_text(encoding="utf-8"))
 
 
+def test_fixture_has_union_pilot_fault_keys():
+    """Canonical JSON union (#2115 + #2112 + #2116) — siblings cherry-pick the same file."""
+    fault = _fixture_doc()["fault"]
+    expected_count = 41
+    assert len(fault) == expected_count, (
+        f"expected {expected_count} fault pilot keys in fixture, got {len(fault)}"
+    )
+
+
 def _expanded_fault(rule: str) -> list[str]:
     sql = render_rule.load_rule_source(rule)
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip() and not ln.strip().startswith("--")]

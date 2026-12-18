@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Regenerate pinned expanded-SQL line baselines for textbook pilot parity tests.
 
-Run once when release parity semantics change intentionally:
-  python3 scripts/gen_textbook_pilot_fixtures.py
+Canonical union for overnight batch PRs **#2115**, **#2112**, and **#2116** (one generator + one JSON;
+sibling branches cherry-pick — do not fork).
 
-Resolves ``release/5.1.2`` to one commit SHA. Reads rule templates, ``motor_roles.json``, and
-``si_thresholds.py`` at that SHA (not the working tree). Writes
-``tests/fixtures/textbook_pilot_expanded_lines.json``. Tests still render the checkout and compare
-to the pinned snapshot.
+  python3 scripts/gen_textbook_pilot_fixtures.py
+  python3 scripts/gen_textbook_pilot_fixtures.py --check
+
+``release/5.1.2`` supplies the commit SHA and the three original fault pilots (unchanged expanded SQL).
+Rules refactored on #2116 / #2112 load expanded lines from those branch pins. Rules on #2115 render from the
+working tree. Analytics pilots render from the working tree.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import subprocess
@@ -23,8 +26,70 @@ sys.path.insert(0, str(ROOT / "sql" / "analytics"))
 import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
 
-RELEASE_REF = "release/5.1.2"
+# Resolves after: git fetch origin release/5.1.2 (CI) and sibling pilot branches below.
+RELEASE_GIT_REF = "origin/release/5.1.2"
+RELEASE_REF_LABEL = "release/5.1.2"
 OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
+
+REF_MISC_UTIL = "origin/cursor/textbook-sql-misc-util-a"
+REF_VAV_TRIM = "origin/cursor/vav-zone-trim-textbook-a09e"
+
+FAULT_BASELINE_RELEASE = (
+    "econ1_stuck_closed.sql",
+    "fc7_sat_low_heating.sql",
+    "chw1_low_dt.sql",
+)
+FAULT_SLICES_2115 = (
+    "fan_runtime_hours.sql",
+    "fault_elapsed_hours.sql",
+    "pid_hunt_1.sql",
+    "vlv1_clg_valve_leak.sql",
+    "xs_clip.sql",
+    "xs_copy.sql",
+    "xs_mix.sql",
+)
+FAULT_SLICES_2116 = (
+    "cw_apr_1.sql",
+    "cw_fan_1.sql",
+    "cw_opt_1.sql",
+    "hp1_discharge_cold.sql",
+    "hw_oat_1.sql",
+    "oat_meteo_fault.sql",
+    "reset1_sat_oa_reset.sql",
+    "sched1_unoccupied_runtime.sql",
+    "sched247_always_on.sql",
+    "sched_motor_offhrs.sql",
+    "short_cycle.sql",
+    "util_interval_fault.sql",
+    "util_monthly_fault.sql",
+    "wx1_oa_spike.sql",
+)
+FAULT_SLICES_2112 = (
+    "vav1_comfort_fault.sql",
+    "vav2_night_setback.sql",
+    "vav3_excessive_reheat.sql",
+    "vav4_damper_full_open.sql",
+    "vav5_airflow_bias.sql",
+    "vav6_reheat_free_cool.sql",
+    "vav7_min_airflow.sql",
+    "vav_ahu_leave.sql",
+    "vav_reheat.sql",
+    "vav_reheat_leak.sql",
+    "zone_co2_hi.sql",
+    "zone_rh.sql",
+    "zone_temp_sp.sql",
+    "zone_comfort_pct.sql",
+    "trim1_duct_static.sql",
+    "trim3_hwst.sql",
+    "trim4_chw_reset.sql",
+)
+FAULT_PILOT_ALL = FAULT_BASELINE_RELEASE + FAULT_SLICES_2115 + FAULT_SLICES_2116 + FAULT_SLICES_2112
+
+ANALYTICS = (
+    "zone_satisfied_fraction.sql",
+    "motor_weekly_runtime.sql",
+    "mech_cooling_oat_bins.sql",
+)
 
 _release_sha_cache: str | None = None
 
@@ -33,25 +98,17 @@ def _release_sha() -> str:
     global _release_sha_cache
     if _release_sha_cache is None:
         _release_sha_cache = subprocess.check_output(
-            ["git", "rev-parse", RELEASE_REF], text=True, cwd=ROOT
+            ["git", "rev-parse", RELEASE_GIT_REF], text=True, cwd=ROOT
         ).strip()
     return _release_sha_cache
 
-FAULT = (
-    "econ1_stuck_closed.sql",
-    "fc7_sat_low_heating.sql",
-    "chw1_low_dt.sql",
-)
-ANALYTICS = (
-    "zone_satisfied_fraction.sql",
-    "motor_weekly_runtime.sql",
-    "mech_cooling_oat_bins.sql",
-)
 
-
-def _git_show(path: str, sha: str | None = None) -> str:
-    ref = sha or _release_sha()
+def _git_show(path: str, ref: str) -> str:
     return subprocess.check_output(["git", "show", f"{ref}:{path}"], text=True, cwd=ROOT)
+
+
+def _load_branch_fixture(ref: str) -> dict:
+    return json.loads(_git_show("tests/fixtures/textbook_pilot_expanded_lines.json", ref))
 
 
 def _fault_lines(rule: str, source: str) -> list[str]:
@@ -62,6 +119,16 @@ def _fault_lines(rule: str, source: str) -> list[str]:
     finally:
         tmp.unlink(missing_ok=True)
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip() and not ln.strip().startswith("--")]
+
+
+def _fault_from_release(rule: str, sha: str) -> list[str]:
+    src = _git_show(f"sql/fdd/postgres/rules/{rule}", sha)
+    return _fault_lines(rule, src)
+
+
+def _fault_from_checkout(rule: str) -> list[str]:
+    src = (render_rule.RULES_DIR / rule).read_text(encoding="utf-8")
+    return _fault_lines(rule, src)
 
 
 def _strip_sql_comments(sql: str) -> str:
@@ -95,8 +162,8 @@ def _sql_inline(columns: list[tuple[str, str]], rows: list[tuple]) -> str:
     )
 
 
-def _motor_probe_format(sha: str | None = None) -> dict[str, str | int]:
-    doc = json.loads(_git_show("open_fdd/data/motor_roles.json", sha=sha))
+def _motor_probe_format(sha: str) -> dict[str, str | int]:
+    doc = json.loads(_git_show("open_fdd/data/motor_roles.json", sha))
     roles: dict[str, tuple[str, int]] = {}
     for fam in doc["families"]:
         for pref, key in ((1, "status"), (2, "command")):
@@ -131,9 +198,9 @@ def _motor_probe_format(sha: str | None = None) -> dict[str, str | int]:
     }
 
 
-def _mech_probe_format(sha: str | None = None) -> dict[str, str | int]:
+def _mech_probe_format(sha: str) -> dict[str, str | int]:
     ns: dict = {}
-    src = _git_show("open_fdd/analytics/si_thresholds.py", sha=sha)
+    src = _git_show("open_fdd/analytics/si_thresholds.py", sha)
     exec(compile(src, "open_fdd/analytics/si_thresholds.py", "exec"), ns)
     edges = ns["MECH_OAT_BIN_EDGES_C"]
     cases = " ".join(f"WHEN oat < {float(e)!r} THEN {i}" for i, e in enumerate(edges))
@@ -166,30 +233,65 @@ def _analytics_lines(name: str, raw: str, sha: str) -> list[str]:
     if name == "zone_satisfied_fraction.sql":
         sql = body.format(lo=repr(20.0), hi=repr(24.0), max_gap_ms=3600000, min_valid=10)
     elif name == "motor_weekly_runtime.sql":
-        sql = body.format(**_motor_probe_format(sha=sha))
+        sql = body.format(**_motor_probe_format(sha))
     else:
-        sql = body.format(**_mech_probe_format(sha=sha))
+        sql = body.format(**_mech_probe_format(sha))
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip()]
 
 
-def main() -> None:
+def build_doc() -> dict:
     sha = _release_sha()
-    doc = {
-        "release_ref": RELEASE_REF,
-        "release_sha": sha,
-        "fault": {},
-        "analytics": {},
-    }
-    for rule in FAULT:
-        src = _git_show(f"sql/fdd/postgres/rules/{rule}")
-        doc["fault"][rule] = _fault_lines(rule, src)
+    fix2116 = _load_branch_fixture(REF_MISC_UTIL)
+    fix2112 = _load_branch_fixture(REF_VAV_TRIM)
+    fault: dict[str, list[str]] = {}
+    for rule in FAULT_BASELINE_RELEASE:
+        fault[rule] = _fault_from_release(rule, sha)
+    for rule in FAULT_SLICES_2116:
+        fault[rule] = fix2116["fault"][rule]
+    for rule in FAULT_SLICES_2112:
+        fault[rule] = fix2112["fault"][rule]
+    for rule in FAULT_SLICES_2115:
+        fault[rule] = _fault_from_checkout(rule)
+    missing = [r for r in FAULT_PILOT_ALL if r not in fault]
+    if missing:
+        raise SystemExit(f"missing fault pilot keys after merge: {missing}")
+    analytics: dict[str, list[str]] = {}
     for name in ANALYTICS:
-        # Analytics pilots are authored on the branch; pin expanded output from the checkout.
-        src = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
-        doc["analytics"][name] = _analytics_lines(name, src, sha)
+        raw = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
+        analytics[name] = _analytics_lines(name, raw, sha)
+    return {
+        "release_ref": RELEASE_REF_LABEL,
+        "release_sha": sha,
+        "fault": fault,
+        "analytics": analytics,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="fail if the fixture file differs from a fresh build",
+    )
+    args = parser.parse_args()
+    doc = build_doc()
+    if args.check:
+        if not OUT.is_file():
+            raise SystemExit(f"{OUT.relative_to(ROOT)} missing (run generator without --check)")
+        have = json.loads(OUT.read_text(encoding="utf-8"))
+        if have != doc:
+            raise SystemExit(
+                f"{OUT.relative_to(ROOT)} is stale (run python3 scripts/gen_textbook_pilot_fixtures.py)"
+            )
+        print(f"{OUT.relative_to(ROOT)} is up to date ({len(FAULT_PILOT_ALL)} fault pilots)")
+        return
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)}")
+    print(
+        f"wrote {OUT.relative_to(ROOT)} "
+        f"({len(FAULT_PILOT_ALL)} fault + {len(ANALYTICS)} analytics pilots)"
+    )
 
 
 if __name__ == "__main__":
