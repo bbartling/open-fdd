@@ -1,15 +1,5 @@
--- fc4_os_hunting.sql — GL36 fault 4: hourly OS entries vs {{DELTA_OS_MAX}} (ΔOS hunting).
-WITH {{> run_proof_rp_fan}},
-{{> mode_hold_asof}},
-h AS (
-  SELECT history.equipment_id, history.timestamp_utc, history.operating_status,
-    outdoor_air_intake_damper_position_command AS oa_d, cooling_valve_position_command AS clg,
-    heating_valve_position_command AS htg, mode_asof.mode_known, mode_asof.mode_on,
-    {{> fan_on_else_null}} AS fan_on
-  FROM history
-  LEFT JOIN mode_asof ON mode_asof.equipment_id = history.equipment_id AND mode_asof.timestamp_utc = history.timestamp_utc
-),
-{{> fc4_os_hourly_chain}},
+-- FC4: hourly operating-state hunting
+WITH {{> textbook_fc4_operating}},
 hold_src AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
@@ -24,8 +14,5 @@ hold_src AS (
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM hourly
 ),
-{{> elapsed_hold_mode_unknown}},
-{{> confirm_streak}},
-{{> skip_required}},
-{{> final_confirmed_proof_active}},
+{{> textbook_fc4_mode_loop_confirm_tail}},
 {{> output_gated_cov_mode_loop}}

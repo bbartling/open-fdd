@@ -236,8 +236,37 @@ def _wrap_assessable_roles_in_list(sql: str, rule_id: str) -> str:
 
 _SCALE_ONE_RE = re.compile(r" \* 1(?:\.0)? /\* (RANGE_SCALE_[A-Z_]+) \*/")
 
-# Textbook fault pilots: notebook algorithm_sql shows short authored SQL (includes visible).
-TEXTBOOK_ALGORITHM_AUTHORED_RULES = frozenset({"ECON-1", "FC7", "CHW-1"})
+# Textbook fault rules: notebook algorithm_sql shows short authored SQL (includes visible).
+TEXTBOOK_ALGORITHM_AUTHORED_RULES = frozenset(
+    {
+        "ECON-1",
+        "FC7",
+        "CHW-1",
+        "FC1",
+        "FC2",
+        "FC3",
+        "FC4",
+        "FC5",
+        "FC6",
+        "FC8",
+        "FC9",
+        "FC10",
+        "FC11",
+        "FC12",
+        "FC13-SAT-HIGH",
+        "FC14",
+        "FC15",
+        "FCU-SENSOR-NULL",
+        "FCU-HTG-COIL",
+        "FCU-CLG-COIL",
+        "FCU-VALVE-PASS-HTG",
+        "FCU-VALVE-PASS-CLG",
+        "FCU-DAMPER-POS",
+        "FCU-CO2-DAMPER",
+        "FCU-DEADBAND",
+        "FCU-MODE-CYCLE",
+    }
+)
 
 
 def _drop_unit_scale_noise(text: str) -> str:
