@@ -1,3 +1,4 @@
+-- SV-RANGE: sensor value outside the assessable role band while energized.
 WITH {{> sv_sweep_through_valid}},
 signals AS (
   SELECT valid.*,

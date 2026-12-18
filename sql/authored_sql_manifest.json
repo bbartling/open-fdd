@@ -59,9 +59,6 @@
       "SCHED-247": 140,
       "SCHED-MOTOR-OFFHRS": 103,
       "SHORT-CYCLE": 115,
-      "SV-FLATLINE": 66,
-      "SV-RATE": 67,
-      "SV-STALE": 99,
       "TRIM-1": 39,
       "TRIM-3": 63,
       "TRIM-4": 63,
@@ -275,13 +272,6 @@
       "SHORT-CYCLE": [
         "short_cycle.sql:3: issue citation in authored SQL comment: -- short_cycle.sql \u2014 Boiler / compressor short cycling (#1781): too many starts in the trailing hour, or repeated",
         "short_cycle.sql:49: four or more WHEN on one line"
-      ],
-      "SV-FLATLINE": [
-        "sv_flatline.sql:6: issue citation in authored SQL comment: -- Control-context exemption (#2000): for mapped roles (discharge / zone / CHW supply air or water"
-      ],
-      "SV-STALE": [
-        "sv_stale.sql:1: issue citation in authored SQL comment: -- SV-STALE (#1673): missing data. A sensor series is stale while it has no valid sample for longer than",
-        "sv_stale.sql:47: truncation marker in authored SQL comment"
       ],
       "TRIM-1": [
         "trim1_duct_static.sql:23: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",

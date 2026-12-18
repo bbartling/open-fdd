@@ -1,3 +1,4 @@
+-- SV-SPIKE: single-sample jump outside the role spike band when run-proof and coverage allow.
 WITH {{> sv_sweep_through_valid}},
 signals AS (
   SELECT valid.*,
