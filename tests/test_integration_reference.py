@@ -1,7 +1,13 @@
 """Engine-neutral integration contract: generic reference bundle bind → scratch → run."""
 from __future__ import annotations
 
+import hashlib
+import importlib.util
 import json
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -9,6 +15,69 @@ from open_fdd.integration.reference import BUNDLE_DIR, bind_layer, golden_rules,
 from open_fdd.parity import Policy, compare, generate, reference
 
 pytest.importorskip("pandas")
+
+ROOT = Path(__file__).resolve().parents[1]
+_EXPORT = ROOT / "scripts/nf/export_integration_reference.py"
+
+
+def _export_module():
+    spec = importlib.util.spec_from_file_location("export_ir", _EXPORT)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_shipped_bundle_bytes_match_hashes_json():
+    mod = _export_module()
+    committed = json.loads((BUNDLE_DIR / "hashes.json").read_bytes())["files"]
+    for name in mod.PAYLOAD_FILES:
+        digest = committed[name]
+        on_disk = (BUNDLE_DIR / name).read_bytes()
+        assert hashlib.sha256(on_disk).hexdigest() == digest
+    stale = mod.verify_bundle_integrity(BUNDLE_DIR)
+    assert stale == [], f"bundle integrity: {stale}"
+
+
+def test_export_then_check_round_trip(tmp_path):
+    mod = _export_module()
+    out = tmp_path / "bundle"
+    files = mod.build_bundle()
+    mod.write_bundle(files, out)
+    for name in mod.PAYLOAD_FILES:
+        path = out / name
+        assert path.read_bytes() == mod.serialize_payload(files[name])
+    assert mod.verify_bundle_integrity(out) == []
+
+
+def test_tampered_payload_fails_integrity(tmp_path):
+    mod = _export_module()
+    out = tmp_path / "bundle"
+    mod.write_bundle(mod.build_bundle(), out)
+    path = out / "manifest.json"
+    path.write_bytes(path.read_bytes() + b" ")
+    assert mod.verify_bundle_integrity(out) != []
+
+
+def test_wheel_archives_match_hashes_json(tmp_path):
+    mod = _export_module()
+    wheel_dir = tmp_path / "wheels"
+    wheel_dir.mkdir()
+    subprocess.run(
+        [sys.executable, "-m", "pip", "wheel", ".", "--no-deps", "-w", str(wheel_dir)],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    wheel = next(wheel_dir.glob("open_fdd-*.whl"))
+    committed = json.loads((BUNDLE_DIR / "hashes.json").read_bytes())["files"]
+    with zipfile.ZipFile(wheel) as zf:
+        for name in mod.PAYLOAD_FILES:
+            entry = f"open_fdd/data/integration_reference/{name}"
+            assert entry in zf.namelist(), entry
+            data = zf.read(entry)
+            assert hashlib.sha256(data).hexdigest() == committed[name]
 
 
 def test_reference_bundle_matches_generator():
@@ -31,13 +100,7 @@ def test_bind_layer_covers_non_null_history_cells():
     wx_keys = {p["point_key"] for p in points if p.get("equipment_id") == manifest().get("weather_equipment_id", "site-weather")}
     assert "site-weather/weather_service_air_temperature" in wx_keys
     # Round trip through the export script (equipment history + site weather bind).
-    import importlib.util
-
-    export_path = __import__("pathlib").Path(__file__).resolve().parents[1] / "scripts/nf/export_integration_reference.py"
-    spec = importlib.util.spec_from_file_location("export_ir", export_path)
-    mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(mod)
+    mod = _export_module()
     files = mod.build_bundle()
     exp_points = files["points.json"]["points"]
     exp_samples = []

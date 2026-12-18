@@ -67,10 +67,18 @@ def _append_weather_bind(
             samples.append((site_id, point_key, ts_ms, float(value)))
 
 
+PAYLOAD_FILES = ("manifest.json", "canonical.json", "points.json", "samples.json", "golden.json")
+
+
+def serialize_payload(obj: object) -> bytes:
+    """Canonical UTF-8 payload bytes (LF line endings) for hashing and wheel archives."""
+    return (json.dumps(obj, sort_keys=True, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
+
+
 def _write(path: Path, obj: object) -> bytes:
-    text = json.dumps(obj, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
-    path.write_text(text, encoding="utf-8")
-    return text.encode("utf-8")
+    data = serialize_payload(obj)
+    path.write_bytes(data)
+    return data
 
 
 def _sha(data: bytes) -> str:
@@ -113,41 +121,49 @@ def build_bundle() -> dict[str, object]:
     }
 
 
-def write_bundle(files: dict[str, object]) -> dict[str, str]:
-    OUT.mkdir(parents=True, exist_ok=True)
-    hashes = {name: _sha(_write(OUT / name, obj)) for name, obj in files.items()}
-    _write(OUT / "hashes.json", {"files": hashes})
+def payload_hashes(files: dict[str, object]) -> dict[str, str]:
+    return {name: _sha(serialize_payload(files[name])) for name in PAYLOAD_FILES}
+
+
+def write_bundle(files: dict[str, object], out_dir: Path = OUT) -> dict[str, str]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    hashes = {name: _sha(_write(out_dir / name, files[name])) for name in PAYLOAD_FILES}
+    _write(out_dir / "hashes.json", {"files": hashes})
     return hashes
+
+
+def verify_bundle_integrity(out_dir: Path = OUT) -> list[str]:
+    """Return stale payload names (empty list = on-disk bytes match a fresh ``build_bundle()``)."""
+    if not (out_dir / "hashes.json").is_file():
+        return ["hashes.json"]
+    committed = json.loads((out_dir / "hashes.json").read_bytes().decode("utf-8"))["files"]
+    fresh_hashes = payload_hashes(build_bundle())
+    stale: list[str] = []
+    for name, digest in fresh_hashes.items():
+        path = out_dir / name
+        if not path.is_file():
+            stale.append(name)
+            continue
+        on_disk = path.read_bytes()
+        if _sha(on_disk) != digest:
+            stale.append(name)
+        elif committed.get(name) != digest:
+            stale.append(f"{name} (hashes.json)")
+    return stale
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="fail when committed bundle bytes are stale")
     args = ap.parse_args()
-    fresh_files = build_bundle()
-    fresh_hashes = {name: _sha(json.dumps(obj, sort_keys=True, indent=2, ensure_ascii=True).encode() + b"\n")
-                    for name, obj in fresh_files.items()}
     if args.check:
-        if not (OUT / "hashes.json").is_file():
-            print("integration reference bundle missing; run export_integration_reference.py", file=sys.stderr)
-            return 1
-        committed = json.loads((OUT / "hashes.json").read_text(encoding="utf-8"))["files"]
-        stale: list[str] = []
-        for name, digest in fresh_hashes.items():
-            path = OUT / name
-            if not path.is_file():
-                stale.append(name)
-                continue
-            if _sha(path.read_bytes()) != digest:
-                stale.append(name)
-            elif committed.get(name) != digest:
-                stale.append(f"{name} (hashes.json)")
+        stale = verify_bundle_integrity(OUT)
         if stale:
             print("integration reference bundle is stale: " + ", ".join(stale), file=sys.stderr)
             return 1
         print("integration reference bundle is up to date")
         return 0
-    write_bundle(fresh_files)
+    write_bundle(build_bundle(), OUT)
     print(f"wrote integration reference bundle under {OUT}")
     return 0
 

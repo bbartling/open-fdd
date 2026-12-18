@@ -26,6 +26,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 ### Integration
 
 - **Engine-neutral reference bundle (5.1.2 seed).** Generic synthetic package under `open_fdd/data/integration_reference/`
+  (LF-stable `write_bytes` export, `.gitattributes`, wheel/on-disk hash tests);
   (bind layer + scratch dataset + directed pandas golden rows). Python helpers in `open_fdd.integration`, export script
   `scripts/nf/export_integration_reference.py`, gate `tests/test_integration_reference.py`, and published
   [Integration contract](docs/integration-contract.md).

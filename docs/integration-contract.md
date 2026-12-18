@@ -69,6 +69,6 @@ Version 5.2.0 will extend this seed with consumer SHACL, Turtle site models, and
 ## Related docs
 
 - Units and roles: [Data model](modeling.html)
-- SQL setup outside NF: [Borrowing SQL](rules/borrowing-sql.html)
+- Standalone SQL setup: [Borrowing SQL](rules/borrowing-sql.html)
 - Parity API and adapters: [Parity harness](rules/parity-harness.html)
 - Agent data contract (includes parity expectations): `openfdd_agent_spec/DATA_CONTRACT.md` in the repository
