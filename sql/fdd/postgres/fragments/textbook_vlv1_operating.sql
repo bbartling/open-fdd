@@ -5,11 +5,12 @@ h AS (
     operating_status,
     equipment_id,
     timestamp_utc,
-    discharge_air_temperature, discharge_air_temperature_setpoint, mixed_air_temperature,
+    discharge_air_temperature AS sat,
+    discharge_air_temperature_setpoint AS sat_sp,
+    mixed_air_temperature AS mat,
     cooling_valve_position_command AS clg,
     supply_fan_command,
     supply_fan_operating_status,
     {{> fan_on_else_null}} AS fan_on
-
   FROM history
 )

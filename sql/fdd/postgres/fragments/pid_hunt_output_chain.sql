@@ -91,26 +91,4 @@ win AS (
       ROWS BETWEEN {{WINDOW_ROWS_PRECEDING}} PRECEDING AND CURRENT ROW
     ) AS reversals
   FROM steps
-),
-per_out AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    CAST(CASE
-      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
-      WHEN COALESCE(fan_on, 0) = 0 THEN 0
-      WHEN mode_known = 0 THEN 0
-      WHEN loop_on IS NOT NULL AND loop_on <= 0.05 THEN 0
-      WHEN out_pct IS NULL THEN 0
-      WHEN n_samples < CAST(CEIL({{WINDOW_ROWS}} * {{MINIMUM_COVERAGE_PCT}} / 100.0) AS INT) THEN 0
-      WHEN span < {{MINIMUM_SPAN_PCT}} THEN 0
-      WHEN tv < {{TOTAL_VARIATION_FAULT_PCT}} THEN 0
-      WHEN span <= 0 THEN 0
-      WHEN (tv / (2.0 * NULLIF(span, 0))) < {{MINIMUM_EQUIVALENT_CYCLES}} THEN 0
-      WHEN reversals < {{MINIMUM_REVERSALS}} THEN 0
-      ELSE 1
-    END AS INT) AS raw_fault,
-    mode_known
-  FROM win
-  LEFT JOIN history USING (equipment_id, timestamp_utc)
 )

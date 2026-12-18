@@ -3,7 +3,7 @@ elapsed_hold AS (
   SELECT
     stepped.*,
     CASE
-      WHEN stepped.mode_known = 0 THEN 0.0   -- #1922: an unknown operating mode is not covered time
+      WHEN stepped.mode_known = 0 THEN 0.0
       WHEN stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
