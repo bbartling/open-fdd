@@ -9,7 +9,7 @@ base AS (
       WHEN weather_service_air_temperature >= {{ECON7_DB_MIN}} AND weather_service_air_temperature < {{ECON7_DB_MAX}}
        AND weather_service_air_dew_point_temperature < {{ECON7_DP_MAX}} AND cooling_demand = 1 AND oa_d < {{ECON7_DAMPER_MIN}} THEN 1
       ELSE 0 END AS INT) AS raw_fault,
-    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+    {{> textbook_proof_active_fan}}
   FROM started
 ),
 {{> elapsed_hold}},

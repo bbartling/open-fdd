@@ -8,7 +8,7 @@ base AS (
        AND CAST(outdoor_air_intake_temperature AS DOUBLE PRECISION) > {{ECON2_OAT_HI}}
        AND CAST(outdoor_air_intake_damper_position_command AS DOUBLE PRECISION) > {{ECON2_DAMPER}}
       THEN 1 ELSE 0 END AS INT) AS raw_fault,
-    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
+    {{> textbook_proof_active_status}}
   FROM history
 ),
 {{> elapsed_hold}},
