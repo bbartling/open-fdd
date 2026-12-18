@@ -84,6 +84,6 @@ def sql_normalized_tokens(lines: list[str]) -> list[str]:
 
     text = " ".join(ln.strip() for ln in lines)
     return _re.findall(
-        r"\{\{[^}]+\}\}|[A-Za-z_][A-Za-z0-9_]*|'(?:[^']|'')*'|-?\d+(?:\.\d+)?|<>|<=|>=|!=|==|[(),.*;=<>+\-/]|%|\|\||&&",
+        r"\{\{[^}]+\}\}|::|[A-Za-z_][A-Za-z0-9_]*|'(?:[^']|'')*'|-?\d+(?:\.\d+)?|<>|<=|>=|!=|==|[(),.*;=<>+\-/]|%|\|\||&&",
         text,
     )

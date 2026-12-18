@@ -4,12 +4,14 @@
 Run once when release parity semantics change intentionally:
   python3 scripts/gen_textbook_pilot_fixtures.py
   python3 scripts/gen_textbook_pilot_fixtures.py --sha 892f7df0  # pin metadata only; faults from checkout
-  python3 scripts/gen_textbook_pilot_fixtures.py --sha 892f7df0 --faults-from-git
+  python3 scripts/gen_textbook_pilot_fixtures.py --sha 4ad5a4f5 --faults-from-git
 
-``--sha`` names the release commit recorded in the fixture (defaults to ``release/5.1.2``).
-By default fault expanded lines come from the working tree (textbook templates on the branch).
-With ``--faults-from-git``, rules and fragments are read only from that SHA (monolithic-era tree).
-Writes ``tests/fixtures/textbook_pilot_expanded_lines.json``.
+``--sha`` names the release commit recorded in checkout-fixture metadata (defaults to
+``release/5.1.2``). Default output pins **checkout** expanded fault lines (what
+``test_pilot_expanded_sql_matches_pinned_baseline`` compares exactly).
+
+``--faults-from-git`` writes a **separate** release capture file only (never overwrites the
+checkout baseline): ``tests/fixtures/textbook_pilot_release_at_sha_expanded_lines.json``.
 """
 from __future__ import annotations
 
@@ -31,7 +33,10 @@ from scripts.textbook_fixture_expand import (  # noqa: E402
 )
 
 RELEASE_REF = "release/5.1.2"
-OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
+CHECKOUT_OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
+RELEASE_CAPTURE_OUT = (
+    ROOT / "tests" / "fixtures" / "textbook_pilot_release_at_sha_expanded_lines.json"
+)
 
 FAULT = (
     "econ1_stuck_closed.sql",
@@ -193,34 +198,38 @@ def main() -> None:
     parser.add_argument(
         "--sha",
         metavar="REF",
-        help=f"Git ref for fixture metadata and git-only reads (default: {RELEASE_REF})",
+        help=f"Git ref for release_sha metadata (default: {RELEASE_REF})",
     )
     parser.add_argument(
         "--faults-from-git",
         action="store_true",
-        help="Expand fault rules from rules+fragments at --sha instead of the working tree",
+        help="Write release-at-SHA fault expansion to the separate release capture fixture only",
     )
     args = parser.parse_args()
     release_ref, sha = _resolve_sha(args.sha)
-    doc = {
-        "release_ref": release_ref if args.sha else RELEASE_REF,
-        "release_sha": sha,
-        "fault": {},
-        "analytics": {},
-    }
-    fault_lines = _fault_lines_from_git if args.faults_from_git else _fault_lines_from_checkout
-    for rule in FAULT:
-        if args.faults_from_git:
-            doc["fault"][rule] = fault_lines(rule, sha)
-        else:
-            doc["fault"][rule] = fault_lines(rule)
-    for name in ANALYTICS:
-        # Analytics pilots are authored on the branch; pin expanded output from the checkout.
-        src = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
-        doc["analytics"][name] = _analytics_lines(name, src, sha)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)}")
+
+    if args.faults_from_git:
+        doc = {
+            "release_ref": release_ref if args.sha else RELEASE_REF,
+            "release_sha": sha,
+            "fault": {rule: _fault_lines_from_git(rule, sha) for rule in FAULT},
+        }
+        out_path = RELEASE_CAPTURE_OUT
+    else:
+        doc = {
+            "release_ref": release_ref if args.sha else RELEASE_REF,
+            "release_sha": sha,
+            "fault": {rule: _fault_lines_from_checkout(rule) for rule in FAULT},
+            "analytics": {},
+        }
+        for name in ANALYTICS:
+            src = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
+            doc["analytics"][name] = _analytics_lines(name, src, sha)
+        out_path = CHECKOUT_OUT
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {out_path.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
