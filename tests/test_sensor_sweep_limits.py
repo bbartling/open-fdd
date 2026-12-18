@@ -53,10 +53,13 @@ def test_every_allowlisted_role_has_a_limits_entry_with_a_quantity():
 def test_default_render_keeps_the_legacy_sql_literals():
     """The default rendering is the 5.0.12 SQL: same center/half-width, deltas and humidity tolerances."""
     rng = render_rule.render("SV-RANGE")
-    assert "(sensor_role = 'outdoor_air_intake_temperature' AND (value < (1.666667 - 52.777778 * 1) OR value > (1.666667 + 52.777778 * 1)))" in rng
-    assert "(sensor_role = 'discharge_air_static_pressure' AND (value < (870.94 - 1119.78 * 1)" in rng
+    assert "WHEN sensor_role = 'outdoor_air_intake_temperature' THEN (1.666667 - 52.777778 * 1)" in rng
+    assert "value < low_limit OR value > high_limit" in rng
+    assert "WHEN sensor_role = 'discharge_air_static_pressure' THEN (870.94 - 1119.78 * 1)" in rng
     assert "{{" not in rng
-    assert "ABS(value - previous_value) > 20.0 * 1" in render_rule.render("SV-SPIKE")
+    spk = render_rule.render("SV-SPIKE")
+    assert "THEN 20.0 * 1" in spk or "THEN 20.0" in spk
+    assert "ABS(value - previous_value) > spike_limit * 1" in spk
     assert "CASE WHEN sensor_role IN ('outdoor_air_intake_relative_humidity','return_air_relative_humidity','zone_air_relative_humidity','mixed_air_relative_humidity','discharge_air_relative_humidity') THEN 0.1 ELSE 0.055556 END" in render_rule.render("SV-FLATLINE")
     stale = render_rule.render("SV-STALE")   # #1673: missing data only, no per-role value tolerance
     assert "dt_seconds > 1800" in stale and "STALE_TOL" not in stale and "0.027778" not in stale
@@ -158,10 +161,10 @@ def test_override_changes_the_rendered_sql_and_the_pandas_result_identically():
 
     default_sql, override_sql = render_rule.render("SV-RANGE"), render_rule.render("SV-RANGE", role_limits=limits)
     assert default_sql != override_sql
-    assert "(sensor_role = 'zone_air_temperature' AND (value < (16.0 - 6.0 * 1) OR value > (16.0 + 6.0 * 1)))" in override_sql
-    assert "(sensor_role = 'zone_air_temperature' AND (value < (21.111111 - 16.666667" in default_sql
+    assert "WHEN sensor_role = 'zone_air_temperature' THEN (16.0 - 6.0 * 1)" in override_sql
+    assert "WHEN sensor_role = 'zone_air_temperature' THEN (21.111111 - 16.666667" in default_sql
     # roles that were not overridden render exactly as before
-    assert "(sensor_role = 'return_air_temperature' AND (value < (21.111111 - 16.666667" in override_sql
+    assert "WHEN sensor_role = 'return_air_temperature' THEN (21.111111 - 16.666667" in override_sql
 
     values = [20.0] * 12 + [23.0] * 12 + [20.0] * 12  # 23 degC is inside the default band, outside the override
     assert _range_hours(_frame("zone_air_temperature", values, "degC"), "zone_air_temperature") == 0.0
@@ -178,8 +181,10 @@ def test_per_role_tolerance_and_spike_overrides_render_and_apply():
     assert "WHEN sensor_role IN ('zone_air_temperature') THEN 0.2" in flat and "THEN 0.1" in flat and "ELSE 0.055556 END" in flat
     # #1673: stale_tol is retired (kept readable in the limits file); SV-STALE is missing data only and ignores it
     assert render_rule.render("SV-STALE", role_limits=limits) == render_rule.render("SV-STALE")
-    assert "(sensor_role = 'zone_air_temperature' AND previous_value IS NOT NULL" in render_rule.render("SV-SPIKE", role_limits=limits)
-    assert "ABS(value - previous_value) > 2.5 * 1" in render_rule.render("SV-SPIKE", role_limits=limits)
+    spike = render_rule.render("SV-SPIKE", role_limits=limits)
+    assert "WHEN sensor_role = 'zone_air_temperature' THEN 2.5 * 1" in spike
+    assert "previous_value IS NOT NULL" in spike
+    assert "ABS(value - previous_value) > spike_limit * 1" in spike
     assert "WHEN sensor_role = 'outdoor_air_intake_temperature' THEN (1.5 * 100 / 100.0)" in render_rule.render("SV-RATE", role_limits=limits)
     # pandas reads the same numbers
     assert cat.flatline_tolerance_for_role("zone_air_temperature", 0.055556, limits) == 0.2
