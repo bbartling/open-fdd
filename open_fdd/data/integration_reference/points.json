@@ -1899,6 +1899,39 @@
       "si_unit": "Pa",
       "site_id": "ref-site",
       "unit": "Pa"
+    },
+    {
+      "binding_scope": "weather",
+      "equipment_id": "site-weather",
+      "kind": "numeric",
+      "point_key": "site-weather/outdoor_air_intake_temperature",
+      "role": "outdoor_air_intake_temperature",
+      "scale": "DEG_C",
+      "si_unit": "\u00b0C",
+      "site_id": "ref-site",
+      "unit": "\u00b0C"
+    },
+    {
+      "binding_scope": "weather",
+      "equipment_id": "site-weather",
+      "kind": "numeric",
+      "point_key": "site-weather/weather_service_air_temperature",
+      "role": "weather_service_air_temperature",
+      "scale": "DEG_C",
+      "si_unit": "\u00b0C",
+      "site_id": "ref-site",
+      "unit": "\u00b0C"
+    },
+    {
+      "binding_scope": "weather",
+      "equipment_id": "site-weather",
+      "kind": "numeric",
+      "point_key": "site-weather/weather_service_air_dew_point_temperature",
+      "role": "weather_service_air_dew_point_temperature",
+      "scale": "DEG_C",
+      "si_unit": "\u00b0C",
+      "site_id": "ref-site",
+      "unit": "\u00b0C"
     }
   ],
   "site_id": "ref-site"

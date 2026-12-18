@@ -36,7 +36,7 @@ The wheel ships a 100% synthetic reference package under `open_fdd/data/integrat
 | File | Role |
 |---|---|
 | `manifest.json` | Bundle version, generator seed (`0`, two air handlers, one day, `basic` profile), directed golden rule ids |
-| `points.json`, `samples.json` | Bind layer: point metadata and SI samples (`site_id` `ref-site`; samples are columnar by `point_key`) |
+| `points.json`, `samples.json` | Bind layer: equipment history from `to_core_rows` plus site-level weather sidecar points (`site-weather/*`); columnar samples by `point_key` |
 | `canonical.json` | Scratch-ready wide history, weather, and model after binding |
 | `golden.json` | Pandas oracle rows for `FC1`, `ECON-1`, `MECH-OAT-1`, and `HW-OAT-1` |
 | `hashes.json` | SHA-256 of each file (CI `--check`) |

@@ -13,5 +13,6 @@
   "input_contract_version": 3,
   "profile": "basic",
   "seed": 0,
-  "site_id": "ref-site"
+  "site_id": "ref-site",
+  "weather_equipment_id": "site-weather"
 }

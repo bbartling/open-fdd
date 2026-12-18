@@ -27,10 +27,25 @@ def test_bind_layer_covers_non_null_history_cells():
     assert len(points) > 0 and len(samples) > 0
     # Every bound point belongs to the generic reference site.
     assert {p["site_id"] for p in points} == {manifest()["site_id"]}
-    # Round trip through the parity generator's bind view is identical on disk.
-    gen_points, gen_samples = ds.to_core_rows(manifest()["site_id"])
-    assert json.dumps(points, sort_keys=True) == json.dumps(gen_points, sort_keys=True)
-    assert samples == list(gen_samples)
+    assert any(p.get("binding_scope") == "weather" for p in points)
+    wx_keys = {p["point_key"] for p in points if p.get("equipment_id") == manifest().get("weather_equipment_id", "site-weather")}
+    assert "site-weather/weather_service_air_temperature" in wx_keys
+    # Round trip through the export script (equipment history + site weather bind).
+    import importlib.util
+
+    export_path = __import__("pathlib").Path(__file__).resolve().parents[1] / "scripts/nf/export_integration_reference.py"
+    spec = importlib.util.spec_from_file_location("export_ir", export_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    files = mod.build_bundle()
+    exp_points = files["points.json"]["points"]
+    exp_samples = []
+    for point_key, block in files["samples.json"]["series"].items():
+        for ts_ms, value in zip(block["ts_ms"], block["value"]):
+            exp_samples.append((block["site_id"], point_key, ts_ms, value))
+    assert json.dumps(points, sort_keys=True) == json.dumps(exp_points, sort_keys=True)
+    assert samples == sorted(exp_samples, key=lambda r: (r[1], r[2]))
 
 
 def test_golden_matches_pandas_reference():

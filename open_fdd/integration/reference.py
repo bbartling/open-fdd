@@ -29,6 +29,7 @@ def bind_layer() -> tuple[list[dict], list[tuple[str, str, int, float]]]:
         site_id = block["site_id"]
         for ts_ms, value in zip(block["ts_ms"], block["value"]):
             out.append((site_id, point_key, ts_ms, value))
+    out.sort(key=lambda r: (r[1], r[2]))
     return points, out
 
 
