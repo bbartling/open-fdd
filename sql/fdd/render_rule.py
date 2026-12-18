@@ -128,6 +128,19 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_chw_noload_operating.sql',
     f'{FRAGMENTS_REL}/textbook_chw_noload_confirm.sql',
     f'{FRAGMENTS_REL}/output_chw_noload.sql',
+    f'{FRAGMENTS_REL}/textbook_fan_runtime_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_fault_elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_vlv1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vlv1_base.sql',
+    f'{FRAGMENTS_REL}/textbook_pid_hunt_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_pid_hunt_elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_pid_hunt_hours.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_clip_round_flags.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_copy_assessment.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_mix_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_clip_base.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_copy_base.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_mix_base.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

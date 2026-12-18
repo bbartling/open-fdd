@@ -20,6 +20,13 @@ PILOT_RULES = (
     "econ1_stuck_closed.sql",
     "fc7_sat_low_heating.sql",
     "chw1_low_dt.sql",
+    "fan_runtime_hours.sql",
+    "fault_elapsed_hours.sql",
+    "pid_hunt_1.sql",
+    "vlv1_clg_valve_leak.sql",
+    "xs_clip.sql",
+    "xs_copy.sql",
+    "xs_mix.sql",
 )
 PILOT_ANALYTICS = (
     "zone_satisfied_fraction.sql",

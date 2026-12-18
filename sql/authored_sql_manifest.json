@@ -28,8 +28,6 @@
       "ECON-5": 58,
       "ECON-6": 61,
       "ECON-7": 29,
-      "FAN-RUNTIME-HOURS": 35,
-      "FAULT-ELAPSED-HOURS": 42,
       "FC1": 45,
       "FC10": 47,
       "FC11": 47,
@@ -53,7 +51,6 @@
       "MECH-OAT-1": 37,
       "OA-1": 79,
       "OAT-METEO": 61,
-      "PID-HUNT-1": 84,
       "RESET-1": 45,
       "SCHED-1": 39,
       "SCHED-247": 140,
@@ -77,11 +74,7 @@
       "VAV-AHU-LEAVE": 57,
       "VAV-REHEAT": 59,
       "VAV-REHEAT-LEAK": 46,
-      "VLV-1": 40,
       "WX-1": 39,
-      "XS-CLIP": 38,
-      "XS-COPY": 31,
-      "XS-MIX": 27,
       "ZONE-CO2-HI": 58,
       "ZONE-COMFORT-PCT": 35,
       "ZONE-RH": 83,
@@ -256,12 +249,6 @@
       "OAT-METEO": [
         "oat_meteo_fault.sql:5: issue citation in authored SQL comment: -- Plumbing: postgres/fragments/oat_meteo_*.sql and wx_oa_asof.sql (#1949 shared point_id)."
       ],
-      "PID-HUNT-1": [
-        "pid_hunt_1.sql:25: issue citation in authored SQL comment: -- #1922: the control-loop gate also needs the operating mode on, with a missing sample carried or unknown; see mode_asof.",
-        "pid_hunt_1.sql:40: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "pid_hunt_1.sql:53: issue citation in authored SQL comment: -- #1922: an unknown operating mode is not covered time",
-        "pid_hunt_1.sql:82: line length 290 > 240"
-      ],
       "RESET-1": [
         "reset1_sat_oa_reset.sql:37: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
         "reset1_sat_oa_reset.sql:5: issue citation in authored SQL comment: -- #1998: a constant SAT SP (expanding max\u2212min \u2264 RESET_ERR) is \"no reset implemented\", not a"
@@ -331,9 +318,6 @@
         "vav_reheat_leak.sql:38: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
         "vav_reheat_leak.sql:8: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0).",
         "vav_reheat_leak.sql:9: truncation marker in authored SQL comment"
-      ],
-      "VLV-1": [
-        "vlv1_clg_valve_leak.sql:32: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
       ],
       "ZONE-CO2-HI": [
         "zone_co2_hi.sql:6: issue citation in authored SQL comment: -- is NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and covered_hours 0, never a"
