@@ -288,50 +288,6 @@ def test_results_layout_merges_consecutive_fault_windows():
     assert rules.loc["RULE-A", "fires_on_share"] == 1.0
 
 
-def test_results_layout_keeps_latest_rule_hash_per_window():
-    """Pack upgrades can leave two fdd.rule_result rows for one logical window; screen once."""
-    ws = pd.Timestamp("2026-03-01", tz="UTC")
-    we = ws + pd.Timedelta(days=1)
-    rows = pd.DataFrame(
-        [
-            {
-                "site_id": "S",
-                "equipment_id": "AHU-1",
-                "rule_id": "FC1",
-                "subject_key": "",
-                "window_start": ws,
-                "window_end": we,
-                "status": "FAULT",
-                "fault_hours": 5.0,
-                "covered_hours": 24.0,
-                "rule_hash": "old_pack",
-                "config_hash": "cfg_a",
-                "created_at": "2026-03-01T10:00:00+00:00",
-            },
-            {
-                "site_id": "S",
-                "equipment_id": "AHU-1",
-                "rule_id": "FC1",
-                "subject_key": "",
-                "window_start": ws,
-                "window_end": we,
-                "status": "FAULT",
-                "fault_hours": 8.0,
-                "covered_hours": 24.0,
-                "rule_hash": "new_pack",
-                "config_hash": "cfg_a",
-                "created_at": "2026-03-02T10:00:00+00:00",
-            },
-        ]
-    )
-    res = screen(results=rows)
-    ep = res["episodes"]
-    assert len(ep) == 1
-    assert ep.iloc[0]["fault_h"] == pytest.approx(8.0)
-    rules = res["rules"].set_index("rule_id")
-    assert rules.loc["FC1", "n_flagged"] == 1
-
-
 def test_all_clear_cli_writes_report(tmp_path):
     df = _results_rows()
     df["status"] = "PASS"

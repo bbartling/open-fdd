@@ -147,22 +147,9 @@ def frame_to_sqlite(flags: pd.DataFrame | None = None, results: pd.DataFrame | N
             raise ValueError(f"results is missing columns: {sorted(missing)}")
         df = results.copy()
         df["window_start"], df["window_end"] = _iso(df["window_start"]), _iso(df["window_end"])
-        if "created_at" in df.columns:
-            df["created_at"] = _iso(df["created_at"])
-        opt = {
-            c: (c if c in df.columns else "")
-            for c in (
-                "site_id",
-                "subject_key",
-                "fault_hours",
-                "covered_hours",
-                "rule_hash",
-                "config_hash",
-                "created_at",
-            )
-        }
-        keep = ["equipment_id", "rule_id", "window_start", "window_end", "status", *[c for c in opt.values() if c]]
-        df[keep].to_sql("rule_result", conn, index=False)
+        opt = {c: (c if c in df.columns else "") for c in ("site_id", "subject_key", "fault_hours", "covered_hours")}
+        df[["equipment_id", "rule_id", "window_start", "window_end", "status", *[c for c in opt.values() if c]]].to_sql(
+            "rule_result", conn, index=False)
         return conn, SourceMap(table="rule_result", columns=opt)
     raise ValueError("pass flags or results")
 
