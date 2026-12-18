@@ -4,7 +4,7 @@ base AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
       WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1
-       AND htg >= {{VALVE_OPEN}} AND clg <= 5.0 AND zone_air_temperature - discharge_air_temperature >= 0.0
+       AND htg >= {{VALVE_OPEN}} AND discharge_air_temperature - zone_air_temperature < {{COIL_DELTA}}
       THEN 1 ELSE 0 END AS INT) AS raw_fault
   FROM normalized
 ),
