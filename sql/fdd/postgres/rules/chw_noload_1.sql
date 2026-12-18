@@ -1,44 +1,5 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- chw_noload_1.sql — Chiller running with no building load
--- When both zone and AHU load-satisfied flags are null, emit
--- SKIPPED_MISSING_ROLES (do not PASS 0 h). Prefer load_satisfaction
--- enrichment pandas uses when those columns are mapped.
-WITH h AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    chiller_operating_status,
-    chiller_command,
-    chilled_water_pump_operating_status,
-    chilled_water_pump_command AS pump_cmd,
-    zone_load_satisfied_status,
-    air_handling_unit_load_satisfied_status,
-    CASE
-      WHEN zone_load_satisfied_status IS NOT NULL
-        OR air_handling_unit_load_satisfied_status IS NOT NULL THEN 1
-      ELSE 0
-    END AS sat_present,
-    COALESCE(zone_load_satisfied_status, air_handling_unit_load_satisfied_status) AS load_sat
-  FROM history
-),
-proof AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    sat_present,
-    load_sat,
-    CASE
-      WHEN chiller_operating_status IS NULL AND chiller_command IS NULL
-           AND chilled_water_pump_operating_status IS NULL AND pump_cmd IS NULL THEN NULL
-      WHEN COALESCE(chiller_operating_status, 0) > 0.05 THEN 1
-      WHEN COALESCE(chiller_command, 0) > 0.05 THEN 1
-      WHEN COALESCE(chilled_water_pump_operating_status, 0) > 0.05 THEN 1
-      WHEN COALESCE(pump_cmd, 0) > 0.05 THEN 1
-      ELSE 0
-    END AS running
-  FROM h
-),
+-- CHW-NOLOAD-1: Chiller running with no building load
+WITH {{> textbook_chw_noload_operating}},
 base AS (
   SELECT
     equipment_id,
@@ -52,25 +13,5 @@ base AS (
     END AS INT) AS raw_fault
   FROM proof
 ),
-{{> elapsed_hold}},
-{{> confirm_streak}},
-final AS (
-  SELECT
-    equipment_id,
-    held_seconds,
-    sat_present,
-    CASE WHEN raw_fault = 1 AND streak_elapsed >= {{CONFIRM_SECONDS}} THEN 1 ELSE 0 END AS confirmed
-  FROM ranked
-)
-SELECT
-  equipment_id,
-  SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / 3600.0 AS fault_hours,
-  SUM(held_seconds) / 3600.0 AS covered_hours,
-  100.0 * SUM(CASE WHEN confirmed = 1 THEN held_seconds ELSE 0.0 END) / NULLIF(SUM(held_seconds), 0.0) AS fault_pct,
-  CASE
-    WHEN MAX(sat_present) = 0 THEN 'SKIPPED_MISSING_ROLES'
-    WHEN SUM(confirmed) > 0 THEN 'FAULT'
-    ELSE 'PASS'
-  END AS status
-FROM final
-GROUP BY equipment_id;
+{{> textbook_chw_noload_confirm}}
+{{> output_chw_noload}}
