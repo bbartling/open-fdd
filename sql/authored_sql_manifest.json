@@ -4,19 +4,11 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-<<<<<<< HEAD
-  "compliant_count": 20,
-  "compliant_lines_count": 20,
+  "compliant_count": 34,
+  "compliant_lines_count": 34,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 12,
-=======
-  "compliant_count": 30,
-  "compliant_lines_count": 30,
-  "fdd": {
-    "rule_count": 92,
-    "compliant_count": 22,
->>>>>>> 877f537f (5.1.2: textbook SQL for misc/util plant and schedule rules (#2107))
+    "compliant_count": 26,
     "pending_lines": {
       "AHU-CLG-VLV-POS": 26,
       "AHU-DUCTHI": 36,
