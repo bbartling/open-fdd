@@ -887,12 +887,8 @@ def run_cli(args: argparse.Namespace) -> int:
         try:
             schema = "" if engine == "sqlite" else "fdd."
             default_table = f"{schema}rule_result" if args.layout == "results" else "fault_flags"
-            col_map = _kv(args.map)
-            if args.layout == "results":
-                for rev_col in ("rule_hash", "config_hash", "created_at"):
-                    col_map.setdefault(rev_col, rev_col)
             src = SourceMap(
-                layout=args.layout, table=args.table or default_table, columns=col_map,
+                layout=args.layout, table=args.table or default_table, columns=_kv(args.map),
                 fault_status=tuple(s.strip() for s in args.fault_status.split(",") if s.strip()),
                 pass_status=tuple(s.strip() for s in args.pass_status.split(",") if s.strip()),
                 site_id=args.site, since=args.since, until=args.until,
