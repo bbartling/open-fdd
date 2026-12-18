@@ -1,8 +1,8 @@
 -- PID hunt: unpivot control outputs through per-output fault test ({{> pid_hunt_output_chain}}).
 -- Requires hb CTE and history for per_out join.
 ho AS (
-  -- One series per bound control output (#1913): each is scored on its own and the results are ORed below, as pandas does.
-  -- The outputs are the analog (PERCENT-scale) command roles of the roles contract (#1954). Boolean start/stop commands (fan, pump)
+  -- One series per bound control output: each is scored on its own and the results are ORed below, as pandas does.
+  -- The outputs are the analog (PERCENT-scale) command roles of the roles contract. Boolean start/stop commands (fan, pump)
   -- cannot hunt and are not outputs; pandas takes the same list (CONTROL_OUTPUT_ROLES).
   SELECT equipment_id, timestamp_utc, 1 AS out_id, outdoor_air_intake_damper_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
   SELECT equipment_id, timestamp_utc, 2 AS out_id, cooling_valve_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
@@ -30,7 +30,7 @@ deltas AS (
 ),
 dirs AS (
   -- A move is a delta of at least the deadband. Code = row number * 2 + 1 for an up move, * 2 for a down move; flat and unknown
-  -- samples carry no code (#1940).
+  -- samples carry no code.
   SELECT
     *,
     CASE

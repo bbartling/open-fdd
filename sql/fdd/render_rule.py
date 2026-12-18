@@ -108,6 +108,7 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/xs_assessed_hours_output.sql',
     f'{FRAGMENTS_REL}/xs_clip_fan_gated_values.sql',
     f'{FRAGMENTS_REL}/xs_clip_top_flags.sql',
+    f'{FRAGMENTS_REL}/xs_clip_signal_stats.sql',
     f'{FRAGMENTS_REL}/xs_mix_inputs.sql',
     f'{FRAGMENTS_REL}/xs_mix_streak_final.sql',
     f'{FRAGMENTS_REL}/xs_mix_runproof_output.sql',
@@ -164,7 +165,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_pid_hunt_hours.sql',
     f'{FRAGMENTS_REL}/textbook_xs_copy_assessment.sql',
     f'{FRAGMENTS_REL}/textbook_xs_mix_operating.sql',
-    f'{FRAGMENTS_REL}/textbook_xs_clip_round_flags.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

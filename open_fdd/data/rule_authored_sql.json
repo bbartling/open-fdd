@@ -343,7 +343,7 @@
   },
   "XS-CLIP": {
    "file": "xs_clip.sql",
-   "sql": "-- XS-CLIP: CO2, static, and flow clipped at round full-scale steps.\nWITH {{> xs_clip_fan_gated_values}},\n{{> xs_clip_top_flags}},\n{{> textbook_xs_clip_round_flags}},\nbase AS (\n  SELECT a.equipment_id, a.timestamp_utc, k.assessment,\n    CAST(CASE WHEN k.k1 = 1 AND a.a1 = 1 THEN 1 WHEN k.k2 = 1 AND a.a2 = 1 THEN 1 WHEN k.k3 = 1 AND a.a3 = 1 THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM at_top a\n  JOIN clipped k ON k.equipment_id = a.equipment_id\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> xs_assessed_streak_final}}\n{{> xs_assessed_hours_output}}\n"
+   "sql": "-- XS-CLIP: CO2, static, and flow clipped at round full-scale steps.\nWITH {{> xs_clip_signal_stats}},\nbase AS (\n  SELECT equipment_id, timestamp_utc, assessment,\n    CAST(MAX(CASE\n      WHEN at_peak = 1 AND peak > 0 AND low_value < peak - 0.000001\n        AND ABS(peak - step_size * ROUND(peak / step_size)) <= 0.000001\n        AND 100.0 * n_at_peak >= {{CLIP_SHARE}} * n_valid THEN 1\n      ELSE 0 END) AS INT) AS raw_fault\n  FROM signal_stats\n  GROUP BY equipment_id, timestamp_utc, assessment\n),\n{{> elapsed_hold}}, {{> confirm_streak}}, {{> xs_assessed_streak_final}}\n{{> xs_assessed_hours_output}}\n"
   },
   "XS-COPY": {
    "file": "xs_copy.sql",
