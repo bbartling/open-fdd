@@ -3,7 +3,7 @@ WITH {{> util_bas_raw}},
 {{> util_interval_joined}},
 agg AS (
   SELECT
-  AVG(abs_err) AS mae
+    AVG(ABS(COALESCE(bas_kwh, 0.0) - COALESCE(util_kwh, 0.0))) AS mae
   FROM joined
 )
 SELECT

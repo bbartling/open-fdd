@@ -22,7 +22,8 @@ util AS (
 joined AS (
   SELECT
     b.timestamp_utc,
-    ABS(COALESCE(b.bas_kwh, 0.0) - COALESCE(u.util_kwh, 0.0)) AS abs_err
+    b.bas_kwh,
+    u.util_kwh
   FROM bas b
   INNER JOIN util u ON b.timestamp_utc = u.timestamp_utc
 )

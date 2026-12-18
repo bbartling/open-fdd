@@ -235,7 +235,7 @@
   },
   "RESET-1": {
    "file": "reset1_sat_oa_reset.sql",
-   "sql": "-- RESET-1: SAT setpoint off outdoor-air reset curve\nWITH {{> textbook_reset1_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN discharge_air_temperature_setpoint IS NULL OR outdoor_air_intake_temperature IS NULL THEN 0\n      WHEN sat_sp_span IS NULL OR sat_sp_span <= {{RESET_ERR}} THEN 0\n      WHEN abs(discharge_air_temperature_setpoint - ({{RESET_SAT_AT_REF}} + ({{RESET_SLOPE}} / 100.0) * (outdoor_air_intake_temperature - {{RESET_OAT_REF}}))) > {{RESET_ERR}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM h\n),\n{{> textbook_gated_output}}\n"
+   "sql": "-- RESET-1: SAT setpoint off outdoor-air reset curve\nWITH {{> textbook_reset1_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN sat_sp IS NULL OR oat IS NULL THEN 0\n      WHEN sat_sp_span IS NULL OR sat_sp_span <= {{RESET_ERR}} THEN 0\n      WHEN abs(sat_sp - ({{RESET_SAT_AT_REF}}\n        + ({{RESET_SLOPE}} / 100.0) * (oat - {{RESET_OAT_REF}}))) > {{RESET_ERR}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM h\n),\n{{> textbook_gated_output}}\n"
   },
   "SCHED-1": {
    "file": "sched1_unoccupied_runtime.sql",
@@ -287,7 +287,7 @@
   },
   "UTIL-INTERVAL": {
    "file": "util_interval_fault.sql",
-   "sql": "-- UTIL-INTERVAL: mean |BAS interval kWh \u2212 utility| exceeds UTIL_INTERVAL_MAE\nWITH {{> util_bas_raw}},\n{{> util_interval_joined}},\nagg AS (\n  SELECT\n  AVG(abs_err) AS mae\n  FROM joined\n)\nSELECT\n  '__UTIL_INTERVAL__' AS equipment_id,\n  CASE\n    WHEN (SELECT COUNT(*) FROM util) = 0 THEN 0.0\n    WHEN mae > {{UTIL_INTERVAL_MAE}} THEN 720.0\n    ELSE 0.0\n  END AS fault_hours,\n  NULL::double precision AS covered_hours,\n  NULL::double precision AS fault_pct\nFROM agg;\n"
+   "sql": "-- UTIL-INTERVAL: mean |BAS interval kWh \u2212 utility| exceeds UTIL_INTERVAL_MAE\nWITH {{> util_bas_raw}},\n{{> util_interval_joined}},\nagg AS (\n  SELECT\n    AVG(ABS(COALESCE(bas_kwh, 0.0) - COALESCE(util_kwh, 0.0))) AS mae\n  FROM joined\n)\nSELECT\n  '__UTIL_INTERVAL__' AS equipment_id,\n  CASE\n    WHEN (SELECT COUNT(*) FROM util) = 0 THEN 0.0\n    WHEN mae > {{UTIL_INTERVAL_MAE}} THEN 720.0\n    ELSE 0.0\n  END AS fault_hours,\n  NULL::double precision AS covered_hours,\n  NULL::double precision AS fault_pct\nFROM agg;\n"
   },
   "UTIL-MONTHLY": {
    "file": "util_monthly_fault.sql",

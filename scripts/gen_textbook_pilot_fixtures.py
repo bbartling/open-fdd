@@ -3,14 +3,17 @@
 
 Run once when release parity semantics change intentionally:
   python3 scripts/gen_textbook_pilot_fixtures.py
+  python3 scripts/gen_textbook_pilot_fixtures.py --sha 892f7df0  # pin metadata only; faults from checkout
+  python3 scripts/gen_textbook_pilot_fixtures.py --sha 892f7df0 --faults-from-git
 
-Resolves ``release/5.1.2`` to one commit SHA. Reads rule templates, ``motor_roles.json``, and
-``si_thresholds.py`` at that SHA (not the working tree). Writes
-``tests/fixtures/textbook_pilot_expanded_lines.json``. Tests still render the checkout and compare
-to the pinned snapshot.
+``--sha`` names the release commit recorded in the fixture (defaults to ``release/5.1.2``).
+By default fault expanded lines come from the working tree (textbook templates on the branch).
+With ``--faults-from-git``, rules and fragments are read only from that SHA (monolithic-era tree).
+Writes ``tests/fixtures/textbook_pilot_expanded_lines.json``.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import subprocess
@@ -18,24 +21,17 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "sql" / "fdd"))
 sys.path.insert(0, str(ROOT / "sql" / "analytics"))
 import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
+from scripts.textbook_fixture_expand import (  # noqa: E402
+    expanded_fault_lines_at_sha,
+)
 
 RELEASE_REF = "release/5.1.2"
 OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
-
-_release_sha_cache: str | None = None
-
-
-def _release_sha() -> str:
-    global _release_sha_cache
-    if _release_sha_cache is None:
-        _release_sha_cache = subprocess.check_output(
-            ["git", "rev-parse", RELEASE_REF], text=True, cwd=ROOT
-        ).strip()
-    return _release_sha_cache
 
 FAULT = (
     "econ1_stuck_closed.sql",
@@ -63,19 +59,25 @@ ANALYTICS = (
 )
 
 
-def _git_show(path: str, sha: str | None = None) -> str:
-    ref = sha or _release_sha()
-    return subprocess.check_output(["git", "show", f"{ref}:{path}"], text=True, cwd=ROOT)
+def _resolve_sha(sha_arg: str | None) -> tuple[str, str]:
+    if sha_arg:
+        full = subprocess.check_output(["git", "rev-parse", sha_arg], text=True, cwd=ROOT).strip()
+        return sha_arg, full
+    full = subprocess.check_output(["git", "rev-parse", RELEASE_REF], text=True, cwd=ROOT).strip()
+    return RELEASE_REF, full
 
 
-def _fault_lines(rule: str, source: str) -> list[str]:
-    tmp = render_rule.RULES_DIR / f"_fixture_gen_{rule}"
-    tmp.write_text(source, encoding="utf-8")
-    try:
-        sql = render_rule.load_rule_source(f"_fixture_gen_{rule}")
-    finally:
-        tmp.unlink(missing_ok=True)
+def _git_show(path: str, sha: str) -> str:
+    return subprocess.check_output(["git", "show", f"{sha}:{path}"], text=True, cwd=ROOT)
+
+
+def _fault_lines_from_checkout(rule: str) -> list[str]:
+    sql = render_rule.load_rule_source(rule)
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip() and not ln.strip().startswith("--")]
+
+
+def _fault_lines_from_git(rule: str, sha: str) -> list[str]:
+    return expanded_fault_lines_at_sha(rule, sha)
 
 
 def _strip_sql_comments(sql: str) -> str:
@@ -187,16 +189,31 @@ def _analytics_lines(name: str, raw: str, sha: str) -> list[str]:
 
 
 def main() -> None:
-    sha = _release_sha()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--sha",
+        metavar="REF",
+        help=f"Git ref for fixture metadata and git-only reads (default: {RELEASE_REF})",
+    )
+    parser.add_argument(
+        "--faults-from-git",
+        action="store_true",
+        help="Expand fault rules from rules+fragments at --sha instead of the working tree",
+    )
+    args = parser.parse_args()
+    release_ref, sha = _resolve_sha(args.sha)
     doc = {
-        "release_ref": RELEASE_REF,
+        "release_ref": release_ref if args.sha else RELEASE_REF,
         "release_sha": sha,
         "fault": {},
         "analytics": {},
     }
+    fault_lines = _fault_lines_from_git if args.faults_from_git else _fault_lines_from_checkout
     for rule in FAULT:
-        src = _git_show(f"sql/fdd/postgres/rules/{rule}")
-        doc["fault"][rule] = _fault_lines(rule, src)
+        if args.faults_from_git:
+            doc["fault"][rule] = fault_lines(rule, sha)
+        else:
+            doc["fault"][rule] = fault_lines(rule)
     for name in ANALYTICS:
         # Analytics pilots are authored on the branch; pin expanded output from the checkout.
         src = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")

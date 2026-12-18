@@ -5,8 +5,8 @@ h AS (
     operating_status,
     equipment_id,
     timestamp_utc,
-    discharge_air_temperature_setpoint,
-    outdoor_air_intake_temperature,
+    discharge_air_temperature_setpoint AS sat_sp,
+    outdoor_air_intake_temperature AS oat,
     {{> fan_on_else_null}} AS fan_on,
     MAX(discharge_air_temperature_setpoint) OVER (
       PARTITION BY equipment_id ORDER BY timestamp_utc
