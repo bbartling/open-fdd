@@ -43,13 +43,13 @@ def _pypi_pin() -> str:
 def install_note() -> str:
     pin = _pypi_pin()
     return (
-        f"**Install.** PyPI package **open-fdd** pin **{pin}** (`open-fdd[notebook]` below). "
-        f'From a checkout: `pip install -e ".[notebook]"` and skip the `%pip` cell.'
+        f"**Install.** PyPI package **open-fdd** pin **{pin}** (`open-fdd[notebook,datafusion]` below — all three parity engines). "
+        f'From a checkout: `pip install -e ".[notebook,datafusion]"` and skip the `%pip` cell.'
     )
 
 
 def install_cell() -> str:
-    return f'%pip install -q "open-fdd[notebook]=={_pypi_pin()}"\n'
+    return f'%pip install -q "open-fdd[notebook,datafusion]=={_pypi_pin()}"\n'
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -186,7 +186,8 @@ HOW_TO_READ = (
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
     "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults. Textbook pilots (ECON-1, FC7, CHW-1) "
     "use a two-column **SQL algorithm view**: short authored SQL with ``{{> }}`` includes beside the inline pandas twin, then a collapsed **Expanded SQL** appendix. "
-    "Other rules show **SQL**, **DataFusion**, and **pandas** in fenced blocks (fragments and long templates link to appendices at the end). "
+    "Other rules show **SQL** (full authored template when the textbook manifest marks the rule compliant; otherwise a rollout note), **DataFusion**, and **pandas**, "
+    "then a collapsed **Expanded SQL** appendix with pack SQL for execution. "
     "The **parity run** compares pandas, DuckDB SQL, and DataFusion when ``open-fdd[datafusion]`` is installed; a passing verdict requires all installed legs to agree. "
     "Each rule ends with a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days). The plot shows inputs in SI, then fault lanes "
     "(pandas blue, DuckDB red, DataFusion green when installed). All times are UTC.\n\n"
@@ -274,9 +275,10 @@ def rule_section_cells(rule, shared_pandas: set[str]):
         "display(res)\n"
     )
     if rule.id in METRIC_RULE_IDS:
-        run_cell += "# metric rule: parity is on numeric outputs, not fault lanes"
+        run_cell += "# metric rule: parity is on numeric outputs, not fault lanes\n"
     else:
-        run_cell += "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)"
+        run_cell += "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)\n"
+    run_cell += _FAULT_EXPANDED_APPENDIX
     cells.append(new_code_cell(run_cell))
     return cells
 
@@ -297,12 +299,6 @@ def appendix_cells(rule_ids: list[str], shared_pandas: set[str]):
         cells.append(new_markdown_cell(f"## Shared pandas helpers\n\n{links}"))
         for name, src in appendix:
             cells.append(new_markdown_cell(f"### {name}\n\n" + fenced("python", src)))
-    authored = sb.collect_authored_sql_appendix(rule_ids)
-    if authored:
-        links = " · ".join(f"[{rid}](#{anchor('authored-' + rid)})" for rid, _ in authored)
-        cells.append(new_markdown_cell(f"## Authored SQL appendix\n\nFull authored templates for rules whose SQL section above is truncated. {links}"))
-        for rid, src in authored:
-            cells.append(new_markdown_cell(f"### authored-{rid}\n\n" + fenced("sql", src)))
     df_appendix = sb.collect_datafusion_appendix(rule_ids)
     if df_appendix:
         links = " · ".join(f"[{rid}](#{anchor('df-' + rid)})" for rid, _ in df_appendix)
@@ -320,7 +316,7 @@ def fault_notebook(slug, ids):
     toc_rules = " · ".join(f"[{r.id}](#{anchor(f'{r.id} · {r.title}')})" for r in rules)
     extra = (
         "[SQL fragments](#sql-fragments) · [Shared pandas helpers](#shared-pandas-helpers) · "
-        "[Authored SQL appendix](#authored-sql-appendix) · [DataFusion appendix](#datafusion-appendix)"
+        "[DataFusion appendix](#datafusion-appendix)"
     )
     cells = [
         new_markdown_cell(
@@ -334,7 +330,7 @@ def fault_notebook(slug, ids):
         new_markdown_cell("## Setup\n\n`open_fdd.notebook` loads the SQL pack, the rule text and the pandas rules from the installed package. "
                           "`nb.dataset` generates the data: the same arguments always give the same data."),
         new_code_cell(
-            f"from open_fdd import notebook as nb\nfrom IPython.display import display\n%matplotlib inline\n\n"
+            f"from open_fdd import notebook as nb\nfrom IPython.display import display, HTML\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
         new_markdown_cell("## Scoreboard\n\nFault time is summed over the equipment; the difference is pandas minus SQL. When DataFusion is installed, its columns compare fault hours to DuckDB."),
@@ -403,12 +399,10 @@ def analytics_notebook():
         q = nb.analytics(name)
         py = sb.sanitize_shown_source(str(q.pandas_source))
         cells.append(new_markdown_cell(f"### {name}\n\n{q.description}."))
-        cells.append(new_code_cell(f'q = nb.analytics("{name}")\nq.sql      # template; render fills {{...}} placeholders'))
-        cells.append(new_code_cell(f"q.pandas_source      # pandas twin ({q.pandas_name})"))
-        cells.append(new_code_cell("res = q.compare(data)      # DuckDB SQL, pandas, and DataFusion when installed\nres"))
-        plot_cell = "res.plot()"
-        if name in TEXTBOOK_ANALYTICS:
-            plot_cell += "\n" + _analytics_expanded_appendix(name)
+        cells.append(new_markdown_cell(sb.analytics_sql_section_markdown(name)))
+        cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
+        cells.append(new_code_cell(f'q = nb.analytics("{name}")\nres = q.compare(data)      # DuckDB SQL, pandas, and DataFusion when installed\nres'))
+        plot_cell = "res.plot()\n" + _analytics_expanded_appendix(name)
         cells.append(new_code_cell(plot_cell))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"

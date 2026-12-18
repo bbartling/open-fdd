@@ -100,7 +100,7 @@ def test_notebooks_need_no_checkout(built):
         pip = [c for c in code if c.source.lstrip().startswith("%pip")]
         assert len(pip) == 1, path.name
         assert pip[0].source.startswith("%pip install"), path.name
-        assert f'open-fdd[notebook]=={pin}' in pip[0].source, path.name
+        assert f'open-fdd[notebook,datafusion]=={pin}' in pip[0].source, path.name
         md = "\n".join(c.source for c in cells if c.cell_type == "markdown")
         assert pin in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
@@ -899,12 +899,21 @@ def test_inject_three_engine_parity_all_rules():
     assert cov["ok"] == 92
 
 
+def test_fault_sql_primary_has_no_legacy_placeholders(gen):
+    """Primary SQL sections never use the one-line appendix stub (Codex #2094 gate)."""
+    from open_fdd.notebook import source_blocks as sb
+    from open_fdd.notebook.rules import rule_ids
+
+    assert sb.count_fault_sql_primary_placeholders(rule_ids()) == 0
+
+
 def test_notebooks_sql_sections_no_midquery_truncation(built):
     """SQL fences must not contain markdown links or mid-query ``… remainder`` slices."""
     for path in built.glob("faults_*.ipynb"):
         md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
         assert "remainder in the appendix" not in md, path.name
-        assert "[Authored SQL appendix]" not in md or "#authored-" in md
+        assert "open the appendix link above" not in md, path.name
+        assert "-- Authored SQL is " not in md, path.name
     for path in (built / "analytics_sql_vs_pandas.ipynb",):
         assert path.is_file()
         md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")

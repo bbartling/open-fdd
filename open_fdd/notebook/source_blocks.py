@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import ast
 import inspect
+import json
 import re
 from functools import lru_cache
+from pathlib import Path
 from types import ModuleType
 
 from open_fdd.notebook import _data
@@ -19,6 +21,8 @@ _ISSUE_COMMA = re.compile(r"\(\s*issue\s*,\s*", re.IGNORECASE)
 _ISSUE_ARCHIVED = re.compile(r"\bissue\s*,\s*archived\b", re.IGNORECASE)
 
 DISPLAY_MAX_LINES = 40
+AUTHORED_INLINE_MIN = 10
+AUTHORED_INLINE_MAX = 20
 
 
 def sanitize_shown_source(text: str) -> str:
@@ -39,6 +43,44 @@ def _line_count(text: str) -> int:
     return len(text.splitlines()) if text else 0
 
 
+@lru_cache(maxsize=1)
+def _authored_manifest() -> dict:
+    """``sql/authored_sql_manifest.json`` (repo checkout; notebook generation runs on this tree)."""
+    path = Path(__file__).resolve().parents[2] / "sql" / "authored_sql_manifest.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def fault_authored_inline(rule_id: str) -> bool:
+    """Primary notebook SQL shows the full authored template (10–20 lines, manifest clear of pending_*)."""
+    mf = _authored_manifest()["fdd"]
+    if rule_id in mf.get("pending_lines", {}) or rule_id in mf.get("pending_structure", {}):
+        return False
+    n = _line_count(_authored_sql_template(rule_id))
+    return AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX
+
+
+def analytics_authored_inline(name: str) -> bool:
+    mf = _authored_manifest()["analytics"]
+    if name in mf.get("pending_lines", {}) or name in mf.get("pending_structure", {}):
+        return False
+    n = _line_count(sanitize_shown_source(_data.analytics_sql(name)))
+    return AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX
+
+
+def pending_authored_line_count_fdd(rule_id: str) -> int:
+    mf = _authored_manifest()["fdd"]
+    if rule_id in mf.get("pending_lines", {}):
+        return int(mf["pending_lines"][rule_id])
+    return _line_count(_authored_sql_template(rule_id))
+
+
+def pending_authored_line_count_analytics(name: str) -> int:
+    mf = _authored_manifest()["analytics"]
+    if name in mf.get("pending_lines", {}):
+        return int(mf["pending_lines"][name])
+    return _line_count(sanitize_shown_source(_data.analytics_sql(name)))
+
+
 def _authored_sql_template(rule_id: str) -> str:
     raw = _data.authored_rule_sql(rule_id)
     return sanitize_shown_source(_strip_authored_boilerplate(raw))
@@ -56,12 +98,11 @@ def _authored_sql_expanded(rule_id: str) -> str:
 
 
 def sql_template_block(rule_id: str, *, display: bool = True) -> tuple[str, bool]:
-    """Authored rule SQL with ``{{> fragment}}`` placeholders (never line-truncated)."""
+    """Authored rule SQL body for tooling; ``appendix`` is True only when not shown inline in the notebook."""
     full = _authored_sql_template(rule_id)
-    if _line_count(full) <= DISPLAY_MAX_LINES:
+    if fault_authored_inline(rule_id):
         return full + ("" if full.endswith("\n") else "\n"), False
-    stub = f"-- Authored SQL is {_line_count(full)} lines; open the appendix link above.\n"
-    return stub, True
+    return full + ("" if full.endswith("\n") else "\n"), True
 
 
 def _pack_sql_prepared_for_datafusion(rule_id: str) -> str:
@@ -101,13 +142,21 @@ def datafusion_analytics_sql_block(name: str, *, display: bool = True) -> tuple[
     return f"-- Analytics SQL is {_line_count(sql)} lines; open the analytics appendix link above.\n", True
 
 
-def sql_section_markdown(rule_id: str, *, appendix_anchor: str) -> str:
-    """Markdown for #### SQL: link outside the fence when the template is long."""
-    body, appendix = sql_template_block(rule_id)
-    link = ""
-    if appendix:
-        link = f"[Full authored SQL (`{rule_id}`)](#{appendix_anchor})\n\n"
-    return f"#### SQL\n\n{link}```sql\n{body.rstrip()}\n```"
+def _pending_authored_note(rule_id: str, *, kind: str) -> str:
+    n = pending_authored_line_count_fdd(rule_id) if kind == "fdd" else pending_authored_line_count_analytics(rule_id)
+    return (
+        f"*Authored SQL for `{rule_id}` is queued for the textbook rollout ({n} lines in the authored file; "
+        f"target {AUTHORED_INLINE_MIN}–{AUTHORED_INLINE_MAX}). "
+        f"**Expanded SQL** after the parity run shows pack SQL ready for execution.*"
+    )
+
+
+def sql_section_markdown(rule_id: str, *, appendix_anchor: str = "") -> str:
+    """Markdown for #### SQL: inline authored template when manifest-compliant; honest note otherwise."""
+    if fault_authored_inline(rule_id):
+        body = _authored_sql_template(rule_id)
+        return f"#### SQL\n\n```sql\n{body.rstrip()}\n```"
+    return f"#### SQL\n\n{_pending_authored_note(rule_id, kind='fdd')}"
 
 
 def datafusion_section_markdown(rule_id: str, *, appendix_anchor: str) -> str:
@@ -118,12 +167,22 @@ def datafusion_section_markdown(rule_id: str, *, appendix_anchor: str) -> str:
     return f"#### DataFusion\n\n{link}```sql\n{body.rstrip()}\n```"
 
 
-def analytics_sql_section_markdown(name: str, *, appendix_anchor: str) -> str:
-    body, appendix = datafusion_analytics_sql_block(name)
-    link = ""
-    if appendix:
-        link = f"[Full analytics SQL (`{name}`)](#{appendix_anchor})\n\n"
-    return f"#### SQL\n\n{link}```sql\n{body.rstrip()}\n```"
+def analytics_sql_section_markdown(name: str, *, appendix_anchor: str = "") -> str:
+    if analytics_authored_inline(name):
+        body = sanitize_shown_source(_data.analytics_sql(name))
+        return f"#### SQL\n\n```sql\n{body.rstrip()}\n```"
+    return f"#### SQL\n\n{_pending_authored_note(name, kind='analytics')}"
+
+
+def count_fault_sql_primary_placeholders(rule_ids: list[str]) -> int:
+    """Rules whose primary SQL section is still the legacy one-line appendix stub (target zero)."""
+    needle = "open the appendix link above"
+    n = 0
+    for rid in rule_ids:
+        md = sql_section_markdown(rid)
+        if needle in md or "-- Authored SQL is " in md:
+            n += 1
+    return n
 
 
 def collect_datafusion_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
@@ -139,13 +198,8 @@ def collect_datafusion_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
 
 
 def collect_authored_sql_appendix(rule_ids: list[str]) -> list[tuple[str, str]]:
-    out: list[tuple[str, str]] = []
-    for rid in rule_ids:
-        _, truncated = sql_template_block(rid)
-        if not truncated:
-            continue
-        out.append((rid, _authored_sql_expanded(rid) + "\n"))
-    return out
+    """Deprecated: expanded pack SQL lives in the per-rule HTML appendix after ``compare``."""
+    return []
 
 
 def collect_analytics_sql_appendix(names: list[str]) -> list[tuple[str, str]]:
