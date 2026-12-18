@@ -134,8 +134,13 @@ class Data:
             df_rows_map = df_ad.run(rule_ids, rule_sql=rule_sql)
             df_errors = dict(df_ad.stats.get("errors", {}))
         ref = reference_from_frames(
-            self.frames, self.weather, float(self.ds.step_seconds), rule_ids, tuning,
+            self.frames,
+            self.weather,
+            float(self.ds.step_seconds),
+            rule_ids,
+            tuning,
             input_point=getattr(self.ds, "input_point", None) or [],
+            dataset=self.ds,
         )
         for rid in rule_ids:
             rows = sql_rows.get(rid)
