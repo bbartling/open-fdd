@@ -24,10 +24,13 @@ documented in [Borrowing SQL](rules/borrowing-sql.html#point-binding-precedence)
 (`tests/parity/test_binding_precedence_parity.py`). Values stay SI end to end; display conversion is outside the
 contract ([data model](modeling.html#units-are-si-first)).
 
-For applications that store samples in the shared core schema (`sql/fdd/schema/core.sql`), the bind layer is
-`fdd.point` plus long `fdd.input_sample` rows. `Dataset.to_core_rows()` in the parity harness produces the same
-shape from synthetic data; `TimescaleAdapter` in `tests/parity/adapters.py` is the in-repo ingest → scratch
-reference.
+For applications that use the shared core schema (`sql/fdd/schema/core.sql`), the bind layer is `fdd.point` plus
+samples read through the view `fdd.input_sample`. `core.sql` stores point metadata only; it does not keep history
+rows. Each host must define `fdd.input_sample` with the columns and SI semantics in
+`sql/fdd/input_contract.json` (`sources.input_sample`). Loaders filter `site_id`, `point_key`, and the run window on
+that view before scratch tables are filled. `Dataset.to_core_rows()` in the parity harness produces the same long
+sample shape from synthetic data; `TimescaleAdapter` in `tests/parity/adapters.py` is the in-repo ingest → scratch
+reference ([parity harness](rules/parity-harness.html)).
 
 ## Generic reference bundle
 

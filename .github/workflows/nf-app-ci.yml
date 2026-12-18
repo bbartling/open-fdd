@@ -71,9 +71,9 @@ jobs:
             parity_heavy:
               - "sql/fdd/**"
               - "open_fdd/parity/**"
-      - "open_fdd/integration/**"
-      - "open_fdd/data/integration_reference/**"
-      - "tests/test_integration_reference.py"
+              - "open_fdd/integration/**"
+              - "open_fdd/data/integration_reference/**"
+              - "tests/test_integration_reference.py"
               - "tests/parity/**"
               - "nf-app/timescale/**"
               - ".github/workflows/parity.yml"
