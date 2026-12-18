@@ -49,7 +49,7 @@ def install_note() -> str:
 
 
 def install_cell() -> str:
-    return f'%pip install -q "open-fdd[notebook]>={_pypi_pin()}"\n'
+    return f'%pip install -q "open-fdd[notebook]=={_pypi_pin()}"\n'
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -489,7 +489,7 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         "The SQL rule pack, DataFusion parity SQL, and the pandas rules are shown side by side on the same synthetic SI data. "
         "One notebook per rule family, plus one for analytics. Each rule shows what the fault means, its equation, authored SQL, "
         "DataFusion-prepared SQL, inlined pandas, and a plot of the DuckDB SQL vs pandas verdict.\n\n"
-        f"Every notebook installs `open-fdd[notebook]>={pin}` (from a checkout: `pip install -e \".[notebook]\"`) "
+        f"Every notebook installs `open-fdd[notebook]=={pin}` (from a checkout: `pip install -e \".[notebook]\"`) "
         "and uses only `from open_fdd import notebook as nb`: it runs on Kaggle, Colab or a laptop with the PyPI wheel.\n\n"
         "| Notebook | Rules | Verdicts | What it covers |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n" + totals +
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "

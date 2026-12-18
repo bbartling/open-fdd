@@ -2,7 +2,7 @@
 
 The SQL rule pack, DataFusion parity SQL, and the pandas rules are shown side by side on the same synthetic SI data. One notebook per rule family, plus one for analytics. Each rule shows what the fault means, its equation, authored SQL, DataFusion-prepared SQL, inlined pandas, and a plot of the DuckDB SQL vs pandas verdict.
 
-Every notebook installs `open-fdd[notebook]>=4.6.1` (from a checkout: `pip install -e ".[notebook]"`) and uses only `from open_fdd import notebook as nb`: it runs on Kaggle, Colab or a laptop with the PyPI wheel.
+Every notebook installs `open-fdd[notebook]==4.6.1` (from a checkout: `pip install -e ".[notebook]"`) and uses only `from open_fdd import notebook as nb`: it runs on Kaggle, Colab or a laptop with the PyPI wheel.
 
 | Notebook | Rules | Verdicts | What it covers |
 |---|---|---|---|
