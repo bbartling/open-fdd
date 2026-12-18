@@ -149,7 +149,17 @@ def anchor(text: str) -> str:
     return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
 
 
-TEXTBOOK_FAULT_RULES = frozenset({"ECON-1", "FC7", "CHW-1"})
+TEXTBOOK_FAULT_RULES = frozenset(
+    {
+        "ECON-1",
+        "FC7",
+        "CHW-1",
+        "CHW-2",
+        "CHW-3",
+        "CHW-4",
+        "CHW-NOLOAD-1",
+    }
+)
 TEXTBOOK_ANALYTICS = frozenset(
     {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
 )
