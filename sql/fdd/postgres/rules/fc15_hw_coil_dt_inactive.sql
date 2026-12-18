@@ -1,4 +1,5 @@
 -- FC15: HW coil delta-T when inactive
+-- heating_coil_inlet_air_temperature AS enter_t (textbook_fc15_operating; no MAT/SAT fallback)
 WITH {{> textbook_fc15_operating}},
 base AS (
   SELECT equipment_id, timestamp_utc,

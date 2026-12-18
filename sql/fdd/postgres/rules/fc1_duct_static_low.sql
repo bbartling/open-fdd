@@ -1,4 +1,5 @@
 -- FC1: duct static low at full fan
+-- supply_fan_speed_command AS fan_for_hi (in textbook_fc1_operating staged chain)
 WITH {{> textbook_fc1_operating}},
 base AS (
   SELECT equipment_id, timestamp_utc,
