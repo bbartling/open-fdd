@@ -28,7 +28,7 @@ window_inputs AS (
     win.tv,
     win.reversals,
     CASE
-      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(history.operating_status, 0) <= 0.05 THEN 0
+      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(win.fan_on, 0) = 0 THEN 0
       WHEN win.mode_known = 0 THEN 0
       WHEN win.loop_on IS NOT NULL AND win.loop_on <= 0.05 THEN 0
@@ -37,5 +37,5 @@ window_inputs AS (
       ELSE 1
     END AS eligible
   FROM win
-  LEFT JOIN history ON history.equipment_id = win.equipment_id AND history.timestamp_utc = win.timestamp_utc
+  LEFT JOIN history USING (equipment_id, timestamp_utc)
 )
