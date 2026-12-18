@@ -131,10 +131,12 @@
     "/rules/analytics/fragments/bas_vs_web_points_carry_chain.sql": "rules/analytics/fragments/bas_vs_web_points_carry_chain.sql",
     "/rules/analytics/fragments/box_plot_outliers_fan_ranked.sql": "rules/analytics/fragments/box_plot_outliers_fan_ranked.sql",
     "/rules/analytics/fragments/box_plot_stats_plumbing.sql": "rules/analytics/fragments/box_plot_stats_plumbing.sql",
+    "/rules/analytics/fragments/box_plot_stats_whiskers.sql": "rules/analytics/fragments/box_plot_stats_whiskers.sql",
     "/rules/analytics/fragments/box_plot_tukey_fences.sql": "rules/analytics/fragments/box_plot_tukey_fences.sql",
     "/rules/analytics/fragments/diurnal_hourly_plumbing.sql": "rules/analytics/fragments/diurnal_hourly_plumbing.sql",
-    "/rules/analytics/fragments/economizer_metrics_plumbing.sql": "rules/analytics/fragments/economizer_metrics_plumbing.sql",
+    "/rules/analytics/fragments/economizer_metrics_timed_inputs.sql": "rules/analytics/fragments/economizer_metrics_timed_inputs.sql",
     "/rules/analytics/fragments/economizer_points_plumbing.sql": "rules/analytics/fragments/economizer_points_plumbing.sql",
+    "/rules/analytics/fragments/economizer_residual_aggregates.sql": "rules/analytics/fragments/economizer_residual_aggregates.sql",
     "/rules/analytics/fragments/mech_bins_oat_binned.sql": "rules/analytics/fragments/mech_bins_oat_binned.sql",
     "/rules/analytics/fragments/mech_bins_output_from.sql": "rules/analytics/fragments/mech_bins_output_from.sql",
     "/rules/analytics/fragments/mech_bins_output_metrics.sql": "rules/analytics/fragments/mech_bins_output_metrics.sql",
@@ -158,8 +160,7 @@
     "/rules/analytics/fragments/setpoints_latest_plumbing.sql": "rules/analytics/fragments/setpoints_latest_plumbing.sql",
     "/rules/analytics/fragments/zone_comfort_plumbing.sql": "rules/analytics/fragments/zone_comfort_plumbing.sql",
     "/rules/analytics/fragments/zone_percentile_band_plumbing.sql": "rules/analytics/fragments/zone_percentile_band_plumbing.sql",
-    "/rules/analytics/fragments/zsf_asof_plumbing.sql": "rules/analytics/fragments/zsf_asof_plumbing.sql",
-    "/rules/analytics/motor_roles.json": "rules/analytics/motor_roles.json"
+    "/rules/analytics/fragments/zsf_asof_plumbing.sql": "rules/analytics/fragments/zsf_asof_plumbing.sql"
   },
   "hooks": [
     {

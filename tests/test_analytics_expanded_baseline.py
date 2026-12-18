@@ -8,17 +8,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+ANALYTICS_DIR = ROOT / "sql/analytics"
 FIXTURE = ROOT / "tests/fixtures/analytics_expanded_baseline.json"
-sys.path.insert(0, str(ROOT / "sql/analytics"))
+sys.path.insert(0, str(ANALYTICS_DIR))
 import render_analytics  # noqa: E402
 
-SKIP = frozenset(
-    {
-        "zone_satisfied_fraction.sql",
-        "motor_weekly_runtime.sql",
-        "mech_cooling_oat_bins.sql",
-    }
-)
+ANALYTICS_TEMPLATES = sorted(p.name for p in ANALYTICS_DIR.glob("*.sql"))
 
 
 def _strip(sql: str) -> str:
@@ -31,11 +26,16 @@ def _baseline() -> dict[str, str]:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("name", sorted(_baseline().keys()))
+def test_baseline_covers_all_analytics_templates():
+    """Fixture must list every sql/analytics/*.sql template (22 shipped + pilots)."""
+    keys = sorted(k for k in _baseline() if k != "_doc")
+    assert keys == ANALYTICS_TEMPLATES, "baseline/fixture drift vs sql/analytics"
+
+
+@pytest.mark.parametrize("name", ANALYTICS_TEMPLATES)
 def test_analytics_expanded_matches_baseline(name: str):
-    if name == "_doc" or name in SKIP:
-        return
-    path = ROOT / "sql/analytics" / name
+    path = ANALYTICS_DIR / name
     assert path.is_file(), name
     exp = _strip(render_analytics.expand_includes(path.read_text(encoding="utf-8"), path.stem))
+    assert name in _baseline(), f"missing baseline entry for {name}"
     assert exp == _strip(_baseline()[name]), f"{name}: expanded SQL drift"
