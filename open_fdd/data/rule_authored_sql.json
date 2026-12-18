@@ -147,7 +147,7 @@
   },
   "FC4": {
    "file": "fc4_os_hunting.sql",
-   "sql": "-- FC4: hourly operating-state hunting\nWITH {{> textbook_fc4_operating}},\nhold_src AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN mode_known = 0 OR mode_on = 0 THEN 0\n      WHEN entries_min_oa > {{DELTA_OS_MAX}} OR entries_econ > {{DELTA_OS_MAX}}\n        OR entries_econ_mech > {{DELTA_OS_MAX}} OR entries_mech > {{DELTA_OS_MAX}}\n        OR entries_htg > {{DELTA_OS_MAX}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    mode_known,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM hourly\n),\n{{> textbook_fc4_mode_loop_confirm_tail}}\n{{> output_gated_cov_mode_loop}}\n"
+   "sql": "-- FC4: hourly operating-state hunting\nWITH {{> textbook_fc4_operating}},\nhold_src AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN mode_known = 0 OR mode_on = 0 THEN 0\n      WHEN entries_min_oa > {{DELTA_OS_MAX}} OR entries_econ > {{DELTA_OS_MAX}}\n        OR entries_econ_mech > {{DELTA_OS_MAX}} OR entries_mech > {{DELTA_OS_MAX}}\n        OR entries_htg > {{DELTA_OS_MAX}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    mode_known,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM hourly\n),\n{{> textbook_fc4_mode_loop_confirm_tail}},\n{{> output_gated_cov_mode_loop}}\n"
   },
   "FC5": {
    "file": "fc5_sat_cold_heating.sql",

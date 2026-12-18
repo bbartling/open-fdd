@@ -14,5 +14,5 @@ hold_src AS (
     CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active
   FROM hourly
 ),
-{{> textbook_fc4_mode_loop_confirm_tail}}
+{{> textbook_fc4_mode_loop_confirm_tail}},
 {{> output_gated_cov_mode_loop}}

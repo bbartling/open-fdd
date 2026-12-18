@@ -198,3 +198,36 @@ def test_option_a_skip_is_registry_driven_and_shared():
         rendered = render_rule.render(rid)
         assert "CASE WHEN FALSE" not in rendered, rid
         assert "skip_equipment" not in rendered, rid
+
+
+def test_fc_fcu_textbook_fragments_are_not_include_only_chains():
+    """Codex #2112 bar: FC/FCU textbook fragments expose SQL, not stacked {{>}} placeholders."""
+    frag_dir = render_rule.FRAGMENTS_DIR
+    sql_markers = (
+        "SELECT", "CASE", "FROM", "WITH", "CAST", "SUM(", "COUNT(", "EXTRACT",
+        "DATE_TRUNC", "COALESCE", "GROUP BY", "LEFT JOIN",
+    )
+    names = sorted(frag_dir.glob("textbook_fc*.sql")) + sorted(frag_dir.glob("textbook_fcu*.sql"))
+    for path in names:
+        lines = [
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("--")
+        ]
+        if not lines:
+            continue
+        has_sql = any(any(marker in line for marker in sql_markers) for line in lines)
+        include_only = all(line.startswith("{{>") for line in lines)
+        assert has_sql or not include_only, path.name
+
+
+def test_fc4_textbook_confirm_tail_inlines_mode_hold_and_streak():
+    raw = (render_rule.RULES_DIR / "fc4_os_hunting.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_fc4_mode_loop_confirm_tail}}" in raw
+    assert "entries_min_oa > {{DELTA_OS_MAX}}" in raw
+    tail = (render_rule.FRAGMENTS_DIR / "textbook_fc4_mode_loop_confirm_tail.sql").read_text(encoding="utf-8")
+    assert "{{> confirm_streak}}" not in tail
+    assert "mode_known = 0" in tail and "streak_elapsed" in tail
+    expanded = render_rule.load_rule_source("fc4_os_hunting.sql")
+    assert "{{>" not in expanded
+    assert "streak_elapsed" in expanded and "skip_equipment" in expanded
