@@ -100,7 +100,7 @@ def test_notebooks_need_no_checkout(built):
         pip = [c for c in code if c.source.lstrip().startswith("%pip")]
         assert len(pip) == 1, path.name
         assert pip[0].source.startswith("%pip install"), path.name
-        assert f"open-fdd[notebook]>={pin}" in pip[0].source, path.name
+        assert f'open-fdd[notebook]=={pin}' in pip[0].source, path.name
         md = "\n".join(c.source for c in cells if c.cell_type == "markdown")
         assert pin in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
