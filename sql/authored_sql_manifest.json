@@ -4,11 +4,11 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 16,
-  "compliant_lines_count": 16,
+  "compliant_count": 20,
+  "compliant_lines_count": 20,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 8,
+    "compliant_count": 12,
     "pending_lines": {
       "AHU-CLG-VLV-POS": 26,
       "AHU-DUCTHI": 36,
@@ -16,10 +16,6 @@
       "AHU-OA-DMP-POS": 26,
       "AHU-SATDEV": 57,
       "AHU-SIMUL": 37,
-      "CHW-2": 47,
-      "CHW-3": 64,
-      "CHW-4": 45,
-      "CHW-NOLOAD-1": 76,
       "CMD-1": 27,
       "COIL-PERF": 98,
       "CW-APR-1": 63,
@@ -109,16 +105,6 @@
       ],
       "AHU-SIMUL": [
         "ahu_simul.sql:29: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-2": [
-        "chw2_dp_low.sql:39: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-3": [
-        "chw3_supply_band.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
-        "chw3_supply_band.sql:56: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-4": [
-        "chw4_flow_high.sql:37: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
       ],
       "COIL-PERF": [
         "coil_perf.sql:17: issue citation in authored SQL comment: -- fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated like the other air-side rules (#1608).",

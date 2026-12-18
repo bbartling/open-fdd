@@ -117,6 +117,17 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_econ1_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc7_operating.sql',
     f'{FRAGMENTS_REL}/textbook_chw1_operating.sql',
+    f'{FRAGMENTS_REL}/plant_chw_hydronic_h.sql',
+    f'{FRAGMENTS_REL}/plant_chw_supply_h.sql',
+    f'{FRAGMENTS_REL}/plant_chw_flow_h.sql',
+    f'{FRAGMENTS_REL}/plant_proof_on_hydronic.sql',
+    f'{FRAGMENTS_REL}/plant_proof_on_chw_pump.sql',
+    f'{FRAGMENTS_REL}/textbook_chw2_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw3_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw4_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw_noload_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw_noload_confirm.sql',
+    f'{FRAGMENTS_REL}/output_chw_noload.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).

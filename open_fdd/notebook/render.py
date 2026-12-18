@@ -60,27 +60,30 @@ def _fragments() -> dict[str, str]:
 
 
 def _expand_includes(text: str, rule_id: str) -> str:
-    """Inline every ``{{> fragment}}`` using packaged fragment bodies (one level; same rule as render_rule.py)."""
+    """Inline every ``{{> fragment}}`` using packaged fragment bodies (iterative; same rule as render_rule.py)."""
     fragments = _fragments()
-    out, pos = [], 0
-    for match in _INCLUDE_MARKER_RE.finditer(text):
-        out.append(text[pos : match.start()])
-        marker = match.group(0)
-        name = marker[3:-2].strip()
-        if not _INCLUDE_NAME_RE.fullmatch(name):
-            raise ValueError(f"malformed include {marker!r} in {rule_id}")
-        body = fragments.get(name)
-        if body is None:
-            raise ValueError(f"unknown fragment {name!r} for {rule_id}")
-        if _INCLUDE_MARKER_RE.search(body):
-            raise ValueError(f"nested include in fragment {name!r} (from {rule_id})")
-        out.append(body)
-        pos = match.end()
-    out.append(text[pos:])
-    result = "".join(out)
-    if "{{>" in result:
-        raise ValueError(f"unclosed include marker in {rule_id}")
-    return result
+    result = text
+    for _ in range(32):
+        if "{{>" not in result:
+            return result
+        matches = list(_INCLUDE_MARKER_RE.finditer(result))
+        if not matches:
+            raise ValueError(f"unclosed include marker in {rule_id}")
+        out, pos = [], 0
+        for match in matches:
+            out.append(result[pos : match.start()])
+            marker = match.group(0)
+            name = marker[3:-2].strip()
+            if not _INCLUDE_NAME_RE.fullmatch(name):
+                raise ValueError(f"malformed include {marker!r} in {rule_id}")
+            body = fragments.get(name)
+            if body is None:
+                raise ValueError(f"unknown fragment {name!r} for {rule_id}")
+            out.append(body)
+            pos = match.end()
+        out.append(result[pos:])
+        result = "".join(out)
+    raise ValueError(f"include expansion depth exceeded for {rule_id}")
 
 
 def _placeholder_values(rule_id: str, tuning: dict | None, poll_seconds: float = 300.0) -> dict:
