@@ -115,3 +115,7 @@ refactor; **CODEX APPROVED** on that fragment architecture is required.
 Parity notebooks regen from the same catalog: element 3 shows the short authored SQL (fragment includes) beside inline
 pandas; standalone engine SQL and fragment text belong in an expandable appendix. DataFusion-prepared SQL and three-engine
 results follow `AGENTS.md` (verify rendered display).
+
+**Integration reference (5.1.2 seed):** generic synthetic bundle in `open_fdd/data/integration_reference/` with bind
+metadata, scratch dataset, and directed pandas goldens; `open_fdd.integration` loads it; see `docs/integration-contract.md`
+and `tests/test_integration_reference.py`. Full 114-computation consumer SHACL and Turtle site models are 5.2.0 scope.
