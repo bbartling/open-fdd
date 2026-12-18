@@ -1,10 +1,17 @@
--- MECH-OAT-1: Mechanical cooling below 15.6 °C web outdoor dry bulb
--- Fault: resolved mechanical cooling proof active when weather_service_air_temperature < MECH_OAT_MAX.
--- Web OAT only; plant run proof picks chiller, pump, or valve roles from the model.
--- Confirmation and hours plumbing use shared textbook fragments.
-WITH {{> wx_oa_asof}},
-{{> mech_oat_h}},
-{{> mech_proof_pick}},
-{{> mech_oat_fault_base}},
+-- MECH-OAT-1: Mechanical cooling below cold outdoor limit
+WITH {{> textbook_mech_oat_operating}},
+base AS (
+  SELECT h.equipment_id, h.timestamp_utc,
+    CAST(CASE
+      WHEN h.weather_service_air_temperature IS NULL THEN 0
+      WHEN h.weather_service_air_temperature >= {{MECH_OAT_MAX}} THEN 0
+      WHEN pp.proof_kind = 1 AND h.c1 = 1 THEN 1
+      WHEN pp.proof_kind = 2 AND h.c2 = 1 THEN 1
+      WHEN pp.proof_kind = 3 AND h.c3 = 1 THEN 1
+      WHEN pp.proof_kind = 4 AND h.c4 = 1 THEN 1
+      ELSE 0 END AS INT) AS raw_fault
+  FROM h
+  JOIN proof_pick pp ON pp.equipment_id = h.equipment_id
+),
 {{> textbook_confirm_plain_tail}}
 {{> mech_oat_output}}

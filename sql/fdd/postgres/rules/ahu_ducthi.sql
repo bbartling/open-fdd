@@ -1,10 +1,15 @@
--- AHU-DUCTHI: Duct static pressure above setpoint plus margin
--- Equipment scope: one air handler history stream per equipment_id in the scratch table.
--- Fault: discharge_air_static_pressure > setpoint + DUCT_HIGH_MARGIN with fan on or pressure-on proof.
--- Fan gate: supply_fan_operating_status else supply_fan_command; unknown fan uses pressure-on path only.
--- Confirmation and hours plumbing use shared textbook fragments.
--- Units: static pressure and setpoint in Pa (SI); thresholds from the rule registry.
-WITH {{> ahu_ducthi_h}},
-{{> ahu_ducthi_fault_base}},
+-- AHU-DUCTHI: Duct static pressure high
+WITH {{> textbook_ahu_ducthi_operating}},
+base AS (
+  SELECT equipment_id, timestamp_utc,
+    CAST(CASE
+      WHEN discharge_air_static_pressure IS NULL OR discharge_air_static_pressure_setpoint IS NULL THEN 0
+      WHEN fan_on = 0 THEN 0
+      WHEN fan_on = 1 AND discharge_air_static_pressure > discharge_air_static_pressure_setpoint + {{DUCT_HIGH_MARGIN}} THEN 1
+      WHEN fan_on IS NULL AND ABS(discharge_air_static_pressure) > {{PRESSURE_ON_MIN}}
+        AND discharge_air_static_pressure > discharge_air_static_pressure_setpoint + {{DUCT_HIGH_MARGIN}} THEN 1
+      ELSE 0 END AS INT) AS raw_fault
+  FROM h
+),
 {{> textbook_confirm_simple_tail}}
 {{> output_simple}}

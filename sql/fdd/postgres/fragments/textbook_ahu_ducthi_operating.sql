@@ -1,4 +1,4 @@
--- AHU-DUCTHI static pressure inputs (ahu_ducthi_h).
+-- Operating chain ({> textbook_ahu_ducthi_operating}).
 h AS (
   SELECT equipment_id, timestamp_utc,
     discharge_air_static_pressure, discharge_air_static_pressure_setpoint,
