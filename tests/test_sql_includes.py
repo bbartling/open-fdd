@@ -89,11 +89,11 @@ def test_pilot_rules_expand_shared_output_wrappers():
 def test_remaining_families_use_shared_output_and_skip_fragments():
     """#1943: remaining standard families include confirm/output/skip (or run-proof) fragments."""
     samples = {
-        "fc2_mat_low.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated_cov"),
+        "fc2_mat_low.sql": ("textbook_fc2_operating", "textbook_confirm_tail", "output_gated_cov"),
         "ahu_satdev.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated"),
         # Textbook pilot (#2107): shared confirm/skip live in textbook_confirm_tail.
         "chw1_low_dt.sql": ("textbook_chw1_operating", "textbook_confirm_tail", "output_gated"),
-        "fcu_htg_coil.sql": ("fan_on_else_0", "confirm_streak", "skip_required", "output_simple"),
+        "fcu_htg_coil.sql": ("textbook_fcu_inputs", "textbook_fcu_confirm_tail", "output_simple"),
         "trim3_hwst.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
         "econ6_econ_freezing.sql": ("run_proof_rp_fan", "wx_oa_asof", "confirm_streak", "skip_required", "output_gated"),
         "vav_reheat.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
@@ -110,12 +110,9 @@ def test_remaining_families_use_shared_output_and_skip_fragments():
 def test_pilot_authored_sources_use_includes_not_inline_boilerplate():
     fcu = (render_rule.RULES_DIR / "fcu_damper_pos.sql").read_text(encoding="utf-8")
     fc1 = (render_rule.RULES_DIR / "fc1_duct_static_low.sql").read_text(encoding="utf-8")
-    for marker in ("{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_0}}", "{{> skip_required}}", "{{> final_confirmed}}", "{{> output_simple}}"):
+    for marker in ("{{> textbook_fcu_inputs}}", "{{> textbook_fcu_confirm_tail}}", "{{> output_simple}}"):
         assert marker in fcu
-    for marker in (
-        "{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_null}}", "{{> mode_stable}}",
-        "{{> run_proof_rp_fan}}", "{{> skip_required}}", "{{> final_confirmed_proof_active}}", "{{> output_gated_cov}}",
-    ):
+    for marker in ("{{> textbook_fc1_operating}}", "{{> textbook_confirm_tail}}", "{{> output_gated_cov}}"):
         assert marker in fc1
     # Mechanical fault predicates stay in the rule file.
     assert "dcmd - dpos > {{POSITION_ERROR}}" in fcu
@@ -146,9 +143,8 @@ def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate(
 def test_option_a_skip_is_registry_driven_and_shared():
     """#2008 Option A: skip_required expands COUNT(role)=0 from the catalog; occupancy when require_occupied is a parameter."""
     for name in (
-        "vav1_comfort_fault.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql",
-        "trim1_duct_static.sql", "vav_reheat_leak.sql", "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql",
-        "fc2_mat_low.sql", "ahu_satdev.sql", "fcu_htg_coil.sql", "vav_reheat.sql",
+        "vav1_comfort_fault.sql", "trim1_duct_static.sql", "vav_reheat_leak.sql",
+        "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql", "ahu_satdev.sql", "vav_reheat.sql",
     ):
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         assert "{{> skip_required}}" in raw, name
@@ -156,6 +152,15 @@ def test_option_a_skip_is_registry_driven_and_shared():
     assert "{{> textbook_confirm_tail}}" in chw1
     chw1_exp = render_rule.load_rule_source("chw1_low_dt.sql")
     assert "skip AS (" in chw1_exp and "skip_equipment" in chw1_exp
+    for name in ("fc2_mat_low.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql"):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert "{{> textbook_confirm_tail}}" in raw, name
+        expanded = render_rule.load_rule_source(name)
+        assert "skip AS (" in expanded and "skip_equipment" in expanded
+    fcu_htg = (render_rule.RULES_DIR / "fcu_htg_coil.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_fcu_confirm_tail}}" in fcu_htg
+    fcu_htg_exp = render_rule.load_rule_source("fcu_htg_coil.sql")
+    assert "skip AS (" in fcu_htg_exp and "skip_equipment" in fcu_htg_exp
     fc14 = render_rule.render("FC14")
     assert "{{REQUIRED_ROLES_ALL_NULL}}" not in fc14
     assert "COUNT(cooling_coil_inlet_air_temperature) = 0" in fc14
@@ -193,3 +198,36 @@ def test_option_a_skip_is_registry_driven_and_shared():
         rendered = render_rule.render(rid)
         assert "CASE WHEN FALSE" not in rendered, rid
         assert "skip_equipment" not in rendered, rid
+
+
+def test_fc_fcu_textbook_fragments_are_not_include_only_chains():
+    """Codex #2112 bar: FC/FCU textbook fragments expose SQL, not stacked {{>}} placeholders."""
+    frag_dir = render_rule.FRAGMENTS_DIR
+    sql_markers = (
+        "SELECT", "CASE", "FROM", "WITH", "CAST", "SUM(", "COUNT(", "EXTRACT",
+        "DATE_TRUNC", "COALESCE", "GROUP BY", "LEFT JOIN",
+    )
+    names = sorted(frag_dir.glob("textbook_fc*.sql")) + sorted(frag_dir.glob("textbook_fcu*.sql"))
+    for path in names:
+        lines = [
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("--")
+        ]
+        if not lines:
+            continue
+        has_sql = any(any(marker in line for marker in sql_markers) for line in lines)
+        include_only = all(line.startswith("{{>") for line in lines)
+        assert has_sql or not include_only, path.name
+
+
+def test_fc4_textbook_confirm_tail_inlines_mode_hold_and_streak():
+    raw = (render_rule.RULES_DIR / "fc4_os_hunting.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_fc4_mode_loop_confirm_tail}}" in raw
+    assert "entries_min_oa > {{DELTA_OS_MAX}}" in raw
+    tail = (render_rule.FRAGMENTS_DIR / "textbook_fc4_mode_loop_confirm_tail.sql").read_text(encoding="utf-8")
+    assert "{{> confirm_streak}}" not in tail
+    assert "mode_known = 0" in tail and "streak_elapsed" in tail
+    expanded = render_rule.load_rule_source("fc4_os_hunting.sql")
+    assert "{{>" not in expanded
+    assert "streak_elapsed" in expanded and "skip_equipment" in expanded

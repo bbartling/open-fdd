@@ -4,31 +4,14 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 73,
-  "compliant_lines_count": 73,
+  "compliant_count": 90,
+  "compliant_lines_count": 90,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 47,
+    "compliant_count": 68,
     "pending_lines": {
       "FAN-RUNTIME-HOURS": 35,
       "FAULT-ELAPSED-HOURS": 42,
-      "FC1": 45,
-      "FC10": 47,
-      "FC11": 47,
-      "FC12": 47,
-      "FC13-SAT-HIGH": 48,
-      "FC14": 50,
-      "FC15": 56,
-      "FC2": 44,
-      "FC3": 54,
-      "FC4": 31,
-      "FC5": 56,
-      "FC6": 61,
-      "FC8": 57,
-      "FC9": 57,
-      "FCU-DEADBAND": 42,
-      "FCU-MODE-CYCLE": 64,
-      "FCU-SENSOR-NULL": 55,
       "PID-HUNT-1": 84,
       "TRIM-1": 39,
       "TRIM-3": 63,
@@ -53,85 +36,6 @@
       "ZONE-TEMP-SP": 65
     },
     "pending_structure": {
-      "FC1": [
-        "fc1_duct_static_low.sql:33: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc1_duct_static_low.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC10": [
-        "fc10_mat_oa_clg.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc10_mat_oa_clg.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC11": [
-        "fc11_oa_sat_sp_clg.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc11_oa_sat_sp_clg.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC12": [
-        "fc12_sat_mat_clg.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc12_sat_mat_clg.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC13-SAT-HIGH": [
-        "sat_high_fault.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "sat_high_fault.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC14": [
-        "fc14_chw_coil_dt_inactive.sql:10: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,",
-        "fc14_chw_coil_dt_inactive.sql:38: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc14_chw_coil_dt_inactive.sql:7: issue citation in authored SQL comment: -- below the inactive ceiling (GL36 OS#1: cooling off). Each sensor error has its own key (eps_ccet, eps_cclt), as pandas (#1914).",
-        "fc14_chw_coil_dt_inactive.sql:8: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0)."
-      ],
-      "FC15": [
-        "fc15_hw_coil_dt_inactive.sql:10: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0).",
-        "fc15_hw_coil_dt_inactive.sql:12: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,",
-        "fc15_hw_coil_dt_inactive.sql:44: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc15_hw_coil_dt_inactive.sql:9: issue citation in authored SQL comment: -- closed: the coil's state cannot be told, so the sample is not assessed (#1955)."
-      ],
-      "FC2": [
-        "fc2_mat_low.sql:29: line length 246 > 240",
-        "fc2_mat_low.sql:31: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc2_mat_low.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC3": [
-        "fc3_mat_high.sql:30: line length 246 > 240",
-        "fc3_mat_high.sql:32: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc3_mat_high.sql:37: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
-        "fc3_mat_high.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC5": [
-        "fc5_sat_cold_heating.sql:28: issue citation in authored SQL comment: -- #1642: the fan is the status when bound, else the command (fan_on above), as pandas _fan; never the command",
-        "fc5_sat_cold_heating.sql:34: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc5_sat_cold_heating.sql:39: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
-        "fc5_sat_cold_heating.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC6": [
-        "fc6_oa_frac_mismatch.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc6_oa_frac_mismatch.sql:41: issue citation in authored SQL comment: -- Startup holdoff (#1646, pandas operational_gate.apply_startup_delay): the fan has been on for MODE_DELAY_ROWS",
-        "fc6_oa_frac_mismatch.sql:7: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC8": [
-        "fc8_sat_mat_econ.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc8_sat_mat_econ.sql:40: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
-        "fc8_sat_mat_econ.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FC9": [
-        "fc9_oa_sat_sp_econ.sql:35: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "fc9_oa_sat_sp_econ.sql:40: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): the fan on for STARTUP_DELAY_ROWS samples in",
-        "fc9_oa_sat_sp_econ.sql:5: issue citation in authored SQL comment: -- #1631: require_run_proof = 0 switches off only the resolved run-proof gate; the rule keeps its own fan condition,"
-      ],
-      "FCU-CLG-COIL": [
-        "fcu_clg_coil.sql:14: line length 248 > 240"
-      ],
-      "FCU-HTG-COIL": [
-        "fcu_htg_coil.sql:14: line length 243 > 240"
-      ],
-      "FCU-MODE-CYCLE": [
-        "fcu_mode_cycle.sql:5: issue citation in authored SQL comment: -- #1642: each sample holds the time to the NEXT sample of any mode (forward sample-and-hold); the change count runs"
-      ],
-      "FCU-VALVE-PASS-CLG": [
-        "fcu_valve_pass_clg.sql:14: line length 247 > 240"
-      ],
-      "FCU-VALVE-PASS-HTG": [
-        "fcu_valve_pass_htg.sql:14: line length 247 > 240"
-      ],
       "PID-HUNT-1": [
         "pid_hunt_1.sql:25: issue citation in authored SQL comment: -- #1922: the control-loop gate also needs the operating mode on, with a missing sample carried or unknown; see mode_asof.",
         "pid_hunt_1.sql:40: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
