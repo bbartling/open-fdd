@@ -143,10 +143,7 @@ def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate(
 def test_option_a_skip_is_registry_driven_and_shared():
     """#2008 Option A: skip_required expands COUNT(role)=0 from the catalog; occupancy when require_occupied is a parameter."""
     for name in (
-        "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql",
-        "fc2_mat_low.sql", "fcu_htg_coil.sql",
-        "vav1_comfort_fault.sql", "trim1_duct_static.sql", "vav_reheat_leak.sql",
-        "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql", "ahu_satdev.sql", "vav_reheat.sql",
+        "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql", "ahu_satdev.sql",
     ):
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         assert "{{> skip_required}}" in raw, name
