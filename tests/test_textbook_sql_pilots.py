@@ -15,35 +15,19 @@ sys.path.insert(0, str(ROOT / "sql" / "fdd"))
 sys.path.insert(0, str(ROOT / "sql" / "analytics"))
 import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
-
-PILOT_RULES = (
-    "econ1_stuck_closed.sql",
-    "fc7_sat_low_heating.sql",
-    "chw1_low_dt.sql",
-    "cw_apr_1.sql",
-    "cw_fan_1.sql",
-    "cw_opt_1.sql",
-    "hp1_discharge_cold.sql",
-    "hw_oat_1.sql",
-    "oat_meteo_fault.sql",
-    "reset1_sat_oa_reset.sql",
-    "sched1_unoccupied_runtime.sql",
-    "sched247_always_on.sql",
-    "sched_motor_offhrs.sql",
-    "short_cycle.sql",
-    "util_interval_fault.sql",
-    "util_monthly_fault.sql",
-    "wx1_oa_spike.sql",
-)
-PILOT_ANALYTICS = (
-    "zone_satisfied_fraction.sql",
-    "motor_weekly_runtime.sql",
-    "mech_cooling_oat_bins.sql",
-)
+from textbook_pilot_catalog import PILOT_ANALYTICS, PILOT_RULES  # noqa: E402
 
 
 def _fixture_doc() -> dict:
     return json.loads(FIXTURES.read_text(encoding="utf-8"))
+
+
+def test_fixture_generator_uses_same_roster_as_tests():
+    sys.path.insert(0, str(ROOT))
+    from scripts.textbook_pilot_fixture_lib import PILOT_RULES as GEN_FAULT
+
+    assert tuple(GEN_FAULT) == PILOT_RULES
+    assert set(_fixture_doc()["fault"]) == set(PILOT_RULES)
 
 
 def _expanded_fault(rule: str) -> list[str]:

@@ -68,7 +68,8 @@ def _fixture_doc() -> dict:
 
 
 def test_generator_checkout_and_release_capture_use_separate_paths():
-    from gen_textbook_pilot_fixtures import CHECKOUT_OUT, RELEASE_CAPTURE_OUT
+    sys.path.insert(0, str(ROOT))
+    from scripts.textbook_pilot_fixture_lib import CHECKOUT_OUT, RELEASE_CAPTURE_OUT
 
     assert CHECKOUT_OUT != RELEASE_CAPTURE_OUT
     assert CHECKOUT_OUT.name == "textbook_pilot_expanded_lines.json"
