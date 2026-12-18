@@ -1,12 +1,12 @@
 ---
-title: Textbook SQL fragments
+title: Textbook SQL fragment library
 parent: Rules
 nav_order: 15
 ---
 
 # Textbook SQL fragment library
 
-Authored templates are **10–20 lines**; plumbing lives in `sql/fdd/postgres/fragments/`. CI: `scripts/check_authored_sql_lines.py` and `sql/authored_sql_manifest.json`.
+Templates are **10–20 lines**; plumbing is in `sql/fdd/postgres/fragments/`. CI: `check_authored_sql_lines.py`, `authored_sql_manifest.json`.
 
 ## Fault rules
 
@@ -15,11 +15,11 @@ Authored templates are **10–20 lines**; plumbing lives in `sql/fdd/postgres/fr
 | Template | `sql/fdd/postgres/rules/*.sql` |
 | Fragments | `LOADER_FILES` in `sql/fdd/render_rule.py` |
 
-**Tails:** `textbook_confirm_tail` + `output_gated_cov` (run-proof AHU); `textbook_fcu_confirm_tail` + `output_simple` (FCU screening).
+**Tails:** `textbook_confirm_tail` + `output_gated_cov`; `textbook_fcu_confirm_tail` + `output_simple`.
 
-**FC (5.1.2):** `textbook_fc*_operating` per rule (FC4 bundles `fc4_os_hourly_chain`; FC7 pilot unchanged). Pilots: `textbook_econ1_operating`, `textbook_fc7_operating`, `textbook_chw1_operating`.
+**FC (5.1.2):** `textbook_fc*_operating` per rule (FC4 bundles `fc4_os_hourly_chain`; FC7 pilot only). Earlier pilots: econ1, chw1.
 
-**FCU:** `textbook_fcu_inputs` (six screening rules); `textbook_fcu_deadband_plumbing`, `textbook_fcu_mode_cycle_plumbing`, `textbook_fcu_sensor_null_plumbing` for aggregates.
+**FCU:** `textbook_fcu_inputs` for six screening rules; `textbook_fcu_*_plumbing` for aggregates.
 
 ## Analytics pilots
 
