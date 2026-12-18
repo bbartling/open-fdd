@@ -25,7 +25,7 @@ from typing import Any
 
 RESULT_COLUMNS = (
     "site_id", "equipment_id", "rule_id", "subject_key", "window_start", "window_end", "status",
-    "fault_hours", "covered_hours",
+    "fault_hours", "covered_hours", "rule_hash", "config_hash", "created_at",
 )
 FLAG_COLUMNS = ("site_id", "equipment_id", "rule_id", "timestamp", "flag", "value", "threshold", "running")
 HISTORY_COLUMNS = ("site_id", "point_key", "ts", "value", "equipment_id", "kind")
@@ -61,6 +61,9 @@ class SourceMap:
     site_id: str | None = None
     since: Any = None
     until: Any = None
+    # When rule_hash/config_hash/created_at are mapped, keep the newest row per logical window
+    # (same site, equipment, rule, subject, window bounds, config_hash) after a pack upgrade.
+    dedupe_rule_revisions: bool = True
 
     def col(self, key: str) -> str | None:
         name = self.columns.get(key, key)
@@ -151,9 +154,35 @@ def require_scoped_site(conn: Any, src: SourceMap, ph: str = "?") -> None:
         )
 
 
+def _results_source_relation(src: SourceMap, ph: str) -> tuple[str, list[Any]]:
+    """Table expression for results layout; dedupe pack revisions when revision columns exist."""
+    t = ident(src.table)
+    t1 = src.col("window_end")
+    where, params = _filters(src, t1, ph)
+    if not src.dedupe_rule_revisions or src.layout != "results":
+        return f"{t}{where}", params
+    rh, ch, ca = src.col("rule_hash"), src.col("config_hash"), src.col("created_at")
+    if not (rh and ch and ca):
+        return f"{t}{where}", params
+    site = src.col("site_id")
+    eq, rule = src.col("equipment_id"), src.col("rule_id")
+    subj = src.col("subject_key")
+    t0 = src.col("window_start")
+    subj_expr = f"COALESCE({subj}, {_quote('')})" if subj else _quote("")
+    site_part = site if site else _site_expr(src)
+    partition = (
+        f"{site_part}, {eq}, {rule}, {subj_expr}, {t0}, {t1}, {ch}"
+    )
+    return (
+        f"(SELECT * FROM (SELECT src.*, ROW_NUMBER() OVER ("
+        f"PARTITION BY {partition} ORDER BY {ca} DESC, {rh} DESC"
+        f") AS _ofdd_dedupe_rn FROM {t} src{where}) deduped WHERE _ofdd_dedupe_rn = 1)",
+        params,
+    )
+
+
 def base_cte(src: SourceMap, ph: str = "?") -> tuple[str, list[Any]]:
     """``base`` CTE: one normalised row per evaluation with ``flag`` 1, 0 or NULL (not assessed)."""
-    t = ident(src.table)
     eq, rule = src.col("equipment_id"), src.col("rule_id")
     if src.layout == "results":
         subj = src.col("subject_key")
@@ -164,7 +193,7 @@ def base_cte(src: SourceMap, ph: str = "?") -> tuple[str, list[Any]]:
         faults = ", ".join(_quote(s) for s in src.fault_status)
         passes = ", ".join(_quote(s) for s in src.pass_status)
         pass_when = f"WHEN {st} IN ({passes}) THEN 0 " if src.pass_status else ""
-        where, params = _filters(src, t1, ph)
+        from_expr, params = _results_source_relation(src, ph)
         sql = (
             "base AS (SELECT "
             f"{_site_expr(src)} AS site_id, {eq} AS equipment_id, {rule} AS rule_id, "
@@ -173,7 +202,7 @@ def base_cte(src: SourceMap, ph: str = "?") -> tuple[str, list[Any]]:
             f"CASE WHEN {st} IN ({faults}) THEN 1 {pass_when}ELSE NULL END AS flag, "
             f"{fh if fh else _NULL} AS fault_h, {ch if ch else _NULL} AS covered_h, "
             f"{_NULL} AS v, {_NULL} AS thr, {_NULL} AS run "
-            f"FROM {t}{where})"
+            f"FROM {from_expr})"
         )
         return sql, params
     if src.layout != "flags":

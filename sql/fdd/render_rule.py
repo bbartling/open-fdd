@@ -132,6 +132,7 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_fc2_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc3_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc4_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc4_mode_loop_confirm_tail.sql',
     f'{FRAGMENTS_REL}/textbook_fc5_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc6_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc8_operating.sql',

@@ -4,11 +4,11 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 50,
-  "compliant_lines_count": 50,
+  "compliant_count": 37,
+  "compliant_lines_count": 37,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 38,
+    "compliant_count": 33,
     "pending_lines": {
       "AHU-CLG-VLV-POS": 26,
       "AHU-DUCTHI": 36,
@@ -30,23 +30,6 @@
       "ECON-7": 29,
       "FAN-RUNTIME-HOURS": 35,
       "FAULT-ELAPSED-HOURS": 42,
-      "FC1": 45,
-      "FC10": 47,
-      "FC11": 47,
-      "FC12": 47,
-      "FC13-SAT-HIGH": 48,
-      "FC14": 50,
-      "FC15": 56,
-      "FC2": 44,
-      "FC3": 54,
-      "FC4": 31,
-      "FC5": 56,
-      "FC6": 61,
-      "FC8": 57,
-      "FC9": 57,
-      "FCU-DEADBAND": 42,
-      "FCU-MODE-CYCLE": 64,
-      "FCU-SENSOR-NULL": 55,
       "FILTER-LOAD": 102,
       "HP-1": 58,
       "HW-OAT-1": 119,
@@ -85,11 +68,7 @@
       "ZONE-CO2-HI": 58,
       "ZONE-COMFORT-PCT": 35,
       "ZONE-RH": 83,
-      "ZONE-TEMP-SP": 65,
-      "CHW-2": 47,
-      "CHW-3": 64,
-      "CHW-4": 45,
-      "CHW-NOLOAD-1": 76
+      "ZONE-TEMP-SP": 65
     },
     "pending_structure": {
       "AHU-CLG-VLV-POS": [
@@ -109,16 +88,6 @@
       ],
       "AHU-SIMUL": [
         "ahu_simul.sql:29: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-2": [
-        "chw2_dp_low.sql:39: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-3": [
-        "chw3_supply_band.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
-        "chw3_supply_band.sql:56: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CHW-4": [
-        "chw4_flow_high.sql:37: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
       ],
       "COIL-PERF": [
         "coil_perf.sql:17: issue citation in authored SQL comment: -- fault_hours NULL, covered_hours 0 (never a silent pass). Run-proof gated like the other air-side rules (#1608).",
