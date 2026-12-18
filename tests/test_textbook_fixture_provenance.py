@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +14,16 @@ from textbook_fixture_expand import (  # noqa: E402
     expanded_fault_lines_at_sha,
     sql_normalized_tokens,
 )
+
+
+def _ensure_commit_fetch(sha: str) -> None:
+    """Shallow PR checkouts may omit ``release_sha``; fetch that commit once if needed."""
+    if (
+        subprocess.run(["git", "cat-file", "-e", sha], cwd=ROOT, capture_output=True).returncode
+        == 0
+    ):
+        return
+    subprocess.check_call(["git", "fetch", "--depth", "1", "origin", sha], cwd=ROOT)
 
 FIXTURES = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 
@@ -36,6 +47,7 @@ def _fixture_doc() -> dict:
 def test_pinned_fault_tokens_match_release_sha_expansion(rule: str):
     doc = _fixture_doc()
     sha = doc["release_sha"]
+    _ensure_commit_fetch(sha)
     pinned = doc["fault"][rule]
     at_sha = expanded_fault_lines_at_sha(rule, sha)
     assert sql_normalized_tokens(pinned) == sql_normalized_tokens(
@@ -47,5 +59,6 @@ def test_fixture_generator_can_expand_all_pilots_at_release_sha():
     """Reproducibility hook: every pilot rule template exists at ``release_sha``."""
     doc = _fixture_doc()
     sha = doc["release_sha"]
+    _ensure_commit_fetch(sha)
     for rule in PILOT_RULES:
         expanded_fault_lines_at_sha(rule, sha)
