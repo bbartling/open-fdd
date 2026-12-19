@@ -907,10 +907,12 @@ def test_fault_sql_primary_has_no_legacy_placeholders(gen):
     from open_fdd.notebook.rules import rule_ids
 
     assert sb.count_fault_sql_primary_placeholders(rule_ids()) == 0
-    for rid in rule_ids()[:5]:
-        body, _ = sb.datafusion_rule_sql_block(rid)
-        assert "Prepared pack SQL is" not in body
-        assert "prepare_rule_sql_for_datafusion" in sb.datafusion_preparation_markdown(rid) or "SELECT" in body
+    rid = rule_ids()[0]
+    assert "prepare_rule_sql_for_datafusion" in sb.datafusion_preparation_markdown(rid)
+    assert "prepare_rule_sql_for_datafusion" in sb.datafusion_section_markdown(rid, appendix_anchor="df-x")
+    body, _ = sb.datafusion_rule_sql_block(rid)
+    assert "Prepared pack SQL is" not in body
+    assert "-- … (" not in body
 
 
 def test_all_114_computations_manifest_inline():
@@ -1080,11 +1082,45 @@ def test_metric_summary_with_missing_equipment():
 
 
 def test_fault_notebooks_have_datafusion_prep_not_stub(built):
-    needle = "Prepared pack SQL is"
+    needles = ("Prepared pack SQL is", "-- … (")
     for path in sorted(built.glob("faults_*.ipynb")):
         md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
-        assert needle not in md, path.name
+        for needle in needles:
+            assert needle not in md, f"{path.name}: {needle!r}"
         assert "## DataFusion preparation" in md, path.name
+        assert "prepare_rule_sql_for_datafusion" in md, path.name
+
+
+def test_datafusion_rule_sections_use_python_not_sql_fences(built, gen):
+    """Per-rule DataFusion blocks show a complete Python example, not ellipsis-cut SQL fences."""
+    for path in sorted(built.glob("faults_*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        md_cells = [c.source for c in nb.cells if c.cell_type == "markdown"]
+        in_df = False
+        for block in md_cells:
+            if block.startswith("#### DataFusion"):
+                in_df = True
+                assert "prepare_rule_sql_for_datafusion" in block, path.name
+                assert "```sql" not in block, path.name
+                assert "duckdb_sql = render_sql" in block, path.name
+                in_df = False
+
+
+def test_analytics_economizer_pandas_inline_not_duplicated(built):
+    path = built / "analytics_sql_vs_pandas.ipynb"
+    nb = nbformat.read(path, as_version=4)
+    md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+    assert md.count("def economizer_free_cooling_diagnostics") == 1
+    assert "100.0 * delta_mr / delta_or" in md
+    assert "oa_frac.where(ident)" in md
+    assert "mat_pred_f" in md
+    assert "ambiguous_binding" in md
+    econ_sections = [c.source for c in nb.cells if c.cell_type == "markdown" and "### economizer_" in c.source]
+    for sec in econ_sections:
+        assert "def economizer_free_cooling_diagnostics" not in sec
+    code = "\n".join(c.source for c in nb.cells if c.cell_type == "code")
+    assert "json.dumps" not in code
+    assert code.count('show_pandas_twin_appendix("economizer_') == 0
 
 
 def test_committed_weather_metrics_notebook_outputs():

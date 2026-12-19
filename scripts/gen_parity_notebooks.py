@@ -413,21 +413,18 @@ def analytics_notebook():
         new_markdown_cell("## Queries"),
     ]
     _PANDAS_INLINE_MAX = 55
+    from open_fdd.notebook.analytics import ANALYTICS_NOTEBOOK_INLINE, analytics_notebook_pandas_markdown
 
     def _pandas_section(name: str, q) -> tuple[list, str]:
+        if name in ANALYTICS_NOTEBOOK_INLINE:
+            py = sb.sanitize_shown_source(analytics_notebook_pandas_markdown(name))
+            return [new_markdown_cell("#### pandas\n\n" + fenced("python", py))], ""
         py = sb.sanitize_shown_source(str(q.pandas_source))
         lines = py.count("\n") + 1 if py.strip() else 0
         appendix = ""
-        if lines > _PANDAS_INLINE_MAX or name in (
-            "economizer_metrics",
-            "economizer_points",
-            "motor_weekly_runtime_skipped",
-        ):
+        if lines > _PANDAS_INLINE_MAX:
             appendix = f'nb.show_pandas_twin_appendix("{name}")\n'
-            cells = [new_markdown_cell("#### pandas\n\n" + fenced("python", py))]
-        else:
-            cells = [new_markdown_cell("#### pandas\n\n" + fenced("python", py))]
-        return cells, appendix
+        return [new_markdown_cell("#### pandas\n\n" + fenced("python", py))], appendix
 
     for name in names:
         q = nb.analytics(name)
@@ -439,6 +436,14 @@ def analytics_notebook():
         cells.append(new_code_cell(f'q = nb.analytics("{name}")\nres = q.compare(data)      # DuckDB SQL, pandas, and DataFusion when installed\nres'))
         plot_cell = "res.plot()\n" + _analytics_expanded_appendix(name) + py_appendix
         cells.append(new_code_cell(plot_cell))
+    from open_fdd.notebook.analytics import analytics_notebook_pandas_appendices
+
+    appendices = analytics_notebook_pandas_appendices()
+    if appendices:
+        links = " · ".join(f"[{title}](#{anchor(title)})" for title, _ in appendices)
+        cells.append(new_markdown_cell(f"## Shared pandas appendices\n\nFull function twins referenced above. {links}"))
+        for title, src in appendices:
+            cells.append(new_markdown_cell(f"### {title}\n\n" + fenced("python", sb.sanitize_shown_source(src))))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"
                             "print(sum(results.values()), \"of\", len(results), \"queries MATCH\")\n"

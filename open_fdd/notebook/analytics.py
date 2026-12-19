@@ -19,18 +19,6 @@ from open_fdd.notebook.rules import Source
 
 #: Textbook analytics pilots: notebook ``pandas_source`` shows these real helpers (not the full twin).
 TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "economizer_metrics": (
-        "open_fdd.analytics.core",
-        ("_econ_fan_on_mask", "economizer_free_cooling_diagnostics"),
-    ),
-    "economizer_points": (
-        "open_fdd.analytics.core",
-        ("_econ_fan_on_mask", "economizer_free_cooling_diagnostics"),
-    ),
-    "motor_weekly_runtime_skipped": (
-        "open_fdd.analytics.motor_runtime",
-        ("weekly_motor_hours",),
-    ),
     "motor_weekly_runtime": (
         "open_fdd.analytics.motor_runtime",
         ("_motor_value_normalized", "_motor_interval_on", "weekly_totals_from_sorted_samples"),
@@ -44,6 +32,82 @@ TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
         ("min_valid_zones", "_zone_valid_satisfied_counts", "_zone_satisfied_fraction_values"),
     ),
 }
+
+ANALYTICS_NOTEBOOK_INLINE: frozenset[str] = frozenset(
+    {"economizer_metrics", "economizer_points", "motor_weekly_runtime_skipped"}
+)
+
+_ECON_POINTS_CALC = """
+# fan-on rows inside economizer_free_cooling_diagnostics:
+delta_or = sub["delta_or_f"]
+delta_mr = sub["delta_mr_f"]
+ident = sub["identifiable"]
+with np.errstate(divide="ignore", invalid="ignore"):
+    oa_frac = 100.0 * delta_mr / delta_or
+oa_frac = oa_frac.where(ident)
+sub["oa_frac_temp_pct"] = oa_frac.clip(-20, 120)
+mat_pred = sub["rat_f"] + (sub["damper_fb_pct"] / 100.0) * delta_or
+sub["mat_pred_f"] = mat_pred
+sub["mat_resid_f"] = sub["mat_f"] - mat_pred
+""".strip()
+
+_ECON_METRICS_CALC = """
+fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)
+n_identifiable = int(ident.sum())
+g = sub.loc[ident].dropna(subset=["oa_frac_temp_pct", "damper_fb_pct"])
+slope = intercept = r2 = np.nan
+if len(g) >= 8 and g["damper_fb_pct"].std() > 1e-6:
+    coef = np.polyfit(g["damper_fb_pct"].to_numpy(), g["oa_frac_temp_pct"].to_numpy(), 1)
+    yhat = coef[0] * g["damper_fb_pct"] + coef[1]
+    ss_res = float(((g["oa_frac_temp_pct"] - yhat) ** 2).sum())
+    ss_tot = float(((g["oa_frac_temp_pct"] - g["oa_frac_temp_pct"].mean()) ** 2).sum())
+    slope, intercept = float(coef[0]), float(coef[1])
+    r2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else np.nan
+resid = sub.loc[ident, "mat_resid_f"].dropna()
+""".strip()
+
+_MOTOR_SKIPPED_SNIPPET = """
+# ambiguous_binding rows in weekly_motor_hours:
+if len(keys) > 1:
+    skipped.append({"equipment_id": eq, "family": fam, "n_points": len(keys), "reason": "ambiguous_binding"})
+""".strip()
+
+
+def analytics_notebook_pandas_markdown(name: str) -> str:
+    """Inline pandas excerpt for parity notebooks (calculation visible; full twin in shared appendix)."""
+    import inspect
+
+    from open_fdd.analytics import core as ec
+    from open_fdd.analytics import motor_runtime as mr
+
+    if name == "economizer_points":
+        parts = [inspect.getsource(ec.build_economizer_delta_points).strip(), _ECON_POINTS_CALC]
+    elif name == "economizer_metrics":
+        parts = [inspect.getsource(ec._econ_fan_on_mask).strip(), _ECON_METRICS_CALC]
+    elif name == "motor_weekly_runtime_skipped":
+        parts = [
+            inspect.getsource(mr._motor_value_normalized).strip(),
+            inspect.getsource(mr._motor_interval_on).strip(),
+            inspect.getsource(mr.weekly_totals_from_sorted_samples).strip(),
+            _MOTOR_SKIPPED_SNIPPET,
+        ]
+    else:
+        raise KeyError(name)
+    return "\n\n".join(parts)
+
+
+def analytics_notebook_pandas_appendices() -> list[tuple[str, str]]:
+    """One shared copy of each long analytics twin (markdown appendix anchors)."""
+    import inspect
+
+    from open_fdd.analytics.core import economizer_free_cooling_diagnostics
+    from open_fdd.analytics.motor_runtime import weekly_motor_hours
+
+    return [
+        ("economizer-free-cooling-diagnostics", inspect.getsource(economizer_free_cooling_diagnostics).strip()),
+        ("weekly-motor-hours", inspect.getsource(weekly_motor_hours).strip()),
+    ]
+
 
 TWINS = {
     "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
