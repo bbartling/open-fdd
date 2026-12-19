@@ -27,6 +27,8 @@ class Evaluation:
     datafusion_error: str | None = None
     datafusion_match: bool | None = None   # None when DataFusion is not installed
     hours: dict = field(default_factory=dict)   # {equipment: [pandas h | None, DuckDB SQL h | None, DataFusion h | None]}
+    metric_detail: dict | None = None      # metric rules: {equipment: [{key, unit, pandas, sql, datafusion}, ...]}
+    metric_pandas: dict | None = None      # raw pandas oracle rows for metric rules
 
 
 class Data:
@@ -143,6 +145,7 @@ class Data:
             dataset=self.ds,
         )
         for rid in rule_ids:
+            pan_metric = None
             rows = sql_rows.get(rid)
             err = next((v for k, v in errors.items() if k.endswith(" " + rid)), None)
             broken = next((i["status"] for i in (ref.get(rid) or {}).values() if str(i.get("status", "")).startswith("ERROR")), None)
@@ -151,10 +154,11 @@ class Data:
             elif err or rows is None:
                 status, v = "SQL ERROR", None
             elif rid in METRIC_RULE_IDS:
+                pan_metric: dict | None = None
                 if rows is None:
                     status, v = "SQL ERROR", None
                 else:
-                    pan = _reference_metric(
+                    pan_metric = _reference_metric(
                         rid,
                         self.frames,
                         poll_seconds=float(self.ds.step_seconds),
@@ -162,16 +166,16 @@ class Data:
                         utility_monthly=getattr(self.ds, "utility_monthly", None),
                         history=self.history,
                     )
-                    tol = {"comfort_pct": 0.08, "fault_hours": 0.09}
-                    ok, note = compare_metric_rows(rows, pan, metric_keys=METRIC_KEYS[rid], abs_tol=tol)
+                    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
+
+                    ok, note = compare_metric_rows(
+                        rows, pan_metric, metric_keys=METRIC_KEYS[rid], abs_tol=METRIC_ABS_TOL
+                    )
                     status = "MATCH" if ok else "MISMATCH"
                     if not ok:
                         err = note
                     ref = ref.copy()
-                    ref[rid] = {
-                        e: {"pandas": None, "status": "METRIC", **vals}
-                        for e, vals in pan.items()
-                    }
+                    ref[rid] = {e: {"pandas": None, "status": "METRIC"} for e in pan_metric}
                     v = None
             elif rid not in ref:
                 status, v = "NO PANDAS TWIN", None
@@ -192,12 +196,13 @@ class Data:
                 elif df_rows is None:
                     df_ok, df_note = False, "DataFusion returned no rows"
                 elif rid in METRIC_RULE_IDS and rows is not None:
-                    tol = {"comfort_pct": 0.08, "fault_hours": 0.09}
+                    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
+
                     df_ok, df_note = compare_metric_rows(
                         rows,
                         {str(r["equipment_id"]): r for r in df_rows if r.get("equipment_id")},
                         metric_keys=METRIC_KEYS[rid],
-                        abs_tol=tol,
+                        abs_tol=METRIC_ABS_TOL,
                     )
                 else:
                     df_ok, df_note = df.fault_hours_agree(rows, df_rows)
@@ -207,7 +212,14 @@ class Data:
             ev.df_rows = df_rows
             ev.datafusion_error = df_err or (None if df_ok or not df.available() else df_note)
             ev.datafusion_match = None if not df.available() else (df_ok and not df_err)
-            ev.hours = _hours(rows, ref.get(rid), df_rows)
+            if rid in METRIC_RULE_IDS and rows is not None and pan_metric is not None:
+                from open_fdd.notebook.metric_twins import build_metric_detail
+
+                ev.metric_pandas = pan_metric
+                ev.metric_detail = build_metric_detail(rid, rows, pan_metric, df_rows)
+                ev.hours = _metric_hours_slot(rid, ev.metric_detail)
+            else:
+                ev.hours = _hours(rows, ref.get(rid), df_rows)
             self._cache[(rid, key)] = ev
 
     def evaluate(self, rule_id: str, tuning: dict | None = None) -> Evaluation:
@@ -222,6 +234,20 @@ class Data:
         todo = [r for r in rule_ids if (r, ()) not in self._cache]
         if todo:
             self._run(todo, None)
+
+
+def _metric_hours_slot(rule_id: str, detail: dict | None) -> dict:
+    """Scoreboard slots: primary metric field per equipment (not fault hours)."""
+    from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY
+
+    pk = METRIC_PRIMARY_KEY[rule_id]
+    out: dict[str, list] = {}
+    for eid, fields in (detail or {}).items():
+        row = next((f for f in fields if f["key"] == pk), None)
+        if row is None:
+            continue
+        out[eid] = [row.get("pandas"), row.get("sql"), row.get("datafusion")]
+    return out
 
 
 def _hours(rows, ref, df_rows=None) -> dict:

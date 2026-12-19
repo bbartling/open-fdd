@@ -46,6 +46,32 @@ def _delta(p, q) -> str:
     return "n/a" if p is None or q is None else fmt_delta(p - q)
 
 
+def _fmt_metric_field(key: str, val) -> str:
+    if val is None:
+        return "n/a"
+    if key == "comfort_pct":
+        return f"{float(val):.1f}"
+    if key.endswith("_temp"):
+        return f"{float(val):.2f}"
+    if "hours" in key or key == "fault_hours":
+        return fmt_duration(float(val))
+    return str(val)
+
+
+def _metric_field_delta(key: str, a, b) -> str:
+    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
+
+    if a is None and b is None:
+        return "—"
+    if a is None or b is None:
+        return "missing"
+    d = float(a) - float(b)
+    tol = METRIC_ABS_TOL.get(key)
+    if tol is not None and abs(d) <= tol:
+        return f"within {tol}"
+    return fmt_delta(d)
+
+
 class Rule:
     """A rule of the SQL pack: ``.math``, ``.sql``, ``.pandas`` / ``.pandas_source`` and ``.compare(data)``.
 
@@ -232,6 +258,28 @@ class Result:
     @property
     def totals(self) -> tuple:
         """(pandas, DuckDB SQL, DataFusion) summed over equipment; DataFusion is None when not installed."""
+        from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY, METRIC_RULE_IDS
+
+        if self.rule_id in METRIC_RULE_IDS and self.ev.metric_detail:
+            pk = METRIC_PRIMARY_KEY[self.rule_id]
+            if pk == "avg_zone_temp":
+                agg = lambda xs: (sum(xs) / len(xs)) if xs else None
+            else:
+                agg = lambda xs: sum(xs) if xs else None
+            out = []
+            for i, leg in enumerate(("pandas", "sql", "datafusion")):
+                if leg == "datafusion" and not self.datafusion_installed:
+                    out.append(None)
+                    continue
+                xs = [
+                    f[leg]
+                    for fields in self.ev.metric_detail.values()
+                    for f in fields
+                    if f["key"] == pk and f.get(leg) is not None
+                ]
+                xs = [float(x) for x in xs]
+                out.append(agg(xs))
+            return tuple(out)
         out = []
         for i in (0, 1, 2):
             vals = [v[i] for v in self.ev.hours.values() if len(v) > i and v[i] is not None]
@@ -257,10 +305,16 @@ class Result:
     @property
     def verdict(self) -> str:
         """MATCH, KNOWN DIFFERENCE, MISMATCH, SQL ONLY (no pandas twin), NO FAULT (agree, nothing fired), or the raw status."""
+        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
         s = self.status
         if s == "NO PANDAS TWIN":
             return "SQL ONLY"
         if s == "MATCH":
+            if self.rule_id in METRIC_RULE_IDS:
+                if self.datafusion_installed and self.ev.datafusion_match is not True:
+                    return "MISMATCH"
+                return "MATCH"
             p, q = self.totals[0], self.totals[1]
             base = "NO FAULT" if not (p or 0) and not (q or 0) else "MATCH"
             if self.datafusion_installed and self.ev.datafusion_match is not True:
@@ -282,8 +336,39 @@ class Result:
         """The listed reason when the verdict is KNOWN DIFFERENCE."""
         return self.data.policy.known.get(self.rule_id) if self.status == "KNOWN DIFFERENCE" else None
 
+    def metric_table(self) -> pd.DataFrame:
+        """Compared metric fields per equipment (metric / utility rules only)."""
+        from open_fdd.notebook.metric_twins import METRIC_FIELD_UNITS
+
+        rows: list[dict] = []
+        detail = self.ev.metric_detail or {}
+        for eid in sorted(detail):
+            for f in detail[eid]:
+                key, unit = f["key"], f.get("unit") or METRIC_FIELD_UNITS.get(f["key"], "")
+                p, q, d = f.get("pandas"), f.get("sql"), f.get("datafusion")
+                row = {
+                    "Equipment": eid,
+                    "Field": key,
+                    "Unit": unit,
+                    "pandas": _fmt_metric_field(key, p),
+                    "SQL (DuckDB)": _fmt_metric_field(key, q),
+                    "Δ pandas − SQL": _metric_field_delta(key, p, q),
+                }
+                if self.datafusion_installed:
+                    row["DataFusion"] = _fmt_metric_field(key, d)
+                    row["Δ SQL − DataFusion"] = _metric_field_delta(key, q, d)
+                rows.append(row)
+        cols = ["Equipment", "Field", "Unit", "pandas", "SQL (DuckDB)", "Δ pandas − SQL"]
+        if self.datafusion_installed:
+            cols += ["DataFusion", "Δ SQL − DataFusion"]
+        return pd.DataFrame(rows, columns=cols)
+
     def table(self) -> pd.DataFrame:
         """Fault time per equipment: pandas, DuckDB SQL, optional DataFusion."""
+        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+        if self.rule_id in METRIC_RULE_IDS and self.ev.metric_detail:
+            return self.metric_table()
         rows = []
         for e, vals in self.hours.items():
             p = vals[0] if len(vals) > 0 else None
@@ -300,12 +385,29 @@ class Result:
         return pd.DataFrame(rows, columns=cols)
 
     def _repr_html_(self) -> str:
+        from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY, METRIC_FIELD_UNITS, METRIC_RULE_IDS
+
         v = self.verdict
-        if not self.ev.hours:
+        if self.rule_id in METRIC_RULE_IDS and self.ev.metric_detail:
+            pk = METRIC_PRIMARY_KEY[self.rule_id]
+            unit = METRIC_FIELD_UNITS.get(pk, "")
+            p, q, d = self.totals[0], self.totals[1], self.totals[2] if len(self.totals) > 2 else None
+            head = (
+                f"{_badge(v)} &nbsp;metric <code>{pk}</code> ({unit}), all equipment: "
+                f"pandas <b>{_fmt_metric_field(pk, p)}</b> · SQL <b>{_fmt_metric_field(pk, q)}</b> · "
+                f"Δ {_metric_field_delta(pk, p, q)}"
+            )
+            if self.datafusion_installed:
+                head += f" · DataFusion <b>{_fmt_metric_field(pk, d)}</b> · Δ {_metric_field_delta(pk, q, d)}"
+            out = [head]
+            if not self.ev.metric_detail:
+                return f"<b>{self.rule_id}</b> {_badge(v)} No equipment was assessed on this dataset."
+        elif not self.ev.hours:
             return f"<b>{self.rule_id}</b> {_badge(v)} No equipment was assessed on this dataset."
-        p, q, d = self.totals[0], self.totals[1], self.totals[2] if len(self.totals) > 2 else None
-        out = [f"{_badge(v)} &nbsp;fault time, all equipment: pandas <b>{_dur(p)}</b> · SQL <b>{_dur(q)}</b> · Δ {_delta(p, q)}"]
-        if self.datafusion_installed:
+        else:
+            p, q, d = self.totals[0], self.totals[1], self.totals[2] if len(self.totals) > 2 else None
+            out = [f"{_badge(v)} &nbsp;fault time, all equipment: pandas <b>{_dur(p)}</b> · SQL <b>{_dur(q)}</b> · Δ {_delta(p, q)}"]
+        if self.rule_id not in METRIC_RULE_IDS and self.datafusion_installed:
             out[0] += f" · DataFusion <b>{_dur(d)}</b> · Δ SQL−DF {_delta(q, d)}"
         if self.ev.datafusion_error and self.status not in ("SQL ERROR", "PANDAS ERROR"):
             out.append(f"<div style='color:#b45309;font-size:12px'><b>DataFusion:</b> {self.ev.datafusion_error}</div>")
@@ -349,15 +451,23 @@ def scoreboard_frame(ids=None, data=None) -> pd.DataFrame:
     ids = list(ids) if ids else rule_ids()
     data.prefetch(ids)
     rows = []
+    from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY, METRIC_RULE_IDS
+
     for rid in ids:
         res = rule(rid).compare(data)
         p, q, d = res.totals[0], res.totals[1], res.totals[2] if len(res.totals) > 2 else None
         cat = _data.catalog().get(rid, {})
+        if rid in METRIC_RULE_IDS:
+            pk = METRIC_PRIMARY_KEY[rid]
+            fmt = lambda v: _fmt_metric_field(pk, v)
+            delta = lambda a, b: _metric_field_delta(pk, a, b)
+        else:
+            fmt, delta = _dur, _delta
         row = {"Rule": rid, "What it detects": cat.get("description") or "", "Equipment": ", ".join(cat.get("equipment_kinds") or []) or "any",
-               "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q), "Verdict": res.verdict}
+               "pandas": fmt(p), "SQL": fmt(q), "Δ pandas − SQL": delta(p, q), "Verdict": res.verdict}
         if res.datafusion_installed:
-            row["DataFusion"] = _dur(d)
-            row["Δ SQL − DF"] = _delta(q, d)
+            row["DataFusion"] = fmt(d)
+            row["Δ SQL − DF"] = delta(q, d)
         rows.append(row)
     return pd.DataFrame(rows)
 

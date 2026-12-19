@@ -64,7 +64,7 @@ PLOTS = {
     "diurnal_hourly": dict(kind="line", x="hour_utc", y="avg_val", by="point_key", ngroups=3, ylabel="hourly mean (SI of the point)"),
     "setpoints_latest": dict(kind="bar", x="point_key", y="value", ylabel="latest setpoint value"),
     "role_timeseries": dict(kind="line", x="t", y="value", by="point_key", ngroups=3, ylabel="value (SI of the point)", xtime=True),
-    "anomaly_series_coverage": dict(kind="bar", x="point_key", y="n", ylabel="samples in window"),
+    "anomaly_series_coverage": dict(kind="bar", x="point_key", y="n", ylabel="samples in window", horizontal=True, topn=20),
     "pid_hunting_proxy": dict(kind="bar", x="point_key", y="var_val", ylabel="variance (SI^2 of the point)"),
     "meter_daily": dict(kind="line", x="day_ms", y="avg_val", by="point_key", ngroups=3, ylabel="daily mean (SI of the point)", xtime=True),
     "mv_change_point_daily": dict(kind="scatter", x="day_ms", y="delta_avg", by="point_key", ngroups=3,
@@ -375,17 +375,36 @@ def _draw(res: AnalyticResult):
         else:
             s = pd.Series(pd.to_numeric(sql[spec["y"]], errors="coerce").to_numpy(), index=sql[spec["x"]].astype(str).to_numpy())
             p = pd.Series(pd.to_numeric(pan[spec["y"]], errors="coerce").to_numpy(), index=pan[spec["x"]].astype(str).to_numpy())
-        labels = list(dict.fromkeys(list(s.index) + list(p.index)))[:40]
-        i = np.arange(len(labels))
-        dfn = res.datafusion
-        w = 0.25 if dfn is not None and len(dfn) else 0.4
-        ax.bar(i - w, [_num(s.get(k)) for k in labels], w, color=st_.SQL, label="SQL (DuckDB)")
-        ax.bar(i, [_num(p.get(k)) for k in labels], w, color=st_.PANDAS, label="pandas")
-        if dfn is not None and len(dfn):
-            dser = pd.Series(pd.to_numeric(dfn[spec["y"]], errors="coerce").to_numpy(), index=dfn[spec["x"]].astype(str).to_numpy())
-            ax.bar(i + w, [_num(dser.get(k)) for k in labels], w, color=st_.DATAFUSION, label="DataFusion")
-        ax.set_xticks(i)
-        ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=7)
+        labels = list(dict.fromkeys(list(s.index) + list(p.index)))
+        if spec.get("horizontal"):
+            labels = sorted(labels, key=lambda k: max(_num(s.get(k)), _num(p.get(k))), reverse=True)[: spec.get("topn", 20)]
+            dfn = res.datafusion
+            dser = (
+                pd.Series(pd.to_numeric(dfn[spec["y"]], errors="coerce").to_numpy(), index=dfn[spec["x"]].astype(str).to_numpy())
+                if dfn is not None and len(dfn)
+                else None
+            )
+            y = np.arange(len(labels))
+            h = 0.25 if dser is not None else 0.4
+            ax.barh(y + h, [_num(s.get(k)) for k in labels], h, color=st_.SQL, label="SQL (DuckDB)")
+            ax.barh(y, [_num(p.get(k)) for k in labels], h, color=st_.PANDAS, label="pandas")
+            if dser is not None:
+                ax.barh(y - h, [_num(dser.get(k)) for k in labels], h, color=st_.DATAFUSION, label="DataFusion")
+            ax.set_yticks(y)
+            ax.set_yticklabels(labels, fontsize=8)
+            ax.invert_yaxis()
+        else:
+            labels = labels[:40]
+            i = np.arange(len(labels))
+            dfn = res.datafusion
+            w = 0.25 if dfn is not None and len(dfn) else 0.4
+            ax.bar(i - w, [_num(s.get(k)) for k in labels], w, color=st_.SQL, label="SQL (DuckDB)")
+            ax.bar(i, [_num(p.get(k)) for k in labels], w, color=st_.PANDAS, label="pandas")
+            if dfn is not None and len(dfn):
+                dser = pd.Series(pd.to_numeric(dfn[spec["y"]], errors="coerce").to_numpy(), index=dfn[spec["x"]].astype(str).to_numpy())
+                ax.bar(i + w, [_num(dser.get(k)) for k in labels], w, color=st_.DATAFUSION, label="DataFusion")
+            ax.set_xticks(i)
+            ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=7)
     elif kind in ("line", "scatter"):
         groups = (sql.groupby(spec["by"]).size().sort_values(ascending=False).index[: spec.get("ngroups", 3)] if "by" in spec else [None])
         for g in groups:

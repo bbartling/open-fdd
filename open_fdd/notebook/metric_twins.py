@@ -111,6 +111,26 @@ def compare_metric_rows(
     return True, None
 
 
+METRIC_FIELD_UNITS: dict[str, str] = {
+    "avg_zone_temp": "degC",
+    "min_zone_temp": "degC",
+    "max_zone_temp": "degC",
+    "fan_runtime_hours": "h",
+    "fault_hours": "h",
+    "comfort_pct": "%",
+}
+
+METRIC_ABS_TOL: dict[str, float] = {"comfort_pct": 0.08, "fault_hours": 0.09}
+
+METRIC_PRIMARY_KEY: dict[str, str] = {
+    "AVG-ZONE-TEMP": "avg_zone_temp",
+    "FAN-RUNTIME-HOURS": "fan_runtime_hours",
+    "FAULT-ELAPSED-HOURS": "fault_hours",
+    "UTIL-INTERVAL": "fault_hours",
+    "UTIL-MONTHLY": "fault_hours",
+    "ZONE-COMFORT-PCT": "comfort_pct",
+}
+
 METRIC_KEYS: dict[str, tuple[str, ...]] = {
     "AVG-ZONE-TEMP": ("avg_zone_temp", "min_zone_temp", "max_zone_temp"),
     "FAN-RUNTIME-HOURS": ("fan_runtime_hours",),
@@ -128,3 +148,32 @@ _PAN_KEYS: dict[str, tuple[str, ...]] = {
     "UTIL-MONTHLY": ("fault_hours",),
     "ZONE-COMFORT-PCT": ("comfort_pct",),
 }
+
+
+def build_metric_detail(
+    rule_id: str,
+    sql_rows: list[dict] | None,
+    pan: dict[str, dict[str, Any]],
+    df_rows: list[dict] | None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Per equipment: compared metric fields with pandas, SQL, and optional DataFusion values."""
+    keys = METRIC_KEYS[rule_id]
+    pan_keys = _PAN_KEYS[rule_id]
+    sql_by = {str(r["equipment_id"]): r for r in (sql_rows or []) if r.get("equipment_id") is not None}
+    df_by = {str(r["equipment_id"]): r for r in (df_rows or []) if r.get("equipment_id") is not None}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for eid in sorted(set(sql_by) | set(pan) | set(df_by)):
+        prow, srow, drow = pan.get(eid, {}), sql_by.get(eid, {}), df_by.get(eid, {})
+        fields: list[dict[str, Any]] = []
+        for sk, pk in zip(keys, pan_keys, strict=True):
+            fields.append(
+                {
+                    "key": sk,
+                    "unit": METRIC_FIELD_UNITS.get(sk, ""),
+                    "pandas": prow.get(pk),
+                    "sql": srow.get(sk),
+                    "datafusion": drow.get(sk) if df_rows is not None else None,
+                }
+            )
+        out[eid] = fields
+    return out

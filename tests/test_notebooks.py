@@ -334,21 +334,16 @@ def test_textbook_zone_pandas_helpers_match_reference():
 
 
 def test_generated_analytics_notebook_textbook_appendix(gen):
-    """Analytics parity notebook: three textbook pilots get collapsed expanded SQL after res.plot()."""
+    """Inline textbook pilots skip duplicate expanded SQL; long templates still get expand_includes after plot."""
+    from open_fdd.notebook import source_blocks as sb
+
     textbook = {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
     gen.self_checks()
     nb_doc = gen.analytics_notebook()
-    expanded_cells = 0
     code = ["".join(c.source) for c in nb_doc.cells if c.cell_type == "code"]
     for name in textbook:
-        hits = [src for src in code if "res.plot()" in src and f"data/{name}.sql" in src]
-        assert len(hits) == 1, name
-        src = hits[0]
-        assert "<details>" in src and "expand_includes" in src, name
-        assert f"data/{name}.sql" in src, name
-        assert src.index("res.plot()") < src.index("<details>"), name
-        expanded_cells += 1
-    assert expanded_cells == 3
+        assert sb.analytics_authored_inline(name), name
+        assert not any(f"data/{name}.sql" in src and "expand_includes" in src for src in code), name
 
 
 def test_generated_notebooks_textbook_pilot_cells_show_short_sql(gen):
@@ -811,6 +806,14 @@ def test_notebooks_have_cross_family_nav(built):
         assert "[Analytics]" in first or "**Analytics**" in first, path.name
 
 
+def test_analytics_notebook_has_sql_datafusion_pandas_sections(built):
+    path = built / "analytics_sql_vs_pandas.ipynb"
+    assert path.is_file()
+    md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+    assert "#### SQL" in md and "#### DataFusion" in md and "#### pandas" in md
+    assert "tests/parity/stress.py" not in md
+
+
 def test_notebooks_contain_sql_and_pandas_in_markdown(built):
     """Rule sections expose fenced sql/python in markdown sources, not wrapper-only code cells."""
     faults = [p for p in built.glob("faults_*.ipynb")]
@@ -975,6 +978,80 @@ def test_sanitize_shown_source_strips_issue_refs_without_dangling_commas():
     out = sanitize_shown_source(text)
     assert "(issue ," not in out
     assert "archived" in out
+
+
+def test_metric_result_html_shows_fields_not_fault_time():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule
+
+    data = dataset(equips=4, days=7, profile="inject", seed=0)
+    for rid in (
+        "AVG-ZONE-TEMP",
+        "FAN-RUNTIME-HOURS",
+        "FAULT-ELAPSED-HOURS",
+        "ZONE-COMFORT-PCT",
+        "UTIL-INTERVAL",
+        "UTIL-MONTHLY",
+    ):
+        res = rule(rid).compare(data)
+        html = res._repr_html_()
+        assert res.verdict == "MATCH", rid
+        assert "fault time, all equipment" not in html, rid
+        assert "avg_zone_temp" in html or "fan_runtime_hours" in html or "fault_hours" in html or "comfort_pct" in html, rid
+        assert "Field" in res.metric_table().columns
+
+
+def test_notebooks_bootstrap_without_pythonpath(tmp_path):
+    pytest.importorskip("datafusion")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    work = tmp_path / "work"
+    work.mkdir()
+    proc = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-q", "-e", f"{ROOT}[notebook,datafusion]"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert proc.returncode == 0, proc.stderr
+    script = """
+from open_fdd import notebook as nb
+data = nb.dataset(4, 2, profile="inject", seed=0)
+assert nb.rule("FC1").compare(data).ok
+assert nb.analytics("zone_satisfied_fraction").compare(data).ok
+from open_fdd.notebook.rules import datafusion_coverage
+from open_fdd.notebook.analytics import analytics_datafusion_coverage
+assert datafusion_coverage(data)["installed"]
+assert analytics_datafusion_coverage(data)["installed"]
+"""
+    proc2 = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, cwd=str(work))
+    assert proc2.returncode == 0, proc2.stdout + proc2.stderr
+
+
+def test_committed_weather_metrics_notebook_outputs():
+    path = COMMITTED / "faults_weather_utility_metrics.ipynb"
+    if not path.is_file():
+        pytest.skip("committed weather notebook missing")
+    nb = nbformat.read(path, as_version=4)
+    metric_ids = (
+        "AVG-ZONE-TEMP",
+        "FAN-RUNTIME-HOURS",
+        "FAULT-ELAPSED-HOURS",
+        "ZONE-COMFORT-PCT",
+        "UTIL-INTERVAL",
+        "UTIL-MONTHLY",
+    )
+    for rid in metric_ids:
+        idx = next(i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith(f"### {rid}"))
+        run = next(c for c in nb.cells[idx + 1 :] if c.cell_type == "code" and f'nb.rule("{rid}")' in c.source)
+        html = "".join(
+            o.get("data", {}).get("text/html", "") if isinstance(o.get("data", {}).get("text/html"), str) else ""
+            for o in run.get("outputs", [])
+        )
+        assert html, rid
+        assert "fault time, all equipment" not in html, rid
+        assert "metric <code>" in html, rid
+        assert "Field" in html, rid
 
 
 def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):

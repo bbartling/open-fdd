@@ -43,8 +43,10 @@ def _pypi_pin() -> str:
 def install_note() -> str:
     pin = _pypi_pin()
     return (
-        f"**Install.** PyPI package **open-fdd** pin **{pin}** (`open-fdd[notebook,datafusion]` below — all three parity engines). "
-        f'From a checkout: `pip install -e ".[notebook,datafusion]"` and skip the `%pip` cell.'
+        f"**Install.** Notebooks need **open-fdd[notebook,datafusion]** (DataFusion is part of the `notebook` extra in this release). "
+        f"The `%pip` cell below pins `open-fdd[notebook,datafusion]=={pin}` for Colab/Kaggle once that wheel is published. "
+        f"Until then, or when developing from git, run `pip install -e \".[notebook,datafusion]\"` from the repo root "
+        f"(the generator executes that editable install instead of skipping `%pip`)."
     )
 
 
@@ -169,6 +171,10 @@ _FAULT_EXPANDED_APPENDIX = (
     "))\n"
 )
 def _analytics_expanded_appendix(name: str) -> str:
+    from open_fdd.notebook import source_blocks as sb
+
+    if sb.analytics_authored_inline(name):
+        return ""
     return (
         "import html\n"
         "from importlib.resources import files\n"
@@ -371,8 +377,8 @@ def analytics_notebook():
             "# Analytics queries: SQL, DataFusion, and pandas\n\n"
             f"{notebook_nav(analytics=True)}\n\n"
             "The analytics behind the NF app's charts (box plots, zone band, economizer, motor run hours, ...) are SQL queries, each with a pandas "
-            f"twin in `open_fdd.analytics`. Nightly stress proves DuckDB SQL and pandas match (PostgreSQL when configured). This notebook compares DuckDB SQL and pandas for all {len(names)} "
-            "queries, shows DataFusion-prepared SQL text (analytics execution on DataFusion is not run here), then the DuckDB vs pandas verdict and a figure.\n\n"
+            f"twin in `open_fdd.analytics`. Nightly CI (`open_fdd.parity.analytics_leg`) proves DuckDB SQL and pandas match (PostgreSQL when configured). "
+            f"This notebook compares DuckDB SQL, pandas, and DataFusion (when installed) on all {len(names)} queries.\n\n"
             "**How to read a query.** A short description, **SQL**, **DataFusion**, and **pandas**, then a verdict badge with the comparison note and one figure or "
             "table: SQL is red, pandas is blue (dotted line or x), so a match shows the two drawn on top of each other. All times are UTC. "
             "Units are SI (degC, K for differences, percent, hours); legacy API names ending in `_f` carry SI values. "
@@ -388,21 +394,43 @@ def analytics_notebook():
             f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
-        new_markdown_cell("## Stress verdict\n\nThe nightly run (`tests/parity/stress.py --analytics`) repeats every query on the generated parity dataset at 4 and 8 "
+        new_markdown_cell("## Stress verdict\n\nThe nightly analytics leg (`open_fdd.parity.analytics_leg`) repeats every query on the generated parity dataset at 4 and 8 "
                           "equipment, 3 and 7 days, on DuckDB and PostgreSQL. Here the same leg runs at a small size on DuckDB: a verdict and the SQL time per query."),
         new_code_cell("rep = nb.analytics_stress(equips=2, days=2)"),
         new_markdown_cell("## Scoreboard\n\nOne row per query: rows returned by each side and the verdict."),
         new_code_cell("nb.analytics_scoreboard(data=data)"),
         new_markdown_cell("## Queries"),
     ]
+    _PANDAS_INLINE_MAX = 55
+
+    def _pandas_section(name: str, q) -> tuple[list, str]:
+        py = sb.sanitize_shown_source(str(q.pandas_source))
+        lines = py.count("\n") + 1 if py.strip() else 0
+        appendix = ""
+        if lines > _PANDAS_INLINE_MAX:
+            appendix = (
+                "import html\n"
+                "from IPython.display import display, HTML\n"
+                f"_py = {json.dumps(py)}\n"
+                "display(HTML(\n"
+                '    "<details><summary><strong>Full pandas twin</strong></summary>"\n'
+                '    f\'<pre style="white-space:pre-wrap">{html.escape(_py)}</pre></details>\'\n'
+                "))\n"
+            )
+            cells = [new_markdown_cell("#### pandas\n\nTwin lives in `open_fdd.analytics`; expand **Full pandas twin** after the figure.")]
+        else:
+            cells = [new_markdown_cell("#### pandas\n\n" + fenced("python", py))]
+        return cells, appendix
+
     for name in names:
         q = nb.analytics(name)
-        py = sb.sanitize_shown_source(str(q.pandas_source))
         cells.append(new_markdown_cell(f"### {name}\n\n{q.description}."))
         cells.append(new_markdown_cell(sb.analytics_sql_section_markdown(name)))
-        cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
+        cells.append(new_markdown_cell(sb.analytics_datafusion_section_markdown(name)))
+        py_cells, py_appendix = _pandas_section(name, q)
+        cells.extend(py_cells)
         cells.append(new_code_cell(f'q = nb.analytics("{name}")\nres = q.compare(data)      # DuckDB SQL, pandas, and DataFusion when installed\nres'))
-        plot_cell = "res.plot()\n" + _analytics_expanded_appendix(name)
+        plot_cell = "res.plot()\n" + _analytics_expanded_appendix(name) + py_appendix
         cells.append(new_code_cell(plot_cell))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"
@@ -445,14 +473,18 @@ def find_forbidden_links(text: str) -> list[str]:
     return hits
 
 
+def _editable_install_cell() -> str:
+    path = str(ROOT)
+    return f'%pip install -q -e "{path}[notebook,datafusion]"'
+
+
 def execute(nb, timeout: int, cwd: Path):
-    """Run the cells in a kernel. The install cell is not run: the kernel already runs this checkout (PYTHONPATH), and a pip
-    install of the released package must not replace it. Its text stays in the written notebook."""
+    """Run the cells in a kernel. `%pip` installs this checkout editable (no PYTHONPATH); written notebooks keep the PyPI pin."""
     from nbconvert.preprocessors import ExecutePreprocessor
 
     skipped = [(c, c.source) for c in nb.cells if c.cell_type == "code" and c.source.lstrip().startswith("%pip")]
     for c, _ in skipped:
-        c.source = "pass   # the generator builds against this checkout; the published install cell is not run here"
+        c.source = _editable_install_cell()
     try:
         ExecutePreprocessor(timeout=timeout, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(cwd)}})
     finally:
@@ -483,7 +515,7 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         "The SQL rule pack, DataFusion parity SQL, and the pandas rules are shown side by side on the same synthetic SI data. "
         "One notebook per rule family, plus one for analytics. Each rule shows what the fault means, its equation, authored SQL, "
         "DataFusion-prepared SQL, inlined pandas, and a plot of the DuckDB SQL vs pandas verdict.\n\n"
-        f"Every notebook installs `open-fdd[notebook]=={pin}` (from a checkout: `pip install -e \".[notebook]\"`) "
+        f"Every notebook installs `open-fdd[notebook,datafusion]=={pin}` (from a checkout: `pip install -e \".[notebook,datafusion]\"`) "
         "and uses only `from open_fdd import notebook as nb`: it runs on Kaggle, Colab or a laptop with the PyPI wheel.\n\n"
         "| Notebook | Rules | Verdicts | What it covers |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n" + totals +
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "
@@ -516,7 +548,9 @@ def main() -> int:
 
     verdicts = {}
     if not args.no_execute:
-        os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH", "")) if p)   # the kernels run this checkout
+        import subprocess as sp
+
+        sp.check_call([sys.executable, "-m", "pip", "install", "-q", "-e", f"{ROOT}[notebook,datafusion]"])
         if args.only == "all":
             from open_fdd import notebook as nb
 

@@ -144,11 +144,31 @@ def datafusion_rule_sql_block(rule_id: str, *, display: bool = True) -> tuple[st
     return stub, True
 
 
-def datafusion_analytics_sql_block(name: str, *, display: bool = True) -> tuple[str, bool]:
+def _analytics_sql_prepared_for_datafusion(name: str) -> str:
+    from open_fdd.notebook.analytics_df import adapt_duckdb_analytics_sql
+    from open_fdd.parity.analytics_datafusion_sql import prepare_analytics_sql_for_datafusion
+
     sql = sanitize_shown_source(_data.analytics_sql(name))
-    if _line_count(sql) <= DISPLAY_MAX_LINES:
-        return sql + ("" if sql.endswith("\n") else "\n"), False
-    return f"-- Analytics SQL is {_line_count(sql)} lines; open the analytics appendix link above.\n", True
+    return prepare_analytics_sql_for_datafusion(adapt_duckdb_analytics_sql(sql.strip())) + "\n"
+
+
+def datafusion_analytics_sql_block(name: str, *, display: bool = True) -> tuple[str, bool]:
+    full = _analytics_sql_prepared_for_datafusion(name)
+    if _line_count(full) <= DISPLAY_MAX_LINES:
+        return full + ("" if full.endswith("\n") else "\n"), False
+    head = "\n".join(full.splitlines()[:DISPLAY_MAX_LINES]) + "\n-- … (truncated; full prepared SQL runs in compare)\n"
+    return head, True
+
+
+def analytics_datafusion_section_markdown(name: str) -> str:
+    body, truncated = datafusion_analytics_sql_block(name)
+    return (
+        "#### DataFusion\n\n"
+        "Same authored SQL template as DuckDB, then `prepare_analytics_sql_for_datafusion` "
+        "(via `open_fdd.notebook.analytics_df.DataFusionAnalyticsConn.execute`) when `res.compare` runs.\n\n"
+        f"```sql\n{body.rstrip()}\n```"
+        + ("\n\n*Prepared SQL is longer than the inline cap; execution still uses the full text.*" if truncated else "")
+    )
 
 
 def _pending_authored_note(rule_id: str, *, kind: str) -> str:
