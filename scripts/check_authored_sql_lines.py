@@ -686,8 +686,12 @@ def _write_manifest(*, force: bool) -> None:
         },
     }
     MANIFEST.write_text(json.dumps(mf, indent=2) + "\n", encoding="utf-8")
+    try:
+        mf_label = MANIFEST.relative_to(ROOT)
+    except ValueError:
+        mf_label = MANIFEST
     print(
-        f"wrote {MANIFEST.relative_to(ROOT)}: {both_ok}/{COMPUTATIONS_TOTAL} lines+structure, "
+        f"wrote {mf_label}: {both_ok}/{COMPUTATIONS_TOTAL} lines+structure, "
         f"{lines_ok}/{COMPUTATIONS_TOTAL} lines-in-band (fdd compliant {compliant_fdd}, analytics {compliant_an}, "
         f"pilots {pilot_fdd_ok}+{pilot_an_ok})",
         file=sys.stderr,
