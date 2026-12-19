@@ -28,6 +28,7 @@ h AS (
     occupancy_status,
     has_occupancy,
     assessed,
-    CAST(CASE WHEN judged = 1 AND (rh < {{RH_LO}} OR rh > {{RH_HI}}) THEN 1 ELSE 0 END AS INT) AS band_fault
+    judged,
+    rh
   FROM j
 )

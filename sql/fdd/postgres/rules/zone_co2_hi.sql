@@ -7,7 +7,9 @@ base AS (
     co2_known,
     CAST(CASE
 {{> require_occupied_off}}
-      ELSE band_fault
+      WHEN co2_known = 0 THEN 0
+      WHEN zone_air_co2 > {{CO2_HIGH_PPM}} THEN 1
+      ELSE 0
     END AS INT) AS raw_fault
   FROM h
 ),

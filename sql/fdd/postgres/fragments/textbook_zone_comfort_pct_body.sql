@@ -21,4 +21,3 @@ held AS (
     END AS held_seconds
   FROM ordered
 )
-

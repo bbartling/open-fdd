@@ -9,8 +9,6 @@ h AS (
     CASE WHEN h.zone_air_temperature IS NOT NULL THEN 1 ELSE 0 END AS temp_known,
     h.zone_cooling_air_temperature_setpoint,
     h.zone_heating_air_temperature_setpoint,
-    h.zone_air_temperature_setpoint,
-    CAST(CASE WHEN h.zone_air_temperature > COALESCE(h.zone_cooling_air_temperature_setpoint, h.zone_air_temperature_setpoint) + {{TEMP_TOL}}
-     OR h.zone_air_temperature < COALESCE(h.zone_heating_air_temperature_setpoint, h.zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1 ELSE 0 END AS INT) AS band_fault
+    h.zone_air_temperature_setpoint
   FROM history h
 )

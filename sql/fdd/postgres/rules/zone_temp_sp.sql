@@ -7,7 +7,10 @@ base AS (
     temp_known,
     CAST(CASE
 {{> require_occupied_off}}
-      ELSE band_fault
+      WHEN temp_known = 0 THEN 0
+      WHEN zone_air_temperature > COALESCE(zone_cooling_air_temperature_setpoint, zone_air_temperature_setpoint) + {{TEMP_TOL}}
+        OR zone_air_temperature < COALESCE(zone_heating_air_temperature_setpoint, zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1
+      ELSE 0
     END AS INT) AS raw_fault
   FROM h
 ),

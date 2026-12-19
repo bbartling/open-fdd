@@ -21,11 +21,7 @@ h AS (
     ha.occ_known,
     ha.occ_unoccupied,
     ha.zt_known AS zt_known,
-    ha.zone_air_temperature,
-    CAST(CASE WHEN ha.zt_known = 0 OR ha.zone_air_temperature IS NULL THEN 0
-      WHEN ha.zone_air_temperature < {{ZONE_T_LO}} OR ha.zone_air_temperature > {{ZONE_T_HI}} THEN 1
-      ELSE 0
-    END AS INT) AS band_fault
+    ha.zone_air_temperature
   FROM history h
   LEFT JOIN hold_equip he ON he.equipment_id = h.equipment_id
   LEFT JOIN hold_asof ha ON ha.equipment_id = h.equipment_id AND ha.timestamp_utc = h.timestamp_utc

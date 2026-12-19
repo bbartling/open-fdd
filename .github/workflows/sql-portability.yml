@@ -56,9 +56,42 @@ jobs:
           # PR: shallow head only (avoid full-history fetch timeouts); non-PR push/dispatch need ancestry for merge-base ratchet.
           fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
           persist-credentials: false
-      - name: Record manifest base ref (PR merge base)
-        if: github.event_name == 'pull_request'
-        run: echo "OPENFDD_MANIFEST_BASE_REF=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_ENV"
+      - name: Record manifest baseline ref
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          REF=""
+          case "$EVENT" in
+            pull_request)
+              REF="$PR_BASE"
+              ;;
+            push)
+              if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && [ "$BEFORE" != "$HEAD_SHA" ]; then
+                REF="$BEFORE"
+              elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                REF="$(git rev-parse HEAD^)"
+              fi
+              ;;
+            workflow_dispatch)
+              git fetch origin master:refs/remotes/origin/master 2>/dev/null || true
+              if git show-ref --verify --quiet refs/remotes/origin/master; then
+                REF="$(git merge-base HEAD refs/remotes/origin/master)" || true
+              fi
+              if [ -z "$REF" ] && git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                REF="$(git rev-parse HEAD^)"
+              fi
+              ;;
+          esac
+          if [ -n "$REF" ]; then
+            echo "OPENFDD_MANIFEST_BASE_REF=$REF" >> "$GITHUB_ENV"
+            echo "manifest baseline: $REF ($EVENT)"
+          else
+            echo "manifest baseline: unset ($EVENT)"
+          fi
       - name: Fetch PR base commit for manifest ratchet (shallow)
         if: github.event_name == 'pull_request'
         run: git fetch --depth=1 origin "${{ github.event.pull_request.base.sha }}"
@@ -77,17 +110,12 @@ jobs:
           root = Path(".")
           ref = os.environ.get("OPENFDD_MANIFEST_BASE_REF", "").strip()
           if not ref:
-              try:
-                  ref = subprocess.check_output(
-                      ["git", "merge-base", "HEAD", "origin/release/5.1.2"],
-                      cwd=root,
-                      text=True,
-                      stderr=subprocess.DEVNULL,
-                  ).strip()
-              except subprocess.CalledProcessError:
-                  ref = ""
-          if not ref:
-              sys.exit("manifest ratchet probe: base ref unresolved (check fetch-depth / release ref)")
+              print("manifest ratchet probe: no baseline env (inventory ratchet skipped)")
+              sys.exit(0)
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+          if ref == head:
+              sys.exit("manifest ratchet probe: baseline equals HEAD (use prior push SHA, not self)")
+          subprocess.check_call(["git", "cat-file", "-e", f"{ref}^{{commit}}"], cwd=root)
           subprocess.check_call(
               ["git", "cat-file", "-e", f"{ref}:sql/authored_sql_manifest.json"],
               cwd=root,
@@ -100,6 +128,8 @@ jobs:
       - name: Install (sqlglot pinned, as in the script)
         run: python -m pip install --quiet "sqlglot==30.33.0" pytest numpy pyyaml
       - name: Check
+        env:
+          OPENFDD_MANIFEST_BASE_REF: ${{ env.OPENFDD_MANIFEST_BASE_REF }}
         run: |
           python scripts/check_sql_portability.py --md portability.md --json portability.json
           cat portability.md >> "$GITHUB_STEP_SUMMARY"

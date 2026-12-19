@@ -215,7 +215,7 @@
   },
   "HW-OAT-1": {
    "file": "hw_oat_1.sql",
-   "sql": "-- HW-OAT-1: hot-water plant on above summer web OAT\nWITH {{> hw_oat_weather_chain}},\nbase AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    i.assessment,\n    CASE WHEN h.weather_service_air_temperature IS NOT NULL AND (h.c1 IS NOT NULL OR h.c2 IS NOT NULL) THEN 1 ELSE 0 END AS known,\n    CAST(CASE\n      WHEN h.weather_service_air_temperature IS NULL THEN 0\n      WHEN h.weather_service_air_temperature <= {{HW_OAT_MIN}} THEN 0\n      WHEN h.c1 = 1 OR h.c2 = 1 THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n  JOIN inputs i ON i.equipment_id = h.equipment_id\n),\n{{> elapsed_hold}},\n{{> hw_oat_confirm_output}}\n"
+   "sql": "-- HW-OAT-1: hot-water plant on above summer web OAT\nWITH {{> hw_oat_weather_chain}},\nbase AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    i.assessment,\n    CASE WHEN h.weather_service_air_temperature IS NOT NULL\n          AND (h.pump_operating_status IS NOT NULL OR h.supply_hot_water_temperature IS NOT NULL)\n         THEN 1 ELSE 0 END AS known,\n    CASE WHEN h.weather_service_air_temperature > {{HW_OAT_MIN}}\n          AND (h.pump_operating_status > 0.05\n               OR h.supply_hot_water_temperature > {{HW_ON_MIN}})\n         THEN 1 ELSE 0 END AS raw_fault\n  FROM h\n  JOIN inputs i ON i.equipment_id = h.equipment_id\n),\n{{> elapsed_hold}},\n{{> hw_oat_confirm_output}}\n"
   },
   "MECH-OAT-1": {
    "file": "mech_oat_1.sql",
@@ -295,11 +295,11 @@
   },
   "VAV-1": {
    "file": "vav1_comfort_fault.sql",
-   "sql": "-- VAV-1: Zone comfort band while occupied\nWITH {{> textbook_vav1_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc, zt_known AS cov_known,\n    CAST(CASE\n{{> require_occupied_off_hold}}\n      ELSE band_fault\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> textbook_zone_cov_confirm_tail}}\n{{> output_simple_cov}}\n"
+   "sql": "-- VAV-1: Zone comfort band while occupied\nWITH {{> textbook_vav1_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc, zt_known AS cov_known,\n    CAST(CASE\n{{> require_occupied_off_hold}}\n      WHEN zt_known = 0 OR zone_air_temperature IS NULL THEN 0\n      WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> textbook_zone_cov_confirm_tail}}\n{{> output_simple_cov}}\n"
   },
   "VAV-2": {
    "file": "vav2_night_setback.sql",
-   "sql": "-- VAV-2: Unoccupied zone above heating setback\n-- Scores setback only on portable unoccupied occupancy readings.\n-- Missing occupancy leaves the zone unassessed for this rule.\n-- Unoccupied portable tokens match the pandas setback mask.\nWITH {{> textbook_vav2_operating}},\n{{> elapsed_hold_h}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed}}\n{{> output_simple}}\n"
+   "sql": "-- VAV-2: Unoccupied zone above heating setback (portable unoccupied tokens).\nWITH h AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    h.zone_air_temperature,\n    h.occupancy_status,\n    CASE\n      WHEN h.occupancy_status IS NULL THEN 0\n      WHEN {{> portable_unoccupied}}\n       AND h.zone_air_temperature IS NOT NULL AND h.zone_air_temperature > {{SETBACK_HI}} THEN 1\n      ELSE 0\n    END AS raw_fault\n  FROM history h\n),\n{{> elapsed_hold_h}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed}}\n{{> output_simple}}\n"
   },
   "VAV-3": {
    "file": "vav3_excessive_reheat.sql",
@@ -355,7 +355,7 @@
   },
   "ZONE-CO2-HI": {
    "file": "zone_co2_hi.sql",
-   "sql": "-- ZONE-CO2-HI: Zone CO2 above indicator while occupied\nWITH {{> textbook_zone_co2_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    co2_known,\n    CAST(CASE\n{{> require_occupied_off}}\n      ELSE band_fault\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_co2}}\n"
+   "sql": "-- ZONE-CO2-HI: Zone CO2 above indicator while occupied\nWITH {{> textbook_zone_co2_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    co2_known,\n    CAST(CASE\n{{> require_occupied_off}}\n      WHEN co2_known = 0 THEN 0\n      WHEN zone_air_co2 > {{CO2_HIGH_PPM}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_co2}}\n"
   },
   "ZONE-COMFORT-PCT": {
    "file": "zone_comfort_pct.sql",
@@ -363,11 +363,11 @@
   },
   "ZONE-RH": {
    "file": "zone_rh.sql",
-   "sql": "-- ZONE-RH: Relative humidity outside band while occupied\nWITH {{> textbook_zone_rh_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    assessed,\n    CAST(CASE\n{{> require_occupied_off}}\n      ELSE band_fault\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_assessed}}\n"
+   "sql": "-- ZONE-RH: Relative humidity outside band while occupied\nWITH {{> textbook_zone_rh_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc, assessed, judged, rh,\n    CAST(CASE\n{{> require_occupied_off}}\n      WHEN assessed = 0 THEN 0\n      WHEN judged = 1 AND (rh < {{RH_LO}} OR rh > {{RH_HI}}) THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_assessed}}\n"
   },
   "ZONE-TEMP-SP": {
    "file": "zone_temp_sp.sql",
-   "sql": "-- ZONE-TEMP-SP: Zone temperature away from setpoint while occupied\nWITH {{> textbook_zone_temp_sp_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    temp_known,\n    CAST(CASE\n{{> require_occupied_off}}\n      ELSE band_fault\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_temp_known}}\n"
+   "sql": "-- ZONE-TEMP-SP: Zone temperature away from setpoint while occupied\nWITH {{> textbook_zone_temp_sp_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    temp_known,\n    CAST(CASE\n{{> require_occupied_off}}\n      WHEN temp_known = 0 THEN 0\n      WHEN zone_air_temperature > COALESCE(zone_cooling_air_temperature_setpoint, zone_air_temperature_setpoint) + {{TEMP_TOL}}\n        OR zone_air_temperature < COALESCE(zone_heating_air_temperature_setpoint, zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_temp_known}}\n"
   }
  }
 }

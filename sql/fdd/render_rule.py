@@ -218,7 +218,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_trim3_operating.sql',
     f'{FRAGMENTS_REL}/textbook_trim4_operating.sql',
     f'{FRAGMENTS_REL}/textbook_vav1_operating.sql',
-    f'{FRAGMENTS_REL}/textbook_vav2_operating.sql',
     f'{FRAGMENTS_REL}/textbook_vav3_operating.sql',
     f'{FRAGMENTS_REL}/textbook_vav4_operating.sql',
     f'{FRAGMENTS_REL}/textbook_vav5_operating.sql',
