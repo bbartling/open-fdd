@@ -43,6 +43,15 @@ def _line_count(text: str) -> int:
     return len(text.splitlines()) if text else 0
 
 
+def _fdd_authored_physical_lines(rule_id: str) -> int:
+    """Same counter as ``scripts/check_authored_sql_lines.py::authored_line_count`` (file lines, headers included)."""
+    return len(_data.authored_rule_sql(rule_id).splitlines())
+
+
+def _analytics_authored_physical_lines(name: str) -> int:
+    return len(_data.analytics_sql(name).splitlines())
+
+
 @lru_cache(maxsize=1)
 def _authored_manifest() -> dict:
     """``sql/authored_sql_manifest.json`` (repo checkout; notebook generation runs on this tree)."""
@@ -51,11 +60,11 @@ def _authored_manifest() -> dict:
 
 
 def fault_authored_inline(rule_id: str) -> bool:
-    """Primary notebook SQL shows the full authored template (10–20 lines, manifest clear of pending_*)."""
+    """Primary notebook SQL shows the full authored template (10–20 physical lines per CI inventory)."""
     mf = _authored_manifest()["fdd"]
     if rule_id in mf.get("pending_lines", {}) or rule_id in mf.get("pending_structure", {}):
         return False
-    n = _line_count(_authored_sql_template(rule_id))
+    n = _fdd_authored_physical_lines(rule_id)
     return AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX
 
 
@@ -63,7 +72,7 @@ def analytics_authored_inline(name: str) -> bool:
     mf = _authored_manifest()["analytics"]
     if name in mf.get("pending_lines", {}) or name in mf.get("pending_structure", {}):
         return False
-    n = _line_count(sanitize_shown_source(_data.analytics_sql(name)))
+    n = _analytics_authored_physical_lines(name)
     return AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX
 
 
@@ -71,14 +80,14 @@ def pending_authored_line_count_fdd(rule_id: str) -> int:
     mf = _authored_manifest()["fdd"]
     if rule_id in mf.get("pending_lines", {}):
         return int(mf["pending_lines"][rule_id])
-    return _line_count(_authored_sql_template(rule_id))
+    return _fdd_authored_physical_lines(rule_id)
 
 
 def pending_authored_line_count_analytics(name: str) -> int:
     mf = _authored_manifest()["analytics"]
     if name in mf.get("pending_lines", {}):
         return int(mf["pending_lines"][name])
-    return _line_count(sanitize_shown_source(_data.analytics_sql(name)))
+    return _analytics_authored_physical_lines(name)
 
 
 def _authored_sql_template(rule_id: str) -> str:

@@ -907,6 +907,26 @@ def test_fault_sql_primary_has_no_legacy_placeholders(gen):
     assert sb.count_fault_sql_primary_placeholders(rule_ids()) == 0
 
 
+def test_all_114_computations_manifest_inline():
+    """Notebook generator must not emit rollout notes when CI inventory marks a computation in-band."""
+    from open_fdd.notebook import source_blocks as sb
+    from open_fdd.notebook.analytics import analytics_names
+    from open_fdd.notebook.rules import rule_ids
+
+    bad_fdd = [r for r in rule_ids() if not sb.fault_authored_inline(r)]
+    bad_an = [n for n in analytics_names() if not sb.analytics_authored_inline(n)]
+    assert bad_fdd == [], f"fault rollout would render for: {bad_fdd}"
+    assert bad_an == [], f"analytics rollout would render for: {bad_an}"
+
+
+def test_committed_notebooks_have_no_rollout_placeholders(built):
+    """5.1.2 bar: zero textbook-rollout notes in committed notebook sources."""
+    needle = "queued for the textbook rollout"
+    for path in sorted(built.glob("*.ipynb")):
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert needle not in md, path.name
+
+
 def test_notebooks_sql_sections_no_midquery_truncation(built):
     """SQL fences must not contain markdown links or mid-query ``… remainder`` slices."""
     for path in built.glob("faults_*.ipynb"):
