@@ -81,8 +81,12 @@ jobs:
               if git show-ref --verify --quiet refs/remotes/origin/master; then
                 REF="$(git merge-base HEAD refs/remotes/origin/master)" || true
               fi
-              if [ -z "$REF" ] && git rev-parse --verify HEAD^ >/dev/null 2>&1; then
-                REF="$(git rev-parse HEAD^)"
+              if [ -z "$REF" ] || [ "$REF" = "$HEAD_SHA" ]; then
+                if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                  REF="$(git rev-parse HEAD^)"
+                else
+                  REF=""
+                fi
               fi
               ;;
           esac
@@ -116,11 +120,9 @@ jobs:
           if ref == head:
               sys.exit("manifest ratchet probe: baseline equals HEAD (use prior push SHA, not self)")
           subprocess.check_call(["git", "cat-file", "-e", f"{ref}^{{commit}}"], cwd=root)
-          subprocess.check_call(
-              ["git", "cat-file", "-e", f"{ref}:sql/authored_sql_manifest.json"],
-              cwd=root,
-          )
-          print(f"manifest ratchet probe OK: {ref}")
+          # Missing sql/authored_sql_manifest.json at base is valid (first introduction);
+          # _validate_manifest_ratchet_ci in check_authored_sql_lines.py handles ratchet.
+          print(f"manifest ratchet probe OK: {ref} (commit reachable; manifest optional at base)")
           PY
       - uses: actions/setup-python@v7
         with:
