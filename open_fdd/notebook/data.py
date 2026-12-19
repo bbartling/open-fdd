@@ -23,7 +23,12 @@ class Evaluation:
     error: str | None
     status: str
     policy: object = None
-    hours: dict = field(default_factory=dict)   # {equipment: [pandas h | None, SQL h | None]}
+    df_rows: list[dict] | None = None
+    datafusion_error: str | None = None
+    datafusion_match: bool | None = None   # None when DataFusion is not installed
+    hours: dict = field(default_factory=dict)   # {equipment: [pandas h | None, DuckDB SQL h | None, DataFusion h | None]}
+    metric_detail: dict | None = None      # metric rules: {equipment: [{key, unit, pandas, sql, datafusion}, ...]}
+    metric_pandas: dict | None = None      # raw pandas oracle rows for metric rules
 
 
 class Data:
@@ -36,6 +41,7 @@ class Data:
         self.equipment = [e["equipment_id"] for e in ds.equipment]
         self.policy = Policy.default(profile=ds.profile, dataset=None)
         self._adapter = None
+        self._df_adapter = None
         self._frames: dict | None = None
         self._weather = None
         self._cache: dict = {}
@@ -85,11 +91,22 @@ class Data:
             self._adapter.load(self.ds)
         return self._adapter
 
+    def _load_datafusion(self):
+        if self._df_adapter is None:
+            from open_fdd.parity.datafusion_adapter import DataFusionAdapter
+
+            self._df_adapter = DataFusionAdapter()
+            self._df_adapter.load(self.ds)
+        return self._df_adapter
+
     def close(self) -> None:
         """Release the DuckDB connection (it is reopened on the next run)."""
         if self._adapter is not None:
             self._adapter.close()
             self._adapter = None
+        if self._df_adapter is not None:
+            self._df_adapter.close()
+            self._df_adapter = None
         if self._core is not None:
             self._core[0].__exit__(None, None, None)
             self._core = None
@@ -98,6 +115,13 @@ class Data:
         """Run the SQL and the pandas twin of ``rule_ids`` and fill the cache (a tuning is one rule at a time)."""
         from open_fdd.parity import compare
         from open_fdd.parity.pandas_ref import reference_from_frames
+        from open_fdd.notebook import datafusion as df
+        from open_fdd.notebook.metric_twins import (
+            METRIC_KEYS,
+            METRIC_RULE_IDS,
+            _reference_metric,
+            compare_metric_rows,
+        )
         from open_fdd.notebook.render import render_sql
 
         key = tuple(sorted((tuning or {}).items()))
@@ -105,11 +129,23 @@ class Data:
         rule_sql = {r: render_sql(r, tuning) for r in rule_ids} if tuning else None
         sql_rows = ad.run(rule_ids, rule_sql=rule_sql)
         errors = dict(ad.stats.get("errors", {}))
+        df_rows_map: dict[str, list[dict]] = {}
+        df_errors: dict[str, str] = {}
+        if df.available():
+            df_ad = self._load_datafusion()
+            df_rows_map = df_ad.run(rule_ids, rule_sql=rule_sql)
+            df_errors = dict(df_ad.stats.get("errors", {}))
         ref = reference_from_frames(
-            self.frames, self.weather, float(self.ds.step_seconds), rule_ids, tuning,
+            self.frames,
+            self.weather,
+            float(self.ds.step_seconds),
+            rule_ids,
+            tuning,
             input_point=getattr(self.ds, "input_point", None) or [],
+            dataset=self.ds,
         )
         for rid in rule_ids:
+            pan_metric = None
             rows = sql_rows.get(rid)
             err = next((v for k, v in errors.items() if k.endswith(" " + rid)), None)
             broken = next((i["status"] for i in (ref.get(rid) or {}).values() if str(i.get("status", "")).startswith("ERROR")), None)
@@ -117,6 +153,30 @@ class Data:
                 status, v, err = "PANDAS ERROR", None, broken
             elif err or rows is None:
                 status, v = "SQL ERROR", None
+            elif rid in METRIC_RULE_IDS:
+                pan_metric: dict | None = None
+                if rows is None:
+                    status, v = "SQL ERROR", None
+                else:
+                    pan_metric = _reference_metric(
+                        rid,
+                        self.frames,
+                        poll_seconds=float(self.ds.step_seconds),
+                        utility_interval=getattr(self.ds, "utility_interval", None),
+                        utility_monthly=getattr(self.ds, "utility_monthly", None),
+                        history=self.history,
+                    )
+                    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
+
+                    ok, note = compare_metric_rows(
+                        rows, pan_metric, metric_keys=METRIC_KEYS[rid], abs_tol=METRIC_ABS_TOL
+                    )
+                    status = "MATCH" if ok else "MISMATCH"
+                    if not ok:
+                        err = note
+                    ref = ref.copy()
+                    ref[rid] = {e: {"pandas": None, "status": "METRIC"} for e in pan_metric}
+                    v = None
             elif rid not in ref:
                 status, v = "NO PANDAS TWIN", None
             else:
@@ -127,8 +187,39 @@ class Data:
                     status = "MATCH"
                 else:
                     status = "NOT COMPARED"
+            df_rows = df_rows_map.get(rid) if df.available() else None
+            df_err = next((v for k, v in df_errors.items() if k.endswith(" " + rid)), None)
+            if df.available():
+                if df_err:
+                    df_ok, df_note = False, df_err
+                    df_rows = None
+                elif df_rows is None:
+                    df_ok, df_note = False, "DataFusion returned no rows"
+                elif rid in METRIC_RULE_IDS and rows is not None:
+                    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
+
+                    df_ok, df_note = compare_metric_rows(
+                        rows,
+                        {str(r["equipment_id"]): r for r in df_rows if r.get("equipment_id")},
+                        metric_keys=METRIC_KEYS[rid],
+                        abs_tol=METRIC_ABS_TOL,
+                    )
+                else:
+                    df_ok, df_note = df.fault_hours_agree(rows, df_rows)
+            else:
+                df_ok, df_note = True, None
             ev = Evaluation(rid, rows, ref.get(rid), err, status, self.policy)
-            ev.hours = _hours(rows, ref.get(rid))
+            ev.df_rows = df_rows
+            ev.datafusion_error = df_err or (None if df_ok or not df.available() else df_note)
+            ev.datafusion_match = None if not df.available() else (df_ok and not df_err)
+            if rid in METRIC_RULE_IDS and rows is not None and pan_metric is not None:
+                from open_fdd.notebook.metric_twins import build_metric_detail
+
+                ev.metric_pandas = pan_metric
+                ev.metric_detail = build_metric_detail(rid, rows, pan_metric, df_rows)
+                ev.hours = _metric_hours_slot(rid, ev.metric_detail)
+            else:
+                ev.hours = _hours(rows, ref.get(rid), df_rows)
             self._cache[(rid, key)] = ev
 
     def evaluate(self, rule_id: str, tuning: dict | None = None) -> Evaluation:
@@ -145,16 +236,31 @@ class Data:
             self._run(todo, None)
 
 
-def _hours(rows, ref) -> dict:
-    """{equipment: [pandas h | None, SQL h | None]}"""
-    from open_fdd.parity.policy import sql_rows_by_equipment
+def _metric_hours_slot(rule_id: str, detail: dict | None) -> dict:
+    """Scoreboard slots: primary metric field per equipment (not fault hours)."""
+    from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY
 
-    out = {}
+    pk = METRIC_PRIMARY_KEY[rule_id]
+    out: dict[str, list] = {}
+    for eid, fields in (detail or {}).items():
+        row = next((f for f in fields if f["key"] == pk), None)
+        if row is None:
+            continue
+        out[eid] = [row.get("pandas"), row.get("sql"), row.get("datafusion")]
+    return out
+
+
+def _hours(rows, ref, df_rows=None) -> dict:
+    """{equipment: [pandas h | None, DuckDB SQL h | None, DataFusion h | None]}"""
+    from open_fdd.notebook import datafusion as df
+
+    out: dict[str, list] = {}
     for e, item in (ref or {}).items():
-        out[e] = [item.get("pandas"), None]
-    for e, row in sql_rows_by_equipment(rows).items():
-        h = row.get("fault_hours")
-        out.setdefault(e, [None, None])[1] = None if h is None else float(h)
+        out[e] = [item.get("pandas"), None, None]
+    for e, h in df.sql_fault_hours(rows).items():
+        out.setdefault(e, [None, None, None])[1] = h
+    for e, h in df.sql_fault_hours(df_rows).items():
+        out.setdefault(e, [None, None, None])[2] = h
     return out
 
 

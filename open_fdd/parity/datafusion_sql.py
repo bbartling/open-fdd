@@ -314,6 +314,9 @@ def rewrite_analytics_scalars_for_datafusion(sql: str) -> str:
 
 def prepare_rule_sql_for_datafusion(sql: str) -> str:
     """Apply all DataFusion SQL rewrites needed before ``SessionContext.sql``."""
+    from open_fdd.parity.datafusion_dialect import rewrite_rule_sql_for_datafusion
+
+    sql = rewrite_rule_sql_for_datafusion(sql)
     sql = parenthesize_is_not_distinct_chains(sql)
     sql = aggregate_rp_scalar_subqueries(sql)
     sql = decorrelate_nested_weather_exists(sql)

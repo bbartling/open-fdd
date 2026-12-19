@@ -21,7 +21,7 @@ DEFAULT_SITE = "local"
 
 
 def normalize_engine(engine: str) -> str:
-    """``timescale`` uses the PostgreSQL statements. Any other unknown name is an error."""
+    """``timescale`` uses the PostgreSQL statements. ``datafusion`` is the notebook third leg (DuckDB-rendered SQL)."""
     if engine == "timescale":
         return "postgres"
     if engine not in ("sqlite", "duckdb", "postgres", "datafusion"):

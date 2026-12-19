@@ -22,6 +22,27 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PANDAS_ID = {"FC13-SAT-HIGH": "FC13"}
 
 
+class _EquipSensorHistory:
+    """Per-equipment sensor_history rows on ``df.attrs``; deepcopy is cheap (read-only during oracle runs)."""
+
+    __slots__ = ("_rows",)
+
+    def __init__(self, rows: list[dict]):
+        self._rows = rows
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __len__(self) -> int:
+        return len(self._rows)
+
+    def __bool__(self) -> bool:
+        return bool(self._rows)
+
+    def __deepcopy__(self, memo: dict) -> "_EquipSensorHistory":
+        return self
+
+
 def _confirm_min() -> dict[str, float]:
     return json.loads((DATA_DIR / "parity_contract.json").read_text(encoding="utf-8"))["confirm_min"]
 
@@ -80,6 +101,11 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
     if ingest == "sorted":
         df = df.sort_index(kind="stable")
         df = df[~df.index.duplicated(keep="last")]
+    # Inject notebook parity: SV-RATE portable twin reads per-series cadence from sensor_history.
+    if getattr(ds, "profile", None) == "inject":
+        sh_rows = [r for r in getattr(ds, "sensor_history", ()) if r.get("equipment_id") == equip]
+        if sh_rows:
+            df.attrs["sensor_history"] = _EquipSensorHistory(sh_rows)
     # an all-NULL column is a missing role (SQL carries it as typed NULL); weather may then supply web_* roles
     df = df.loc[:, df.notna().any()]
     df.attrs["equipment_id"] = equip

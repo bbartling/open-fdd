@@ -874,8 +874,16 @@ def run_cookbook_rule(
             if sidecar.get("econ7_proof"):
                 metrics["cooling_proof"] = sidecar.get("econ7_proof")
         if rule.sensor_sweep:
-            metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
-            if rule.id in {"SV-RATE", "SV-SLEW"} and sidecar.get("sv_rate_sql_screening"):
+            portable = sidecar.get("sv_rate_portable_evidence")
+            if rule.id in {"SV-RATE", "SV-SLEW"} and portable is not None:
+                metrics["sensors_checked"] = sorted({e["role"] for e in portable})
+                metrics["sv_rate_evidence"] = portable
+                metrics["sv_sweep_evidence"] = portable
+                metrics["sv_sweep_confirmed_roles"] = [
+                    r["role"] for r in portable if float(r.get("fault_hours") or 0) > 0
+                ]
+            elif rule.id in {"SV-RATE", "SV-SLEW"} and sidecar.get("sv_rate_sql_screening"):
+                metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
                 rate_ev = list(sidecar.get("sv_rate_evidence") or [])
                 metrics["sv_rate_evidence"] = rate_ev
                 metrics["sv_sweep_evidence"] = rate_ev
@@ -883,6 +891,7 @@ def run_cookbook_rule(
                     r["role"] for r in rate_ev if float(r.get("fault_hours") or 0) > 0
                 ]
             else:
+                metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
                 sweep_result = cb.confirm_sensor_sweep_segments(
                     d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments"), p=params
                 )
