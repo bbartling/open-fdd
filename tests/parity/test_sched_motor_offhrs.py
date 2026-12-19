@@ -168,6 +168,8 @@ def test_motor_proof_lists_follow_run_proof_json():
     own = json.loads((root / "sql/fdd/run_proof.json").read_text(encoding="utf-8"))["own"]
     assert list(cb.SCHED_MOTOR_STATUS_ROLES) == own["status"]
     assert list(cb.SCHED_MOTOR_COMMAND_ROLES) == own["command"]
-    sql = (root / "sql/fdd/postgres/rules/sched_motor_offhrs.sql").read_text(encoding="utf-8")
+    rule_sql = (root / "sql/fdd/postgres/rules/sched_motor_offhrs.sql").read_text(encoding="utf-8")
+    base_frag = (root / "sql/fdd/postgres/fragments/textbook_sched_motor_base.sql").read_text(encoding="utf-8")
+    sql = rule_sql + "\n" + base_frag
     order = re.findall(r"WHEN (\w+) IS NOT NULL THEN CASE WHEN", sql)
     assert order == own["status"] + own["command"]
