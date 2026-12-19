@@ -1,8 +1,4 @@
 {
-  "slice": "misc-util",
-  "pr": 2116,
-  "captured_release_sha": "731bd6ab70bd43263204d341ace5c1f0b176f694",
-  "description": "Pinned expanded-SQL (non-comment) lines for this slice. Update when that slice's authored templates change; no CI fetch of worker branches.",
   "fault": {
     "cw_apr_1.sql": [
       "WITH rp AS (",

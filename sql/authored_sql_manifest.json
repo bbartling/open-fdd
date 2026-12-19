@@ -4,28 +4,15 @@
   "computations_total": 114,
   "min_lines": 10,
   "max_lines": 20,
-  "compliant_count": 83,
-  "compliant_lines_count": 83,
+  "compliant_count": 97,
+  "compliant_lines_count": 97,
   "fdd": {
     "rule_count": 92,
-    "compliant_count": 61,
+    "compliant_count": 75,
     "pending_lines": {
-      "CW-APR-1": 63,
-      "CW-FAN-1": 63,
-      "CW-OPT-1": 61,
-      "HP-1": 58,
-      "HW-OAT-1": 119,
-      "OAT-METEO": 61,
-      "RESET-1": 45,
-      "SCHED-1": 39,
-      "SCHED-247": 140,
-      "SCHED-MOTOR-OFFHRS": 103,
-      "SHORT-CYCLE": 115,
       "TRIM-1": 39,
       "TRIM-3": 63,
       "TRIM-4": 63,
-      "UTIL-INTERVAL": 57,
-      "UTIL-MONTHLY": 59,
       "VAV-1": 44,
       "VAV-2": 57,
       "VAV-3": 42,
@@ -36,54 +23,12 @@
       "VAV-AHU-LEAVE": 57,
       "VAV-REHEAT": 59,
       "VAV-REHEAT-LEAK": 46,
-      "WX-1": 39,
       "ZONE-CO2-HI": 58,
       "ZONE-COMFORT-PCT": 35,
       "ZONE-RH": 83,
       "ZONE-TEMP-SP": 65
     },
     "pending_structure": {
-      "CW-APR-1": [
-        "cw_apr_1.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, CW-FAN/OPT)",
-        "cw_apr_1.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
-        "cw_apr_1.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CW-FAN-1": [
-        "cw_fan_1.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, #1710)",
-        "cw_fan_1.sql:28: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
-        "cw_fan_1.sql:55: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "CW-OPT-1": [
-        "cw_opt_1.sql:21: issue citation in authored SQL comment: -- #1631: no legacy plant point bound = unknown, not OFF; the resolved operating_status gate decides (as TRIM-3/4, #1710)",
-        "cw_opt_1.sql:27: issue citation in authored SQL comment: -- Startup holdoff (#1910, as ECON-3/ECON-4 #1886/#1758 and pandas operational_gate.apply_startup_delay): a sample counts only",
-        "cw_opt_1.sql:53: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "HP-1": [
-        "hp1_discharge_cold.sql:11: issue citation in authored SQL comment: -- #1642: the fan is the status when bound, else the command, as pandas _fan (never the command alone)",
-        "hp1_discharge_cold.sql:25: issue citation in authored SQL comment: -- #1758 startup holdoff (pandas operational_gate.apply_startup_delay): a sample counts only once the compressor proof has",
-        "hp1_discharge_cold.sql:50: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)"
-      ],
-      "HW-OAT-1": [
-        "hw_oat_1.sql:22: issue citation in authored SQL comment: -- Window as-of (#1927): weather times (asof_kind 0) sort before history times (asof_kind 1) at the same instant, so the running MAX is the",
-        "hw_oat_1.sql:3: issue citation in authored SQL comment: -- hw_oat_1.sql \u2014 Hot-water plant proven on above 18.3 \u00b0C web OAT (#1782): the summer-lockout twin of MECH-OAT-1."
-      ],
-      "OAT-METEO": [
-        "oat_meteo_fault.sql:5: issue citation in authored SQL comment: -- Plumbing: postgres/fragments/oat_meteo_*.sql and wx_oa_asof.sql (#1949 shared point_id)."
-      ],
-      "RESET-1": [
-        "reset1_sat_oa_reset.sql:37: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
-        "reset1_sat_oa_reset.sql:5: issue citation in authored SQL comment: -- #1998: a constant SAT SP (expanding max\u2212min \u2264 RESET_ERR) is \"no reset implemented\", not a"
-      ],
-      "SCHED-1": [
-        "sched1_unoccupied_runtime.sql:7: issue citation in authored SQL comment: -- keep the unoccupied + fan test only (#1946 optional role, same as pandas)."
-      ],
-      "SCHED-247": [
-        "sched247_always_on.sql:3: issue citation in authored SQL comment: -- sched247_always_on.sql \u2014 Always-on fan or pump runtime (#1670)"
-      ],
-      "SHORT-CYCLE": [
-        "short_cycle.sql:3: issue citation in authored SQL comment: -- short_cycle.sql \u2014 Boiler / compressor short cycling (#1781): too many starts in the trailing hour, or repeated",
-        "short_cycle.sql:49: four or more WHEN on one line"
-      ],
       "TRIM-1": [
         "trim1_duct_static.sql:23: issue citation in authored SQL comment: -- #1631: proven-on (the run-proof gate passes) time is the fault_pct denominator (active_hours)",
         "trim1_duct_static.sql:6: issue citation in authored SQL comment: -- #2008 Option A: a required role NULL on every row of the equipment is the run-proof skip shape (fault_hours NULL, covered_hours 0)."

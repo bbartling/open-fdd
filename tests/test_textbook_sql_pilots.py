@@ -16,6 +16,23 @@ sys.path.insert(0, str(ROOT / "sql" / "analytics"))
 import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
 
+# #2116 misc/util slice (expanded SQL pinned in textbook_pilot_slice_2116.json).
+MISC_UTIL_RULES = (
+    "cw_apr_1.sql",
+    "cw_fan_1.sql",
+    "cw_opt_1.sql",
+    "hp1_discharge_cold.sql",
+    "hw_oat_1.sql",
+    "oat_meteo_fault.sql",
+    "reset1_sat_oa_reset.sql",
+    "sched1_unoccupied_runtime.sql",
+    "sched247_always_on.sql",
+    "sched_motor_offhrs.sql",
+    "short_cycle.sql",
+    "util_interval_fault.sql",
+    "util_monthly_fault.sql",
+    "wx1_oa_spike.sql",
+)
 PILOT_RULES = (
     "econ1_stuck_closed.sql",
     "fc7_sat_low_heating.sql",
@@ -27,7 +44,7 @@ PILOT_RULES = (
     "xs_clip.sql",
     "xs_copy.sql",
     "xs_mix.sql",
-)
+) + MISC_UTIL_RULES
 PILOT_ANALYTICS = (
     "zone_satisfied_fraction.sql",
     "motor_weekly_runtime.sql",
@@ -40,12 +57,21 @@ def _fixture_doc() -> dict:
 
 
 def test_fixture_has_union_pilot_fault_keys():
-    """Canonical JSON union (#2115 + #2112 + #2116) — siblings cherry-pick the same file."""
+    """Canonical JSON union (#2115 + #2112 + #2116) — siblings cherry-pick the same generator."""
     fault = _fixture_doc()["fault"]
     expected_count = 41
     assert len(fault) == expected_count, (
         f"expected {expected_count} fault pilot keys in fixture, got {len(fault)}"
     )
+
+
+def test_slice_2116_snapshot_matches_checkout_expansion():
+    snap = json.loads(
+        (FIXTURES.parent / "textbook_pilot_slice_2116.json").read_text(encoding="utf-8")
+    )["fault"]
+    assert set(snap) == set(MISC_UTIL_RULES)
+    for rule in MISC_UTIL_RULES:
+        assert snap[rule] == _expanded_fault(rule), f"{rule}: slice snapshot must match checkout render"
 
 
 def test_slice_snapshots_are_self_contained():
