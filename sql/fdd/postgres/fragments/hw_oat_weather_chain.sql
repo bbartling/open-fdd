@@ -28,8 +28,8 @@ h AS (
     h.timestamp_utc,
     COALESCE(h.weather_service_air_temperature,
       CASE WHEN EXTRACT(EPOCH FROM (h.timestamp_utc - wx_web_oa_t.ref_ts)) <= {{WEB_ASOF_BOUND_SECONDS}} THEN wx_web_oa_t.ref_val END) AS weather_service_air_temperature,
-    CASE WHEN h.pump_operating_status IS NULL THEN NULL WHEN h.pump_operating_status > 0.05 THEN 1 ELSE 0 END AS c1,
-    CASE WHEN h.supply_hot_water_temperature IS NULL THEN NULL WHEN h.supply_hot_water_temperature > {{HW_ON_MIN}} THEN 1 ELSE 0 END AS c2
+    h.pump_operating_status,
+    h.supply_hot_water_temperature
   FROM history h
   LEFT JOIN wx_web_oa_t_asof wx_web_oa_t
     ON wx_web_oa_t.timestamp_utc = h.timestamp_utc
@@ -38,7 +38,7 @@ inputs AS (
   SELECT equipment_id,
     CASE
       WHEN COUNT(weather_service_air_temperature) = 0 THEN 'no_outdoor_air'
-      WHEN COUNT(c1) + COUNT(c2) = 0 THEN 'no_proof'
+      WHEN COUNT(pump_operating_status) + COUNT(supply_hot_water_temperature) = 0 THEN 'no_proof'
       ELSE 'assessed'
     END AS assessment
   FROM h

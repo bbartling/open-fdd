@@ -215,7 +215,7 @@
   },
   "HW-OAT-1": {
    "file": "hw_oat_1.sql",
-   "sql": "-- HW-OAT-1: hot-water plant on above summer web OAT\nWITH {{> hw_oat_weather_chain}},\nbase AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    i.assessment,\n    CASE WHEN h.weather_service_air_temperature IS NOT NULL AND (h.c1 IS NOT NULL OR h.c2 IS NOT NULL) THEN 1 ELSE 0 END AS known,\n    CAST(CASE\n      WHEN h.weather_service_air_temperature IS NULL THEN 0\n      WHEN h.weather_service_air_temperature <= {{HW_OAT_MIN}} THEN 0\n      WHEN h.c1 = 1 OR h.c2 = 1 THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n  JOIN inputs i ON i.equipment_id = h.equipment_id\n),\n{{> elapsed_hold}},\n{{> hw_oat_confirm_output}}\n"
+   "sql": "-- HW-OAT-1: hot-water plant on above summer web OAT\nWITH {{> hw_oat_weather_chain}},\nbase AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    i.assessment,\n    CASE WHEN h.weather_service_air_temperature IS NOT NULL\n          AND (h.pump_operating_status IS NOT NULL OR h.supply_hot_water_temperature IS NOT NULL)\n         THEN 1 ELSE 0 END AS known,\n    CASE WHEN h.weather_service_air_temperature > {{HW_OAT_MIN}}\n          AND (h.pump_operating_status > 0.05\n               OR h.supply_hot_water_temperature > {{HW_ON_MIN}})\n         THEN 1 ELSE 0 END AS raw_fault\n  FROM h\n  JOIN inputs i ON i.equipment_id = h.equipment_id\n),\n{{> elapsed_hold}},\n{{> hw_oat_confirm_output}}\n"
   },
   "MECH-OAT-1": {
    "file": "mech_oat_1.sql",
