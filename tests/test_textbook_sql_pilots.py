@@ -17,7 +17,7 @@ import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
 
 # #2116 misc/util slice (expanded SQL pinned in textbook_pilot_slice_2116.json).
-PILOT_RULES = (
+MISC_UTIL_RULES = (
     "cw_apr_1.sql",
     "cw_fan_1.sql",
     "cw_opt_1.sql",
@@ -33,6 +33,18 @@ PILOT_RULES = (
     "util_monthly_fault.sql",
     "wx1_oa_spike.sql",
 )
+PILOT_RULES = (
+    "econ1_stuck_closed.sql",
+    "fc7_sat_low_heating.sql",
+    "chw1_low_dt.sql",
+    "fan_runtime_hours.sql",
+    "fault_elapsed_hours.sql",
+    "pid_hunt_1.sql",
+    "vlv1_clg_valve_leak.sql",
+    "xs_clip.sql",
+    "xs_copy.sql",
+    "xs_mix.sql",
+) + MISC_UTIL_RULES
 PILOT_ANALYTICS = (
     "zone_satisfied_fraction.sql",
     "motor_weekly_runtime.sql",
@@ -57,8 +69,8 @@ def test_slice_2116_snapshot_matches_checkout_expansion():
     snap = json.loads(
         (FIXTURES.parent / "textbook_pilot_slice_2116.json").read_text(encoding="utf-8")
     )["fault"]
-    assert set(snap) == set(PILOT_RULES)
-    for rule in PILOT_RULES:
+    assert set(snap) == set(MISC_UTIL_RULES)
+    for rule in MISC_UTIL_RULES:
         assert snap[rule] == _expanded_fault(rule), f"{rule}: slice snapshot must match checkout render"
 
 
