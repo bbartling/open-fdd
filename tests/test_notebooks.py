@@ -8,7 +8,9 @@ The mutation tests prove the checks fail on a stale gating text and on an invali
 """
 from __future__ import annotations
 
+import importlib
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -1104,6 +1106,76 @@ def test_datafusion_rule_sections_use_python_not_sql_fences(built, gen):
                 assert "```sql" not in block, path.name
                 assert "duckdb_sql = render_sql" in block, path.name
                 in_df = False
+
+
+def test_analytics_inline_derived_from_source():
+    from open_fdd.analytics import core as ec
+    from open_fdd.analytics import motor_runtime as mr
+    from open_fdd.notebook.analytics import (
+        AnalyticsInlineSourceError,
+        analytics_notebook_pandas_markdown,
+        validate_analytics_notebook_inline_sources,
+    )
+
+    validate_analytics_notebook_inline_sources()
+    pts = analytics_notebook_pandas_markdown("economizer_points")
+    assert "if damper_fb is not None" in pts
+    assert "outdoor_air_intake_damper_position_command" in pts
+    met = analytics_notebook_pandas_markdown("economizer_metrics")
+    assert "len(g) >=" in met
+    assert "fan_hours = round" in met
+    mot = analytics_notebook_pandas_markdown("motor_weekly_runtime_skipped")
+    assert "min(by_pref)" in mot
+
+    orig = inspect.getsource
+
+    def gs(obj):
+        if obj is ec.economizer_free_cooling_diagnostics:
+            return orig(obj).replace(".clip(-20, 120)", ".clip(-20, 110)")
+        return orig(obj)
+
+    inspect.getsource = gs
+    try:
+        md = analytics_notebook_pandas_markdown("economizer_points")
+        assert ".clip(-20, 110)" in md
+    finally:
+        inspect.getsource = orig
+
+    def gs_fit(obj):
+        if obj is ec.economizer_free_cooling_diagnostics:
+            return orig(obj).replace("len(g) >= 8", "len(g) >= 9")
+        return orig(obj)
+
+    inspect.getsource = gs_fit
+    try:
+        md = analytics_notebook_pandas_markdown("economizer_metrics")
+        assert "len(g) >= 9" in md
+    finally:
+        inspect.getsource = orig
+
+    def gs_motor(obj):
+        if obj is mr.weekly_motor_hours:
+            return orig(obj).replace("len(keys) > 1", "len(keys) > 2")
+        return orig(obj)
+
+    inspect.getsource = gs_motor
+    try:
+        md = analytics_notebook_pandas_markdown("motor_weekly_runtime_skipped")
+        assert "len(keys) > 2" in md
+    finally:
+        inspect.getsource = orig
+
+    def gs_break(obj):
+        if obj is ec.economizer_free_cooling_diagnostics:
+            return orig(obj).replace('delta_or = sub["delta_or_f"]', "delta_or = sub['removed']")
+        return orig(obj)
+
+    inspect.getsource = gs_break
+    try:
+        with pytest.raises(AnalyticsInlineSourceError):
+            analytics_notebook_pandas_markdown("economizer_points")
+    finally:
+        inspect.getsource = orig
 
 
 def test_analytics_economizer_pandas_inline_not_duplicated(built):

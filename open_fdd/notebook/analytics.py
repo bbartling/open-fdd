@@ -6,9 +6,11 @@ two answers are compared with the leg's tolerance. ``analytics_stress`` runs the
 """
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
 import re
+import textwrap
 
 import numpy as np
 import pandas as pd
@@ -37,63 +39,139 @@ ANALYTICS_NOTEBOOK_INLINE: frozenset[str] = frozenset(
     {"economizer_metrics", "economizer_points", "motor_weekly_runtime_skipped"}
 )
 
-_ECON_POINTS_CALC = """
-# fan-on rows inside economizer_free_cooling_diagnostics:
-delta_or = sub["delta_or_f"]
-delta_mr = sub["delta_mr_f"]
-ident = sub["identifiable"]
-with np.errstate(divide="ignore", invalid="ignore"):
-    oa_frac = 100.0 * delta_mr / delta_or
-oa_frac = oa_frac.where(ident)
-sub["oa_frac_temp_pct"] = oa_frac.clip(-20, 120)
-mat_pred = sub["rat_f"] + (sub["damper_fb_pct"] / 100.0) * delta_or
-sub["mat_pred_f"] = mat_pred
-sub["mat_resid_f"] = sub["mat_f"] - mat_pred
-""".strip()
 
-_ECON_METRICS_CALC = """
-fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)
-n_identifiable = int(ident.sum())
-g = sub.loc[ident].dropna(subset=["oa_frac_temp_pct", "damper_fb_pct"])
-slope = intercept = r2 = np.nan
-if len(g) >= 8 and g["damper_fb_pct"].std() > 1e-6:
-    coef = np.polyfit(g["damper_fb_pct"].to_numpy(), g["oa_frac_temp_pct"].to_numpy(), 1)
-    yhat = coef[0] * g["damper_fb_pct"] + coef[1]
-    ss_res = float(((g["oa_frac_temp_pct"] - yhat) ** 2).sum())
-    ss_tot = float(((g["oa_frac_temp_pct"] - g["oa_frac_temp_pct"].mean()) ** 2).sum())
-    slope, intercept = float(coef[0]), float(coef[1])
-    r2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else np.nan
-resid = sub.loc[ident, "mat_resid_f"].dropna()
-""".strip()
+class AnalyticsInlineSourceError(ValueError):
+    """Notebook inline pandas excerpt could not be derived from analytics source."""
 
-_MOTOR_SKIPPED_SNIPPET = """
-# ambiguous_binding rows in weekly_motor_hours:
-if len(keys) > 1:
-    skipped.append({"equipment_id": eq, "family": fam, "n_points": len(keys), "reason": "ambiguous_binding"})
-""".strip()
+
+def _require_substrings(text: str, needles: tuple[str, ...], *, label: str) -> None:
+    missing = [n for n in needles if n not in text]
+    if missing:
+        raise AnalyticsInlineSourceError(f"{label}: expected source fragments missing: {missing!r}")
+
+
+def _slice_function_source(func_src: str, start: str, end: str | None, *, label: str) -> str:
+    if start not in func_src:
+        raise AnalyticsInlineSourceError(f"{label}: start marker {start!r} not in {func_src.splitlines()[0]!r}…")
+    chunk = func_src[func_src.index(start) :]
+    if end is not None:
+        j = chunk.find(end, len(start))
+        if j == -1:
+            raise AnalyticsInlineSourceError(f"{label}: end marker {end!r} not found after {start!r}")
+        chunk = chunk[:j]
+    return textwrap.dedent(chunk).rstrip()
+
+
+def _economizer_diagnostics_source() -> str:
+    from open_fdd.analytics.core import economizer_free_cooling_diagnostics
+
+    return inspect.getsource(economizer_free_cooling_diagnostics)
+
+
+def _economizer_points_inline(func_src: str) -> str:
+    damper = _slice_function_source(
+        func_src,
+        "damper_fb = None",
+        "if oat is None",
+        label="economizer_points damper",
+    )
+    points = _slice_function_source(
+        func_src,
+        'delta_or = sub["delta_or_f"]',
+        "# Downsample for Plotly",
+        label="economizer_points calc",
+    )
+    block = f"{damper}\n\n{points}"
+    _require_substrings(
+        block,
+        (
+            "outdoor_air_intake_damper_position_command",
+            "if damper_fb is not None",
+            "oa_frac_temp_pct",
+            ".clip(-20,",
+            "mat_resid_f",
+        ),
+        label="economizer_points",
+    )
+    return block
+
+
+def _economizer_metrics_inline(func_src: str) -> str:
+    fit = _slice_function_source(
+        func_src,
+        'g = sub.loc[ident].dropna(subset=["oa_frac_temp_pct", "damper_fb_pct"])',
+        "resid = sub.loc[ident",
+        label="economizer_metrics fit",
+    )
+    tail = _slice_function_source(
+        func_src,
+        "resid = sub.loc[ident",
+        '"has_damper":',
+        label="economizer_metrics fan hours",
+    )
+    block = f"{fit}\n\n{tail}"
+    _require_substrings(
+        block,
+        ("len(g) >=", "damper_fb_pct", "fan_hours = round", "int(ident.sum())"),
+        label="economizer_metrics",
+    )
+    return block
+
+
+def _motor_skipped_inline() -> str:
+    from open_fdd.analytics import motor_runtime as mr
+
+    func_src = inspect.getsource(mr.weekly_motor_hours)
+    tree = ast.parse(textwrap.dedent(func_src))
+    func_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef))
+    tier_loop = ""
+    for node in func_node.body:
+        if not isinstance(node, ast.For):
+            continue
+        seg = ast.get_source_segment(func_src, node)
+        if seg and "tiers.items()" in seg and "ambiguous_binding" in seg:
+            tier_loop = textwrap.dedent(seg).strip()
+            break
+    if not tier_loop:
+        raise AnalyticsInlineSourceError("weekly_motor_hours tier / skipped loop not found")
+    _require_substrings(
+        tier_loop,
+        ("min(by_pref)", "ambiguous_binding", "len(keys) >"),
+        label="motor_weekly_runtime_skipped",
+    )
+    return tier_loop
 
 
 def analytics_notebook_pandas_markdown(name: str) -> str:
     """Inline pandas excerpt for parity notebooks (calculation visible; full twin in shared appendix)."""
-    import inspect
-
     from open_fdd.analytics import core as ec
     from open_fdd.analytics import motor_runtime as mr
 
     if name == "economizer_points":
-        parts = [inspect.getsource(ec.build_economizer_delta_points).strip(), _ECON_POINTS_CALC]
+        diag = _economizer_diagnostics_source()
+        parts = [
+            inspect.getsource(ec.build_economizer_delta_points).strip(),
+            _economizer_points_inline(diag),
+        ]
     elif name == "economizer_metrics":
-        parts = [inspect.getsource(ec._econ_fan_on_mask).strip(), _ECON_METRICS_CALC]
+        diag = _economizer_diagnostics_source()
+        parts = [inspect.getsource(ec._econ_fan_on_mask).strip(), _economizer_metrics_inline(diag)]
     elif name == "motor_weekly_runtime_skipped":
         parts = [
             inspect.getsource(mr._motor_value_normalized).strip(),
             inspect.getsource(mr._motor_interval_on).strip(),
             inspect.getsource(mr.weekly_totals_from_sorted_samples).strip(),
-            _MOTOR_SKIPPED_SNIPPET,
+            _motor_skipped_inline(),
         ]
     else:
         raise KeyError(name)
     return "\n\n".join(parts)
+
+
+def validate_analytics_notebook_inline_sources() -> None:
+    """Fail notebook generation when inline excerpts cannot be derived from analytics source."""
+    for name in ANALYTICS_NOTEBOOK_INLINE:
+        analytics_notebook_pandas_markdown(name)
 
 
 def analytics_notebook_pandas_appendices() -> list[tuple[str, str]]:

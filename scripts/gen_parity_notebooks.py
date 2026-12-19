@@ -379,8 +379,10 @@ def fault_notebook(slug, ids):
 
 def analytics_notebook():
     from open_fdd import notebook as nb
+    from open_fdd.notebook.analytics import validate_analytics_notebook_inline_sources
     from open_fdd.notebook import source_blocks as sb
 
+    validate_analytics_notebook_inline_sources()
     names = nb.analytics_names()
     toc = " · ".join(f"[{n}](#{anchor(n)})" for n in names)
     cells = [
