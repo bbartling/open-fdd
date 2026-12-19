@@ -41,6 +41,23 @@ PILOT_RULES = frozenset(
         "econ1_stuck_closed.sql",
         "fc7_sat_low_heating.sql",
         "chw1_low_dt.sql",
+        "vav1_comfort_fault.sql",
+        "vav2_night_setback.sql",
+        "vav3_excessive_reheat.sql",
+        "vav4_damper_full_open.sql",
+        "vav5_airflow_bias.sql",
+        "vav6_reheat_free_cool.sql",
+        "vav7_min_airflow.sql",
+        "vav_ahu_leave.sql",
+        "vav_reheat.sql",
+        "vav_reheat_leak.sql",
+        "zone_co2_hi.sql",
+        "zone_rh.sql",
+        "zone_temp_sp.sql",
+        "zone_comfort_pct.sql",
+        "trim1_duct_static.sql",
+        "trim3_hwst.sql",
+        "trim4_chw_reset.sql",
     }
 )
 PILOT_ANALYTICS = frozenset(
@@ -50,6 +67,14 @@ PILOT_ANALYTICS = frozenset(
         "mech_cooling_oat_bins.sql",
     }
 )
+# Authored (unexpanded, comment-stripped) must name thresholds/comparisons — not opaque band_fault arms.
+PREDICATE_VISIBLE_FAULT: dict[str, tuple[str, ...]] = {
+    "vav2_night_setback.sql": ("SETBACK_HI", "portable_unoccupied"),
+    "vav1_comfort_fault.sql": ("ZONE_T_LO", "ZONE_T_HI"),
+    "zone_co2_hi.sql": ("CO2_HIGH_PPM",),
+    "zone_rh.sql": ("RH_LO", "RH_HI", "judged"),
+    "zone_temp_sp.sql": ("TEMP_TOL", "COALESCE"),
+}
 MAX_PHYS_LINE_LEN = 240
 
 ISSUE_REF = re.compile(r"#\d{3,5}\b")
@@ -475,7 +500,27 @@ def _validate_manifest_drift(errors: list[str], mf: dict, live: dict[str, int]) 
         )
 
 
+def _authored_body_no_comments(path: Path) -> str:
+    return "\n".join(
+        ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.lstrip().startswith("--")
+    )
+
+
+def _check_predicate_visibility(errors: list[str]) -> None:
+    for fname, need in PREDICATE_VISIBLE_FAULT.items():
+        path = RULES_DIR / fname
+        if not path.is_file():
+            continue
+        body = _authored_body_no_comments(path)
+        if re.search(r"\bELSE\s+band_fault\b", body):
+            errors.append(f"{fname}: fault predicate must be visible in authored SQL (found ELSE band_fault)")
+        for token in need:
+            if token not in body:
+                errors.append(f"{fname}: authored SQL must reference {token} (predicate visibility gate)")
+
+
 def _check_pilots(errors: list[str]) -> None:
+    _check_predicate_visibility(errors)
     for name in sorted(PILOT_RULES):
         path = RULES_DIR / name
         if not path.is_file():
@@ -669,8 +714,12 @@ def _write_manifest(*, force: bool) -> None:
         },
     }
     MANIFEST.write_text(json.dumps(mf, indent=2) + "\n", encoding="utf-8")
+    try:
+        mf_label = MANIFEST.relative_to(ROOT)
+    except ValueError:
+        mf_label = MANIFEST
     print(
-        f"wrote {MANIFEST.relative_to(ROOT)}: {both_ok}/{COMPUTATIONS_TOTAL} lines+structure, "
+        f"wrote {mf_label}: {both_ok}/{COMPUTATIONS_TOTAL} lines+structure, "
         f"{lines_ok}/{COMPUTATIONS_TOTAL} lines-in-band (fdd compliant {compliant_fdd}, analytics {compliant_an}, "
         f"pilots {pilot_fdd_ok}+{pilot_an_ok})",
         file=sys.stderr,

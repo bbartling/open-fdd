@@ -20,7 +20,25 @@
   const SWEEP_RULES = ['SV-RANGE', 'SV-SPIKE', 'SV-FLATLINE', 'SV-RATE'];
   const FIELD_KIND = { lo: 'absolute', hi: 'absolute', spike_delta: 'difference', flat_tol: 'difference', stale_tol: 'difference', rate_per_h: 'rate' };
   const FIELD_RULES = { lo: ['SV-RANGE'], hi: ['SV-RANGE'], spike_delta: ['SV-SPIKE'], flat_tol: ['SV-FLATLINE'], stale_tol: [], rate_per_h: ['SV-RATE'] };
-  const FRAGMENT_KEYS = { 'SV-RANGE': 'SV_RANGE_BANDS', 'SV-SPIKE': 'SV_SPIKE_BANDS', 'SV-FLATLINE': 'SV_FLATLINE_TOL', 'SV-RATE': 'SV_RATE_THRESHOLD' };
+  const FRAGMENT_KEYS = { 'SV-RANGE': ['SV_RANGE_LOW', 'SV_RANGE_HIGH'], 'SV-SPIKE': ['SV_SPIKE_LIMIT'],
+    'SV-FLATLINE': ['SV_FLATLINE_TOL'], 'SV-RATE': ['SV_RATE_THRESHOLD'] };
+  const NO_FAULT_SPIKE_LIMIT = '1.0e100';
+  const NO_FAULT_RANGE_LOW = '-1.0e100';
+  const NO_FAULT_RANGE_HIGH = '1.0e100';
+  const LEGACY_ROLE_LIMIT_SENTINELS = ['SV_RANGE_BANDS', 'SV_SPIKE_BANDS'];
+  const ROLE_LIMIT_SENTINEL_RE = /__OFDD_[A-Z0-9_]+__/g;
+  function assertRoleLimitTemplateResolved(templateSql, ruleId) {
+    for (const key of LEGACY_ROLE_LIMIT_SENTINELS) {
+      const tok = `__OFDD_${key}__`;
+      if (templateSql.includes(tok)) {
+        throw new Error(`${ruleId} role-limit template uses deprecated ${tok}; upgrade the SQL pack and NF app together (role_limit_templates version >= 2).`);
+      }
+    }
+    const left = templateSql.match(ROLE_LIMIT_SENTINEL_RE);
+    if (left) {
+      throw new Error(`${ruleId} role-limit template has unresolved sentinels ${left.join(', ')}; the app is newer than the pack.`);
+    }
+  }
   const QUANTITIES = ['absolute_temperature', 'relative_humidity', 'air_pressure', 'volume_flow', 'power'];
   const DEFAULT_KEYS = ['flat_tol_temperature', 'stale_tol_temperature', 'rate_per_h', 'flat_s', 'stale_s'];
   const ROLE_KEYS = ['role', 'quantity', 'lo', 'hi', 'spike_delta', 'flat_tol', 'stale_tol', 'rate_per_h', 'source'];
@@ -320,7 +338,7 @@
     if (entry.quantity === 'absolute_temperature') return value === d[`${field}_temperature`] ? null : value;
     return value;
   }
-  function sweepFragment(ruleId, limits, sqlRoles) {
+  function sweepFragments(ruleId, limits, sqlRoles) {
     const entries = Object.keys(limits.roles).filter((n) => has(sqlRoles, n)).map((n) => limits.roles[n]);
     // #1763: a sensor with its own value for this rule gets its own arm (series_id = '<id>'), first; its role's arm leaves it out
     const sensors = limits.sensors || {};
@@ -334,21 +352,30 @@
     const heads = [...own.map((s) => [s, `${sidOf(s)} AND sensor_role = '${sqlRoles[s.role]}'`]),
       ...entries.map((e) => [e, `sensor_role = '${sqlRoles[e.role]}'${exclude(e.role)}`])];
     if (ruleId === 'SV-RANGE') {
-      return heads.map(([e, head]) => {
+      const whensLo = [], whensHi = [];
+      for (const [e, head] of heads) {
         const lo = dec(pyRepr(e.lo)), hi = dec(pyRepr(e.hi));
         const c = numText(decHalf(decAdd(lo, hi)));
         const h = numText(decHalf(decSub(hi, lo)));
         const scale = RANGE_SCALE[e.quantity];
         const hs = h + (scale ? ' * ' + scale : '');
-        return `(${head} AND (value < (${c} - ${hs}) OR value > (${c} + ${hs})))`;
-      }).join(' OR ');
+        whensLo.push(`WHEN ${head} THEN (${c} - ${hs})`);
+        whensHi.push(`WHEN ${head} THEN (${c} + ${hs})`);
+      }
+      return {
+        SV_RANGE_LOW: whensLo.length ? `CASE ${whensLo.join(' ')} ELSE ${NO_FAULT_RANGE_LOW} END` : NO_FAULT_RANGE_LOW,
+        SV_RANGE_HIGH: whensHi.length ? `CASE ${whensHi.join(' ')} ELSE ${NO_FAULT_RANGE_HIGH} END` : NO_FAULT_RANGE_HIGH,
+      };
     }
     if (ruleId === 'SV-SPIKE') {
-      return heads.map(([e, head]) => {
+      const whens = heads.map(([e, head]) => {
         const scale = SPIKE_SCALE[e.quantity];
-        const lim = num(e.spike_delta) + (scale ? ' * ' + scale : '') + ' * {{SPIKE_SCALE}}';
-        return `(${head} AND previous_value IS NOT NULL AND epoch_seconds - previous_epoch <= {{MAX_SILENCE_SECONDS}} AND ABS(value - previous_value) > ${lim})`;
-      }).join(' OR ');
+        const lim = num(e.spike_delta) + (scale ? ' * ' + scale : '');
+        return `WHEN ${head} THEN ${lim}`;
+      });
+      return {
+        SV_SPIKE_LIMIT: whens.length ? `CASE ${whens.join(' ')} ELSE ${NO_FAULT_SPIKE_LIMIT} END` : NO_FAULT_SPIKE_LIMIT,
+      };
     }
     if (ruleId === 'SV-FLATLINE') {
       const [field, tuner] = ['flat_tol', '{{FLATLINE_TOL}}'];
@@ -362,7 +389,8 @@
       }
       const whens = own.map((s) => ` WHEN ${sidOf(s)} THEN ${num(s[field])}`).join('')
         + [...groups].map(([v, roles]) => ' WHEN sensor_role IN (' + roles.map((r) => `'${r}'`).join(',') + ') THEN ' + v).join('');
-      return whens ? `CASE${whens} ELSE ${tuner} END` : tuner;
+      const tol = whens ? `CASE${whens} ELSE ${tuner} END` : tuner;
+      return { SV_FLATLINE_TOL: tol };
     }
     if (ruleId === 'SV-RATE') {
       const base = '({{STEADY_FAULT_PER_HOUR}} * {{SENSOR_SPAN}} / 100.0)';
@@ -371,18 +399,24 @@
         const v = explicitRoleValue(e, 'rate_per_h', limits);
         if (v !== null) whens += ` WHEN sensor_role = '${sqlRoles[e.role]}' THEN (${num(v)} * {{SENSOR_SPAN}} / 100.0)`;
       }
-      return whens ? `(CASE${whens} ELSE ${base} END)` : base;
+      const thr = whens ? `(CASE${whens} ELSE ${base} END)` : base;
+      return { SV_RATE_THRESHOLD: thr };
     }
     throw new Error(`${ruleId} has no role-limit fragment`);
   }
   /** A template's SQL (rule or timeline) for these limits (twin of render_rule.fill_template). */
   function fillTemplate(templateSql, ruleId, values, sqlRoles, limits) {
-    const key = FRAGMENT_KEYS[ruleId];
-    const text = sweepFragment(ruleId, limits, sqlRoles).replace(/\{\{([A-Z_0-9]+)\}\}/g, (_, k) => {
-      if (!has(values, k)) throw new Error(`Unresolved placeholder ${k} in the ${ruleId} fragment`);
-      return values[k];
-    });
-    return templateSql.split(`__OFDD_${key}__`).join(text);
+    let out = templateSql;
+    const frags = sweepFragments(ruleId, limits, sqlRoles);
+    for (const [key, text] of Object.entries(frags)) {
+      const resolved = text.replace(/\{\{([A-Z_0-9]+)\}\}/g, (_, k) => {
+        if (!has(values, k)) throw new Error(`Unresolved placeholder ${k} in the ${ruleId} fragment`);
+        return values[k];
+      });
+      out = out.split(`__OFDD_${key}__`).join(resolved);
+    }
+    assertRoleLimitTemplateResolved(out, ruleId);
+    return out;
   }
   /** {ruleId: {sql, timeline_sql}} of the five sweeps for these limits, from a postgres pack's role_limit_templates. */
   function renderSweeps(pack, limits) {
@@ -398,7 +432,8 @@
 
   const exported = { LIMITS_RULE_ID, SITE_SCOPE, EQUIP_SCOPE_PREFIX, SWEEP_RULES, FIELD_KIND, FIELD_RULES, FRAGMENT_KEYS, SI_UNIT, MULTIPLY,
     displayUnits, toSi, fromSi, validateRoleLimits, equipScope, normalizeOverride, merge, effectiveRoleLimits,
-    pyRepr, num, pyJson, configText, explicitRoleValue, sweepFragment, fillTemplate, renderSweeps };
+    pyRepr, num, pyJson, configText, explicitRoleValue, sweepFragments, fillTemplate, renderSweeps,
+    assertRoleLimitTemplateResolved, LEGACY_ROLE_LIMIT_SENTINELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   root.ofddRoleLimits = exported;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

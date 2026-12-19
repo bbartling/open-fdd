@@ -381,11 +381,11 @@ def test_algorithm_sql_expands_fragments_without_markers():
     from open_fdd import notebook as nb
     from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
 
-    for rid in ("FC15", "FCU-CLG-COIL"):
+    for rid in ("AHU-DUCTHI", "TRIM-1"):
         alg = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in alg
         assert "-- include:" not in alg
-        assert "/* CONFIRM" in alg or "/* confirm" in alg.lower() or "rule_params" not in alg
+        assert "elapsed_hold AS (" in alg or "ranked AS (" in alg, rid
     for rid in ("SV-RANGE", "SV-STALE", "SV-RATE"):
         sweep = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in sweep

@@ -108,7 +108,9 @@ def _strip_comments(sql: str) -> str:
 def render_skipped_sql(engine: str, *, site_id: str = DEFAULT_SITE, equipment_ids: Iterable[str] | None = None,
                        start_ms: int | None = None, end_ms: int | None = None) -> str:
     """Render the ambiguous-family query (same filters as :func:`render_runtime_sql`)."""
-    return _strip_comments(skipped_sql_template()).format(**_filters(engine, site_id, equipment_ids, start_ms, end_ms))
+    return _strip_comments(
+        expand_includes(skipped_sql_template(), "motor_weekly_runtime_skipped.sql")
+    ).format(**_filters(engine, site_id, equipment_ids, start_ms, end_ms))
 
 
 def render_runtime_sql(

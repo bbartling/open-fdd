@@ -1,32 +1,8 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- fan_runtime_hours.sql
--- Fan runtime integrates the forward delta while supply_fan_command > {{FAN_ON_MIN}}.
--- A gap longer than MAX_GAP_HOURS is unknown and is omitted from both totals.
--- The last sample does not invent a trailing interval.
-
-WITH ordered AS (
-  SELECT
-    equipment_id,
-    timestamp_utc,
-    supply_fan_command AS supply_fan_command,
-    EXTRACT(EPOCH FROM (
-      LEAD(timestamp_utc) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
-      - timestamp_utc
-    )) AS dt_seconds
-  FROM history
-),
-held AS (
-  SELECT
-    equipment_id,
-    supply_fan_command,
-    CASE
-      WHEN dt_seconds IS NULL OR dt_seconds <= 0.0 OR dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
-      THEN 0.0
-      ELSE dt_seconds
-    END AS held_seconds
-  FROM ordered
-)
+-- FAN-RUNTIME-HOURS: supply fan runtime measurement (not a fault rule).
+-- Fan on-hours from supply_fan_command forward integration.
+-- Gaps longer than MAX_GAP_HOURS omit unknown intervals; the last sample has no trailing hold.
+-- Outputs fan_runtime_hours and total_hours for equipment with a supply fan command series.
+WITH {{> textbook_fan_runtime_hold}}
 SELECT
   equipment_id,
   SUM(CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN held_seconds ELSE 0.0 END) / 3600.0 AS fan_runtime_hours,

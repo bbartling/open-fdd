@@ -20,6 +20,8 @@ on:
       - "tests/test_sql_portability.py"
       - "scripts/check_authored_sql_lines.py"
       - "tests/test_textbook_sql_pilots.py"
+      - "tests/fixtures/textbook_pilot_slice_*.json"
+      - "scripts/gen_textbook_pilot_fixtures.py"
       - ".github/workflows/sql-portability.yml"
   pull_request:
     paths:
@@ -35,6 +37,8 @@ on:
       - "tests/test_sql_portability.py"
       - "scripts/check_authored_sql_lines.py"
       - "tests/test_textbook_sql_pilots.py"
+      - "tests/fixtures/textbook_pilot_slice_*.json"
+      - "scripts/gen_textbook_pilot_fixtures.py"
       - ".github/workflows/sql-portability.yml"
   workflow_dispatch:
 
@@ -49,19 +53,85 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          # PR: shallow head only (avoid full-history fetch timeouts); non-PR push/dispatch need ancestry for merge-base ratchet.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
           persist-credentials: false
-      - name: Record manifest base ref (PR merge base)
+      - name: Record manifest baseline ref
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          REF=""
+          case "$EVENT" in
+            pull_request)
+              REF="$PR_BASE"
+              ;;
+            push)
+              if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && [ "$BEFORE" != "$HEAD_SHA" ]; then
+                REF="$BEFORE"
+              elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                REF="$(git rev-parse HEAD^)"
+              fi
+              ;;
+            workflow_dispatch)
+              git fetch origin master:refs/remotes/origin/master 2>/dev/null || true
+              if git show-ref --verify --quiet refs/remotes/origin/master; then
+                REF="$(git merge-base HEAD refs/remotes/origin/master)" || true
+              fi
+              if [ -z "$REF" ] || [ "$REF" = "$HEAD_SHA" ]; then
+                if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                  REF="$(git rev-parse HEAD^)"
+                else
+                  REF=""
+                fi
+              fi
+              ;;
+          esac
+          if [ -n "$REF" ]; then
+            echo "OPENFDD_MANIFEST_BASE_REF=$REF" >> "$GITHUB_ENV"
+            echo "manifest baseline: $REF ($EVENT)"
+          else
+            echo "manifest baseline: unset ($EVENT)"
+          fi
+      - name: Fetch PR base commit for manifest ratchet (shallow)
         if: github.event_name == 'pull_request'
-        run: echo "OPENFDD_MANIFEST_BASE_REF=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_ENV"
-      - name: Fetch release branch (textbook pilot expanded-SQL baseline)
-        run: git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2
+        run: git fetch --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+      - name: Fetch release branch (textbook pilot generator fallback)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --depth=1 origin release/5.1.2:refs/remotes/origin/release/5.1.2 || true
+          else
+            git fetch origin release/5.1.2:refs/remotes/origin/release/5.1.2 || true
+          fi
+      - name: Verify manifest ratchet base ref (probe)
+        run: |
+          python3 << 'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          root = Path(".")
+          ref = os.environ.get("OPENFDD_MANIFEST_BASE_REF", "").strip()
+          if not ref:
+              print("manifest ratchet probe: no baseline env (inventory ratchet skipped)")
+              sys.exit(0)
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+          if ref == head:
+              sys.exit("manifest ratchet probe: baseline equals HEAD (use prior push SHA, not self)")
+          subprocess.check_call(["git", "cat-file", "-e", f"{ref}^{{commit}}"], cwd=root)
+          # Missing sql/authored_sql_manifest.json at base is valid (first introduction);
+          # _validate_manifest_ratchet_ci in check_authored_sql_lines.py handles ratchet.
+          print(f"manifest ratchet probe OK: {ref} (commit reachable; manifest optional at base)")
+          PY
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Install (sqlglot pinned, as in the script)
         run: python -m pip install --quiet "sqlglot==30.33.0" pytest numpy pyyaml
       - name: Check
+        env:
+          OPENFDD_MANIFEST_BASE_REF: ${{ env.OPENFDD_MANIFEST_BASE_REF }}
         run: |
           python scripts/check_sql_portability.py --md portability.md --json portability.json
           cat portability.md >> "$GITHUB_STEP_SUMMARY"
@@ -72,6 +142,7 @@ jobs:
           python -m pytest -q tests/test_check_eof_newline.py
           python scripts/check_authored_sql_lines.py --check
           python scripts/check_authored_sql_lines.py --inventory
+          python3 scripts/gen_textbook_pilot_fixtures.py --check
           python -m pytest -q tests/test_textbook_sql_pilots.py
           python -m pytest -q tests/test_check_authored_sql_inventory.py
       - uses: actions/upload-artifact@v7

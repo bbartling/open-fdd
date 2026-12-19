@@ -1,31 +1,18 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- xs_copy.sql — Copied temperature pairs move together (not flatline agreement).
-WITH {{> xs_copy_pair_matches}},
-inputs AS (
-  SELECT equipment_id,
-    CASE WHEN COUNT(m1) + COUNT(m2) + COUNT(m3) + COUNT(m4) + COUNT(m5) = 0 THEN 'no_pair' ELSE 'assessed' END AS assessment
-  FROM m
-  GROUP BY equipment_id
+-- XS-COPY: temperature pairs with diverging span above CHANGE_MIN.
+WITH {{> xs_copy_pair_matches}}, {{> textbook_xs_copy_assessment}}, {{> xs_copy_run_spans}},
+pairs AS (
+  SELECT equipment_id, timestamp_utc, m1 AS matched, s1 AS run_span FROM spans UNION ALL
+  SELECT equipment_id, timestamp_utc, m2, s2 FROM spans UNION ALL
+  SELECT equipment_id, timestamp_utc, m3, s3 FROM spans UNION ALL
+  SELECT equipment_id, timestamp_utc, m4, s4 FROM spans UNION ALL
+  SELECT equipment_id, timestamp_utc, m5, s5 FROM spans
 ),
-{{> xs_copy_run_spans}},
 base AS (
-  SELECT
-    s.equipment_id,
-    s.timestamp_utc,
-    i.assessment,
-    CAST(CASE
-      WHEN s.m1 = 1 AND s.s1 >= {{CHANGE_MIN}} THEN 1
-      WHEN s.m2 = 1 AND s.s2 >= {{CHANGE_MIN}} THEN 1
-      WHEN s.m3 = 1 AND s.s3 >= {{CHANGE_MIN}} THEN 1
-      WHEN s.m4 = 1 AND s.s4 >= {{CHANGE_MIN}} THEN 1
-      WHEN s.m5 = 1 AND s.s5 >= {{CHANGE_MIN}} THEN 1
-      ELSE 0
-    END AS INT) AS raw_fault
-  FROM spans s
-  JOIN inputs i ON i.equipment_id = s.equipment_id
+  SELECT p.equipment_id, p.timestamp_utc, i.assessment,
+    CAST(MAX(CASE WHEN matched = 1 AND run_span >= {{CHANGE_MIN}} THEN 1 ELSE 0 END) AS INT) AS raw_fault
+  FROM pairs p
+  JOIN inputs i ON i.equipment_id = p.equipment_id
+  GROUP BY p.equipment_id, p.timestamp_utc, i.assessment
 ),
-{{> elapsed_hold}},
-{{> confirm_streak}},
-{{> xs_assessed_streak_final}}
+{{> elapsed_hold}}, {{> confirm_streak}}, {{> xs_assessed_streak_final}}
 {{> xs_assessed_hours_output}}
