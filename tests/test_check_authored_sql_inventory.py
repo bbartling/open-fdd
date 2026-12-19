@@ -410,6 +410,11 @@ def test_write_manifest_refuses_expanded_structure_baseline(cas, tmp_path, monke
 
 
 def test_write_manifest_refuses_new_grandfather(cas, tmp_path, monkeypatch):
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "new_rule.sql").write_text("-- pad\n" * 25 + "SELECT 1;\n", encoding="utf-8")
+    an_dir = tmp_path / "analytics"
+    an_dir.mkdir()
     mf_path = tmp_path / "authored_sql_manifest.json"
     mf_path.write_text(
         json.dumps(
@@ -421,7 +426,11 @@ def test_write_manifest_refuses_new_grandfather(cas, tmp_path, monkeypatch):
         ),
         encoding="utf-8",
     )
+    monkeypatch.setattr(cas, "RULES_DIR", rules_dir)
+    monkeypatch.setattr(cas, "ANALYTICS_DIR", an_dir)
     monkeypatch.setattr(cas, "MANIFEST", mf_path)
+    monkeypatch.setattr(cas, "_load_registry", lambda: {"NEW-RULE": "new_rule.sql"})
+    monkeypatch.setattr(cas, "_load_analytics", lambda: {})
     with pytest.raises(SystemExit, match="refusing new pending_lines"):
         cas._write_manifest(force=False)
 
