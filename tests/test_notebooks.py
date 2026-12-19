@@ -90,17 +90,16 @@ def test_every_code_cell_compiles_without_warnings(built):
 
 
 def test_notebooks_need_no_checkout(built):
-    """Install cell first, the package API only: no repo path, no sys.path edit, no helper module of examples/notebooks."""
+    """Capability-check install cell; package API only in later cells (no repo path, no sys.path edit)."""
     from open_fdd.version import package_version
 
     pin = package_version()
     for path in sorted(built.glob("*.ipynb")):
         cells = nbformat.read(path, as_version=4).cells
         code = [c for c in cells if c.cell_type == "code"]
-        pip = [c for c in code if c.source.lstrip().startswith("%pip")]
-        assert len(pip) == 1, path.name
-        assert pip[0].source.startswith("%pip install"), path.name
-        assert f'open-fdd[notebook,datafusion]=={pin}' in pip[0].source, path.name
+        assert not any(c.source.lstrip().startswith("%pip") for c in code), path.name
+        check = [c for c in code if "ensure_notebook_runtime" in c.source]
+        assert len(check) == 1, path.name
         md = "\n".join(c.source for c in cells if c.cell_type == "markdown")
         assert pin in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
@@ -908,6 +907,10 @@ def test_fault_sql_primary_has_no_legacy_placeholders(gen):
     from open_fdd.notebook.rules import rule_ids
 
     assert sb.count_fault_sql_primary_placeholders(rule_ids()) == 0
+    for rid in rule_ids()[:5]:
+        body, _ = sb.datafusion_rule_sql_block(rid)
+        assert "Prepared pack SQL is" not in body
+        assert "prepare_rule_sql_for_datafusion" in sb.datafusion_preparation_markdown(rid) or "SELECT" in body
 
 
 def test_all_114_computations_manifest_inline():
@@ -1002,7 +1005,8 @@ def test_metric_result_html_shows_fields_not_fault_time():
         assert "Field" in res.metric_table().columns
 
 
-def test_notebooks_bootstrap_without_pythonpath(tmp_path):
+def test_notebooks_bootstrap_without_pythonpath(tmp_path, gen):
+    """Exact written setup: editable install, capability check cell, one fault + one analytic."""
     pytest.importorskip("datafusion")
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     work = tmp_path / "work"
@@ -1014,18 +1018,73 @@ def test_notebooks_bootstrap_without_pythonpath(tmp_path):
         env=env,
     )
     assert proc.returncode == 0, proc.stderr
-    script = """
-from open_fdd import notebook as nb
-data = nb.dataset(4, 2, profile="inject", seed=0)
-assert nb.rule("FC1").compare(data).ok
-assert nb.analytics("zone_satisfied_fraction").compare(data).ok
-from open_fdd.notebook.rules import datafusion_coverage
-from open_fdd.notebook.analytics import analytics_datafusion_coverage
-assert datafusion_coverage(data)["installed"]
-assert analytics_datafusion_coverage(data)["installed"]
-"""
+    install_src = gen.install_cell()
+    script = (
+        install_src
+        + "\nfrom open_fdd import notebook as nb\n"
+        "data = nb.dataset(4, 2, profile='inject', seed=0)\n"
+        "assert nb.rule('FC1').compare(data).ok\n"
+        "assert nb.analytics('zone_satisfied_fraction').compare(data).ok\n"
+    )
     proc2 = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, cwd=str(work))
     assert proc2.returncode == 0, proc2.stdout + proc2.stderr
+
+
+def test_metric_delta_uses_engineering_units():
+    from open_fdd.notebook import rules as rmod
+
+    assert "°C" in rmod._metric_field_delta("avg_zone_temp", 22.0, 22.05)
+    assert "pp" in rmod._metric_field_delta("comfort_pct", 80.0, 80.5)
+    assert "min" not in rmod._metric_field_delta("avg_zone_temp", 22.0, 22.1)
+
+
+def test_zone_comfort_pct_total_is_mean_not_sum():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule
+
+    data = dataset(equips=4, days=7, profile="inject", seed=0)
+    res = rule("ZONE-COMFORT-PCT").compare(data)
+    p, q = res.totals[0], res.totals[1]
+    assert p is not None and q is not None
+    assert p < 150, "comfort % totals must be a mean, not a sum of per-equipment values"
+    html = res._repr_html_()
+    assert "mean of" in html
+    assert "239" not in html
+
+
+def test_metric_summary_with_missing_equipment():
+    from open_fdd.notebook.metric_twins import build_metric_detail
+    from open_fdd.notebook.data import Evaluation
+    from open_fdd.notebook.rules import Result, Rule
+    from open_fdd.notebook.data import Data
+    from open_fdd.parity import generate
+
+    detail = build_metric_detail(
+        "ZONE-COMFORT-PCT",
+        [{"equipment_id": "eq-1", "comfort_pct": 100.0}, {"equipment_id": "eq-2", "comfort_pct": 49.0}],
+        {"eq-1": {"comfort_pct": 100.0}, "eq-2": {"comfort_pct": 50.0}},
+        None,
+    )
+    ev = Evaluation("ZONE-COMFORT-PCT", [], None, None, "MATCH")
+    ev.metric_detail = detail
+    ev.datafusion_match = False
+    ds = generate(0, 2, 2, "basic")
+    data = Data(ds)
+    data.policy = type("P", (), {"known": {}})()
+    res = Result(Rule("ZONE-COMFORT-PCT"), data, ev, None)
+    assert res.totals[0] == 75.0 and res.totals[1] == 74.5
+    html = res._repr_html_()
+    assert "mean of" in html
+    assert "+2.00 pp" in html or "pp" in res.metric_table().iloc[0]["Δ pandas − SQL"]
+
+
+def test_fault_notebooks_have_datafusion_prep_not_stub(built):
+    needle = "Prepared pack SQL is"
+    for path in sorted(built.glob("faults_*.ipynb")):
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert needle not in md, path.name
+        assert "## DataFusion preparation" in md, path.name
 
 
 def test_committed_weather_metrics_notebook_outputs():
@@ -1052,6 +1111,8 @@ def test_committed_weather_metrics_notebook_outputs():
         assert "fault time, all equipment" not in html, rid
         assert "metric <code>" in html, rid
         assert "Field" in html, rid
+        if rid == "ZONE-COMFORT-PCT":
+            assert "mean of" in html
 
 
 def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):

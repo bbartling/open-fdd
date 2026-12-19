@@ -58,6 +58,22 @@ def _fmt_metric_field(key: str, val) -> str:
     return str(val)
 
 
+def _metric_tolerance_label(key: str) -> str:
+    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL, METRIC_FIELD_UNITS
+
+    tol = METRIC_ABS_TOL.get(key)
+    if tol is None:
+        return ""
+    unit = METRIC_FIELD_UNITS.get(key, "")
+    if key == "comfort_pct":
+        return f"±{tol} pp"
+    if key.endswith("_temp"):
+        return f"±{tol} °C"
+    if "hours" in key or key == "fault_hours":
+        return f"±{tol} h"
+    return f"±{tol}"
+
+
 def _metric_field_delta(key: str, a, b) -> str:
     from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
 
@@ -66,10 +82,21 @@ def _metric_field_delta(key: str, a, b) -> str:
     if a is None or b is None:
         return "missing"
     d = float(a) - float(b)
+    if key == "comfort_pct":
+        sign = "+" if d >= 0 else "−"
+        body = f"{sign}{abs(d):.2f} pp"
+    elif key.endswith("_temp"):
+        sign = "+" if d >= 0 else "−"
+        body = f"{sign}{abs(d):.2f} °C"
+    elif "hours" in key or key == "fault_hours":
+        return fmt_delta(d)
+    else:
+        sign = "+" if d >= 0 else "−"
+        body = f"{sign}{abs(d):.4g}"
     tol = METRIC_ABS_TOL.get(key)
     if tol is not None and abs(d) <= tol:
-        return f"within {tol}"
-    return fmt_delta(d)
+        return f"{body} (within tol)"
+    return body
 
 
 class Rule:
@@ -262,10 +289,13 @@ class Result:
 
         if self.rule_id in METRIC_RULE_IDS and self.ev.metric_detail:
             pk = METRIC_PRIMARY_KEY[self.rule_id]
-            if pk == "avg_zone_temp":
-                agg = lambda xs: (sum(xs) / len(xs)) if xs else None
-            else:
-                agg = lambda xs: sum(xs) if xs else None
+
+            def agg(xs):
+                if not xs:
+                    return None
+                if pk in ("avg_zone_temp", "comfort_pct"):
+                    return sum(xs) / len(xs)
+                return sum(xs)
             out = []
             for i, leg in enumerate(("pandas", "sql", "datafusion")):
                 if leg == "datafusion" and not self.datafusion_installed:
@@ -346,10 +376,12 @@ class Result:
             for f in detail[eid]:
                 key, unit = f["key"], f.get("unit") or METRIC_FIELD_UNITS.get(f["key"], "")
                 p, q, d = f.get("pandas"), f.get("sql"), f.get("datafusion")
+                tol = _metric_tolerance_label(key)
                 row = {
                     "Equipment": eid,
                     "Field": key,
                     "Unit": unit,
+                    "Tolerance": tol or "—",
                     "pandas": _fmt_metric_field(key, p),
                     "SQL (DuckDB)": _fmt_metric_field(key, q),
                     "Δ pandas − SQL": _metric_field_delta(key, p, q),
@@ -358,7 +390,7 @@ class Result:
                     row["DataFusion"] = _fmt_metric_field(key, d)
                     row["Δ SQL − DataFusion"] = _metric_field_delta(key, q, d)
                 rows.append(row)
-        cols = ["Equipment", "Field", "Unit", "pandas", "SQL (DuckDB)", "Δ pandas − SQL"]
+        cols = ["Equipment", "Field", "Unit", "Tolerance", "pandas", "SQL (DuckDB)", "Δ pandas − SQL"]
         if self.datafusion_installed:
             cols += ["DataFusion", "Δ SQL − DataFusion"]
         return pd.DataFrame(rows, columns=cols)
@@ -392,10 +424,24 @@ class Result:
             pk = METRIC_PRIMARY_KEY[self.rule_id]
             unit = METRIC_FIELD_UNITS.get(pk, "")
             p, q, d = self.totals[0], self.totals[1], self.totals[2] if len(self.totals) > 2 else None
+            detail = self.ev.metric_detail
+            n_eq = len(detail)
+            n_rep = sum(
+                1
+                for fields in detail.values()
+                for f in fields
+                if f["key"] == pk and f.get("sql") is not None
+            )
+            if pk in ("avg_zone_temp", "comfort_pct"):
+                scope = f"mean of {n_rep}/{n_eq} reporting ({unit})"
+            else:
+                scope = f"total over {n_rep}/{n_eq} equipment ({unit})"
+            tol = _metric_tolerance_label(pk)
             head = (
-                f"{_badge(v)} &nbsp;metric <code>{pk}</code> ({unit}), all equipment: "
+                f"{_badge(v)} &nbsp;metric <code>{pk}</code>, {scope}: "
                 f"pandas <b>{_fmt_metric_field(pk, p)}</b> · SQL <b>{_fmt_metric_field(pk, q)}</b> · "
                 f"Δ {_metric_field_delta(pk, p, q)}"
+                + (f" · tol {tol}" if tol else "")
             )
             if self.datafusion_installed:
                 head += f" · DataFusion <b>{_fmt_metric_field(pk, d)}</b> · Δ {_metric_field_delta(pk, q, d)}"

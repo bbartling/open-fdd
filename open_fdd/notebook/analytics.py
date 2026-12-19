@@ -19,6 +19,18 @@ from open_fdd.notebook.rules import Source
 
 #: Textbook analytics pilots: notebook ``pandas_source`` shows these real helpers (not the full twin).
 TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "economizer_metrics": (
+        "open_fdd.analytics.core",
+        ("_econ_fan_on_mask", "economizer_free_cooling_diagnostics"),
+    ),
+    "economizer_points": (
+        "open_fdd.analytics.core",
+        ("_econ_fan_on_mask", "economizer_free_cooling_diagnostics"),
+    ),
+    "motor_weekly_runtime_skipped": (
+        "open_fdd.analytics.motor_runtime",
+        ("weekly_motor_hours",),
+    ),
     "motor_weekly_runtime": (
         "open_fdd.analytics.motor_runtime",
         ("_motor_value_normalized", "_motor_interval_on", "weekly_totals_from_sorted_samples"),

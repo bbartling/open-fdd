@@ -21,6 +21,7 @@ _ISSUE_COMMA = re.compile(r"\(\s*issue\s*,\s*", re.IGNORECASE)
 _ISSUE_ARCHIVED = re.compile(r"\bissue\s*,\s*archived\b", re.IGNORECASE)
 
 DISPLAY_MAX_LINES = 40
+DATAFUSION_COMPACT_LINES = 16
 AUTHORED_INLINE_MIN = 10
 AUTHORED_INLINE_MAX = 20
 
@@ -140,8 +141,10 @@ def datafusion_rule_sql_block(rule_id: str, *, display: bool = True) -> tuple[st
     full = note + sanitize_shown_source(_pack_sql_prepared_for_datafusion(rule_id))
     if _line_count(full) <= DISPLAY_MAX_LINES:
         return full + ("" if full.endswith("\n") else "\n"), False
-    stub = note + f"-- Prepared pack SQL is {_line_count(full)} lines; open the DataFusion appendix link above.\n"
-    return stub, True
+    lines = full.splitlines()
+    head = "\n".join(lines[:DATAFUSION_COMPACT_LINES])
+    head += f"\n-- … ({_line_count(full)} lines; [#df-{rule_id}](#df-{rule_id}))\n"
+    return head, True
 
 
 def _analytics_sql_prepared_for_datafusion(name: str) -> str:
@@ -188,12 +191,35 @@ def sql_section_markdown(rule_id: str, *, appendix_anchor: str = "") -> str:
     return f"#### SQL\n\n{_pending_authored_note(rule_id, kind='fdd')}"
 
 
-def datafusion_section_markdown(rule_id: str, *, appendix_anchor: str) -> str:
+def datafusion_preparation_markdown(example_rule_id: str) -> str:
+    body, truncated = datafusion_rule_sql_block(example_rule_id)
+    more = (
+        "\n\nPer-rule blocks below show the same preparation on each rule's pack SQL; longer text continues in "
+        "[DataFusion appendix](#datafusion-appendix)."
+        if truncated
+        else ""
+    )
+    return (
+        "## DataFusion preparation\n\n"
+        "DuckDB executes `render_sql(rule_id)` from the shipped pack. DataFusion runs the prepared statement:\n\n"
+        "```python\n"
+        "from open_fdd.notebook.render import render_sql\n"
+        "from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion\n\n"
+        "duckdb_sql = render_sql(rule_id)\n"
+        "datafusion_sql = prepare_rule_sql_for_datafusion(duckdb_sql)\n"
+        "# executed by open_fdd.notebook.datafusion / parity adapter on compare()\n"
+        "```\n\n"
+        f"Example (`{example_rule_id}`):\n\n"
+        f"```sql\n{body.rstrip()}\n```" + more
+    )
+
+
+def datafusion_section_markdown(rule_id: str, *, appendix_anchor: str, prep_anchor: str = "datafusion-preparation") -> str:
     body, appendix = datafusion_rule_sql_block(rule_id)
-    link = ""
+    link = f"[Notebook preparation steps](#{prep_anchor})"
     if appendix:
-        link = f"[Full DataFusion-prepared SQL (`{rule_id}`)](#{appendix_anchor})\n\n"
-    return f"#### DataFusion\n\n{link}```sql\n{body.rstrip()}\n```"
+        link += f" · [Full prepared SQL (`{rule_id}`)](#{appendix_anchor})"
+    return f"#### DataFusion\n\n{link}\n\n```sql\n{body.rstrip()}\n```"
 
 
 def analytics_sql_section_markdown(name: str, *, appendix_anchor: str = "") -> str:

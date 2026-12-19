@@ -43,15 +43,20 @@ def _pypi_pin() -> str:
 def install_note() -> str:
     pin = _pypi_pin()
     return (
-        f"**Install.** Notebooks need **open-fdd[notebook,datafusion]** (DataFusion is part of the `notebook` extra in this release). "
-        f"The `%pip` cell below pins `open-fdd[notebook,datafusion]=={pin}` for Colab/Kaggle once that wheel is published. "
-        f"Until then, or when developing from git, run `pip install -e \".[notebook,datafusion]\"` from the repo root "
-        f"(the generator executes that editable install instead of skipping `%pip`)."
+        f"**Install (before the check cell).** This release candidate needs **open-fdd {pin}** built from the matching "
+        f"checkout or a local wheel — the PyPI `4.6.1` wheel does not ship `notebook.datafusion_coverage`.\n\n"
+        f"From the repo root: `pip install -e \".[notebook,datafusion]\"` or "
+        f"`pip install ./dist/open_fdd-{pin}-py3-none-any.whl[notebook,datafusion]` after `python -m build`.\n\n"
+        f"The code cell below only **checks** the runtime; it does not download from PyPI. Switch to a `%pip` pin once a "
+        f"compatible wheel is published."
     )
 
 
 def install_cell() -> str:
-    return f'%pip install -q "open-fdd[notebook,datafusion]=={_pypi_pin()}"\n'
+    return (
+        "from open_fdd.notebook.bootstrap import ensure_notebook_runtime\n"
+        "ensure_notebook_runtime()      # raises with install instructions when the build is wrong\n"
+    )
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -316,6 +321,7 @@ def appendix_cells(rule_ids: list[str], shared_pandas: set[str]):
 
 def fault_notebook(slug, ids):
     from open_fdd import notebook as nb
+    from open_fdd.notebook import source_blocks as sb
 
     title, blurb = FAMILIES[slug]
     rules = [nb.rule(r) for r in ids]
@@ -339,7 +345,12 @@ def fault_notebook(slug, ids):
             f"from open_fdd import notebook as nb\nfrom IPython.display import display, HTML\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
-        new_markdown_cell("## Scoreboard\n\nFault time is summed over the equipment; the difference is pandas minus SQL. When DataFusion is installed, its columns compare fault hours to DuckDB."),
+        new_markdown_cell(sb.datafusion_preparation_markdown(ids[0])),
+        new_markdown_cell(
+            "## Scoreboard\n\n"
+            "Fault rules: hours summed over equipment. Metric / utility rules: **mean** for zone temperature and comfort %, "
+            "**sum** for hour totals; see per-equipment tables on each rule."
+        ),
         new_code_cell(f"nb.scoreboard({ids!r}, data)"),
         new_markdown_cell("## DataFusion coverage\n\nRules executed on DataFusion and whose fault hours match DuckDB (requires ``open-fdd[datafusion]``)."),
         new_code_cell("nb.datafusion_coverage(data)"),
@@ -407,17 +418,13 @@ def analytics_notebook():
         py = sb.sanitize_shown_source(str(q.pandas_source))
         lines = py.count("\n") + 1 if py.strip() else 0
         appendix = ""
-        if lines > _PANDAS_INLINE_MAX:
-            appendix = (
-                "import html\n"
-                "from IPython.display import display, HTML\n"
-                f"_py = {json.dumps(py)}\n"
-                "display(HTML(\n"
-                '    "<details><summary><strong>Full pandas twin</strong></summary>"\n'
-                '    f\'<pre style="white-space:pre-wrap">{html.escape(_py)}</pre></details>\'\n'
-                "))\n"
-            )
-            cells = [new_markdown_cell("#### pandas\n\nTwin lives in `open_fdd.analytics`; expand **Full pandas twin** after the figure.")]
+        if lines > _PANDAS_INLINE_MAX or name in (
+            "economizer_metrics",
+            "economizer_points",
+            "motor_weekly_runtime_skipped",
+        ):
+            appendix = f'nb.show_pandas_twin_appendix("{name}")\n'
+            cells = [new_markdown_cell("#### pandas\n\n" + fenced("python", py))]
         else:
             cells = [new_markdown_cell("#### pandas\n\n" + fenced("python", py))]
         return cells, appendix
@@ -473,23 +480,11 @@ def find_forbidden_links(text: str) -> list[str]:
     return hits
 
 
-def _editable_install_cell() -> str:
-    path = str(ROOT)
-    return f'%pip install -q -e "{path}[notebook,datafusion]"'
-
-
 def execute(nb, timeout: int, cwd: Path):
-    """Run the cells in a kernel. `%pip` installs this checkout editable (no PYTHONPATH); written notebooks keep the PyPI pin."""
+    """Run the cells in a kernel (install cell is the committed capability check; wheel installed before execute)."""
     from nbconvert.preprocessors import ExecutePreprocessor
 
-    skipped = [(c, c.source) for c in nb.cells if c.cell_type == "code" and c.source.lstrip().startswith("%pip")]
-    for c, _ in skipped:
-        c.source = _editable_install_cell()
-    try:
-        ExecutePreprocessor(timeout=timeout, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(cwd)}})
-    finally:
-        for c, src in skipped:
-            c.source = src
+    ExecutePreprocessor(timeout=timeout, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(cwd)}})
     return nb
 
 
@@ -515,8 +510,8 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         "The SQL rule pack, DataFusion parity SQL, and the pandas rules are shown side by side on the same synthetic SI data. "
         "One notebook per rule family, plus one for analytics. Each rule shows what the fault means, its equation, authored SQL, "
         "DataFusion-prepared SQL, inlined pandas, and a plot of the DuckDB SQL vs pandas verdict.\n\n"
-        f"Every notebook installs `open-fdd[notebook,datafusion]=={pin}` (from a checkout: `pip install -e \".[notebook,datafusion]\"`) "
-        "and uses only `from open_fdd import notebook as nb`: it runs on Kaggle, Colab or a laptop with the PyPI wheel.\n\n"
+        f"Install **open-fdd {pin}** from a matching checkout (`pip install -e \".[notebook,datafusion]\"`) or local wheel, then run the "
+        "capability check cell in each notebook. PyPI pin returns when a compatible wheel ships.\n\n"
         "| Notebook | Rules | Verdicts | What it covers |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n" + totals +
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "
         "`SQL only`: no pandas twin. `No fault`: both agree and nothing fired on the test data.\n\n"
