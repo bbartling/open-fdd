@@ -53,7 +53,9 @@ def _require_substrings(text: str, needles: tuple[str, ...], *, label: str) -> N
 def _slice_function_source(func_src: str, start: str, end: str | None, *, label: str) -> str:
     if start not in func_src:
         raise AnalyticsInlineSourceError(f"{label}: start marker {start!r} not in {func_src.splitlines()[0]!r}…")
-    chunk = func_src[func_src.index(start) :]
+    # Keep the first line's indentation so dedent treats every line equally.
+    line_start = func_src.rfind("\n", 0, func_src.index(start)) + 1
+    chunk = func_src[line_start:]
     if end is not None:
         j = chunk.find(end, len(start))
         if j == -1:
@@ -106,7 +108,7 @@ def _economizer_metrics_inline(func_src: str) -> str:
     tail = _slice_function_source(
         func_src,
         "resid = sub.loc[ident",
-        '"has_damper":',
+        "points = (",
         label="economizer_metrics fan hours",
     )
     block = f"{fit}\n\n{tail}"
@@ -171,7 +173,7 @@ def analytics_notebook_pandas_markdown(name: str) -> str:
 def validate_analytics_notebook_inline_sources() -> None:
     """Fail notebook generation when inline excerpts cannot be derived from analytics source."""
     for name in ANALYTICS_NOTEBOOK_INLINE:
-        analytics_notebook_pandas_markdown(name)
+        ast.parse(analytics_notebook_pandas_markdown(name), filename=name)
 
 
 def analytics_notebook_pandas_appendices() -> list[tuple[str, str]]:
