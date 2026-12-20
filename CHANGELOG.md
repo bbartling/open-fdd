@@ -5,8 +5,7 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.1.3 - (draft, app) / open-fdd (PyPI TBD)
 
-Remediation on `release/5.1.3` (5.1.2 line `44eb426c`; release head `11498e80` includes [#2129](https://github.com/bbartling/open-fdd/pull/2129), [#2132](https://github.com/bbartling/open-fdd/pull/2132) ([#2124](https://github.com/bbartling/open-fdd/issues/2124)), [#2137](https://github.com/bbartling/open-fdd/pull/2137)).
-**Draft:** reconcile shipped vs pending when [#2123](https://github.com/bbartling/open-fdd/issues/2123) and [#2125](https://github.com/bbartling/open-fdd/issues/2125) merge (**#2126** stays open until then and docs PR merges last after [#2130](https://github.com/bbartling/open-fdd/pull/2130) / [#2131](https://github.com/bbartling/open-fdd/pull/2131)).
+Remediation on `release/5.1.3` (5.1.2 line `44eb426c`; branch includes [#2129](https://github.com/bbartling/open-fdd/pull/2129), [#2132](https://github.com/bbartling/open-fdd/pull/2132) ([#2124](https://github.com/bbartling/open-fdd/issues/2124)), [#2137](https://github.com/bbartling/open-fdd/pull/2137)). **Draft** until [#2123](https://github.com/bbartling/open-fdd/issues/2123) and [#2125](https://github.com/bbartling/open-fdd/issues/2125) land on the line.
 Host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md);
 obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md](docs/migration/obsolete-deps-inventory-5.1.3.md). Ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
@@ -27,13 +26,13 @@ obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md
 - **SQL renderer audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125), pending).** Include/comment edge cases, SV-SPIKE tuning validation, fragment consumer audit; **114/114** authored 10–20 line templates unchanged.
 - **Textbook SQL changelog accuracy ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Parity guarantees **numerical equivalence** (fault hours, analytics); expanded pack **text** may differ from pre–textbook-rollout renders while pilots stay pinned in `tests/test_textbook_sql_pilots.py` (see corrected 5.1.2 note below).
 - **SV-RANGE / SV-SPIKE / SV-RATE hosts.** Tuning keys `range_scale_*` and `spike_scale_*` scale rendered bands; SV-RATE stays one row per sensor (`equipment_id`, `series_id`, `sensor_role`). See migration doc.
-- **DuckDB loads or fails.** Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms only; no engine substitution. PyPI `duckdb_available()` ignores namespace-only shadows.
+- **DuckDB loads or fails.** Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms only; no engine substitution. PyPI `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows without distribution metadata.
 
 ### Out of scope for 5.1.3
 
 - **`nf-app/` removal ([#2073](https://github.com/bbartling/open-fdd/issues/2073))** stays milestone **5.2.0** (nf-open-fdd pin/sync; audit-only through 5.1.2).
 
-Merged into `release/5.1.3`: [#2129](https://github.com/bbartling/open-fdd/pull/2129) ([#2122](https://github.com/bbartling/open-fdd/issues/2122)), [#2132](https://github.com/bbartling/open-fdd/pull/2132) ([#2124](https://github.com/bbartling/open-fdd/issues/2124)), [#2137](https://github.com/bbartling/open-fdd/pull/2137) ([#2136](https://github.com/bbartling/open-fdd/issues/2136) pilot). Pending: [#2131](https://github.com/bbartling/open-fdd/pull/2131) ([#2123](https://github.com/bbartling/open-fdd/issues/2123)), [#2130](https://github.com/bbartling/open-fdd/pull/2130) ([#2125](https://github.com/bbartling/open-fdd/issues/2125)). Docs [#2126](https://github.com/bbartling/open-fdd/issues/2126) / [#2128](https://github.com/bbartling/open-fdd/pull/2128) merges **last** after #2130 and #2131 land. Full **114** notebook regen ([#2127](https://github.com/bbartling/open-fdd/issues/2127)) is not satisfied by the pilot alone.
+**Release-line status:** shipped [#2129](https://github.com/bbartling/open-fdd/pull/2129) ([#2122](https://github.com/bbartling/open-fdd/issues/2122)), [#2132](https://github.com/bbartling/open-fdd/pull/2132) ([#2124](https://github.com/bbartling/open-fdd/issues/2124)), [#2137](https://github.com/bbartling/open-fdd/pull/2137) ([#2136](https://github.com/bbartling/open-fdd/issues/2136) pilot). Still pending on the line: [#2123](https://github.com/bbartling/open-fdd/issues/2123), [#2125](https://github.com/bbartling/open-fdd/issues/2125). Full **114** notebook regen ([#2127](https://github.com/bbartling/open-fdd/issues/2127)) is not satisfied by the pilot alone.
 
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 

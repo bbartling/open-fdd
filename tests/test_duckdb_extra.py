@@ -6,14 +6,14 @@ import importlib.util
 import sys
 from types import ModuleType
 
-from open_fdd.duckdb_extra import duckdb_available
+from open_fdd.duckdb_extra import duckdb_available, duckdb_wheel_installed
 
 
 def test_duckdb_available_when_wheel_installed():
-    if importlib.util.find_spec("duckdb") is None:
-        import pytest
+    import pytest
 
-        pytest.skip("duckdb extra not installed")
+    if not duckdb_wheel_installed():
+        pytest.skip("duckdb wheel not installed (namespace-only shadows are tested separately)")
     assert duckdb_available() is True
 
 

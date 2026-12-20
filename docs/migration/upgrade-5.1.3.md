@@ -5,6 +5,18 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 [#2119](https://github.com/bbartling/open-fdd/issues/2119) forward-port these topics into milestone 5.2.0
 ([#2118](https://github.com/bbartling/open-fdd/issues/2118) Gate 0).
 
+## Integrator expectations (5.1.3)
+
+| Topic | On `release/5.1.3` today |
+| --- | --- |
+| **App vs PyPI versions** | NF app (`VERSION`, `nf-app/package.json`, tag `vX.Y.Z`) and wheel (`pyproject.toml`, tag `open-fdd-vX.Y.Z`) are independent. |
+| **Host migration** | Same `doctor` → `install` → verify flow as 5.1.2; see install steps and table below. |
+| **Historian timestamps** | Timescale and DuckDB scratch history use **raw source sample times** ([#2129](https://github.com/bbartling/open-fdd/pull/2129)); duplicate instants use `history_grain` / `max_per_column`. |
+| **Sensor sweep identity** | One row per assessed sensor (`equipment_id`, `series_id`, `sensor_role`); integrators comparing engines must preserve identities, not only equipment totals. |
+| **Utility / missing evidence** | Omitted inputs → `NOT_ASSESSED`; explicit empty lists → `NOT_ASSESSED_EMPTY`; measured agreement → `PASS` with `0.0` h ([#2132](https://github.com/bbartling/open-fdd/pull/2132)). Machine-readable assessment reasons follow parity twins. |
+| **DuckDB backend** | Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms; load failure stops the run (no silent engine swap). PyPI extras use `duckdb>=2.0.1`; `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows. |
+| **SQL pack rendering** | Portable PostgreSQL pack bytes on disk today; include/comment edge-case hardening ([#2125](https://github.com/bbartling/open-fdd/issues/2125)) lands on the release line separately. **114/114** authored 10–20 line templates unchanged. |
+
 ## Install steps
 
 1. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env doctor`
@@ -75,7 +87,11 @@ NF plugin footprint shrink and `nf-app/` removal stay on [#2073](https://github.
 The NF app and PyPI wheel use **independent** version lines (`VERSION` / tag `vX.Y.Z` vs `pyproject.toml` / tag
 `open-fdd-vX.Y.Z`; publish workflow requires exact package-tag equality).
 
-Tag the app **`v5.1.3`**. For a wheel release, tag **`open-fdd-v<project.version>`** only after you choose and validate
-the package version separately (for example `4.6.2` on the current line — do **not** infer PyPI version from the app tag).
+**App release (owner):** on the release commit, set **`VERSION`** and **`nf-app/package.json`** `version` to **`5.1.3`**, run
+`doctor` and confirm installed `version.json` / zip stamps match, then push tag **`v5.1.3`**. Tagging while those files still
+read `5.1.2` builds mis-stamped artifacts.
+
+**Wheel release:** tag **`open-fdd-v<project.version>`** only after you choose and validate the package version in
+`pyproject.toml` separately (for example `4.6.2` on the current line — do **not** infer PyPI version from the app tag).
 
 Reinstall extras you use (`oracle`, `notebook`, `duckdb`, `datafusion`, `nf`) after any wheel upgrade.
