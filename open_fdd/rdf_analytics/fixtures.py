@@ -1,33 +1,25 @@
 """Bootstrap DuckDB/SQLite cores with Gate 0 fdd.rdf_* tables for RDF analytics pilots."""
 from __future__ import annotations
 
-from importlib import resources
 from typing import Any, Iterable, Sequence
 
 from open_fdd.analytics.sql_anomaly import create_core, load_core, normalize_engine
+from open_fdd.gate0_rdf import EQUIPMENT_SUBJECT_SENTINEL, apply_portable_ddl
 
 # Synthetic conformance site (generic URIs only; no deployment-specific identifiers).
 SITE = "urn:open-fdd.org:conformance:site/synth-alpha"
 
 
 def rdf_ddl(conn: Any, engine: str) -> None:
-    engine = normalize_engine(engine)
-    ddl = resources.files("open_fdd.rdf_analytics.schema").joinpath("rdf_tables_gate0.sql").read_text(encoding="utf-8")
-    for stmt in ddl.split(";"):
-        text = stmt.strip()
-        if not text:
-            continue
-        if engine == "sqlite" and text.upper().startswith("CREATE SCHEMA"):
-            continue
-        conn.execute(text)
+    apply_portable_ddl(conn, engine=normalize_engine(engine))
 
 
 def seed_rdf_equipment(conn: Any, rows: Sequence[tuple]) -> None:
     for site_id, equipment_uri, equipment_id, equipment_class, label in rows:
         conn.execute(
             "INSERT INTO fdd.rdf_equipment "
-            "(site_id, equipment_uri, equipment_id, equipment_class, label, model_hash) "
-            "VALUES (?, ?, ?, ?, ?, 'synth-model-hash')",
+            "(site_id, equipment_uri, equipment_id, equipment_class, label, model_hash, synced_at) "
+            "VALUES (?, ?, ?, ?, ?, 'synth-model-hash', CURRENT_TIMESTAMP)",
             [site_id, equipment_uri, equipment_id, equipment_class, label],
         )
 
@@ -53,19 +45,31 @@ def seed_validation(conn: Any, rows: Sequence[tuple]) -> None:
     ) in rows:
         conn.execute(
             "INSERT INTO fdd.rdf_validation_status "
-            "(site_id, equipment_uri, computation_id, shape_uri, shape_version, conforms, "
-            "assessment_status, reason_code, missing_roles, diagnostic_detail, model_hash) "
-            "VALUES (?,?,?,?,?,?,?,?,NULL,NULL,'test-hash')",
+            "(site_id, equipment_uri, computation_id, subject_id, shape_uri, shape_version, conforms, "
+            "assessment_status, reason_code, missing_roles, diagnostic_detail, model_hash, validated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,NULL,NULL,'test-hash', CURRENT_TIMESTAMP)",
             [
                 site_id,
                 equipment_uri,
                 computation_id,
+                EQUIPMENT_SUBJECT_SENTINEL,
                 "https://open-fdd.org/shapes/5.2#SyntheticPilotShape",
                 "1.0.0",
                 conforms,
                 assessment,
                 reason,
             ],
+        )
+
+
+def seed_binding_subject_map(conn: Any, rows: Sequence[tuple]) -> None:
+    """(site_id, subject_id, external_ref_id, point_key, point_uri)."""
+    for site_id, subject_id, external_ref_id, point_key, point_uri in rows:
+        conn.execute(
+            "INSERT INTO fdd.binding_subject_map "
+            "(site_id, subject_id, external_ref_id, point_key, point_uri, first_seen_at) "
+            "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+            [site_id, subject_id, external_ref_id, point_key, point_uri],
         )
 
 

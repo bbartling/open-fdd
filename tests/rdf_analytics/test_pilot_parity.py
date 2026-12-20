@@ -1,10 +1,8 @@
 """Engine parity for RDF analytics pilots (pandas reference vs portable SQL)."""
 from __future__ import annotations
 
-import json
 import math
 import sqlite3
-from pathlib import Path
 
 import duckdb
 import pandas as pd
@@ -63,15 +61,14 @@ def engine_conn(request):
 
 
 def test_gate0_validation_status_pk_matches_shared_contract():
-    contract = json.loads(
-        (Path(__file__).resolve().parents[2] / "open_fdd/rdf_analytics/contract/gate0_rdf_tables.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert contract["tables"]["fdd.rdf_validation_status"]["primary_key"] == [
+    from open_fdd.gate0_rdf import load_gate0_schema
+
+    schema = load_gate0_schema()
+    assert schema["tables"]["fdd.rdf_validation_status"]["primary_key"] == [
         "site_id",
         "equipment_uri",
         "computation_id",
+        "subject_id",
     ]
 
 

@@ -43,6 +43,7 @@ def render_economizer_design_context(
         window_filter=window_filter,
         max_gap_ms=int(round(max_gap_seconds * 1000.0)),
         computation_id=_quote("ECONOMIZER-METRICS"),
+        subject_id=_quote(""),
     )
 
 
