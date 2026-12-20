@@ -5,8 +5,8 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.1.3 - (draft, app) / open-fdd (PyPI TBD)
 
-Remediation on `release/5.1.3` (5.1.2 line `44eb426c`; release head includes [#2129](https://github.com/bbartling/open-fdd/pull/2129)).
-**Draft:** reconcile shipped vs pending labels when [#2123](https://github.com/bbartling/open-fdd/issues/2123)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) merge (**#2126** stays open until then).
+Remediation on `release/5.1.3` (5.1.2 line `44eb426c`; release head `11498e80` includes [#2129](https://github.com/bbartling/open-fdd/pull/2129), [#2132](https://github.com/bbartling/open-fdd/pull/2132) ([#2124](https://github.com/bbartling/open-fdd/issues/2124)), [#2137](https://github.com/bbartling/open-fdd/pull/2137)).
+**Draft:** reconcile shipped vs pending when [#2123](https://github.com/bbartling/open-fdd/issues/2123) and [#2125](https://github.com/bbartling/open-fdd/issues/2125) merge (**#2126** stays open until then and docs PR merges last after [#2130](https://github.com/bbartling/open-fdd/pull/2130) / [#2131](https://github.com/bbartling/open-fdd/pull/2131)).
 Host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md);
 obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md](docs/migration/obsolete-deps-inventory-5.1.3.md). Ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
@@ -15,13 +15,15 @@ obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md
 
 1. Same three steps as 5.1.2 (`doctor`, `install nf-app/app.json`, verify `fdd` + Overview).
 2. **Timescale:** after [#2129](https://github.com/bbartling/open-fdd/pull/2129), fault hours may shift versus 5.1.2 on sites with irregular sampling, jitter, COV histories, or async timestamps (raw source times replace `time_bucket` averages). Edge and inject parity profiles are 92/92 on the Timescale path in CI.
-3. **Pending on this line:** strict row-set parity ([#2123](https://github.com/bbartling/open-fdd/issues/2123)); missing inputs are not zero hours ([#2124](https://github.com/bbartling/open-fdd/issues/2124)).
+3. **Pending on this line:** strict row-set parity ([#2123](https://github.com/bbartling/open-fdd/issues/2123)); SQL renderer / fragment audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125)).
+4. **Missing-input semantics** ([#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2132](https://github.com/bbartling/open-fdd/pull/2132)): integrators using `reference_from_frames` or pandas twins should treat omitted utility/history keys as unassessed (null hours), not healthy zero hours — see migration doc.
 
 ### Behavior changes
 
 - **Timescale raw timestamps ([#2122](https://github.com/bbartling/open-fdd/issues/2122), [#2129](https://github.com/bbartling/open-fdd/pull/2129)).** Shipped: `loadHistory` / `sensor_history` emit source sample times; DuckDB and Timescale scratch `history` / `sensor_history` cells align. Duplicate instant policy is explicit (`history_grain` / `max_per_column`); nf-open-fdd pin must follow.
 - **Strict parity comparator ([#2123](https://github.com/bbartling/open-fdd/issues/2123), pending).** Default release qualification will reject missing, invented, duplicate, or conflicting SQL rows (rule, per-sensor, analytics keys). Verdict JSON will carry row-set diagnostics.
-- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124), pending [#2132](https://github.com/bbartling/open-fdd/pull/2132)).** Pandas sensor sweeps and `reference_from_frames` keep NULL fault hours on unassessed paths. For `UTIL-INTERVAL` / `UTIL-MONTHLY`, omitted utility keys → `NOT_ASSESSED`, explicit `[]` → `NOT_ASSESSED_EMPTY` (both null hours); measured agreement below threshold → `PASS` with `0.0` h. See migration doc.
+- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2132](https://github.com/bbartling/open-fdd/pull/2132)).** Shipped: pandas sensor sweeps and `reference_from_frames` keep NULL fault hours on unassessed paths; omitted vs empty vs measured-zero stay distinct. For `UTIL-INTERVAL` / `UTIL-MONTHLY`, omitted utility keys → `NOT_ASSESSED`, explicit `[]` → `NOT_ASSESSED_EMPTY` (both null hours); valid pairs under threshold → `PASS` with `0.0` h. SQL/pandas parity and textbook fixtures updated. See migration doc.
+- **Engineering notebook pilot ([#2137](https://github.com/bbartling/open-fdd/pull/2137), [#2136](https://github.com/bbartling/open-fdd/issues/2136)).** Shipped: `scripts/gen_engineering_notebooks.py`, 114-entry inventory, six executed pilot notebooks (ECON-1, VAV-1, SV-SPIKE, CHW-1, `economizer_metrics`, `zone_comfort`, plus `getting_started`), and `tests/test_engineering_notebooks.py`. Full **114** catalog regen ([#2127](https://github.com/bbartling/open-fdd/issues/2127)) remains separate.
 - **SQL renderer audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125), pending).** Include/comment edge cases, SV-SPIKE tuning validation, fragment consumer audit; **114/114** authored 10–20 line templates unchanged.
 - **Textbook SQL changelog accuracy ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Parity guarantees **numerical equivalence** (fault hours, analytics); expanded pack **text** may differ from pre–textbook-rollout renders while pilots stay pinned in `tests/test_textbook_sql_pilots.py` (see corrected 5.1.2 note below).
 - **SV-RANGE / SV-SPIKE / SV-RATE hosts.** Tuning keys `range_scale_*` and `spike_scale_*` scale rendered bands; SV-RATE stays one row per sensor (`equipment_id`, `series_id`, `sensor_role`). See migration doc.
@@ -31,10 +33,7 @@ obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md
 
 - **`nf-app/` removal ([#2073](https://github.com/bbartling/open-fdd/issues/2073))** stays milestone **5.2.0** (nf-open-fdd pin/sync; audit-only through 5.1.2).
 
-Release line PRs into `release/5.1.3` include [#2129](https://github.com/bbartling/open-fdd/pull/2129) ([#2122](https://github.com/bbartling/open-fdd/issues/2122)),
-pending [#2123](https://github.com/bbartling/open-fdd/issues/2123)–[#2125](https://github.com/bbartling/open-fdd/issues/2125), docs
-[#2126](https://github.com/bbartling/open-fdd/issues/2126); notebook regen [#2127](https://github.com/bbartling/open-fdd/issues/2127)
-after Workers B–C stabilize. Full **114** notebook regen ([#2127](https://github.com/bbartling/open-fdd/issues/2127)) tracks the engineering notebook library ([#2136](https://github.com/bbartling/open-fdd/issues/2136)): the **6-notebook pilot** must not close either full-catalog requirement. Docs PR merges last after #2130–#2132.
+Merged into `release/5.1.3`: [#2129](https://github.com/bbartling/open-fdd/pull/2129) ([#2122](https://github.com/bbartling/open-fdd/issues/2122)), [#2132](https://github.com/bbartling/open-fdd/pull/2132) ([#2124](https://github.com/bbartling/open-fdd/issues/2124)), [#2137](https://github.com/bbartling/open-fdd/pull/2137) ([#2136](https://github.com/bbartling/open-fdd/issues/2136) pilot). Pending: [#2131](https://github.com/bbartling/open-fdd/pull/2131) ([#2123](https://github.com/bbartling/open-fdd/issues/2123)), [#2130](https://github.com/bbartling/open-fdd/pull/2130) ([#2125](https://github.com/bbartling/open-fdd/issues/2125)). Docs [#2126](https://github.com/bbartling/open-fdd/issues/2126) / [#2128](https://github.com/bbartling/open-fdd/pull/2128) merges **last** after #2130 and #2131 land. Full **114** notebook regen ([#2127](https://github.com/bbartling/open-fdd/issues/2127)) is not satisfied by the pilot alone.
 
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 

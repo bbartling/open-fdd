@@ -19,13 +19,14 @@ Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the
 | --- | --- | --- |
 | Timescale history timestamps | [#2122](https://github.com/bbartling/open-fdd/issues/2122) / [#2129](https://github.com/bbartling/open-fdd/pull/2129) **(shipped on `release/5.1.3`)** | Sensor and equipment history use **raw source timestamps** instead of `time_bucket` averages. Fault hours and sweeps on irregular, jittered, COV, or async samples align with DuckDB. Same-instant duplicates follow a deterministic policy (`history_grain` / `max_per_column`). |
 | Strict parity qualification | [#2123](https://github.com/bbartling/open-fdd/issues/2123) **(pending)** | Release tests will reject missing, duplicate, or invented SQL rows; integrators should compare **full row sets** (equipment + sensor identity for sweeps), not only equipment-level fault hours. |
-| Missing vs empty inputs | [#2124](https://github.com/bbartling/open-fdd/issues/2124) / [#2132](https://github.com/bbartling/open-fdd/pull/2132) **(pending)** | See **Utility rules** below. Omitted utility tables are not measured-zero PASS. |
+| Missing vs empty inputs | [#2124](https://github.com/bbartling/open-fdd/issues/2124) / [#2132](https://github.com/bbartling/open-fdd/pull/2132) **(shipped)** | See **Utility rules** below. Omitted utility tables are not measured-zero PASS. |
 | SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) **(pending)** | Pack rendering stays portable; SV-SPIKE tuning bounds and fragment edge cases tightened. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
 | Textbook SQL prose | [#2126](https://github.com/bbartling/open-fdd/issues/2126) | **Numerical equivalence** (fault hours, analytics) is what parity guarantees; expanded SQL **text** may differ from 5.1.x after authoring refactors while hours stay matched. |
+| Engineering notebook pilot | [#2137](https://github.com/bbartling/open-fdd/pull/2137) **(shipped)** | PyPI path: six fault/analytics pilot notebooks under `examples/notebooks/` plus generator `scripts/gen_engineering_notebooks.py`. Does not replace full [#2127](https://github.com/bbartling/open-fdd/issues/2127) catalog regen. |
 
 ### Utility rules (`UTIL-INTERVAL`, `UTIL-MONTHLY`)
 
-Contract landing with [#2132](https://github.com/bbartling/open-fdd/pull/2132) (parity / `reference_from_frames`):
+Shipped with [#2132](https://github.com/bbartling/open-fdd/pull/2132) (`reference_from_frames` / parity twins):
 
 | Input | `UTIL-INTERVAL` / `UTIL-MONTHLY` assessment | `fault_hours` |
 | --- | --- | --- |
