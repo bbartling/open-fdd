@@ -1,5 +1,6 @@
 {
   "bundle_version": 2,
+  "consumer_integration_authority": "consumer_integration_v1",
   "dataset": {
     "content_hash": "bd4eec515af3f1c196e9b3595577f47c0c5d85f533adb5b35e9deecab8239a60",
     "days": 2,
@@ -9,6 +10,7 @@
   },
   "engineering_oracle_authority": "engineering_oracle_v1",
   "engineering_oracle_baseline": "duckdb_sql_pack",
+  "executable_without_nf": true,
   "generator_version": 18,
   "negative_control": {
     "equipment_id": "AHU-2",
@@ -26,6 +28,7 @@
     "AVG-ZONE-TEMP",
     "SV-STALE"
   ],
+  "rdf_reference": "rdf_reference/generic-site.ttl",
   "site_id": "conf-generic-site-alpha",
   "suite": "pilot"
 }

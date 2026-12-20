@@ -1,0 +1,45 @@
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix s223: <http://data.ashrae.org/standard223#> .
+@prefix ref: <https://open-fdd.org/ns/ref#> .
+@prefix ofdd: <https://open-fdd.org/ns/5.2#> .
+
+<https://open-fdd.org/conformance/generic-site-alpha/site>
+    a s223:Site ;
+    rdfs:label "Generic conformance site alpha" ;
+    ofdd:sitePartitionKey "conf-generic-site-alpha" .
+
+<https://open-fdd.org/conformance/generic-site-alpha/plant/chiller-1>
+    a s223:Chiller ;
+    rdfs:label "Chiller 1" ;
+    s223:hasConnectionPoint <https://open-fdd.org/conformance/generic-site-alpha/cnx/chw-out> .
+
+<https://open-fdd.org/conformance/generic-site-alpha/ahu/ahu-1>
+    a s223:AirHandlingUnit ;
+    rdfs:label "AHU 1" ;
+    brick:isFedBy <https://open-fdd.org/conformance/generic-site-alpha/plant/chiller-1> .
+
+<https://open-fdd.org/conformance/generic-site-alpha/vav/vav-1>
+    a s223:SingleDuctTerminal ;
+    rdfs:label "VAV 1" ;
+    brick:isFedBy <https://open-fdd.org/conformance/generic-site-alpha/ahu/ahu-1> .
+
+<https://open-fdd.org/conformance/generic-site-alpha/point/zat-1>
+    a s223:QuantifiableObservableProperty ;
+    rdfs:label "Zone air temperature" ;
+    s223:hasExternalReference [
+        a ref:TimeseriesReference ;
+        ref:hasTimeseriesId "ts-zat-1" ;
+        ofdd:bindingScope "own"
+    ] ;
+    qudt:unit unit:DEG_C .
+
+<https://open-fdd.org/conformance/generic-site-alpha/cnx/chw-out>
+    a s223:ConnectionPoint ;
+    s223:connectsFrom <https://open-fdd.org/conformance/generic-site-alpha/plant/chiller-1> ;
+    s223:connectsTo <https://open-fdd.org/conformance/generic-site-alpha/ahu/ahu-1> ;
+    ofdd:normalizedMedium "chw" ;
+    ofdd:topologyProvenance "s223_connection" .

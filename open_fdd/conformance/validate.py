@@ -4,65 +4,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Sequence
 
-from open_fdd.conformance.bundle import load_manifest, load_oracle, load_reference_dataset, verify_integrity
+from open_fdd.conformance.bundle import BUNDLE_DIR, load_manifest, load_oracle, load_reference_dataset, verify_integrity
+from open_fdd.conformance.consumer_integration import run_consumer_integration_cases
+from open_fdd.conformance.generic_guard import scan_bundle_tree
+from open_fdd.conformance.rdf_reference import validate_rdf_reference
 from open_fdd.parity import run_adapter
 from open_fdd.parity.adapters import EngineAdapter
 from open_fdd.parity.dataset import Dataset
-from open_fdd.parity.policy import _finite
-
-DEFAULT_ABS_TOL = 1e-4
-DEFAULT_REL_TOL = 1e-6
-
-
-def _row_key(row: dict) -> tuple:
-    return (row.get("equipment_id", ""), row.get("series_id", ""), row.get("sensor_role", ""))
-
-
-def _sort_rows(rows: list[dict]) -> list[dict]:
-    return sorted(rows, key=_row_key)
-
-
-def _numeric_close(a: float, b: float, *, abs_tol: float, rel_tol: float) -> bool:
-    if not _finite(a) or not _finite(b):
-        return a is None and b is None
-    return abs(float(a) - float(b)) <= abs_tol + rel_tol * max(abs(float(a)), abs(float(b)), 1.0)
-
-
-def compare_rule_rows(
-    engine_rows: list[dict],
-    oracle_rows: list[dict],
-    *,
-    abs_tol: float = DEFAULT_ABS_TOL,
-    rel_tol: float = DEFAULT_REL_TOL,
-) -> list[str]:
-    """Return human-readable mismatches (empty list = match)."""
-    eng = { _row_key(r): r for r in _sort_rows(engine_rows) }
-    ora = { _row_key(r): r for r in _sort_rows(oracle_rows) }
-    problems: list[str] = []
-    if set(eng) != set(ora):
-        missing = sorted(set(ora) - set(eng))
-        extra = sorted(set(eng) - set(ora))
-        if missing:
-            problems.append(f"missing rows: {missing[:5]}{'...' if len(missing) > 5 else ''}")
-        if extra:
-            problems.append(f"unexpected rows: {extra[:5]}{'...' if len(extra) > 5 else ''}")
-    for key in sorted(set(eng) & set(ora)):
-        er, orow = eng[key], ora[key]
-        cols = sorted(set(er) | set(orow))
-        for col in cols:
-            ev, ov = er.get(col), orow.get(col)
-            if ev == ov:
-                continue
-            if isinstance(ev, (int, float)) or isinstance(ov, (int, float)):
-                if ev is None or ov is None:
-                    if not (ev is None and ov is None):
-                        problems.append(f"{key} {col}: engine {ev!r} vs oracle {ov!r}")
-                    continue
-                if not _numeric_close(float(ev), float(ov), abs_tol=abs_tol, rel_tol=rel_tol):
-                    problems.append(f"{key} {col}: engine {ev!r} vs oracle {ov!r}")
-            elif ev != ov:
-                problems.append(f"{key} {col}: engine {ev!r} vs oracle {ov!r}")
-    return problems
+from open_fdd.conformance.rows import compare_rule_rows
 
 
 EngineFactory = Callable[[], EngineAdapter]
@@ -76,10 +25,15 @@ class ValidationReport:
     rule_mismatches: dict[str, dict[str, list[str]]] = field(default_factory=dict)
     integrity_errors: list[str] = field(default_factory=list)
     unexplained_skips: list[str] = field(default_factory=list)
+    generic_guard_errors: list[str] = field(default_factory=list)
+    rdf_errors: list[str] = field(default_factory=list)
+    consumer_case_failures: dict[str, list[str]] = field(default_factory=dict)
 
     def summary(self) -> str:
         flag = "OK" if self.ok else "FAIL"
         parts = [f"conformance: engines={len(self.engines)} ok={'yes' if self.ok else 'no'} -> {flag}"]
+        if self.consumer_case_failures:
+            parts.append(f"consumer_cases={sum(1 for v in self.consumer_case_failures.values() if v)} failed")
         if self.skipped_engines:
             parts.append(f"skipped={list(self.skipped_engines)}")
         if self.rule_mismatches:
@@ -113,13 +67,26 @@ def validate_bundle(
     computations: Sequence[str] | None = None,
     negative_control: bool = False,
     require_engines: Iterable[str] | None = None,
+    include_consumer_cases: bool = True,
+    run_rdf_checks: bool = True,
+    run_generic_guard: bool = True,
 ) -> ValidationReport:
     from pathlib import Path
 
-    root = Path(bundle_dir) if bundle_dir is not None else None
+    root = Path(bundle_dir) if bundle_dir is not None else BUNDLE_DIR
     integrity = verify_integrity(root)
     if integrity:
         return ValidationReport(ok=False, integrity_errors=integrity)
+
+    report = ValidationReport(ok=True)
+    if run_generic_guard:
+        report.generic_guard_errors = scan_bundle_tree(root)
+        if report.generic_guard_errors:
+            report.ok = False
+    if run_rdf_checks:
+        report.rdf_errors = validate_rdf_reference(root)
+        if report.rdf_errors:
+            report.ok = False
 
     manifest = load_manifest(root)
     oracle_doc = _apply_negative_control(load_oracle(root), manifest, active=negative_control)
@@ -129,14 +96,22 @@ def validate_bundle(
 
     missing_oracle = [r for r in rule_ids if r not in oracle_rules]
     if missing_oracle:
-        return ValidationReport(
-            ok=False,
-            unexplained_skips=[f"oracle missing rules: {missing_oracle}"],
+        report.ok = False
+        report.unexplained_skips.append(f"oracle missing rules: {missing_oracle}")
+        return report
+
+    if include_consumer_cases:
+        report.consumer_case_failures = run_consumer_integration_cases(
+            root,
+            site_id=manifest["site_id"],
+            pilot_ds=ds,
+            oracle_rules=oracle_rules,
         )
+        if any(report.consumer_case_failures.values()):
+            report.ok = False
 
     factories = engine_factories or default_engine_factories()
     wanted = set(require_engines) if require_engines else set(factories)
-    report = ValidationReport(ok=True)
     for name, factory in factories.items():
         if name not in wanted:
             report.skipped_engines[name] = "not requested"

@@ -26,6 +26,8 @@ PAYLOAD_FILES = (
     "manifest.json",
     "reference_dataset/canonical.json",
     "engineering_oracle_v1/rules.json",
+    "consumer_integration_v1/index.json",
+    "rdf_reference/generic-site.ttl",
 )
 
 
@@ -84,6 +86,9 @@ def build_bundle() -> dict[str, object]:
         "engineering_oracle_authority": "engineering_oracle_v1",
         "engineering_oracle_baseline": "duckdb_sql_pack",
         "open_fdd_baseline_sha": OPEN_FDD_BASELINE_SHA,
+        "consumer_integration_authority": "consumer_integration_v1",
+        "rdf_reference": "rdf_reference/generic-site.ttl",
+        "executable_without_nf": True,
         "negative_control": {
             "rule_id": "FC1",
             "equipment_id": "AHU-2",
@@ -98,17 +103,28 @@ def build_bundle() -> dict[str, object]:
         "pilot_computations": list(PILOT_RULES),
         "rules": {rid: _normalize_rows(oracle_rows[rid]) for rid in PILOT_RULES},
     }
+    consumer_index = json.loads((OUT / "consumer_integration_v1" / "index.json").read_text(encoding="utf-8"))
+    rdf_ttl = (OUT / "rdf_reference" / "generic-site.ttl").read_bytes()
     return {
         "manifest.json": manifest,
         "reference_dataset/canonical.json": ds.canonical(),
         "engineering_oracle_v1/rules.json": oracle_doc,
+        "consumer_integration_v1/index.json": consumer_index,
+        "rdf_reference/generic-site.ttl": rdf_ttl.decode("utf-8"),
     }
 
 
 def write_bundle(files: dict[str, object], out: Path) -> dict[str, str]:
     hashes: dict[str, str] = {}
     for name in PAYLOAD_FILES:
-        hashes[name] = _sha(_write(out / name, files[name]))
+        path = out / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if name.endswith(".ttl"):
+            payload = files[name].encode("utf-8") if isinstance(files[name], str) else files[name]
+            path.write_bytes(payload)
+            hashes[name] = _sha(payload)
+        else:
+            hashes[name] = _sha(_write(path, files[name]))
     _write(out / "hashes.json", {"files": hashes})
     return hashes
 

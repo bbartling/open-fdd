@@ -35,6 +35,9 @@
     "engineering_oracle_authority": { "const": "engineering_oracle_v1" },
     "engineering_oracle_baseline": { "type": "string" },
     "open_fdd_baseline_sha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "consumer_integration_authority": { "const": "consumer_integration_v1" },
+    "rdf_reference": { "type": "string" },
+    "executable_without_nf": { "type": "boolean" },
     "negative_control": {
       "type": "object",
       "required": ["rule_id", "equipment_id", "field", "wrong_value"],

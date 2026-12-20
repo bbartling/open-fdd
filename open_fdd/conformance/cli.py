@@ -12,6 +12,13 @@ def _format_report(report: ValidationReport) -> str:
     lines = [report.summary()]
     if report.integrity_errors:
         lines.append("integrity: " + "; ".join(report.integrity_errors))
+    if report.generic_guard_errors:
+        lines.append("generic_guard: " + "; ".join(report.generic_guard_errors[:8]))
+    if report.rdf_errors:
+        lines.append("rdf: " + "; ".join(report.rdf_errors))
+    for case_id, probs in sorted(report.consumer_case_failures.items()):
+        if probs:
+            lines.append(f"  consumer {case_id}: " + "; ".join(probs[:5]))
     for eng, status in sorted(report.engines.items()):
         lines.append(f"  {eng}: {status}")
         mism = report.rule_mismatches.get(eng, {})
