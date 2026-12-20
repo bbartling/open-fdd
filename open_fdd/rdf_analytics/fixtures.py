@@ -1,0 +1,96 @@
+"""Bootstrap DuckDB/SQLite cores with Gate 0 fdd.rdf_* tables for RDF analytics pilots."""
+from __future__ import annotations
+
+from importlib import resources
+from typing import Any, Iterable, Sequence
+
+from open_fdd.analytics.sql_anomaly import create_core, load_core, normalize_engine
+
+SITE = "pilot-site-1"
+
+
+def rdf_ddl(conn: Any, engine: str) -> None:
+    engine = normalize_engine(engine)
+    ddl = resources.files("open_fdd.rdf_analytics.schema").joinpath("rdf_tables_gate0.sql").read_text(encoding="utf-8")
+    for stmt in ddl.split(";"):
+        text = stmt.strip()
+        if not text:
+            continue
+        conn.execute(text)
+
+
+def seed_rdf_design_params(conn: Any, rows: Sequence[tuple]) -> None:
+    for site_id, equipment_uri, param_name, value_si, value_text, provenance, target_si in rows:
+        conn.execute(
+            "INSERT INTO fdd.rdf_design_params "
+            "(site_id, equipment_uri, param_name, value_si, value_text, source_unit_uri, target_si_unit, provenance) "
+            "VALUES (?, ?, ?, ?, ?, NULL, ?, ?)",
+            [site_id, equipment_uri, param_name, value_si, value_text, target_si, provenance],
+        )
+
+
+def seed_validation(conn: Any, rows: Sequence[tuple]) -> None:
+    for (
+        site_id,
+        equipment_uri,
+        computation_id,
+        conforms,
+        assessment,
+        reason,
+    ) in rows:
+        conn.execute(
+            "INSERT INTO fdd.rdf_validation_status "
+            "(site_id, equipment_uri, computation_id, shape_uri, shape_version, conforms, "
+            "assessment_status, reason_code, missing_roles, diagnostic_detail, model_hash) "
+            "VALUES (?,?,?,?,?,?,?,?,NULL,NULL,'test-hash')",
+            [
+                site_id,
+                equipment_uri,
+                computation_id,
+                "urn:shape:test",
+                "1.0.0",
+                conforms,
+                assessment,
+                reason,
+            ],
+        )
+
+
+def seed_topology(conn: Any, rows: Sequence[tuple]) -> None:
+    for site_id, upstream, downstream, relation, medium, hop in rows:
+        conn.execute(
+            "INSERT INTO fdd.rdf_topology_edges VALUES (?,?,?,?,?,?)",
+            [site_id, upstream, downstream, relation, medium, hop],
+        )
+
+
+def load_pilot_core(
+    conn: Any,
+    engine: str,
+    *,
+    points: Sequence[dict],
+    samples: Sequence[tuple],
+    design_params: Sequence[tuple] = (),
+    validation_rows: Sequence[tuple] = (),
+    topology_rows: Sequence[tuple] = (),
+) -> None:
+    create_core(conn, engine)
+    rdf_ddl(conn, engine)
+    load_core(conn, engine, points, samples)
+    if design_params:
+        seed_rdf_design_params(conn, design_params)
+    if validation_rows:
+        seed_validation(conn, validation_rows)
+    if topology_rows:
+        seed_topology(conn, topology_rows)
+
+
+def insert_points_from_roles(
+    site_id: str,
+    roles: Iterable[tuple[str, str, str]],
+) -> list[dict]:
+    """(equipment_id, role, point_key) -> fdd.point rows."""
+    return [
+        {"site_id": site_id, "point_key": key, "equipment_id": eq, "role": role}
+        for eq, role, key in roles
+    ]

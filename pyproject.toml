@@ -200,6 +200,7 @@ include = ["open_fdd*"]
     "examples/**/*.md",
     "examples/**/*.json",
 ]
+"open_fdd.rdf_analytics" = ["contract/*.json", "schema/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
