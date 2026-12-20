@@ -5,23 +5,23 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.1.3 - (draft, app) / open-fdd (PyPI TBD)
 
-Remediation on `release/5.1.3` after the frozen 5.1.2 line (`44eb426c`). **Draft:** revise this section as
-[#2122](https://github.com/bbartling/open-fdd/issues/2122)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) land;
-host detail lives in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md). Ledger
+Remediation on `release/5.1.3` (5.1.2 line `44eb426c`; release head includes [#2129](https://github.com/bbartling/open-fdd/pull/2129)).
+**Draft:** finalize wording when [#2123](https://github.com/bbartling/open-fdd/issues/2123)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) merge;
+host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md). Ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
 
 ### Upgrade
 
 1. Same three steps as 5.1.2 (`doctor`, `install nf-app/app.json`, verify `fdd` + Overview).
-2. Timescale: expect fault-hour shifts until raw source timestamps ship ([#2122](https://github.com/bbartling/open-fdd/issues/2122)); edge and inject parity profiles should reach 92/92 on the Timescale path in CI.
-3. Integrators: strict row-set parity ([#2123](https://github.com/bbartling/open-fdd/issues/2123)); missing inputs are not zero hours ([#2124](https://github.com/bbartling/open-fdd/issues/2124)).
+2. **Timescale:** after [#2129](https://github.com/bbartling/open-fdd/pull/2129), fault hours may shift versus 5.1.2 on sites with irregular sampling, jitter, COV histories, or async timestamps (raw source times replace `time_bucket` averages). Edge and inject parity profiles are 92/92 on the Timescale path in CI.
+3. **Pending on this line:** strict row-set parity ([#2123](https://github.com/bbartling/open-fdd/issues/2123)); missing inputs are not zero hours ([#2124](https://github.com/bbartling/open-fdd/issues/2124)).
 
 ### Behavior changes
 
-- **Timescale raw timestamps ([#2122](https://github.com/bbartling/open-fdd/issues/2122)).** `loadHistory` / `sensor_history` emit source sample times; DuckDB and Timescale scratch `history` / `sensor_history` cells align. Duplicate instant policy is explicit; nf-open-fdd pin must follow.
-- **Strict parity comparator ([#2123](https://github.com/bbartling/open-fdd/issues/2123)).** Default release qualification rejects missing, invented, duplicate, or conflicting SQL rows (rule, per-sensor, analytics keys). Verdict JSON carries row-set diagnostics.
-- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124)).** Pandas sensor sweeps and `reference_from_frames` keep NULL fault hours for unassessed paths; omitted vs empty utility/history inputs follow the published matrix (never PASS from missing evidence).
-- **SQL renderer audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125)).** Include/comment edge cases, SV-SPIKE tuning validation, fragment consumer audit; **114/114** authored 10–20 line templates unchanged.
+- **Timescale raw timestamps ([#2122](https://github.com/bbartling/open-fdd/issues/2122), [#2129](https://github.com/bbartling/open-fdd/pull/2129)).** Shipped: `loadHistory` / `sensor_history` emit source sample times; DuckDB and Timescale scratch `history` / `sensor_history` cells align. Duplicate instant policy is explicit (`history_grain` / `max_per_column`); nf-open-fdd pin must follow.
+- **Strict parity comparator ([#2123](https://github.com/bbartling/open-fdd/issues/2123), pending).** Default release qualification will reject missing, invented, duplicate, or conflicting SQL rows (rule, per-sensor, analytics keys). Verdict JSON will carry row-set diagnostics.
+- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124), pending).** Pandas sensor sweeps and `reference_from_frames` will keep NULL fault hours for unassessed paths; omitted vs empty utility/history inputs follow the published matrix (never PASS from missing evidence).
+- **SQL renderer audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125), pending).** Include/comment edge cases, SV-SPIKE tuning validation, fragment consumer audit; **114/114** authored 10–20 line templates unchanged.
 - **Textbook SQL changelog accuracy ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Parity guarantees **numerical equivalence** (fault hours, analytics); expanded pack **text** may differ from pre–textbook-rollout renders while pilots stay pinned in `tests/test_textbook_sql_pilots.py` (see corrected 5.1.2 note below).
 - **SV-RANGE / SV-SPIKE / SV-RATE hosts.** Tuning keys `range_scale_*` and `spike_scale_*` scale rendered bands; SV-RATE stays one row per sensor (`equipment_id`, `series_id`, `sensor_role`). See migration doc.
 - **DuckDB loads or fails.** Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms only; no engine substitution. PyPI `duckdb_available()` ignores namespace-only shadows.
@@ -30,10 +30,10 @@ host detail lives in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.
 
 - **`nf-app/` removal ([#2073](https://github.com/bbartling/open-fdd/issues/2073))** stays milestone **5.2.0** (nf-open-fdd pin/sync; audit-only through 5.1.2).
 
-Release line PRs into `release/5.1.3` include remediations for
-[#2122](https://github.com/bbartling/open-fdd/issues/2122)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) and docs
+Release line PRs into `release/5.1.3` include [#2129](https://github.com/bbartling/open-fdd/pull/2129) ([#2122](https://github.com/bbartling/open-fdd/issues/2122)),
+pending [#2123](https://github.com/bbartling/open-fdd/issues/2123)–[#2125](https://github.com/bbartling/open-fdd/issues/2125), docs
 [#2126](https://github.com/bbartling/open-fdd/issues/2126); notebook regen [#2127](https://github.com/bbartling/open-fdd/issues/2127)
-after Workers A–C stabilize.
+after Workers B–C stabilize. Docs PR merges last after #2130–#2132.
 
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 
