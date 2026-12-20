@@ -15,9 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_host_artifact_contract_loads():
     doc = load_host_artifact_contract()
-    assert doc["host_artifact_contract_version"] == "1.0.0"
+    assert doc["host_artifact_contract_version"] == "1.1.0"
     assert "artifact_kinds" in doc
     assert "sql_pack_postgres" in doc["artifact_kinds"]
+    assert "timescale_host_boundary" in doc
+    assert "building_model_authority" in doc
+    assert len(doc["nf_removal_compatibility_gate"]["record_tested_shas_on"]) >= 2
 
 
 def test_nf_removal_gate_blocked():

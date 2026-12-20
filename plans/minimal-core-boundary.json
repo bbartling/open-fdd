@@ -1,6 +1,6 @@
 {
  "_doc": "Machine-readable minimal-core vs NF-host boundary (#2073). CI (scripts/check_minimal_core_boundary.py) enforces nf_host_transitional paths while nf_removal_compatibility_gate.status is blocked. Human plan: plans/nf-core-footprint.md.",
- "schema_version": "1.0.0",
+ "schema_version": "1.1.0",
  "baseline": {
   "release_branch": "release/5.2.0",
   "portable_tag": "v5.1.2",
@@ -19,8 +19,10 @@
   ],
   "required_files": [
    "open_fdd/data/host_artifact_contract.json",
+   "open_fdd/data/core.sql",
    "sql/authored_sql_manifest.json",
    "plans/nf-core-footprint.md",
+   "plans/nf-plugin-compatibility-gate.md",
    "scripts/check_minimal_core_boundary.py"
   ],
   "build_scripts_remain_in_core": [
@@ -50,7 +52,9 @@
   "required_files": [
    "scripts/nf/sync_shared.py",
    "scripts/nf/build_app_dist.py",
-   "scripts/nf/hooks/nf_app_sync.py"
+   "scripts/nf/hooks/nf_app_sync.py",
+   "nf-app/timescale/install.sql",
+   "nf-app/timescale/adapter_nf.sql"
   ],
   "required_workflows": [
    ".github/workflows/nf-app-ci.yml",

@@ -1,7 +1,7 @@
 """NF host migration shims (#2073). Read-only gate and contract accessors.
 
-Core still ships nf-app/ and related trees until normalframework/nf-open-fdd proves
-compatibility and records SHAs on #2119. Call nf_removal_is_blocked() before planning
+Core still ships nf-app/ and related trees until the plugin host proves compatibility
+and records SHAs on #2073 and #2119. Call nf_removal_is_blocked() before planning
 deletes under nf_host_transitional paths in plans/minimal-core-boundary.json.
 """
 from __future__ import annotations

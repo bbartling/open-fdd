@@ -4,7 +4,7 @@
 While host_artifact_contract.json reports nf_removal_compatibility_gate.status blocked,
 this script requires every nf_host_transitional path in plans/minimal-core-boundary.json
 to remain on disk. It does not delete or move NF trees; it prevents accidental early
-removal before normalframework/nf-open-fdd records tested SHAs on #2119.
+removal before plugin-host compatibility is recorded on #2073 and #2119.
 
   python3 scripts/check_minimal_core_boundary.py --check
   python3 scripts/check_minimal_core_boundary.py --inventory
@@ -19,6 +19,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BOUNDARY = ROOT / "plans" / "minimal-core-boundary.json"
 CONTRACT = ROOT / "open_fdd" / "data" / "host_artifact_contract.json"
+SCHEMA_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.1.0"
+
+FORBIDDEN_PROOF_TOKENS = (
+    "cerl",
+    "usace",
+    "mody",
+    "iroc",
+    "slipstream",
+    "blackstone",
+    "kangasys",
+    "phrc",
+    "simplesense",
+)
 
 
 def _load(path: Path, label: str) -> dict:
@@ -41,19 +55,74 @@ def _gate_status(contract: dict) -> str:
     return str(gate.get("status") or "blocked").lower()
 
 
+def _check_contract_qualifiers(contract: dict) -> list[str]:
+    problems: list[str] = []
+    if contract.get("host_artifact_contract_version") != CONTRACT_VERSION:
+        problems.append(
+            f"host_artifact_contract: expected host_artifact_contract_version {CONTRACT_VERSION}"
+        )
+
+    raw = json.dumps(contract, ensure_ascii=True).lower()
+    for token in FORBIDDEN_PROOF_TOKENS:
+        if token in raw:
+            problems.append(f"host_artifact_contract: forbidden token {token!r} in contract JSON")
+
+    for section in (
+        "proof_data_policy",
+        "building_model_authority",
+        "timescale_host_boundary",
+        "nf_removal_compatibility_gate",
+    ):
+        if section not in contract:
+            problems.append(f"host_artifact_contract: missing section {section}")
+
+    gate = contract.get("nf_removal_compatibility_gate") or {}
+    record_on = gate.get("record_tested_shas_on")
+    if not isinstance(record_on, list) or len(record_on) < 2:
+        problems.append("host_artifact_contract: record_tested_shas_on must list #2073 and #2119 URLs")
+
+    bma = contract.get("building_model_authority") or {}
+    if not bma.get("authoritative") or not bma.get("identity_preservation"):
+        problems.append("host_artifact_contract: building_model_authority incomplete")
+
+    ts = contract.get("timescale_host_boundary") or {}
+    for rel in (
+        ts.get("portable_core_ddl"),
+        ts.get("host_install_ddl"),
+        ts.get("adapter_ddl"),
+    ):
+        if rel:
+            problems.extend(_missing([rel], kind="timescale boundary DDL"))
+    hypertables = ts.get("hypertables") or []
+    if not hypertables:
+        problems.append("timescale_host_boundary: hypertables list empty")
+    retention = ts.get("retention") or {}
+    for key in ("scope_function", "enforce_function", "preview_function", "isolation_rule"):
+        if key not in retention:
+            problems.append(f"timescale_host_boundary.retention: missing {key}")
+    atomic = ts.get("atomic_refresh_and_migration") or {}
+    for key in ("install_transaction", "upgrade_guard", "rollback_on_failure"):
+        if key not in atomic:
+            problems.append(f"timescale_host_boundary.atomic_refresh_and_migration: missing {key}")
+
+    for root in (contract.get("proof_data_policy") or {}).get("approved_fixture_roots") or []:
+        problems.extend(_missing([root.rstrip("/")], kind="proof fixture root"))
+
+    return problems
+
+
 def check(boundary: dict, contract: dict) -> list[str]:
     problems: list[str] = []
-    if boundary.get("schema_version") != "1.0.0":
-        problems.append("plans/minimal-core-boundary.json: unsupported schema_version")
-    if contract.get("host_artifact_contract_version") != "1.0.0":
-        problems.append("host_artifact_contract: unsupported host_artifact_contract_version")
+    if boundary.get("schema_version") != SCHEMA_VERSION:
+        problems.append(f"plans/minimal-core-boundary.json: expected schema_version {SCHEMA_VERSION}")
+
+    problems.extend(_check_contract_qualifiers(contract))
 
     gate = contract.get("nf_removal_compatibility_gate") or {}
     if gate.get("status") != "blocked":
         problems.append(
-            "nf_removal_compatibility_gate.status must stay blocked until #2119 records "
-            "tested_core_sha and tested_plugin_sha; set shas in host_artifact_contract.json "
-            "and flip status only with owner sign-off"
+            "nf_removal_compatibility_gate.status must stay blocked until tested SHAs are "
+            "recorded on #2073 and #2119; flip status only with owner sign-off"
         )
     if gate.get("tested_core_sha") or gate.get("tested_plugin_sha"):
         if gate.get("status") == "blocked":
@@ -83,13 +152,17 @@ def check(boundary: dict, contract: dict) -> list[str]:
 def inventory(boundary: dict, contract: dict) -> dict:
     gate = contract.get("nf_removal_compatibility_gate") or {}
     host = boundary.get("nf_host_transitional") or {}
+    ts = contract.get("timescale_host_boundary") or {}
     return {
         "gate_status": gate.get("status"),
+        "contract_version": contract.get("host_artifact_contract_version"),
         "minimal_core_directories": len((boundary.get("minimal_core") or {}).get("required_directories") or []),
         "nf_host_directories": len(host.get("required_directories") or []),
         "nf_host_files": len(host.get("required_files") or []),
+        "hypertable_count": len(ts.get("hypertables") or []),
         "artifact_kinds": sorted((contract.get("artifact_kinds") or {}).keys()),
         "migration_stages": (boundary.get("migration_stages") or {}).get("stage_ids"),
+        "record_evidence_on": gate.get("record_tested_shas_on"),
     }
 
 
@@ -113,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         for line in problems:
             print(line, file=sys.stderr)
         print(
-            f"\n{len(problems)} problem(s). NF removal stays blocked until #2119; see "
+            f"\n{len(problems)} problem(s). NF removal stays blocked until #2073 and #2119; see "
             "plans/nf-plugin-compatibility-gate.md",
             file=sys.stderr,
         )

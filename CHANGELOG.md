@@ -8,10 +8,11 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 ### Architecture (#2073 pilot)
 
 - **Minimal-core boundary (non-destructive).** `plans/minimal-core-boundary.json` and
-  `open_fdd/data/host_artifact_contract.json` define portable artifacts vs NF-host paths.
-  `scripts/check_minimal_core_boundary.py` and `.github/workflows/minimal-core-boundary.yml`
-  keep `nf_removal_compatibility_gate.status` blocked until [#2119](https://github.com/bbartling/open-fdd/issues/2119)
-  records tested core and nf-open-fdd SHAs. No `nf-app/` removal in this slice.
+  `open_fdd/data/host_artifact_contract.json` (v1.1.0) define portable artifacts vs NF-host paths,
+  Timescale hypertable/retention/atomic-install boundaries, RDF/SHACL authority (no parallel JSON
+  building model), and synthetic-only proof policy. CI keeps `nf_removal_compatibility_gate.status`
+  blocked until [#2073](https://github.com/bbartling/open-fdd/issues/2073) and
+  [#2119](https://github.com/bbartling/open-fdd/issues/2119) record tested SHAs. No `nf-app/` removal.
 - **Migration shims.** `open_fdd.migration.nf_host` exposes `nf_removal_is_blocked()` and loads the
   host artifact contract from the wheel. Operator checklist: `plans/nf-plugin-compatibility-gate.md`.
 

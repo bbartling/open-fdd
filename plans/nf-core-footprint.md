@@ -270,7 +270,7 @@ One GitHub issue per stage (S1–S8), **filed under bucket [#1834](https://githu
 
 | Artifact | Role |
 |---|---|
-| [`open_fdd/data/host_artifact_contract.json`](../open_fdd/data/host_artifact_contract.json) | Host-neutral portable artifact contract; `nf_removal_compatibility_gate` stays **`blocked`** until #2119 |
+| [`open_fdd/data/host_artifact_contract.json`](../open_fdd/data/host_artifact_contract.json) | Host-neutral contract (v1.1.0): portable artifacts, Timescale host boundary, RDF/SHACL authority; gate **`blocked`** until #2073 and #2119 |
 | [`plans/minimal-core-boundary.json`](minimal-core-boundary.json) | Required `minimal_core` vs `nf_host_transitional` paths for CI |
 | [`plans/nf-plugin-compatibility-gate.md`](nf-plugin-compatibility-gate.md) | Plugin-owner proof checklist (raw timestamps, enrichment, reruns, Timescale) |
 | [`scripts/check_minimal_core_boundary.py`](../scripts/check_minimal_core_boundary.py) | `python3 scripts/check_minimal_core_boundary.py --check` |
