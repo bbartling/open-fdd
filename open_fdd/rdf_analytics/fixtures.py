@@ -6,7 +6,8 @@ from typing import Any, Iterable, Sequence
 
 from open_fdd.analytics.sql_anomaly import create_core, load_core, normalize_engine
 
-SITE = "pilot-site-1"
+# Synthetic conformance site (generic URIs only; no deployment-specific identifiers).
+SITE = "urn:open-fdd.org:conformance:site/synth-alpha"
 
 
 def rdf_ddl(conn: Any, engine: str) -> None:
@@ -47,7 +48,7 @@ def seed_validation(conn: Any, rows: Sequence[tuple]) -> None:
                 site_id,
                 equipment_uri,
                 computation_id,
-                "urn:shape:test",
+                "https://open-fdd.org/shapes/5.2#SyntheticPilotShape",
                 "1.0.0",
                 conforms,
                 assessment,

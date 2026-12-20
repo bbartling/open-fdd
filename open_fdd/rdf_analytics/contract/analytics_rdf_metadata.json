@@ -1,4 +1,5 @@
 {
+  "_doc": "Per-analytic RDF consumer metadata for Gate 0 fdd.rdf_* SQL tables (design params, validation, topology). This is not a building model: authoritative equipment, sensors, units, and SHACL bindings are materialized from ASHRAE 223P (+ documented Brick bridges) during RDF/SHACL ingest (#2016).",
   "version": "1.0.0",
   "gate0_core_version": 6,
   "analytics": {
