@@ -33,17 +33,19 @@ def _fan_df(cmds) -> pd.DataFrame:
     return pd.DataFrame({"supply_fan_command": cmds}, index=_idx(len(cmds)))
 
 
-def test_fan_runtime_all_null_commands_match_sql_zero():
+def test_fan_runtime_all_null_and_invalid_are_not_measured_zero():
     hours, status = fan_runtime_hours_twin(_fan_df([None, None, None]))
-    assert status == "PASS"
-    assert hours == 0.0
+    assert status == "NOT_ASSESSED_ALL_NULL" and hours is None
+    hours, status = fan_runtime_hours_twin(_fan_df(["bad", "bad", "bad"]))
+    assert status == "NOT_ASSESSED_INVALID" and hours is None
 
 
-def test_util_interval_skips_null_utility_energy():
-    hist = [{"ts": 0, "electric_power": 10.0, "electric_energy": 1.0}]
-    util = [{"ts": 0, "electric_energy": None}]
-    hours, status = util_interval_twin(hist, util, mae_threshold=1.0)
-    assert status == "PASS" and hours == 0.0
+def test_util_interval_null_energy_and_no_overlap_are_not_measured_zero():
+    hist = [{"ts": 0, "electric_energy": 2.0}]
+    hours, status = util_interval_twin(hist, [{"ts": 0, "electric_energy": None}], mae_threshold=1.0)
+    assert status == "NOT_ASSESSED_ALL_NULL" and hours is None
+    hours, status = util_interval_twin(hist, [{"ts": 300_000, "electric_energy": 2.0}], mae_threshold=1.0)
+    assert status == "NOT_ASSESSED_NO_OVERLAP" and hours is None
 
 
 def test_util_monthly_faults_when_bas_missing_but_bill_positive():
@@ -53,8 +55,8 @@ def test_util_monthly_faults_when_bas_missing_but_bill_positive():
     assert status == "FAULT" and hours == 720.0
 
 
-def test_codex_omitted_utility_not_assessed_empty_list_pass_zero():
-    """Omitted kwargs → NOT_ASSESSED; explicitly empty lists → PASS 0 h (must not conflate)."""
+def test_codex_omitted_utility_not_assessed_empty_list_not_measured_zero():
+    """Omitted kwargs → NOT_ASSESSED; explicitly empty lists → NOT_ASSESSED_EMPTY (must not conflate, not PASS 0)."""
     omitted = reference_from_frames({}, None, 300.0, ["UTIL-INTERVAL", "UTIL-MONTHLY"])
     assert omitted["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["status"] == "NOT_ASSESSED"
     assert omitted["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["pandas"] is None
@@ -70,15 +72,16 @@ def test_codex_omitted_utility_not_assessed_empty_list_pass_zero():
         utility_interval=[],
         utility_monthly=[],
     )
-    assert empty["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["status"] == "PASS"
-    assert empty["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["pandas"] == 0.0
-    assert empty["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["status"] == "PASS"
-    assert empty["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["pandas"] == 0.0
+    assert empty["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["status"] == "NOT_ASSESSED_EMPTY"
+    assert empty["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["pandas"] is None
+    assert empty["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["status"] == "NOT_ASSESSED_EMPTY"
+    assert empty["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["pandas"] is None
 
     assert util_interval_twin(None, None, mae_threshold=MAE) == (None, "NOT_ASSESSED")
-    assert util_interval_twin([], [], mae_threshold=MAE) == (0.0, "PASS")
+    assert util_interval_twin([], [], mae_threshold=MAE) == (None, "NOT_ASSESSED_EMPTY")
     assert util_monthly_twin(None, None, pct_err=PCT_ERR) == (None, "NOT_ASSESSED")
-    assert util_monthly_twin([], [], pct_err=PCT_ERR) == (0.0, "PASS")
+    assert util_monthly_twin([], [], pct_err=PCT_ERR) == (None, "NOT_ASSESSED_EMPTY")
+    assert util_monthly_twin([{"ts": 0, "electric_energy": 1.0}], [{"billing_period": "2026-01", "electric_energy": None}], pct_err=PCT_ERR) == (None, "NOT_ASSESSED_ALL_NULL")
 
 
 def test_reference_from_frames_metrics_without_dataset_use_frames_and_explicit_sidecars():
@@ -103,8 +106,8 @@ def test_reference_from_frames_metrics_without_dataset_use_frames_and_explicit_s
     "temps, expected_status, expected_none",
     [
         (None, "NOT_ASSESSED", True),  # missing column
-        ([None, None, None], "NOT_ASSESSED", True),  # all-null
-        (["x", "y"], "NOT_ASSESSED", True),  # invalid
+        ([None, None, None], "NOT_ASSESSED_ALL_NULL", True),  # all-null
+        (["x", "y"], "NOT_ASSESSED_INVALID", True),  # invalid
         ([21.0], "PASS", False),  # one sample still has a mean
         ([21.0, 22.0, 21.5], "PASS", False),  # valid
         ([30.0, 30.0, 30.0], "PASS", False),  # valid (measurement, not a fault rule)
@@ -124,8 +127,8 @@ def test_avg_zone_temp_matrix(temps, expected_status, expected_none):
     "temps, expected_status, expected_none",
     [
         (None, "NOT_ASSESSED", True),
-        ([None, None, None], "NOT_ASSESSED", True),
-        (["bad", "bad"], "NOT_ASSESSED", True),
+        ([None, None, None], "NOT_ASSESSED_ALL_NULL", True),
+        (["bad", "bad"], "NOT_ASSESSED_INVALID", True),
         ([21.0], "PASS", False),  # single sample: held 0 → SQL 0 h
         ([21.0, 21.5, 22.0], "PASS", False),  # in band: 0 h
         ([30.0, 30.0, 30.0], "PASS", False),  # out of band: hours > 0
@@ -152,8 +155,8 @@ def test_fault_elapsed_hours_matrix(temps, expected_status, expected_none):
     "temps, expected_status, expected_none",
     [
         (None, "NOT_ASSESSED", True),
-        ([None, None, None], "NOT_ASSESSED", True),
-        (["bad"], "NOT_ASSESSED", True),
+        ([None, None, None], "NOT_ASSESSED_ALL_NULL", True),
+        (["bad"], "NOT_ASSESSED_INVALID", True),
         ([21.0], "NOT_ASSESSED", True),  # insufficient coverage (held 0)
         ([21.0, 21.0], "NOT_ASSESSED", True),  # stale 2 h gap → held 0
         ([21.0, 21.5, 22.0], "PASS", False),
@@ -179,11 +182,105 @@ def test_zone_comfort_pct_matrix(temps, expected_status, expected_none):
 def test_fan_runtime_missing_and_valid():
     missing = pd.DataFrame({"zone_air_temperature": [21.0, 22.0]}, index=_idx(2))
     hours, status = fan_runtime_hours_twin(missing)
-    assert status == "PASS" and hours == 0.0  # SQL GROUP BY still emits 0 h
+    assert status == "NOT_ASSESSED" and hours is None
     hours, status = fan_runtime_hours_twin(_fan_df([0.0, 0.0, 0.0]))
     assert status == "PASS" and hours == 0.0
     hours, status = fan_runtime_hours_twin(_fan_df([0.2, 0.2, 0.0]))
     assert status == "PASS" and hours > 0.0
+
+
+def test_fan_runtime_order_invariance_and_duplicate_max():
+    """Unsorted timestamps must match SQL ORDER BY; duplicates collapse with max_per_column."""
+    idx_sorted = pd.to_datetime([0, 300, 600], unit="s", utc=True)
+    idx_shuffled = pd.to_datetime([600, 0, 300], unit="s", utc=True)
+    sorted_df = pd.DataFrame({"supply_fan_command": [1.0, 1.0, 1.0]}, index=idx_sorted)
+    shuffled = pd.DataFrame({"supply_fan_command": [1.0, 1.0, 1.0]}, index=idx_shuffled)
+    h1, s1 = fan_runtime_hours_twin(sorted_df)
+    h2, s2 = fan_runtime_hours_twin(shuffled)
+    assert s1 == s2 == "PASS"
+    assert h1 == pytest.approx(600.0 / 3600.0)
+    assert h2 == pytest.approx(h1)
+    frames = {"E1": shuffled}
+    out = reference_from_frames(frames, None, 300.0, ["FAN-RUNTIME-HOURS"])
+    assert out["FAN-RUNTIME-HOURS"]["E1"]["pandas"] == pytest.approx(600.0 / 3600.0)
+    dup = pd.DataFrame(
+        {"supply_fan_command": [0.0, 1.0, 1.0, 1.0]},
+        index=pd.to_datetime([0, 0, 300, 600], unit="s", utc=True),
+    )
+    h3, s3 = fan_runtime_hours_twin(dup)
+    assert s3 == "PASS"
+    assert h3 == pytest.approx(600.0 / 3600.0)
+
+
+def test_fan_runtime_sql_matches_sorted_ten_minute_hold():
+    pytest.importorskip("duckdb")
+    from types import SimpleNamespace
+
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+
+    rows = [
+        {"equipment_id": "E1", "ts": 600_000, "supply_fan_command": 1.0},
+        {"equipment_id": "E1", "ts": 0, "supply_fan_command": 1.0},
+        {"equipment_id": "E1", "ts": 300_000, "supply_fan_command": 1.0},
+    ]
+    ds = SimpleNamespace(
+        history=rows,
+        history_columns=[{"name": "supply_fan_command", "type": "double"}],
+        weather=[],
+        sensor_history=[],
+        utility_interval=[],
+        utility_monthly=[],
+        units={},
+        equipment=[{"equipment_id": "E1"}],
+        step_seconds=300,
+        input_point=[],
+        sweep_series=[],
+    )
+    duck = DuckDBAdapter()
+    duck.load(ds)
+    try:
+        sql = duck.run(["FAN-RUNTIME-HOURS"])["FAN-RUNTIME-HOURS"]
+    finally:
+        duck.close()
+    assert duck.stats.get("errors") == {}
+    assert sql and float(sql[0]["fan_runtime_hours"]) == pytest.approx(600.0 / 3600.0)
+
+
+def test_util_interval_sql_null_when_no_usable_pair():
+    pytest.importorskip("duckdb")
+    from types import SimpleNamespace
+
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+
+    hist = [{"equipment_id": "E1", "ts": 0, "electric_energy": 2.0, "electric_power": None}]
+    util_null = [{"ts": 0, "electric_energy": None}]
+    util_shift = [{"ts": 300_000, "electric_energy": 2.0}]
+    for util in (util_null, util_shift):
+        ds = SimpleNamespace(
+            history=hist,
+            history_columns=[{"name": "electric_energy", "type": "double"}, {"name": "electric_power", "type": "double"}],
+            weather=[],
+            sensor_history=[],
+            utility_interval=util,
+            utility_monthly=[],
+            units={},
+            equipment=[{"equipment_id": "E1"}],
+            step_seconds=300,
+            input_point=[],
+            sweep_series=[],
+        )
+        duck = DuckDBAdapter()
+        duck.load(ds)
+        try:
+            rows = duck.run(["UTIL-INTERVAL"])
+        finally:
+            duck.close()
+        assert duck.stats.get("errors") == {}
+        assert rows["UTIL-INTERVAL"][0]["fault_hours"] is None
+        ref = reference(ds, rules=["UTIL-INTERVAL"])
+        item = ref["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]
+        assert item["pandas"] is None
+        assert item["status"].startswith("NOT_ASSESSED")
 
 
 def test_util_interval_matrix_valid_zero_and_fault():
@@ -251,18 +348,20 @@ def test_metric_rules_three_engine_parity_basic_and_empty_utility():
     ds.utility_interval.clear()
     ds.utility_monthly.clear()
     empty_ref = reference(ds, rules=["UTIL-INTERVAL", "UTIL-MONTHLY"])
-    assert empty_ref["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["pandas"] == 0.0
-    assert empty_ref["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["status"] == "PASS"
-    assert empty_ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["pandas"] == 0.0
+    assert empty_ref["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["pandas"] is None
+    assert empty_ref["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["status"] == "NOT_ASSESSED_EMPTY"
+    assert empty_ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["pandas"] is None
+    assert empty_ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["status"] == "NOT_ASSESSED_EMPTY"
     empty_sql = _sql_metric(ds, engines)
     for name, rows in empty_sql.items():
         util_i = rows["UTIL-INTERVAL"]
         util_m = rows["UTIL-MONTHLY"]
-        assert util_i and float(util_i[0]["fault_hours"] or 0.0) == 0.0, (name, util_i)
-        assert util_m and float(util_m[0]["fault_hours"] or 0.0) == 0.0, (name, util_m)
+        assert util_i and util_i[0]["fault_hours"] is None, (name, util_i)
+        assert util_m and util_m[0]["fault_hours"] is None, (name, util_m)
         v = compare(
             {"UTIL-INTERVAL": util_i, "UTIL-MONTHLY": util_m},
             empty_ref,
             Policy(require_all_twins=True),
         )
-        assert v.ok, (name, v.summary(), v.proof_mismatches)
+        assert v.proof_mismatches == [], (name, v.proof_mismatches)
+        assert v.unexpected_rules == [], (name, v.unexpected_rules)

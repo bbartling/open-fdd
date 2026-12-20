@@ -1,8 +1,6 @@
 """Pandas metric twins for SQL-only utility / summary rules (parity oracle)."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any, Mapping
 
 import pandas as pd
@@ -32,19 +30,41 @@ def _fan_on_min() -> float:
 
 def _held_seconds(index: pd.DatetimeIndex, max_gap_s: float) -> pd.Series:
     """Forward hold to the next sample (SQL LEAD), omitting gaps longer than max_gap_s."""
-    idx = index.to_series()
-    fwd = idx.shift(-1).sub(idx).dt.total_seconds()
+    idx = pd.DatetimeIndex(index)
+    fwd = idx.to_series().shift(-1).sub(idx.to_series()).dt.total_seconds()
     held = fwd.where((fwd > 0) & (fwd <= max_gap_s), 0.0)
     return held.fillna(0.0)
 
 
-def avg_zone_temp_stats(df: pd.DataFrame) -> tuple[dict[str, float] | None, str]:
-    col = "zone_air_temperature"
+def _prepare_numeric_series(df: pd.DataFrame, col: str) -> tuple[pd.Series | None, str | None]:
+    """Sort by time and collapse duplicate instants with max_per_column (input_contract.json).
+
+    Distinguishes missing / empty / all-null / invalid from a valid series (including measured zeros).
+    """
     if col not in df.columns:
         return None, "NOT_ASSESSED"
-    s = pd.to_numeric(df[col], errors="coerce").dropna()
+    if len(df.index) == 0:
+        return None, "NOT_ASSESSED_EMPTY"
+    raw = df[col]
+    numeric = pd.to_numeric(raw, errors="coerce")
+    invalid = raw.notna() & numeric.isna()
+    if not numeric.notna().any():
+        if invalid.any():
+            return None, "NOT_ASSESSED_INVALID"
+        return None, "NOT_ASSESSED_ALL_NULL"
+    work = pd.Series(numeric.to_numpy(), index=pd.DatetimeIndex(df.index, name="timestamp_utc"))
+    work = work.sort_index(kind="stable")
+    work = work.groupby(level=0).max()
+    return work, None
+
+
+def avg_zone_temp_stats(df: pd.DataFrame) -> tuple[dict[str, float] | None, str]:
+    s, status = _prepare_numeric_series(df, "zone_air_temperature")
+    if s is None:
+        return None, status or "NOT_ASSESSED"
+    s = s.dropna()
     if s.empty:
-        return None, "NOT_ASSESSED"
+        return None, "NOT_ASSESSED_ALL_NULL"
     return {
         "avg_zone_temp": float(s.mean()),
         "min_zone_temp": float(s.min()),
@@ -60,43 +80,40 @@ def avg_zone_temp_twin(df: pd.DataFrame) -> tuple[float | None, str]:
 
 
 def fan_runtime_hours_twin(df: pd.DataFrame) -> tuple[float | None, str]:
-    col = "supply_fan_command"
-    if col not in df.columns or not df[col].notna().any():
-        return 0.0, "PASS"
-    cmd = pd.to_numeric(df[col], errors="coerce")
+    cmd, status = _prepare_numeric_series(df, "supply_fan_command")
+    if cmd is None:
+        return None, status or "NOT_ASSESSED"
     gap = _max_gap_s()
-    held = _held_seconds(df.index, gap)
+    held = _held_seconds(cmd.index, gap)
     on = (cmd > _fan_on_min()).fillna(False)
     hours = float(held.where(on).sum() / 3600.0)
     return hours, "PASS"
 
 
-def _zone_temp_held(df: pd.DataFrame) -> tuple[pd.Series, pd.Series] | tuple[None, None]:
-    col = "zone_air_temperature"
-    if col not in df.columns:
-        return None, None
-    zt = pd.to_numeric(df[col], errors="coerce")
+def _zone_temp_held(df: pd.DataFrame) -> tuple[pd.Series | None, pd.Series | None, str | None]:
+    zt, status = _prepare_numeric_series(df, "zone_air_temperature")
+    if zt is None:
+        return None, None, status
     valid = zt.notna()
     if not valid.any():
-        return None, None
-    idx = df.index[valid]
-    zt = zt.loc[idx]
-    return zt, _held_seconds(idx, _max_gap_s())
+        return None, None, "NOT_ASSESSED_ALL_NULL"
+    zt = zt.loc[valid]
+    return zt, _held_seconds(zt.index, _max_gap_s()), None
 
 
 def fault_elapsed_hours_twin(df: pd.DataFrame, *, zone_t_lo: float, zone_t_hi: float) -> tuple[float | None, str]:
-    zt, held = _zone_temp_held(df)
+    zt, held, status = _zone_temp_held(df)
     if zt is None or held is None:
-        return None, "NOT_ASSESSED"
+        return None, status or "NOT_ASSESSED"
     out = (zt < zone_t_lo) | (zt > zone_t_hi)
     fault_h = float(held.where(out.fillna(False)).sum() / 3600.0)
     return fault_h, "PASS"
 
 
 def zone_comfort_pct_twin(df: pd.DataFrame, *, zone_t_lo: float, zone_t_hi: float) -> tuple[float | None, str]:
-    zt, held = _zone_temp_held(df)
+    zt, held, status = _zone_temp_held(df)
     if zt is None or held is None:
-        return None, "NOT_ASSESSED"
+        return None, status or "NOT_ASSESSED"
     total = float(held.sum())
     if total <= 0:
         return None, "NOT_ASSESSED"
@@ -140,25 +157,27 @@ def util_interval_twin(
     *,
     mae_threshold: float,
 ) -> tuple[float | None, str]:
-    # Omitted (None) is unknown. An explicit empty list is assessed zero, matching SQL COUNT(util)=0 → 0.0.
+    # Omitted (None) is unknown. An explicit empty list is not coverage: no assessed zero.
     if history is None or utility_interval is None:
         return None, "NOT_ASSESSED"
-    gap = _max_gap_s()
-    bas = _bas_kwh_series(history, gap)
-    if bas.empty or not utility_interval:
-        return 0.0, "PASS"
+    if not history or not utility_interval:
+        return None, "NOT_ASSESSED_EMPTY"
     util_rows = [r for r in utility_interval if r.get("electric_energy") is not None]
     if not util_rows:
-        return 0.0, "PASS"
+        return None, "NOT_ASSESSED_ALL_NULL"
+    gap = _max_gap_s()
+    bas = _bas_kwh_series(history, gap)
     util = pd.DataFrame(
         {
             "ts": pd.to_datetime([r["ts"] for r in util_rows], unit="ms", utc=True),
             "util_kwh": [float(r["electric_energy"]) for r in util_rows],
         }
     )
+    if bas.empty:
+        return None, "NOT_ASSESSED_NO_OVERLAP"
     joined = bas.merge(util, on="ts", how="inner")
     if joined.empty:
-        return 0.0, "PASS"
+        return None, "NOT_ASSESSED_NO_OVERLAP"
     mae = float((joined["bas_kwh"] - joined["util_kwh"]).abs().mean())
     return (720.0 if mae > mae_threshold else 0.0), "PASS" if mae <= mae_threshold else "FAULT"
 
@@ -171,11 +190,13 @@ def util_monthly_twin(
 ) -> tuple[float | None, str]:
     if history is None or utility_monthly is None:
         return None, "NOT_ASSESSED"
-    gap = _max_gap_s()
-    bas = _bas_kwh_series(history, gap)
+    if not history or not utility_monthly:
+        return None, "NOT_ASSESSED_EMPTY"
     bill_rows = [r for r in utility_monthly if r.get("electric_energy") is not None]
     if not bill_rows:
-        return 0.0, "PASS"
+        return None, "NOT_ASSESSED_ALL_NULL"
+    gap = _max_gap_s()
+    bas = _bas_kwh_series(history, gap)
     if bas.empty:
         bas_m = pd.DataFrame(columns=["billing_period", "bas_kwh"])
     else:
@@ -216,8 +237,8 @@ def reference_metric_rule(
     """Pandas twin of one metric rule.
 
     ``history`` / ``utility_interval`` / ``utility_monthly`` are three-valued: ``None`` means omitted
-    (``NOT_ASSESSED``), ``[]`` means provided and empty (``PASS`` / 0 h, matching SQL empty tables),
-    and a non-empty list is assessed against that series.
+    (``NOT_ASSESSED``), ``[]`` means provided and empty (``NOT_ASSESSED_EMPTY``, not a measured zero),
+    and a non-empty list is assessed only when usable overlapping evidence exists.
     """
     params = params or {}
     zone_lo = float(params.get("zone_t_lo", _tuning_default("FAULT-ELAPSED-HOURS", "zone_t_lo")))

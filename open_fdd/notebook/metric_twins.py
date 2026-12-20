@@ -34,7 +34,7 @@ def _reference_metric(
     utility_monthly: list[dict] | None,
     history: list[dict] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    # Pass None through: omitted utility/history is NOT_ASSESSED. Do not coerce to [].
+    # Pass None through: omitted is NOT_ASSESSED; empty list is NOT_ASSESSED_EMPTY. Do not coerce to [].
     per = reference_metric_rule(
         rule_id,
         frames=frames,

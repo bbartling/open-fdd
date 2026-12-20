@@ -213,8 +213,9 @@ def reference_from_frames(
 
     Metric rules (``AVG-ZONE-TEMP``, ``FAN-RUNTIME-HOURS``, ``FAULT-ELAPSED-HOURS``, ``ZONE-COMFORT-PCT``,
     ``UTIL-INTERVAL``, ``UTIL-MONTHLY``) take explicit ``history`` / ``utility_interval`` / ``utility_monthly``.
-    ``None`` (omitted, and no ``dataset`` to fill from) is ``NOT_ASSESSED``; an explicit empty list is ``PASS``
-    with 0 h, matching SQL empty tables. Do not coerce ``None`` to ``[]``.
+    ``None`` (omitted, and no ``dataset`` to fill from) is ``NOT_ASSESSED``. An explicit empty list is
+    ``NOT_ASSESSED_EMPTY`` — not a measured zero. All-null, invalid, and no-overlap inputs keep ``pandas``
+    ``None`` with an explicit ``NOT_ASSESSED_*`` reason. Do not coerce ``None`` to ``[]``.
     """
     from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
 
