@@ -1,0 +1,169 @@
+"""CI gates for the engineering notebook library (#2136 pilot)."""
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GEN = ROOT / "scripts" / "gen_engineering_notebooks.py"
+EXAMPLES = ROOT / "examples" / "notebooks"
+
+nbformat = pytest.importorskip("nbformat")
+
+
+def _load_gen():
+    spec = importlib.util.spec_from_file_location("gen_engineering_notebooks", GEN)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["gen_engineering_notebooks"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def eng():
+    return _load_gen()
+
+
+def test_inventory_covers_114():
+    from open_fdd.notebook.engineering_inventory import inventory_problems
+
+    assert inventory_problems() == []
+
+
+def test_pilot_notebooks_build_without_execute(eng, tmp_path_factory):
+    out = tmp_path_factory.mktemp("eng_nb")
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"}
+    proc = subprocess.run(
+        [sys.executable, str(GEN), "--pilot", "--no-execute", "--out", str(out)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(ROOT),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    for rel in PILOT_NOTEBOOKS:
+        assert (out / rel).is_file(), rel
+    assert (out / "getting_started.ipynb").is_file()
+
+
+def test_pilot_reader_blocks_respect_line_limits():
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_ANALYTICS, PILOT_FAULT_RULES
+    from open_fdd.notebook.source_blocks import AUTHORED_INLINE_MAX, AUTHORED_INLINE_MIN
+
+    for rid in PILOT_FAULT_RULES:
+        sql = ed.reader_fault_sql(rid)
+        n = len(sql.splitlines())
+        assert AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX, (rid, n)
+        assert "{{" not in sql
+        py = ed.reader_fault_pandas(rid)
+        assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
+    for name in PILOT_ANALYTICS:
+        sql = ed.reader_analytics_sql(name)
+        assert len(sql.splitlines()) <= AUTHORED_INLINE_MAX
+        assert "{{" not in sql
+        py = ed.reader_analytics_pandas(name)
+        assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
+
+
+def test_committed_pilot_sources_match_generator(eng, tmp_path):
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    pilot_paths = [EXAMPLES / rel for rel in PILOT_NOTEBOOKS]
+    if not all(p.is_file() for p in pilot_paths):
+        pytest.skip("pilot notebooks not committed yet")
+    out = tmp_path / "fresh"
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(GEN),
+            "--pilot",
+            "--no-execute",
+            "--out",
+            str(out),
+            "--stamp",
+            eng.default_stamp(),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(ROOT),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    drift = []
+    for path in pilot_paths:
+        rel = path.relative_to(EXAMPLES)
+        fresh = out / rel
+        a = eng.notebook_cell_sources(nbformat.read(path, as_version=4))
+        b = eng.notebook_cell_sources(nbformat.read(fresh, as_version=4))
+        if a != b:
+            drift.append(str(rel))
+    assert drift == []
+
+
+def test_committed_pilot_has_no_forbidden_content(eng):
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    problems: list[str] = []
+    for rel in PILOT_NOTEBOOKS:
+        path = EXAMPLES / rel
+        if not path.is_file():
+            continue
+        nb = nbformat.read(path, as_version=4)
+        blob = path.name + nbformat.writes(nb)
+        problems.extend(eng.find_forbidden_links(blob))
+        text = "\n".join(c.source for c in nb.cells)
+        ed.scan_reader_text(problems, text, where=rel)
+        if "html.escape(str(r.sql))" in text or "Expanded SQL" in text:
+            problems.append(f"{rel}: expanded SQL appendix in notebook")
+        if "<details>" in text:
+            problems.append(f"{rel}: collapsed HTML appendix")
+    assert problems == []
+
+
+def test_committed_pilot_executed_with_pngs():
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    problems = []
+    for rel in PILOT_NOTEBOOKS:
+        path = EXAMPLES / rel
+        if not path.is_file():
+            problems.append(f"missing {rel}")
+            continue
+        nb = nbformat.read(path, as_version=4)
+        code = [c for c in nb.cells if c.cell_type == "code"]
+        errs = [o for c in code for o in c.get("outputs", []) if o.output_type == "error"]
+        if errs:
+            problems.append(f"{rel}: {len(errs)} error outputs")
+        png = any(o.get("data", {}).get("image/png") for c in code for o in c.get("outputs", []))
+        if not png and "res.plot()" in "\n".join(c.source for c in code):
+            problems.append(f"{rel}: plot cell missing image/png")
+    if any("missing" in p for p in problems):
+        pytest.skip("pilot notebooks not committed yet")
+    assert problems == []
+
+
+def test_reader_pandas_is_substring_of_production():
+    import inspect
+
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_FAULT_RULES
+    from open_fdd.notebook.rules import Rule
+
+    for rid in PILOT_FAULT_RULES:
+        twin = inspect.getsource(Rule(rid).pandas)
+        block = ed.reader_fault_pandas(rid)
+        for line in block.splitlines():
+            if line.strip().startswith("def "):
+                continue
+            if line.strip() and line.strip() not in twin:
+                pytest.fail(f"{rid}: reader pandas line not in twin: {line!r}")
