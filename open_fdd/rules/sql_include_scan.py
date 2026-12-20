@@ -50,6 +50,11 @@ def _dollar_delimiter(text: str, i: int) -> tuple[str, int] | None:
     n = len(text)
     if i >= n or text[i] != "$":
         return None
+    # Unquoted identifiers may embed ``$tag$``; dollar literals start only after non-identifier chars.
+    if i > 0:
+        prev = text[i - 1]
+        if prev.isalnum() or prev == "_":
+            return None
     j = i + 1
     while j < n and text[j] != "$" and (text[j].isalnum() or text[j] == "_"):
         j += 1

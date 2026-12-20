@@ -92,6 +92,24 @@ def test_sql_include_scan_ignores_nested_comment_e_string_and_dollar_quote():
     assert err and "malformed include" in err
 
 
+def test_sql_include_scan_does_not_treat_dollar_inside_identifier_as_literal(tmp_path, monkeypatch):
+    """``foo$tag$`` is an identifier; ``{{> inner}}`` after it must still expand."""
+    from open_fdd.rules import sql_include_scan as scan
+
+    probe = "SELECT foo$tag$, {{> inner}} FROM t"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42\n", encoding="utf-8")
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert "SELECT 42" in out
+    assert list(scan.structural_include_markers("SELECT $body$ {{> ghost}} $body$ {{> inner}}")) == []
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 99\n", encoding="utf-8")
+    lit = "SELECT $body$ {{> ghost}} $body$, {{> inner}}"
+    assert "SELECT 99" in render_rule._expand_includes(lit, "probe.sql")
+
+
 def test_real_marker_after_each_ignored_context_both_renderers(tmp_path, monkeypatch):
     from open_fdd.notebook import render
 
