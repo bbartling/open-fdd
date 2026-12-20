@@ -6,8 +6,9 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 ## 5.1.3 - (draft, app) / open-fdd (PyPI TBD)
 
 Remediation on `release/5.1.3` (5.1.2 line `44eb426c`; release head includes [#2129](https://github.com/bbartling/open-fdd/pull/2129)).
-**Draft:** finalize wording when [#2123](https://github.com/bbartling/open-fdd/issues/2123)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) merge;
-host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md). Ledger
+**Draft:** reconcile shipped vs pending labels when [#2123](https://github.com/bbartling/open-fdd/issues/2123)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) merge (**#2126** stays open until then).
+Host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md);
+obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md](docs/migration/obsolete-deps-inventory-5.1.3.md). Ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
 
 ### Upgrade
@@ -20,7 +21,7 @@ host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md
 
 - **Timescale raw timestamps ([#2122](https://github.com/bbartling/open-fdd/issues/2122), [#2129](https://github.com/bbartling/open-fdd/pull/2129)).** Shipped: `loadHistory` / `sensor_history` emit source sample times; DuckDB and Timescale scratch `history` / `sensor_history` cells align. Duplicate instant policy is explicit (`history_grain` / `max_per_column`); nf-open-fdd pin must follow.
 - **Strict parity comparator ([#2123](https://github.com/bbartling/open-fdd/issues/2123), pending).** Default release qualification will reject missing, invented, duplicate, or conflicting SQL rows (rule, per-sensor, analytics keys). Verdict JSON will carry row-set diagnostics.
-- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124), pending).** Pandas sensor sweeps and `reference_from_frames` will keep NULL fault hours for unassessed paths; omitted vs empty utility/history inputs follow the published matrix (never PASS from missing evidence).
+- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124), pending [#2132](https://github.com/bbartling/open-fdd/pull/2132)).** Pandas sensor sweeps and `reference_from_frames` keep NULL fault hours on unassessed paths. For `UTIL-INTERVAL` / `UTIL-MONTHLY`, omitted utility keys → `NOT_ASSESSED`, explicit `[]` → `NOT_ASSESSED_EMPTY` (both null hours); measured agreement below threshold → `PASS` with `0.0` h. See migration doc.
 - **SQL renderer audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125), pending).** Include/comment edge cases, SV-SPIKE tuning validation, fragment consumer audit; **114/114** authored 10–20 line templates unchanged.
 - **Textbook SQL changelog accuracy ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Parity guarantees **numerical equivalence** (fault hours, analytics); expanded pack **text** may differ from pre–textbook-rollout renders while pilots stay pinned in `tests/test_textbook_sql_pilots.py` (see corrected 5.1.2 note below).
 - **SV-RANGE / SV-SPIKE / SV-RATE hosts.** Tuning keys `range_scale_*` and `spike_scale_*` scale rendered bands; SV-RATE stays one row per sensor (`equipment_id`, `series_id`, `sensor_role`). See migration doc.

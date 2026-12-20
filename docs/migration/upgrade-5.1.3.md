@@ -19,9 +19,22 @@ Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the
 | --- | --- | --- |
 | Timescale history timestamps | [#2122](https://github.com/bbartling/open-fdd/issues/2122) / [#2129](https://github.com/bbartling/open-fdd/pull/2129) **(shipped on `release/5.1.3`)** | Sensor and equipment history use **raw source timestamps** instead of `time_bucket` averages. Fault hours and sweeps on irregular, jittered, COV, or async samples align with DuckDB. Same-instant duplicates follow a deterministic policy (`history_grain` / `max_per_column`). |
 | Strict parity qualification | [#2123](https://github.com/bbartling/open-fdd/issues/2123) **(pending)** | Release tests will reject missing, duplicate, or invented SQL rows; integrators should compare **full row sets** (equipment + sensor identity for sweeps), not only equipment-level fault hours. |
-| Missing vs empty inputs | [#2124](https://github.com/bbartling/open-fdd/issues/2124) **(pending)** | Missing utility or history inputs → `NOT_ASSESSED` and NULL fault hours. Explicitly **empty** lists → `PASS` with 0 h where the contract allows. Never treat missing evidence as healthy operation. |
+| Missing vs empty inputs | [#2124](https://github.com/bbartling/open-fdd/issues/2124) / [#2132](https://github.com/bbartling/open-fdd/pull/2132) **(pending)** | See **Utility rules** below. Omitted utility tables are not measured-zero PASS. |
 | SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) **(pending)** | Pack rendering stays portable; SV-SPIKE tuning bounds and fragment edge cases tightened. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
 | Textbook SQL prose | [#2126](https://github.com/bbartling/open-fdd/issues/2126) | **Numerical equivalence** (fault hours, analytics) is what parity guarantees; expanded SQL **text** may differ from 5.1.x after authoring refactors while hours stay matched. |
+
+### Utility rules (`UTIL-INTERVAL`, `UTIL-MONTHLY`)
+
+Contract landing with [#2132](https://github.com/bbartling/open-fdd/pull/2132) (parity / `reference_from_frames`):
+
+| Input | `UTIL-INTERVAL` / `UTIL-MONTHLY` assessment | `fault_hours` |
+| --- | --- | --- |
+| Utility key **omitted** (no `utility_interval` / `utility_monthly` frame) | `NOT_ASSESSED` | `NULL` |
+| Utility key present, value **`[]`** | `NOT_ASSESSED_EMPTY` | `NULL` |
+| Valid rows, comparison under threshold | `PASS` | **`0.0`** (measured zero — agreement, not missing data) |
+| Valid rows, comparison over threshold | `FAULT` | positive hours |
+
+**Measured-zero example:** `utility_interval` carries interval kWh that align with BAS-integrated energy and mean absolute error is below `util_interval_mae` → `PASS` with **`0.0`** fault hours. That is not the same as omitting `utility_interval` (`NOT_ASSESSED`, null hours) or supplying `utility_interval: []` (`NOT_ASSESSED_EMPTY`, null hours).
 
 ### Sensor sweeps (SV-RANGE, SV-SPIKE, SV-RATE)
 
@@ -53,10 +66,15 @@ divergent fork in this repo long-term.
 
 NF plugin footprint shrink and `nf-app/` removal stay on [#2073](https://github.com/bbartling/open-fdd/issues/2073)
 (milestone **5.2.0**, stages S1–S8). This release keeps the full `nf-app/` tree in core; see
-[plans/nf-core-footprint.md](../../plans/nf-core-footprint.md) and the obsolete-deps inventory in the same PR as
-[#2126](https://github.com/bbartling/open-fdd/issues/2126).
+[plans/nf-core-footprint.md](../../plans/nf-core-footprint.md) and
+[obsolete-deps-inventory-5.1.3.md](obsolete-deps-inventory-5.1.3.md) (read-only; remaining work tracked under #2073).
 
 ## PyPI `open-fdd`
 
-Bump the wheel when the app tags `v5.1.3` (separate `open-fdd-v5.1.3` tag line). Reinstall extras you use
-(`oracle`, `notebook`, `duckdb`, `datafusion`, `nf`) after upgrade.
+The NF app and PyPI wheel use **independent** version lines (`VERSION` / tag `vX.Y.Z` vs `pyproject.toml` / tag
+`open-fdd-vX.Y.Z`; publish workflow requires exact package-tag equality).
+
+Tag the app **`v5.1.3`**. For a wheel release, tag **`open-fdd-v<project.version>`** only after you choose and validate
+the package version separately (for example `4.6.2` on the current line — do **not** infer PyPI version from the app tag).
+
+Reinstall extras you use (`oracle`, `notebook`, `duckdb`, `datafusion`, `nf`) after any wheel upgrade.
