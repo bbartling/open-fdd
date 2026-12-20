@@ -7,9 +7,15 @@ import re
 from functools import lru_cache
 
 from open_fdd.notebook import _data
+from open_fdd.notebook.engineering_sql import (
+    _fault_core_select,
+    reader_economizer_metrics_sql,
+    reader_zone_comfort_sql,
+)
 from open_fdd.notebook.render import (
     _apply_algo_placeholders,
     _assessable_roles_sql,
+    _expand_includes,
     _placeholder_values,
     _strip_authored_boilerplate,
     _sweep_band_placeholders,
@@ -22,8 +28,6 @@ from open_fdd.notebook.source_blocks import (
     sanitize_shown_source,
 )
 
-_INCLUDE_LINE = re.compile(r"^\s*\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}\s*,?\s*$")
-_INCLUDE_INLINE = re.compile(r"\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _FORBIDDEN_MARKERS = re.compile(r"\{\{|\}\}")
 _TRUNCATION = re.compile(r"\.\.\.|…|remainder in the appendix|-- …")
 
@@ -36,18 +40,6 @@ def expanded_sql_help_markdown() -> str:
         "`nb.rule(\"RULE-ID\").sql` or `render_sql` in `open_fdd.notebook.render`. "
         "Pack bytes live under `open_fdd/data/pack-postgres.json` in a checkout."
     )
-
-
-def _replace_includes_with_comments(text: str) -> str:
-    lines: list[str] = []
-    for line in text.splitlines():
-        if _INCLUDE_LINE.match(line):
-            name = _INCLUDE_LINE.match(line).group(1)
-            lines.append(f"-- shared fragment: {name}")
-        else:
-            line = _INCLUDE_INLINE.sub(lambda m: f"-- shared fragment: {m.group(1)}", line)
-            lines.append(line)
-    return "\n".join(lines)
 
 
 def _fill_fault_placeholders(rule_id: str, text: str, poll_seconds: float = 300.0) -> str:
@@ -73,40 +65,29 @@ def _fill_fault_placeholders(rule_id: str, text: str, poll_seconds: float = 300.
 
 
 def reader_fault_sql(rule_id: str, poll_seconds: float = 300.0) -> str:
-    """Short authored SQL with numeric literals and named fragments (not bodies)."""
+    """Standalone SELECT over a named prepared input relation (DuckDB-parseable)."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
-    text = _replace_includes_with_comments(raw)
-    text = _fill_fault_placeholders(rule_id, text, poll_seconds)
-    out = sanitize_shown_source(text.rstrip("\n") + "\n")
+    expanded = _expand_includes(raw, rule_id)
+    expanded = _fill_fault_placeholders(rule_id, expanded, poll_seconds)
+    core = _fault_core_select(expanded, rule_id)
+    out = sanitize_shown_source(core.rstrip("\n") + "\n")
     n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{rule_id} reader SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
     return out
 
 
-def _collapse_analytics_header(text: str) -> str:
-    """Keep one purpose comment; drop duplicate header lines."""
-    lines = text.splitlines()
-    body: list[str] = []
-    kept_header = False
-    for line in lines:
-        if line.startswith("--") and not kept_header and "WITH" not in line:
-            body.append(line)
-            kept_header = True
-            continue
-        if line.startswith("--") and kept_header and "WITH" not in "".join(body[-3:]):
-            continue
-        body.append(line)
-    return "\n".join(body)
-
-
 def reader_analytics_sql(name: str) -> str:
-    raw = sanitize_shown_source(_data.analytics_sql(name))
-    text = _replace_includes_with_comments(_collapse_analytics_header(raw))
-    out = text.rstrip("\n") + "\n"
+    if name == "economizer_metrics":
+        out = reader_economizer_metrics_sql()
+    elif name == "zone_comfort":
+        out = reader_zone_comfort_sql()
+    else:
+        raise ValueError(f"no reader SQL for analytics {name}")
+    out = sanitize_shown_source(out.rstrip("\n") + "\n")
     n = len(out.splitlines())
-    if n > READER_MAX_LINES:
-        raise ValueError(f"{name} reader analytics SQL has {n} lines (max {READER_MAX_LINES})")
+    if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
+        raise ValueError(f"{name} reader analytics SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
     return out
 
 
@@ -151,11 +132,20 @@ def _enforce_reader_pandas(label: str, text: str) -> None:
 
 def reader_analytics_pandas(name: str) -> str:
     if name == "economizer_metrics":
-        from open_fdd.notebook.analytics import _economizer_diagnostics_source, _economizer_metrics_inline
-
-        block = _economizer_metrics_inline(_economizer_diagnostics_source())
-        lines = block.splitlines()
-        out = sanitize_shown_source("\n".join(lines[:12]).rstrip("\n") + "\n")
+        excerpt = (
+            "if damper_fb is not None:\n"
+            "    mat_pred = sub['rat_f'] + (sub['damper_fb_pct'] / 100.0) * delta_or\n"
+            "    sub['mat_resid_f'] = sub['mat_f'] - mat_pred\n"
+            "resid = sub.loc[ident, 'mat_resid_f'].dropna()\n"
+            "fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)\n"
+            "metrics_rows.append({\n"
+            '    "equipment_id": eq_id,\n'
+            '    "fan_on_hours": round(fan_hours, 2),\n'
+            '    "median_mat_resid_f": round(float(resid.median()), 2) if len(resid) else np.nan,\n'
+            '    "mat_resid_mae_f": round(float(resid.abs().mean()), 2) if len(resid) else np.nan,\n'
+            "})"
+        )
+        out = sanitize_shown_source(excerpt.rstrip("\n") + "\n")
         _enforce_reader_pandas(name, out)
         return out
     fn = _resolve_twin(name)
@@ -195,3 +185,101 @@ def reader_inputs_analytics_markdown(name: str) -> str:
         "| `fdd.point`, `fdd.input_sample` | Deterministic synthetic SI grid from `nb.dataset` |\n"
         f"| Query `{name}` | Portable analytics SQL in `sql/analytics/{name}.sql` |\n"
     )
+
+
+def _tol_ok(a, b, rel: float, absol: float) -> bool:
+    from open_fdd.parity.analytics_leg import _null, _num
+
+    x, y = _num(a), _num(b)
+    if _null(x) or _null(y):
+        return _null(x) == _null(y)
+    if isinstance(x, float) and isinstance(y, float):
+        return abs(x - y) <= max(rel * max(abs(x), abs(y)), absol)
+    return x == y
+
+
+def engineering_analytics_parity_table(res) -> "pd.DataFrame":
+    """Per-key metric comparison across DuckDB SQL, pandas, and optional DataFusion."""
+    import pandas as pd
+    from open_fdd.notebook import datafusion as dfmod
+    from open_fdd.parity import analytics_leg as leg
+
+    cs = leg.CASES[res.name]
+    rel, absol = cs.tol
+    tol_label = f"rel {rel:g}, abs {absol:g}"
+    keys = cs.key
+    cols = cs.cols or [c for c in res.sql.columns if c in res.pandas.columns and c not in keys]
+    sql = res.sql.sort_values(keys, kind="stable").reset_index(drop=True)
+    pan = res.pandas.sort_values(keys, kind="stable").reset_index(drop=True)
+    dff = (
+        res.datafusion.sort_values(keys, kind="stable").reset_index(drop=True)
+        if res.datafusion is not None
+        else None
+    )
+    df_installed = dfmod.available()
+    rows: list[dict] = []
+    for i in range(max(len(sql), len(pan))):
+        key_vals = {k: pan[k].iloc[i] if i < len(pan) else sql[k].iloc[i] for k in keys}
+        for col in cols:
+            sq = sql[col].iloc[i] if i < len(sql) and col in sql.columns else None
+            pa = pan[col].iloc[i] if i < len(pan) and col in pan.columns else None
+            du = dff[col].iloc[i] if dff is not None and i < len(dff) and col in dff.columns else None
+            sp = _tol_ok(sq, pa, rel, absol)
+            sd = _tol_ok(sq, du, rel, absol) if du is not None else None
+            if not df_installed:
+                df_status = "unavailable"
+            elif du is None:
+                df_status = "no rows"
+            elif sd:
+                df_status = "match"
+            else:
+                df_status = "mismatch"
+            row_ok = sp and (df_status in ("match", "unavailable", "no rows"))
+            rows.append(
+                {
+                    **{k: key_vals[k] for k in keys},
+                    "metric": col,
+                    "SQL (DuckDB)": sq,
+                    "pandas": pa,
+                    "delta_sql_pandas": (float(pa) - float(sq)) if sp is False and pa is not None and sq is not None else "",
+                    "tolerance": tol_label,
+                    "DataFusion": du if df_installed else "—",
+                    "df_status": df_status,
+                    "verdict": "MATCH" if row_ok else "MISMATCH",
+                }
+            )
+    out = pd.DataFrame(rows)
+    if not rows and res.verdict == "MATCH":
+        rows.append({"metric": "(empty)", "verdict": "MATCH", "tolerance": tol_label})
+        return pd.DataFrame(rows)
+    return out
+
+
+def economizer_interpretation_markdown(res) -> str:
+    pan = res.pandas
+    if pan.empty:
+        return (
+            "**Interpretation.** No economizer metrics on this dataset (no fan-on samples). "
+            "[notebook catalog](../../README.md) · "
+            "[analytics SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html)."
+        )
+    top = pan.sort_values("fan_on_hours", ascending=False).iloc[0]
+    eq = top["equipment_id"]
+    hrs = float(top["fan_on_hours"])
+    med = top.get("median_mat_resid_f")
+    med_s = f"{float(med):.2f} °F mixing residual (median)" if pd_notna(med) else "mixing residual not computed (no damper feedback)"
+    return (
+        f"**Interpretation.** On inject data, **{eq}** accumulates **{hrs:.1f} h** supply-fan-on time; "
+        f"{med_s}. SQL, pandas, and DataFusion should agree on `fan_on_hours` and residual aggregates (verdict table). "
+        "[notebook catalog](../../README.md) · "
+        "[analytics SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html)."
+    )
+
+
+def pd_notna(x) -> bool:
+    import math
+
+    try:
+        return x == x and not (isinstance(x, float) and math.isnan(x))
+    except Exception:
+        return False

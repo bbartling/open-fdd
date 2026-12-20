@@ -111,24 +111,17 @@ def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
         new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_fault_sql(rule_id)) + "\n\n" + ed.expanded_sql_help_markdown()),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_fault_pandas(rule_id))),
         new_markdown_cell(
-            "## DataFusion execution\n\n"
-            "The compare cell runs DuckDB pack SQL, then `prepare_rule_sql_for_datafusion`, beside the pandas twin."
+            "## Three-engine compare\n\n"
+            "`r.compare(data)` runs DuckDB pack SQL, the pandas twin, and DataFusion (when `open-fdd[datafusion]` is installed)."
         ),
-        new_code_cell(
-            "from open_fdd.notebook.render import render_sql\n"
-            "from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion\n"
-            f'duck = render_sql("{rule_id}")\n'
-            "df_sql = prepare_rule_sql_for_datafusion(duck)\n"
-            "res = r.compare(data)\n"
-            "display(res)\n"
-        ),
+        new_code_cell(f"res = r.compare(data)\n"),
         new_markdown_cell("## Three-engine results\n\nVerdict table from `compare` (tolerances match CI parity tests)."),
         new_code_cell("display(res.table())"),
         new_markdown_cell("## Figures\n\nOverview and zoom on the equipment with most fault time (colorblind-friendly engine lanes)."),
         new_code_cell("res.plot()"),
         new_markdown_cell(
             "**Interpretation.** Synthetic inject data exercises every engine lane; see the verdict table above. "
-            "[notebook catalog](../README.md) · [rule docs](https://bbartling.github.io/open-fdd/rules/)."
+            "[notebook catalog](../../README.md) · [rule docs](https://bbartling.github.io/open-fdd/rules/)."
         ),
     ]
     return new_notebook(cells=cells, metadata=_meta())
@@ -153,26 +146,40 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
         ),
         new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_analytics_sql(name)) + "\n\n" + ed.expanded_sql_help_markdown()),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_analytics_pandas(name))),
-        new_markdown_cell("## DataFusion execution\n\n"),
-        new_code_cell(
-            "from open_fdd.notebook.analytics_df import adapt_duckdb_analytics_sql\n"
-            "from open_fdd.parity.analytics_datafusion_sql import prepare_analytics_sql_for_datafusion\n"
-            "from open_fdd.notebook import _data\n"
-            f'sql = _data.analytics_sql("{name}")\n'
-            "prep = prepare_analytics_sql_for_datafusion(adapt_duckdb_analytics_sql(sql))\n"
-            "res = q.compare(data)\n"
-            "display(res)\n"
+        new_markdown_cell(
+            "## Three-engine compare\n\n"
+            "`q.compare(data)` runs portable DuckDB SQL, the pandas twin, and DataFusion (when installed) on the same prepared frames."
         ),
-        new_markdown_cell("## Three-engine results"),
-        new_code_cell("display(res.table() if hasattr(res, 'table') else res)"),
+        new_code_cell("res = q.compare(data)\n"),
+        new_markdown_cell("## Three-engine results\n\nQuantitative parity keyed by equipment or point (tolerances match CI analytics leg)."),
+        new_code_cell(
+            "from open_fdd.notebook.engineering_display import engineering_analytics_parity_table\n"
+            "from open_fdd.notebook import style as st_\n"
+            "tbl = engineering_analytics_parity_table(res)\n"
+            "display(st_.base_style(tbl).map(st_.verdict_css, subset=['verdict']))\n"
+        ),
         new_markdown_cell("## Figures"),
         new_code_cell("res.plot()"),
-        new_markdown_cell(
-            "**Interpretation.** Analytics rows must match between DuckDB SQL, pandas, and DataFusion on this dataset. "
-            "[notebook catalog](../README.md) · "
-            "[analytics SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html)."
-        ),
     ]
+    if name == "economizer_metrics":
+        cells.append(
+            new_markdown_cell("## Interpretation\n\nThe takeaway cell below reads fan hours and mixing residuals from `compare`.")
+        )
+        cells.append(
+            new_code_cell(
+                "from open_fdd.notebook.engineering_display import economizer_interpretation_markdown\n"
+                "from IPython.display import Markdown, display\n"
+                "display(Markdown(economizer_interpretation_markdown(res)))\n"
+            )
+        )
+    else:
+        cells.append(
+            new_markdown_cell(
+                "**Interpretation.** Analytics rows must match between DuckDB SQL, pandas, and DataFusion on this dataset. "
+                "[notebook catalog](../../README.md) · "
+                "[analytics SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html)."
+            )
+        )
     return new_notebook(cells=cells, metadata=_meta())
 
 
@@ -215,7 +222,11 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
     for c in inv.all_computations():
         key = f"{c.kind}/{c.category}"
         mark = "✓" if c.rel_path in built_paths else "planned"
-        by_cat.setdefault(key, []).append(f"| `{c.computation_id}` | [{c.rel_path}]({c.rel_path}) | {mark} |")
+        if c.rel_path in built_paths:
+            path_cell = f"[{c.rel_path}]({c.rel_path})"
+        else:
+            path_cell = f"`{c.rel_path}`"
+        by_cat.setdefault(key, []).append(f"| `{c.computation_id}` | {path_cell} | {mark} |")
 
     sections = []
     for key in sorted(by_cat):

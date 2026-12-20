@@ -152,6 +152,65 @@ def test_committed_pilot_executed_with_pngs():
     assert problems == []
 
 
+def test_pilot_reader_sql_parses_and_runs():
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_ANALYTICS, PILOT_FAULT_RULES
+    from open_fdd.notebook.engineering_sql import (
+        smoke_reader_analytics_sql,
+        smoke_reader_fault_sql,
+    )
+
+    for rid in PILOT_FAULT_RULES:
+        sql = ed.reader_fault_sql(rid)
+        smoke_reader_fault_sql(rid, sql)
+    for name in PILOT_ANALYTICS:
+        sql = ed.reader_analytics_sql(name)
+        smoke_reader_analytics_sql(name, sql)
+
+
+def test_pilot_catalog_links_only_built_notebooks():
+    readme = (EXAMPLES / "README.md").read_text(encoding="utf-8")
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS, all_computations
+
+    built = set(PILOT_NOTEBOOKS)
+    for c in all_computations():
+        if c.rel_path not in built:
+            assert f"]({c.rel_path})" not in readme, c.rel_path
+
+
+def test_pilot_notebooks_link_to_root_catalog():
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    for rel in PILOT_NOTEBOOKS:
+        path = EXAMPLES / rel
+        if not path.is_file():
+            pytest.skip("pilot notebooks not committed")
+        nb = nbformat.read(path, as_version=4)
+        blob = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+        if "notebook catalog" in blob:
+            assert "../../README.md" in blob, rel
+
+
+def test_engineering_analytics_parity_table_mismatch_and_unavailable(monkeypatch):
+    import pandas as pd
+
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook import datafusion as dfmod
+    from open_fdd.notebook.analytics import Analytic, AnalyticResult
+
+    analytic = Analytic("economizer_metrics")
+    data = object()
+    sql = pd.DataFrame([{"equipment_id": "a", "fan_on_hours": 1.0, "n_identifiable": 1}])
+    pan = pd.DataFrame([{"equipment_id": "a", "fan_on_hours": 2.0, "n_identifiable": 1}])
+    res = AnalyticResult(analytic, data, sql, pan, ["row mismatch"], datafusion=None)
+    tbl = ed.engineering_analytics_parity_table(res)
+    assert (tbl["verdict"] == "MISMATCH").any()
+
+    monkeypatch.setattr(dfmod, "available", lambda: False)
+    tbl2 = ed.engineering_analytics_parity_table(res)
+    assert (tbl2["df_status"] == "unavailable").all()
+
+
 def test_reader_pandas_is_substring_of_production():
     import inspect
 
