@@ -1070,7 +1070,8 @@ def test_notebook_classify_does_not_match_on_row_set_failure():
     """Dropped same-role series is MISMATCH with diagnostics; Result.ok is False."""
     from open_fdd.notebook.data import Data, Evaluation, classify_compare_status
     from open_fdd.notebook.rules import Result, Rule
-    from open_fdd.parity import Policy, compare, expected_identities_from_bindings, generate
+    from open_fdd.parity import Policy, compare, generate
+    from open_fdd.parity.policy import expected_identities_from_bindings
 
     sat_a = {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
              "fault_hours": 1.0, "covered_hours": 8.0}
