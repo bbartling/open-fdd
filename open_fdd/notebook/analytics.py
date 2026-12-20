@@ -6,9 +6,11 @@ two answers are compared with the leg's tolerance. ``analytics_stress`` runs the
 """
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
 import re
+import textwrap
 
 import numpy as np
 import pandas as pd
@@ -21,7 +23,7 @@ from open_fdd.notebook.rules import Source
 TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
     "motor_weekly_runtime": (
         "open_fdd.analytics.motor_runtime",
-        ("_motor_interval_on", "weekly_totals_from_sorted_samples"),
+        ("_motor_value_normalized", "_motor_interval_on", "weekly_totals_from_sorted_samples"),
     ),
     "mech_cooling_oat_bins": (
         "open_fdd.analytics.core",
@@ -32,6 +34,160 @@ TEXTBOOK_ANALYTICS_PANDAS: dict[str, tuple[str, tuple[str, ...]]] = {
         ("min_valid_zones", "_zone_valid_satisfied_counts", "_zone_satisfied_fraction_values"),
     ),
 }
+
+ANALYTICS_NOTEBOOK_INLINE: frozenset[str] = frozenset(
+    {"economizer_metrics", "economizer_points", "motor_weekly_runtime_skipped"}
+)
+
+
+class AnalyticsInlineSourceError(ValueError):
+    """Notebook inline pandas excerpt could not be derived from analytics source."""
+
+
+def _require_substrings(text: str, needles: tuple[str, ...], *, label: str) -> None:
+    missing = [n for n in needles if n not in text]
+    if missing:
+        raise AnalyticsInlineSourceError(f"{label}: expected source fragments missing: {missing!r}")
+
+
+def _slice_function_source(func_src: str, start: str, end: str | None, *, label: str) -> str:
+    if start not in func_src:
+        raise AnalyticsInlineSourceError(f"{label}: start marker {start!r} not in {func_src.splitlines()[0]!r}…")
+    # Keep the first line's indentation so dedent treats every line equally.
+    line_start = func_src.rfind("\n", 0, func_src.index(start)) + 1
+    chunk = func_src[line_start:]
+    if end is not None:
+        j = chunk.find(end, len(start))
+        if j == -1:
+            raise AnalyticsInlineSourceError(f"{label}: end marker {end!r} not found after {start!r}")
+        chunk = chunk[:j]
+    return textwrap.dedent(chunk).rstrip()
+
+
+def _economizer_diagnostics_source() -> str:
+    from open_fdd.analytics.core import economizer_free_cooling_diagnostics
+
+    return inspect.getsource(economizer_free_cooling_diagnostics)
+
+
+def _economizer_points_inline(func_src: str) -> str:
+    damper = _slice_function_source(
+        func_src,
+        "damper_fb = None",
+        "if oat is None",
+        label="economizer_points damper",
+    )
+    points = _slice_function_source(
+        func_src,
+        'delta_or = sub["delta_or_f"]',
+        "# Downsample for Plotly",
+        label="economizer_points calc",
+    )
+    block = f"{damper}\n\n{points}"
+    _require_substrings(
+        block,
+        (
+            "outdoor_air_intake_damper_position_command",
+            "if damper_fb is not None",
+            "oa_frac_temp_pct",
+            ".clip(-20,",
+            "mat_resid_f",
+        ),
+        label="economizer_points",
+    )
+    return block
+
+
+def _economizer_metrics_inline(func_src: str) -> str:
+    fit = _slice_function_source(
+        func_src,
+        'g = sub.loc[ident].dropna(subset=["oa_frac_temp_pct", "damper_fb_pct"])',
+        "resid = sub.loc[ident",
+        label="economizer_metrics fit",
+    )
+    tail = _slice_function_source(
+        func_src,
+        "resid = sub.loc[ident",
+        "points = (",
+        label="economizer_metrics fan hours",
+    )
+    block = f"{fit}\n\n{tail}"
+    _require_substrings(
+        block,
+        ("len(g) >=", "damper_fb_pct", "fan_hours = round", "int(ident.sum())"),
+        label="economizer_metrics",
+    )
+    return block
+
+
+def _motor_skipped_inline() -> str:
+    from open_fdd.analytics import motor_runtime as mr
+
+    func_src = inspect.getsource(mr.weekly_motor_hours)
+    tree = ast.parse(textwrap.dedent(func_src))
+    func_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef))
+    tier_loop = ""
+    for node in func_node.body:
+        if not isinstance(node, ast.For):
+            continue
+        seg = ast.get_source_segment(func_src, node)
+        if seg and "tiers.items()" in seg and "ambiguous_binding" in seg:
+            tier_loop = textwrap.dedent(seg).strip()
+            break
+    if not tier_loop:
+        raise AnalyticsInlineSourceError("weekly_motor_hours tier / skipped loop not found")
+    _require_substrings(
+        tier_loop,
+        ("min(by_pref)", "ambiguous_binding", "len(keys) >"),
+        label="motor_weekly_runtime_skipped",
+    )
+    return tier_loop
+
+
+def analytics_notebook_pandas_markdown(name: str) -> str:
+    """Inline pandas excerpt for parity notebooks (calculation visible; full twin in shared appendix)."""
+    from open_fdd.analytics import core as ec
+    from open_fdd.analytics import motor_runtime as mr
+
+    if name == "economizer_points":
+        diag = _economizer_diagnostics_source()
+        parts = [
+            inspect.getsource(ec.build_economizer_delta_points).strip(),
+            _economizer_points_inline(diag),
+        ]
+    elif name == "economizer_metrics":
+        diag = _economizer_diagnostics_source()
+        parts = [inspect.getsource(ec._econ_fan_on_mask).strip(), _economizer_metrics_inline(diag)]
+    elif name == "motor_weekly_runtime_skipped":
+        parts = [
+            inspect.getsource(mr._motor_value_normalized).strip(),
+            inspect.getsource(mr._motor_interval_on).strip(),
+            inspect.getsource(mr.weekly_totals_from_sorted_samples).strip(),
+            _motor_skipped_inline(),
+        ]
+    else:
+        raise KeyError(name)
+    return "\n\n".join(parts)
+
+
+def validate_analytics_notebook_inline_sources() -> None:
+    """Fail notebook generation when inline excerpts cannot be derived from analytics source."""
+    for name in ANALYTICS_NOTEBOOK_INLINE:
+        ast.parse(analytics_notebook_pandas_markdown(name), filename=name)
+
+
+def analytics_notebook_pandas_appendices() -> list[tuple[str, str]]:
+    """One shared copy of each long analytics twin (markdown appendix anchors)."""
+    import inspect
+
+    from open_fdd.analytics.core import economizer_free_cooling_diagnostics
+    from open_fdd.analytics.motor_runtime import weekly_motor_hours
+
+    return [
+        ("economizer-free-cooling-diagnostics", inspect.getsource(economizer_free_cooling_diagnostics).strip()),
+        ("weekly-motor-hours", inspect.getsource(weekly_motor_hours).strip()),
+    ]
+
 
 TWINS = {
     "anomaly_zscore": "open_fdd.analytics.anomaly.detectors:rolling_zscore_flags",
@@ -64,7 +220,7 @@ PLOTS = {
     "diurnal_hourly": dict(kind="line", x="hour_utc", y="avg_val", by="point_key", ngroups=3, ylabel="hourly mean (SI of the point)"),
     "setpoints_latest": dict(kind="bar", x="point_key", y="value", ylabel="latest setpoint value"),
     "role_timeseries": dict(kind="line", x="t", y="value", by="point_key", ngroups=3, ylabel="value (SI of the point)", xtime=True),
-    "anomaly_series_coverage": dict(kind="bar", x="point_key", y="n", ylabel="samples in window"),
+    "anomaly_series_coverage": dict(kind="bar", x="point_key", y="n", ylabel="samples in window", horizontal=True, topn=20),
     "pid_hunting_proxy": dict(kind="bar", x="point_key", y="var_val", ylabel="variance (SI^2 of the point)"),
     "meter_daily": dict(kind="line", x="day_ms", y="avg_val", by="point_key", ngroups=3, ylabel="daily mean (SI of the point)", xtime=True),
     "mv_change_point_daily": dict(kind="scatter", x="day_ms", y="delta_avg", by="point_key", ngroups=3,
@@ -99,7 +255,10 @@ def _describe(name: str) -> str:
     """The first comment line of the query file: what it computes."""
     text = _data.analytics_sql(name)
     first = next((ln.lstrip("- ").strip() for ln in text.splitlines() if ln.startswith("--") and ln.lstrip("- ").strip()), "")
-    return re.sub(r"\s*\((issue|#)[^)]*\)", "", first).rstrip(".")
+    out = re.sub(r"\s*\([^)]*\)", "", first)
+    out = re.sub(r"\bissue\s*#\d+\b", "", out, flags=re.I)
+    out = re.sub(r"\s{2,}", " ", out).strip().rstrip(".")
+    return out
 
 
 class Analytic:
@@ -138,21 +297,28 @@ class Analytic:
         if spec is not None:
             mod_name, names = spec
             mod = importlib.import_module(mod_name)
-            text = "\n\n".join(inspect.getsource(getattr(mod, fn)) for fn in names)
-            return Source(text, "python")
+            parts: list[str] = []
+            if self.name == "motor_weekly_runtime" and hasattr(mod, "ON_THRESHOLD"):
+                parts.append(
+                    f"ON_THRESHOLD = {mod.ON_THRESHOLD!r}  # normalized run-proof threshold (fraction 0–1)"
+                )
+            parts.extend(inspect.getsource(getattr(mod, fn)) for fn in names)
+            return Source("\n\n".join(parts), "python")
         return Source(inspect.getsource(self.pandas), "python")
 
     def compare(self, data=None) -> "AnalyticResult":
-        """Run the SQL (in-process DuckDB) and the pandas twin on ``data`` (default: the latest ``dataset(...)``) and compare them."""
+        """Run DuckDB SQL, the pandas twin, and DataFusion SQL (when installed) on ``data``."""
         data = current(data)
         key = ("analytics", self.name)
         if key not in data._cache:
             data._cache[key] = _evaluate(data, self.name)
-        sql, pan, diff = data._cache[key]
-        return AnalyticResult(self, data, sql, pan, diff)
+        sql, pan, diff, got_df = data._cache[key]
+        return AnalyticResult(self, data, sql, pan, diff, got_df)
 
 
 def _evaluate(data: Data, name: str):
+    from open_fdd.notebook import datafusion as df
+
     from open_fdd.parity import analytics_leg as leg
 
     if data._leg is None:
@@ -160,27 +326,60 @@ def _evaluate(data: Data, name: str):
     ctx, cs = data._leg, leg.CASES[name]
     prep = cs.prepare(ctx) if cs.prepare else {}
     want = leg._frame(cs.ref(ctx, prep))
-    if prep.get("core") is not None:
-        with leg.database("duckdb", *prep["core"]) as conn:
-            got = leg._frame(cs.run(ctx, conn, "duckdb", prep))
-    elif "load" in prep:
-        with leg.database("duckdb") as conn:
-            prep["load"](conn, "duckdb")
-            got = leg._frame(cs.run(ctx, conn, "duckdb", prep))
-    else:
+
+    def _duckdb_sql():
+        if prep.get("core") is not None:
+            with leg.database("duckdb", *prep["core"]) as conn:
+                return leg._frame(cs.run(ctx, conn, "duckdb", prep))
+        if "load" in prep:
+            with leg.database("duckdb") as conn:
+                prep["load"](conn, "duckdb")
+                return leg._frame(cs.run(ctx, conn, "duckdb", prep))
         if data._core is None:
             cm = leg.database("duckdb", ctx.points, ctx.samples)
             data._core = (cm, cm.__enter__())
-        got = leg._frame(cs.run(ctx, data._core[1], "duckdb", prep))
-    return got, want, leg.compare_frames(got, want, cs.key, cs.cols, cs.tol)
+        return leg._frame(cs.run(ctx, data._core[1], "duckdb", prep))
+
+    def _datafusion_sql(got_duck: pd.DataFrame):
+        if not df.available():
+            return None, None
+        from open_fdd.notebook.analytics_df import analytics_connection
+
+        points, samples = prep["core"] if prep.get("core") is not None else (ctx.points, ctx.samples)
+        local_prep = dict(prep) if prep else {}
+        try:
+            with analytics_connection(points, samples) as conn:
+                if "load" in local_prep:
+                    local_prep["load"](conn, "datafusion")
+                got_df = leg._frame(cs.run(ctx, conn, "datafusion", local_prep))
+        except Exception as exc:
+            return None, [str(exc)]
+        return got_df, leg.compare_frames(got_df, got_duck, cs.key, cs.cols, cs.tol)
+
+    got = _duckdb_sql()
+    got_df, df_diff_sql = _datafusion_sql(got)
+    pan_diff = leg.compare_frames(got, want, cs.key, cs.cols, cs.tol)
+    diff = list(pan_diff)
+    if df_diff_sql:
+        diff.extend(f"DataFusion vs DuckDB: {m}" if got_df is not None else str(m) for m in df_diff_sql[:3])
+    return got, want, diff, got_df
 
 
 class AnalyticResult:
-    """SQL and pandas output of one query: ``.verdict`` (MATCH or MISMATCH), the two frames and ``.plot()``."""
+    """SQL, pandas and optional DataFusion outputs: ``.verdict``, frames and ``.plot()``."""
 
-    def __init__(self, analytic: Analytic, data: Data, sql: pd.DataFrame, pan: pd.DataFrame, diff: list[str]):
+    def __init__(
+        self,
+        analytic: Analytic,
+        data: Data,
+        sql: pd.DataFrame,
+        pan: pd.DataFrame,
+        diff: list[str],
+        datafusion: pd.DataFrame | None = None,
+    ):
         self.analytic, self.name, self.data = analytic, analytic.name, data
         self.sql, self.pandas, self.diff = sql, pan, diff
+        self.datafusion = datafusion
 
     @property
     def ok(self) -> bool:
@@ -240,7 +439,15 @@ def analytics_frame(names=None, data=None) -> pd.DataFrame:
     rows = []
     for n in (list(names) if names else analytics_names()):
         r = analytics(n).compare(data)
-        rows.append({"Query": n, "What it computes": r.analytic.description, "SQL rows": len(r.sql), "pandas rows": len(r.pandas), "Verdict": r.verdict})
+        df_rows = len(r.datafusion) if r.datafusion is not None else None
+        rows.append({
+            "Query": n,
+            "What it computes": r.analytic.description,
+            "SQL rows": len(r.sql),
+            "pandas rows": len(r.pandas),
+            "DataFusion rows": df_rows,
+            "Verdict": r.verdict,
+        })
     return pd.DataFrame(rows)
 
 
@@ -251,6 +458,33 @@ def analytics_scoreboard(names=None, data=None) -> None:
     df = analytics_frame(names, data)
     print(f"MATCH: {int((df['Verdict'] == 'MATCH').sum())}   MISMATCH: {int((df['Verdict'] == 'MISMATCH').sum())}   (total {len(df)} queries)")
     display(st_.base_style(df).map(st_.verdict_css, subset=["Verdict"]))
+
+
+def analytics_datafusion_coverage(data=None) -> dict:
+    """DataFusion analytics leg vs DuckDB on this dataset (``open-fdd[datafusion]`` required)."""
+    from open_fdd.notebook import datafusion as df
+
+    data = current(data)
+    names = analytics_names()
+    executed = match = errors = 0
+    if not df.available():
+        return {"installed": False, "queries": len(names), "executed": 0, "match_duckdb": 0, "errors": 0}
+    for n in names:
+        r = analytics(n).compare(data)
+        if r.datafusion is None:
+            errors += 1
+            continue
+        executed += 1
+        if not any(m.startswith("DataFusion") for m in r.diff):
+            match += 1
+    return {
+        "installed": True,
+        "queries": len(names),
+        "executed": executed,
+        "match_duckdb": match,
+        "errors": errors,
+        "expected_executed": len(names),
+    }
 
 
 def analytics_stress(equips: int = 2, days: int = 2) -> dict:
@@ -297,12 +531,36 @@ def _draw(res: AnalyticResult):
         else:
             s = pd.Series(pd.to_numeric(sql[spec["y"]], errors="coerce").to_numpy(), index=sql[spec["x"]].astype(str).to_numpy())
             p = pd.Series(pd.to_numeric(pan[spec["y"]], errors="coerce").to_numpy(), index=pan[spec["x"]].astype(str).to_numpy())
-        labels = list(dict.fromkeys(list(s.index) + list(p.index)))[:40]
-        i = np.arange(len(labels))
-        ax.bar(i - 0.2, [_num(s.get(k)) for k in labels], 0.4, color=st_.SQL, label="SQL")
-        ax.bar(i + 0.2, [_num(p.get(k)) for k in labels], 0.4, color=st_.PANDAS, label="pandas")
-        ax.set_xticks(i)
-        ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=7)
+        labels = list(dict.fromkeys(list(s.index) + list(p.index)))
+        if spec.get("horizontal"):
+            labels = sorted(labels, key=lambda k: max(_num(s.get(k)), _num(p.get(k))), reverse=True)[: spec.get("topn", 20)]
+            dfn = res.datafusion
+            dser = (
+                pd.Series(pd.to_numeric(dfn[spec["y"]], errors="coerce").to_numpy(), index=dfn[spec["x"]].astype(str).to_numpy())
+                if dfn is not None and len(dfn)
+                else None
+            )
+            y = np.arange(len(labels))
+            h = 0.25 if dser is not None else 0.4
+            ax.barh(y + h, [_num(s.get(k)) for k in labels], h, color=st_.SQL, label="SQL (DuckDB)")
+            ax.barh(y, [_num(p.get(k)) for k in labels], h, color=st_.PANDAS, label="pandas")
+            if dser is not None:
+                ax.barh(y - h, [_num(dser.get(k)) for k in labels], h, color=st_.DATAFUSION, label="DataFusion")
+            ax.set_yticks(y)
+            ax.set_yticklabels(labels, fontsize=8)
+            ax.invert_yaxis()
+        else:
+            labels = labels[:40]
+            i = np.arange(len(labels))
+            dfn = res.datafusion
+            w = 0.25 if dfn is not None and len(dfn) else 0.4
+            ax.bar(i - w, [_num(s.get(k)) for k in labels], w, color=st_.SQL, label="SQL (DuckDB)")
+            ax.bar(i, [_num(p.get(k)) for k in labels], w, color=st_.PANDAS, label="pandas")
+            if dfn is not None and len(dfn):
+                dser = pd.Series(pd.to_numeric(dfn[spec["y"]], errors="coerce").to_numpy(), index=dfn[spec["x"]].astype(str).to_numpy())
+                ax.bar(i + w, [_num(dser.get(k)) for k in labels], w, color=st_.DATAFUSION, label="DataFusion")
+            ax.set_xticks(i)
+            ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=7)
     elif kind in ("line", "scatter"):
         groups = (sql.groupby(spec["by"]).size().sort_values(ascending=False).index[: spec.get("ngroups", 3)] if "by" in spec else [None])
         for g in groups:
@@ -310,12 +568,20 @@ def _draw(res: AnalyticResult):
             pg = pan if g is None else pan[pan[spec["by"]] == g]
             sg, pg = sg.sort_values(spec["x"]), pg.sort_values(spec["x"])
             lab = "" if g is None else f" {g}"
+            dfg = res.datafusion if res.datafusion is not None and g is None else (
+                res.datafusion[res.datafusion[spec["by"]] == g] if res.datafusion is not None and "by" in spec and g is not None else None
+            )
             if kind == "line":
-                ax.plot(_x(sg, spec), sg[spec["y"]], "-", color=st_.SQL, lw=2, alpha=0.6, label="SQL" + lab)
+                ax.plot(_x(sg, spec), sg[spec["y"]], "-", color=st_.SQL, lw=2, alpha=0.6, label="SQL (DuckDB)" + lab)
                 ax.plot(_x(pg, spec), pg[spec["y"]], ":", lw=1.2, color=st_.PANDAS, label="pandas" + lab)
+                if dfg is not None and len(dfg):
+                    ax.plot(_x(dfg.sort_values(spec["x"]), spec), dfg[spec["y"]], "-.", color=st_.DATAFUSION, lw=1.4,
+                            alpha=0.75, label="DataFusion" + lab)
             else:
-                ax.scatter(_x(sg, spec), sg[spec["y"]], s=18, marker="o", alpha=0.5, label="SQL" + lab)
+                ax.scatter(_x(sg, spec), sg[spec["y"]], s=18, marker="o", alpha=0.5, label="SQL (DuckDB)" + lab)
                 ax.scatter(_x(pg, spec), pg[spec["y"]], s=8, marker="x", color=st_.PANDAS, linewidths=0.8, label="pandas" + lab)
+                if dfg is not None and len(dfg):
+                    ax.scatter(_x(dfg, spec), dfg[spec["y"]], s=10, marker=".", color=st_.DATAFUSION, label="DataFusion" + lab)
     elif kind == "band":
         t = pd.to_datetime(sql[spec["x"]], unit="ms", utc=True)
         tp = pd.to_datetime(pan[spec["x"]], unit="ms", utc=True)

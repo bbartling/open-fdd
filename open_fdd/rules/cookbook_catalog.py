@@ -71,6 +71,10 @@ def as_bool(s: pd.Series | None) -> pd.Series:
 
 
 def _sv_rate_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
+    if d.attrs.get("sensor_history"):
+        from open_fdd.rules.sensor_rate_portable import sv_rate_portable_compute
+
+        return sv_rate_portable_compute(d, p, poll)
     from open_fdd.rules.sensor_rate import sv_rate_compute
 
     return sv_rate_compute(d, p, poll)

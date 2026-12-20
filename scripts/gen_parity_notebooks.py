@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-"""Build the parity notebooks (pandas vs SQL, with plots): one per fault-rule family plus one for the analytics queries.
+"""Build the parity notebooks (SQL, DataFusion, and pandas side by side, with plots).
 
-    python scripts/gen_parity_notebooks.py                       # build + execute everything into build/notebooks (git-ignored)
-    python scripts/gen_parity_notebooks.py --only vav            # one family notebook (see FAMILIES), or `analytics`, or `all`
-    python scripts/gen_parity_notebooks.py --no-execute          # cells only, no outputs
-    python scripts/gen_parity_notebooks.py --out /tmp/nb --jobs 3
+    python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3   # per-release regen (execute + commit)
+    python scripts/gen_parity_notebooks.py --only vav
+    python scripts/gen_parity_notebooks.py --no-execute
 
-Each notebook is short and self-contained: a ``%pip install "open-fdd[notebook]>=4.6.1"`` cell (skipped when this script executes against the checkout), ``from open_fdd import notebook as nb``, then per
-rule the math, the SQL, the pandas twin, ``r.compare(data)``, the plot and the verdict, all from the package API
-(``open_fdd/notebook/``). No repo path, no ``sys.path`` edit: a notebook runs on Kaggle, Colab or any environment with the package.
-The text of each rule (description, equation, symbols, SQL gating) is in ``open_fdd/notebook/rule_math*.py``; the defaults and
-units in the symbol lists are read from the tuning catalog. The generator's self-checks (``self_checks``) stop it when a gating text
-disagrees with the SQL, a pack rule is in no family or in two, a symbol names an unknown tuning parameter, an ``unused(...)`` note names a key the SQL reads, or an analytics query
-has no twin or plot. With ``--only all`` (the default) an index ``README.md`` is written next to the notebooks. Needs the
-``notebook`` extra (pandas, duckdb, matplotlib, IPython), nbformat, nbconvert and ipykernel. ``.github/workflows/parity-notebooks.yml``
-publishes the notebooks to the ``notebooks`` branch; ``tests/test_notebooks.py`` builds them without executing on every PR.
+Each notebook installs ``open-fdd[notebook]``, uses ``from open_fdd import notebook as nb``, and shows every rule's description,
+equation, **SQL**, **DataFusion**, and **pandas** in markdown fenced blocks (inline pandas; SQL fragments and shared helpers in
+appendices), then parity ``compare`` and ``plot``. Committed copies live under ``examples/notebooks/``; ``tests/test_notebooks.py``
+checks drift and master-only GitHub links. Full execute also runs in ``.github/workflows/parity-notebooks.yml``.
 """
 from __future__ import annotations
 
@@ -35,15 +29,35 @@ import nbformat  # noqa: E402
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook  # noqa: E402
 
 SEED, EQUIPS, DAYS, PROFILE = 0, 4, 7, "inject"
-PUBLISHED = "https://github.com/bbartling/open-fdd/blob/notebooks/"
 VERDICTS = ["MATCH", "KNOWN DIFFERENCE", "MISMATCH", "SQL ONLY", "NO FAULT", "PANDAS ERROR", "SQL ERROR", "NOT COMPARED"]
 OK_VERDICTS = {"MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY"}      # any other verdict fails the build
-INSTALL_NOTE = (
-    "**Install.** Version **4.6.1** of `open-fdd[notebook]` ships with this Open-FDD release (PyPI pin below). "
-    "Until that version is on PyPI, use a checkout of this repository instead: `pip install -e \".[notebook]\"` "
-    "and skip the `%pip` cell."
-)
-INSTALL = '%pip install -q "open-fdd[notebook]>=4.6.1"\n'
+STAMP = ""
+
+
+def _pypi_pin() -> str:
+    from open_fdd.version import package_version
+
+    return package_version()
+
+
+def install_note() -> str:
+    pin = _pypi_pin()
+    return (
+        f"**Install (before the check cell).** This release candidate needs **open-fdd {pin}** built from the matching "
+        f"checkout or a local wheel — the PyPI `4.6.1` wheel does not ship `notebook.datafusion_coverage`.\n\n"
+        f"From the repo root: `pip install -e \".[notebook,datafusion]\"` or "
+        f"`pip install ./dist/open_fdd-{pin}-py3-none-any.whl[notebook,datafusion]` after `python -m build`.\n\n"
+        f"The code cell below only **checks** the runtime; it does not download from PyPI. Switch to a `%pip` pin once a "
+        f"compatible wheel is published."
+    )
+
+
+def install_cell() -> str:
+    return (
+        "from open_fdd.notebook.bootstrap import ensure_notebook_runtime\n"
+        "ensure_notebook_runtime()      # raises with install instructions when the build is wrong\n"
+    )
+
 
 # ----------------------------------------------------------------------------------------------------------------------
 # families: rule id -> notebook. EXACT wins over PREFIX; a rule that matches neither stops the generator.
@@ -139,7 +153,6 @@ def fname(slug: str) -> str:
 
 ANALYTICS_FILE = "analytics_sql_vs_pandas.ipynb"
 
-
 # ----------------------------------------------------------------------------------------------------------------------
 # markdown pieces
 # ----------------------------------------------------------------------------------------------------------------------
@@ -163,6 +176,10 @@ _FAULT_EXPANDED_APPENDIX = (
     "))\n"
 )
 def _analytics_expanded_appendix(name: str) -> str:
+    from open_fdd.notebook import source_blocks as sb
+
+    if sb.analytics_authored_inline(name):
+        return ""
     return (
         "import html\n"
         "from importlib.resources import files\n"
@@ -178,10 +195,13 @@ def _analytics_expanded_appendix(name: str) -> str:
 HOW_TO_READ = (
     "**Verdicts.** `MATCH`: fault hours agree within 1e-6 h on every equipment. `KNOWN DIFFERENCE`: listed in `open_fdd/data/parity_known_differences.json` "
     "with a reason. `MISMATCH`: not listed (a bug). `SQL ONLY`: no pandas twin. `NO FAULT`: both agree and nothing fired on this dataset.\n\n"
-    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults, a two-column **SQL algorithm view** "
-    "(for most rules, SQL expanded inline with tuning defaults as named literals; ECON-1, FC7, and CHW-1 show short authored SQL with ``{{> }}`` includes beside the inline pandas twin). After the plot, a collapsed **Expanded SQL** appendix shows the engine SQL. The comparison (verdict and fault time; engines run expanded pack SQL) "
-    "and a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days) so every rule fires and lanes draw. The plot shows the episode table, an overview of the whole dataset and a zoom on the longest episode: "
-    "panels show the rule's inputs in SI, then the pandas lane (blue) and the SQL lane (red), 1 = fault; the light red band marks the episode. All times are UTC.\n\n"
+    "**Each rule** has the same parts: what the fault means, the condition as an equation with its symbols and SI defaults. Textbook pilots (ECON-1, FC7, CHW-1) "
+    "use a two-column **SQL algorithm view**: short authored SQL with ``{{> }}`` includes beside the inline pandas twin, then a collapsed **Expanded SQL** appendix. "
+    "Other rules show **SQL** (full authored template when the textbook manifest marks the rule compliant; otherwise a rollout note), **DataFusion**, and **pandas**, "
+    "then a collapsed **Expanded SQL** appendix with pack SQL for execution. "
+    "The **parity run** compares pandas, DuckDB SQL, and DataFusion when ``open-fdd[datafusion]`` is installed; a passing verdict requires all installed legs to agree. "
+    "Each rule ends with a plot saved as ``image/png``. Data use the ``inject`` profile (4 equipment, 7 days). The plot shows inputs in SI, then fault lanes "
+    "(pandas blue, DuckDB red, DataFusion green when installed). All times are UTC.\n\n"
     "**Terms.** *Role*: the meaning of a data point (for example `discharge_air_temperature`), so a rule never depends on a point name. "
     "*Run proof*: evidence that the equipment is really running (a status point, else a command or current); a rule that uses it ignores off time. "
     "*Startup holdoff*: samples right after a start are skipped while the equipment settles. *Confirmation*: how long a condition must hold before it is reported. "
@@ -192,16 +212,40 @@ HOW_TO_READ = (
     "CW: condenser water. OA: outdoor air. SAT: supply air temperature. SP: setpoint. DX: direct expansion (refrigerant) cooling. "
     "VFD: variable frequency drive. RH: relative humidity. CO2: carbon dioxide. BAS: building automation system. FDD: fault detection and diagnostics.")
 
-STAMP = ""   # set by --stamp: "<ref> @ <sha>, built <date> UTC"; shown at the top of every notebook and the index
-
 
 def stamp_line() -> str:
-    return f"\n\n<sub>Revision: {STAMP}.</sub>" if STAMP else ""
+    return f"\n\n<sub>Package: {STAMP}.</sub>" if STAMP else ""
+
+
+def default_stamp() -> str:
+    from open_fdd.version import app_version, package_version
+
+    app = app_version()
+    return f"open-fdd {package_version()}" + (f" · NF app {app}" if app else "")
 
 
 def _meta():
     return {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
             "language_info": {"name": "python"}}
+
+
+def notebook_nav(*, current_slug: str | None = None, analytics: bool = False) -> str:
+    """Cross-links between the index README, fault-family notebooks, and analytics."""
+    parts = ["[Index](README.md)"]
+    for slug, (title, _) in FAMILIES.items():
+        if slug == current_slug:
+            parts.append(f"**{title}**")
+        else:
+            parts.append(f"[{title}]({fname(slug)})")
+    if analytics:
+        parts.append(f"**Analytics**")
+    else:
+        parts.append(f"[Analytics]({ANALYTICS_FILE})")
+    return " · ".join(parts)
+
+
+def fenced(lang: str, body: str) -> str:
+    return f"```{lang}\n{body.rstrip()}\n```"
 
 
 def head_md(rule) -> str:
@@ -216,63 +260,146 @@ def head_md(rule) -> str:
     return f"### {rule.id} · {rule.title}\n\n{rule.why}\n\n<sub>Equipment: {kinds}. {reads}.</sub>"
 
 
+def rule_section_cells(rule, shared_pandas: set[str]):
+    from open_fdd.notebook import source_blocks as sb
+    from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+    cells = [
+        new_markdown_cell(head_md(rule)),
+        new_markdown_cell(rule.math.markdown()),
+        new_markdown_cell(sb.sql_section_markdown(rule.id, appendix_anchor=anchor(f"authored-{rule.id}"))),
+        new_markdown_cell(sb.datafusion_section_markdown(rule.id, appendix_anchor=anchor(f"df-{rule.id}"))),
+    ]
+    py, refs = sb.pandas_notebook_block(rule.id)
+    shared_pandas.update(refs)
+    if py:
+        cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py)))
+    else:
+        if rule.id in METRIC_RULE_IDS:
+            cells.append(new_markdown_cell("#### pandas\n\n" + fenced("python", py or "# metric twin (see open_fdd.notebook.metric_twins)")))
+        else:
+            cells.append(new_markdown_cell("#### pandas\n\n*SQL only — no pandas twin.*"))
+    run_cell = (
+        f'r = nb.rule("{rule.id}")\n'
+        "from IPython.display import display\n"
+        "res = r.compare(data)      # DuckDB + pandas (+ DataFusion when installed)\n"
+        "display(res)\n"
+    )
+    if rule.id in METRIC_RULE_IDS:
+        run_cell += "# metric rule: parity is on numeric outputs, not fault lanes\n"
+    else:
+        run_cell += "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)\n"
+    run_cell += _FAULT_EXPANDED_APPENDIX
+    cells.append(new_code_cell(run_cell))
+    return cells
+
+
+def appendix_cells(rule_ids: list[str], shared_pandas: set[str]):
+    from open_fdd.notebook import source_blocks as sb
+
+    cells = []
+    frag_names = sb.collect_fragment_names(rule_ids)
+    if frag_names:
+        links = " · ".join(f"[{n}](#{anchor(n)})" for n in frag_names)
+        cells.append(new_markdown_cell(f"## SQL fragments\n\nNamed bodies included from the rules above. {links}"))
+        for name in frag_names:
+            cells.append(new_markdown_cell(f"### {name}\n\n" + fenced("sql", sb.fragment_block(name))))
+    appendix = sb.pandas_appendix_blocks(shared_pandas)
+    if appendix:
+        links = " · ".join(f"[{n}](#{anchor(n)})" for n, _ in appendix)
+        cells.append(new_markdown_cell(f"## Shared pandas helpers\n\n{links}"))
+        for name, src in appendix:
+            cells.append(new_markdown_cell(f"### {name}\n\n" + fenced("python", src)))
+    df_appendix = sb.collect_datafusion_appendix(rule_ids)
+    if df_appendix:
+        links = " · ".join(f"[{rid}](#{anchor('df-' + rid)})" for rid, _ in df_appendix)
+        cells.append(new_markdown_cell(f"## DataFusion appendix\n\nFull DataFusion-prepared pack SQL for truncated blocks above. {links}"))
+        for rid, src in df_appendix:
+            cells.append(new_markdown_cell(f"### df-{rid}\n\n" + fenced("sql", src)))
+    return cells
+
+
 def fault_notebook(slug, ids):
     from open_fdd import notebook as nb
+    from open_fdd.notebook import source_blocks as sb
 
     title, blurb = FAMILIES[slug]
     rules = [nb.rule(r) for r in ids]
-    toc = " · ".join(f"[{r.id}](#{anchor(f'{r.id} · {r.title}')})" for r in rules)
+    toc_rules = " · ".join(f"[{r.id}](#{anchor(f'{r.id} · {r.title}')})" for r in rules)
+    extra = (
+        "[SQL fragments](#sql-fragments) · [Shared pandas helpers](#shared-pandas-helpers) · "
+        "[DataFusion appendix](#datafusion-appendix)"
+    )
     cells = [
-        new_markdown_cell(f"# {title}: SQL vs pandas\n\n{blurb} {len(ids)} rules. Each one runs as SQL (DuckDB, the same text Timescale runs) and as pandas "
-                          f"on the same deterministic synthetic SI data, and the two answers are compared.{stamp_line()}\n\n"
-                          f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [How to read a rule](#how-to-read-a-rule) · {toc}"),
-        new_markdown_cell(INSTALL_NOTE),
-        new_code_cell(INSTALL),
+        new_markdown_cell(
+            f"# {title}: SQL, DataFusion, and pandas\n\n{notebook_nav(current_slug=slug)}\n\n{blurb} {len(ids)} rules. Each one shows authored SQL, "
+            f"the DataFusion-prepared pack SQL, and the inlined pandas twin, then runs pandas, DuckDB, and DataFusion (when installed) on the same deterministic "
+            f"synthetic SI data.{stamp_line()}\n\n"
+            f"## Contents\n\n[Setup](#setup) · [Scoreboard](#scoreboard) · [DataFusion coverage](#datafusion-coverage) · [How to read a rule](#how-to-read-a-rule) · {toc_rules} · {extra}"
+        ),
+        new_markdown_cell(install_note()),
+        new_code_cell(install_cell()),
         new_markdown_cell("## Setup\n\n`open_fdd.notebook` loads the SQL pack, the rule text and the pandas rules from the installed package. "
                           "`nb.dataset` generates the data: the same arguments always give the same data."),
         new_code_cell(
-            f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
+            f"from open_fdd import notebook as nb\nfrom IPython.display import display, HTML\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
-        new_markdown_cell("## Scoreboard\n\nFault time is summed over the equipment; the difference is pandas minus SQL."),
+        new_markdown_cell(sb.datafusion_preparation_markdown(ids[0])),
+        new_markdown_cell(
+            "## Scoreboard\n\n"
+            "Fault rules: hours summed over equipment. Metric / utility rules: **mean** for zone temperature and comfort %, "
+            "**sum** for hour totals; see per-equipment tables on each rule."
+        ),
         new_code_cell(f"nb.scoreboard({ids!r}, data)"),
+        new_markdown_cell("## DataFusion coverage\n\nRules executed on DataFusion and whose fault hours match DuckDB (requires ``open-fdd[datafusion]``)."),
+        new_code_cell("nb.datafusion_coverage(data)"),
         new_markdown_cell("## How to read a rule\n\n" + HOW_TO_READ),
         new_markdown_cell("## Rules"),
     ]
+    shared_pandas: set[str] = set()
     for r in rules:
-        cells.append(new_markdown_cell(head_md(r)))
-        appendix = _FAULT_EXPANDED_APPENDIX if r.id in TEXTBOOK_FAULT_RULES else ""
-        cells.append(new_code_cell(
-            f'r = nb.rule("{r.id}")\n'
-            "from IPython.display import display, HTML\n"
-            "display(r.math)\n"
-            "r.side_by_side()      # short authored SQL + inline pandas twin\n"
-            "res = r.compare(data)      # engines run expanded SQL\n"
-            "display(res)\n"
-            "res.plot()      # signals and SQL/pandas fault lanes (saved as image/png when executed)\n"
-            f"{appendix}"
-        ))
+        if r.id in TEXTBOOK_FAULT_RULES:
+            cells.append(new_markdown_cell(head_md(r)))
+            cells.append(new_code_cell(
+                f'r = nb.rule("{r.id}")\n'
+                "from IPython.display import display, HTML\n"
+                "display(r.math)\n"
+                "r.side_by_side()      # short authored SQL + inline pandas twin\n"
+                "res = r.compare(data)      # DuckDB + pandas (+ DataFusion when installed)\n"
+                "display(res)\n"
+                "res.plot()      # signals and fault lanes (saved as image/png when executed)\n"
+                f"{_FAULT_EXPANDED_APPENDIX}"
+            ))
+        else:
+            cells.extend(rule_section_cells(r, shared_pandas))
+    cells.extend(appendix_cells(ids, shared_pandas))
     return new_notebook(cells=cells, metadata=_meta())
 
 
 def analytics_notebook():
     from open_fdd import notebook as nb
+    from open_fdd.notebook.analytics import validate_analytics_notebook_inline_sources
+    from open_fdd.notebook import source_blocks as sb
 
+    validate_analytics_notebook_inline_sources()
     names = nb.analytics_names()
     toc = " · ".join(f"[{n}](#{anchor(n)})" for n in names)
     cells = [
         new_markdown_cell(
-            "# Analytics queries: SQL vs pandas\n\n"
+            "# Analytics queries: SQL, DataFusion, and pandas\n\n"
+            f"{notebook_nav(analytics=True)}\n\n"
             "The analytics behind the NF app's charts (box plots, zone band, economizer, motor run hours, ...) are SQL queries, each with a pandas "
-            f"twin in `open_fdd.analytics`. CI proves that both return the same answer. This notebook runs both on the same deterministic synthetic data for all {len(names)} "
-            "queries and shows the SQL output next to the pandas output.\n\n"
-            "**How to read a query.** A short description, the SQL and the pandas twin, then a verdict badge with the comparison note and one figure or "
+            f"twin in `open_fdd.analytics`. Nightly CI (`open_fdd.parity.analytics_leg`) proves DuckDB SQL and pandas match (PostgreSQL when configured). "
+            f"This notebook compares DuckDB SQL, pandas, and DataFusion (when installed) on all {len(names)} queries.\n\n"
+            "**How to read a query.** A short description, **SQL**, **DataFusion**, and **pandas**, then a verdict badge with the comparison note and one figure or "
             "table: SQL is red, pandas is blue (dotted line or x), so a match shows the two drawn on top of each other. All times are UTC. "
             "Units are SI (degC, K for differences, percent, hours); legacy API names ending in `_f` carry SI values. "
             "Compare: the same rows by key and the same values within the tolerance of the parity tests." + stamp_line() +
-            f"\n\n## Contents\n\n[Setup](#setup) · [Stress verdict](#stress-verdict) · [Scoreboard](#scoreboard) · {toc}"),
-        new_markdown_cell(INSTALL_NOTE),
-        new_code_cell(INSTALL),
+            f"\n\n## Contents\n\n[Setup](#setup) · [Stress verdict](#stress-verdict) · [Scoreboard](#scoreboard) · {toc}"
+        ),
+        new_markdown_cell(install_note()),
+        new_code_cell(install_cell()),
         new_markdown_cell("## Setup\n\n`nb.dataset` generates deterministic synthetic SI data; the queries read it as the NF app's core tables "
                           "(`fdd.point`, `fdd.input_sample`) on in-process DuckDB."),
         new_code_cell(
@@ -280,23 +407,45 @@ def analytics_notebook():
             f"from open_fdd import notebook as nb\n%matplotlib inline\n\n"
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})   # inject: every rule fires for plots\ndata"
         ),
-        new_markdown_cell("## Stress verdict\n\nThe nightly run (`tests/parity/stress.py --analytics`) repeats every query on the generated parity dataset at 4 and 8 "
+        new_markdown_cell("## Stress verdict\n\nThe nightly analytics leg (`open_fdd.parity.analytics_leg`) repeats every query on the generated parity dataset at 4 and 8 "
                           "equipment, 3 and 7 days, on DuckDB and PostgreSQL. Here the same leg runs at a small size on DuckDB: a verdict and the SQL time per query."),
         new_code_cell("rep = nb.analytics_stress(equips=2, days=2)"),
         new_markdown_cell("## Scoreboard\n\nOne row per query: rows returned by each side and the verdict."),
         new_code_cell("nb.analytics_scoreboard(data=data)"),
         new_markdown_cell("## Queries"),
     ]
+    _PANDAS_INLINE_MAX = 55
+    from open_fdd.notebook.analytics import ANALYTICS_NOTEBOOK_INLINE, analytics_notebook_pandas_markdown
+
+    def _pandas_section(name: str, q) -> tuple[list, str]:
+        if name in ANALYTICS_NOTEBOOK_INLINE:
+            py = sb.sanitize_shown_source(analytics_notebook_pandas_markdown(name))
+            return [new_markdown_cell("#### pandas\n\n" + fenced("python", py))], ""
+        py = sb.sanitize_shown_source(str(q.pandas_source))
+        lines = py.count("\n") + 1 if py.strip() else 0
+        appendix = ""
+        if lines > _PANDAS_INLINE_MAX:
+            appendix = f'nb.show_pandas_twin_appendix("{name}")\n'
+        return [new_markdown_cell("#### pandas\n\n" + fenced("python", py))], appendix
+
     for name in names:
         q = nb.analytics(name)
         cells.append(new_markdown_cell(f"### {name}\n\n{q.description}."))
-        cells.append(new_code_cell(f'q = nb.analytics("{name}")\nq.sql      # a template: the {{...}} placeholders are filled by the render_* function in open_fdd.analytics'))
-        cells.append(new_code_cell(f"q.pandas_source      # the pandas twin, {q.pandas_name}"))
-        cells.append(new_code_cell("res = q.compare(data)      # SQL (DuckDB) and pandas on the same data\nres                       # the verdict"))
-        plot_cell = "res.plot()"
-        if name in TEXTBOOK_ANALYTICS:
-            plot_cell += "\n" + _analytics_expanded_appendix(name)
+        cells.append(new_markdown_cell(sb.analytics_sql_section_markdown(name)))
+        cells.append(new_markdown_cell(sb.analytics_datafusion_section_markdown(name)))
+        py_cells, py_appendix = _pandas_section(name, q)
+        cells.extend(py_cells)
+        cells.append(new_code_cell(f'q = nb.analytics("{name}")\nres = q.compare(data)      # DuckDB SQL, pandas, and DataFusion when installed\nres'))
+        plot_cell = "res.plot()\n" + _analytics_expanded_appendix(name) + py_appendix
         cells.append(new_code_cell(plot_cell))
+    from open_fdd.notebook.analytics import analytics_notebook_pandas_appendices
+
+    appendices = analytics_notebook_pandas_appendices()
+    if appendices:
+        links = " · ".join(f"[{title}](#{anchor(title)})" for title, _ in appendices)
+        cells.append(new_markdown_cell(f"## Shared pandas appendices\n\nFull function twins referenced above. {links}"))
+        for title, src in appendices:
+            cells.append(new_markdown_cell(f"### {title}\n\n" + fenced("python", sb.sanitize_shown_source(src))))
     cells += [new_markdown_cell("## Summary"),
               new_code_cell("results = {n: nb.analytics(n).compare(data).ok for n in nb.analytics_names()}\n"
                             "print(sum(results.values()), \"of\", len(results), \"queries MATCH\")\n"
@@ -314,19 +463,35 @@ def build_all(only: str = "all") -> list[tuple[str, object]]:
     return builds
 
 
+def notebook_cell_sources(nb) -> str:
+    """Normalized markdown+code sources for drift checks (outputs and execution counts ignored)."""
+    parts = []
+    for cell in nb.cells:
+        if cell.cell_type in ("markdown", "code"):
+            parts.append(cell.source.replace("\r\n", "\n").rstrip())
+    return "\n\n---\n\n".join(parts) + "\n"
+
+
+_GH_OPENFDD_REF = re.compile(r"https://github\.com/bbartling/open-fdd/(?:blob|tree)/([^/\s#\)\"']+)", re.I)
+_LEGACY_FORBIDDEN = re.compile(r"blob/notebooks|github\.com/[^/]+/[^/]+/pull/|github\.com/[^/]+/[^/]+/commit/", re.I)
+
+
+def find_forbidden_links(text: str) -> list[str]:
+    """PR/commit/notebooks-branch links and any github.com/bbartling/open-fdd URL not on ``master``."""
+    hits: list[str] = []
+    if _LEGACY_FORBIDDEN.search(text):
+        hits.extend(_LEGACY_FORBIDDEN.findall(text))
+    for m in _GH_OPENFDD_REF.finditer(text):
+        if m.group(1).lower() != "master":
+            hits.append(m.group(0))
+    return hits
+
+
 def execute(nb, timeout: int, cwd: Path):
-    """Run the cells in a kernel. The install cell is not run: the kernel already runs this checkout (PYTHONPATH), and a pip
-    install of the released package must not replace it. Its text stays in the written notebook."""
+    """Run the cells in a kernel (install cell is the committed capability check; wheel installed before execute)."""
     from nbconvert.preprocessors import ExecutePreprocessor
 
-    skipped = [(c, c.source) for c in nb.cells if c.cell_type == "code" and c.source.lstrip().startswith("%pip")]
-    for c, _ in skipped:
-        c.source = "pass   # the generator builds against this checkout; the published install cell is not run here"
-    try:
-        ExecutePreprocessor(timeout=timeout, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(cwd)}})
-    finally:
-        for c, src in skipped:
-            c.source = src
+    ExecutePreprocessor(timeout=timeout, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(cwd)}})
     return nb
 
 
@@ -341,39 +506,41 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
             counts = " · ".join(f"{label(v)} {c[v]}" for v in VERDICTS if c[v])
         else:
             counts = "not executed"
-        rows.append(f"| [{title}]({PUBLISHED}{fname(slug)}) | {len(fam[slug])} | {counts} | {blurb} |")
-    rows.append(f"| [Analytics queries]({PUBLISHED}{ANALYTICS_FILE}) | {n_analytics} | each query shows its own verdict | "
+        rows.append(f"| [{title}]({fname(slug)}) | {len(fam[slug])} | {counts} | {blurb} |")
+    rows.append(f"| [Analytics queries]({ANALYTICS_FILE}) | {n_analytics} | each query shows its own verdict | "
                 "The SQL analytics of the charts (box plots, zone band, economizer, run hours, anomaly screen) against their pandas twins. |")
     tot = Counter(verdicts.values()) if verdicts else Counter()
     totals = (f"All {sum(tot.values())} fault rules: " + " · ".join(f"{label(v)} {tot[v]}" for v in VERDICTS if tot[v]) + ".\n\n") if verdicts else ""
+    pin = _pypi_pin()
     text = (
         "# Open-FDD parity notebooks\n\n"
-        "The SQL rule pack and the pandas rules return the same answer on the same synthetic SI data. One notebook per rule family, plus one for the analytics. "
-        "Each rule shows what the fault means, its equation, the SQL, the pandas code and a plot of both results.\n\n"
-        "Every notebook installs the package (`pip install \"open-fdd[notebook]>=4.6.1\"`; until that PyPI release, use `pip install -e \".[notebook]\"` from a checkout) "
-        "and uses only `from open_fdd import notebook as nb`: "
-        "it runs on Kaggle, Colab or a laptop without a checkout.\n\n"
+        "The SQL rule pack, DataFusion parity SQL, and the pandas rules are shown side by side on the same synthetic SI data. "
+        "One notebook per rule family, plus one for analytics. Each rule shows what the fault means, its equation, authored SQL, "
+        "DataFusion-prepared SQL, inlined pandas, and a plot of the DuckDB SQL vs pandas verdict.\n\n"
+        f"Install **open-fdd {pin}** from a matching checkout (`pip install -e \".[notebook,datafusion]\"`) or local wheel, then run the "
+        "capability check cell in each notebook. PyPI pin returns when a compatible wheel ships.\n\n"
         "| Notebook | Rules | Verdicts | What it covers |\n|---|---|---|---|\n" + "\n".join(rows) + "\n\n" + totals +
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "
         "`SQL only`: no pandas twin. `No fault`: both agree and nothing fired on the test data.\n\n"
-        "Rebuilt by the workflow `parity-notebooks.yml` (`scripts/gen_parity_notebooks.py`) on every push to `master` or `release/**` that changes the rules, "
-        "the parity code or the notebook code, and on every `v*` tag; this branch is rewritten on every run." + stamp_line() + "\n")
+        "Regenerate (per release): `python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3`. "
+        "CI runs `tests/test_notebooks.py` on every PR that touches the generator or committed notebooks." + stamp_line() + "\n"
+    )
     (out / "README.md").write_text(text, encoding="utf-8")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--out", default=str(ROOT / "build" / "notebooks"), help="output directory (default build/notebooks, git-ignored)")
+    ap.add_argument("--out", default=str(ROOT / "examples" / "notebooks"), help="output directory (default examples/notebooks)")
     ap.add_argument("--no-execute", action="store_true", help="write the cells only, without running them")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds allowed per cell")
     ap.add_argument("--only", default="all", help="one family slug (" + ", ".join(FAMILIES) + "), `analytics`, or `all` (default)")
-    ap.add_argument("--stamp", default="", help="revision text shown at the top of each notebook and the index")
+    ap.add_argument("--stamp", default="", help="package stamp shown in notebooks (default: open-fdd version from pyproject)")
     ap.add_argument("--jobs", type=int, default=1, help="notebooks executed in parallel")
     args = ap.parse_args()
     if args.only not in (*FAMILIES, "analytics", "all"):
         ap.error(f"--only: one of {', '.join(FAMILIES)}, analytics, all")
     global STAMP
-    STAMP = args.stamp
+    STAMP = args.stamp or default_stamp()
     os.environ["MPLBACKEND"] = "module://matplotlib_inline.backend_inline" if not args.no_execute else "Agg"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -383,7 +550,9 @@ def main() -> int:
 
     verdicts = {}
     if not args.no_execute:
-        os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH", "")) if p)   # the kernels run this checkout
+        import subprocess as sp
+
+        sp.check_call([sys.executable, "-m", "pip", "install", "-q", "-e", f"{ROOT}[notebook,datafusion]"])
         if args.only == "all":
             from open_fdd import notebook as nb
 
@@ -395,8 +564,11 @@ def main() -> int:
     def finish(item):
         name, notebook = item
         t = time.time()
+        sources = [c.source for c in notebook.cells]
         if not args.no_execute:
             execute(notebook, args.timeout, out)
+            for cell, src in zip(notebook.cells, sources, strict=True):
+                cell.source = src
         nbformat.validate(notebook)
         nbformat.write(notebook, out / name)
         print(f"{name}: {len(notebook.cells)} cells, {(out / name).stat().st_size / 1e6:.2f} MB, {time.time() - t:.0f} s", flush=True)

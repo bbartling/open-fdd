@@ -6,6 +6,7 @@ import pandas as pd
 
 PANDAS = "#3b6ea8"    # pandas lane and bars
 SQL = "#d9552b"       # SQL lane and bars
+DATAFUSION = "#2a9d6f"  # DataFusion lane and bars
 BAND = "#f4b8b0"      # shaded fault episode
 INK = "#2b2b2b"
 MUTED = "#8a8f98"

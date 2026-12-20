@@ -26,6 +26,7 @@ from open_fdd.analytics.sql_anomaly import (
 TS_MS = {
     "sqlite": "s.ts",
     "duckdb": "epoch_ms(s.ts)",
+    "datafusion": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
     "postgres": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
     "timescale": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
     "datafusion": "CAST(ROUND(EXTRACT(EPOCH FROM s.ts) * 1000) AS BIGINT)",

@@ -92,7 +92,8 @@ def load_zone_band_relation(conn: Any, engine: str, samples: Iterable[tuple] | p
     normalize_engine(engine)
     df = _clean(samples)
     conn.execute("DROP TABLE IF EXISTS zb_sample")
-    conn.execute("CREATE TEMP TABLE zb_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)")
+    kind = "TABLE" if engine == "datafusion" else "TEMP TABLE"
+    conn.execute(f"CREATE {kind} zb_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)")
     rows = [(str(z), int(a), float(v)) for z, a, v in df.itertuples(index=False)]
     if rows:
         conn.executemany("INSERT INTO zb_sample VALUES (?, ?, ?)", rows)

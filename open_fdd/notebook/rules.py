@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+from functools import lru_cache
 
 import matplotlib as mpl
 import pandas as pd
@@ -43,6 +44,59 @@ def _dur(h) -> str:
 
 def _delta(p, q) -> str:
     return "n/a" if p is None or q is None else fmt_delta(p - q)
+
+
+def _fmt_metric_field(key: str, val) -> str:
+    if val is None:
+        return "n/a"
+    if key == "comfort_pct":
+        return f"{float(val):.1f}"
+    if key.endswith("_temp"):
+        return f"{float(val):.2f}"
+    if "hours" in key or key == "fault_hours":
+        return fmt_duration(float(val))
+    return str(val)
+
+
+def _metric_tolerance_label(key: str) -> str:
+    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL, METRIC_FIELD_UNITS
+
+    tol = METRIC_ABS_TOL.get(key)
+    if tol is None:
+        return ""
+    unit = METRIC_FIELD_UNITS.get(key, "")
+    if key == "comfort_pct":
+        return f"±{tol} pp"
+    if key.endswith("_temp"):
+        return f"±{tol} °C"
+    if "hours" in key or key == "fault_hours":
+        return f"±{tol} h"
+    return f"±{tol}"
+
+
+def _metric_field_delta(key: str, a, b) -> str:
+    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
+
+    if a is None and b is None:
+        return "—"
+    if a is None or b is None:
+        return "missing"
+    d = float(a) - float(b)
+    if key == "comfort_pct":
+        sign = "+" if d >= 0 else "−"
+        body = f"{sign}{abs(d):.2f} pp"
+    elif key.endswith("_temp"):
+        sign = "+" if d >= 0 else "−"
+        body = f"{sign}{abs(d):.2f} °C"
+    elif "hours" in key or key == "fault_hours":
+        return fmt_delta(d)
+    else:
+        sign = "+" if d >= 0 else "−"
+        body = f"{sign}{abs(d):.4g}"
+    tol = METRIC_ABS_TOL.get(key)
+    if tol is not None and abs(d) <= tol:
+        return f"{body} (within tol)"
+    return body
 
 
 class Rule:
@@ -140,6 +194,17 @@ class Rule:
             return None
         return Source(inspect.getsource(fn), "python")
 
+    @property
+    def inline_pandas_source(self) -> Source | None:
+        """Notebook display: real helpers inlined via ``pandas_notebook_block`` (textbook pilots)."""
+        from open_fdd.notebook import source_blocks as sb
+
+        if self.id in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+            block, _ = sb.pandas_notebook_block(self.id)
+            if block:
+                return Source(block, "python")
+        return self.pandas_source
+
     def side_by_side(self) -> None:
         """SQL algorithm view and the pandas twin in a two-column layout (IPython / Jupyter)."""
         from importlib.metadata import PackageNotFoundError, version
@@ -151,7 +216,7 @@ class Rule:
         except PackageNotFoundError:
             pkg = "editable"
         sql = str(self.algorithm_sql).rstrip()
-        py = str(self.pandas_source).rstrip() if self.pandas_source else None
+        py = str(self.inline_pandas_source).rstrip() if self.inline_pandas_source else None
         esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;")
         py_block = (
             f'<pre style="margin:0;font-size:11px;white-space:pre-wrap">{esc(py)}</pre>'
@@ -187,7 +252,7 @@ class Rule:
 
     # ---------------------------------------------------------------- compare
     def compare(self, data=None, tuning: dict | None = None) -> "Result":
-        """Run the SQL (DuckDB) and the pandas twin on ``data`` (default: the latest ``dataset(...)``) and compare them."""
+        """Run DuckDB SQL, DataFusion (when installed), and the pandas twin on ``data`` and compare fault hours."""
         data = current(data)
         tuning = tuning if tuning is not None else self.tuning
         return Result(self, data, data.evaluate(self.id, tuning), dict(tuning) if tuning else None)
@@ -204,7 +269,7 @@ class Result:
         self.tuning = tuning
 
     def __repr__(self) -> str:
-        p, q = self.totals
+        p, q = self.totals[0], self.totals[1]
         return f"Result({self.rule_id}: {self.verdict}, pandas {_dur(p)}, SQL {_dur(q)})"
 
     @property
@@ -214,15 +279,40 @@ class Result:
 
     @property
     def hours(self) -> dict:
-        """``{equipment: (pandas hours | None, SQL hours | None)}`` of confirmed fault time."""
+        """``{equipment: (pandas, DuckDB SQL, DataFusion | None)}`` fault hours per equipment."""
         return {e: tuple(v) for e, v in self.ev.hours.items()}
 
     @property
     def totals(self) -> tuple:
-        """(pandas hours, SQL hours) summed over the equipment; None when that side has no number."""
+        """(pandas, DuckDB SQL, DataFusion) summed over equipment; DataFusion is None when not installed."""
+        from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY, METRIC_RULE_IDS
+
+        if self.rule_id in METRIC_RULE_IDS and self.ev.metric_detail:
+            pk = METRIC_PRIMARY_KEY[self.rule_id]
+
+            def agg(xs):
+                if not xs:
+                    return None
+                if pk in ("avg_zone_temp", "comfort_pct"):
+                    return sum(xs) / len(xs)
+                return sum(xs)
+            out = []
+            for i, leg in enumerate(("pandas", "sql", "datafusion")):
+                if leg == "datafusion" and not self.datafusion_installed:
+                    out.append(None)
+                    continue
+                xs = [
+                    f[leg]
+                    for fields in self.ev.metric_detail.values()
+                    for f in fields
+                    if f["key"] == pk and f.get(leg) is not None
+                ]
+                xs = [float(x) for x in xs]
+                out.append(agg(xs))
+            return tuple(out)
         out = []
-        for i in (0, 1):
-            vals = [v[i] for v in self.ev.hours.values() if v[i] is not None]
+        for i in (0, 1, 2):
+            vals = [v[i] for v in self.ev.hours.values() if len(v) > i and v[i] is not None]
             out.append(sum(vals) if vals else None)
         return tuple(out)
 
@@ -235,37 +325,138 @@ class Result:
         return self.totals[1]
 
     @property
+    def datafusion_hours(self):
+        return self.totals[2]
+
+    @property
+    def datafusion_installed(self) -> bool:
+        return self.ev.datafusion_match is not None
+
+    @property
     def verdict(self) -> str:
         """MATCH, KNOWN DIFFERENCE, MISMATCH, SQL ONLY (no pandas twin), NO FAULT (agree, nothing fired), or the raw status."""
+        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
         s = self.status
         if s == "NO PANDAS TWIN":
             return "SQL ONLY"
         if s == "MATCH":
-            p, q = self.totals
-            return "NO FAULT" if not (p or 0) and not (q or 0) else "MATCH"
+            if self.rule_id in METRIC_RULE_IDS:
+                if self.datafusion_installed and self.ev.datafusion_match is not True:
+                    return "MISMATCH"
+                return "MATCH"
+            p, q = self.totals[0], self.totals[1]
+            base = "NO FAULT" if not (p or 0) and not (q or 0) else "MATCH"
+            if self.datafusion_installed and self.ev.datafusion_match is not True:
+                return "MISMATCH"
+            return base
         return s
 
     @property
     def ok(self) -> bool:
-        """True when the two sides agree (MATCH, NO FAULT) or the difference is a listed known one."""
-        return self.verdict in ("MATCH", "NO FAULT", "KNOWN DIFFERENCE", "SQL ONLY")
+        """True when pandas, DuckDB SQL, and DataFusion all agree (fault hours or metric outputs)."""
+        if self.verdict not in ("MATCH", "NO FAULT"):
+            return False
+        if self.datafusion_installed and self.ev.datafusion_match is not True:
+            return False
+        return True
 
     @property
     def known_difference(self) -> str | None:
         """The listed reason when the verdict is KNOWN DIFFERENCE."""
         return self.data.policy.known.get(self.rule_id) if self.status == "KNOWN DIFFERENCE" else None
 
+    def metric_table(self) -> pd.DataFrame:
+        """Compared metric fields per equipment (metric / utility rules only)."""
+        from open_fdd.notebook.metric_twins import METRIC_FIELD_UNITS
+
+        rows: list[dict] = []
+        detail = self.ev.metric_detail or {}
+        for eid in sorted(detail):
+            for f in detail[eid]:
+                key, unit = f["key"], f.get("unit") or METRIC_FIELD_UNITS.get(f["key"], "")
+                p, q, d = f.get("pandas"), f.get("sql"), f.get("datafusion")
+                tol = _metric_tolerance_label(key)
+                row = {
+                    "Equipment": eid,
+                    "Field": key,
+                    "Unit": unit,
+                    "Tolerance": tol or "—",
+                    "pandas": _fmt_metric_field(key, p),
+                    "SQL (DuckDB)": _fmt_metric_field(key, q),
+                    "Δ pandas − SQL": _metric_field_delta(key, p, q),
+                }
+                if self.datafusion_installed:
+                    row["DataFusion"] = _fmt_metric_field(key, d)
+                    row["Δ SQL − DataFusion"] = _metric_field_delta(key, q, d)
+                rows.append(row)
+        cols = ["Equipment", "Field", "Unit", "Tolerance", "pandas", "SQL (DuckDB)", "Δ pandas − SQL"]
+        if self.datafusion_installed:
+            cols += ["DataFusion", "Δ SQL − DataFusion"]
+        return pd.DataFrame(rows, columns=cols)
+
     def table(self) -> pd.DataFrame:
-        """Fault time per equipment: pandas, SQL and the difference."""
-        rows = [{"Equipment": e, "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q)} for e, (p, q) in self.hours.items()]
-        return pd.DataFrame(rows, columns=["Equipment", "pandas", "SQL", "Δ pandas − SQL"])
+        """Fault time per equipment: pandas, DuckDB SQL, optional DataFusion."""
+        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+        if self.rule_id in METRIC_RULE_IDS and self.ev.metric_detail:
+            return self.metric_table()
+        rows = []
+        for e, vals in self.hours.items():
+            p = vals[0] if len(vals) > 0 else None
+            q = vals[1] if len(vals) > 1 else None
+            d = vals[2] if len(vals) > 2 else None
+            row = {"Equipment": e, "pandas": _dur(p), "SQL (DuckDB)": _dur(q), "Δ pandas − SQL": _delta(p, q)}
+            if self.datafusion_installed:
+                row["DataFusion"] = _dur(d)
+                row["Δ SQL − DataFusion"] = _delta(q, d)
+            rows.append(row)
+        cols = ["Equipment", "pandas", "SQL (DuckDB)", "Δ pandas − SQL"]
+        if self.datafusion_installed:
+            cols += ["DataFusion", "Δ SQL − DataFusion"]
+        return pd.DataFrame(rows, columns=cols)
 
     def _repr_html_(self) -> str:
+        from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY, METRIC_FIELD_UNITS, METRIC_RULE_IDS
+
         v = self.verdict
-        if not self.ev.hours:
+        if self.rule_id in METRIC_RULE_IDS and self.ev.metric_detail:
+            pk = METRIC_PRIMARY_KEY[self.rule_id]
+            unit = METRIC_FIELD_UNITS.get(pk, "")
+            p, q, d = self.totals[0], self.totals[1], self.totals[2] if len(self.totals) > 2 else None
+            detail = self.ev.metric_detail
+            n_eq = len(detail)
+            n_rep = sum(
+                1
+                for fields in detail.values()
+                for f in fields
+                if f["key"] == pk and f.get("sql") is not None
+            )
+            if pk in ("avg_zone_temp", "comfort_pct"):
+                scope = f"mean of {n_rep}/{n_eq} reporting ({unit})"
+            else:
+                scope = f"total over {n_rep}/{n_eq} equipment ({unit})"
+            tol = _metric_tolerance_label(pk)
+            head = (
+                f"{_badge(v)} &nbsp;metric <code>{pk}</code>, {scope}: "
+                f"pandas <b>{_fmt_metric_field(pk, p)}</b> · SQL <b>{_fmt_metric_field(pk, q)}</b> · "
+                f"Δ {_metric_field_delta(pk, p, q)}"
+                + (f" · tol {tol}" if tol else "")
+            )
+            if self.datafusion_installed:
+                head += f" · DataFusion <b>{_fmt_metric_field(pk, d)}</b> · Δ {_metric_field_delta(pk, q, d)}"
+            out = [head]
+            if not self.ev.metric_detail:
+                return f"<b>{self.rule_id}</b> {_badge(v)} No equipment was assessed on this dataset."
+        elif not self.ev.hours:
             return f"<b>{self.rule_id}</b> {_badge(v)} No equipment was assessed on this dataset."
-        p, q = self.totals
-        out = [f"{_badge(v)} &nbsp;fault time, all equipment: pandas <b>{_dur(p)}</b> · SQL <b>{_dur(q)}</b> · Δ {_delta(p, q)}"]
+        else:
+            p, q, d = self.totals[0], self.totals[1], self.totals[2] if len(self.totals) > 2 else None
+            out = [f"{_badge(v)} &nbsp;fault time, all equipment: pandas <b>{_dur(p)}</b> · SQL <b>{_dur(q)}</b> · Δ {_delta(p, q)}"]
+        if self.rule_id not in METRIC_RULE_IDS and self.datafusion_installed:
+            out[0] += f" · DataFusion <b>{_dur(d)}</b> · Δ SQL−DF {_delta(q, d)}"
+        if self.ev.datafusion_error and self.status not in ("SQL ERROR", "PANDAS ERROR"):
+            out.append(f"<div style='color:#b45309;font-size:12px'><b>DataFusion:</b> {self.ev.datafusion_error}</div>")
         if self.known_difference:
             out.append("<div style='border-left:3px solid #e0a100;background:#fff8e1;padding:4px 10px;font-size:12px'>"
                        f"<b>Known difference.</b> {self.known_difference}</div>")
@@ -284,7 +475,7 @@ class Result:
         if self.verdict == "NO FAULT":
             print("No fault hours on this dataset (both sides agree); parity lanes are still drawn.")
         hrs = self.ev.hours
-        equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0)))
+        equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0), (hrs[e][2] or 0.0) if len(hrs[e]) > 2 else 0.0))
         print(f"Plotted: {equip}" + (", the equipment with most fault time" if len(hrs) > 1 else ""))
         with mpl.rc_context(st_.STYLE):
             figures.draw(self, equip)
@@ -306,13 +497,106 @@ def scoreboard_frame(ids=None, data=None) -> pd.DataFrame:
     ids = list(ids) if ids else rule_ids()
     data.prefetch(ids)
     rows = []
+    from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY, METRIC_RULE_IDS
+
     for rid in ids:
         res = rule(rid).compare(data)
-        p, q = res.totals
+        p, q, d = res.totals[0], res.totals[1], res.totals[2] if len(res.totals) > 2 else None
         cat = _data.catalog().get(rid, {})
-        rows.append({"Rule": rid, "What it detects": cat.get("description") or "", "Equipment": ", ".join(cat.get("equipment_kinds") or []) or "any",
-                     "pandas": _dur(p), "SQL": _dur(q), "Δ pandas − SQL": _delta(p, q), "Verdict": res.verdict})
+        if rid in METRIC_RULE_IDS:
+            pk = METRIC_PRIMARY_KEY[rid]
+            fmt = lambda v: _fmt_metric_field(pk, v)
+            delta = lambda a, b: _metric_field_delta(pk, a, b)
+        else:
+            fmt, delta = _dur, _delta
+        row = {"Rule": rid, "What it detects": cat.get("description") or "", "Equipment": ", ".join(cat.get("equipment_kinds") or []) or "any",
+               "pandas": fmt(p), "SQL": fmt(q), "Δ pandas − SQL": delta(p, q), "Verdict": res.verdict}
+        if res.datafusion_installed:
+            row["DataFusion"] = fmt(d)
+            row["Δ SQL − DF"] = delta(q, d)
+        rows.append(row)
     return pd.DataFrame(rows)
+
+
+@lru_cache(maxsize=1)
+def _coverage_manifest() -> dict:
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    return json.loads((root / "tests/parity/coverage.json").read_text(encoding="utf-8"))["rules"]
+
+
+def sql_only_rule_ids() -> frozenset[str]:
+    """Rules with no pandas oracle (metrics/utilities); SQL and DataFusion still run in the notebook."""
+    rules = _coverage_manifest()
+    return frozenset(rid for rid, row in rules.items() if not row.get("pandas"))
+
+
+def pandas_twin_rule_ids() -> frozenset[str]:
+    rules = _coverage_manifest()
+    return frozenset(rid for rid, row in rules.items() if row.get("pandas"))
+
+
+def three_engine_parity_coverage(data=None) -> dict:
+    """Strict three-engine parity for all 92 rules (fault hours or metric outputs on inject)."""
+    from open_fdd.notebook import datafusion as df
+
+    data = current(data)
+    todo = rule_ids()
+    data.prefetch(todo)
+    ok = mismatch = sql_err = pan_err = 0
+    for rid in todo:
+        res = rule(rid).compare(data)
+        if res.status in ("SQL ERROR", "PANDAS ERROR"):
+            sql_err += int(res.status == "SQL ERROR")
+            pan_err += int(res.status == "PANDAS ERROR")
+            continue
+        if res.ok:
+            ok += 1
+        else:
+            mismatch += 1
+    return {
+        "installed": df.available(),
+        "rules": len(todo),
+        "ok": ok,
+        "mismatch": mismatch,
+        "sql_errors": sql_err,
+        "pandas_errors": pan_err,
+    }
+
+
+def datafusion_coverage(data=None) -> dict:
+    """DataFusion rule leg vs DuckDB on this dataset (requires ``open-fdd[datafusion]``).
+
+    ``executed`` counts rules that planned without error; ``errors`` counts planning or runtime failures.
+    ``match_sql`` counts executed rules whose fault hours agree with DuckDB.
+    """
+    from open_fdd.notebook import datafusion as df
+
+    data = current(data)
+    ids = rule_ids()
+    data.prefetch(ids)
+    if not df.available():
+        return {"installed": False, "rules": len(ids), "attempted": 0, "executed": 0, "match_sql": 0, "errors": 0}
+    executed = match = errors = 0
+    for rid in ids:
+        ev = data.evaluate(rid)
+        if ev.datafusion_error:
+            errors += 1
+            continue
+        if ev.df_rows is not None:
+            executed += 1
+            if ev.datafusion_match:
+                match += 1
+    return {
+        "installed": True,
+        "rules": len(ids),
+        "attempted": len(ids),
+        "executed": executed,
+        "match_sql": match,
+        "errors": errors,
+    }
 
 
 def scoreboard(ids=None, data=None) -> None:

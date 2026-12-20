@@ -14,6 +14,7 @@ SYMBOL = {"DEG_C": "degC", "PA": "Pa", "PERCENT": "%", "boolean": "0/1", "L-PER-
           "W": "W", "A": "A", "fraction": "0-1", "count": "count", "PERCENT_RH": "%RH", "KiloW-HR": "kWh"}
 HOUR = pd.Timedelta(hours=1)
 DELTA = "Δ pandas − SQL"
+DELTA_DF = "Δ SQL − DataFusion"
 MAX_EPISODES = 6   # an episode table up to this many rows is shown whole; a longer one shows the longest few
 
 
@@ -46,6 +47,38 @@ def sql_lane(res, equip):
     df = df.sort_values("ts_epoch")
     idx = pd.to_datetime(df["ts_epoch"], unit="s", utc=True)
     return pd.Series(df["confirmed"].astype(float).to_numpy(), index=idx)
+
+
+def datafusion_lane(res, equip):
+    """The DataFusion 0/1 fault lane of one equipment, or None when DataFusion is not installed."""
+    from open_fdd.notebook import datafusion as df
+    from open_fdd.notebook.render import render_sql
+    from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
+
+    if not df.available():
+        return None
+    tl = render_sql(res.rule_id, res.tuning, "timeline_sql")
+    if not tl:
+        return None
+    ad = res.data._load_datafusion()
+    sql = prepare_rule_sql_for_datafusion(tl)
+    try:
+        data = ad._ctx.sql(sql).to_pydict()
+    except Exception as exc:
+        print(f"DataFusion lane failed: {exc}")
+        return None
+    if not data:
+        return None
+    df_frame = pd.DataFrame(data)
+    df_frame = df_frame[df_frame["equipment_id"] == equip]
+    if "series_id" in df_frame.columns:
+        held = (df_frame["confirmed"] > 0) * df_frame["held_seconds"]
+        per_series = held.groupby(df_frame["series_id"]).sum()
+        if len(per_series):
+            df_frame = df_frame[df_frame["series_id"] == per_series.idxmax()]
+    df_frame = df_frame.sort_values("ts_epoch")
+    idx = pd.to_datetime(df_frame["ts_epoch"], unit="s", utc=True)
+    return pd.Series(df_frame["confirmed"].astype(float).to_numpy(), index=idx)
 
 
 def pandas_lane(res, equip):
@@ -194,7 +227,7 @@ def window(main):
 
 
 # ---------------------------------------------------------------------------------------------------------------- figures
-def overview(res, equip, data, cols, pe, se, win):
+def overview(res, equip, data, cols, pe, se, de, win):
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
 
@@ -205,24 +238,32 @@ def overview(res, equip, data, cols, pe, se, win):
         ax.set_ylabel(f"{cols[0].replace('_', ' ')[:26]}\n[{unit(ds, cols[0]) or '-'}]", fontsize=7)
     else:
         ax.set_yticks([])
-    for a, b in pe + se:
+    for a, b in pe + se + de:
         ax.axvspan(a, b, color=st_.BAND, alpha=0.9, lw=0)
     ax.axvspan(win[0], win[1], facecolor="none", edgecolor=st_.INK, ls="--", lw=0.8)
-    ax.set_title(f"{res.rule_id} · {equip} · {ds.days}-day overview: {len(pe)} pandas, {len(se)} SQL episodes (dashed box = zoom below)")
+    extra = f", {len(de)} DataFusion" if de else ""
+    ax.set_title(
+        f"{res.rule_id} · {equip} · {ds.days}-day overview: {len(pe)} pandas, {len(se)} SQL{extra} episodes "
+        "(dashed box = zoom below)"
+    )
     ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(mdates.AutoDateLocator()))
     ax.set_xlabel("Time (UTC)")
     plt.show()
     plt.close(fig)
 
 
-def zoom(res, equip, data, groups, links, pd_lane, sql_lane_, main, win):
+def zoom(res, equip, data, groups, links, pd_lane, sql_lane_, df_lane_, main, win):
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
 
     lo, hi = win
     a, b = main
     ng = max(len(groups), 1)
-    fig, axes = plt.subplots(ng + 2, 1, sharex=True, figsize=(10, 1.7 * ng + 2.4), gridspec_kw={"height_ratios": [3] * ng + [1, 1]})
+    lane_axes = 3 if getattr(res, "datafusion_installed", False) else 2
+    fig, axes = plt.subplots(
+        ng + lane_axes, 1, sharex=True, figsize=(10, 1.7 * ng + 1.2 * lane_axes + 0.6),
+        gridspec_kw={"height_ratios": [3] * ng + [1] * lane_axes},
+    )
     pad = pd.Timedelta(minutes=30)
     if not groups:
         axes[0].text(0.5, 0.5, "inputs are derived roles (no plain history column)", ha="center", transform=axes[0].transAxes)
@@ -240,7 +281,10 @@ def zoom(res, equip, data, groups, links, pd_lane, sql_lane_, main, win):
                             fontsize=7, color=st_.THRESH)
         ax.set_ylabel(f"[{u}]")
         ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5))
-    for ax, lane, name, colour in ((axes[-2], pd_lane, "pandas", st_.PANDAS), (axes[-1], sql_lane_, "SQL", st_.SQL)):
+    lanes = [(pd_lane, "pandas", st_.PANDAS), (sql_lane_, "SQL", st_.SQL)]
+    if lane_axes == 3:
+        lanes.append((df_lane_, "DataFusion", st_.DATAFUSION))
+    for ax, (lane, name, colour) in zip(axes[-lane_axes:], lanes):
         if lane is not None:
             w = lane.loc[lo - pad:hi + pad]
             ax.step(w.index, w.values, where="post", color=colour, lw=1.2)
@@ -271,14 +315,20 @@ def zoom(res, equip, data, groups, links, pd_lane, sql_lane_, main, win):
 
 def draw(res, equip: str) -> None:
     """The episode table, the overview of the whole dataset and the zoom on the main episode of one equipment."""
+    from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+    if res.rule_id in METRIC_RULE_IDS:
+        print("Metric rule: parity is on numeric outputs, not fault lanes — no lane plot.")
+        return
     step = res.data.ds.step_seconds
     sl = sql_lane(res, equip)
+    dl = datafusion_lane(res, equip) if res.datafusion_installed else None
     pl = pandas_lane(res, equip) if res.ev.ref is not None else None
     if sl is None:
         print("SQL lane missing: " + (_data.pack()["rules"][res.rule_id].get("timeline_reason") or "this rule has no timeline_sql"))
     if pl is None and res.ev.ref is not None:
         print("pandas lane missing: the twin returned no per-sample mask (an aggregate result).")
-    pe, se = episodes(pl, step), episodes(sl, step)
+    pe, se, de = episodes(pl, step), episodes(sl, step), episodes(dl, step)
     cols, data, have = load_inputs(res, equip)
     main = main_episode(pe, se)
     if main is None:
@@ -294,5 +344,5 @@ def draw(res, equip: str) -> None:
         print("No fault episodes on this dataset; drawing parity lanes over the full window.")
     episodes_table(equip, pe, se, main)
     win = window(main)
-    overview(res, equip, data, cols, pe, se, win)
-    zoom(res, equip, data, _groups(res.data.ds, cols), threshold_links(res, have), pl, sl, main, win)
+    overview(res, equip, data, cols, pe, se, de, win)
+    zoom(res, equip, data, _groups(res.data.ds, cols), threshold_links(res, have), pl, sl, dl, main, win)

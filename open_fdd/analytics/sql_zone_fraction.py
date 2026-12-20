@@ -150,8 +150,9 @@ def load_zone_relations(conn: Any, engine: str, samples: Iterable[tuple] | pd.Da
     t = sorted({int(x) for x in grid})
     conn.execute("DROP TABLE IF EXISTS zsf_sample")
     conn.execute("DROP TABLE IF EXISTS zsf_grid")
-    conn.execute("CREATE TEMP TABLE zsf_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)")
-    conn.execute("CREATE TEMP TABLE zsf_grid (t_ms BIGINT)")
+    kind = "TABLE" if engine == "datafusion" else "TEMP TABLE"
+    conn.execute(f"CREATE {kind} zsf_sample (zone_key TEXT, ts_ms BIGINT, value DOUBLE PRECISION)")
+    conn.execute(f"CREATE {kind} zsf_grid (t_ms BIGINT)")
     rows = [(str(z), int(a), float(v)) for z, a, v in df.itertuples(index=False)]
     if rows:
         conn.executemany("INSERT INTO zsf_sample VALUES (?, ?, ?)", rows)
