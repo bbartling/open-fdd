@@ -21,6 +21,7 @@ from stress import engines_disagree  # noqa: E402
 from open_fdd.parity.analytics_leg import TOL_ABS, compare_frames  # noqa: E402
 from open_fdd.parity.policy import (  # noqa: E402
     Policy,
+    catalog_requires_physical_row,
     compare,
     expected_identities_from_bindings,
     expected_identities_from_dataset,
@@ -353,3 +354,86 @@ def test_timeline_blank_timestamp_and_replaced_subject_fail():
     v = compare({"FC1": summary}, {"FC1": {"A": {"pandas": 0.0, "status": "PASS"}}},
                 Policy(), timelines={"FC1": blank})
     assert not v.ok and v.missing_rows
+
+
+def test_sensor_rule_does_not_require_equipment_row_without_bindings():
+    """SV-RANGE skip equipment with no assessable sensor is not a missing SQL row."""
+    assert catalog_requires_physical_row("FC1") and not catalog_requires_physical_row("SV-RANGE")
+    sql = {"SV-RANGE": [SAT_A]}
+    ref = {"SV-RANGE": {
+        "AHU-1": {"pandas": 1.0, "status": "FAULT",
+                  "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}},
+        "AHU-2": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"},
+    }}
+    expected = {"SV-RANGE": expected_identities_from_bindings(
+        [{"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature"}], "SV-RANGE")}
+    v = compare(sql, ref, Policy(), expected_identities=expected)
+    assert v.ok, v.to_dict()
+    assert not v.missing_rows
+
+
+def test_timeline_parity_failures_materializes_iterators():
+    lane = iter([{"equipment_id": "A", "ts_ms": 1, "confirmed": True, "held_seconds": 3600}])
+    summary = iter([{"equipment_id": "A", "fault_hours": 1.0}])
+    assert timeline_parity_failures("FC1", lane, summary) == []
+
+
+def test_compare_extra_timeline_rule_uses_empty_summary_population():
+    ghost = [{"equipment_id": "ghost", "ts_ms": 100, "confirmed": False, "held_seconds": 300}]
+    v = compare(MATCHING, REF, Policy(), timelines={"NOPE": ghost})
+    assert not v.ok
+    assert v.invented_rows
+    assert any("invented timeline subject" in line for line in v.invented_rows)
+
+
+def test_fc1_unconfirmed_duplicate_timestamp_ignores_junk_series_id():
+    lane = [
+        {"equipment_id": "AHU-1", "series_id": "a", "ts_ms": 1, "confirmed": False, "held_seconds": 300},
+        {"equipment_id": "AHU-1", "series_id": "b", "ts_ms": 1, "confirmed": False, "held_seconds": 300},
+    ]
+    summary = [{"equipment_id": "AHU-1", "fault_hours": 0}]
+    bad = timeline_parity_failures("FC1", lane, summary)
+    assert any("duplicate" in line for line in bad), bad
+
+
+def test_dropped_series_hours_match_but_row_set_fails():
+    """Role maximum can still match pandas hours; notebook MATCH must not follow that."""
+    v = compare({"SV-RANGE": [SAT_A]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
+    assert not v.ok and v.missing_rows
+    assert "SV-RANGE" not in v.diverged
+    assert "SV-RANGE" in v.per_rule  # hours agree; identity does not
+
+
+def test_datafusion_fault_hours_agree_rejects_omitted_equipment():
+    import importlib.util
+
+    path = ROOT / "open_fdd" / "notebook" / "datafusion.py"
+    spec = importlib.util.spec_from_file_location("ofdd_nb_datafusion", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    sql = [{"equipment_id": "AHU-1", "fault_hours": 1.0},
+           {"equipment_id": "AHU-4", "fault_hours": None}]
+    df_rows = [{"equipment_id": "AHU-1", "fault_hours": 1.0}]
+    ok, note = mod.fault_hours_agree(sql, df_rows)
+    assert ok is False and note and "AHU-4" in note
+
+
+def test_harness_compare_only_filters_unexpected_sql_rules():
+    from open_fdd.parity import generate
+    from harness import compare as harness_compare
+
+    ds = generate(0, 2, 1, "basic")
+    sql_fc1 = [{"equipment_id": "AHU-1", "fault_hours": 0.0},
+               {"equipment_id": "AHU-2", "fault_hours": 0.0}]
+    data = {"dataset": ds, "results": {"duckdb-py": {
+        "FC1": sql_fc1,
+        "NOPE": [{"equipment_id": "AHU-1", "fault_hours": 0.0}],
+    }}}
+    unfiltered = compare({"FC1": sql_fc1, "NOPE": data["results"]["duckdb-py"]["NOPE"]},
+                         {"FC1": {"AHU-1": {"pandas": 0.0, "status": "PASS"},
+                                  "AHU-2": {"pandas": 0.0, "status": "PASS"}}}, Policy())
+    assert not unfiltered.ok and unfiltered.invented_rows
+    rep = harness_compare(data, only={"FC1"})
+    assert "NOPE" not in (rep["verdict"].invented_rows or [])
+    # hours on 2x1 basic FC1 may be nonzero; only the extra-rule identity leak is in scope
+    assert all("unexpected rule id" not in line for line in rep["verdict"].invented_rows)

@@ -1066,6 +1066,41 @@ def test_zone_comfort_pct_total_is_mean_not_sum():
     assert "239" not in html
 
 
+def test_notebook_classify_does_not_match_on_row_set_failure():
+    """Dropped same-role series is MISMATCH with diagnostics; Result.ok is False."""
+    from open_fdd.notebook.data import Data, Evaluation, classify_compare_status
+    from open_fdd.notebook.rules import Result, Rule
+    from open_fdd.parity import Policy, compare, expected_identities_from_bindings, generate
+
+    sat_a = {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
+             "fault_hours": 1.0, "covered_hours": 8.0}
+    bindings = [
+        {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature"},
+        {"equipment_id": "AHU-1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature"},
+    ]
+    expected = {"SV-RANGE": expected_identities_from_bindings(bindings, "SV-RANGE")}
+    ref = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
+                                  "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}}}}
+    v = compare({"SV-RANGE": [sat_a]}, ref, Policy(), expected_identities=expected)
+    assert not v.ok and v.missing_rows
+    status, note = classify_compare_status(v, "SV-RANGE", Policy())
+    assert status == "MISMATCH" and note and "sat-b" in note
+    ev = Evaluation("SV-RANGE", [sat_a], ref["SV-RANGE"], note, status,
+                    row_set_mismatches=list(v.row_set_mismatches))
+    res = Result(Rule("SV-RANGE"), Data(generate(0, 1, 1, "basic")), ev, None)
+    assert res.ok is False and res.verdict == "MISMATCH" and res.ev.row_set_mismatches
+
+
+def test_datafusion_fault_hours_agree_rejects_omitted_equipment():
+    from open_fdd.notebook.datafusion import fault_hours_agree
+
+    sql = [{"equipment_id": "AHU-1", "fault_hours": 1.0},
+           {"equipment_id": "AHU-4", "fault_hours": None}]
+    df_rows = [{"equipment_id": "AHU-1", "fault_hours": 1.0}]
+    ok, note = fault_hours_agree(sql, df_rows)
+    assert ok is False and note and "AHU-4" in note
+
+
 def test_metric_summary_with_missing_equipment():
     from open_fdd.notebook.metric_twins import build_metric_detail
     from open_fdd.notebook.data import Evaluation

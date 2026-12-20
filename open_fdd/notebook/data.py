@@ -13,6 +13,19 @@ from open_fdd.notebook import _data
 _CURRENT: "Data | None" = None
 
 
+def classify_compare_status(v, rid: str, policy) -> tuple[str, str | None]:
+    """Map a ``compare()`` verdict to notebook status. Structural identity failures are never MATCH."""
+    structural = (list(v.row_set_mismatches) + list(v.proof_mismatches)
+                  + list(v.active_hours_mismatches))
+    if structural:
+        return "MISMATCH", "; ".join(structural)
+    if rid in v.diverged:
+        return ("KNOWN DIFFERENCE" if rid in policy.known else "MISMATCH"), None
+    if rid in v.per_rule or rid in v.no_run_proof:
+        return "MATCH", None
+    return "NOT COMPARED", None
+
+
 @dataclass
 class Evaluation:
     """SQL rows and pandas result of one rule on one dataset, plus the policy verdict."""
@@ -29,6 +42,7 @@ class Evaluation:
     hours: dict = field(default_factory=dict)   # {equipment: [pandas h | None, DuckDB SQL h | None, DataFusion h | None]}
     metric_detail: dict | None = None      # metric rules: {equipment: [{key, unit, pandas, sql, datafusion}, ...]}
     metric_pandas: dict | None = None      # raw pandas oracle rows for metric rules
+    row_set_mismatches: list = field(default_factory=list)
 
 
 class Data:
@@ -182,12 +196,9 @@ class Data:
             else:
                 v = compare({rid: rows}, {rid: ref[rid]}, self.policy,
                             expected_identities=expected_identities_from_dataset(self.ds))
-                if rid in v.diverged:
-                    status = "KNOWN DIFFERENCE" if rid in self.policy.known else "MISMATCH"
-                elif rid in v.per_rule or rid in v.no_run_proof:
-                    status = "MATCH"
-                else:
-                    status = "NOT COMPARED"
+                status, note = classify_compare_status(v, rid, self.policy)
+                if note:
+                    err = note
             df_rows = df_rows_map.get(rid) if df.available() else None
             df_err = next((v for k, v in df_errors.items() if k.endswith(" " + rid)), None)
             if df.available():
@@ -207,9 +218,17 @@ class Data:
                     )
                 else:
                     df_ok, df_note = df.fault_hours_agree(rows, df_rows)
+                    if df_ok and rid in ref:
+                        dv = compare({rid: df_rows}, {rid: ref[rid]}, self.policy,
+                                     expected_identities=expected_identities_from_dataset(self.ds))
+                        if dv.row_set_mismatches or dv.proof_mismatches:
+                            df_ok, df_note = False, "; ".join(
+                                dv.row_set_mismatches or dv.proof_mismatches)
             else:
                 df_ok, df_note = True, None
             ev = Evaluation(rid, rows, ref.get(rid), err, status, self.policy)
+            if v is not None:
+                ev.row_set_mismatches = list(v.row_set_mismatches)
             ev.df_rows = df_rows
             ev.datafusion_error = df_err or (None if df_ok or not df.available() else df_note)
             ev.datafusion_match = None if not df.available() else (df_ok and not df_err)

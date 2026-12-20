@@ -283,16 +283,28 @@ NO_ROW_CONTRACTS: frozenset[str] = frozenset()
 
 
 def catalog_requires_physical_row(rule_id: str | None) -> bool:
-    """True when release qualification requires a SQL row for every expected identity of this rule."""
+    """True when an equipment-only catalog rule must emit a SQL row for every pandas-ref identity.
+
+    Per-sensor sweeps (``series_id`` in ``output_columns``) enumerate bindings instead: an
+    equipment with no assessable sensor must not be required as a fabricated series row.
+    """
     if not rule_id or rule_id in NO_ROW_CONTRACTS:
         return False
-    return rule_output_columns(rule_id) is not None
+    cols = rule_output_columns(rule_id)
+    if cols is None:
+        return False
+    return "series_id" not in cols
 
 
-def timeline_row_key(row: dict) -> tuple:
-    """Timeline sample identity: equipment, series (sweeps), and the sample timestamp."""
-    return (row.get("equipment_id", ""), row.get("series_id", ""),
-            row.get("ts_epoch", row.get("ts_ms", row.get("timestamp_utc", ""))))
+def timeline_row_key(row: dict, rule: str = "") -> tuple:
+    """Timeline sample identity from the rule contract plus timestamp.
+
+    Equipment-only rules (FC1) drop ``series_id`` so two unconfirmed rows at the same
+    timestamp cannot hide behind an extra series key. Per-sensor sweeps keep ``series_id``.
+    """
+    subject = timeline_subject_key(row, rule)
+    _ts_key, ts_val = _timeline_timestamp(row)
+    return (*subject, ts_val)
 
 
 def timeline_subject_key(row: Mapping, rule: str = "") -> tuple:
@@ -338,7 +350,7 @@ def inspect_timeline_rows(rows: Iterable[Mapping] | None, rule: str = "", *,
         subjects.add(subject)
         if declared is not None and subject not in declared:
             out.append(f"{prefix}invented timeline subject {subject!r}")
-        key = timeline_row_key(dict(row))
+        key = timeline_row_key(dict(row), rule)
         if key in seen:
             kind = "conflicting duplicate" if _row_values_conflict(seen[key], row, id_keys) else "duplicate"
             out.append(f"{prefix}{kind} timeline identity {key!r}")
@@ -358,23 +370,25 @@ def timeline_parity_failures(rule: str, timeline_rows: Iterable[Mapping] | None,
     All lane identities (including ``confirmed=False``) are checked against the declared summary
     population *before* summing. Invented subjects, blank timestamps, and missing expected
     subjects fail. The release comparison (``tests/parity/test_timeline_matches_total.py``) and
-    ``compare(..., timelines=)`` both go through this helper.
+    ``compare(..., timelines=)`` both go through this helper. Iterables are materialized once.
     """
+    timeline = list(timeline_rows or [])
+    summary = None if summary_rows is None else list(summary_rows)
     declared = required = None
-    if summary_rows is not None:
-        declared = {timeline_subject_key(r, rule) for r in summary_rows}
-        required = {timeline_subject_key(r, rule) for r in summary_rows
+    if summary is not None:
+        declared = {timeline_subject_key(r, rule) for r in summary}
+        required = {timeline_subject_key(r, rule) for r in summary
                     if r.get("fault_hours") is not None}
-    bad = inspect_timeline_rows(timeline_rows, rule, declared_subjects=declared,
+    bad = inspect_timeline_rows(timeline, rule, declared_subjects=declared,
                                 required_subjects=required)
-    if summary_rows is None:
+    if summary is None:
         return bad
     lane: dict[tuple, float] = {}
-    for row in timeline_rows or []:
+    for row in timeline:
         key = timeline_subject_key(row, rule)
         if row.get("confirmed"):
             lane[key] = lane.get(key, 0.0) + float(row.get("held_seconds") or 0) / 3600.0
-    reported = {timeline_subject_key(r, rule): r.get("fault_hours") for r in summary_rows or []}
+    reported = {timeline_subject_key(r, rule): r.get("fault_hours") for r in summary}
     for key in set(lane) | set(reported):
         if key not in reported:
             bad.append(f"{rule} {key}: invented timeline subject (no summary row)")
@@ -604,7 +618,10 @@ def _fold_timeline_identities(identity: dict[str, list[str]],
         return
     sql_rows = sql_rows or {}
     for rule, rows in timelines.items():
-        for line in timeline_parity_failures(rule, rows, sql_rows.get(rule)):
+        summary = sql_rows.get(rule)
+        if summary is None:
+            summary = []
+        for line in timeline_parity_failures(rule, rows, summary):
             if "conflicting" in line:
                 identity["conflicting_rows"].append(line)
             elif "duplicate" in line:
