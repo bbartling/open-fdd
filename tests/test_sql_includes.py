@@ -79,7 +79,7 @@ def test_packaged_notebook_expander_matches_load_rule_source():
         rule = next(r for r in cats if r["sql_file"] == name)
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         packaged = render._expand_includes(raw, rule["rule_id"])
-        assert " ".join(packaged.split()) == " ".join(standalone.split()), name
+        assert packaged == standalone, name
 
 
 def test_sql_include_scan_ignores_nested_comment_e_string_and_dollar_quote():
@@ -90,6 +90,40 @@ def test_sql_include_scan_ignores_nested_comment_e_string_and_dollar_quote():
     assert list(scan.structural_include_markers("SELECT $$ {{> x}} $$")) == []
     err = scan.leftover_structural_include_error("SELECT {{> bad{name}}", "probe.sql")
     assert err and "malformed include" in err
+
+
+def test_sql_include_scan_e_string_continuation_across_newline(tmp_path, monkeypatch):
+    from open_fdd.notebook import render
+    from open_fdd.rules import sql_include_scan as scan
+
+    inside = "SELECT E'a'\n'it\\'s {{> ghost}}'\n"
+    assert list(scan.structural_include_markers(inside)) == []
+    probe = "SELECT E'a'\n'it\\'s', {{> inner}}\n"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42 AS x\n", encoding="utf-8")
+    expected_body = "SELECT 42 AS x\n"
+    standalone = render_rule._expand_includes(
+        "SELECT E'a'\n'it\\'s', {{> inner}}\n", "probe.sql"
+    )
+    assert expected_body in standalone
+    assert "{{> inner}}" not in standalone
+    fragments = {"inner": expected_body}
+    packaged = render._expand_includes("SELECT E'a'\n'it\\'s', {{> inner}}\n", "RULE", fragments=fragments)
+    assert packaged == standalone
+
+
+def test_sql_include_scan_line_comment_ends_at_carriage_return(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    sql = "-- ghost\r{{> inner}}\n"
+    markers = list(scan.structural_include_markers(sql))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 7\n", encoding="utf-8")
+    out = render_rule._expand_includes(sql, "probe.sql")
+    assert out == "-- ghost\rSELECT 7\n"
 
 
 def test_sql_include_scan_does_not_treat_dollar_inside_identifier_as_literal(tmp_path, monkeypatch):

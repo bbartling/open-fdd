@@ -102,6 +102,14 @@ def _advance_lex(text: str, i: int, state: dict) -> int:
         if text[i] == "'":
             if i + 1 < n and text[i + 1] == "'":
                 return i + 2
+            j = i + 1
+            saw_nl = False
+            while j < n and text[j].isspace():
+                if text[j] in "\n\r":
+                    saw_nl = True
+                j += 1
+            if state["e_string"] and saw_nl and j < n and text[j] == "'":
+                return j + 1
             state["in_single"] = False
             state["e_string"] = False
             return i + 1
@@ -117,8 +125,10 @@ def _advance_lex(text: str, i: int, state: dict) -> int:
         state["block_depth"] = 1
         return i + 2
     if text.startswith("--", i):
-        nl = text.find("\n", i)
-        return n if nl == -1 else nl + 1
+        j = i + 2
+        while j < n and text[j] not in "\n\r":
+            j += 1
+        return j + 1 if j < n else n
     if text[i] == "'":
         state["in_single"] = True
         state["e_string"] = _is_e_string_prefix(text, i)
