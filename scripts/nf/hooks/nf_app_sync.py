@@ -2112,8 +2112,8 @@ def probe_verdict(got: dict) -> tuple[str, str]:
 # What hooks/schema.js needs at run time: itself, the two libs it requires, and static/units.js (required by
 # lib/timescale.js). tests/test_nf_app_install.py checks this list against the real require() graph. The only npm
 # package involved is pg (loaded lazily by lib/timescale.js), which every Timescale install already has.
-PROBE_FILES = ("/hooks/schema.js", "/hooks/lib/engine-build.js", "/hooks/lib/settings.js", "/hooks/lib/timescale.js",
-               "/static/engine-build.json", "/static/units.js")
+PROBE_FILES = ("/hooks/schema.js", "/hooks/lib/engine-build.js", "/hooks/lib/history-dedup.js", "/hooks/lib/settings.js",
+               "/hooks/lib/timescale.js", "/static/engine-build.json", "/static/units.js")
 PROBE_DEP = "pg"
 PROBE_LEFTOVER = ("The probe files and the `schema` hook were put on the box ahead of the install; nothing else was "
                   "changed (the app keeps its current version, hooks and settings).")

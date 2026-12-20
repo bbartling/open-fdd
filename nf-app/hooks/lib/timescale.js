@@ -440,6 +440,7 @@ async function loadHistory(client, { pack, equipId, siteId = "", roleToUuid, uni
   await replaceHistoryDedup(client, pack.contract, {
     run: (sql) => client.query(sql),
     hasSensor: Boolean(sensorRows),
+    postgres: true,
   });
   // #1673: every bound sweep series is expected over the requested window [from, to), so SV-STALE assesses a series
   // that has no stored sample at all (missing data), not only the series that happen to have rows.
