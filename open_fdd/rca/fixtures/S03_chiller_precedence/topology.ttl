@@ -1,0 +1,20 @@
+@prefix s223: <http://data.ashrae.org/standard223#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix ex: <urn:openfdd:fixture:s03:> .
+
+ex:site a phIoT:site ; rdfs:label "site-synthetic-campus-b" .
+
+ex:chiller-1 a s223:Chiller ;
+    rdfs:label "chiller-1" ;
+    phIoT:siteRef ex:site ;
+    s223:connectedTo ex:ahu-1 .
+
+ex:ahu-1 a s223:AirHandlingUnit ;
+    rdfs:label "ahu-1" ;
+    phIoT:siteRef ex:site ;
+    s223:connectedTo ex:zone-1 .
+
+ex:zone-1 a s223:Zone ;
+    rdfs:label "zone-1" ;
+    phIoT:siteRef ex:site .

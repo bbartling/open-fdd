@@ -13,11 +13,12 @@ from open_fdd.rca.evidence import FaultEvidence, InMemoryEvidenceCollector, pars
 from open_fdd.rca.graph import load_graph
 from open_fdd.rca.links import assert_faults_preserved, fault_link_rows_from_report
 from open_fdd.rca.pilot import list_scenarios, load_scenario, run_scenario
+from open_fdd.rca.provenance import assert_topology_provenance
 from open_fdd.rca.rank import analyze_rca
 from open_fdd.rca.report import report_to_dict
 from open_fdd.rca.topology_sql import (
+    equipment_rows_from_graph,
     load_topology_sqlite,
-    rows_from_mappings,
     topology_edges_from_graph,
     topology_graph_from_tables,
     upsert_topology_sqlite,
@@ -32,6 +33,7 @@ def test_pilot_scenarios_match_oracle(scenario_id: str):
     result = run_scenario(scenario_id)
     report = result["report"]
     oracle = result["oracle"]
+    assert result["topology_source"] == "rdf/223p"
 
     if scenario_id == "S00":
         assert report.common_causes[0].root_equipment == oracle["common_cause_root_equipment"]
@@ -42,7 +44,11 @@ def test_pilot_scenarios_match_oracle(scenario_id: str):
     if scenario_id == "S01":
         unlinked = next(t for t in report.traces if t.symptom_equipment == "zone-unlinked")
         assert unlinked.unknown_upstream is True
-        assert all(l.root_equipment_id != "ahu-1" for l in result["fault_links"] if l.symptom_equipment_id == "zone-unlinked")
+        assert all(
+            l.root_equipment_id != "ahu-1"
+            for l in result["fault_links"]
+            if l.symptom_equipment_id == "zone-unlinked"
+        )
 
     if scenario_id == "S02":
         assert len(report.traces) == oracle["trace_count"]
@@ -56,28 +62,53 @@ def test_pilot_scenarios_match_oracle(scenario_id: str):
         assert tr.candidates[0].precedence == oracle["top_precedence"]
 
 
+def test_track_b_scenario_json_has_no_parallel_topology_model():
+    for scenario_id in ("S00", "S01", "S02", "S03"):
+        payload = load_scenario(scenario_id)
+        assert payload.get("topology_ttl")
+        assert "equipment" not in payload
+        assert "topology_edges" not in payload
+        assert _scenario_ttl_path(scenario_id).is_file()
+
+
+def _scenario_ttl_path(scenario_id: str) -> Path:
+    for item in list_scenarios():
+        if item["id"] == scenario_id:
+            return FIXTURES / item["path"] / "topology.ttl"
+    raise KeyError(scenario_id)
+
+
+def test_track_b_fault_links_use_stable_equipment_uris():
+    result = run_scenario("S00")
+    for link in result["fault_links"]:
+        assert link.symptom_equipment_uri.startswith("urn:")
+        assert link.root_equipment_uri.startswith("urn:")
+        assert link.symptom_equipment_id
+        assert link.root_equipment_id
+
+
 def test_sql_topology_matches_rdf_plant_projection():
     ttl_graph = load_graph(EXAMPLE_PLANT)
     site = "Example Building"
     projected = topology_edges_from_graph(ttl_graph, site)
-    equipment = [
-        {
-            "site_id": site,
-            "equipment_uri": node.iri,
-            "equipment_id": node.node_id,
-            "equipment_class": node.equip_types[0] if node.equip_types else "",
-            "label": node.label,
-        }
-        for node in ttl_graph.nodes.values()
-        if not node.is_point and node.site_id == site
-    ]
-    eq_rows, _ = rows_from_mappings(equipment, [])
+    eq_rows = equipment_rows_from_graph(ttl_graph, site)
     sql_graph = topology_graph_from_tables(eq_rows, projected, site_id=site)
+    assert_topology_provenance(ttl_graph, eq_rows, projected, site_id=site)
 
     collector = InMemoryEvidenceCollector(
         faults=[
-            FaultEvidence(equipment_id="ahu-1", rule_id="SAT-HIGH", start=parse_utc("2026-11-24T10:00:00Z"), end=parse_utc("2026-11-24T12:00:00Z")),
-            FaultEvidence(equipment_id="zone-1", rule_id="ZNT-HIGH", start=parse_utc("2026-11-24T10:15:00Z"), end=parse_utc("2026-11-24T12:00:00Z")),
+            FaultEvidence(
+                equipment_id="ahu-1",
+                rule_id="SAT-HIGH",
+                start=parse_utc("2026-11-24T10:00:00Z"),
+                end=parse_utc("2026-11-24T12:00:00Z"),
+            ),
+            FaultEvidence(
+                equipment_id="zone-1",
+                rule_id="ZNT-HIGH",
+                start=parse_utc("2026-11-24T10:15:00Z"),
+                end=parse_utc("2026-11-24T12:00:00Z"),
+            ),
         ]
     )
     ttl_trace = analyze_rca(ttl_graph, collector, site_id=site, symptom_equip="zone-1").traces[0]
@@ -86,21 +117,24 @@ def test_sql_topology_matches_rdf_plant_projection():
 
 
 def test_sqlite_loader_roundtrip():
-    payload = load_scenario("S00")
-    eq_rows, edge_rows = rows_from_mappings(payload["equipment"], payload["topology_edges"])
+    result = run_scenario("S00")
+    eq_rows = result["equipment_rows"]
+    edge_rows = result["edge_rows"]
+    site = load_scenario("S00")["site_id"]
     conn = sqlite3.connect(":memory:")
     upsert_topology_sqlite(conn, eq_rows, edge_rows)
-    graph = load_topology_sqlite(conn, site_id=payload["site_id"])
+    graph = load_topology_sqlite(conn, site_id=site)
     conn.close()
-    tr = graph.traverse_upstream("zone-1", site_id=payload["site_id"])
+    tr = graph.traverse_upstream("zone-1", site_id=site)
     walked = [h.node.node_id for h in tr.ancestors]
     assert walked == ["vav-1", "ahu-1", "chiller-1"]
 
 
 def test_fault_links_are_additive():
+    result = run_scenario("S00")
+    report = result["report"]
     payload = load_scenario("S00")
-    eq_rows, edge_rows = rows_from_mappings(payload["equipment"], payload["topology_edges"])
-    graph = topology_graph_from_tables(eq_rows, edge_rows, site_id=payload["site_id"])
+    graph = load_graph(_scenario_ttl_path("S00").read_text(encoding="utf-8"))
     collector = InMemoryEvidenceCollector(
         faults=[
             FaultEvidence(
@@ -114,9 +148,10 @@ def test_fault_links_are_additive():
         ]
     )
     before = list(collector.all_faults())
-    report = analyze_rca(graph, collector, site_id=payload["site_id"])
+    rep2 = analyze_rca(graph, collector, site_id=payload["site_id"])
     after = list(collector.all_faults())
     assert_faults_preserved(before, after)
+    assert len(rep2.traces) == len(report.traces)
     links = fault_link_rows_from_report(report, graph, site_id=payload["site_id"])
     assert links
     assert all(l.site_id == payload["site_id"] for l in links)
@@ -129,6 +164,7 @@ def test_contract_manifest_and_report_schema():
     assert contract["contract_version"].startswith("5.2.0")
     assert "fdd.rdf_topology_edges" in contract["tables"]
     assert "fdd.rca_fault_link" in contract["tables"]
+    assert contract["track_b_principles"]["fault_preservation"]
 
     payload = report_to_dict(run_scenario("S00")["report"])
     assert payload["report_version"] == contract["report"]["report_version"]
@@ -140,3 +176,4 @@ def test_pilot_manifest_lists_all_scenarios():
     ids = {s["id"] for s in list_scenarios()}
     assert ids == {"S00", "S01", "S02", "S03"}
     assert (FIXTURES / "S00_plant_ahu_vav_zone" / "scenario.json").is_file()
+    assert (FIXTURES / "S00_plant_ahu_vav_zone" / "topology.ttl").is_file()

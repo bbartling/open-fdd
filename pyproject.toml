@@ -195,6 +195,7 @@ include = ["open_fdd*"]
     "data/*.json",
     "contract/*",
     "fixtures/**/*.json",
+    "fixtures/**/*.ttl",
 ]
 "open_fdd.scorecard" = ["*.sql"]
 "open_fdd.ecm_engineering" = [

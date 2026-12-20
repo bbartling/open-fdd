@@ -1,79 +1,32 @@
 {
   "scenario_id": "S02",
   "site_id": null,
-  "description": "Identical display labels on two sites cannot share root-cause evidence.",
-  "equipment": [
-    {
-      "site_id": "site-north",
-      "equipment_uri": "urn:openfdd:fixture:s02:north:ahu-1",
-      "equipment_id": "AHU-1",
-      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
-      "label": "AHU-1"
-    },
-    {
-      "site_id": "site-north",
-      "equipment_uri": "urn:openfdd:fixture:s02:north:zone-1",
-      "equipment_id": "Zone-1",
-      "equipment_class": "http://data.ashrae.org/standard223#Zone",
-      "label": "Zone-1"
-    },
-    {
-      "site_id": "site-south",
-      "equipment_uri": "urn:openfdd:fixture:s02:south:ahu-1",
-      "equipment_id": "AHU-1",
-      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
-      "label": "AHU-1"
-    },
-    {
-      "site_id": "site-south",
-      "equipment_uri": "urn:openfdd:fixture:s02:south:zone-1",
-      "equipment_id": "Zone-1",
-      "equipment_class": "http://data.ashrae.org/standard223#Zone",
-      "label": "Zone-1"
-    }
-  ],
-  "topology_edges": [
-    {
-      "site_id": "site-north",
-      "upstream_uri": "urn:openfdd:fixture:s02:north:ahu-1",
-      "downstream_uri": "urn:openfdd:fixture:s02:north:zone-1",
-      "relation": "feeds",
-      "medium": "air",
-      "hop_source": "brick_feeds"
-    },
-    {
-      "site_id": "site-south",
-      "upstream_uri": "urn:openfdd:fixture:s02:south:ahu-1",
-      "downstream_uri": "urn:openfdd:fixture:s02:south:zone-1",
-      "relation": "feeds",
-      "medium": "air",
-      "hop_source": "brick_feeds"
-    }
-  ],
+  "topology_ttl": "topology.ttl",
+  "description": "Multi-site RDF graph: identical labels must not leak root-cause evidence across sites.",
   "faults": [
     {
-      "site_id": "site-north",
+      "site_id": "site-synthetic-north",
       "equipment_id": "AHU-1",
       "rule_id": "SAT-HIGH",
       "start": "2026-03-01T10:00:00Z",
       "end": "2026-03-01T11:00:00Z"
     },
     {
-      "site_id": "site-north",
+      "site_id": "site-synthetic-north",
       "equipment_id": "Zone-1",
       "rule_id": "ZNT-HIGH",
       "start": "2026-03-01T10:10:00Z",
       "end": "2026-03-01T11:00:00Z"
     },
     {
-      "site_id": "site-south",
+      "site_id": "site-synthetic-south",
       "equipment_id": "AHU-1",
       "rule_id": "SAT-HIGH",
       "start": "2026-03-01T10:00:00Z",
       "end": "2026-03-01T11:00:00Z"
     },
     {
-      "site_id": "site-south",
+      "site_id": "site-synthetic-south",
       "equipment_id": "Zone-1",
       "rule_id": "ZNT-HIGH",
       "start": "2026-03-01T10:10:00Z",

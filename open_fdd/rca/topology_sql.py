@@ -181,7 +181,14 @@ def topology_edges_from_graph(
     seen: set[tuple[str, str, str, str]] = set()
     rows: list[RdfTopologyEdgeRow] = []
 
-    def append_edge(upstream_uri: str, downstream_uri: str, medium: str, *, relation: str = "feeds") -> None:
+    def append_edge(
+        upstream_uri: str,
+        downstream_uri: str,
+        medium: str,
+        *,
+        relation: str = "feeds",
+        hop: str | None = None,
+    ) -> None:
         key = (upstream_uri, downstream_uri, relation, medium)
         if key in seen:
             return
@@ -193,7 +200,7 @@ def topology_edges_from_graph(
                 downstream_uri=downstream_uri,
                 relation=relation,
                 medium=medium,
-                hop_source=hop_source,
+                hop_source=hop or hop_source,
             )
         )
 
@@ -206,12 +213,63 @@ def topology_edges_from_graph(
             if up is None or up.is_point or edge.inferred:
                 continue
             medium = default_medium
-            if "water" in edge.predicate.lower() or "chilled" in edge.predicate.lower():
+            pred = edge.predicate.lower()
+            if "water" in pred or "chilled" in pred:
                 medium = "chw"
-            append_edge(edge.upstream_iri, downstream, medium)
+            hop = "brick_feeds" if "brick" in pred else "s223_connection"
+            append_edge(edge.upstream_iri, downstream, medium, hop=hop)
             for zone_iri, members in graph.members.items():
                 if downstream in members:
-                    append_edge(edge.upstream_iri, zone_iri, medium, relation="serves")
+                    append_edge(edge.upstream_iri, zone_iri, medium, relation="serves", hop=hop)
+    return rows
+
+
+SITE_ONLY_TYPES = frozenset({"site", "building"})
+
+
+def _is_site_partition_node(node: GraphNode) -> bool:
+    tokens = {_norm_token(split_iri(t)[1]) for t in node.equip_types}
+    if tokens and tokens <= SITE_ONLY_TYPES:
+        return True
+    tag_tokens = {_norm_token(split_iri(t)[1]) for t in node.tags}
+    return bool(tag_tokens <= SITE_ONLY_TYPES and not tokens - SITE_ONLY_TYPES)
+
+
+def _is_connection_object(node: GraphNode) -> bool:
+    tokens = {_norm_token(split_iri(t)[1]) for t in node.equip_types}
+    return "connection" in tokens
+
+
+def _is_ontology_document(node: GraphNode) -> bool:
+    tokens = {_norm_token(split_iri(t)[1]) for t in node.equip_types}
+    return "ontology" in tokens
+
+
+def is_registry_equipment(node: GraphNode) -> bool:
+    """Equipment identities kept in Gate 0 ``rdf_equipment`` (not sites, points, or Connection shells)."""
+    if node.is_point or _is_site_partition_node(node) or _is_connection_object(node) or _is_ontology_document(node):
+        return False
+    return True
+
+
+def equipment_rows_from_graph(graph: TopologyGraph, site_id: str = "") -> list[RdfEquipmentRow]:
+    """Materialize Gate 0 equipment registry rows from an authoritative RDF graph."""
+    rows: list[RdfEquipmentRow] = []
+    for iri, node in sorted(graph.nodes.items()):
+        if not is_registry_equipment(node):
+            continue
+        sid = node.site_id or site_id
+        if site_id and sid and sid != site_id and site_id not in node.site_ids:
+            continue
+        rows.append(
+            RdfEquipmentRow(
+                site_id=sid or site_id,
+                equipment_uri=iri,
+                equipment_id=node.node_id,
+                equipment_class=node.equip_types[0] if node.equip_types else "",
+                label=node.label,
+            )
+        )
     return rows
 
 

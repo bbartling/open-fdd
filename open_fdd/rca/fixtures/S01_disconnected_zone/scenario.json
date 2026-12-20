@@ -1,40 +1,8 @@
 {
   "scenario_id": "S01",
-  "site_id": "Example Building",
-  "description": "Zone with no feeder edge must not inherit an AHU root cause from another branch.",
-  "equipment": [
-    {
-      "site_id": "Example Building",
-      "equipment_uri": "urn:openfdd:fixture:s01:ahu-1",
-      "equipment_id": "ahu-1",
-      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
-      "label": "ahu-1"
-    },
-    {
-      "site_id": "Example Building",
-      "equipment_uri": "urn:openfdd:fixture:s01:zone-served",
-      "equipment_id": "zone-served",
-      "equipment_class": "http://data.ashrae.org/standard223#Zone",
-      "label": "zone-served"
-    },
-    {
-      "site_id": "Example Building",
-      "equipment_uri": "urn:openfdd:fixture:s01:zone-unlinked",
-      "equipment_id": "zone-unlinked",
-      "equipment_class": "http://data.ashrae.org/standard223#Zone",
-      "label": "zone-unlinked"
-    }
-  ],
-  "topology_edges": [
-    {
-      "site_id": "Example Building",
-      "upstream_uri": "urn:openfdd:fixture:s01:ahu-1",
-      "downstream_uri": "urn:openfdd:fixture:s01:zone-served",
-      "relation": "feeds",
-      "medium": "air",
-      "hop_source": "s223_connection"
-    }
-  ],
+  "site_id": "site-synthetic-campus-a",
+  "topology_ttl": "topology.ttl",
+  "description": "Disconnected zone must not inherit unrelated upstream root-cause chains.",
   "faults": [
     {
       "equipment_id": "ahu-1",

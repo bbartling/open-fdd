@@ -43,5 +43,11 @@
     "schema_file": "rca_report.schema.json",
     "report_version": 1,
     "units": "SI"
+  },
+  "track_b_principles": {
+    "authoritative_topology": "ASHRAE 223P with Brick bridge predicates; packaged as Turtle, materialized to fdd.rdf_* at sync time.",
+    "fault_preservation": "fdd.rca_fault_link is additive only; fdd.rule_result rows and fault episodes are never dropped or rewritten.",
+    "identity": "equipment_uri and equipment_id remain stable across RDF, SQL projection, and fault-link rows; sensors remain points in RDF.",
+    "no_json_building_model": "Pilot scenarios ship topology.ttl plus synthetic fault timelines only (scenario.json has no parallel JSON graph)."
   }
 }
