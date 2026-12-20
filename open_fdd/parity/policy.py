@@ -288,14 +288,17 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     # A missing SQL row is still a short comparison (require_all_twins).
                     agreed.setdefault(rule, []).append(equip)
                 continue
-            if not pandas_assessed(ref_status):
+            if ref_status and not pandas_assessed(ref_status):
                 hours = float(row["fault_hours"])
                 covered = row.get("covered_hours")
-                sql_looks_assessed = hours > policy.abs_tol_h or (
-                    covered is not None and float(covered) > 0
-                )
+                sql_looks_assessed = hours > policy.abs_tol_h
+                if ref_status.startswith("SKIPPED_MISSING_ROLES"):
+                    sql_looks_assessed = sql_looks_assessed or (
+                        covered is not None and float(covered) > 0
+                    )
                 # Metrics use NOT_ASSESSED*: SQL 0.0 is a measured zero, not a skip.
-                # SKIPPED* with SQL 0 and no coverage is the legacy skip encoding (not a covered PASS).
+                # SKIPPED_EQUIPMENT_OFF with SQL 0 h is the off encoding (coverage may be > 0).
+                # SKIPPED_MISSING_ROLES with SQL 0 and no coverage is not a covered PASS.
                 if ref_status.startswith("NOT_ASSESSED") or sql_looks_assessed:
                     per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL assessed")

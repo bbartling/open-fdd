@@ -228,6 +228,20 @@ def test_policy_skipped_zero_without_coverage_is_not_sql_assessed():
     assert not v.ok and v.proof_mismatches == ["R/E: pandas SKIPPED_MISSING_ROLES, SQL assessed"]
 
 
+def test_policy_skipped_equipment_off_zero_hours_is_not_sql_assessed():
+    sql = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0}]}
+    ref = {"R": {"E": {"pandas": None, "status": "SKIPPED_EQUIPMENT_OFF"}}}
+    v = compare(sql, ref, Policy())
+    assert v.ok and not v.proof_mismatches
+
+
+def test_policy_empty_status_compares_hours_only():
+    """Synthetic refs without status (pin tests) still compare fault hours."""
+    ref = {"R": {"E": {"pandas": 1.0}}}
+    v = compare({"R": [{"equipment_id": "E", "fault_hours": 1.0}]}, ref, Policy())
+    assert v.ok and not v.proof_mismatches
+
+
 def test_policy_sql_null_hours_for_assessed_equipment_is_a_proof_mismatch():
     ref = {"R": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": 0.0, "status": "PASS"}}}
     sql = {"R": [{"equipment_id": "E1", "fault_hours": 1.0}, {"equipment_id": "E2", "fault_hours": None}]}
