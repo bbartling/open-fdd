@@ -3,6 +3,18 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.2.0 - Unreleased
+
+### Architecture (#2073 pilot)
+
+- **Minimal-core boundary (non-destructive).** `plans/minimal-core-boundary.json` and
+  `open_fdd/data/host_artifact_contract.json` define portable artifacts vs NF-host paths.
+  `scripts/check_minimal_core_boundary.py` and `.github/workflows/minimal-core-boundary.yml`
+  keep `nf_removal_compatibility_gate.status` blocked until [#2119](https://github.com/bbartling/open-fdd/issues/2119)
+  records tested core and nf-open-fdd SHAs. No `nf-app/` removal in this slice.
+- **Migration shims.** `open_fdd.migration.nf_host` exposes `nf_removal_is_blocked()` and loads the
+  host artifact contract from the wheel. Operator checklist: `plans/nf-plugin-compatibility-gate.md`.
+
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 
 ### Upgrade

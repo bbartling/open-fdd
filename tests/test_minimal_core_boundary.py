@@ -1,0 +1,44 @@
+"""Boundary manifest and NF removal gate (#2073)."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from open_fdd.migration.nf_host import load_host_artifact_contract, nf_removal_is_blocked
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_host_artifact_contract_loads():
+    doc = load_host_artifact_contract()
+    assert doc["host_artifact_contract_version"] == "1.0.0"
+    assert "artifact_kinds" in doc
+    assert "sql_pack_postgres" in doc["artifact_kinds"]
+
+
+def test_nf_removal_gate_blocked():
+    assert nf_removal_is_blocked() is True
+    gate = load_host_artifact_contract()["nf_removal_compatibility_gate"]
+    assert gate["status"] == "blocked"
+    assert gate["tested_core_sha"] is None
+    assert len(gate["required_runtime_proofs"]) >= 4
+
+
+def test_boundary_manifest_references_contract():
+    boundary = json.loads((ROOT / "plans/minimal-core-boundary.json").read_text(encoding="utf-8"))
+    rel = boundary["nf_host_transitional"]["removal_gate_contract_path"]
+    assert (ROOT / rel).is_file()
+
+
+def test_check_minimal_core_boundary_script():
+    proc = subprocess.run(
+        [sys.executable, "scripts/check_minimal_core_boundary.py", "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout

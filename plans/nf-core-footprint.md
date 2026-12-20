@@ -1,6 +1,6 @@
 # NF core footprint audit and migration plan
 
-Issue [#2073](https://github.com/bbartling/open-fdd/issues/2073). Milestone **5.1.2** — audit and plan only; **no file moves** in this release.
+Issue [#2073](https://github.com/bbartling/open-fdd/issues/2073). The **5.1.2** pass was audit-only; **5.2.0** adds machine-readable boundaries and a blocked NF-removal gate (no file moves until [#2119](https://github.com/bbartling/open-fdd/issues/2119) records plugin compatibility).
 
 Living inventory as of the `release/5.1.2` line. The public NF plugin repo is [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd); it pins portable artifacts from this core via [`core-pin.json`](https://github.com/normalframework/nf-open-fdd/blob/main/core-pin.json) (core version, commit, sha256 per copied path). Rule and catalog changes land in **bbartling/open-fdd** first; the plugin bumps the pin.
 
@@ -265,3 +265,15 @@ One GitHub issue per stage (S1–S8), **filed under bucket [#1834](https://githu
 - [nf-open-fdd README](https://github.com/normalframework/nf-open-fdd/blob/main/README.md) — pin workflow
 - [AGENTS.md](../AGENTS.md) — current layout (still lists `nf-app/` as NF plugin)
 - Bucket [#1834](https://github.com/bbartling/open-fdd/issues/1834) — P3 NF plugin/UI (post stages)
+
+## 11. Machine-readable boundary and gate (5.2.0 pilot)
+
+| Artifact | Role |
+|---|---|
+| [`open_fdd/data/host_artifact_contract.json`](../open_fdd/data/host_artifact_contract.json) | Host-neutral portable artifact contract; `nf_removal_compatibility_gate` stays **`blocked`** until #2119 |
+| [`plans/minimal-core-boundary.json`](minimal-core-boundary.json) | Required `minimal_core` vs `nf_host_transitional` paths for CI |
+| [`plans/nf-plugin-compatibility-gate.md`](nf-plugin-compatibility-gate.md) | Plugin-owner proof checklist (raw timestamps, enrichment, reruns, Timescale) |
+| [`scripts/check_minimal_core_boundary.py`](../scripts/check_minimal_core_boundary.py) | `python3 scripts/check_minimal_core_boundary.py --check` |
+| [`open_fdd/migration/nf_host.py`](../open_fdd/migration/nf_host.py) | `nf_removal_is_blocked()` for tooling |
+
+Workflow **`.github/workflows/minimal-core-boundary.yml`** runs on changes to these files. It does **not** remove NF trees; it fails when a transitional path is deleted early.
