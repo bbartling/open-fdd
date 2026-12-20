@@ -53,6 +53,11 @@ def _reference_metric(
     return out
 
 
+def metric_fp_close(a: float, b: float, *, rel: float, abs_tol: float) -> bool:
+    """True when |a - b| <= max(rel * max(|a|, |b|), abs_tol). FP metric outputs only."""
+    return abs(a - b) <= max(rel * max(abs(a), abs(b)), abs_tol)
+
+
 def metric_values_close(a: Any, b: Any, *, tol: float = 1e-4) -> bool:
     if a is None and b is None:
         return True
@@ -63,6 +68,14 @@ def metric_values_close(a: Any, b: Any, *, tol: float = 1e-4) -> bool:
             return True
         return abs(a - b) <= tol * max(1.0, abs(a), abs(b))
     return a == b
+
+
+# (rel, abs SI): zone °C aggregates (AVG-ZONE-TEMP). Never apply to status, equipment membership, or timestamps.
+METRIC_FP_TOL: dict[str, tuple[float, float]] = {
+    "avg_zone_temp": (1e-12, 1e-9),
+    "min_zone_temp": (1e-12, 1e-9),
+    "max_zone_temp": (1e-12, 1e-9),
+}
 
 
 def compare_metric_rows(
@@ -87,6 +100,10 @@ def compare_metric_rows(
             return False, f"{eid}: missing on one side"
         for sk, pk in zip(metric_keys, pan_keys, strict=True):
             a, b = srow.get(sk), prow.get(pk)
+            fp = METRIC_FP_TOL.get(sk)
+            if fp is not None and a is not None and b is not None:
+                if metric_fp_close(float(a), float(b), rel=fp[0], abs_tol=fp[1]):
+                    continue
             tol = (abs_tol or {}).get(sk)
             if tol is not None and a is not None and b is not None:
                 if abs(float(a) - float(b)) <= tol:
