@@ -33,7 +33,7 @@ host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md
 Release line PRs into `release/5.1.3` include [#2129](https://github.com/bbartling/open-fdd/pull/2129) ([#2122](https://github.com/bbartling/open-fdd/issues/2122)),
 pending [#2123](https://github.com/bbartling/open-fdd/issues/2123)–[#2125](https://github.com/bbartling/open-fdd/issues/2125), docs
 [#2126](https://github.com/bbartling/open-fdd/issues/2126); notebook regen [#2127](https://github.com/bbartling/open-fdd/issues/2127)
-after Workers B–C stabilize. Docs PR merges last after #2130–#2132.
+after Workers B–C stabilize. Full **114** notebook regen ([#2127](https://github.com/bbartling/open-fdd/issues/2127)) tracks the engineering notebook library ([#2136](https://github.com/bbartling/open-fdd/issues/2136)): the **6-notebook pilot** must not close either full-catalog requirement. Docs PR merges last after #2130–#2132.
 
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 
