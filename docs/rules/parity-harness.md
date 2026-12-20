@@ -147,9 +147,10 @@ Fault rules use `Policy.abs_tol_h` on assessed hours. Metric notebooks compare S
 
 | Field | Band |
 | --- | --- |
-| Zone °C (`avg_zone_temp`, `min`, `max`) | `|a-b| <= max(1e-9, 1e-12 * max(|a|,|b|))` °C |
+| Zone °C (`avg_zone_temp`, `min`, `max`) | abs Δ ≤ max(1e-9 °C, 1e-12 × max(abs(a), abs(b))) |
 | `comfort_pct` | ±0.08 pp |
-| Metric `fault_hours` / fan hours | ±0.09 h |
+| `fault_hours` (utility / elapsed) | ±0.09 h |
+| `fan_runtime_hours` | legacy notebook relative: abs Δ ≤ 1e-4 × max(1, abs(a), abs(b)) h |
 
 Bands cover FP noise in aggregates, not equipment sets, `NOT_ASSESSED*` vs `PASS`, missing rows, or timestamps.
 `AVG-ZONE-TEMP` DataFusion aggregates are deterministic on generator fixtures (cross-engine |Δ| < 1e-13 °C;

@@ -104,7 +104,11 @@ def test_avg_zone_temp_datafusion_run_to_run_stable(profile, equips, days, dataf
     for _ in range(25):
         ad = DataFusionAdapter()
         ad.load(ds)
-        runs.append(_by_equip(ad.run([RULE])[RULE]))
+        raw = ad.run([RULE])[RULE]
+        assert ad.stats.get("errors") == {}, ad.stats.get("errors")
+        mapped = _by_equip(raw)
+        assert mapped, "DataFusion returned no equipment rows"
+        runs.append(mapped)
         ad.close()
     base = runs[0]
     spread = max(_max_delta(base, other) for other in runs[1:])
