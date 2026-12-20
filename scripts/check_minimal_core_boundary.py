@@ -33,6 +33,7 @@ FORBIDDEN_PROOF_TOKENS = (
     "phrc",
     "simplesense",
 )
+REQUIRED_EVIDENCE_ISSUE_MARKERS = ("/issues/2073", "/issues/2119")
 
 
 def _load(path: Path, label: str) -> dict:
@@ -50,9 +51,77 @@ def _missing(paths: list[str], *, kind: str) -> list[str]:
     return problems
 
 
-def _gate_status(contract: dict) -> str:
-    gate = contract.get("nf_removal_compatibility_gate") or {}
-    return str(gate.get("status") or "blocked").lower()
+def _record_tested_shas_on_valid(record_on: object) -> list[str]:
+    problems: list[str] = []
+    if not isinstance(record_on, list):
+        return ["host_artifact_contract: record_tested_shas_on must be a list of issue URLs"]
+    urls = [u for u in record_on if isinstance(u, str) and u.strip()]
+    for marker in REQUIRED_EVIDENCE_ISSUE_MARKERS:
+        if not any(marker in u for u in urls):
+            problems.append(f"host_artifact_contract: record_tested_shas_on missing URL for {marker}")
+    return problems
+
+
+def _check_proof_data_policy(contract: dict) -> list[str]:
+    problems: list[str] = []
+    policy = contract.get("proof_data_policy")
+    if not isinstance(policy, dict) or not policy:
+        return ["host_artifact_contract: proof_data_policy must be a non-empty object"]
+    requirement = policy.get("requirement")
+    if not isinstance(requirement, str) or not requirement.strip():
+        problems.append("host_artifact_contract: proof_data_policy.requirement required")
+    roots = policy.get("approved_fixture_roots")
+    if not isinstance(roots, list) or not roots:
+        problems.append("host_artifact_contract: proof_data_policy.approved_fixture_roots must be non-empty")
+    elif not all(isinstance(r, str) and r.strip() for r in roots):
+        problems.append("host_artifact_contract: approved_fixture_roots entries must be non-empty strings")
+    else:
+        for root in roots:
+            problems.extend(_missing([root.rstrip("/")], kind="proof fixture root"))
+    return problems
+
+
+def _check_gate_state(gate: dict) -> list[str]:
+    problems: list[str] = []
+    status = gate.get("status")
+    if not isinstance(status, str) or not status.strip():
+        problems.append("nf_removal_compatibility_gate.status missing or invalid (fail closed)")
+        return problems
+    normalized = status.strip().lower()
+    if normalized == "blocked":
+        if gate.get("tested_core_sha") or gate.get("tested_plugin_sha"):
+            problems.append(
+                "gate records tested SHAs but status is still blocked; remove shas or set status open "
+                "with owner approval"
+            )
+    elif normalized == "open":
+        for field in ("tested_core_sha", "tested_plugin_sha"):
+            val = gate.get(field)
+            if not isinstance(val, str) or not val.strip():
+                problems.append(f"nf_removal_compatibility_gate: status open requires non-empty {field}")
+    else:
+        problems.append(
+            f"nf_removal_compatibility_gate.status {status!r} invalid; use blocked or open with evidence"
+        )
+    return problems
+
+
+def _nf_host_paths_required(gate: dict) -> bool:
+    """Fail closed: require NF host paths unless gate is explicitly open with both tested SHAs."""
+    problems = _check_gate_state(gate)
+    if problems:
+        return True
+    status = str(gate.get("status")).strip().lower()
+    if status != "open":
+        return True
+    core_sha = gate.get("tested_core_sha")
+    plugin_sha = gate.get("tested_plugin_sha")
+    return not (
+        isinstance(core_sha, str)
+        and core_sha.strip()
+        and isinstance(plugin_sha, str)
+        and plugin_sha.strip()
+    )
 
 
 def _check_contract_qualifiers(contract: dict) -> list[str]:
@@ -77,9 +146,8 @@ def _check_contract_qualifiers(contract: dict) -> list[str]:
             problems.append(f"host_artifact_contract: missing section {section}")
 
     gate = contract.get("nf_removal_compatibility_gate") or {}
-    record_on = gate.get("record_tested_shas_on")
-    if not isinstance(record_on, list) or len(record_on) < 2:
-        problems.append("host_artifact_contract: record_tested_shas_on must list #2073 and #2119 URLs")
+    problems.extend(_record_tested_shas_on_valid(gate.get("record_tested_shas_on")))
+    problems.extend(_check_proof_data_policy(contract))
 
     bma = contract.get("building_model_authority") or {}
     if not bma.get("authoritative") or not bma.get("identity_preservation"):
@@ -105,9 +173,6 @@ def _check_contract_qualifiers(contract: dict) -> list[str]:
         if key not in atomic:
             problems.append(f"timescale_host_boundary.atomic_refresh_and_migration: missing {key}")
 
-    for root in (contract.get("proof_data_policy") or {}).get("approved_fixture_roots") or []:
-        problems.extend(_missing([root.rstrip("/")], kind="proof fixture root"))
-
     return problems
 
 
@@ -119,16 +184,7 @@ def check(boundary: dict, contract: dict) -> list[str]:
     problems.extend(_check_contract_qualifiers(contract))
 
     gate = contract.get("nf_removal_compatibility_gate") or {}
-    if gate.get("status") != "blocked":
-        problems.append(
-            "nf_removal_compatibility_gate.status must stay blocked until tested SHAs are "
-            "recorded on #2073 and #2119; flip status only with owner sign-off"
-        )
-    if gate.get("tested_core_sha") or gate.get("tested_plugin_sha"):
-        if gate.get("status") == "blocked":
-            problems.append(
-                "gate records tested SHAs but status is still blocked; remove shas or open gate with owner approval"
-            )
+    problems.extend(_check_gate_state(gate))
 
     core = boundary.get("minimal_core") or {}
     problems.extend(_missing(core.get("required_directories") or [], kind="minimal_core directory"))
@@ -136,7 +192,7 @@ def check(boundary: dict, contract: dict) -> list[str]:
     for rel in core.get("build_scripts_remain_in_core") or []:
         problems.extend(_missing([rel], kind="core build script"))
 
-    if _gate_status(contract) == "blocked":
+    if _nf_host_paths_required(gate):
         host = boundary.get("nf_host_transitional") or {}
         problems.extend(_missing(host.get("required_directories") or [], kind="nf_host directory"))
         problems.extend(_missing(host.get("required_files") or [], kind="nf_host file"))
