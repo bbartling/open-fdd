@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from open_fdd.rdf_bindings.topology import normalize_topology_medium
 from open_fdd.rca.graph import GraphNode, TopologyGraph, UpstreamEdge, _local_id, _norm_token
 from open_fdd.ontology_audit.terms import split_iri
 
@@ -166,21 +167,19 @@ def _table_name(schema: str | None, table: str) -> str:
     return f"{schema}.{table}" if schema else table
 
 
-def load_topology_sqlite(
-    conn: sqlite3.Connection,
+def _gate0_topology_rows_from_sql(
+    fetchall,
     *,
-    site_id: str | None = None,
-    edges_table: str = "rdf_topology_edges",
-    equipment_table: str = "rdf_equipment",
-    schema: str | None = None,
-) -> TopologyGraph:
-    """Read ``fdd.rdf_*`` pilot tables from SQLite (in-memory or DuckDB-exported)."""
-    eq_tbl = _table_name(schema, equipment_table)
-    edge_tbl = _table_name(schema, edges_table)
-    eq_sql = f"SELECT site_id, equipment_uri, equipment_id, equipment_class, label FROM {eq_tbl}"
+    equipment_table: str,
+    edges_table: str,
+    site_id: str | None,
+) -> tuple[list[RdfEquipmentRow], list[RdfTopologyEdgeRow]]:
+    eq_sql = (
+        f"SELECT site_id, equipment_uri, equipment_id, equipment_class, label FROM {equipment_table}"
+    )
     edge_sql = (
         f"SELECT site_id, upstream_uri, downstream_uri, relation, medium, hop_source "
-        f"FROM {edge_tbl}"
+        f"FROM {edges_table}"
     )
     params: list[Any] = []
     if site_id:
@@ -196,7 +195,7 @@ def load_topology_sqlite(
             equipment_class=r[3] or "",
             label=r[4] or "",
         )
-        for r in conn.execute(eq_sql, params).fetchall()
+        for r in fetchall(eq_sql, params)
     ]
     edge_rows = [
         RdfTopologyEdgeRow(
@@ -204,11 +203,58 @@ def load_topology_sqlite(
             upstream_uri=r[1],
             downstream_uri=r[2],
             relation=r[3],
-            medium=r[4] or "other",
+            medium=normalize_topology_medium(r[4]),
             hop_source=r[5],
         )
-        for r in conn.execute(edge_sql, params).fetchall()
+        for r in fetchall(edge_sql, params)
     ]
+    return equipment, edge_rows
+
+
+def load_topology_sqlite(
+    conn: sqlite3.Connection,
+    *,
+    site_id: str | None = None,
+    edges_table: str = "rdf_topology_edges",
+    equipment_table: str = "rdf_equipment",
+    schema: str | None = None,
+) -> TopologyGraph:
+    """Read ``fdd.rdf_*`` pilot tables from SQLite (in-memory or DuckDB-exported)."""
+    eq_tbl = _table_name(schema, equipment_table)
+    edge_tbl = _table_name(schema, edges_table)
+
+    def fetchall(sql: str, params: Sequence[Any]) -> list[Any]:
+        return list(conn.execute(sql, params).fetchall())
+
+    equipment, edge_rows = _gate0_topology_rows_from_sql(
+        fetchall,
+        equipment_table=eq_tbl,
+        edges_table=edge_tbl,
+        site_id=site_id,
+    )
+    return topology_graph_from_tables(equipment, edge_rows, site_id=site_id)
+
+
+def load_topology_duckdb(
+    con: Any,
+    *,
+    site_id: str | None = None,
+    equipment_table: str = "fdd.rdf_equipment",
+    edges_table: str = "fdd.rdf_topology_edges",
+) -> TopologyGraph:
+    """Read canonical Gate 0 ``fdd.rdf_*`` tables from an in-process DuckDB connection."""
+
+    def fetchall(sql: str, params: Sequence[Any]) -> list[Any]:
+        if params:
+            return list(con.execute(sql, params).fetchall())
+        return list(con.execute(sql).fetchall())
+
+    equipment, edge_rows = _gate0_topology_rows_from_sql(
+        fetchall,
+        equipment_table=equipment_table,
+        edges_table=edges_table,
+        site_id=site_id,
+    )
     return topology_graph_from_tables(equipment, edge_rows, site_id=site_id)
 
 
@@ -259,10 +305,21 @@ def topology_edges_from_graph(
             if "water" in pred or "chilled" in pred:
                 medium = "chw"
             hop = "brick_feeds" if "brick" in pred else "s223_connection"
-            append_edge(edge.upstream_iri, downstream, medium, hop=hop)
+            append_edge(
+                edge.upstream_iri,
+                downstream,
+                normalize_topology_medium(medium),
+                hop=hop,
+            )
             for zone_iri, members in graph.members.items():
                 if downstream in members:
-                    append_edge(edge.upstream_iri, zone_iri, medium, relation="serves", hop=hop)
+                    append_edge(
+                        edge.upstream_iri,
+                        zone_iri,
+                        normalize_topology_medium(medium),
+                        relation="serves",
+                        hop=hop,
+                    )
     return rows
 
 

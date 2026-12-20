@@ -169,6 +169,7 @@ test = [
     "duckdb>=2.0.1",
     "rdflib>=7.6.0",
     "pyoxigraph>=0.5.13",
+    "pyshifty==0.7.0",
 ]
 dev = [
     "pytest>=9.2.0",
@@ -196,6 +197,11 @@ include = ["open_fdd*"]
     "contract/*",
     "fixtures/**/*.json",
     "fixtures/**/*.ttl",
+]
+"open_fdd.rdf_bindings" = [
+    "contract/*",
+    "pilot/**/*.json",
+    "pilot/**/*.ttl",
 ]
 "open_fdd.scorecard" = ["*.sql"]
 "open_fdd.ecm_engineering" = [

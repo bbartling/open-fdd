@@ -1,0 +1,60 @@
+{
+  "_doc": "Pilot consumer shapes for #2016 (#2118 contract). FC1/FC3/VAV-1 reuse shifty_spike shapes; CHW-1 and economizer_metrics use versioned ofdd-shape IRIs in shapes_plant_analytics.ttl.",
+  "shape_pack_version": "5.2.0-pilot.1",
+  "default_site_id": "urn:ofdd-spike:site1",
+  "model_files": [
+    "../../ontology_audit/data/shifty_spike/model.ttl",
+    "model_extension.ttl"
+  ],
+  "shape_files": [
+    "../../ontology_audit/data/shifty_spike/shapes.ttl",
+    "shapes_plant_analytics.ttl"
+  ],
+  "computations": [
+    {
+      "computation_id": "FC1",
+      "shape_table": "ofdd:Fc1Shape",
+      "shape_uri": "https://open-fdd.org/shapes/5.2#Fc1Shape",
+      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
+      "catalog_rule_id": "FC1"
+    },
+    {
+      "computation_id": "FC3",
+      "shape_table": "ofdd:Fc3Shape",
+      "shape_uri": "https://open-fdd.org/shapes/5.2#Fc3Shape",
+      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
+      "catalog_rule_id": "FC3"
+    },
+    {
+      "computation_id": "VAV-1",
+      "shape_table": "ofdd:Vav1Shape",
+      "shape_uri": "https://open-fdd.org/shapes/5.2#Vav1Shape",
+      "equipment_class": "http://data.ashrae.org/standard223#SingleDuctTerminal",
+      "catalog_rule_id": "VAV-1"
+    },
+    {
+      "computation_id": "CHW-1",
+      "shape_table": "ofdd-shape:Chw1Shape",
+      "shape_uri": "https://open-fdd.org/shapes/5.2#Chw1Shape",
+      "equipment_class": "http://data.ashrae.org/standard223#Chiller",
+      "catalog_rule_id": "CHW-1"
+    },
+    {
+      "computation_id": "SV-RANGE",
+      "shape_table": "",
+      "shape_uri": "https://open-fdd.org/shapes/5.2#SvRangeSensorShape",
+      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
+      "catalog_rule_id": "SV-RANGE",
+      "subject_grain": "sensor",
+      "sensor_roles": ["discharge_air_temperature"],
+      "sensor_scope_local_ids": ["ahu-sv-twin"]
+    },
+    {
+      "computation_id": "economizer_metrics",
+      "shape_table": "ofdd-shape:EconomizerMetricsShape",
+      "shape_uri": "https://open-fdd.org/shapes/5.2#EconomizerMetricsShape",
+      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
+      "catalog_analytics": true
+    }
+  ]
+}

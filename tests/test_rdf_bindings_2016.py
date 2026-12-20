@@ -1,0 +1,402 @@
+"""Gate 0 RDF bindings contract and pilot ingest (#2016)."""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from open_fdd.binding.turtle import read_turtle
+from open_fdd.ontology_audit import shape_maps as sm
+from open_fdd.rdf_bindings import ingest as ing
+from open_fdd.rdf_bindings import reason_codes as rc
+from open_fdd.rdf_bindings import sync as rb_sync
+from open_fdd.rdf_bindings.rdf_model import S223_NS, equipment_class_from_model
+
+pytest.importorskip("shifty")
+
+
+def test_gate0_schema_matches_portable_ddl():
+    schema = ing.load_gate0_schema()
+    ddl = ing.PORTABLE_DDL.read_text(encoding="utf-8")
+    for table, meta in schema["tables"].items():
+        assert table in ddl, table
+        for col in meta["columns"]:
+            assert re.search(rf"\b{re.escape(col)}\b", ddl), (table, col)
+
+
+def test_pilot_manifest_loads():
+    manifest = ing.load_pilot_manifest()
+    assert manifest.shape_pack_version.startswith("5.2.0")
+    assert len(manifest.computations) == 6
+    ids = {c.computation_id for c in manifest.computations}
+    assert ids == {"FC1", "FC3", "VAV-1", "CHW-1", "SV-RANGE", "economizer_metrics"}
+
+
+def test_pilot_ingest_fc1_parity_with_spike(tmp_path):
+    model = read_turtle(sm.spike_data_paths()[0])
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    try:
+        shy_table = "ofdd:Fc1Shape"
+        required = list(
+            next(r for r in __import__("open_fdd.binding.model", fromlist=["load_catalog"]).load_catalog()["rules"] if r["id"] == "FC1").get("required_roles") or []
+        )
+        ts_map = sm.point_timeseries_map(tmp_path / "pilot_model.ttl")
+        shifty = sm.bindings_from_shape_table(shy_conn, shy_table, required, ts_map=ts_map)
+        catalog = sm.catalog_rule_bindings(model, "FC1")
+        cat_by_iri = {sm.equip_focus_iri(e): {r: catalog[e].get(r) for r in required} for e in catalog}
+        sm.assert_binding_matrix("FC1", cat_by_iri, shifty, required_roles=required)
+
+        full = sm.equip_focus_iri("ahu-fc1-full")
+        for role in required:
+            shy_ts = (shifty.get(full) or {}).get(role)
+            rows = [r for r in tables.point_bindings if r["equipment_uri"] == full and r["role"] == role and r["computation_id"] == "FC1"]
+            assert len(rows) == 1
+            assert rows[0]["external_ref_id"] == shy_ts
+        status = next(
+            r
+            for r in tables.validation_status
+            if r["equipment_uri"] == full
+            and r["computation_id"] == "FC1"
+            and r["subject_id"] == ""
+        )
+        assert status["conforms"] is True
+        assert status["assessment_status"] == rc.ASSESSMENT_ELIGIBLE
+    finally:
+        shy_conn.close()
+
+
+def test_chw1_plant_shape_binds(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    chiller = sm.equip_focus_iri("chiller-chw1-full")
+    status = next(
+        r
+        for r in tables.validation_status
+        if r["equipment_uri"] == chiller and r["computation_id"] == "CHW-1" and r["subject_id"] == ""
+    )
+    assert status["conforms"] is True
+    roles = {
+        row["role"]: row["external_ref_id"]
+        for row in tables.point_bindings
+        if row["equipment_uri"] == chiller and row["computation_id"] == "CHW-1"
+    }
+    assert roles["supply_chilled_water_temperature"] == "ts-chw-supply"
+    assert roles["return_chilled_water_temperature"] == "ts-chw-return"
+
+
+def test_topology_feeds_edge_materialized(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    upstream = sm.equip_focus_iri("ahu-fc3-full")
+    downstream = sm.equip_focus_iri("vav-1")
+    edges = [
+        e
+        for e in tables.topology_edges
+        if e["upstream_uri"] == upstream and e["downstream_uri"] == downstream
+    ]
+    assert len(edges) == 1
+    assert edges[0]["relation"] == "feeds"
+    assert edges[0]["hop_source"] == "brick_feeds"
+
+
+def test_dup_oat_ambiguous_reason_code(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    focus = sm.equip_focus_iri("ahu-fc3-dup-oat")
+    status = next(
+        r
+        for r in tables.validation_status
+        if r["equipment_uri"] == focus and r["computation_id"] == "FC3" and r["subject_id"] == ""
+    )
+    assert status["conforms"] is False
+    assert status["reason_code"] == rc.AMBIGUOUS_ROLE_BINDING
+
+
+def test_economizer_metrics_requires_damper_on_full_ahu(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    focus = sm.equip_focus_iri("ahu-fc3-full")
+    status = next(
+        r for r in tables.validation_status if r["equipment_uri"] == focus and r["computation_id"] == "economizer_metrics"
+    )
+    assert status["conforms"] is True
+    damper = next(
+        r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus and r["computation_id"] == "economizer_metrics" and r["role"] == "outdoor_air_intake_damper_position_command"
+    )
+    assert damper["external_ref_id"] == "ts-damper-econ"
+
+
+def test_duckdb_tables_round_trip(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    con = duckdb.connect()
+    ing.write_tables_to_duckdb(con, tables)
+    n_equip = con.execute("SELECT COUNT(*) FROM fdd.rdf_equipment").fetchone()[0]
+    n_val = con.execute("SELECT COUNT(*) FROM fdd.rdf_validation_status").fetchone()[0]
+    assert n_equip > 0
+    assert n_val >= 5
+    con.close()
+
+
+def test_synthetic_pilot_has_no_private_identifiers():
+    root = Path(__file__).resolve().parents[1] / "open_fdd/rdf_bindings/pilot"
+    blob = b"".join(p.read_bytes() for p in root.rglob("*") if p.suffix in {".ttl", ".json"})
+    text = blob.decode("utf-8", errors="ignore").lower()
+    for banned in ("bbartling", "normal framework", "nf-console", "customer", "acme"):
+        assert banned not in text
+
+
+def test_equipment_and_sensor_identities_distinct(tmp_path):
+    tables, model_path, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    bound = [r for r in tables.point_bindings if r["point_uri"]]
+    assert bound
+    for row in bound:
+        assert row["equipment_uri"] != row["point_uri"]
+        assert row["external_ref_id"]
+        assert row["external_ref_id"] != row["point_uri"]
+    chiller = sm.equip_focus_iri("chiller-chw1-full")
+    cls = equipment_class_from_model(model_path, chiller)
+    assert cls == f"{S223_NS}Chiller"
+    equip_row = next(r for r in tables.equipment if r["equipment_uri"] == chiller)
+    assert equip_row["equipment_class"] == cls
+    assert not rb_sync.validate_binding_units(tables)
+    assert not rb_sync.validate_ingest_provenance(tables)
+    assert not rb_sync.validate_topology_rows(tables.topology_edges)
+
+
+def test_unit_metadata_matches_input_contract(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    chw = [
+        r
+        for r in tables.point_bindings
+        if r["computation_id"] == "CHW-1" and r["role"].endswith("water_temperature")
+    ]
+    assert chw
+    for row in chw:
+        assert row["target_si_unit"] == "DEG_C"
+        if row["role"] == "return_chilled_water_temperature":
+            assert row["si_scale"] == 1.0
+            assert row["si_offset"] == 0.0
+
+
+def test_atomic_sync_replaces_model_hash(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables_v1, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables_v1.equipment[0]["site_id"]
+    snap_v1 = rb_sync.snapshot_tables(tables_v1)
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables_v1, site)
+    hash_v1 = con.execute(
+        "SELECT DISTINCT model_hash FROM fdd.rdf_equipment WHERE site_id = ?", [site]
+    ).fetchall()
+    assert len(hash_v1) == 1
+
+    tables_v2, _, shy_conn2 = ing.run_pilot_ingest(tmp_path)
+    shy_conn2.close()
+    assert tables_v2.model_hash == tables_v1.model_hash
+    tables_v2.model_hash = "synthetic-second-sync-hash"
+    for row in tables_v2.equipment:
+        if row["site_id"] == site:
+            row["model_hash"] = tables_v2.model_hash
+    for row in tables_v2.validation_status:
+        if row["site_id"] == site:
+            row["model_hash"] = tables_v2.model_hash
+    rb_sync.atomic_sync_site(con, tables_v2, site)
+    hashes = {
+        r[0]
+        for r in con.execute(
+            "SELECT DISTINCT model_hash FROM fdd.rdf_validation_status WHERE site_id = ?", [site]
+        ).fetchall()
+    }
+    assert hashes == {"synthetic-second-sync-hash"}
+    rb_sync.rollback_site(con, snap_v1, site)
+    rolled = con.execute(
+        "SELECT DISTINCT model_hash FROM fdd.rdf_validation_status WHERE site_id = ?", [site]
+    ).fetchone()[0]
+    assert rolled == snap_v1.model_hash
+    con.close()
+
+
+def test_site_isolation_on_atomic_sync(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site_a = tables.equipment[0]["site_id"]
+    site_b = "urn:ofdd-spike:site-isolated-west"
+    tables_b = rb_sync.snapshot_tables(tables)
+    for row in tables_b.equipment:
+        row["site_id"] = site_b
+    for row in tables_b.point_bindings:
+        row["site_id"] = site_b
+    for row in tables_b.validation_status:
+        row["site_id"] = site_b
+    for row in tables_b.topology_edges:
+        row["site_id"] = site_b
+
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables, site_a)
+    rb_sync.atomic_sync_site(con, tables_b, site_b)
+    assert rb_sync.count_site_rows(con, site_a)["fdd.rdf_equipment"] > 0
+    assert rb_sync.count_site_rows(con, site_b)["fdd.rdf_equipment"] > 0
+    rb_sync.atomic_sync_site(con, ing.IngestTables(), site_a)
+    assert rb_sync.count_site_rows(con, site_a)["fdd.rdf_equipment"] == 0
+    assert rb_sync.count_site_rows(con, site_b)["fdd.rdf_equipment"] > 0
+    con.close()
+
+
+def test_ddl_migration_idempotent(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    db_path = tmp_path / "migrate.duckdb"
+    con = duckdb.connect(str(db_path))
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.apply_portable_ddl_migrate(con)
+    con.execute("INSERT INTO fdd.rdf_equipment VALUES ('s', 'e', 'e', 'c', NULL, 'h', now())")
+    con.close()
+
+
+def test_failed_atomic_sync_rolls_back(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables.equipment[0]["site_id"]
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables, site)
+    before = rb_sync.count_site_rows(con, site)
+    bad = rb_sync.snapshot_tables(tables)
+    for suffix in ("1", "2"):
+        bad.equipment.append(
+            {
+                "site_id": site,
+                "equipment_uri": f"urn:ofdd-spike:dup-{suffix}",
+                "equipment_id": "duplicate-display-id",
+                "equipment_class": f"{S223_NS}Equipment",
+                "label": None,
+                "model_hash": bad.model_hash,
+                "synced_at": bad.synced_at,
+            }
+        )
+    with pytest.raises(duckdb.ConstraintException):
+        rb_sync.atomic_sync_site(con, bad, site)
+    after = rb_sync.count_site_rows(con, site)
+    assert after == before
+    con.close()
+
+
+def test_sv_range_twin_sensors_share_role_distinct_subject_pk(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    twin = sm.equip_focus_iri("ahu-sv-twin")
+    bindings = [
+        r
+        for r in tables.point_bindings
+        if r["computation_id"] == "SV-RANGE"
+        and r["equipment_uri"] == twin
+        and r["role"] == "discharge_air_temperature"
+    ]
+    assert len(bindings) == 2
+    subjects = {b["subject_id"] for b in bindings}
+    assert "" not in subjects
+    assert len(subjects) == 2
+    assert bindings[0]["external_ref_id"] != bindings[1]["external_ref_id"]
+    con = duckdb.connect()
+    ing.apply_portable_ddl(con)
+    ing.write_tables_to_duckdb(con, tables)
+    con.close()
+
+    validations = [
+        r
+        for r in tables.validation_status
+        if r["computation_id"] == "SV-RANGE" and r["equipment_uri"] == twin
+    ]
+    assert len(validations) == 2
+    assert all(v["assessment_status"] == rc.ASSESSMENT_ELIGIBLE for v in validations)
+
+
+def test_invalid_unit_rejected():
+    from open_fdd.rdf_bindings.units import resolve_unit_for_role
+
+    ev = resolve_unit_for_role(
+        "urn:ofdd-spike:pt-dat-bad-unit",
+        "mixed_air_temperature",
+        target_si_unit="DEG_C",
+        unit_by_point={
+            "urn:ofdd-spike:pt-dat-bad-unit": "http://qudt.org/vocab/unit/NOT_A_REAL_UNIT",
+        },
+    )
+    assert not ev.valid
+    assert ev.reason_code == rc.UNIT_MISSING_OR_INVALID
+
+
+def test_chw_supply_fahrenheit_conversion_metadata(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    chiller = sm.equip_focus_iri("chiller-chw1-full")
+    row = next(
+        r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == chiller
+        and r["role"] == "supply_chilled_water_temperature"
+        and r["computation_id"] == "CHW-1"
+    )
+    assert row["source_unit_uri"] == "http://qudt.org/vocab/unit/DEG_F"
+    assert row["target_si_unit"] == "DEG_C"
+    assert row["si_scale"] == pytest.approx(5.0 / 9.0)
+    assert row["si_offset"] == pytest.approx(-32.0 * 5.0 / 9.0)
+
+
+def test_analytics_join_against_pilot_bindings(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    from open_fdd.rdf_bindings.fixture import publish_pilot_to_duckdb
+
+    con = duckdb.connect()
+    tables, site = publish_pilot_to_duckdb(con, tmp_path)
+    focus = sm.equip_focus_iri("ahu-fc3-full")
+    rows = con.execute(
+        """
+        SELECT b.role, b.external_ref_id, v.assessment_status
+        FROM fdd.rdf_point_bindings b
+        JOIN fdd.rdf_validation_status v
+          ON v.site_id = b.site_id
+         AND v.equipment_uri = b.equipment_uri
+         AND v.computation_id = b.computation_id
+         AND v.subject_id = b.subject_id
+        WHERE b.site_id = ?
+          AND b.computation_id = 'economizer_metrics'
+          AND b.equipment_uri = ?
+        ORDER BY b.role
+        """,
+        [site, focus],
+    ).fetchall()
+    con.close()
+    roles = {r[0] for r in rows}
+    assert "outdoor_air_intake_damper_position_command" in roles
+    assert all(r[2] == rc.ASSESSMENT_ELIGIBLE for r in rows)
+
+
+def test_duckdb_fc1_from_ingest_bindings(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    eligible = ing.eligible_bindings_for_rule(tables, "FC1")
+    series = sm.spike_fc1_point_series(fault=True)
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    rows = [(r["equipment_uri"], r["role"], r["external_ref_id"]) for r in eligible if r["is_required"] or r["role"] in sm.FC1_HISTORY_ROLES]
+    sm.duckdb_load_history_from_bindings(con, rows, series)
+    hours = sm.duckdb_fc1_fault_hours(con)
+    full = sm.equip_focus_iri("ahu-fc1-full")
+    assert hours[full] is not None and hours[full] > 0
+    con.close()

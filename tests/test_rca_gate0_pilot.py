@@ -239,12 +239,15 @@ def test_fault_links_are_additive():
 
 
 def test_contract_manifest_and_report_schema():
+    from open_fdd.rdf_bindings.ingest import load_gate0_schema
+
     contract = json.loads(
         (Path(files("open_fdd.rca").joinpath("contract/manifest.json"))).read_text(encoding="utf-8")
     )
-    assert contract["contract_version"].startswith("5.2.0")
-    assert "fdd.rdf_topology_edges" in contract["tables"]
-    assert "fdd.rca_fault_link" in contract["tables"]
+    gate0 = load_gate0_schema()
+    assert contract["contract_version"] == gate0["contract_version"] == "5.2.0-gate0.2"
+    assert "fdd.rca_fault_link" in contract["tables_extension"]
+    assert "fdd.rdf_topology_edges" in gate0["tables"]
     assert contract["track_b_principles"]["fault_preservation"]
 
     payload = report_to_dict(run_scenario("S00")["report"])

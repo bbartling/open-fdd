@@ -1,0 +1,89 @@
+# Pilot extensions for plant + economizer consumer shapes (#2016).
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ph: <https://project-haystack.org/def/ph/4.0.0#> .
+@prefix phScience: <https://project-haystack.org/def/phScience/4.0.0#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix ref: <https://brickschema.org/schema/Brick/ref#> .
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
+@prefix local: <urn:ofdd-spike:> .
+
+local:chiller-chw1-full a phIoT:equip ;
+    rdfs:label "Chiller CHW1 full" ;
+    ph:hasTag phIoT:equip, phIoT:chiller ;
+    phIoT:siteRef local:site1 .
+
+local:pt-chw-supply a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:chiller-chw1-full ;
+    local:ofddRole "supply_chilled_water_temperature" ;
+    qudt:hasUnit unit:DEG_F ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-chw-supply" ] .
+
+local:pt-chw-return a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:chiller-chw1-full ;
+    local:ofddRole "return_chilled_water_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-chw-return" ] .
+
+local:pt-damper-econ a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-fc3-full ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-damper-econ" ] .
+
+local:ahu-fc3-full brick:feeds local:vav-1 .
+
+local:ahu-sv-twin a phIoT:equip ;
+    rdfs:label "AHU SV twin DAT" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:ahu-sv-ambig a phIoT:equip ;
+    rdfs:label "AHU SV ambiguous singleton" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:pt-dat-north a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-sv-twin ;
+    local:ofddRole "discharge_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dat-north" ] .
+
+local:pt-dat-south a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-sv-twin ;
+    local:ofddRole "discharge_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dat-south" ] .
+
+local:pt-dat-ambig-a a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-sv-ambig ;
+    local:ofddRole "discharge_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dat-ambig-a" ] .
+
+local:pt-dat-ambig-b a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-sv-ambig ;
+    local:ofddRole "discharge_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dat-ambig-b" ] .
+
+local:pt-dat-bad-unit a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-sv-ambig ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit <http://qudt.org/vocab/unit/NOT_A_REAL_UNIT> ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-bad-unit" ] .

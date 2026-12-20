@@ -1,38 +1,14 @@
 {
-  "contract_version": "5.2.0-pilot.1",
+  "contract_version": "5.2.0-gate0.2",
   "gate0_issue": 2118,
   "deliverable_issue": 2032,
-  "namespace": "https://open-fdd.org/ns/5.2#",
-  "shape_namespace": "https://open-fdd.org/shapes/5.2#",
-  "tables": {
-    "fdd.rdf_topology_edges": {
-      "description": "Directed mechanical graph edges materialized from ASHRAE 223P connections and Brick feeds (Gate 0 table C).",
-      "primary_key": ["site_id", "upstream_uri", "downstream_uri", "relation", "medium"],
-      "columns": {
-        "site_id": { "type": "TEXT", "nullable": false },
-        "upstream_uri": { "type": "TEXT", "nullable": false },
-        "downstream_uri": { "type": "TEXT", "nullable": false },
-        "relation": {
-          "type": "TEXT",
-          "nullable": false,
-          "enum": ["feeds", "contains", "serves", "meters", "controls"]
-        },
-        "medium": {
-          "type": "TEXT",
-          "nullable": false,
-          "enum": ["air", "chw", "hw", "cw", "steam", "electric", "gas", "other"]
-        },
-        "hop_source": {
-          "type": "TEXT",
-          "nullable": false,
-          "enum": ["s223_connection", "brick_feeds", "inferred"]
-        }
-      }
-    },
-    "fdd.rdf_equipment": {
-      "description": "Equipment registry keyed by normalized focus IRI (Gate 0 table A). RCA pilot reads label and equipment_id for alias resolution.",
-      "primary_key": ["site_id", "equipment_uri"]
-    },
+  "gate0_schema": {
+    "module": "open_fdd.rdf_bindings.contract",
+    "file": "gate0_schema.json",
+    "portable_ddl": "rdf_tables_portable.sql"
+  },
+  "aligned_prs": [2138, 2141, 2142],
+  "tables_extension": {
     "fdd.rca_fault_link": {
       "description": "Additive graph RCA links from ranked upstream root causes to downstream symptom faults. Never replaces or hides fdd.rule_result rows.",
       "primary_key": ["site_id", "link_id"],
@@ -47,9 +23,10 @@
   "track_b_principles": {
     "authoritative_topology": "ASHRAE 223P with Brick bridge predicates; packaged as Turtle, materialized to fdd.rdf_* at sync time.",
     "fault_preservation": "fdd.rca_fault_link is additive only; fdd.rule_result rows and fault episodes are never dropped or rewritten.",
-    "identity": "equipment_uri and equipment_id remain stable across RDF, SQL projection, and fault-link rows; sensors remain points in RDF.",
+    "identity": "Gate 0 equipment is keyed by (site_id, equipment_uri); identical URIs across sites are distinct partitions.",
     "no_json_building_model": "Pilot scenarios ship topology.ttl plus synthetic fault timelines only (scenario.json has no parallel JSON graph).",
-    "site_partition": "fdd.rdf_equipment primary key is (site_id, equipment_uri). Build one TopologyGraph per site_id (or reject duplicate URIs across sites when site_id is omitted).",
-    "medium_enum": "Edge medium values match fdd.rdf_topology_edges enum above; normalize with shared Gate 0 materialization (#2138) when that lands."
+    "site_partition": "Build one TopologyGraph per site_id from Gate 0 tables; reject unscoped loads when the same equipment_uri appears under multiple site_id values.",
+    "medium_normalization": "Use open_fdd.rdf_bindings.topology.normalize_topology_medium; PK uses 'unspecified' instead of SQL NULL.",
+    "subject_id": "fdd.rdf_point_bindings and fdd.rdf_validation_status include subject_id (equipment-level assessments use empty string sentinel per Gate 0)."
   }
 }

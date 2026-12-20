@@ -42,6 +42,7 @@ from open_fdd.rca.topology_sql import (
     RdfEquipmentRow,
     RdfTopologyEdgeRow,
     equipment_rows_from_graph,
+    load_topology_duckdb,
     load_topology_sqlite,
     topology_graph_from_tables,
 )
@@ -76,6 +77,7 @@ __all__ = [
     "assert_topology_provenance",
     "equipment_rows_from_graph",
     "load_authoritative_graph",
+    "load_topology_duckdb",
     "load_topology_sqlite",
     "run_scenario",
     "topology_graph_from_tables",
