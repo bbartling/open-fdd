@@ -152,18 +152,6 @@ correlated `rp.no_run_proof` scalar subqueries with `MAX(...)` (`PID-HUNT-1`, `V
 `held_s` CASE inversion for DataFusion nullability planning. See `open_fdd.parity.datafusion_dialect` and
 `tests/parity/test_datafusion_dialect.py`. Install with `open-fdd[datafusion]`; CI wiring lands in a later slice.
 
-## Engine-neutral conformance bundle (5.2 pilot)
-
-The pilot bundle under `open_fdd/data/conformance_bundle/pilot/` ships a generic synthetic inject dataset, an
-`engineering_oracle_v1` row snapshot (DuckDB SQL pack at export time, pandas-cross-checked), and hashes for CI. Run all
-pilot computations on DuckDB and DataFusion with:
-
-```bash
-open-fdd-conformance validate --engines duckdb,datafusion --require duckdb,datafusion
-```
-
-Regenerate after changing the pilot rules or dataset knobs with `python3 scripts/conformance/export_pilot_bundle.py`.
-
 ## How a downstream app uses it
 
 Add `open-fdd[oracle]` to the test dependencies, write an adapter, and in CI `generate` both profiles, `run_adapter`,
