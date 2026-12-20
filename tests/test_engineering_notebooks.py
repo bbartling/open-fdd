@@ -195,8 +195,9 @@ def _econ_metric_frames(eq_rows: list[dict], *, extra_df: list[dict] | None = No
     import pandas as pd
     from open_fdd.parity.analytics_leg import ECON_COLS
 
-    base = {c: (1 if c == "has_damper" else (1.0 if "hours" in c or "resid" in c or c == "dt_min_f" else 1)) for c in ECON_COLS}
+    base = {c: (1.0 if "hours" in c or "resid" in c or c == "dt_min_f" else 1) for c in ECON_COLS}
     base["has_damper"] = True
+    base["equipment_type"] = "AHU"
     base["dt_min_f"] = 3.0
 
     def build(rows):
@@ -248,9 +249,32 @@ def test_engineering_analytics_parity_table_cases(monkeypatch):
     assert ed.engineering_analytics_parity_verdict(tbl4) == "MISMATCH"
     assert (tbl4["df_status"] == "missing_row").any()
 
-    empty = AnalyticResult(analytic, data, pd.DataFrame(), pd.DataFrame(), [], pd.DataFrame())
-    tbl5 = ed.engineering_analytics_parity_table(empty)
+    monkeypatch.setattr(dfmod, "available", lambda: True)
+    empty3 = AnalyticResult(analytic, data, pd.DataFrame(), pd.DataFrame(), [], pd.DataFrame())
+    tbl5 = ed.engineering_analytics_parity_table(empty3)
     assert ed.engineering_analytics_parity_verdict(tbl5) == "MATCH"
+
+    monkeypatch.setattr(dfmod, "available", lambda: False)
+    empty_no_df = AnalyticResult(analytic, data, sql.iloc[:0], pan.iloc[:0], [], None)
+    tbl6 = ed.engineering_analytics_parity_table(empty_no_df)
+    assert ed.engineering_analytics_parity_verdict(tbl6) == "MISMATCH"
+    assert tbl6.iloc[0]["df_status"] == "unavailable"
+
+    sql, pan, df = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}])
+    pan = pan.copy()
+    pan.loc[0, "equipment_type"] = "VAV"
+    res_lbl = AnalyticResult(analytic, data, sql, pan, [], df)
+    monkeypatch.setattr(dfmod, "available", lambda: True)
+    tbl7 = ed.engineering_analytics_parity_table(res_lbl)
+    assert ed.engineering_analytics_parity_verdict(tbl7) == "MISMATCH"
+    et_rows = tbl7[tbl7["metric"] == "equipment_type"]
+    assert len(et_rows) == 1 and et_rows.iloc[0]["delta_sql_pandas"] == ""
+
+    pan2 = pan.copy()
+    pan2.loc[0, "fan_on_hours"] = None
+    res_null = AnalyticResult(analytic, data, sql, pan2, [], df)
+    tbl8 = ed.engineering_analytics_parity_table(res_null)
+    assert ed.engineering_analytics_parity_verdict(tbl8) == "MISMATCH"
 
 
 def test_reader_pandas_is_substring_of_production():

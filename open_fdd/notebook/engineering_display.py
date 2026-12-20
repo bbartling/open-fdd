@@ -187,6 +187,20 @@ def reader_inputs_analytics_markdown(name: str) -> str:
     )
 
 
+def _finite_numeric_delta(left, right) -> str | float:
+    from open_fdd.parity.analytics_leg import _null, _num
+    import math
+
+    x, y = _num(left), _num(right)
+    if _null(x) or _null(y):
+        return ""
+    if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+        return ""
+    if not (math.isfinite(float(x)) and math.isfinite(float(y))):
+        return ""
+    return float(y) - float(x)
+
+
 def _tol_ok(a, b, rel: float, absol: float) -> bool:
     from open_fdd.parity.analytics_leg import _null, _num
 
@@ -250,8 +264,21 @@ def engineering_analytics_parity_table(res) -> "pd.DataFrame":
     all_keys = set(sql_map) | set(pan_map) | set(df_map)
 
     if not all_keys and res.sql.empty and res.pandas.empty:
-        v = "MATCH" if res.verdict == "MATCH" and (not df_installed or (res.datafusion is not None and res.datafusion.empty)) else "MISMATCH"
-        return pd.DataFrame([{"metric": "(empty)", "verdict": v, "tolerance": tol_label}])
+        if not df_installed:
+            return pd.DataFrame(
+                [{"metric": "(empty)", "verdict": "MISMATCH", "df_status": "unavailable", "tolerance": tol_label}]
+            )
+        if res.datafusion is None:
+            return pd.DataFrame(
+                [{"metric": "(empty)", "verdict": "MISMATCH", "df_status": "missing_lane", "tolerance": tol_label}]
+            )
+        if res.datafusion.empty:
+            return pd.DataFrame(
+                [{"metric": "(empty)", "verdict": "MATCH", "df_status": "match", "tolerance": tol_label}]
+            )
+        return pd.DataFrame(
+            [{"metric": "(empty)", "verdict": "MISMATCH", "df_status": "no_data", "tolerance": tol_label}]
+        )
 
     rows: list[dict] = []
     for kt in sorted(all_keys, key=str):
@@ -295,7 +322,11 @@ def engineering_analytics_parity_table(res) -> "pd.DataFrame":
                     "metric": col,
                     "SQL (DuckDB)": sq if st_s == "present" else f"({st_s})",
                     "pandas": pa if st_p == "present" else f"({st_p})",
-                    "delta_sql_pandas": (float(pa) - float(sq)) if st_s == "present" and st_p == "present" and not _tol_ok(sq, pa, rel, absol) else "",
+                    "delta_sql_pandas": (
+                        _finite_numeric_delta(sq, pa)
+                        if st_s == "present" and st_p == "present" and not _tol_ok(sq, pa, rel, absol)
+                        else ""
+                    ),
                     "tolerance": tol_label,
                     "DataFusion": du if st_d == "present" else ("—" if not df_installed else f"({st_d})"),
                     "df_status": df_status,

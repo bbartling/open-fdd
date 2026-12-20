@@ -128,6 +128,18 @@ ECON_TIMED_DDL_BELOW_SEP = """CREATE TABLE timed (
 INSERT INTO timed VALUES ('eq1', 1, 300000, 22.0, 22.0, 26.0, 0.5);
 """
 
+def _econ_timed_ddl_at_threshold() -> str:
+    from open_fdd.analytics.si_thresholds import ECON_DIAG_DT_MIN_C
+
+    rat = 22.0
+    oat = rat + float(ECON_DIAG_DT_MIN_C)
+    return f"""CREATE TABLE timed (
+  equipment_id VARCHAR, fan_on INTEGER, dt_ms BIGINT,
+  oat DOUBLE, return_air_temperature DOUBLE, mixed_air_temperature DOUBLE, damper DOUBLE
+);
+INSERT INTO timed VALUES ('eq1', 1, 300000, {oat}, {rat}, 18.0, 0.5);
+"""
+
 ECON_TIMED_DDL_FAN_OFF = """CREATE TABLE timed (
   equipment_id VARCHAR, fan_on INTEGER, dt_ms BIGINT,
   oat DOUBLE, return_air_temperature DOUBLE, mixed_air_temperature DOUBLE, damper DOUBLE
@@ -185,8 +197,6 @@ def assert_economizer_reader_sql(sql: str) -> None:
 
     from open_fdd.analytics.si_thresholds import ECON_DIAG_DT_MIN_C
 
-    dt = float(ECON_DIAG_DT_MIN_C)
-
     def run(ddl: str) -> dict:
         con = duckdb.connect()
         try:
@@ -211,4 +221,19 @@ def assert_economizer_reader_sql(sql: str) -> None:
     assert abs(float(eligible["median_resid_degC"]) - resid) < 1e-6
     assert abs(float(eligible["mae_resid_degC"]) - abs(resid)) < 1e-6
 
-    assert dt == ECON_DIAG_DT_MIN_C
+    at_sep = run(_econ_timed_ddl_at_threshold())
+    assert int(at_sep["n_identifiable"]) == 1
+    oat = 22.0 + float(ECON_DIAG_DT_MIN_C)
+    resid_at = 18.0 - (22.0 + 0.5 * (oat - 22.0))
+    assert abs(float(at_sep["median_resid_degC"]) - resid_at) < 1e-6
+
+    dt_sep = float(ECON_DIAG_DT_MIN_C)
+    below_strict = run(
+        f"""CREATE TABLE timed (
+  equipment_id VARCHAR, fan_on INTEGER, dt_ms BIGINT,
+  oat DOUBLE, return_air_temperature DOUBLE, mixed_air_temperature DOUBLE, damper DOUBLE
+);
+INSERT INTO timed VALUES ('eq1', 1, 300000, {22.0 + dt_sep * 0.99}, 22.0, 26.0, 0.5);
+"""
+    )
+    assert int(below_strict.get("n_identifiable", -1)) == 0
