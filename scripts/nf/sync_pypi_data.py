@@ -90,7 +90,8 @@ def sql_fragments() -> bytes:
             continue
         name = Path(rel).stem
         path = frag_dir / f"{name}.sql"
-        fragments[name] = render_rule._fragment_sql(path).rstrip("\n") + "\n"  # noqa: SLF001
+        # Byte-match sql/fdd fragment bodies (no extra trailing newline; parity with load_rule_source).
+        fragments[name] = render_rule._fragment_sql(path)  # noqa: SLF001
     doc = {
         "_doc": "Derived by scripts/nf/sync_pypi_data.py. Fragment bodies for open_fdd.notebook SQL expansion.",
         "fragments": fragments,

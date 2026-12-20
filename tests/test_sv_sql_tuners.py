@@ -25,6 +25,20 @@ def test_sweep_silence_cutoff_is_a_fixed_internal_constant():
     assert "dt_seconds > 900" in render("SV-STALE", poll_seconds=420, overrides={"max_silence_hours": 0.25})
 
 
+@pytest.mark.parametrize("value, err", [(0.1, "outside"), (3.5, "outside"), (float("nan"), "finite")])
+def test_sv_spike_spike_scale_bounds(value, err):
+    with pytest.raises(ValueError, match=err):
+        render("SV-SPIKE", overrides={"spike_scale": value})
+
+
+def test_sv_spike_per_quantity_spike_scales_are_bounded():
+    base = render("SV-SPIKE")
+    for key in ("spike_scale_humidity", "spike_scale_pressure", "spike_scale_temperature"):
+        assert render("SV-SPIKE", overrides={key: 2.0}) != base
+    with pytest.raises(ValueError, match="outside"):
+        render("SV-SPIKE", overrides={"spike_scale_temperature": 5.0})
+
+
 def test_sv_stale_legacy_keys():
     """#1673: the new key wins over its alias; the value-span / gate / confirm keys are retired."""
     both = render("SV-STALE", overrides={"stale_after_hours": 1.0, "max_silence_hours": 0.25})

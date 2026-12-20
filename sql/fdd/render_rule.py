@@ -21,6 +21,13 @@ sweep_catalog = importlib.util.module_from_spec(_spec)
 sys.modules.setdefault("_sensor_sweep_catalog", sweep_catalog)
 _spec.loader.exec_module(sweep_catalog)
 
+_sis_spec = importlib.util.spec_from_file_location(
+    "_sql_include_scan", REPO_ROOT / "open_fdd" / "rules" / "sql_include_scan.py"
+)
+_sql_include_scan = importlib.util.module_from_spec(_sis_spec)
+sys.modules.setdefault("_sql_include_scan", _sql_include_scan)
+_sis_spec.loader.exec_module(_sql_include_scan)
+
 # The occupied zone temperature range (5.0.22): validated by the same module the pandas runner and the analytics use
 # (open_fdd/analytics/zone_band.py; JS twin shared/zone-band.js). Loaded by path for the same reason as above.
 _zspec = importlib.util.spec_from_file_location("_zone_band", REPO_ROOT / "open_fdd" / "analytics" / "zone_band.py")
@@ -36,7 +43,7 @@ _SPIKE_SCALE = {"absolute_temperature": "{{SPIKE_SCALE_TEMPERATURE}}", "relative
 # One loader for every consumer of a rule's source SQL: the default render (_render), the tuning templates
 # (scripts/nf/build_sql_pack.py rule_tuning_templates) and the standalone renderer in the release zip (templates/ ships
 # this file plus RULE_SOURCE_GLOB and LOADER_FILES). It returns the structurally expanded SQL with every {{TOKEN}} still
-# in place. Structural includes use {{> name}} and expand from FRAGMENTS_DIR (one level; no nesting).
+# in place. Structural includes use {{> name}} and expand from FRAGMENTS_DIR (nested; circular includes are rejected).
 # Authored rule .sql files with {{> ...}} / {{TOKEN}} are templates; the expanded SQL in the generated pack
 # (and render()/render_rule.py output) is the runnable form for DuckDB and PostgreSQL/Timescale.
 RULES_DIR = ROOT / 'postgres' / 'rules'
@@ -238,13 +245,13 @@ LOADER_FILES = (
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
-_INCLUDE_MARKER_RE = re.compile(r'\{\{>[^}]*\}\}')
 _INCLUDE_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+_MAX_INCLUDE_DEPTH = 32
 _BARE_NAME_RE = re.compile(r'^[A-Za-z0-9_]+\.sql$')
 
-def _fragment_sql(path):
-    """Fragment file body with a leading -- comment header stripped so docs do not change expanded SQL."""
-    lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
+def _strip_fragment_header(text):
+    """Drop leading blank or ``--`` lines so fragment doc headers do not affect expanded SQL."""
+    lines = text.splitlines(keepends=True)
     i = 0
     while i < len(lines):
         stripped = lines[i].strip()
@@ -254,34 +261,42 @@ def _fragment_sql(path):
         break
     return ''.join(lines[i:]).rstrip('\n')
 
-def _expand_includes(text, source_name):
-    """Replace each ``{{> fragment}}`` with the fragment body (iterative, bounded depth)."""
-    result = text
-    for _ in range(32):
-        if "{{>" not in result:
-            return result
-        matches = list(_INCLUDE_MARKER_RE.finditer(result))
-        if not matches:
-            raise ValueError(f"unclosed or leftover include marker in {source_name}")
-        out, pos = [], 0
-        for match in matches:
-            out.append(result[pos : match.start()])
-            marker = match.group(0)
-            name = marker[3:-2].strip()  # between '{{>' and '}}'
-            if not _INCLUDE_NAME_RE.fullmatch(name):
-                raise ValueError(f"malformed include {marker!r} in {source_name}")
-            if name in GENERATED_HOLD_FRAGMENTS:
-                body = GENERATED_HOLD_FRAGMENTS[name]()
-            else:
-                path = FRAGMENTS_DIR / f"{name}.sql"
-                if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
-                    raise ValueError(f"unknown fragment {name!r} included from {source_name}")
-                body = _fragment_sql(path)
-            out.append(body)
-            pos = match.end()
-        out.append(result[pos:])
-        result = "".join(out)
-    raise ValueError(f"too many include expansion passes in {source_name}")
+def _fragment_sql(path):
+    """One fragment file body (header stripped; nested ``{{>}}`` intact). Used when syncing PyPI fragment JSON."""
+    return _strip_fragment_header(path.read_text(encoding='utf-8'))
+
+def _load_fragment_body(name, parent_source, active):
+    """Expand one named fragment (and its nested includes), detecting cycles."""
+    if name in active:
+        chain = ' -> '.join((*active, name))
+        raise ValueError(f'circular include ({chain}) included from {parent_source}')
+    if len(active) >= _MAX_INCLUDE_DEPTH:
+        raise ValueError(f'too many include expansion passes in {parent_source}')
+    if name in GENERATED_HOLD_FRAGMENTS:
+        return GENERATED_HOLD_FRAGMENTS[name]()
+    path = FRAGMENTS_DIR / f'{name}.sql'
+    if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
+        raise ValueError(f'unknown fragment {name!r} included from {parent_source}')
+    raw = _strip_fragment_header(path.read_text(encoding='utf-8'))
+    return _expand_includes(raw, f'{name}.sql', active | {name})
+
+def _expand_includes(text, source_name, active=frozenset()):
+    """Replace each structural ``{{> fragment}}`` with the expanded fragment body."""
+    parts, pos = [], 0
+    for match in _sql_include_scan.structural_include_markers(text):
+        parts.append(text[pos : match.start()])
+        marker = match.group(0)
+        name = _sql_include_scan.include_name(marker)
+        if not _INCLUDE_NAME_RE.fullmatch(name):
+            raise ValueError(f'malformed include {marker!r} in {source_name}')
+        parts.append(_load_fragment_body(name, source_name, active))
+        pos = match.end()
+    parts.append(text[pos:])
+    result = ''.join(parts)
+    err = _sql_include_scan.leftover_structural_include_error(result, source_name)
+    if err:
+        raise ValueError(err)
+    return result
 
 # outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather
 # series does (history column, or a weather-table sample that as-of joins a history row of this

@@ -39,6 +39,69 @@ def test_expand_includes_rejects_unclosed_marker():
         render_rule._expand_includes("WITH x AS (SELECT 1),\n{{> elapsed_hold", "probe.sql")
 
 
+def test_expand_includes_ignores_markers_in_comments_and_literals(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 9 AS x\n", encoding="utf-8")
+    probe = (
+        "-- doc only: {{> should_not_expand}}\n"
+        "SELECT 1,\n"
+        "'-- not a comment: {{> fake}}',\n"
+        "/* block {{> also_fake}} */\n"
+        "{{> inner}}\n"
+    )
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert out.strip().endswith("SELECT 9 AS x")
+    assert "-- doc only: {{> should_not_expand}}" in out
+    assert "'-- not a comment: {{> fake}}'" in out
+    assert "/* block {{> also_fake}} */" in out
+
+
+def test_expand_includes_rejects_circular_chain(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "a.sql").write_text("{{> b}}\n", encoding="utf-8")
+    (tmp_path / "b.sql").write_text("{{> a}}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="circular include"):
+        render_rule._expand_includes("{{> a}}", "probe.sql")
+
+
+def test_packaged_notebook_expander_matches_load_rule_source():
+    """PyPI notebook fragment JSON + the shared scanner == sql/fdd/render_rule.load_rule_source."""
+    import importlib.util
+    import sys
+    import types
+
+    open_fdd = types.ModuleType("open_fdd")
+    open_fdd.rules = types.ModuleType("open_fdd.rules")
+    nb_pkg = types.ModuleType("open_fdd.notebook")
+    sys.modules.setdefault("open_fdd", open_fdd)
+    sys.modules.setdefault("open_fdd.rules", open_fdd.rules)
+    sys.modules.setdefault("open_fdd.notebook", nb_pkg)
+    spec_s = importlib.util.spec_from_file_location("open_fdd.rules.sql_include_scan", ROOT / "open_fdd" / "rules" / "sql_include_scan.py")
+    scan_mod = importlib.util.module_from_spec(spec_s)
+    sys.modules["open_fdd.rules.sql_include_scan"] = scan_mod
+    spec_s.loader.exec_module(scan_mod)
+    open_fdd.rules.sql_include_scan = scan_mod
+
+    spec_d = importlib.util.spec_from_file_location("open_fdd.notebook._data", ROOT / "open_fdd" / "notebook" / "_data.py")
+    data_mod = importlib.util.module_from_spec(spec_d)
+    sys.modules["open_fdd.notebook._data"] = data_mod
+    spec_d.loader.exec_module(data_mod)
+    nb_pkg._data = data_mod
+
+    spec_r = importlib.util.spec_from_file_location("open_fdd.notebook.render", ROOT / "open_fdd" / "notebook" / "render.py")
+    render = importlib.util.module_from_spec(spec_r)
+    sys.modules["open_fdd.notebook.render"] = render
+    spec_r.loader.exec_module(render)
+
+    for name in ("fcu_damper_pos.sql", "econ7_ok_not_economizing.sql", "fc4_os_hunting.sql"):
+        standalone = render_rule.load_rule_source(name)
+        cats = __import__("json").loads((render_rule.ROOT / "tuning_catalog.json").read_text())["rules"]
+        rule = next(r for r in cats if r["sql_file"] == name)
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        packaged = render._expand_includes(raw, rule["rule_id"])
+        assert " ".join(packaged.split()) == " ".join(standalone.split()), name
+
+
 def test_elapsed_hold_include_expands_to_canonical_cte():
     text = render_rule.load_rule_source("ahu_ducthi.sql")
     assert "{{>" not in text
