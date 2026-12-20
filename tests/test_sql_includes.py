@@ -127,14 +127,19 @@ def test_sql_include_scan_line_comment_ends_at_carriage_return(tmp_path, monkeyp
 
 
 def test_sql_include_scan_positional_dollar_params_not_dollar_quotes(tmp_path, monkeypatch):
+    from open_fdd.notebook import render as nb_render
     from open_fdd.rules import sql_include_scan as scan
 
     probe = "SELECT $1, {{> inner}}, $2\n"
+    expected = "SELECT $1, SELECT 91, $2\n"
     markers = list(scan.structural_include_markers(probe))
     assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
     monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
     (tmp_path / "inner.sql").write_text("SELECT 91\n", encoding="utf-8")
-    assert render_rule._expand_includes(probe, "probe.sql") == "SELECT $1, SELECT 91, $2\n"
+    assert render_rule._expand_includes(probe, "probe.sql") == expected
+    frags = {"inner": "SELECT 91\n"}
+    assert nb_render._expand_includes(probe, "PROBE-RULE", fragments=frags) == expected
+    assert list(scan.structural_include_markers("SELECT $$ plain $$, $tag$ x $tag$, $1")) == []
 
 
 def test_sql_include_scan_identifier_foo_double_dollar_a_before_active_include(tmp_path, monkeypatch):
