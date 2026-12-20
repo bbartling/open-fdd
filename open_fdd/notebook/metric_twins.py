@@ -46,8 +46,6 @@ def _reference_metric(
     keys = METRIC_KEYS[rule_id]
     out: dict[str, dict[str, Any]] = {}
     for eid, row in per.items():
-        if row.get("pandas") is None and not str(row.get("status") or "").startswith(("FAULT", "PASS")):
-            continue
         fields: dict[str, Any] = {}
         for key in keys:
             fields[key] = row[key] if key in row else row.get("pandas")
