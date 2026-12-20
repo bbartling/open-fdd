@@ -8,12 +8,23 @@ sweeps (``SV-RANGE``, ``SV-SPIKE``, ``SV-FLATLINE``, ``SV-RATE``) take no ``tuni
 """
 from __future__ import annotations
 
+import importlib.util
 import math
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from open_fdd.notebook import _data
 
-from open_fdd.rules import sql_include_scan
+
+@lru_cache(maxsize=1)
+def _sql_include_scan():
+    """Load the scanner without importing ``open_fdd.rules`` (pandas cookbook registry)."""
+    path = Path(__file__).resolve().parents[1] / "rules" / "sql_include_scan.py"
+    spec = importlib.util.spec_from_file_location("open_fdd_sql_include_scan", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 _PLACEHOLDER = re.compile(r"\{\{([A-Z_0-9]+)\}\}")
 _INCLUDE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -82,18 +93,19 @@ def _expand_includes(
     """Inline every structural ``{{> fragment}}`` using packaged fragment bodies (same scanner as render_rule.py)."""
     active = active if active is not None else frozenset()
     fragments = fragments if fragments is not None else _fragments()
+    scan = _sql_include_scan()
     parts, pos = [], 0
-    for match in sql_include_scan.structural_include_markers(text):
+    for match in scan.structural_include_markers(text):
         parts.append(text[pos : match.start()])
         marker = match.group(0)
-        name = sql_include_scan.include_name(marker)
+        name = scan.include_name(marker)
         if not _INCLUDE_NAME_RE.fullmatch(name):
             raise ValueError(f"malformed include {marker!r} in {rule_id}")
         parts.append(_expand_packaged_fragment(name, rule_id, active, fragments))
         pos = match.end()
     parts.append(text[pos:])
     result = "".join(parts)
-    err = sql_include_scan.leftover_structural_include_error(result, rule_id)
+    err = scan.leftover_structural_include_error(result, rule_id)
     if err:
         raise ValueError(err)
     return result

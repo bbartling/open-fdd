@@ -56,6 +56,11 @@ def test_expand_includes_ignores_markers_in_comments_and_literals(tmp_path, monk
     assert "/* block {{> also_fake}} */" in out
 
 
+def test_expand_includes_rejects_malformed_active_marker():
+    with pytest.raises(ValueError, match="malformed include"):
+        render_rule._expand_includes("SELECT {{> bad{name}}", "probe.sql")
+
+
 def test_expand_includes_rejects_circular_chain(tmp_path, monkeypatch):
     monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
     (tmp_path / "a.sql").write_text("{{> b}}\n", encoding="utf-8")
@@ -66,32 +71,7 @@ def test_expand_includes_rejects_circular_chain(tmp_path, monkeypatch):
 
 def test_packaged_notebook_expander_matches_load_rule_source():
     """PyPI notebook fragment JSON + the shared scanner == sql/fdd/render_rule.load_rule_source."""
-    import importlib.util
-    import sys
-    import types
-
-    open_fdd = types.ModuleType("open_fdd")
-    open_fdd.rules = types.ModuleType("open_fdd.rules")
-    nb_pkg = types.ModuleType("open_fdd.notebook")
-    sys.modules.setdefault("open_fdd", open_fdd)
-    sys.modules.setdefault("open_fdd.rules", open_fdd.rules)
-    sys.modules.setdefault("open_fdd.notebook", nb_pkg)
-    spec_s = importlib.util.spec_from_file_location("open_fdd.rules.sql_include_scan", ROOT / "open_fdd" / "rules" / "sql_include_scan.py")
-    scan_mod = importlib.util.module_from_spec(spec_s)
-    sys.modules["open_fdd.rules.sql_include_scan"] = scan_mod
-    spec_s.loader.exec_module(scan_mod)
-    open_fdd.rules.sql_include_scan = scan_mod
-
-    spec_d = importlib.util.spec_from_file_location("open_fdd.notebook._data", ROOT / "open_fdd" / "notebook" / "_data.py")
-    data_mod = importlib.util.module_from_spec(spec_d)
-    sys.modules["open_fdd.notebook._data"] = data_mod
-    spec_d.loader.exec_module(data_mod)
-    nb_pkg._data = data_mod
-
-    spec_r = importlib.util.spec_from_file_location("open_fdd.notebook.render", ROOT / "open_fdd" / "notebook" / "render.py")
-    render = importlib.util.module_from_spec(spec_r)
-    sys.modules["open_fdd.notebook.render"] = render
-    spec_r.loader.exec_module(render)
+    from open_fdd.notebook import render
 
     for name in ("fcu_damper_pos.sql", "econ7_ok_not_economizing.sql", "fc4_os_hunting.sql"):
         standalone = render_rule.load_rule_source(name)
@@ -100,6 +80,44 @@ def test_packaged_notebook_expander_matches_load_rule_source():
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         packaged = render._expand_includes(raw, rule["rule_id"])
         assert " ".join(packaged.split()) == " ".join(standalone.split()), name
+
+
+def test_sql_include_scan_ignores_nested_comment_e_string_and_dollar_quote():
+    from open_fdd.rules import sql_include_scan as scan
+
+    assert list(scan.structural_include_markers("/* /* */ {{> x}} */ SELECT 1")) == []
+    assert list(scan.structural_include_markers("SELECT E'it\\'s {{> x}}'")) == []
+    assert list(scan.structural_include_markers("SELECT $$ {{> x}} $$")) == []
+    err = scan.leftover_structural_include_error("SELECT {{> bad{name}}", "probe.sql")
+    assert err and "malformed include" in err
+
+
+def test_real_marker_after_each_ignored_context_both_renderers(tmp_path, monkeypatch):
+    from open_fdd.notebook import render
+
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42 AS x\n", encoding="utf-8")
+    probe = (
+        "/* /* */ {{> ghost}} */ "
+        "SELECT E'it\\'s {{> ghost}}', "
+        "SELECT $$ {{> ghost}} $$, "
+        "{{> inner}}"
+    )
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert "SELECT 42 AS x" in out
+    assert "SELECT 0" not in out  # decoy fragment must not expand from comment or literals
+    fragments = {"inner": "SELECT 42 AS x\n", "ghost": "SELECT 0\n"}
+    packaged = render._expand_includes(probe, "RULE", fragments=fragments)
+    assert "SELECT 42 AS x" in packaged
+    assert "SELECT 0" not in packaged
+
+
+def test_openfdd_package_stays_importable_after_include_tests():
+    """Regression: an earlier parity stub left a non-package open_fdd in sys.modules."""
+    import open_fdd
+
+    assert getattr(open_fdd, "__path__", None)
+    from open_fdd import notebook  # noqa: F401
 
 
 def test_elapsed_hold_include_expands_to_canonical_cte():
