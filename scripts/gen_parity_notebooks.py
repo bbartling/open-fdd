@@ -44,7 +44,7 @@ def install_note() -> str:
     pin = _pypi_pin()
     return (
         f"**Install (before the check cell).** This release candidate needs **open-fdd {pin}** built from the matching "
-        f"checkout or a local wheel — the PyPI `4.6.1` wheel does not ship `notebook.datafusion_coverage`.\n\n"
+        f"checkout or a local wheel — a published PyPI wheel older than this line may not ship `notebook.datafusion_coverage`.\n\n"
         f"From the repo root: `pip install -e \".[notebook,datafusion]\"` or "
         f"`pip install ./dist/open_fdd-{pin}-py3-none-any.whl[notebook,datafusion]` after `python -m build`.\n\n"
         f"The code cell below only **checks** the runtime; it does not download from PyPI. Switch to a `%pip` pin once a "
