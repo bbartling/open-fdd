@@ -52,25 +52,26 @@ def reader_economizer_metrics_sql() -> str:
 
     gap_ms = int(round(ELAPSED_MAX_GAP_SECONDS * 1000.0))
     dt = float(ECON_DIAG_DT_MIN_C)
+    sep = f"ABS(oat - return_air_temperature) >= {dt!r}"
     return (
-        "-- Prepared relation `timed`: fan-on grid per air handler (fan, outdoor air, return air, mixed air, damper; SI °C).\n"
+        "-- Prepared relation `timed` (SI °C), same scored math as sql/analytics/economizer_metrics.sql.\n"
+        "-- Residuals are °C; pandas labels them `*_f` because temperature deltas scale to °F (×1.8), not points.\n"
         "WITH scored AS (\n"
-        "  SELECT equipment_id,\n"
+        "  SELECT equipment_id, fan_on,\n"
         f"    CASE WHEN fan_on = 1 AND dt_ms > 0 AND dt_ms <= {gap_ms} THEN dt_ms ELSE 0 END AS on_ms,\n"
-        f"    CASE WHEN fan_on = 1 AND oat IS NOT NULL AND return_air_temperature IS NOT NULL\n"
-        f"         AND ABS(oat - return_air_temperature) >= {dt!r} THEN 1 ELSE 0 END AS ident,\n"
-        "    CASE WHEN fan_on = 1 AND mixed_air_temperature IS NOT NULL AND damper IS NOT NULL\n"
-        "         THEN mixed_air_temperature - (return_air_temperature + damper * (oat - return_air_temperature))\n"
-        "    END AS resid_degC\n"
+        f"    CASE WHEN fan_on = 1 AND oat IS NOT NULL AND return_air_temperature IS NOT NULL AND {sep} THEN 1 ELSE 0 END AS ident,\n"
+        f"    CASE WHEN fan_on = 1 AND mixed_air_temperature IS NOT NULL AND damper IS NOT NULL AND oat IS NOT NULL\n"
+        f"         AND return_air_temperature IS NOT NULL AND {sep}\n"
+        "         THEN mixed_air_temperature - (return_air_temperature + damper * (oat - return_air_temperature)) END AS resid\n"
         "  FROM timed\n"
+        "),\n"
+        "totals AS (\n"
+        "  SELECT equipment_id, SUM(on_ms) AS fan_on_ms, SUM(fan_on) AS n_fan_on, SUM(ident) AS n_identifiable,\n"
+        "    median(resid) AS median_resid_degC, avg(abs(resid)) AS mae_resid_degC\n"
+        "  FROM scored GROUP BY equipment_id\n"
         ")\n"
-        "SELECT equipment_id,\n"
-        "  SUM(on_ms) / 3600000.0 AS fan_on_hours,\n"
-        "  SUM(ident) AS n_identifiable,\n"
-        "  median(resid_degC) AS median_resid_degC,\n"
-        "  avg(abs(resid_degC)) AS mae_resid_degC\n"
-        "FROM scored\n"
-        "GROUP BY equipment_id\n"
+        "SELECT equipment_id, fan_on_ms / 3600000.0 AS fan_on_hours, n_identifiable,\n"
+        "  median_resid_degC, mae_resid_degC FROM totals WHERE n_fan_on > 0 ORDER BY equipment_id\n"
     )
 
 
@@ -113,11 +114,25 @@ FAULT_INPUT_DDL: dict[str, str] = {
 );""",
 }
 
-ECON_TIMED_DDL = """CREATE TABLE timed (
+ECON_TIMED_DDL_ELIGIBLE = """CREATE TABLE timed (
   equipment_id VARCHAR, fan_on INTEGER, dt_ms BIGINT,
   oat DOUBLE, return_air_temperature DOUBLE, mixed_air_temperature DOUBLE, damper DOUBLE
 );
 INSERT INTO timed VALUES ('eq1', 1, 300000, 15.0, 22.0, 18.0, 0.5);
+"""
+
+ECON_TIMED_DDL_BELOW_SEP = """CREATE TABLE timed (
+  equipment_id VARCHAR, fan_on INTEGER, dt_ms BIGINT,
+  oat DOUBLE, return_air_temperature DOUBLE, mixed_air_temperature DOUBLE, damper DOUBLE
+);
+INSERT INTO timed VALUES ('eq1', 1, 300000, 22.0, 22.0, 26.0, 0.5);
+"""
+
+ECON_TIMED_DDL_FAN_OFF = """CREATE TABLE timed (
+  equipment_id VARCHAR, fan_on INTEGER, dt_ms BIGINT,
+  oat DOUBLE, return_air_temperature DOUBLE, mixed_air_temperature DOUBLE, damper DOUBLE
+);
+INSERT INTO timed VALUES ('eq1', 0, 300000, 15.0, 22.0, 18.0, 0.5);
 """
 
 ZONE_AGG_DDL = """CREATE TABLE agg (
@@ -150,13 +165,50 @@ def smoke_reader_analytics_sql(name: str, sql: str) -> None:
     import duckdb
 
     duckdb_parse_reader_sql(sql)
+    if name == "economizer_metrics":
+        assert_economizer_reader_sql(sql)
+        return
     con = duckdb.connect()
     try:
-        if name == "economizer_metrics":
-            con.execute(ECON_TIMED_DDL)
-        else:
-            con.execute(ZONE_AGG_DDL)
+        con.execute(ZONE_AGG_DDL)
         out = con.execute(sql).fetchdf()
         assert len(out.columns) >= 2
     finally:
         con.close()
+
+
+def assert_economizer_reader_sql(sql: str) -> None:
+    """Reader SQL must match canonical eligibility, fan-on filter, and null residuals below |OAT-RAT| threshold."""
+    import math
+
+    import duckdb
+
+    from open_fdd.analytics.si_thresholds import ECON_DIAG_DT_MIN_C
+
+    dt = float(ECON_DIAG_DT_MIN_C)
+
+    def run(ddl: str) -> dict:
+        con = duckdb.connect()
+        try:
+            con.execute(ddl)
+            row = con.execute(sql).fetchdf()
+            return row.iloc[0].to_dict() if len(row) else {}
+        finally:
+            con.close()
+
+    below = run(ECON_TIMED_DDL_BELOW_SEP)
+    assert int(below.get("n_identifiable", -1)) == 0
+    assert below.get("median_resid_degC") is None or (isinstance(below["median_resid_degC"], float) and math.isnan(below["median_resid_degC"]))
+    assert below.get("mae_resid_degC") is None or (isinstance(below["mae_resid_degC"], float) and math.isnan(below["mae_resid_degC"]))
+
+    fan_off = run(ECON_TIMED_DDL_FAN_OFF)
+    assert fan_off == {}
+
+    eligible = run(ECON_TIMED_DDL_ELIGIBLE)
+    assert eligible["fan_on_hours"] == 0.08333333333333333
+    assert int(eligible["n_identifiable"]) == 1
+    resid = 18.0 - (22.0 + 0.5 * (15.0 - 22.0))
+    assert abs(float(eligible["median_resid_degC"]) - resid) < 1e-6
+    assert abs(float(eligible["mae_resid_degC"]) - abs(resid)) < 1e-6
+
+    assert dt == ECON_DIAG_DT_MIN_C

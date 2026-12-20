@@ -191,7 +191,28 @@ def test_pilot_notebooks_link_to_root_catalog():
             assert "../../README.md" in blob, rel
 
 
-def test_engineering_analytics_parity_table_mismatch_and_unavailable(monkeypatch):
+def _econ_metric_frames(eq_rows: list[dict], *, extra_df: list[dict] | None = None):
+    import pandas as pd
+    from open_fdd.parity.analytics_leg import ECON_COLS
+
+    base = {c: (1 if c == "has_damper" else (1.0 if "hours" in c or "resid" in c or c == "dt_min_f" else 1)) for c in ECON_COLS}
+    base["has_damper"] = True
+    base["dt_min_f"] = 3.0
+
+    def build(rows):
+        out = []
+        for r in rows:
+            row = {**base, **r}
+            out.append(row)
+        return pd.DataFrame(out)
+
+    sql = build(eq_rows)
+    pan = build(eq_rows)
+    df = build(extra_df if extra_df is not None else eq_rows)
+    return sql, pan, df
+
+
+def test_engineering_analytics_parity_table_cases(monkeypatch):
     import pandas as pd
 
     from open_fdd.notebook import engineering_display as ed
@@ -200,15 +221,36 @@ def test_engineering_analytics_parity_table_mismatch_and_unavailable(monkeypatch
 
     analytic = Analytic("economizer_metrics")
     data = object()
-    sql = pd.DataFrame([{"equipment_id": "a", "fan_on_hours": 1.0, "n_identifiable": 1}])
-    pan = pd.DataFrame([{"equipment_id": "a", "fan_on_hours": 2.0, "n_identifiable": 1}])
-    res = AnalyticResult(analytic, data, sql, pan, ["row mismatch"], datafusion=None)
+
+    sql, pan, _ = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}])
+    pan = pan.copy()
+    pan.loc[0, "fan_on_hours"] = 2.0
+    res = AnalyticResult(analytic, data, sql, pan, ["mismatch"], datafusion=None)
+    monkeypatch.setattr(dfmod, "available", lambda: True)
     tbl = ed.engineering_analytics_parity_table(res)
-    assert (tbl["verdict"] == "MISMATCH").any()
+    assert ed.engineering_analytics_parity_verdict(tbl) == "MISMATCH"
+
+    sql, pan, df = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}])
+    res2 = AnalyticResult(analytic, data, sql, pan, [], df)
+    tbl2 = ed.engineering_analytics_parity_table(res2)
+    assert ed.engineering_analytics_parity_verdict(tbl2) == "MATCH"
 
     monkeypatch.setattr(dfmod, "available", lambda: False)
-    tbl2 = ed.engineering_analytics_parity_table(res)
-    assert (tbl2["df_status"] == "unavailable").all()
+    res3 = AnalyticResult(analytic, data, sql, pan, [], None)
+    tbl3 = ed.engineering_analytics_parity_table(res3)
+    assert ed.engineering_analytics_parity_verdict(tbl3) == "MISMATCH"
+    assert (tbl3["df_status"] == "unavailable").all()
+
+    sql, pan, df = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}], extra_df=[{"equipment_id": "b", "fan_on_hours": 1.0}])
+    monkeypatch.setattr(dfmod, "available", lambda: True)
+    res4 = AnalyticResult(analytic, data, sql, pan, ["key"], df)
+    tbl4 = ed.engineering_analytics_parity_table(res4)
+    assert ed.engineering_analytics_parity_verdict(tbl4) == "MISMATCH"
+    assert (tbl4["df_status"] == "missing_row").any()
+
+    empty = AnalyticResult(analytic, data, pd.DataFrame(), pd.DataFrame(), [], pd.DataFrame())
+    tbl5 = ed.engineering_analytics_parity_table(empty)
+    assert ed.engineering_analytics_parity_verdict(tbl5) == "MATCH"
 
 
 def test_reader_pandas_is_substring_of_production():

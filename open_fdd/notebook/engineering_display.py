@@ -198,8 +198,34 @@ def _tol_ok(a, b, rel: float, absol: float) -> bool:
     return x == y
 
 
+def _frame_key_map(df: "pd.DataFrame | None", keys: list[str], *, lane: str) -> tuple[dict[tuple, "pd.Series"] | None, str | None]:
+    import pandas as pd
+
+    if df is None:
+        return None, None
+    if df.empty:
+        return {}, None
+    miss = [k for k in keys if k not in df.columns]
+    if miss:
+        return None, f"{lane} lacks key column(s) {miss}"
+    if df.duplicated(subset=keys).any():
+        return None, f"{lane} has duplicate key rows"
+    out: dict[tuple, pd.Series] = {}
+    for _, row in df.iterrows():
+        out[tuple(row[k] for k in keys)] = row
+    return out, None
+
+
+def _lane_value(row: "pd.Series | None", col: str) -> tuple[object | None, str]:
+    if row is None:
+        return None, "missing_row"
+    if col not in row.index:
+        return None, "missing_column"
+    return row[col], "present"
+
+
 def engineering_analytics_parity_table(res) -> "pd.DataFrame":
-    """Per-key metric comparison across DuckDB SQL, pandas, and optional DataFusion."""
+    """Per-key metric comparison across DuckDB SQL, pandas, and DataFusion (key-aligned, three-way MATCH only)."""
     import pandas as pd
     from open_fdd.notebook import datafusion as dfmod
     from open_fdd.parity import analytics_leg as leg
@@ -209,50 +235,85 @@ def engineering_analytics_parity_table(res) -> "pd.DataFrame":
     tol_label = f"rel {rel:g}, abs {absol:g}"
     keys = cs.key
     cols = cs.cols or [c for c in res.sql.columns if c in res.pandas.columns and c not in keys]
-    sql = res.sql.sort_values(keys, kind="stable").reset_index(drop=True)
-    pan = res.pandas.sort_values(keys, kind="stable").reset_index(drop=True)
-    dff = (
-        res.datafusion.sort_values(keys, kind="stable").reset_index(drop=True)
-        if res.datafusion is not None
-        else None
-    )
     df_installed = dfmod.available()
+
+    sql_map, err_sql = _frame_key_map(res.sql, keys, lane="SQL")
+    pan_map, err_pan = _frame_key_map(res.pandas, keys, lane="pandas")
+    df_map, err_df = _frame_key_map(res.datafusion, keys, lane="DataFusion")
+    for err in (err_sql, err_pan, err_df):
+        if err:
+            return pd.DataFrame([{"metric": "(error)", "verdict": "MISMATCH", "lane_error": err}])
+
+    sql_map = sql_map or {}
+    pan_map = pan_map or {}
+    df_map = df_map or {}
+    all_keys = set(sql_map) | set(pan_map) | set(df_map)
+
+    if not all_keys and res.sql.empty and res.pandas.empty:
+        v = "MATCH" if res.verdict == "MATCH" and (not df_installed or (res.datafusion is not None and res.datafusion.empty)) else "MISMATCH"
+        return pd.DataFrame([{"metric": "(empty)", "verdict": v, "tolerance": tol_label}])
+
     rows: list[dict] = []
-    for i in range(max(len(sql), len(pan))):
-        key_vals = {k: pan[k].iloc[i] if i < len(pan) else sql[k].iloc[i] for k in keys}
+    for kt in sorted(all_keys, key=str):
+        key_vals = dict(zip(keys, kt))
+        srow = sql_map.get(kt)
+        prow = pan_map.get(kt)
+        drow = df_map.get(kt) if df_installed else None
         for col in cols:
-            sq = sql[col].iloc[i] if i < len(sql) and col in sql.columns else None
-            pa = pan[col].iloc[i] if i < len(pan) and col in pan.columns else None
-            du = dff[col].iloc[i] if dff is not None and i < len(dff) and col in dff.columns else None
-            sp = _tol_ok(sq, pa, rel, absol)
-            sd = _tol_ok(sq, du, rel, absol) if du is not None else None
+            sq, st_s = _lane_value(srow, col)
+            pa, st_p = _lane_value(prow, col)
+            du, st_d = _lane_value(drow, col) if df_installed else (None, "unavailable")
+
+            sp = st_s == "present" and st_p == "present" and _tol_ok(sq, pa, rel, absol)
             if not df_installed:
                 df_status = "unavailable"
-            elif du is None:
-                df_status = "no rows"
-            elif sd:
+            elif st_d == "missing_row":
+                df_status = "missing_row"
+            elif st_d == "missing_column":
+                df_status = "missing_column"
+            elif st_d == "unavailable":
+                df_status = "unavailable"
+            elif st_s != "present" or st_p != "present":
+                df_status = "missing_peer"
+            elif _tol_ok(sq, du, rel, absol) and _tol_ok(pa, du, rel, absol):
                 df_status = "match"
             else:
                 df_status = "mismatch"
-            row_ok = sp and (df_status in ("match", "unavailable", "no rows"))
+
+            three_way = (
+                df_installed
+                and st_s == "present"
+                and st_p == "present"
+                and st_d == "present"
+                and sp
+                and _tol_ok(sq, du, rel, absol)
+                and _tol_ok(pa, du, rel, absol)
+            )
             rows.append(
                 {
-                    **{k: key_vals[k] for k in keys},
+                    **key_vals,
                     "metric": col,
-                    "SQL (DuckDB)": sq,
-                    "pandas": pa,
-                    "delta_sql_pandas": (float(pa) - float(sq)) if sp is False and pa is not None and sq is not None else "",
+                    "SQL (DuckDB)": sq if st_s == "present" else f"({st_s})",
+                    "pandas": pa if st_p == "present" else f"({st_p})",
+                    "delta_sql_pandas": (float(pa) - float(sq)) if st_s == "present" and st_p == "present" and not _tol_ok(sq, pa, rel, absol) else "",
                     "tolerance": tol_label,
-                    "DataFusion": du if df_installed else "—",
+                    "DataFusion": du if st_d == "present" else ("—" if not df_installed else f"({st_d})"),
                     "df_status": df_status,
-                    "verdict": "MATCH" if row_ok else "MISMATCH",
+                    "verdict": "MATCH" if three_way else "MISMATCH",
                 }
             )
-    out = pd.DataFrame(rows)
-    if not rows and res.verdict == "MATCH":
-        rows.append({"metric": "(empty)", "verdict": "MATCH", "tolerance": tol_label})
-        return pd.DataFrame(rows)
-    return out
+    return pd.DataFrame(rows)
+
+
+def engineering_analytics_parity_verdict(table: "pd.DataFrame") -> str:
+    if table.empty:
+        return "MISMATCH"
+    if "lane_error" in table.columns and table["lane_error"].notna().any():
+        return "MISMATCH"
+    verdicts = table.get("verdict")
+    if verdicts is None or verdicts.empty:
+        return "MISMATCH"
+    return "MATCH" if (verdicts == "MATCH").all() else "MISMATCH"
 
 
 def economizer_interpretation_markdown(res) -> str:

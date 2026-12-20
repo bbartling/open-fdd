@@ -153,9 +153,11 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
         new_code_cell("res = q.compare(data)\n"),
         new_markdown_cell("## Three-engine results\n\nQuantitative parity keyed by equipment or point (tolerances match CI analytics leg)."),
         new_code_cell(
-            "from open_fdd.notebook.engineering_display import engineering_analytics_parity_table\n"
+            "from open_fdd.notebook.engineering_display import (\n"
+            "    engineering_analytics_parity_table, engineering_analytics_parity_verdict)\n"
             "from open_fdd.notebook import style as st_\n"
             "tbl = engineering_analytics_parity_table(res)\n"
+            "print('Three-way parity:', engineering_analytics_parity_verdict(tbl))\n"
             "display(st_.base_style(tbl).map(st_.verdict_css, subset=['verdict']))\n"
         ),
         new_markdown_cell("## Figures"),
