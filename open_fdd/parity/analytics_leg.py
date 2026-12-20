@@ -243,18 +243,34 @@ def _null(x) -> bool:
     return x is None or x is pd.NA or (isinstance(x, float) and math.isnan(x))
 
 
+def _frame_key_tuples(df: pd.DataFrame, key: list[str]) -> list[tuple]:
+    return [tuple(row) for row in df[key].itertuples(index=False, name=None)]
+
+
 def compare_frames(sql: pd.DataFrame, pan: pd.DataFrame, key: list[str], cols: list[str] | None, tol: tuple[float, float]) -> list[str]:
-    """Differences (empty = match): the same keys, and the same values in ``cols`` (default: every shared column)."""
+    """Differences (empty = match): the same keys, and the same values in ``cols`` (default: every shared column).
+
+    Identity is checked before sorting or value comparison: duplicate, missing, and invented keys fail first.
+    """
     if sql.empty and pan.empty:
         return []                       # nothing returned by either side (the report flags it as empty)
     for name, df in (("SQL", sql), ("pandas", pan)):
         miss = [k for k in key if k not in df.columns]
         if miss:
             return [f"{name} result lacks key column(s) {miss}"]
-    if len(sql) != len(pan):
-        return [f"row counts differ: SQL {len(sql)} vs pandas {len(pan)}"]
     if sql.duplicated(key).any() or pan.duplicated(key).any():
         return [f"duplicate key rows (SQL {int(sql.duplicated(key).sum())}, pandas {int(pan.duplicated(key).sum())})"]
+    sql_keys, pan_keys = set(_frame_key_tuples(sql, key)), set(_frame_key_tuples(pan, key))
+    missing, invented = sorted(pan_keys - sql_keys), sorted(sql_keys - pan_keys)
+    if missing or invented:
+        msgs = []
+        if missing:
+            msgs.append(f"missing keys {missing[:5]}")
+        if invented:
+            msgs.append(f"invented keys {invented[:5]}")
+        return msgs
+    if len(sql) != len(pan):
+        return [f"row counts differ: SQL {len(sql)} vs pandas {len(pan)}"]
     a = sql.sort_values(key, kind="stable").reset_index(drop=True)
     b = pan.sort_values(key, kind="stable").reset_index(drop=True)
     for k in key:

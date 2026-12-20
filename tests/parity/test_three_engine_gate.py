@@ -22,6 +22,7 @@ def _passing_stress_report() -> dict:
             "known_divergent": 0,
             "unexpected": 0,
             "unexpected_rules": [],
+            "row_set_mismatches": [],
             "ok": True,
         },
         "pandas_compared_rule_ids": list(twins),
@@ -68,6 +69,13 @@ def test_coverage_from_inventory_requires_explicit_parity_counts():
 
 def test_validate_passing_stress_report_from_disk_profile():
     assert not validate_stress_report(_passing_stress_report())
+
+
+def test_validate_rejects_row_set_mismatches_even_when_ok_is_true():
+    rep = _passing_stress_report()
+    rep["verdict"] = {**rep["verdict"], "ok": True, "row_set_mismatches": ["FC1: duplicate identity ('E', '', '')"]}
+    errs = validate_stress_report(rep, label="dup-row-set.json")
+    assert any("row-set mismatches" in e for e in errs)
 
 
 def test_stress_check_rejects_hollow_verdict_summary():

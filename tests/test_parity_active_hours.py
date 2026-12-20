@@ -7,7 +7,7 @@ under #1631). A rule pandas did not assess (SKIPPED) has no denominator and is n
 
 import pandas as pd
 
-from open_fdd.parity.policy import Policy, compare
+from open_fdd.parity.policy import Policy, compare, structural_failures
 from open_fdd.rules.base import finalize_result
 
 
@@ -37,6 +37,33 @@ def test_pandas_active_hours_is_preferred_over_the_gate_sample_count():
 def test_within_tolerance_is_quiet():
     assert compare(_rows(42.5), REF_HOURS, Policy()).active_hours_mismatches == []
     assert compare(_rows(42.5), REF_HOURS, Policy(active_tol_h=0.25)).active_hours_mismatches
+
+
+def test_missing_or_nonfinite_sql_active_hours_fails_when_pandas_has_a_denominator():
+    v_none = compare(_rows(None), REF_HOURS, Policy())
+    assert not v_none.ok and any("missing" in line for line in v_none.active_hours_mismatches)
+    v_nan = compare(_rows(float("nan")), REF_HOURS, Policy())
+    assert not v_nan.ok and any("nonfinite" in line for line in v_nan.active_hours_mismatches)
+
+
+def test_negative_covered_hours_fails():
+    rows = {"R": [{"equipment_id": "E", "fault_hours": 2.0, "covered_hours": -100.0, "active_hours": 42.0}]}
+    v = compare(rows, REF_HOURS, Policy())
+    assert not v.ok
+    assert any("covered_hours" in line and "negative" in line for line in v.active_hours_mismatches)
+
+
+def test_null_or_short_covered_hours_fails_when_subsets_exceed_it():
+    """Assessed non-UTIL rows that carry covered_hours need finite coverage that contains the subsets."""
+    for blank in (None, 0, 1):
+        rows = {"R": [{"equipment_id": "E", "fault_hours": 2.0, "covered_hours": blank, "active_hours": 42.0}]}
+        v = compare(rows, REF_HOURS, Policy())
+        assert not v.ok, blank
+        assert any("covered_hours" in line for line in v.active_hours_mismatches), (blank, v.active_hours_mismatches)
+    omitted = {"R": [{"equipment_id": "E", "fault_hours": 2.0, "active_hours": 42.0, "fault_pct": 4.0}]}
+    v_omit = compare(omitted, REF_HOURS, Policy())
+    assert not v_omit.ok
+    assert any("covered_hours" in line for line in structural_failures(v_omit)), v_omit.to_dict()
 
 
 def test_a_pandas_skip_is_not_compared():

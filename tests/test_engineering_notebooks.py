@@ -131,24 +131,55 @@ def test_committed_pilot_has_no_forbidden_content(eng):
 
 
 def test_committed_pilot_executed_with_pngs():
-    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+    from open_fdd.notebook.engineering_inventory import (
+        PILOT_ANALYTICS,
+        PILOT_FAULT_RULES,
+        PILOT_NOTEBOOKS,
+        analytics_notebook_relpath,
+        fault_notebook_relpath,
+    )
 
-    problems = []
-    for rel in PILOT_NOTEBOOKS:
+    def png_count(nb) -> int:
+        code = [c for c in nb.cells if c.cell_type == "code"]
+        return sum(
+            1
+            for c in code
+            for o in c.get("outputs", [])
+            if o.get("data", {}).get("image/png")
+        )
+
+    problems: list[str] = []
+    for rel in sorted(PILOT_NOTEBOOKS):
         path = EXAMPLES / rel
         if not path.is_file():
-            problems.append(f"missing {rel}")
+            problems.append(f"missing committed pilot {rel}")
             continue
         nb = nbformat.read(path, as_version=4)
         code = [c for c in nb.cells if c.cell_type == "code"]
         errs = [o for c in code for o in c.get("outputs", []) if o.output_type == "error"]
         if errs:
             problems.append(f"{rel}: {len(errs)} error outputs")
-        png = any(o.get("data", {}).get("image/png") for c in code for o in c.get("outputs", []))
-        if not png and "res.plot()" in "\n".join(c.source for c in code):
-            problems.append(f"{rel}: plot cell missing image/png")
-    if any("missing" in p for p in problems):
-        pytest.skip("pilot notebooks not committed yet")
+
+    for rid in PILOT_FAULT_RULES:
+        rel = fault_notebook_relpath(rid)
+        path = EXAMPLES / rel
+        if not path.is_file():
+            continue
+        nb = nbformat.read(path, as_version=4)
+        n = png_count(nb)
+        if n != 2:
+            problems.append(f"{rel}: expected 2 image/png (overview + zoom), got {n}")
+
+    for name in PILOT_ANALYTICS:
+        rel = analytics_notebook_relpath(name)
+        path = EXAMPLES / rel
+        if not path.is_file():
+            continue
+        nb = nbformat.read(path, as_version=4)
+        n = png_count(nb)
+        if n != 1:
+            problems.append(f"{rel}: expected 1 image/png, got {n}")
+
     assert problems == []
 
 

@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE))
 
 import open_fdd.parity.pandas_ref as _reference_mod  # noqa: E402
 from adapters import ADAPTERS  # noqa: E402
-from open_fdd.parity import Policy, generate, reference  # noqa: E402
+from open_fdd.parity import Policy, expected_identities_from_dataset, generate, reference  # noqa: E402
 from open_fdd.parity import compare as _compare  # noqa: E402
 from open_fdd.parity.policy import rule_matches as _rule_matches  # noqa: E402
 from open_fdd.parity.policy import sql_result_key, sql_rows_by_equipment  # noqa: E402,F401
@@ -120,7 +120,11 @@ def compare(data: dict, only: set[str] | None = None, policy: Policy | None = No
     twins, no_twin = _reference_mod.twin_rule_ids()
     ref = reference(data["dataset"], rules=only)
     engine = next(e for e in DUCKDB_ENGINES if e in data["results"])
-    verdict = _compare(data["results"][engine], ref, policy or Policy())
+    sql = data["results"][engine]
+    if only is not None:
+        sql = {rid: sql[rid] for rid in only if rid in sql}
+    verdict = _compare(sql, ref, policy or Policy(),
+                       expected_identities=expected_identities_from_dataset(data["dataset"]))
     return {"compared": verdict.per_rule, "no_twin": no_twin, "twins": twins, "verdict": verdict, "reference": ref}
 
 
