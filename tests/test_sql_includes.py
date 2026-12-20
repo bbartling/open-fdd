@@ -126,6 +126,46 @@ def test_sql_include_scan_line_comment_ends_at_carriage_return(tmp_path, monkeyp
     assert out == "-- ghost\rSELECT 7\n"
 
 
+def test_sql_include_scan_identifier_foo_double_dollar_a_before_active_include(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    probe = "SELECT foo$$a$, {{> inner}} FROM t\n"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 55\n", encoding="utf-8")
+    assert "SELECT 55" in render_rule._expand_includes(probe, "probe.sql")
+
+
+def test_sql_include_scan_unicode_dollar_tag_hides_include_in_literal(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    tag = "$a\u0301$"
+    hidden = tag + "'{{> ghost}}'" + tag
+    active = tag + "'" + tag
+    assert list(scan.structural_include_markers("SELECT " + hidden + "\n")) == []
+    sql = "SELECT " + active + ", {{> inner}}\n"
+    markers = list(scan.structural_include_markers(sql))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 88\n", encoding="utf-8")
+    out = render_rule._expand_includes(sql, "probe.sql")
+    assert "SELECT 88" in out
+
+
+def test_sql_include_scan_e_string_continuation_past_line_comment(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    probe = "SELECT E'a' -- continuation\n'it\\'s', {{> inner}}\n"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42 AS x\n", encoding="utf-8")
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert "SELECT 42 AS x" in out
+    assert "{{> inner}}" not in out
+
+
 def test_sql_include_scan_does_not_treat_dollar_inside_identifier_as_literal(tmp_path, monkeypatch):
     """``foo$tag$`` is an identifier; ``{{> inner}}`` after it must still expand."""
     from open_fdd.rules import sql_include_scan as scan

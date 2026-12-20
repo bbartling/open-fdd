@@ -45,18 +45,41 @@ def _is_e_string_prefix(text: str, quote_index: int) -> bool:
     return not (prev.isalnum() or prev == "_")
 
 
+def _unquoted_identifier_end(text: str, i: int, n: int) -> int:
+    """End index of a PostgreSQL unquoted identifier starting at ``i`` (``[A-Za-z_][A-Za-z0-9_$]*``)."""
+    if i >= n or not (text[i].isalpha() or text[i] == "_"):
+        return i
+    j = i + 1
+    while j < n and (text[j].isalnum() or text[j] in "_$"):
+        j += 1
+    return j
+
+
+def _skip_between_adjacent_string_parts(text: str, j: int, n: int) -> tuple[int, bool]:
+    """Skip whitespace and ``--`` line comments; return whether a newline was crossed."""
+    saw_nl = False
+    while j < n:
+        if text[j].isspace():
+            if text[j] in "\n\r":
+                saw_nl = True
+            j += 1
+            continue
+        if text.startswith("--", j):
+            j += 2
+            while j < n and text[j] not in "\n\r":
+                j += 1
+            continue
+        break
+    return j, saw_nl
+
+
 def _dollar_delimiter(text: str, i: int) -> tuple[str, int] | None:
     """Return ``($delimiter$, end_index)`` when ``text[i]`` opens a dollar quote."""
     n = len(text)
     if i >= n or text[i] != "$":
         return None
-    # Unquoted identifiers may embed ``$tag$``; dollar literals start only after non-identifier chars.
-    if i > 0:
-        prev = text[i - 1]
-        if prev.isalnum() or prev == "_":
-            return None
     j = i + 1
-    while j < n and text[j] != "$" and (text[j].isalnum() or text[j] == "_"):
+    while j < n and text[j] != "$":
         j += 1
     if j >= n or text[j] != "$":
         return None
@@ -102,12 +125,7 @@ def _advance_lex(text: str, i: int, state: dict) -> int:
         if text[i] == "'":
             if i + 1 < n and text[i + 1] == "'":
                 return i + 2
-            j = i + 1
-            saw_nl = False
-            while j < n and text[j].isspace():
-                if text[j] in "\n\r":
-                    saw_nl = True
-                j += 1
+            j, saw_nl = _skip_between_adjacent_string_parts(text, i + 1, n)
             if state["e_string"] and saw_nl and j < n and text[j] == "'":
                 return j + 1
             state["in_single"] = False
@@ -136,6 +154,9 @@ def _advance_lex(text: str, i: int, state: dict) -> int:
     if text[i] == '"':
         state["in_double"] = True
         return i + 1
+    id_end = _unquoted_identifier_end(text, i, n)
+    if id_end > i:
+        return id_end
     delim = _dollar_delimiter(text, i)
     if delim is not None:
         state["dollar_tag"] = delim[0]
