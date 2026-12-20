@@ -7,7 +7,7 @@ under #1631). A rule pandas did not assess (SKIPPED) has no denominator and is n
 
 import pandas as pd
 
-from open_fdd.parity.policy import Policy, compare
+from open_fdd.parity.policy import Policy, compare, structural_failures
 from open_fdd.rules.base import finalize_result
 
 
@@ -60,6 +60,10 @@ def test_null_or_short_covered_hours_fails_when_subsets_exceed_it():
         v = compare(rows, REF_HOURS, Policy())
         assert not v.ok, blank
         assert any("covered_hours" in line for line in v.active_hours_mismatches), (blank, v.active_hours_mismatches)
+    omitted = {"R": [{"equipment_id": "E", "fault_hours": 2.0, "active_hours": 42.0, "fault_pct": 4.0}]}
+    v_omit = compare(omitted, REF_HOURS, Policy())
+    assert not v_omit.ok
+    assert any("covered_hours" in line for line in structural_failures(v_omit)), v_omit.to_dict()
 
 
 def test_a_pandas_skip_is_not_compared():

@@ -245,6 +245,14 @@ def test_native_timescale_threshold_tie_cannot_mask_denominator_failure():
         ok, gate = native_timescale_pandas_ok(ref_v, ts_v, ["FC1: threshold tie"])
         assert ok is False
         assert gate["structural_failures"]
+    omitted = copy.deepcopy(sql)
+    del omitted["FC1"][0]["covered_hours"]
+    ts_omit = compare(omitted, ref, Policy(known={"FC1": "tie"}, pins={"FC1": {"hours": 0.0, "tol": 0.01}}))
+    assert not ts_omit.ok
+    assert any("covered_hours" in line for line in structural_failures(ts_omit))
+    ok_omit, gate_omit = native_timescale_pandas_ok(ref_v, ts_omit, ["FC1: threshold tie"])
+    assert ok_omit is False
+    assert gate_omit["structural_failures"]
 
 
 def test_native_timescale_threshold_tie_cannot_mask_structural_failure():
@@ -301,6 +309,25 @@ def test_null_covered_hours_on_util_metrics_is_not_a_denominator_failure():
     v = compare(sql, ref, Policy())
     assert v.ok, v.to_dict()
     assert not v.active_hours_mismatches
+    omitted = {"UTIL-INTERVAL": [{"equipment_id": "__UTIL_INTERVAL__", "fault_hours": 0.0, "fault_pct": 0.0}]}
+    v_omit = compare(omitted, ref, Policy())
+    assert v_omit.ok, v_omit.to_dict()
+    assert not v_omit.active_hours_mismatches
+    assert not v_omit.missing_rows
+
+
+def test_hours_only_fixture_is_compatibility_not_full_release_output():
+    """Identity + fault_hours fixtures stay valid. Full catalog output cannot omit covered_hours."""
+    assert compare(MATCHING, REF, Policy()).ok
+    release = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8.0,
+                        "active_hours": 8.0, "fault_pct": 12.5}]}
+    ref = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT", "active_samples": 96, "active_hours": 8.0}}}
+    assert compare(release, ref, Policy()).ok
+    omitted = copy.deepcopy(release)
+    del omitted["FC1"][0]["covered_hours"]
+    v = compare(omitted, ref, Policy())
+    assert not v.ok
+    assert any("AHU-1" in line and "covered_hours" in line for line in structural_failures(v))
 
 
 def test_synthetic_null_active_hours_and_negative_coverage_fail():
@@ -412,7 +439,7 @@ def test_codex_negative_covered_hours_fails_on_inject_fixture():
 
 
 def test_codex_ahu2_covered_hours_must_cover_subsets_on_inject_fixture():
-    """output_gated_cov: fault_hours and active_hours are subsets of covered_hours. None/0/1 fail."""
+    """output_gated_cov: fault_hours and active_hours are subsets of covered_hours. None/0/1/omitted fail."""
     sql, ref, policy, expected = _inject_fc1_duckdb()
     control = compare(sql, ref, policy, expected_identities=expected)
     assert control.ok, control.to_dict()
@@ -428,6 +455,12 @@ def test_codex_ahu2_covered_hours_must_cover_subsets_on_inject_fixture():
         assert v.active_hours_mismatches, blank
         assert any("AHU-2" in line and "covered_hours" in line for line in v.active_hours_mismatches), (
             blank, v.active_hours_mismatches)
+    omitted = copy.deepcopy(sql)
+    del next(r for r in omitted["FC1"] if r["equipment_id"] == "AHU-2")["covered_hours"]
+    v_omit = compare(omitted, ref, policy, expected_identities=expected)
+    assert not v_omit.ok
+    assert any("AHU-2" in line and "covered_hours" in line for line in structural_failures(v_omit)), (
+        v_omit.to_dict())
 
 
 def test_codex_ghost_unconfirmed_timeline_fails():

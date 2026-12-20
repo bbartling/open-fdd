@@ -53,6 +53,26 @@ def _nullable_covered_hours(rule: str) -> bool:
     """UTIL-* metrics emit NULL ``covered_hours``; ``output_gated_cov`` rules do not."""
     return str(rule).startswith("UTIL-")
 
+
+def _full_release_output(row: Mapping, rule: str | None) -> bool:
+    """True when the row is catalog/engine-shaped, not a hours-only compatibility fixture.
+
+    Unit fixtures often carry only identity + ``fault_hours``. Full release output also
+    carries declared extras (``covered_hours``, ``active_hours``, ``fault_pct``) or a
+    contract identity beyond ``equipment_id`` (per-sensor ``series_id``).
+    """
+    contract = rule_output_columns(rule)
+    id_keys = rule_identity_keys(rule)
+    hours_only = set(id_keys) | {"fault_hours"}
+    extras = (set(contract) if contract is not None else set(row)) - hours_only
+    if any(k in row for k in extras):
+        return True
+    if contract is not None and any(k != "equipment_id" and k in row for k in id_keys):
+        return True
+    if contract is None:
+        return any(k not in hours_only and k not in _IDENTITY_KEYS for k in row)
+    return False
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Scopes of an entry in parity_known_differences.json.
@@ -545,6 +565,8 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
     ``series_id``) are not duplicates. When ``expected_identities`` is passed (bindings/fixture), that
     set is the expected physical population and is compared before reduction. Catalog skip
     contracts still require a SQL row (``SKIPPED_NO_RUN_PROOF`` with NULL hours is not absence).
+    Assessed full-release rows that declare ``covered_hours`` must include that column (UTIL-*
+    may omit or NULL it). Hours-only compatibility fixtures are not full release output.
     """
     sql_rows = sql_rows or {}
     ref_rows = ref_rows or {}
@@ -570,6 +592,14 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
             blank = _blank_identity(row, id_keys) if contract is not None else None
             if blank:
                 missing_rows.append(f"{rule}/{row.get('equipment_id', '')}: blank {blank} identity")
+            equip = row.get("equipment_id", "")
+            ref = (ref_rows.get(rule) or {}).get(equip) or {}
+            declares_covered = contract is None or "covered_hours" in contract
+            if (pandas_assessed(ref.get("status")) and declares_covered
+                    and _full_release_output(row, rule)
+                    and "covered_hours" not in row
+                    and not _nullable_covered_hours(rule)):
+                missing_rows.append(f"{rule}/{equip}: missing covered_hours column")
             key = sql_result_key(row, rule)
             sql_keys.add(key)
             if key in seen:
@@ -660,11 +690,13 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
 
     Row identities follow the rule contract and are inspected on the raw engine lists *before*
     ``sql_rows_by_equipment`` converts them to a dict or aggregates per-sensor series.
-    ``expected_identities`` is the authoritative binding/fixture set (equipment rows and
-    per-sensor series, compared before reduction). ``timelines`` runs
-    :func:`timeline_parity_failures` against the SQL summary population.
-    Under ``policy.strict`` (the default) those mismatches fail the verdict even when last-write-wins
-    aggregation would have matched pandas hours.
+    Declared assessed columns (including ``covered_hours``) are required on full-release
+    rows in that same pass; hours-only fixtures stay compatibility. ``expected_identities``
+    is the authoritative binding/fixture set (equipment rows and per-sensor series,
+    compared before reduction). ``timelines`` runs :func:`timeline_parity_failures`
+    against the SQL summary population. Under ``policy.strict`` (the default) those
+    mismatches fail the verdict even when last-write-wins aggregation would have matched
+    pandas hours.
     """
     from open_fdd.parity.metric_ids import normalize_sql_rows_for_compare
 
@@ -756,9 +788,11 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
             # Assessed catalog denominators must be finite and non-negative before subtracting.
             # #2124 skip/unassessed hours already returned above; this path is pandas-assessed.
             # ``active_hours`` is required only when pandas has a denominator to compare.
-            # ``covered_hours`` is required finite on assessed rows that carry the contract
-            # field, except UTIL-* which may emit NULL. ``fault_hours`` and ``active_hours``
-            # are subsets of the same held-seconds total (output_gated_cov.sql).
+            # ``covered_hours`` is required finite on assessed full-release rows that
+            # declare the field, except UTIL-* which may emit NULL. Hours-only
+            # compatibility fixtures omit extras. Use ``row.get`` so an omitted key
+            # is missing, not skipped. ``fault_hours`` and ``active_hours`` are
+            # subsets of the same held-seconds total (output_gated_cov.sql).
             cols = rule_output_columns(rule)
             declared = None if cols is None else set(cols)
             pandas_has_active = ref.get("active_samples") is not None or ref.get("active_hours") is not None
@@ -776,7 +810,8 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                         active_mismatches.append(
                             f"{rule}/{equip}: SQL active_hours {sa:.2f} h vs pandas active {pa:.2f} h")
             declares_covered = declared is None or "covered_hours" in declared
-            if pandas_assessed(ref_status) and declares_covered and "covered_hours" in row:
+            if (pandas_assessed(ref_status) and declares_covered
+                    and _full_release_output(row, rule)):
                 if _nullable_covered_hours(rule) and row.get("covered_hours") is None:
                     pass
                 else:
