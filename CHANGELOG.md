@@ -3,6 +3,38 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.1.3 - (draft, app) / open-fdd (PyPI TBD)
+
+Remediation on `release/5.1.3` after the frozen 5.1.2 line (`44eb426c`). **Draft:** revise this section as
+[#2122](https://github.com/bbartling/open-fdd/issues/2122)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) land;
+host detail lives in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md). Ledger
+[#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
+
+### Upgrade
+
+1. Same three steps as 5.1.2 (`doctor`, `install nf-app/app.json`, verify `fdd` + Overview).
+2. Timescale: expect fault-hour shifts until raw source timestamps ship ([#2122](https://github.com/bbartling/open-fdd/issues/2122)); edge and inject parity profiles should reach 92/92 on the Timescale path in CI.
+3. Integrators: strict row-set parity ([#2123](https://github.com/bbartling/open-fdd/issues/2123)); missing inputs are not zero hours ([#2124](https://github.com/bbartling/open-fdd/issues/2124)).
+
+### Behavior changes
+
+- **Timescale raw timestamps ([#2122](https://github.com/bbartling/open-fdd/issues/2122)).** `loadHistory` / `sensor_history` emit source sample times; DuckDB and Timescale scratch `history` / `sensor_history` cells align. Duplicate instant policy is explicit; nf-open-fdd pin must follow.
+- **Strict parity comparator ([#2123](https://github.com/bbartling/open-fdd/issues/2123)).** Default release qualification rejects missing, invented, duplicate, or conflicting SQL rows (rule, per-sensor, analytics keys). Verdict JSON carries row-set diagnostics.
+- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124)).** Pandas sensor sweeps and `reference_from_frames` keep NULL fault hours for unassessed paths; omitted vs empty utility/history inputs follow the published matrix (never PASS from missing evidence).
+- **SQL renderer audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125)).** Include/comment edge cases, SV-SPIKE tuning validation, fragment consumer audit; **114/114** authored 10–20 line templates unchanged.
+- **Textbook SQL changelog accuracy ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Parity guarantees **numerical equivalence** (fault hours, analytics); expanded pack **text** may differ from pre–textbook-rollout renders while pilots stay pinned in `tests/test_textbook_sql_pilots.py` (see corrected 5.1.2 note below).
+- **SV-RANGE / SV-SPIKE / SV-RATE hosts.** Tuning keys `range_scale_*` and `spike_scale_*` scale rendered bands; SV-RATE stays one row per sensor (`equipment_id`, `series_id`, `sensor_role`). See migration doc.
+- **DuckDB loads or fails.** Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms only; no engine substitution. PyPI `duckdb_available()` ignores namespace-only shadows.
+
+### Out of scope for 5.1.3
+
+- **`nf-app/` removal ([#2073](https://github.com/bbartling/open-fdd/issues/2073))** stays milestone **5.2.0** (nf-open-fdd pin/sync; audit-only through 5.1.2).
+
+Release line PRs into `release/5.1.3` include remediations for
+[#2122](https://github.com/bbartling/open-fdd/issues/2122)–[#2125](https://github.com/bbartling/open-fdd/issues/2125) and docs
+[#2126](https://github.com/bbartling/open-fdd/issues/2126); notebook regen [#2127](https://github.com/bbartling/open-fdd/issues/2127)
+after Workers A–C stabilize.
+
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 
 ### Upgrade
@@ -67,8 +99,10 @@ with owner verification on the release branch; **#2071** / **#2074** remain open
 
 - **Textbook SQL (#2075).** All **114** computations (92 FDD rules + 22 analytics) use **10–20** authored template lines;
   shared plumbing lives in `sql/fdd/postgres/fragments/` (and analytics paths). `sql/authored_sql_manifest.json` records
-  **114/114** compliant. Expanded pack SQL is byte-identical to pre-refactor renders (`tests/test_textbook_sql_pilots.py`).
-  Rollout: [#2107](https://github.com/bbartling/open-fdd/pull/2107) contract through [#2116](https://github.com/bbartling/open-fdd/pull/2116) and HW-OAT-1 follow-up [#2120](https://github.com/bbartling/open-fdd/pull/2120).
+  **114/114** compliant. **Numerical equivalence:** pandas == SQL parity on fault hours and analytics was unchanged by the
+  refactor; expanded SQL **text** after includes and templates can differ from pre-rollout renders while hours match.
+  Pilot expanded lines are pinned in `tests/test_textbook_sql_pilots.py` (not a claim that every rule’s expanded text is
+  byte-identical to pre–#2075 SQL). Rollout: [#2107](https://github.com/bbartling/open-fdd/pull/2107) through [#2116](https://github.com/bbartling/open-fdd/pull/2116) and [#2120](https://github.com/bbartling/open-fdd/pull/2120).
 - **Parity notebooks on `examples/notebooks/` (#2071, [#2094](https://github.com/bbartling/open-fdd/pull/2094)).** Generator
   `scripts/gen_parity_notebooks.py`; drift and forbidden-link gates in `tests/test_notebooks.py`. Stamp is package + NF app
   version only (no build date). Primary SQL cells use authored templates, not one-line placeholders; extras
