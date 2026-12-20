@@ -8,7 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from open_fdd.migration.nf_host import load_host_artifact_contract, nf_removal_is_blocked
+from open_fdd.migration.nf_host import (
+    load_host_artifact_contract,
+    nf_removal_is_blocked,
+    nf_removal_is_blocked_for_status,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,6 +33,27 @@ def test_nf_removal_gate_blocked():
     assert gate["status"] == "blocked"
     assert gate["tested_core_sha"] is None
     assert len(gate["required_runtime_proofs"]) >= 4
+
+
+@pytest.mark.parametrize(
+    "status,blocked",
+    [
+        ("blocked", True),
+        ("open", False),
+        ("OPEN", False),
+        ("", True),
+        (None, True),
+        ("unknown", True),
+        (123, True),
+    ],
+)
+def test_nf_removal_is_blocked_fail_closed(status, blocked):
+    assert nf_removal_is_blocked_for_status(status) is blocked
+
+
+def test_boundary_workflow_runs_without_path_filter():
+    text = (ROOT / ".github/workflows/minimal-core-boundary.yml").read_text(encoding="utf-8")
+    assert "paths:" not in text
 
 
 def test_boundary_manifest_references_contract():

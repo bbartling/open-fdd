@@ -2,28 +2,13 @@
 name: Minimal core boundary
 
 on:
+  # No path filter: a PR that deletes only nf-app/timescale/install.sql or a hook script
+  # must still run the boundary gate while nf_removal_compatibility_gate is blocked.
   pull_request:
-    paths:
-      - "plans/minimal-core-boundary.json"
-      - "plans/nf-plugin-compatibility-gate.md"
-      - "plans/nf-core-footprint.md"
-      - "open_fdd/data/host_artifact_contract.json"
-      - "open_fdd/migration/**"
-      - "scripts/check_minimal_core_boundary.py"
-      - "tests/test_minimal_core_boundary.py"
-      - ".github/workflows/minimal-core-boundary.yml"
   push:
     branches:
       - master
       - "release/*"
-    paths:
-      - "plans/minimal-core-boundary.json"
-      - "plans/nf-plugin-compatibility-gate.md"
-      - "open_fdd/data/host_artifact_contract.json"
-      - "open_fdd/migration/**"
-      - "scripts/check_minimal_core_boundary.py"
-      - "tests/test_minimal_core_boundary.py"
-      - ".github/workflows/minimal-core-boundary.yml"
   workflow_dispatch:
 
 permissions:

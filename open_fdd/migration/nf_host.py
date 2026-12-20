@@ -23,8 +23,20 @@ def compat_gate() -> dict[str, Any]:
     return dict(load_host_artifact_contract().get("nf_removal_compatibility_gate") or {})
 
 
+def nf_removal_is_blocked_for_status(status: object) -> bool:
+    """Fail closed: only an explicit open status allows NF host removal planning."""
+    if status is None:
+        return True
+    if not isinstance(status, str):
+        return True
+    normalized = status.strip().lower()
+    if normalized == "open":
+        return False
+    return True
+
+
 def nf_removal_is_blocked() -> bool:
-    return str(compat_gate().get("status") or "blocked").lower() == "blocked"
+    return nf_removal_is_blocked_for_status(compat_gate().get("status"))
 
 
 def warn_if_nf_host_paths_scheduled_for_removal(action: str = "delete NF host paths from core") -> None:
