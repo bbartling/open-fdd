@@ -45,5 +45,5 @@ jobs:
           python3 scripts/check_minimal_core_boundary.py --inventory
       - name: Pytest
         run: |
-          python -m pip install -e .
+          python -m pip install -e ".[test]"
           python -m pytest tests/test_minimal_core_boundary.py -q
