@@ -1,44 +1,5 @@
 {
  "_doc": "Rules whose pandas twin and SQL pack differ on the parity dataset. scope: all = any size (asserted exactly on the 2x3 pytest dataset); stress_only = only shows on longer datasets; edge = only on the edge profile. Read by open_fdd.parity, tests/parity and scripts/nf/gen_cookbook.py. expected: the pinned L1 fault-hour delta (SQL vs pandas, all equipment) and tolerance per canonical dataset (profile/seed/equips/days); the stress run fails when an observed delta leaves its band (#1590).",
  "version": 1,
- "differences": [
-  {
-   "rule": "SV-RATE",
-   "scope": "all",
-   "reason": "Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854.",
-   "expected": {
-    "basic/0/8/7": {
-     "hours": 199.25,
-     "tol": 0.01
-    },
-    "basic/0/4/3": {
-     "hours": 44.0,
-     "tol": 0.01
-    },
-    "edge/0/8/7": {
-     "hours": 166.7072,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 42.6322,
-     "tol": 0.01
-    }
-   }
-  },
-  {
-   "rule": "FCU-VALVE-PASS-CLG",
-   "scope": "edge",
-   "reason": "Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832).",
-   "expected": {
-    "edge/0/8/7": {
-     "hours": 0.0,
-     "tol": 0.01
-    },
-    "edge/0/4/3": {
-     "hours": 0.0,
-     "tol": 0.01
-    }
-   }
-  }
- ]
+ "differences": []
 }

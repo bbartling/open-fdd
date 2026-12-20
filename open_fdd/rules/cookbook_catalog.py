@@ -71,6 +71,10 @@ def as_bool(s: pd.Series | None) -> pd.Series:
 
 
 def _sv_rate_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
+    if d.attrs.get("sensor_history"):
+        from open_fdd.rules.sensor_rate_portable import sv_rate_portable_compute
+
+        return sv_rate_portable_compute(d, p, poll)
     from open_fdd.rules.sensor_rate import sv_rate_compute
 
     return sv_rate_compute(d, p, poll)
@@ -957,7 +961,7 @@ def _sweep_spike(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
         spike = _sweep_profile(p, role, limits, "SV-SPIKE")["spike_delta"]
         if spike is None:
             raise ValueError(f"SV-SPIKE role {role!r} has no SI limit")
-        limit = spike * type_scale
+        limit = spike * type_scale * _f(p, "spike_scale", 1.0)
         valid = s.dropna().sort_index(kind="mergesort")
         role_mask = _false(s.index)
         if len(valid) > 1:
@@ -1302,10 +1306,13 @@ def fc7(d, p, poll):
     htg_full = _f(p, "htg_full_min", 0.9)
     fan = _fan(d)
     htg = norm_cmd(d["heating_valve_position_command"]).fillna(0)
-    raw = (
-        d["discharge_air_temperature"].notna() & d["discharge_air_temperature_setpoint"].notna()
-        & (fan > FAN_ON_MIN) & (d["discharge_air_temperature"] < d["discharge_air_temperature_setpoint"] - sat_err) & (htg >= htg_full)
+    sat_low_heating = (
+        d["discharge_air_temperature"].notna()
+        & d["discharge_air_temperature_setpoint"].notna()
+        & (d["discharge_air_temperature"] < d["discharge_air_temperature_setpoint"] - sat_err)
+        & (htg >= htg_full)
     )
+    raw = (fan > FAN_ON_MIN) & sat_low_heating
     return _gl36_fault(raw, d, p, poll)
 
 
@@ -1479,7 +1486,13 @@ def econ1(d, p, poll):
     oat_min = _f(p, "econ1_oat_min", 12.777778)
     fan = _fan(d)
     econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0)
-    return (fan > FAN_ON_MIN) & d["outdoor_air_intake_damper_position_command"].notna() & d["outdoor_air_intake_temperature"].notna() & (econ < 0.05) & (d["outdoor_air_intake_temperature"] > oat_min)
+    stuck_closed = (
+        d["outdoor_air_intake_damper_position_command"].notna()
+        & d["outdoor_air_intake_temperature"].notna()
+        & (econ < 0.05)
+        & (d["outdoor_air_intake_temperature"] > oat_min)
+    )
+    return (fan > FAN_ON_MIN) & stuck_closed
 
 
 def econ2(d, p, poll):

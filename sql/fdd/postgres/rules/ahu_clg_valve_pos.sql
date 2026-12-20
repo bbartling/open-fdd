@@ -1,11 +1,8 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- ahu_clg_valve_pos.sql — AHU cooling valve command vs feedback (#2002)
+-- AHU-CLG-VLV-POS: Cooling valve command vs feedback
 WITH {{> run_proof_rp_fan}},
 normalized AS (
   SELECT equipment_id, timestamp_utc,
-    cooling_valve_position_command AS cmd,
-    cooling_valve_position AS pos,
+    cooling_valve_position_command AS cmd, cooling_valve_position AS pos,
     {{> fan_on_else_null}} AS fan_on
   FROM history
 ),
@@ -19,8 +16,5 @@ base AS (
       ELSE 0 END AS INT) AS raw_fault
   FROM normalized
 ),
-{{> elapsed_hold}},
-{{> confirm_streak}},
-{{> skip_required}},
-{{> final_confirmed}}
+{{> textbook_confirm_simple_tail}}
 {{> output_simple_rp_fan}}

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "_doc": "Ratchet until all 114 computations are 10\u201320 authored lines with structure clean. pending_* must shrink only (--write-manifest refuses new keys/raised ceilings unless --force-manifest-write). pending_structure maps id -> exact grandfathered violation strings; new violations fail CI.",
+  "computations_total": 114,
+  "min_lines": 10,
+  "max_lines": 20,
+  "compliant_count": 114,
+  "compliant_lines_count": 114,
+  "fdd": {
+    "rule_count": 92,
+    "compliant_count": 92,
+    "pending_lines": {},
+    "pending_structure": {}
+  },
+  "analytics": {
+    "file_count": 22,
+    "compliant_count": 22,
+    "pending_lines": {},
+    "pending_structure": {}
+  }
+}

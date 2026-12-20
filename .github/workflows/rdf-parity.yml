@@ -50,7 +50,7 @@ jobs:
       - name: Pin rdflib, OntoEnv and Shifty
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest "rdflib==7.6.0" "ontoenv==0.6.4" "pyshifty==0.6.0"
+          python -m pip install pytest "rdflib==7.6.0" "ontoenv==0.6.4" "pyshifty==0.7.0"
 
       - name: Fixture queries, closure and shipped role bytes (fail on skip)
         env:

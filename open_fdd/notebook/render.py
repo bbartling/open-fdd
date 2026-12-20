@@ -60,27 +60,30 @@ def _fragments() -> dict[str, str]:
 
 
 def _expand_includes(text: str, rule_id: str) -> str:
-    """Inline every ``{{> fragment}}`` using packaged fragment bodies (one level; same rule as render_rule.py)."""
+    """Inline every ``{{> fragment}}`` using packaged fragment bodies (iterative; same rule as render_rule.py)."""
     fragments = _fragments()
-    out, pos = [], 0
-    for match in _INCLUDE_MARKER_RE.finditer(text):
-        out.append(text[pos : match.start()])
-        marker = match.group(0)
-        name = marker[3:-2].strip()
-        if not _INCLUDE_NAME_RE.fullmatch(name):
-            raise ValueError(f"malformed include {marker!r} in {rule_id}")
-        body = fragments.get(name)
-        if body is None:
-            raise ValueError(f"unknown fragment {name!r} for {rule_id}")
-        if _INCLUDE_MARKER_RE.search(body):
-            raise ValueError(f"nested include in fragment {name!r} (from {rule_id})")
-        out.append(body)
-        pos = match.end()
-    out.append(text[pos:])
-    result = "".join(out)
-    if "{{>" in result:
-        raise ValueError(f"unclosed include marker in {rule_id}")
-    return result
+    result = text
+    for _ in range(32):
+        if "{{>" not in result:
+            return result
+        matches = list(_INCLUDE_MARKER_RE.finditer(result))
+        if not matches:
+            raise ValueError(f"unclosed include marker in {rule_id}")
+        out, pos = [], 0
+        for match in matches:
+            out.append(result[pos : match.start()])
+            marker = match.group(0)
+            name = marker[3:-2].strip()
+            if not _INCLUDE_NAME_RE.fullmatch(name):
+                raise ValueError(f"malformed include {marker!r} in {rule_id}")
+            body = fragments.get(name)
+            if body is None:
+                raise ValueError(f"unknown fragment {name!r} for {rule_id}")
+            out.append(body)
+            pos = match.end()
+        out.append(result[pos:])
+        result = "".join(out)
+    raise ValueError(f"include expansion depth exceeded for {rule_id}")
 
 
 def _placeholder_values(rule_id: str, tuning: dict | None, poll_seconds: float = 300.0) -> dict:
@@ -233,6 +236,38 @@ def _wrap_assessable_roles_in_list(sql: str, rule_id: str) -> str:
 
 _SCALE_ONE_RE = re.compile(r" \* 1(?:\.0)? /\* (RANGE_SCALE_[A-Z_]+) \*/")
 
+# Textbook fault rules: notebook algorithm_sql shows short authored SQL (includes visible).
+TEXTBOOK_ALGORITHM_AUTHORED_RULES = frozenset(
+    {
+        "ECON-1",
+        "FC7",
+        "CHW-1",
+        "FC1",
+        "FC2",
+        "FC3",
+        "FC4",
+        "FC5",
+        "FC6",
+        "FC8",
+        "FC9",
+        "FC10",
+        "FC11",
+        "FC12",
+        "FC13-SAT-HIGH",
+        "FC14",
+        "FC15",
+        "FCU-SENSOR-NULL",
+        "FCU-HTG-COIL",
+        "FCU-CLG-COIL",
+        "FCU-VALVE-PASS-HTG",
+        "FCU-VALVE-PASS-CLG",
+        "FCU-DAMPER-POS",
+        "FCU-CO2-DAMPER",
+        "FCU-DEADBAND",
+        "FCU-MODE-CYCLE",
+    }
+)
+
 
 def _drop_unit_scale_noise(text: str) -> str:
     """When a range scale is 1, omit the redundant ``* 1.0`` multiplier in the algorithm view."""
@@ -240,8 +275,10 @@ def _drop_unit_scale_noise(text: str) -> str:
 
 
 def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
-    """Expanded, runnable algorithm SQL for notebooks: fragments inlined, defaults as named literals."""
+    """Algorithm SQL for notebooks: expanded for most rules; short authored includes for textbook pilots."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
+    if rule_id in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        return raw.rstrip("\n") + "\n"
     expanded = _expand_includes(raw, rule_id)
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)

@@ -21,6 +21,7 @@ from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.si_thresholds import MECH_OAT_BIN_EDGES_C, MECH_OAT_BIN_LABELS
 from open_fdd.analytics.sql_anomaly import DEFAULT_SITE, _connect, _quote, create_core, load_core, normalize_engine
 from open_fdd.analytics.sql_runtime import OAT_ROLES, TS_MS, _inline
+from open_fdd.analytics.template_expand import expand_includes
 
 CHILLER_AMPS_MIN = 5.0
 CHILLER_POWER_KW_MIN = 1.0
@@ -142,7 +143,10 @@ def render_mech_bins_sql(
         window_filter += f" AND t < {int(end_ms)}"
     cases = " ".join(f"WHEN oat < {float(e)!r} THEN {i}" for i, e in enumerate(MECH_OAT_BIN_EDGES_C))
     cases += f" ELSE {len(MECH_OAT_BIN_EDGES_C)}"
-    body = "\n".join(ln for ln in mech_bins_sql_template().splitlines() if not ln.lstrip().startswith("--"))
+    body = "\n".join(
+        ln for ln in expand_includes(mech_bins_sql_template(), "mech_cooling_oat_bins").splitlines()
+        if not ln.lstrip().startswith("--")
+    )
     return body.format(
         candidates=_inline([("equipment_id", "TEXT"), ("tier", "INTEGER"), ("alt", "INTEGER"), ("point_key", "TEXT"),
                             ("kind", "TEXT"), ("thr", "DOUBLE PRECISION")], plan.candidates),

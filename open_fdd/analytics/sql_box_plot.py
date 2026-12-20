@@ -19,6 +19,7 @@ from open_fdd.analytics.box_plot import (
 from open_fdd.analytics.sql_anomaly import DEFAULT_SITE, _quote, normalize_engine
 from open_fdd.analytics.sql_point_stats import _fetch, template
 from open_fdd.analytics.sql_runtime import TS_MS, _inline
+from open_fdd.analytics.template_expand import expand_template
 
 _DECIMALS = 6
 
@@ -52,7 +53,7 @@ def _render(name: str, engine: str, *, roles: Iterable[str], proof_map: Iterable
                    [(str(e), str(c), 1 if int(a) else 0) for e, c, a in proof_map])
     ranks = _inline([("role", "TEXT"), ("rnk", "INTEGER")],
                     [(r, int(k)) for r, k in (proof_roles(contract) if proof_role_ranks is None else proof_role_ranks)])
-    body = "\n".join(ln for ln in template(name).splitlines() if not ln.lstrip().startswith("--"))
+    body = expand_template(template(name), f"{name}.sql")
     return body.format(ts_ms=TS_MS[engine], site_id=_quote(site_id), role_filter=role_filter,
                        equipment_filter=equipment_filter, window_filter=window_filter, use_filter=1 if use_filter else 0,
                        proof_map=pmap, proof_roles=ranks, proof_threshold=repr(thr), max_gap_ms=gap_ms, **(extra or {}))

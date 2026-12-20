@@ -8,9 +8,12 @@ The mutation tests prove the checks fail on a stale gating text and on an invali
 """
 from __future__ import annotations
 
+import importlib
 import importlib.util
+import inspect
 import json
 import os
+import re
 import subprocess
 import sys
 import warnings
@@ -85,22 +88,32 @@ def test_every_code_cell_compiles_without_warnings(built):
             if cell.cell_type == "code":
                 compile_clean(code_of(cell), f"{path.name} cell {i}")
                 n += 1
-    assert n > 180   # one merged cell per rule (math, side_by_side, compare, plot)
+    assert n > 100   # setup, scoreboard, and one compare/plot cell per rule (and analytics query)
 
 
 def test_notebooks_need_no_checkout(built):
-    """Install cell first, the package API only: no repo path, no sys.path edit, no helper module of examples/notebooks."""
+    """Capability-check install cell; package API only in later cells (no repo path, no sys.path edit)."""
+    from open_fdd.version import package_version
+
+    pin = package_version()
     for path in sorted(built.glob("*.ipynb")):
         cells = nbformat.read(path, as_version=4).cells
         code = [c for c in cells if c.cell_type == "code"]
-        pip = [c for c in code if c.source.lstrip().startswith("%pip")]
-        assert len(pip) == 1, path.name
-        assert pip[0].source.startswith('%pip install'), path.name
-        assert "open-fdd[notebook]>=4.6.1" in pip[0].source, path.name
+        assert not any(c.source.lstrip().startswith("%pip") for c in code), path.name
+        check = [c for c in code if "ensure_notebook_runtime" in c.source]
+        assert len(check) == 1, path.name
         md = "\n".join(c.source for c in cells if c.cell_type == "markdown")
-        assert "4.6.1" in md and "pip install -e" in md, path.name
+        assert pin in md and "pip install -e" in md, path.name
         text = "\n".join(c.source for c in code)
         assert "from open_fdd import notebook as nb" in text
+        # Textbook fault pilots (#2107): side_by_side in code cells only in those three families.
+        textbook_side = {
+            "faults_ahu_economizer.ipynb",
+            "faults_ahu_air_side.ipynb",
+            "faults_central_plant.ipynb",
+        }
+        if path.name not in textbook_side:
+            assert "side_by_side" not in text, path.name
         for bad in ("sys.path", "examples/notebooks", "../", "nbhelpers", "analytics_helpers", "tests/"):
             assert bad not in text, f"{path.name}: code cells use {bad!r}"
 
@@ -159,15 +172,216 @@ def test_sv_stale_stale_after_hours_tuning_renders_seconds():
         nb.rule("SV-RANGE", tuning={"confirm_min": 1})
 
 
+def test_textbook_pilot_algorithm_sql_keeps_authored_includes():
+    """Textbook fault pilots show short authored SQL in notebooks, not fully expanded SQL."""
+    from open_fdd import notebook as nb
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
+    for rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        alg = str(nb.rule(rid).algorithm_sql)
+        assert "{{>" in alg, rid
+        assert alg.count("\n") < 35, (rid, alg.count("\n") + 1)
+        assert "elapsed_hold AS (" not in alg, rid
+        assert "/* REQUIRE_RUN_PROOF */" not in alg, rid
+        assert "{{REQUIRE_RUN_PROOF}}" in alg or "{{" in alg, rid
+        py = str(nb.rule(rid).pandas_source)
+        assert "textbook_plumbing" not in py, rid
+
+
+def test_textbook_pilot_algorithm_sql_matches_authored_file():
+    from open_fdd import notebook as nb
+    from open_fdd.notebook import _data
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES, _strip_authored_boilerplate
+
+    def _norm(text: str) -> str:
+        return text.replace("\r\n", "\n").rstrip("\n") + "\n"
+
+    for rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+        want = _norm(_strip_authored_boilerplate(_data.authored_rule_sql(rid)))
+        got = _norm(str(nb.rule(rid).algorithm_sql))
+        assert got == want, rid
+
+
+def test_textbook_motor_pandas_source_shows_reference_helpers():
+    from open_fdd import notebook as nb
+
+    src = str(nb.analytics("motor_weekly_runtime").pandas_source)
+    assert "weekly_totals_from_sorted_samples" in src
+    assert "_motor_interval_on" in src
+    assert "_motor_value_normalized" in src
+    assert "ON_THRESHOLD" in src
+
+
+def test_textbook_motor_helpers_match_weekly_motor_hours_totals():
+    from open_fdd.analytics import motor_runtime as mr
+    from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+    from open_fdd.parity import generate
+
+    ds = generate(0, 4, 7, "inject")
+    points, samples = ds.to_core_rows("local")
+    rows, _ = mr.weekly_motor_hours(points, samples, site_id="local")
+    assert rows
+    gap_ms = int(round(ELAPSED_MAX_GAP_SECONDS * 1000.0))
+    ser = [(0, 1.0), (300_000, 1.0), (600_000, 0.0)]
+    totals = mr.weekly_totals_from_sorted_samples(ser, gap_ms=gap_ms)
+    assert sum(t[0] for t in totals.values()) > 0
+    assert not mr._motor_interval_on(10_000_000, 1.0, gap_ms)
+    ref_hours = sum(r["run_hours"] for r in rows)
+    helper_hours = 0.0
+    fam_of = mr.role_family()
+    info = {}
+    for p in points:
+        if p["site_id"] != "local" or p.get("equipment_id") is None or p.get("role") not in fam_of:
+            continue
+        fam, pref = fam_of[p["role"]]
+        info[p["point_key"]] = (p["equipment_id"], fam, pref, p["role"])
+    series: dict[str, list[tuple[int, float]]] = {}
+    for site, key, t, v in samples:
+        if site != "local" or key not in info or v is None:
+            continue
+        series.setdefault(key, []).append((int(t), float(v)))
+    tiers: dict[tuple[str, str], dict[int, list[str]]] = {}
+    for key in series:
+        eq, fam, pref, _ = info[key]
+        tiers.setdefault((eq, fam), {}).setdefault(pref, []).append(key)
+    for (eq, fam), by_pref in tiers.items():
+        keys = by_pref[min(by_pref)]
+        if len(keys) != 1:
+            continue
+        key = keys[0]
+        by_week = mr.weekly_totals_from_sorted_samples(series[key], gap_ms=gap_ms)
+        limit = mr.cap_ms(mr.check_max_weeks(None))
+        newest = max(w for w, a in by_week.items() if a[0] > 0)
+        for w, (on_ms, n, tmin, tmax) in by_week.items():
+            if on_ms <= 0 or w <= newest - limit:
+                continue
+            helper_hours += on_ms / 3_600_000.0
+    assert abs(helper_hours - ref_hours) < 1e-6
+
+
+def test_textbook_analytics_pandas_source_parses():
+    import ast
+
+    from open_fdd import notebook as nb
+
+    for name in ("zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"):
+        ast.parse(str(nb.analytics(name).pandas_source))
+
+
+def test_textbook_mech_pandas_helpers_on_bin_runtime_path():
+    import pandas as pd
+
+    from open_fdd.analytics.core import (
+        _bin_runtime_rows,
+        _mech_mask_durations,
+        _mech_oat_run_seconds_si,
+        _seconds_in_oat_bins_si,
+    )
+
+    idx = pd.date_range("2024-01-01", periods=4, freq="5min", tz="UTC")
+    mask = pd.Series([True, True, False, True], index=idx)
+    oat = pd.Series([10.0, 12.0, 11.0, 14.0], index=idx)
+    durs, on = _mech_mask_durations(mask, 300.0)
+    oat_c, sec = _mech_oat_run_seconds_si(durs, on, oat, oat_needs_f_to_c=False)
+    assert sec.size > 0
+    by_bin = _seconds_in_oat_bins_si(oat_c, sec)
+    assert by_bin
+    rows = _bin_runtime_rows(
+        equipment_id="eq1",
+        source="eq1 (proof)",
+        source_kind="proof",
+        series_kind="individual_device",
+        series_id="eq1",
+        oat=oat,
+        mask=mask,
+        nominal_seconds=300.0,
+        bin_width_f=5.0,
+        unit_system="metric",
+    )
+    assert rows and sum(r["runtime_hours"] for r in rows) > 0
+    assert sum(r["runtime_hours"] for r in rows) == round(sum(by_bin.values()) / 3600.0, 2)
+
+
+def test_textbook_zone_pandas_source_shows_coverage_fraction():
+    from open_fdd import notebook as nb
+
+    src = str(nb.analytics("zone_satisfied_fraction").pandas_source)
+    assert "np.where" in src and "min_valid" in src
+
+
+def test_textbook_zone_pandas_helpers_match_reference():
+    import numpy as np
+    import pandas as pd
+
+    from open_fdd.analytics.sql_zone_fraction import (
+        _zone_valid_satisfied_counts,
+        min_valid_zones,
+        zone_satisfied_fraction_pandas,
+    )
+
+    grid = [1000, 2000, 3000]
+    samples = [("z1", 500, 21.0), ("z1", 1500, 23.0), ("z2", 500, 30.0)]
+    ref = zone_satisfied_fraction_pandas(samples, grid, 20.0, 24.0, max_gap_seconds=3600, n_zones=2)
+    t, n_valid, n_sat = _zone_valid_satisfied_counts(samples, grid, 20.0, 24.0, 3600)
+    min_v = min_valid_zones(2, 0.5)
+    from open_fdd.analytics.sql_zone_fraction import _zone_satisfied_fraction_values
+
+    frac = _zone_satisfied_fraction_values(n_valid, n_sat, min_v)
+    assert (ref["n_valid"].to_numpy() == n_valid).all()
+    assert (ref["zone_satisfied_fraction"].to_numpy() == frac).all()
+    stale = zone_satisfied_fraction_pandas([("z1", 0, 22.0)], [4_000_000], 20.0, 24.0, n_zones=1)
+    assert stale["n_valid"].iloc[0] == 0
+    assert pd.isna(stale["zone_satisfied_fraction"].iloc[0])
+
+
+def test_generated_analytics_notebook_textbook_appendix(gen):
+    """Inline textbook pilots skip duplicate expanded SQL; long templates still get expand_includes after plot."""
+    from open_fdd.notebook import source_blocks as sb
+
+    textbook = {"zone_satisfied_fraction", "motor_weekly_runtime", "mech_cooling_oat_bins"}
+    gen.self_checks()
+    nb_doc = gen.analytics_notebook()
+    code = ["".join(c.source) for c in nb_doc.cells if c.cell_type == "code"]
+    for name in textbook:
+        assert sb.analytics_authored_inline(name), name
+        assert not any(f"data/{name}.sql" in src and "expand_includes" in src for src in code), name
+
+
+def test_generated_notebooks_textbook_pilot_cells_show_short_sql(gen):
+    """Parity notebook sources: textbook pilots call side_by_side then display(r.sql), not long SQL in the twin column."""
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
+    gen.self_checks()
+    fam = {
+        "ECON-1": gen.fault_notebook("ahu-economizer", ["ECON-1"]),
+        "FC7": gen.fault_notebook("ahu-air-side", ["FC7"]),
+        "CHW-1": gen.fault_notebook("central-plant", ["CHW-1"]),
+    }
+    for rid, nb_doc in fam.items():
+        assert rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES
+        hits = [
+            "".join(c.source)
+            for c in nb_doc.cells
+            if c.cell_type == "code" and f'nb.rule("{rid}")' in "".join(c.source)
+        ]
+        assert len(hits) == 1, rid
+        src = hits[0]
+        assert "r.side_by_side()" in src, rid
+        assert "<details>" in src and "html.escape(str(r.sql))" in src, rid
+        assert src.index("res.plot()") < src.index("<details>"), rid
+        assert "textbook_plumbing" not in src, rid
+
+
 def test_algorithm_sql_expands_fragments_without_markers():
     """Notebooks show runnable algorithm SQL: includes expanded, no template markers (#2036)."""
     from open_fdd import notebook as nb
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
 
-    for rid in ("FC15", "FCU-CLG-COIL"):
+    for rid in ("AHU-DUCTHI", "TRIM-1"):
         alg = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in alg
         assert "-- include:" not in alg
-        assert "/* CONFIRM" in alg or "/* confirm" in alg.lower() or "rule_params" not in alg
+        assert "elapsed_hold AS (" in alg or "ranked AS (" in alg, rid
     for rid in ("SV-RANGE", "SV-STALE", "SV-RATE"):
         sweep = str(nb.rule(rid).algorithm_sql)
         assert "{{>" not in sweep
@@ -190,7 +404,11 @@ def test_every_algorithm_sql_parses_in_duckdb():
     adapter.load(ds)
     conn = adapter._conn
     fails = []
+    from open_fdd.notebook.render import TEXTBOOK_ALGORITHM_AUTHORED_RULES
+
     for rid in _data.rule_ids():
+        if rid in TEXTBOOK_ALGORITHM_AUTHORED_RULES:
+            continue
         sql = str(nb.rule(rid).algorithm_sql).strip().rstrip(";")
         try:
             conn.execute(f"EXPLAIN {sql}")
@@ -217,7 +435,7 @@ def test_executed_rule_cells_emit_plot_png(gen, tmp_path, monkeypatch):
     nb = gen.fault_notebook("operation", ["SHORT-CYCLE"])
     for cell in nb.cells:
         if cell.cell_type == "code":
-            cell.source = cell.source.replace("days=7", "days=2")
+            cell.source = cell.source.replace("equips=4, days=7", "equips=4, days=2")
             if cell.source.lstrip().startswith("%pip"):
                 cell.source = "pass"
     work = tmp_path / "nb"
@@ -263,7 +481,11 @@ def test_a_tiny_notebook_executes_end_to_end(gen, tmp_path, monkeypatch):
     nb = gen.fault_notebook("operation", gen.family_rules(_data.rule_ids())["operation"])
     for cell in nb.cells:
         if cell.cell_type == "code":
-            cell.source = cell.source.replace("equips=2, days=7", "equips=1, days=1")
+            cell.source = (
+                cell.source.replace("equips=4, days=7", "equips=4, days=2")
+                .replace("profile='inject'", "profile='basic'")
+                .replace('profile="inject"', 'profile="basic"')
+            )
             if cell.source.lstrip().startswith("%pip"):
                 cell.source = "pass"           # the kernel runs this checkout through PYTHONPATH; the package is not installed from an index here
     nbformat.validate(nb)
@@ -273,7 +495,7 @@ def test_a_tiny_notebook_executes_end_to_end(gen, tmp_path, monkeypatch):
     outputs = [o for c in nb.cells if c.cell_type == "code" for o in c.get("outputs", [])]
     assert outputs and not [o for o in outputs if o.output_type == "error"]
     blob = json.dumps(outputs)
-    assert not any(w in blob for w in ("MISMATCH", "SQL ERROR", "PANDAS ERROR", "UNEXPECTED", "NOT COMPARED"))
+    assert not any(w in blob for w in ("SQL ERROR", "PANDAS ERROR", "UNEXPECTED", "NOT COMPARED", "DATAFUSION MISMATCH", ">MISMATCH<"))
     assert "text/html" in blob and "5 rules" in blob      # the scoreboard and the verdict tables were drawn
 
 
@@ -511,6 +733,494 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
     monkeypatch.setitem(sys.modules, "duckdb", None)       # an import of it raises ImportError
     with pytest.raises(ImportError, match=r'pip install "open-fdd\[notebook\]"'):
         importlib.import_module("open_fdd.notebook")
+
+
+COMMITTED = ROOT / "examples" / "notebooks"
+
+
+def test_committed_notebooks_have_executed_outputs():
+    """Committed notebooks must ship execution results and plot PNGs, not empty cells (#2071)."""
+    paths = sorted(COMMITTED.glob("*.ipynb"))
+    if not paths:
+        pytest.skip("examples/notebooks has no committed .ipynb yet")
+    problems = []
+    for path in paths:
+        nb = nbformat.read(path, as_version=4)
+        code_cells = [c for c in nb.cells if c.cell_type == "code" and not c.source.lstrip().startswith("%pip")]
+        if not code_cells:
+            problems.append(f"{path.name}: no code cells")
+            continue
+        empty = [i for i, c in enumerate(code_cells) if not c.get("outputs")]
+        if empty:
+            problems.append(f"{path.name}: {len(empty)} code cell(s) with no outputs")
+        all_png = any(o.get("data", {}).get("image/png") for c in code_cells for o in c.get("outputs", []))
+        if not all_png:
+            problems.append(f"{path.name}: no image/png in any code cell output")
+        plot_cells = [c for c in code_cells if ".plot()" in c.source]
+        for c in plot_cells:
+            outs = c.get("outputs", [])
+            has_png = any(o.get("data", {}).get("image/png") for o in outs)
+            streams = "".join(o.get("text", "") for o in outs if o.output_type == "stream")
+            if not has_png and "No per-sample fault lane" not in streams and "No rows on this dataset" not in streams and "SQL output (first" not in streams:
+                problems.append(f"{path.name}: plot cell missing image/png and no lane/table fallback text")
+        errs = [o for c in nb.cells if c.cell_type == "code" for o in c.get("outputs", []) if o.output_type == "error"]
+        if errs:
+            problems.append(f"{path.name}: {len(errs)} error output(s)")
+        md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+        if re.search(r"\bissue\s*#\d+\b", md, re.I):
+            problems.append(f"{path.name}: issue reference in markdown")
+    assert problems == [], "\n".join(problems[:20])
+
+
+def test_committed_notebook_sources_match_generator(gen, tmp_path):
+    """Regenerating with --no-execute must match the committed markdown/code sources (#2071 drift check)."""
+    committed = sorted(COMMITTED.glob("*.ipynb"))
+    if not committed:
+        pytest.skip("examples/notebooks has no committed .ipynb yet")
+    out = tmp_path / "fresh"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH", "")) if p)}
+    stamp = gen.default_stamp()
+    proc = subprocess.run(
+        [sys.executable, str(GEN_PATH), "--no-execute", "--out", str(out), "--stamp", stamp],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        cwd=str(ROOT),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    mismatches = []
+    for path in committed:
+        fresh = out / path.name
+        assert fresh.is_file(), path.name
+        a = gen.notebook_cell_sources(nbformat.read(path, as_version=4))
+        b = gen.notebook_cell_sources(nbformat.read(fresh, as_version=4))
+        if a != b:
+            mismatches.append(path.name)
+    assert mismatches == [], f"drift in: {', '.join(mismatches)}"
+
+
+def test_notebooks_have_cross_family_nav(built):
+    for path in sorted(built.glob("*.ipynb")):
+        first = nbformat.read(path, as_version=4).cells[0].source
+        assert "[Index](README.md)" in first, path.name
+        assert "[Analytics]" in first or "**Analytics**" in first, path.name
+
+
+def test_analytics_notebook_has_sql_datafusion_pandas_sections(built):
+    path = built / "analytics_sql_vs_pandas.ipynb"
+    assert path.is_file()
+    md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+    assert "#### SQL" in md and "#### DataFusion" in md and "#### pandas" in md
+    assert "tests/parity/stress.py" not in md
+
+
+def test_notebooks_contain_sql_and_pandas_in_markdown(built):
+    """Rule sections expose fenced sql/python in markdown sources, not wrapper-only code cells."""
+    faults = [p for p in built.glob("faults_*.ipynb")]
+    assert faults
+    for path in faults:
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert "#### SQL" in md and "```sql" in md, path.name
+        assert "#### DataFusion" in md, path.name
+        assert "#### pandas" in md, path.name
+        assert "{{>" in md or "SQL only" in md, path.name
+    ahu = next(p for p in faults if p.name == "faults_ahu_air_side.ipynb")
+    md = "\n".join(c.source for c in nbformat.read(ahu, as_version=4).cells if c.cell_type == "markdown")
+    assert "_ahu_actuator_cmd_fb_mismatch" in md and "def ahu_clg_valve_pos" in md
+
+
+def test_github_links_in_notebooks_target_master_only(built, gen):
+    """Notebook sources must not link to release branches, feature branches, PRs, or commits (#2071 / three-engine gate)."""
+    blobs = []
+    for path in sorted(built.glob("*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        blobs.append("\n".join(c.source for c in nb.cells))
+    blobs.append((built / "README.md").read_text(encoding="utf-8"))
+    bad = []
+    for blob in blobs:
+        bad.extend(gen.find_forbidden_links(blob))
+    assert bad == [], f"non-master or forbidden GitHub links: {bad[:8]}"
+
+
+def test_no_forbidden_links_in_notebooks(built, gen):
+    blobs = []
+    for path in sorted(built.glob("*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        blobs.append(path.name + nbformat.writes(nb))
+    blobs.append((built / "README.md").read_text(encoding="utf-8"))
+    hits = []
+    for blob in blobs:
+        hits.extend(gen.find_forbidden_links(blob))
+    assert hits == []
+
+
+def test_pandas_wrapper_is_not_shown_alone():
+    """Thin AHU valve wrappers must pull in the callee source for the notebook markdown block."""
+    from open_fdd.notebook import source_blocks as sb
+
+    py, _ = sb.pandas_notebook_block("AHU-CLG-VLV-POS")
+    assert py and "_ahu_actuator_cmd_fb_mismatch" in py and "ahu_clg_valve_pos" in py
+
+
+def test_notebook_datafusion_rules_full_coverage_on_inject():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import datafusion_coverage
+
+    cov = datafusion_coverage(dataset(equips=4, days=7, profile="inject", seed=0))
+    assert cov["installed"]
+    assert cov["executed"] == cov["rules"] == 92
+    assert cov["match_sql"] == 92
+    assert cov["errors"] == 0
+
+
+def test_notebook_datafusion_analytics_coverage():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.analytics import analytics_datafusion_coverage, analytics_names
+    from open_fdd.notebook.data import dataset
+
+    cov = analytics_datafusion_coverage(dataset(equips=2, days=7, seed=0))
+    assert cov["installed"]
+    n = len(analytics_names())
+    assert cov["executed"] == cov["expected_executed"] == n == 22
+    assert cov["match_duckdb"] == cov["executed"]
+    assert cov["errors"] == 0
+
+
+def test_inject_three_engine_parity_all_rules():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule, rule_ids, three_engine_parity_coverage
+
+    data = dataset(equips=4, days=7, profile="inject", seed=0)
+    cov = three_engine_parity_coverage(data)
+    assert cov["installed"]
+    assert cov["rules"] == len(rule_ids()) == 92
+    bad = [rid for rid in rule_ids() if not rule(rid).compare(data).ok]
+    assert bad == [], f"inject three-engine parity gaps: {bad}"
+    cov = three_engine_parity_coverage(data)
+    assert cov["ok"] == 92
+
+
+def test_fault_sql_primary_has_no_legacy_placeholders(gen):
+    """Primary SQL sections never use the one-line appendix stub (Codex #2094 gate)."""
+    from open_fdd.notebook import source_blocks as sb
+    from open_fdd.notebook.rules import rule_ids
+
+    assert sb.count_fault_sql_primary_placeholders(rule_ids()) == 0
+    rid = rule_ids()[0]
+    assert "prepare_rule_sql_for_datafusion" in sb.datafusion_preparation_markdown(rid)
+    assert "prepare_rule_sql_for_datafusion" in sb.datafusion_section_markdown(rid, appendix_anchor="df-x")
+    body, _ = sb.datafusion_rule_sql_block(rid)
+    assert "Prepared pack SQL is" not in body
+    assert "-- … (" not in body
+
+
+def test_all_114_computations_manifest_inline():
+    """Notebook generator must not emit rollout notes when CI inventory marks a computation in-band."""
+    from open_fdd.notebook import source_blocks as sb
+    from open_fdd.notebook.analytics import analytics_names
+    from open_fdd.notebook.rules import rule_ids
+
+    bad_fdd = [r for r in rule_ids() if not sb.fault_authored_inline(r)]
+    bad_an = [n for n in analytics_names() if not sb.analytics_authored_inline(n)]
+    assert bad_fdd == [], f"fault rollout would render for: {bad_fdd}"
+    assert bad_an == [], f"analytics rollout would render for: {bad_an}"
+
+
+def test_committed_notebooks_have_no_rollout_placeholders(built):
+    """5.1.2 bar: zero textbook-rollout notes in committed notebook sources."""
+    needle = "queued for the textbook rollout"
+    for path in sorted(built.glob("*.ipynb")):
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert needle not in md, path.name
+
+
+def test_notebooks_sql_sections_no_midquery_truncation(built):
+    """SQL fences must not contain markdown links or mid-query ``… remainder`` slices."""
+    for path in built.glob("faults_*.ipynb"):
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert "remainder in the appendix" not in md, path.name
+        assert "open the appendix link above" not in md, path.name
+        assert "-- Authored SQL is " not in md, path.name
+    for path in (built / "analytics_sql_vs_pandas.ipynb",):
+        assert path.is_file()
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        assert "remainder in the appendix" not in md
+
+
+def test_notebook_appendix_anchors_exist(built):
+    """Markdown links to authored / DataFusion / analytics appendices resolve to headings."""
+    import re
+
+    paths = list(built.glob("faults_*.ipynb")) + [built / "analytics_sql_vs_pandas.ipynb"]
+    for path in paths:
+        if not path.is_file():
+            continue
+        nb = nbformat.read(path, as_version=4)
+        md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+        anchors = {m.group(1).lower().replace(" ", "-") for m in re.finditer(r"^#{1,3}\s+(.+)$", md, re.M)}
+        for m in re.finditer(r"\]\(#([^)]+)\)", md):
+            aid = m.group(1)
+            if not (aid.startswith("authored-") or aid.startswith("df-") or aid.startswith("analytics-")):
+                continue
+            slug = aid.lower()
+            assert slug in anchors or slug.replace("_", "-") in anchors, f"{path.name}: missing #{aid}"
+
+
+def test_github_links_in_notebook_outputs(built, gen):
+    """Committed notebook outputs and HTML must pass the master-link guard."""
+    for path in sorted(built.glob("*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        blob = path.name + nbformat.writes(nb)
+        hits = gen.find_forbidden_links(blob)
+        assert hits == [], f"{path.name}: {hits[:3]}"
+
+
+def test_sanitize_shown_source_strips_issue_refs_without_dangling_commas():
+    from open_fdd.notebook.source_blocks import sanitize_shown_source
+
+    text = "-- archived 4.x (issue #1757, see docs)\n"
+    out = sanitize_shown_source(text)
+    assert "(issue ," not in out
+    assert "archived" in out
+
+
+def test_metric_result_html_shows_fields_not_fault_time():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule
+
+    data = dataset(equips=4, days=7, profile="inject", seed=0)
+    for rid in (
+        "AVG-ZONE-TEMP",
+        "FAN-RUNTIME-HOURS",
+        "FAULT-ELAPSED-HOURS",
+        "ZONE-COMFORT-PCT",
+        "UTIL-INTERVAL",
+        "UTIL-MONTHLY",
+    ):
+        res = rule(rid).compare(data)
+        html = res._repr_html_()
+        assert res.verdict == "MATCH", rid
+        assert "fault time, all equipment" not in html, rid
+        assert "avg_zone_temp" in html or "fan_runtime_hours" in html or "fault_hours" in html or "comfort_pct" in html, rid
+        assert "Field" in res.metric_table().columns
+
+
+def test_notebooks_bootstrap_without_pythonpath(tmp_path, gen):
+    """Exact written setup: editable install, capability check cell, one fault + one analytic."""
+    pytest.importorskip("datafusion")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    work = tmp_path / "work"
+    work.mkdir()
+    proc = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-q", "-e", f"{ROOT}[notebook,datafusion]"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert proc.returncode == 0, proc.stderr
+    install_src = gen.install_cell()
+    script = (
+        install_src
+        + "\nfrom open_fdd import notebook as nb\n"
+        "data = nb.dataset(4, 2, profile='inject', seed=0)\n"
+        "assert nb.rule('FC1').compare(data).ok\n"
+        "assert nb.analytics('zone_satisfied_fraction').compare(data).ok\n"
+    )
+    proc2 = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, cwd=str(work))
+    assert proc2.returncode == 0, proc2.stdout + proc2.stderr
+
+
+def test_metric_delta_uses_engineering_units():
+    from open_fdd.notebook import rules as rmod
+
+    assert "°C" in rmod._metric_field_delta("avg_zone_temp", 22.0, 22.05)
+    assert "pp" in rmod._metric_field_delta("comfort_pct", 80.0, 80.5)
+    assert "min" not in rmod._metric_field_delta("avg_zone_temp", 22.0, 22.1)
+
+
+def test_zone_comfort_pct_total_is_mean_not_sum():
+    pytest.importorskip("datafusion")
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule
+
+    data = dataset(equips=4, days=7, profile="inject", seed=0)
+    res = rule("ZONE-COMFORT-PCT").compare(data)
+    p, q = res.totals[0], res.totals[1]
+    assert p is not None and q is not None
+    assert p < 150, "comfort % totals must be a mean, not a sum of per-equipment values"
+    html = res._repr_html_()
+    assert "mean of" in html
+    assert "239" not in html
+
+
+def test_metric_summary_with_missing_equipment():
+    from open_fdd.notebook.metric_twins import build_metric_detail
+    from open_fdd.notebook.data import Evaluation
+    from open_fdd.notebook.rules import Result, Rule
+    from open_fdd.notebook.data import Data
+    from open_fdd.parity import generate
+
+    detail = build_metric_detail(
+        "ZONE-COMFORT-PCT",
+        [{"equipment_id": "eq-1", "comfort_pct": 100.0}, {"equipment_id": "eq-2", "comfort_pct": 49.0}],
+        {"eq-1": {"comfort_pct": 100.0}, "eq-2": {"comfort_pct": 50.0}},
+        None,
+    )
+    ev = Evaluation("ZONE-COMFORT-PCT", [], None, None, "MATCH")
+    ev.metric_detail = detail
+    ev.datafusion_match = False
+    ds = generate(0, 2, 2, "basic")
+    data = Data(ds)
+    data.policy = type("P", (), {"known": {}})()
+    res = Result(Rule("ZONE-COMFORT-PCT"), data, ev, None)
+    assert res.totals[0] == 75.0 and res.totals[1] == 74.5
+    html = res._repr_html_()
+    assert "mean of" in html
+    assert "+2.00 pp" in html or "pp" in res.metric_table().iloc[0]["Δ pandas − SQL"]
+
+
+def test_fault_notebooks_have_datafusion_prep_not_stub(built):
+    needles = ("Prepared pack SQL is", "-- … (")
+    for path in sorted(built.glob("faults_*.ipynb")):
+        md = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "markdown")
+        for needle in needles:
+            assert needle not in md, f"{path.name}: {needle!r}"
+        assert "## DataFusion preparation" in md, path.name
+        assert "prepare_rule_sql_for_datafusion" in md, path.name
+
+
+def test_datafusion_rule_sections_use_python_not_sql_fences(built, gen):
+    """Per-rule DataFusion blocks show a complete Python example, not ellipsis-cut SQL fences."""
+    for path in sorted(built.glob("faults_*.ipynb")):
+        nb = nbformat.read(path, as_version=4)
+        md_cells = [c.source for c in nb.cells if c.cell_type == "markdown"]
+        in_df = False
+        for block in md_cells:
+            if block.startswith("#### DataFusion"):
+                in_df = True
+                assert "prepare_rule_sql_for_datafusion" in block, path.name
+                assert "```sql" not in block, path.name
+                assert "duckdb_sql = render_sql" in block, path.name
+                in_df = False
+
+
+def test_analytics_inline_derived_from_source():
+    from open_fdd.analytics import core as ec
+    from open_fdd.analytics import motor_runtime as mr
+    from open_fdd.notebook.analytics import (
+        AnalyticsInlineSourceError,
+        analytics_notebook_pandas_markdown,
+        validate_analytics_notebook_inline_sources,
+    )
+
+    validate_analytics_notebook_inline_sources()
+    pts = analytics_notebook_pandas_markdown("economizer_points")
+    assert "if damper_fb is not None" in pts
+    assert "outdoor_air_intake_damper_position_command" in pts
+    met = analytics_notebook_pandas_markdown("economizer_metrics")
+    assert "len(g) >=" in met
+    assert "fan_hours = round" in met
+    mot = analytics_notebook_pandas_markdown("motor_weekly_runtime_skipped")
+    assert "min(by_pref)" in mot
+
+    orig = inspect.getsource
+
+    def gs(obj):
+        if obj is ec.economizer_free_cooling_diagnostics:
+            return orig(obj).replace(".clip(-20, 120)", ".clip(-20, 110)")
+        return orig(obj)
+
+    inspect.getsource = gs
+    try:
+        md = analytics_notebook_pandas_markdown("economizer_points")
+        assert ".clip(-20, 110)" in md
+    finally:
+        inspect.getsource = orig
+
+    def gs_fit(obj):
+        if obj is ec.economizer_free_cooling_diagnostics:
+            return orig(obj).replace("len(g) >= 8", "len(g) >= 9")
+        return orig(obj)
+
+    inspect.getsource = gs_fit
+    try:
+        md = analytics_notebook_pandas_markdown("economizer_metrics")
+        assert "len(g) >= 9" in md
+    finally:
+        inspect.getsource = orig
+
+    def gs_motor(obj):
+        if obj is mr.weekly_motor_hours:
+            return orig(obj).replace("len(keys) > 1", "len(keys) > 2")
+        return orig(obj)
+
+    inspect.getsource = gs_motor
+    try:
+        md = analytics_notebook_pandas_markdown("motor_weekly_runtime_skipped")
+        assert "len(keys) > 2" in md
+    finally:
+        inspect.getsource = orig
+
+    def gs_break(obj):
+        if obj is ec.economizer_free_cooling_diagnostics:
+            return orig(obj).replace('delta_or = sub["delta_or_f"]', "delta_or = sub['removed']")
+        return orig(obj)
+
+    inspect.getsource = gs_break
+    try:
+        with pytest.raises(AnalyticsInlineSourceError):
+            analytics_notebook_pandas_markdown("economizer_points")
+    finally:
+        inspect.getsource = orig
+
+
+def test_analytics_economizer_pandas_inline_not_duplicated(built):
+    path = built / "analytics_sql_vs_pandas.ipynb"
+    nb = nbformat.read(path, as_version=4)
+    md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+    assert md.count("def economizer_free_cooling_diagnostics") == 1
+    assert "100.0 * delta_mr / delta_or" in md
+    assert "oa_frac.where(ident)" in md
+    assert "mat_pred_f" in md
+    assert "ambiguous_binding" in md
+    econ_sections = [c.source for c in nb.cells if c.cell_type == "markdown" and "### economizer_" in c.source]
+    for sec in econ_sections:
+        assert "def economizer_free_cooling_diagnostics" not in sec
+    code = "\n".join(c.source for c in nb.cells if c.cell_type == "code")
+    assert "json.dumps" not in code
+    assert code.count('show_pandas_twin_appendix("economizer_') == 0
+
+
+def test_committed_weather_metrics_notebook_outputs():
+    path = COMMITTED / "faults_weather_utility_metrics.ipynb"
+    if not path.is_file():
+        pytest.skip("committed weather notebook missing")
+    nb = nbformat.read(path, as_version=4)
+    metric_ids = (
+        "AVG-ZONE-TEMP",
+        "FAN-RUNTIME-HOURS",
+        "FAULT-ELAPSED-HOURS",
+        "ZONE-COMFORT-PCT",
+        "UTIL-INTERVAL",
+        "UTIL-MONTHLY",
+    )
+    for rid in metric_ids:
+        idx = next(i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith(f"### {rid}"))
+        run = next(c for c in nb.cells[idx + 1 :] if c.cell_type == "code" and f'nb.rule("{rid}")' in c.source)
+        html = "".join(
+            o.get("data", {}).get("text/html", "") if isinstance(o.get("data", {}).get("text/html"), str) else ""
+            for o in run.get("outputs", [])
+        )
+        assert html, rid
+        assert "fault time, all equipment" not in html, rid
+        assert "metric <code>" in html, rid
+        assert "Field" in html, rid
+        if rid == "ZONE-COMFORT-PCT":
+            assert "mean of" in html
 
 
 def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):

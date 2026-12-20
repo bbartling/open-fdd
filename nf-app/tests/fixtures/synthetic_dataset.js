@@ -123,6 +123,7 @@ function percentSignal(col, e, i, h, occ, step) {
     case "supply_fan_command": return occ ? (sick ? 80 : 65 + 20 * wave(i, 120)) : 0;
     case "supply_fan_speed_command": return occ ? (sick ? 80 : 65 + 20 * wave(i, 120)) : 0;
     case "occupancy_status": return occ ? 1 : 0;
+    case "zone_satisfied_fraction": return null;  // site aggregate: hook / parity oracle derive it, never a point
     case "supply_fan_operating_status": {
       if (!occ) return sick && i % 288 > 40 && i % 288 < 70 ? 1 : 0; // running while the schedule says off
       return sick && i % 288 > 130 && i % 288 < 190 ? 0 : 1; // commanded on, proven off

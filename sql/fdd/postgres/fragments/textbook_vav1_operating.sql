@@ -1,0 +1,28 @@
+-- Textbook plumbing (textbook_vav1_operating).
+-- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
+-- Inputs must be scoped to one tenant/site and cadence; see README.md.
+-- vav1_comfort_fault.sql — zone comfort band with confirm window (Open-FDD parity)
+-- When occupancy_status is present, require_occupied (default 1) scores the band only
+-- while occupied. The rule runner synthesizes occupancy_status from the saved Overview
+-- calendar (session occupancy_schedule) when no modeled occupancy_status exists.
+-- With neither signal (no non-null occupancy_status for the equipment) the zone is
+-- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and
+-- covered_hours 0, never a clean pass. Unoccupied setback stays on VAV-2.
+-- Partial occupancy and zone temperature gaps use hold-asof (ADR-015); unknown samples are
+-- not faulted and not covered time (output_simple_cov).
+-- OFDD-065: do not reference supply_fan_command here. Zone-only parquet schemas
+-- often lack supply_fan_command; the rule is then → SKIPPED_MISSING_ROLES.
+{{> zone_occ_hold_asof}},
+h AS (
+  SELECT
+    h.equipment_id,
+    h.timestamp_utc,
+    he.has_occupancy,
+    ha.occ_known,
+    ha.occ_unoccupied,
+    ha.zt_known AS zt_known,
+    ha.zone_air_temperature
+  FROM history h
+  LEFT JOIN hold_equip he ON he.equipment_id = h.equipment_id
+  LEFT JOIN hold_asof ha ON ha.equipment_id = h.equipment_id AND ha.timestamp_utc = h.timestamp_utc
+)

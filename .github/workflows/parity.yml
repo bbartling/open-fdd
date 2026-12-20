@@ -42,15 +42,17 @@ jobs:
           # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
           bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
-          python -m pip install -e ".[oracle,test,rdf,duckdb,notebook]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+          python -m pip install -e ".[oracle,test,rdf,duckdb,datafusion,notebook]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
           cd nf-app && npm ci
 
       # pandas oracle vs the SQL pack (Node DuckDB), all in SI. Known divergences are pinned
       # in open_fdd/data/parity_known_differences.json; the test fails if that set changes.
       - name: Python tests (pandas == SQL parity, engine matrix, NF agent tools, deploy tool)
+        env:
+          OPENFDD_REQUIRE_DATAFUSION: "1"
         run: |
           set -o pipefail
-          python -m pytest tests -q --ignore=tests/parity/test_sparql_parity.py --ignore=tests/parity/test_sparql_motor_gate.py -k "not test_postgres_4x3_basic_and_edge_parity and not test_timescale_through_the_core_tables and not test_timescale_native_unit_ingestion"
+          python -m pytest tests -q --ignore=tests/parity/test_sparql_parity.py --ignore=tests/parity/test_sparql_motor_gate.py --ignore=tests/parity/test_sparql_parity_slow.py -k "not test_postgres_4x3_basic_and_edge_parity and not test_timescale_through_the_core_tables and not test_timescale_native_unit_ingestion"
 
       # The 4x3 and 8x7 stress tiers moved to the nightly / pre-release workflow (#1617): PR CI keeps the unit-level
       # parity tests here and the 2x3 three-way stress in the SPARQL job.
@@ -88,7 +90,7 @@ jobs:
       - name: SPARQL client, hook transport and motor-status gate tests (fail on skip)
         run: |
           set -o pipefail
-          python -m pytest tests/test_nf_sparql_data.py tests/parity/test_sparql_parity.py tests/parity/test_sparql_motor_gate.py -q -rs 2>&1 | tee "$RUNNER_TEMP/sparql.log"
+          python -m pytest tests/test_nf_sparql_data.py tests/parity/test_sparql_parity.py tests/parity/test_sparql_motor_gate.py --ignore=tests/parity/test_sparql_parity_slow.py -q -rs 2>&1 | tee "$RUNNER_TEMP/sparql.log"
           if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/sparql.log"; then echo "SPARQL parity tests skipped: failing the lane"; exit 1; fi
 
       - name: Three-way SI stress, PR tier (2x3 basic, 2x3 edge; Python DuckDB)
@@ -136,8 +138,9 @@ jobs:
           POSTGRES_TEST_URL: postgres://postgres:example@localhost:5432/postgres
         run: |
           set -o pipefail
-          python -m pytest tests/parity/test_engine_matrix.py tests/test_sql_anomaly_zscore.py tests/test_sql_motor_runtime.py tests/test_sql_mech_cooling.py tests/test_sql_economizer.py tests/test_sql_bas_web.py tests/test_sql_point_stats.py tests/test_sql_reset_scatter.py tests/test_sql_box_plot.py tests/test_sql_zone_fraction.py tests/test_sql_zone_band.py tests/test_motor_families_runtime.py tests/parity/test_control_loop_mode_gate.py -q -rA 2>&1 | tee "$RUNNER_TEMP/pg-parity.log"
-          if grep -Eq "SKIPPED|skipped|deselected" "$RUNNER_TEMP/pg-parity.log"; then echo "Postgres parity tests skipped: failing the lane"; exit 1; fi
+          python -m pytest tests/parity/test_engine_matrix.py tests/parity/test_binding_precedence_parity.py --deselect tests/parity/test_binding_precedence_parity.py::test_binding_precedence_timescale tests/test_sql_anomaly_zscore.py tests/test_sql_motor_runtime.py tests/test_sql_mech_cooling.py tests/test_sql_economizer.py tests/test_sql_bas_web.py tests/test_sql_point_stats.py tests/test_sql_reset_scatter.py tests/test_sql_box_plot.py tests/test_sql_zone_fraction.py tests/test_sql_zone_band.py tests/test_motor_families_runtime.py tests/parity/test_control_loop_mode_gate.py -q -rA 2>&1 | tee "$RUNNER_TEMP/pg-parity.log"
+          if grep -Eq "^SKIPPED \[" "$RUNNER_TEMP/pg-parity.log"; then echo "Postgres parity tests skipped: failing the lane"; exit 1; fi
+          if grep -Eq ", [1-9][0-9]* skipped in " "$RUNNER_TEMP/pg-parity.log"; then echo "Postgres parity tests skipped: failing the lane"; exit 1; fi
           # the PostgreSQL test must have actually run and passed against the service container, not just "not skipped"
           grep -Eq "^PASSED .*test_postgres_4x3_basic_and_edge_parity" "$RUNNER_TEMP/pg-parity.log" || { echo "standalone PostgreSQL parity did not run"; exit 1; }
           # the SQL z-score (#1649) must have matched pandas on PostgreSQL too
@@ -154,5 +157,6 @@ jobs:
           grep -Eq "^PASSED .*test_sql_zone_band.py::test_postgres_matches_pandas" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL zone-band parity did not run"; exit 1; }
           grep -Eq "^PASSED .*test_motor_families_runtime.py::test_postgres_matches_the_pandas_twin" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL motor-family parity did not run"; exit 1; }
           grep -Eq "^PASSED .*test_control_loop_mode_gate.py::test_postgres_matches_duckdb_on_mode_gaps" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL control-loop mode-gap parity did not run"; exit 1; }
+          grep -Eq "^PASSED .*test_binding_precedence_postgres" "$RUNNER_TEMP/pg-parity.log" || { echo "PostgreSQL binding-precedence parity did not run"; exit 1; }
           python tests/parity/stress.py --engines duckdb-py,postgres --equips 2 --days 3 --profile basic
           python tests/parity/stress.py --engines duckdb-py,postgres --equips 2 --days 3 --profile edge

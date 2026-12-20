@@ -16,17 +16,17 @@ checked too when configured. A pass is evidence for that dataset, not proof for 
 | | Rules |
 |---|---:|
 | SQL rules | **92** |
-| With a pandas twin | **86** |
-| Match on the synthetic suite | **85** |
-| Known divergence | **1** |
-| SQL only (no twin) | **6** |
+| With a pandas twin | **92** |
+| Match on the synthetic suite | **92** |
+| Known divergence | **0** |
+| SQL only (no twin) | **0** |
 
 **Units.** Parity is checked in SI. Imperial input is converted to SI at ingest, so SQL on imperial input equals SQL on SI input by
 construction; `to_imperial` / `from_imperial` in the [harness](parity-harness.html) round-trip the dataset to 1e-9.
 
 **Fraction parameters.** `frac` rule parameters travel as PERCENT on the wire and the runner divides by 100 (`CookbookParam.__post_init__`), so tests pass 50.0 while SQL gets 0.5.
 
-**Rule 85.** SCHED-MOTOR-OFFHRS parity compares the rule on a pre-injected `zone_satisfied_fraction`; the hook's derivation of that fraction is tested in `nf-app/tests/zone-fraction.test.mjs`, not in the parity legs.
+**Rule 85.** SCHED-MOTOR-OFFHRS uses `zone_satisfied_fraction` derived from each equipment's `zone_air_temperature` (the hook band and `zone_satisfied_fraction_pandas`, same as production). The NF pre-pass is also covered in `nf-app/tests/zone-fraction.test.mjs`.
 
 **Third leg: the SPARQL client.** The CI job
 `pandas == SQL == SPARQL-client` serves the synthetic data as a synthetic NF and fetches it through the shipped `sparql-data` hook
@@ -44,7 +44,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="ahu-oa-dmp-pos"></a>[AHU-OA-DMP-POS](sql-cookbook.html#ahu-oa-dmp-pos) | match |  |
 | <a id="ahu-satdev"></a>[AHU-SATDEV](sql-cookbook.html#ahu-satdev) | match |  |
 | <a id="ahu-simul"></a>[AHU-SIMUL](sql-cookbook.html#ahu-simul) | match |  |
-| <a id="avg-zone-temp"></a>[AVG-ZONE-TEMP](sql-cookbook.html#avg-zone-temp) | SQL only | aggregate or utility analytic, no pandas function |
+| <a id="avg-zone-temp"></a>[AVG-ZONE-TEMP](sql-cookbook.html#avg-zone-temp) | match |  |
 | <a id="chw-1"></a>[CHW-1](sql-cookbook.html#chw-1) | match |  |
 | <a id="chw-2"></a>[CHW-2](sql-cookbook.html#chw-2) | match |  |
 | <a id="chw-3"></a>[CHW-3](sql-cookbook.html#chw-3) | match |  |
@@ -63,8 +63,8 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="econ-5"></a>[ECON-5](sql-cookbook.html#econ-5) | match |  |
 | <a id="econ-6"></a>[ECON-6](sql-cookbook.html#econ-6) | match |  |
 | <a id="econ-7"></a>[ECON-7](sql-cookbook.html#econ-7) | match |  |
-| <a id="fan-runtime-hours"></a>[FAN-RUNTIME-HOURS](sql-cookbook.html#fan-runtime-hours) | SQL only | aggregate or utility analytic, no pandas function |
-| <a id="fault-elapsed-hours"></a>[FAULT-ELAPSED-HOURS](sql-cookbook.html#fault-elapsed-hours) | SQL only | aggregate or utility analytic, no pandas function |
+| <a id="fan-runtime-hours"></a>[FAN-RUNTIME-HOURS](sql-cookbook.html#fan-runtime-hours) | match |  |
+| <a id="fault-elapsed-hours"></a>[FAULT-ELAPSED-HOURS](sql-cookbook.html#fault-elapsed-hours) | match |  |
 | <a id="fc1"></a>[FC1](sql-cookbook.html#fc1) | match |  |
 | <a id="fc10"></a>[FC10](sql-cookbook.html#fc10) | match |  |
 | <a id="fc11"></a>[FC11](sql-cookbook.html#fc11) | match |  |
@@ -87,7 +87,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="fcu-htg-coil"></a>[FCU-HTG-COIL](sql-cookbook.html#fcu-htg-coil) | match |  |
 | <a id="fcu-mode-cycle"></a>[FCU-MODE-CYCLE](sql-cookbook.html#fcu-mode-cycle) | match |  |
 | <a id="fcu-sensor-null"></a>[FCU-SENSOR-NULL](sql-cookbook.html#fcu-sensor-null) | match |  |
-| <a id="fcu-valve-pass-clg"></a>[FCU-VALVE-PASS-CLG](sql-cookbook.html#fcu-valve-pass-clg) | match | match; differs only on edge data: Planted out-of-range zone_air_temperature (80 degC): the pandas quality layer marks those samples OUT_OF_RANGE and excludes them, SQL computes zone_air_temperature - discharge_air_temperature on the value as given and faults. Input handling, no ticket: SQL scores as delivered, pandas is the quality-layer reference; revisit in 5.1.0 (#1832). |
+| <a id="fcu-valve-pass-clg"></a>[FCU-VALVE-PASS-CLG](sql-cookbook.html#fcu-valve-pass-clg) | match |  |
 | <a id="fcu-valve-pass-htg"></a>[FCU-VALVE-PASS-HTG](sql-cookbook.html#fcu-valve-pass-htg) | match |  |
 | <a id="filter-load"></a>[FILTER-LOAD](sql-cookbook.html#filter-load) | match |  |
 | <a id="hp-1"></a>[HP-1](sql-cookbook.html#hp-1) | match |  |
@@ -103,14 +103,14 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="short-cycle"></a>[SHORT-CYCLE](sql-cookbook.html#short-cycle) | match |  |
 | <a id="sv-flatline"></a>[SV-FLATLINE](sql-cookbook.html#sv-flatline) | match |  |
 | <a id="sv-range"></a>[SV-RANGE](sql-cookbook.html#sv-range) | match |  |
-| <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | known divergence | Algorithm differs by design (sql/fdd/KNOWN_DIFFERENCES.md): pandas uses profile, median and persistence logic, SQL needs two consecutive exceedances. A shared definition is tracked in #1854. |
+| <a id="sv-rate"></a>[SV-RATE](sql-cookbook.html#sv-rate) | match |  |
 | <a id="sv-spike"></a>[SV-SPIKE](sql-cookbook.html#sv-spike) | match |  |
 | <a id="sv-stale"></a>[SV-STALE](sql-cookbook.html#sv-stale) | match |  |
 | <a id="trim-1"></a>[TRIM-1](sql-cookbook.html#trim-1) | match |  |
 | <a id="trim-3"></a>[TRIM-3](sql-cookbook.html#trim-3) | match |  |
 | <a id="trim-4"></a>[TRIM-4](sql-cookbook.html#trim-4) | match |  |
-| <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | SQL only | aggregate or utility analytic, no pandas function |
-| <a id="util-monthly"></a>[UTIL-MONTHLY](sql-cookbook.html#util-monthly) | SQL only | aggregate or utility analytic, no pandas function |
+| <a id="util-interval"></a>[UTIL-INTERVAL](sql-cookbook.html#util-interval) | match |  |
+| <a id="util-monthly"></a>[UTIL-MONTHLY](sql-cookbook.html#util-monthly) | match |  |
 | <a id="vav-1"></a>[VAV-1](sql-cookbook.html#vav-1) | match |  |
 | <a id="vav-2"></a>[VAV-2](sql-cookbook.html#vav-2) | match |  |
 | <a id="vav-3"></a>[VAV-3](sql-cookbook.html#vav-3) | match |  |
@@ -127,7 +127,7 @@ command-only variant) checks that a fault injected while the fan is OFF never co
 | <a id="xs-copy"></a>[XS-COPY](sql-cookbook.html#xs-copy) | match |  |
 | <a id="xs-mix"></a>[XS-MIX](sql-cookbook.html#xs-mix) | match |  |
 | <a id="zone-co2-hi"></a>[ZONE-CO2-HI](sql-cookbook.html#zone-co2-hi) | match |  |
-| <a id="zone-comfort-pct"></a>[ZONE-COMFORT-PCT](sql-cookbook.html#zone-comfort-pct) | SQL only | aggregate or utility analytic, no pandas function |
+| <a id="zone-comfort-pct"></a>[ZONE-COMFORT-PCT](sql-cookbook.html#zone-comfort-pct) | match |  |
 | <a id="zone-rh"></a>[ZONE-RH](sql-cookbook.html#zone-rh) | match |  |
 | <a id="zone-temp-sp"></a>[ZONE-TEMP-SP](sql-cookbook.html#zone-temp-sp) | match |  |
 
@@ -138,10 +138,8 @@ pandas (a skipped pandas side counts as 0 h), with a tolerance, for the canonica
 when an observed delta leaves its band, so a known difference cannot grow unnoticed; a rule that matches on a dataset is pinned at 0 h.
 The deltas live in `open_fdd/data/parity_known_differences.json` (`expected`, keyed `profile/seed/equips/days`).
 
-| Rule | Scope | 4 equip x 3 d | 8 equip x 7 d (CI stress size) |
-|---|---|---|---|
-| [FCU-VALVE-PASS-CLG](#fcu-valve-pass-clg) | edge | - | - |
-| [SV-RATE](#sv-rate) | all | 44 h &plusmn; 0.01 | 199.25 h &plusmn; 0.01 |
+| Rule | Scope |
+|---|---|
 
 Known differences: [KNOWN_DIFFERENCES.md](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/KNOWN_DIFFERENCES.md). Wider SI stress run: `python tests/parity/stress.py --equips 8 --days 7`.
 

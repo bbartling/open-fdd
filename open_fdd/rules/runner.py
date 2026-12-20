@@ -874,12 +874,29 @@ def run_cookbook_rule(
             if sidecar.get("econ7_proof"):
                 metrics["cooling_proof"] = sidecar.get("econ7_proof")
         if rule.sensor_sweep:
-            metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
-            sweep_result = cb.confirm_sensor_sweep_segments(
-                d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments"), p=params
-            )
-            metrics["sv_sweep_evidence"] = sweep_result["evidence"]
-            metrics["sv_sweep_confirmed_roles"] = sweep_result["confirmed_roles"]
+            portable = sidecar.get("sv_rate_portable_evidence")
+            if rule.id in {"SV-RATE", "SV-SLEW"} and portable is not None:
+                metrics["sensors_checked"] = sorted({e["role"] for e in portable})
+                metrics["sv_rate_evidence"] = portable
+                metrics["sv_sweep_evidence"] = portable
+                metrics["sv_sweep_confirmed_roles"] = [
+                    r["role"] for r in portable if float(r.get("fault_hours") or 0) > 0
+                ]
+            elif rule.id in {"SV-RATE", "SV-SLEW"} and sidecar.get("sv_rate_sql_screening"):
+                metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
+                rate_ev = list(sidecar.get("sv_rate_evidence") or [])
+                metrics["sv_rate_evidence"] = rate_ev
+                metrics["sv_sweep_evidence"] = rate_ev
+                metrics["sv_sweep_confirmed_roles"] = [
+                    r["role"] for r in rate_ev if float(r.get("fault_hours") or 0) > 0
+                ]
+            else:
+                metrics["sensors_checked"] = [r for r in cb.SWEEP_SENSOR_ROLES if r in d.columns]
+                sweep_result = cb.confirm_sensor_sweep_segments(
+                    d, confirm_seconds=confirm_s, segments=sidecar.get("sv_sweep_segments"), p=params
+                )
+                metrics["sv_sweep_evidence"] = sweep_result["evidence"]
+                metrics["sv_sweep_confirmed_roles"] = sweep_result["confirmed_roles"]
         elif rule.id in {"SV-RATE", "SV-SLEW"}:
             from open_fdd.rules.sensor_rate import RATEABLE_ROLES
 
@@ -973,6 +990,30 @@ def run_cookbook_rule(
             result.fault_hours = float(sweep_result["fault_hours"])
             result.status = "FAULT" if result.fault_sample_count else "PASS"
             result.notes = f"{result.fault_hours:.1f}h fault" if result.fault_sample_count else "No confirmed faults"
+        elif rule.id in {"SV-RATE", "SV-SLEW"} and sidecar.get("sv_rate_sql_screening"):
+            rate_ev = list(sidecar.get("sv_rate_evidence") or [])
+            total_fh = sum(float(r.get("fault_hours") or 0) for r in rate_ev)
+            conf_mask = sidecar.get("sv_rate_confirmed_mask")
+            if isinstance(conf_mask, pd.Series):
+                result.raw_fault = conf_mask.reindex(d.index).fillna(False).astype(bool)
+                result.confirmed_fault = result.raw_fault
+                result.fault_sample_count = int(result.confirmed_fault.sum())
+            result.fault_hours = round(total_fh, 2)
+            result.status = "FAULT" if total_fh > 0 else "PASS"
+            pct_base = float((metrics.get("active_hours") if metrics else None) or 0.0)
+            if not pct_base and proof_ok is not None:
+                pct_base = hours_true(proof_ok.reindex(d.index).fillna(False), poll_seconds)
+            if not pct_base:
+                pct_base = hours_true(pd.Series(True, index=d.index), poll_seconds)
+            if sidecar.get("sv_rate_sql_screening"):
+                # Screening fault hours use irregular sample holds; sparse flags on the poll grid under-count.
+                union_h = float(total_fh)
+            elif isinstance(conf_mask, pd.Series):
+                union_h = hours_true(result.confirmed_fault, poll_seconds)
+            else:
+                union_h = 0.0
+            result.fault_pct = round(100.0 * union_h / pct_base, 2) if pct_base else 0.0
+            result.notes = f"{total_fh:.1f}h fault" if total_fh > 0 else "No confirmed faults"
         return result
     except Exception as exc:
         return error_result(

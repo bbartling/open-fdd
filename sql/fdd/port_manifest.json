@@ -193,8 +193,7 @@
       "changed_body": true,
       "source_sha256": "a2ea75977cf857f0beb9fbfe02ba5fee66566932f1ce4886af031a8e56b4a2a1",
       "controls_without_sql_effect": [
-        "startup_delay_min",
-        "spike_scale"
+        "startup_delay_min"
       ]
     },
     {

@@ -1,4 +1,4 @@
-"""5.1.1 PR 2: load_rule_source expands {{> fragment}} includes; rejects traversal, unknowns and nesting."""
+"""5.1.1 PR 2: load_rule_source expands {{> fragment}} includes; rejects traversal, unknowns."""
 import sys
 from pathlib import Path
 
@@ -21,12 +21,11 @@ def test_expand_includes_unknown_fragment(tmp_path, monkeypatch):
         render_rule._expand_includes("{{> missing}}", "probe.sql")
 
 
-def test_expand_includes_rejects_nested_fragment(tmp_path, monkeypatch):
+def test_expand_includes_expands_nested_fragments(tmp_path, monkeypatch):
     monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
     (tmp_path / "outer.sql").write_text("{{> inner}}\n", encoding="utf-8")
     (tmp_path / "inner.sql").write_text("SELECT 1\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="nested include in fragment 'outer'"):
-        render_rule._expand_includes("{{> outer}}", "probe.sql")
+    assert render_rule._expand_includes("{{> outer}}", "probe.sql").strip() == "SELECT 1"
 
 
 def test_expand_includes_rejects_malformed_markers():
@@ -46,10 +45,13 @@ def test_elapsed_hold_include_expands_to_canonical_cte():
     assert "elapsed_hold AS (" in text
     # Leading fragment header is stripped; contract comments do not appear in expanded SQL.
     assert "Shared forward sample-and-hold" not in text
-    # A rule that still needs a non-equivalent hold keeps its own inline CTE (no include).
+    # VAV-4 uses the mode-unknown hold fragment (not canonical elapsed_hold); expanded SQL still has the CTE.
     raw = (render_rule.RULES_DIR / "vav4_damper_full_open.sql").read_text(encoding="utf-8")
     assert "{{> elapsed_hold}}" not in raw
-    assert "elapsed_hold AS (" in raw
+    assert "{{> elapsed_hold_mode_unknown}}" in raw
+    assert "hold_src AS (" in raw
+    vav4 = render_rule.load_rule_source("vav4_damper_full_open.sql")
+    assert "elapsed_hold AS (" in vav4
 
 
 def test_pilot_rules_expand_shared_output_wrappers():
@@ -87,13 +89,14 @@ def test_pilot_rules_expand_shared_output_wrappers():
 def test_remaining_families_use_shared_output_and_skip_fragments():
     """#1943: remaining standard families include confirm/output/skip (or run-proof) fragments."""
     samples = {
-        "fc2_mat_low.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated_cov"),
+        "fc2_mat_low.sql": ("textbook_fc2_operating", "textbook_confirm_tail", "output_gated_cov"),
         "ahu_satdev.sql": ("run_proof_rp_fan", "confirm_streak", "skip_required", "output_gated"),
-        "chw1_low_dt.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
-        "fcu_htg_coil.sql": ("fan_on_else_0", "confirm_streak", "skip_required", "output_simple"),
-        "trim3_hwst.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
+        # Textbook pilot (#2107): shared confirm/skip live in textbook_confirm_tail.
+        "chw1_low_dt.sql": ("textbook_chw1_operating", "textbook_confirm_tail", "output_gated"),
+        "fcu_htg_coil.sql": ("textbook_fcu_inputs", "textbook_fcu_confirm_tail", "output_simple"),
+        "trim3_hwst.sql": ("textbook_trim3_operating", "textbook_gated_output"),
         "econ6_econ_freezing.sql": ("run_proof_rp_fan", "wx_oa_asof", "confirm_streak", "skip_required", "output_gated"),
-        "vav_reheat.sql": ("run_proof_rp_status", "confirm_streak", "skip_required", "output_gated"),
+        "vav_reheat.sql": ("textbook_vav_reheat_operating", "textbook_gated_output"),
     }
     for name, markers in samples.items():
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
@@ -107,12 +110,9 @@ def test_remaining_families_use_shared_output_and_skip_fragments():
 def test_pilot_authored_sources_use_includes_not_inline_boilerplate():
     fcu = (render_rule.RULES_DIR / "fcu_damper_pos.sql").read_text(encoding="utf-8")
     fc1 = (render_rule.RULES_DIR / "fc1_duct_static_low.sql").read_text(encoding="utf-8")
-    for marker in ("{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_0}}", "{{> skip_required}}", "{{> final_confirmed}}", "{{> output_simple}}"):
+    for marker in ("{{> textbook_fcu_inputs}}", "{{> textbook_fcu_confirm_tail}}", "{{> output_simple}}"):
         assert marker in fcu
-    for marker in (
-        "{{> elapsed_hold}}", "{{> confirm_streak}}", "{{> fan_on_else_null}}", "{{> mode_stable}}",
-        "{{> run_proof_rp_fan}}", "{{> skip_required}}", "{{> final_confirmed_proof_active}}", "{{> output_gated_cov}}",
-    ):
+    for marker in ("{{> textbook_fc1_operating}}", "{{> textbook_confirm_tail}}", "{{> output_gated_cov}}"):
         assert marker in fc1
     # Mechanical fault predicates stay in the rule file.
     assert "dcmd - dpos > {{POSITION_ERROR}}" in fcu
@@ -143,12 +143,42 @@ def test_zone_comfort_rules_share_elapsed_hold_confirm_streak_and_occupied_gate(
 def test_option_a_skip_is_registry_driven_and_shared():
     """#2008 Option A: skip_required expands COUNT(role)=0 from the catalog; occupancy when require_occupied is a parameter."""
     for name in (
-        "vav1_comfort_fault.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql",
-        "trim1_duct_static.sql", "vav_reheat_leak.sql", "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql",
-        "fc2_mat_low.sql", "ahu_satdev.sql", "chw1_low_dt.sql", "fcu_htg_coil.sql", "vav_reheat.sql",
+        "econ4_low_oa_frac.sql", "oa1_low_oa_frac.sql", "ahu_satdev.sql",
     ):
         raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
         assert "{{> skip_required}}" in raw, name
+    chw1 = (render_rule.RULES_DIR / "chw1_low_dt.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_confirm_tail}}" in chw1
+    chw1_exp = render_rule.load_rule_source("chw1_low_dt.sql")
+    assert "skip AS (" in chw1_exp and "skip_equipment" in chw1_exp
+    for name in ("fc2_mat_low.sql", "fc14_chw_coil_dt_inactive.sql", "fc15_hw_coil_dt_inactive.sql"):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert "{{> textbook_confirm_tail}}" in raw, name
+        expanded = render_rule.load_rule_source(name)
+        assert "skip AS (" in expanded and "skip_equipment" in expanded
+    fcu_htg = (render_rule.RULES_DIR / "fcu_htg_coil.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_fcu_confirm_tail}}" in fcu_htg
+    fcu_htg_exp = render_rule.load_rule_source("fcu_htg_coil.sql")
+    assert "skip AS (" in fcu_htg_exp and "skip_equipment" in fcu_htg_exp
+    vav1 = (render_rule.RULES_DIR / "vav1_comfort_fault.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_vav1_operating}}" in vav1
+    assert "{{> textbook_zone_cov_confirm_tail}}" in vav1
+    vav1_exp = render_rule.load_rule_source("vav1_comfort_fault.sql")
+    assert "skip AS (" in vav1_exp and "skip_equipment" in vav1_exp
+    trim1 = (render_rule.RULES_DIR / "trim1_duct_static.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_trim1_operating}}" in trim1
+    assert "{{> textbook_gated_output}}" in trim1
+    trim1_exp = render_rule.load_rule_source("trim1_duct_static.sql")
+    assert "skip AS (" in trim1_exp and "skip_equipment" in trim1_exp
+    for name, op, out in (
+        ("vav_reheat.sql", "textbook_vav_reheat_operating", "textbook_gated_output"),
+        ("vav_reheat_leak.sql", "textbook_vav_reheat_leak_operating", "textbook_gated_output"),
+    ):
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        assert f"{{{{> {op}}}}}" in raw, name
+        assert f"{{{{> {out}}}}}" in raw, name
+        expanded = render_rule.load_rule_source(name)
+        assert "skip AS (" in expanded and "skip_equipment" in expanded
     fc14 = render_rule.render("FC14")
     assert "{{REQUIRED_ROLES_ALL_NULL}}" not in fc14
     assert "COUNT(cooling_coil_inlet_air_temperature) = 0" in fc14
@@ -186,3 +216,36 @@ def test_option_a_skip_is_registry_driven_and_shared():
         rendered = render_rule.render(rid)
         assert "CASE WHEN FALSE" not in rendered, rid
         assert "skip_equipment" not in rendered, rid
+
+
+def test_fc_fcu_textbook_fragments_are_not_include_only_chains():
+    """Codex #2112 bar: FC/FCU textbook fragments expose SQL, not stacked {{>}} placeholders."""
+    frag_dir = render_rule.FRAGMENTS_DIR
+    sql_markers = (
+        "SELECT", "CASE", "FROM", "WITH", "CAST", "SUM(", "COUNT(", "EXTRACT",
+        "DATE_TRUNC", "COALESCE", "GROUP BY", "LEFT JOIN",
+    )
+    names = sorted(frag_dir.glob("textbook_fc*.sql")) + sorted(frag_dir.glob("textbook_fcu*.sql"))
+    for path in names:
+        lines = [
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("--")
+        ]
+        if not lines:
+            continue
+        has_sql = any(any(marker in line for marker in sql_markers) for line in lines)
+        include_only = all(line.startswith("{{>") for line in lines)
+        assert has_sql or not include_only, path.name
+
+
+def test_fc4_textbook_confirm_tail_inlines_mode_hold_and_streak():
+    raw = (render_rule.RULES_DIR / "fc4_os_hunting.sql").read_text(encoding="utf-8")
+    assert "{{> textbook_fc4_mode_loop_confirm_tail}}" in raw
+    assert "entries_min_oa > {{DELTA_OS_MAX}}" in raw
+    tail = (render_rule.FRAGMENTS_DIR / "textbook_fc4_mode_loop_confirm_tail.sql").read_text(encoding="utf-8")
+    assert "{{> confirm_streak}}" not in tail
+    assert "mode_known = 0" in tail and "streak_elapsed" in tail
+    expanded = render_rule.load_rule_source("fc4_os_hunting.sql")
+    assert "{{>" not in expanded
+    assert "streak_elapsed" in expanded and "skip_equipment" in expanded

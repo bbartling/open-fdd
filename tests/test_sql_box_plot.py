@@ -23,6 +23,7 @@ from open_fdd.analytics import box_plot as bp  # noqa: E402
 from open_fdd.analytics import point_stats as ps  # noqa: E402
 from open_fdd.analytics import sql_box_plot as sbp  # noqa: E402
 from open_fdd.analytics.sql_anomaly import create_core, load_core  # noqa: E402
+from open_fdd.analytics.template_expand import expand_template  # noqa: E402
 from open_fdd.run_proof import ProofNode, spec  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -260,11 +261,13 @@ def test_contract_pins():
     for name in ("box_plot_stats", "box_plot_outliers"):
         repo = (ROOT / "sql" / "analytics" / f"{name}.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
         assert sbp.template(name).replace("\r\n", "\n") == repo, name
-    # the outliers query repeats the CTE chain of the stats query up to the fence step
-    a = (ROOT / "sql" / "analytics" / "box_plot_stats.sql").read_text(encoding="utf-8")
-    b = (ROOT / "sql" / "analytics" / "box_plot_outliers.sql").read_text(encoding="utf-8")
-    cut = lambda s: s[s.index("WITH proof_map"):s.index("fence AS (")]  # noqa: E731
-    assert cut(a) == cut(b)
+    # the outliers query repeats the CTE chain of the stats query up to the fence step (after fragment expansion)
+    def _prefix_through_fence(name: str) -> str:
+        src = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
+        expanded = expand_template(src, name, strip_comments=True)
+        return expanded[expanded.index("WITH proof_map") : expanded.index("fence AS (")]
+
+    assert _prefix_through_fence("box_plot_stats.sql") == _prefix_through_fence("box_plot_outliers.sql")
     # the default roles are role names of the contract
     roles = {r["role"] for r in json.loads((ROOT / "roles" / "openfdd-roles.json").read_text(encoding="utf-8"))["roles"]}
     assert set(bp.BOX_ROLES) <= roles

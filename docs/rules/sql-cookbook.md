@@ -2657,7 +2657,7 @@ Cooling valve passing with both commands shut
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [match](parity.html#fcu-valve-pass-clg), except on edge data
+**Parity** [match](parity.html#fcu-valve-pass-clg)
 
 
 ### FCU-VALVE-PASS-HTG {#fcu-valve-pass-htg}
@@ -3229,7 +3229,7 @@ Energy and demand meters, utility bill analytics.
 
 BAS 15m vs utility interval (MAE threshold)
 
-**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_interval_fault.sql) · SQL only
+**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_interval_fault.sql) · [pandas twin](pandas-cookbook.html#util-interval)
 
 **Inputs**
 
@@ -3253,14 +3253,14 @@ BAS 15m vs utility interval (MAE threshold)
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [SQL only](parity.html#util-interval)
+**Parity** [match](parity.html#util-interval)
 
 
 ### UTIL-MONTHLY {#util-monthly}
 
 BAS monthly kWh vs utility monthly bills (% deviation)
 
-**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_monthly_fault.sql) · SQL only
+**Priority** P1 · **Equipment** `meter`, `ahu`, `heatpump` · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/util_monthly_fault.sql) · [pandas twin](pandas-cookbook.html#util-monthly)
 
 **Inputs**
 
@@ -3284,7 +3284,7 @@ BAS monthly kWh vs utility monthly bills (% deviation)
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [SQL only](parity.html#util-monthly)
+**Parity** [match](parity.html#util-monthly)
 
 
 ## Sensor validation and control loops {#group-sensors}
@@ -3496,7 +3496,7 @@ Context-aware sensor rate of change
 | `fault_hours` | h | confirmed fault time |
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 
-**Parity** [known divergence](parity.html#sv-rate)
+**Parity** [match](parity.html#sv-rate)
 
 
 ### SV-SPIKE {#sv-spike}
@@ -3534,12 +3534,10 @@ Sensor rate-of-change spike
 |---|---|---:|---:|---:|---|
 | `confirm_min` | Fault confirm delay | 5 | 0 | 60 | min |
 | `require_run_proof` | Require motor status | 1 | 0 | 1 | 0/1 |
-| `spike_scale` † | Spike limit scale (global) | 1 | 0.25 | 3 | x (ratio) |
+| `spike_scale` | Spike limit scale (global) | 1 | 0.25 | 3 | x (ratio) |
 | `spike_scale_humidity` | Spike scale humidity | 1 | 0.25 | 4 | x (ratio) |
 | `spike_scale_pressure` | Spike scale pressure | 1 | 0.25 | 4 | x (ratio) |
 | `spike_scale_temperature` | Spike scale temperature | 1 | 0.25 | 4 | x (ratio) |
-
-† informational: this control has no effect in the SQL template.
 
 **Outputs**
 
@@ -3679,7 +3677,7 @@ Rules that apply to any equipment: runtime, comfort and elapsed-time analytics.
 
 Average zone temperature per equipment
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/avg_zone_temp.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/avg_zone_temp.sql) · [pandas twin](pandas-cookbook.html#avg-zone-temp)
 
 **Inputs**
 
@@ -3700,14 +3698,14 @@ _None._
 | `min_zone_temp` | °C | lowest zone temperature |
 | `max_zone_temp` | °C | highest zone temperature |
 
-**Parity** [SQL only](parity.html#avg-zone-temp)
+**Parity** [match](parity.html#avg-zone-temp)
 
 
 ### FAN-RUNTIME-HOURS {#fan-runtime-hours}
 
 Fan running hours where supply_fan_command is above 0.05 (on)
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fan_runtime_hours.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fan_runtime_hours.sql) · [pandas twin](pandas-cookbook.html#fan-runtime-hours)
 
 **Inputs**
 
@@ -3727,14 +3725,14 @@ _None._
 | `fan_runtime_hours` | h | fan running time |
 | `total_hours` | h | assessed time |
 
-**Parity** [SQL only](parity.html#fan-runtime-hours)
+**Parity** [match](parity.html#fan-runtime-hours)
 
 
 ### FAULT-ELAPSED-HOURS {#fault-elapsed-hours}
 
 Comfort fault sample count → hours
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fault_elapsed_hours.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/fault_elapsed_hours.sql) · [pandas twin](pandas-cookbook.html#fault-elapsed-hours)
 
 **Inputs**
 
@@ -3759,14 +3757,14 @@ Comfort fault sample count → hours
 | `covered_hours` | h | time with data the rule could read (data coverage) |
 | `fault_pct` | % | fault_hours as a share of active_hours (proven-on time) on run-proof gated rules, else of covered_hours |
 
-**Parity** [SQL only](parity.html#fault-elapsed-hours)
+**Parity** [match](parity.html#fault-elapsed-hours)
 
 
 ### ZONE-COMFORT-PCT {#zone-comfort-pct}
 
 Percent of samples in comfort band
 
-**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/zone_comfort_pct.sql) · SQL only
+**Priority** P0 · **Equipment** any equipment · **Confirm** immediate · [SQL file](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/postgres/rules/zone_comfort_pct.sql) · [pandas twin](pandas-cookbook.html#zone-comfort-pct)
 
 **Inputs**
 
@@ -3788,4 +3786,4 @@ Percent of samples in comfort band
 | `equipment_id` | - | equipment the row describes |
 | `comfort_pct` | % | share of assessed time inside the comfort band |
 
-**Parity** [SQL only](parity.html#zone-comfort-pct)
+**Parity** [match](parity.html#zone-comfort-pct)

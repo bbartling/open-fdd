@@ -6,12 +6,9 @@ nav_order: 2.5
 
 # Parity notebooks
 
-Programmatic **IPython notebooks** rebuild from the repository on every merge to `master` or `release/**` that touches rules,
-the notebook package or the generator (`parity-notebooks.yml`). They are published on the [`notebooks` branch](https://github.com/bbartling/open-fdd/blob/notebooks/README.md)
-(GitHub renders `.ipynb` files).
+Programmatic **IPython notebooks** live in [`examples/notebooks/`](https://github.com/bbartling/open-fdd/tree/master/examples/notebooks) on `master`. They are regenerated per release with `scripts/gen_parity_notebooks.py` and checked on every PR (`tests/test_notebooks.py`). The `parity-notebooks.yml` workflow executes the committed notebooks on pushes that touch rules, parity code, or the generator.
 
-Each notebook is self-contained: `%pip install "open-fdd[notebook]>=4.6.1"` (4.6.1 ships with this release; until it is on PyPI, use `pip install -e ".[notebook]"` from a checkout), then `from open_fdd import notebook as nb`. No checkout,
-no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers the SQL analytics twins.
+Each notebook is self-contained: `%pip install "open-fdd[notebook]"` (pin matches the PyPI package in `pyproject.toml`; from a checkout use `pip install -e ".[notebook]"` and skip `%pip`), then `from open_fdd import notebook as nb`. No checkout paths and no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers the SQL analytics twins.
 
 | Notebook | Covers |
 |---|---|
@@ -25,18 +22,15 @@ no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers 
 | `faults_weather_utility_metrics` | WX-1, OAT-METEO, UTIL-*, summary metrics |
 | `analytics_sql_vs_pandas` | the 22 SQL analytics queries |
 
-**Per rule:** polished in-notebook navigation (contents link, scoreboard, then each rule); the fault equation and symbols;
-the **SQL algorithm view** beside the pandas twin (two columns); `compare()` on the **`inject`** profile synthetic data (4 equipment × 7 days, every rule fires for plots); and `image/png` outputs from the parity lane figures (including **NO FAULT** verdicts with zero-hour episodes). Aggregate-only analytics metrics (no per-sample mask) print a table only—no lane plot.
+**Per rule:** contents, scoreboard, **DataFusion coverage** (`nb.datafusion_coverage()` with `open-fdd[datafusion]`; CI expects 92/92 executed and matching DuckDB on `inject`), then description, equation, **SQL** (authored templates with fragments expanded; named fragment appendix), **DataFusion** (prepared pack SQL with a dialect note when rewrites apply), **pandas** (inlined twin), parity on **`inject`**, and lane plots. **Analytics:** DuckDB, pandas, and DataFusion where the engine supports the query (`nb.analytics_datafusion_coverage()`; four queries remain documented DataFusion gaps). Git keeps executed verdicts and plots; `tests/test_notebooks.py` checks drift, outputs, and master-only links.
 
-Notebooks show an **algorithm view**: shared SQL from the authored rules is expanded inline and tuning defaults appear as named literals (`value /* TOKEN */`). `compare()` and plots still execute the structurally expanded SQL from the shipped pack.
-
-Regenerate locally:
+**Per release** (after parity is green on the release branch):
 
 ```bash
-pip install -e ".[notebook]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
-python scripts/gen_parity_notebooks.py --out /tmp/nb
+pip install -e ".[notebook,datafusion]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3
 ```
 
-`tests/test_notebooks.py` builds every notebook on each PR, validates structure, runs the generator self-checks and executes one tiny family notebook.
+Commit the updated `.ipynb` files and index README. Drift tests fail when cell sources differ from a fresh `--no-execute` run.
 
-More detail: [testing and parity](../testing-parity.html) and `examples/notebooks/README.md` in the repository.
+More detail: [testing and parity](../testing-parity.html) and [`examples/notebooks/README.md`](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/README.md).

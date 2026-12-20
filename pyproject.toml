@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-fdd"
-version = "4.6.1"
+version = "4.6.2"
 description = "Open-FDD Python tools: pandas reference FDD rules (SI), Normal Framework data access for AI agents, reports and ECM workbooks."
 readme = "README.md"
 license = { text = "MIT" }
@@ -104,6 +104,7 @@ duckdb = [
 notebook = [
     "open-fdd[oracle]",
     "open-fdd[duckdb]",
+    "datafusion==55.0.0",
     "matplotlib>=3.11.2",
     "ipython>=9.10.0",
     "jinja2>=3.1.6",
@@ -111,6 +112,13 @@ notebook = [
 # Standalone PostgreSQL parity driver.
 postgres = [
     "psycopg[binary]>=3.3.9",
+]
+# DataFusion parity engine (#1835): test-only until the full pandas == SQL == DataFusion harness ships.
+datafusion = [
+    "datafusion==55.0.0",
+    "pandas>=3.1.1",
+    "numpy>=2.5.5; python_version >= '3.12'",
+    "numpy>=2.4.6; python_version < '3.12'",
 ]
 anomaly = [
     "open-fdd[oracle]",
@@ -149,10 +157,11 @@ ontology-shacl = [
 ontology-align = [
     "open-fdd[ontology-shacl]",
     "ontoenv==0.6.4",
-    "pyshifty==0.6.0",
+    "pyshifty==0.7.0",
 ]
 test = [
     "pytest>=9.2.0",
+    "pytest-timeout>=2.4.0",
     "open-fdd[reporting]",
     "open-fdd[anomaly]",
     "open-fdd[ml]",
@@ -179,8 +188,8 @@ release = [
 include = ["open_fdd*"]
 
 [tool.setuptools.package-data]
-"open_fdd" = ["data/*.json", "data/*.sql"]
-"open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*"]
+"open_fdd" = ["data/*.json", "data/*.sql", "data/integration_reference/*"]
+"open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*", "data/shifty_spike/*"]
 "open_fdd.rca" = ["data/*.ttl", "data/*.json"]
 "open_fdd.scorecard" = ["*.sql"]
 "open_fdd.ecm_engineering" = [

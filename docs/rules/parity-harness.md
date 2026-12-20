@@ -68,7 +68,8 @@ Each tier fails on unexpected disagreement under the pinned known-difference pol
 | Tier | Data | When | Workflow / job |
 | --- | --- | --- | --- |
 | PR | unit-level parity tests (Node DuckDB, Parquet through DuckDB) | every PR | `parity.yml` / `pandas oracle vs SQL pack` (required on `master`) |
-| PR | 2x3 `basic` and `edge`, three-way | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
+| PR | 2x3 `basic` and `edge`, three-way (`stress.py --sparql`); SPARQL pytest on 2×1 `basic` only | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
+| Large | SPARQL pytest slow tier (`test_sparql_parity_slow.py`, 11 cases; `OPENFDD_SPARQL_PARITY_SLOW=1`) | `parity-stress.yml`, 4×3 basic seed 0 (beside `test_inject_profile.py`) | `parity-stress.yml` |
 | PR | 2x3, standalone PostgreSQL | same as SPARQL-client | `parity.yml` / `standalone PostgreSQL parity (no Timescale)` |
 | Large | 4x3 and 8x7, `basic` and `edge`, three-way (Parquet too) and standalone PostgreSQL | nightly on `master` and the newest-updated `release/*` branch on origin; every pull request into `master`; before each release (`workflow_dispatch`) | `parity-stress.yml` |
 | Speed | per-rule time at 16x28 and 32x28 on Python DuckDB, Parquet and PostgreSQL (`tests/parity/bench.py`); regression diff vs last weekly artifact | weekly; on demand | `sql-bench.yml` (report, not a gate) |
@@ -116,6 +117,13 @@ assert conformance_errors(SqliteAdapter(), generate(0, 2, 1), ["FC1"]) == []
 The in-repo adapters (`tests/parity/adapters.py`) run the pack on Python DuckDB (`duckdb-py`, the default) and, for the
 NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duckdb`).
 
+`open_fdd.parity.datafusion_adapter.DataFusionAdapter` runs the same Postgres pack SQL in Apache DataFusion when the
+`datafusion` optional extra is installed. Pack bytes stay unchanged: `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
+registers Python UDFs named `fdd.*` to twin `sql/fdd/postgres/postgres_helpers.sql`, and
+`open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites before planning
+(operator precedence, correlated scalar subqueries, and nested weather ``Exists`` decorrelation via `open_fdd/data/datafusion_weather_asof_equipment.sql`, mirrored under `sql/fdd/df-parity/fragments/` in the repo).
+Full pandas == SQL == DataFusion parity in CI lands in a later #1835 slice; slice A guarantees helper-dependent rules execute and slice B the sixteen shared skip-predicate rules.
+
 ## Adapter contract for apps that store data in the core tables
 
 An application that keeps its data in the shared core schema (`sql/fdd/schema/core.sql`) proves its own database with
@@ -135,6 +143,14 @@ the same dataset and the same pinned verdict:
 The in-repo reference is `TimescaleAdapter` (`tests/parity/adapters.py`, runner `nf-app/timescale/test/parity_run.mjs`);
 `python tests/parity/stress.py --engines duckdb,timescale` runs it against a disposable TimescaleDB
 (`PGURL`, `OPENFDD_TS_TEST_DISPOSABLE=1`).
+
+## DataFusion dialect adapter (future fourth leg)
+
+Issue #1835 adds an in-process DataFusion engine without changing the PostgreSQL pack on disk. Some statements need
+adapter-time shims before `SessionContext.sql` runs them: a `mod` scalar UDF (Postgres `MOD` in `PID-HUNT-1`), wrapping
+correlated `rp.no_run_proof` scalar subqueries with `MAX(...)` (`PID-HUNT-1`, `VAV-4`, `VAV-6`), and a `SHORT-CYCLE`
+`held_s` CASE inversion for DataFusion nullability planning. See `open_fdd.parity.datafusion_dialect` and
+`tests/parity/test_datafusion_dialect.py`. Install with `open-fdd[datafusion]`; CI wiring lands in a later slice.
 
 ## How a downstream app uses it
 

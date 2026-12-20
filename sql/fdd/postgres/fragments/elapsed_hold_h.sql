@@ -1,0 +1,26 @@
+-- Forward hold when fault source CTE is named h ({{> elapsed_hold_h}}).
+elapsed_hold AS (
+  SELECT
+    stepped.*,
+    CASE
+      WHEN stepped.dt_seconds IS NULL
+        OR stepped.dt_seconds <= 0.0
+        OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
+      THEN 0.0
+      ELSE stepped.dt_seconds
+    END AS held_seconds,
+    CASE
+      WHEN stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0) THEN 1
+      ELSE 0
+    END AS gap_after
+  FROM (
+    SELECT
+      src.*,
+      EXTRACT(EPOCH FROM (
+        LEAD(src.timestamp_utc) OVER (
+          PARTITION BY src.equipment_id ORDER BY src.timestamp_utc
+        ) - src.timestamp_utc
+      )) AS dt_seconds
+    FROM h src
+  ) stepped
+)

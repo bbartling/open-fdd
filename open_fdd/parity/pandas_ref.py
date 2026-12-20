@@ -22,6 +22,27 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PANDAS_ID = {"FC13-SAT-HIGH": "FC13"}
 
 
+class _EquipSensorHistory:
+    """Per-equipment sensor_history rows on ``df.attrs``; deepcopy is cheap (read-only during oracle runs)."""
+
+    __slots__ = ("_rows",)
+
+    def __init__(self, rows: list[dict]):
+        self._rows = rows
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __len__(self) -> int:
+        return len(self._rows)
+
+    def __bool__(self) -> bool:
+        return bool(self._rows)
+
+    def __deepcopy__(self, memo: dict) -> "_EquipSensorHistory":
+        return self
+
+
 def _confirm_min() -> dict[str, float]:
     return json.loads((DATA_DIR / "parity_contract.json").read_text(encoding="utf-8"))["confirm_min"]
 
@@ -33,10 +54,16 @@ def sql_rule_ids() -> list[str]:
 
 def twin_rule_ids() -> tuple[list[str], list[str]]:
     """``(rules with a pandas twin, SQL-only rules)``."""
+    from open_fdd.parity.metric_ids import METRIC_RULE_IDS
     from open_fdd.rules import RULES_BY_ID
 
     ids = sql_rule_ids()
-    return ([r for r in ids if PANDAS_ID.get(r, r) in RULES_BY_ID], [r for r in ids if PANDAS_ID.get(r, r) not in RULES_BY_ID])
+    twins = sorted(
+        r for r in ids
+        if PANDAS_ID.get(r, r) in RULES_BY_ID or r in METRIC_RULE_IDS
+    )
+    no_twin = sorted(set(ids) - set(twins))
+    return twins, no_twin
 
 
 def _rows_by_equip(ds: Dataset) -> dict[str, list[dict]]:
@@ -66,11 +93,19 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
         s = pd.Series([r.get(name) for r in rows], index=idx)
         cols[rmap.get(name, name)] = pd.to_numeric(s, errors="coerce") if c["type"] != "text" else s
     df = pd.DataFrame(cols, index=idx)
+    from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
+
+    df = attach_zone_satisfied_fraction_to_frame(df, equip)
     if ingest not in ("as_is", "sorted"):
         raise ValueError(f"unknown ingest {ingest!r}")
     if ingest == "sorted":
         df = df.sort_index(kind="stable")
         df = df[~df.index.duplicated(keep="last")]
+    # Inject notebook parity: SV-RATE portable twin reads per-series cadence from sensor_history.
+    if getattr(ds, "profile", None) == "inject":
+        sh_rows = [r for r in getattr(ds, "sensor_history", ()) if r.get("equipment_id") == equip]
+        if sh_rows:
+            df.attrs["sensor_history"] = _EquipSensorHistory(sh_rows)
     # an all-NULL column is a missing role (SQL carries it as typed NULL); weather may then supply web_* roles
     df = df.loc[:, df.notna().any()]
     df.attrs["equipment_id"] = equip
@@ -137,7 +172,13 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"], ingest) for e in ds.equipment}
     ip = getattr(ds, "input_point", None) or []
     return reference_from_frames(
-        frames, weather_frame(ds), float(ds.step_seconds), rules, params, input_point=ip,
+        frames,
+        weather_frame(ds),
+        float(ds.step_seconds),
+        rules,
+        params,
+        input_point=ip,
+        dataset=ds,
     )
 
 
@@ -149,18 +190,40 @@ def reference_from_frames(
     params: dict | None = None,
     *,
     input_point: list[dict] | None = None,
+    dataset: Dataset | None = None,
 ) -> dict[str, dict[str, dict]]:
     """``reference`` for frames built elsewhere (``{equipment_id: frame}``; e.g. by the SPARQL data client): the same
     pandas twin of every SQL rule, run the same way, so any difference comes from the frames alone."""
+    from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
+
+    frames = {
+        eid: attach_zone_satisfied_fraction_to_frame(df, eid)
+        for eid, df in frames.items()
+    }
     twins, _ = twin_rule_ids()
     wanted = set(rules) if rules is not None else None
     hs_to_sql = {v: k for k, v in role_map().items()}
     equips = list(frames)
+    from open_fdd.parity.metric_ids import METRIC_RULE_IDS
+    from open_fdd.parity.metric_twins import reference_metric_rule
+
     out: dict[str, dict[str, dict]] = {}
     for rule in twins:
         if wanted is not None and rule not in wanted:
             continue
         per: dict[str, dict] = {}
+        if rule in METRIC_RULE_IDS:
+            if dataset is None:
+                continue
+            out[rule] = reference_metric_rule(
+                rule,
+                frames=frames,
+                history=list(dataset.history),
+                utility_interval=list(dataset.utility_interval),
+                utility_monthly=list(dataset.utility_monthly),
+                params=params,
+            )
+            continue
         if rule == "OAT-METEO":
             from open_fdd.rules.oat_meteo_point import run_oat_meteo_with_bindings
 
@@ -198,12 +261,25 @@ def reference_from_frames(
                 item["active_samples"] = int(res.sample_count or 0)
                 if (res.metrics or {}).get("active_hours") is not None:
                     item["active_hours"] = float(res.metrics["active_hours"])   # #1723: the fault_pct denominator
-            evidence = (res.metrics.get("sv_sweep_evidence") or []) if res is not None and rule.startswith("SV-") else None
+            if res is not None and rule.startswith("SV-"):
+                evidence = list(res.metrics.get("sv_sweep_evidence") or [])
+                if not evidence:
+                    evidence = list(res.metrics.get("sv_rate_evidence") or [])
+            else:
+                evidence = None
             if evidence is not None:
-                roles = {hs_to_sql.get(r["role"], r["role"]): float(r["fault_hours"])
-                         for r in evidence if r.get("role") is not None and r.get("fault_hours") is not None}
+                roles = {
+                    hs_to_sql.get(r["role"], r["role"]): float(r.get("fault_hours", r.get("fault_hours_raw", 0)))
+                    for r in evidence
+                    if r.get("role") is not None and (r.get("fault_hours") is not None or r.get("fault_hours_raw") is not None)
+                }
+                if dataset is not None and rule == "SV-RATE":
+                    allowed = {s["role"] for s in dataset.series if s["equipment_id"] == e}
+                    roles = {k: v for k, v in roles.items() if k in allowed}
                 silence = {hs_to_sql.get(r["role"], r["role"]): float(r["silence_hours"])
                            for r in evidence if r.get("role") is not None and r.get("silence_hours") is not None}
+                for role_key in roles:
+                    silence.setdefault(role_key, 0.0)
                 item["pandas_sensor_fault_hours"] = roles
                 item["pandas_sensor_silence_hours"] = silence
                 # equipment-level convention is the worst sensor, not the union of faulted time

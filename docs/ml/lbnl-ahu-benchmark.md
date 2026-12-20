@@ -166,11 +166,13 @@ Data checks: oa_bias file minus fault-free OAT: median +0.00 °C; coi_bias_4 fil
 
 ## Reproduce
 
+Install `open-fdd[ml]`; add `open-fdd[ml-copod]` for the COPOD row (pyod and numba). Pass
+`--methods rules,grey_box,ocsvm` to run a subset of methods.
+
 ```bash
-pip install "open-fdd[ml]"          # "open-fdd[ml-copod]" adds the COPOD row (pyod, numba)
-open-fdd-ml download                 # about 240 MB compressed transferred, cached
+pip install "open-fdd[ml]"
+open-fdd-ml download
 open-fdd-ml benchmark --out lbnl-ahu-benchmark-results.md --json lbnl-ahu-benchmark.json
-# a subset of methods: --methods rules,grey_box,ocsvm
 ```
 
 The run is deterministic (seed 0) and took about 3 minutes on a workstation CPU, most of it the rolling MAD. The same

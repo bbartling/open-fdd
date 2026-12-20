@@ -1,12 +1,4 @@
--- PostgreSQL adaptation. Render numeric template parameters with render_rule.py.
--- Inputs must be scoped to one tenant/site and cadence; see README.md.
--- sched1_unoccupied_runtime.sql — Excess / wasted unoccupied runtime
--- Storage is SI (metric-c-v2): zone_air_temperature and the ZONE_T_LO / ZONE_T_HI comfort band are °C.
--- Pandas sched1: unoccupied & fan_on. When zone_air_temperature is bound (any non-NULL reading), also
--- require in-band comfort (zone already satisfied). When the role is unbound (column absent or all-NULL),
--- keep the unoccupied + fan test only (#1946 optional role, same as pandas).
--- Partial NULL gaps after the hold window are unknown: not in-band and not covered (ADR-015).
--- Portable occupancy: literal 'unoccupied' OR numeric/boolean falsey (0 / 0.0 / false).
+-- SCHED-1: supply fan on while unoccupied (optional zone comfort gate)
 WITH {{> zone_temp_hold_asof}},
 base AS (
   SELECT
@@ -17,14 +9,7 @@ base AS (
           WHEN h.occupancy_status IS NULL OR h.supply_fan_operating_status IS NULL THEN 0
           WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}}
             AND {{> portable_unoccupied}}
-            AND (
-              ze.has_reading = 0
-              OR (
-                za.zt_known = 1
-                AND za.zone_air_temperature >= {{ZONE_T_LO}}
-                AND za.zone_air_temperature <= {{ZONE_T_HI}}
-              )
-            )
+            AND (ze.has_reading = 0 OR (za.zt_known = 1 AND za.zone_air_temperature >= {{ZONE_T_LO}} AND za.zone_air_temperature <= {{ZONE_T_HI}}))
           THEN 1
           ELSE 0
         END AS INT) AS raw_fault
@@ -32,8 +17,4 @@ base AS (
   LEFT JOIN zt_equip ze ON ze.equipment_id = h.equipment_id
   LEFT JOIN zt_asof za ON za.equipment_id = h.equipment_id AND za.timestamp_utc = h.timestamp_utc
 ),
-{{> elapsed_hold}},
-{{> confirm_streak}},
-{{> skip_required}},
-{{> final_confirmed_cov}}
-{{> output_simple_cov}}
+{{> textbook_cov_confirm_output}}

@@ -10,10 +10,33 @@ to the Open-FDD app. Everything is SI and read-only toward the building system. 
 from the app (5.x). Python 3.11 or newer (3.11-3.14 tested, 3.14 is the default).
 
 ```bash
-pip install open-fdd                       # core: ECM / ROI calculators and workbooks
-pip install "open-fdd[anomaly,ml]"         # anomaly + ML on CSV device folders; no NF box needed
-pip install "open-fdd[nf]"                 # only for reading an NF box (table below lists every extra)
+pip install open-fdd
+pip install "open-fdd[anomaly,ml]"
 ```
+
+The bare install is ECM and ROI calculators (stdlib). Combine extras in one command when you need several.
+
+| Extra | Adds |
+|---|---|
+| `open-fdd[oracle]` | pandas FDD rules and parity reference |
+| `open-fdd[duckdb]` | DuckDB for offline SQL rules |
+| `open-fdd[nf]` | read a Normal Framework box (pandas rules included) |
+| `open-fdd[rdf]` | Turtle parse and SPARQL on exports |
+| `open-fdd[reporting]` | DOCX and XLSX engineering findings |
+| `open-fdd[analytics]` | motor hours, OAT bins, and M&V helpers |
+| `open-fdd[anomaly]` | z-score, MAD, STL, and Isolation Forest screening |
+| `open-fdd[ml]` | ML detectors and the LBNL AHU benchmark |
+| `open-fdd[ml-copod]` | COPOD detector (pyod) |
+| `open-fdd[notebook]` | parity notebook API and plots |
+| `open-fdd[postgres]` | standalone PostgreSQL parity driver |
+| `open-fdd[ecm-web]` | optional FastAPI ECM demo UI |
+| `open-fdd[ontology]` | ontology coverage audit and model doctor |
+| `open-fdd[ontology-shacl]` | SHACL validation (pySHACL) |
+| `open-fdd[ontology-align]` | 223P closure (OntoEnv) and Shifty |
+
+From a repo checkout, contributors use `pip install -e ".[test]"` (pytest and parity deps),
+`pip install -e ".[dev]"` (release and test tooling), or `pip install -e ".[release]"` (wheel upload only).
+Those extras are not aimed at PyPI end users.
 
 ## Tools
 

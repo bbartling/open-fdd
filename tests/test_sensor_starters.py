@@ -103,8 +103,10 @@ def test_saved_site_and_equipment_config_wins_over_starters():
         sql = render_rule.render("SV-FLATLINE", overrides={"flatline_tol": saved_tuner}, role_limits=limits)
         assert "WHEN sensor_role IN ('zone_air_temperature') THEN 0.2" in sql and "ELSE 0.3 END" in sql
         rng = render_rule.render("SV-RANGE", role_limits=limits)
-        assert "(series_id = 'zat-1' AND sensor_role = 'zone_air_temperature' AND (value < (17.0 - 7.0 * 1) OR value > (17.0 + 7.0 * 1)))" in rng
-        assert "(sensor_role = 'zone_air_temperature' AND series_id NOT IN ('zat-1') AND (value < (20.0 - 10.0 * 1)" in rng
+        assert "WHEN series_id = 'zat-1' AND sensor_role = 'zone_air_temperature' THEN (17.0 - 7.0 * 1)" in rng
+        assert "sensor_role = 'zone_air_temperature' AND series_id NOT IN ('zat-1')" in rng
+        assert "THEN (20.0 - 10.0 * 1)" in rng
+        assert "value < low_limit OR value > high_limit" in rng
 
 
 def _shipped_with(**fields) -> dict:

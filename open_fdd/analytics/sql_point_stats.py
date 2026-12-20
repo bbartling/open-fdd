@@ -16,6 +16,7 @@ from typing import Any, Iterable
 from open_fdd.analytics.point_stats import ANOMALY_ROLES, DIURNAL_ROLES, METER_ROLES, MV_ROLES, setpoint_roles
 from open_fdd.analytics.sql_anomaly import DEFAULT_SITE, _quote, normalize_engine
 from open_fdd.analytics.sql_runtime import TS_MS
+from open_fdd.analytics.template_expand import expand_template
 
 STATS_COLUMNS = ("point_key", "equipment_id", "role", "n", "min_val", "max_val", "avg_val", "var_val", "first_ms",
                  "last_ms")
@@ -31,6 +32,7 @@ def template(name: str) -> str:
 def _render(name: str, engine: str, *, site_id: str, point_keys: Iterable[str] | None, roles: Iterable[str] | None,
             start_ms: int | None, end_ms: int | None, window: int = 0, limit: int = 0,
             extra: dict | None = None) -> str:
+    engine = normalize_engine(engine)
     if engine not in TS_MS:
         raise ValueError(f"unknown engine {engine!r}")
     if start_ms is not None and end_ms is not None and int(end_ms) <= int(start_ms):
@@ -46,7 +48,7 @@ def _render(name: str, engine: str, *, site_id: str, point_keys: Iterable[str] |
         window_filter += f" AND t >= {int(start_ms)}"
     if end_ms is not None:
         window_filter += f" AND t < {int(end_ms)}"
-    body = "\n".join(ln for ln in template(name).splitlines() if not ln.lstrip().startswith("--"))
+    body = expand_template(template(name), f"{name}.sql")
     point_filter_p = point_filter.replace(" AND s.point_key IN", " AND p.point_key IN")
     return body.format(ts_ms=TS_MS[engine], site_id=_quote(site_id), point_filter=point_filter,
                        point_filter_p=point_filter_p, role_filter=role_filter, window_filter=window_filter,

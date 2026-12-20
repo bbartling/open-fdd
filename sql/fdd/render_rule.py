@@ -83,8 +83,158 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/short_cycle_duty_events.sql',
     f'{FRAGMENTS_REL}/fan_startup_holdoff.sql',
     f'{FRAGMENTS_REL}/pid_hunt_output_chain.sql',
+    f'{FRAGMENTS_REL}/pid_window_inputs.sql',
+    f'{FRAGMENTS_REL}/pid_any_output_by_time.sql',
     f'{FRAGMENTS_REL}/sv_sweep_flatline_through_valid.sql',
+    f'{FRAGMENTS_REL}/sv_sweep_rate_streak_scored.sql',
+    f'{FRAGMENTS_REL}/textbook_sv_flatline_window.sql',
+    f'{FRAGMENTS_REL}/textbook_sv_rate_intervals.sql',
+    f'{FRAGMENTS_REL}/textbook_sv_stale_plumbing.sql',
+    f'{FRAGMENTS_REL}/filter_load_h.sql',
     f'{FRAGMENTS_REL}/filter_load_effort_baseline.sql',
+    f'{FRAGMENTS_REL}/fan_startup_holdoff_demand.sql',
+    f'{FRAGMENTS_REL}/mech_proof_pick.sql',
+    f'{FRAGMENTS_REL}/mech_proof_role_columns.sql',
+    f'{FRAGMENTS_REL}/econ7_h.sql',
+    f'{FRAGMENTS_REL}/econ7_cooling_demand.sql',
+    f'{FRAGMENTS_REL}/econ7_proof_active.sql',
+    f'{FRAGMENTS_REL}/mech_oat_weather_asof.sql',
+    f'{FRAGMENTS_REL}/mech_proof_fault_when.sql',
+    f'{FRAGMENTS_REL}/elapsed_hold_mode_unknown.sql',
+    f'{FRAGMENTS_REL}/fc4_os_hourly_chain.sql',
+    f'{FRAGMENTS_REL}/output_gated_cov_mode_loop.sql',
+    f'{FRAGMENTS_REL}/fan_on_vav_airflow.sql',
+    f'{FRAGMENTS_REL}/vav4_sustain_confirm.sql',
+    f'{FRAGMENTS_REL}/output_vav4_rp_scalar.sql',
+    f'{FRAGMENTS_REL}/xs_copy_pair_matches.sql',
+    f'{FRAGMENTS_REL}/xs_copy_run_spans.sql',
+    f'{FRAGMENTS_REL}/xs_assessed_streak_final.sql',
+    f'{FRAGMENTS_REL}/xs_assessed_hours_output.sql',
+    f'{FRAGMENTS_REL}/xs_clip_fan_gated_values.sql',
+    f'{FRAGMENTS_REL}/xs_clip_top_flags.sql',
+    f'{FRAGMENTS_REL}/xs_clip_signal_stats.sql',
+    f'{FRAGMENTS_REL}/xs_mix_inputs.sql',
+    f'{FRAGMENTS_REL}/xs_mix_streak_final.sql',
+    f'{FRAGMENTS_REL}/xs_mix_runproof_output.sql',
+    f'{FRAGMENTS_REL}/fan_on_h_supply.sql',
+    f'{FRAGMENTS_REL}/plant_chw_proof_h.sql',
+    f'{FRAGMENTS_REL}/plant_proof_on_chw.sql',
+    f'{FRAGMENTS_REL}/plant_startup_holdoff_proof.sql',
+    f'{FRAGMENTS_REL}/textbook_startup_fan.sql',
+    f'{FRAGMENTS_REL}/textbook_confirm_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_confirm_simple_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_confirm_plain_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_confirm_proof_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_proof_active_fan.sql',
+    f'{FRAGMENTS_REL}/textbook_proof_active_status.sql',
+    f'{FRAGMENTS_REL}/oa_fraction_threshold_columns.sql',
+    f'{FRAGMENTS_REL}/oa1_fraction_threshold_columns.sql',
+    f'{FRAGMENTS_REL}/coil_perf_pairs.sql',
+    f'{FRAGMENTS_REL}/coil_perf_output.sql',
+    f'{FRAGMENTS_REL}/filter_load_avail.sql',
+    f'{FRAGMENTS_REL}/filter_load_assess.sql',
+    f'{FRAGMENTS_REL}/filter_load_output.sql',
+    f'{FRAGMENTS_REL}/mech_oat_output.sql',
+    f'{FRAGMENTS_REL}/textbook_econ3_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_econ4_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_econ5_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_econ6_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_econ7_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_oa1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_dmp1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_ahu_satdev_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_ahu_simul_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_ahu_ducthi_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_mech_oat_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_coil_perf_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_filter_load_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_econ1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc7_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw1_operating.sql',
+    f'{FRAGMENTS_REL}/elapsed_hold_rated.sql',
+    f'{FRAGMENTS_REL}/hw_oat_confirm_output.sql',
+    f'{FRAGMENTS_REL}/hw_oat_weather_chain.sql',
+    f'{FRAGMENTS_REL}/oat_meteo_equipment_output.sql',
+    f'{FRAGMENTS_REL}/output_chw_noload.sql',
+    f'{FRAGMENTS_REL}/plant_chw_flow_h.sql',
+    f'{FRAGMENTS_REL}/plant_chw_hydronic_h.sql',
+    f'{FRAGMENTS_REL}/plant_chw_supply_h.sql',
+    f'{FRAGMENTS_REL}/plant_proof_on_chw_pump.sql',
+    f'{FRAGMENTS_REL}/plant_proof_on_hydronic.sql',
+    f'{FRAGMENTS_REL}/sched247_confirm_final.sql',
+    f'{FRAGMENTS_REL}/sched247_output.sql',
+    f'{FRAGMENTS_REL}/sched247_proof_verdict.sql',
+    f'{FRAGMENTS_REL}/short_cycle_hold_output.sql',
+    f'{FRAGMENTS_REL}/short_cycle_proof_chain.sql',
+    f'{FRAGMENTS_REL}/textbook_chw2_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw3_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw4_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_chw_noload_confirm.sql',
+    f'{FRAGMENTS_REL}/textbook_chw_noload_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_cov_confirm_output.sql',
+    f'{FRAGMENTS_REL}/textbook_cw_plant_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_cw_tower_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc2_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc3_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc4_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc4_mode_loop_confirm_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_fc5_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc6_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc8_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc9_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc10_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc11_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc12_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc13_sat_high_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc14_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fc15_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_fcu_confirm_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_fcu_deadband_plumbing.sql',
+    f'{FRAGMENTS_REL}/textbook_fcu_inputs.sql',
+    f'{FRAGMENTS_REL}/textbook_fcu_mode_cycle_plumbing.sql',
+    f'{FRAGMENTS_REL}/textbook_fcu_sensor_null_plumbing.sql',
+    f'{FRAGMENTS_REL}/textbook_fan_runtime_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_fault_elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_gated_output.sql',
+    f'{FRAGMENTS_REL}/textbook_hp1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_pid_hunt_elapsed_hold.sql',
+    f'{FRAGMENTS_REL}/textbook_pid_hunt_hours.sql',
+    f'{FRAGMENTS_REL}/textbook_reset1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_sched_motor_base.sql',
+    f'{FRAGMENTS_REL}/textbook_sched_motor_confirm.sql',
+    f'{FRAGMENTS_REL}/textbook_simple_confirm_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_vlv1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_wx1_lag.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_copy_assessment.sql',
+    f'{FRAGMENTS_REL}/textbook_xs_mix_operating.sql',
+    f'{FRAGMENTS_REL}/elapsed_hold_h.sql',
+    f'{FRAGMENTS_REL}/output_vav6_gated.sql',
+    f'{FRAGMENTS_REL}/output_zone_assessed.sql',
+    f'{FRAGMENTS_REL}/output_zone_co2.sql',
+    f'{FRAGMENTS_REL}/output_zone_temp_known.sql',
+    f'{FRAGMENTS_REL}/textbook_trim1_fan_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_trim1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_trim3_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_trim4_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav1_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav3_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav4_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav5_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav6_confirm_output.sql',
+    f'{FRAGMENTS_REL}/textbook_vav6_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav7_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav_ahu_leave_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav_reheat_leak_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_vav_reheat_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_zone_comfort_pct_body.sql',
+    f'{FRAGMENTS_REL}/textbook_zone_co2_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_zone_cov_confirm_tail.sql',
+    f'{FRAGMENTS_REL}/textbook_zone_rh_operating.sql',
+    f'{FRAGMENTS_REL}/textbook_zone_temp_sp_operating.sql',
+    f'{FRAGMENTS_REL}/util_bas_raw.sql',
+    f'{FRAGMENTS_REL}/util_interval_joined.sql',
+    f'{FRAGMENTS_REL}/util_monthly_rollups.sql',
 )
 _SQL_IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Loose match for every include marker; the inner name is validated strictly (rejects ../, hyphens, spaces, empty).
@@ -105,30 +255,33 @@ def _fragment_sql(path):
     return ''.join(lines[i:]).rstrip('\n')
 
 def _expand_includes(text, source_name):
-    """Replace each {{> fragment}} with the fragment body. Fragments may not include other fragments."""
-    out, pos = [], 0
-    for match in _INCLUDE_MARKER_RE.finditer(text):
-        out.append(text[pos:match.start()])
-        marker = match.group(0)
-        name = marker[3:-2].strip()  # between '{{>' and '}}'
-        if not _INCLUDE_NAME_RE.fullmatch(name):
-            raise ValueError(f'malformed include {marker!r} in {source_name}')
-        if name in GENERATED_HOLD_FRAGMENTS:
-            body = GENERATED_HOLD_FRAGMENTS[name]()
-        else:
-            path = FRAGMENTS_DIR / f'{name}.sql'
-            if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
-                raise ValueError(f'unknown fragment {name!r} included from {source_name}')
-            body = _fragment_sql(path)
-        if _INCLUDE_MARKER_RE.search(body) or '{{>' in body:
-            raise ValueError(f'nested include in fragment {name!r} (included from {source_name})')
-        out.append(body)
-        pos = match.end()
-    out.append(text[pos:])
-    result = ''.join(out)
-    if '{{>' in result:
-        raise ValueError(f'unclosed or leftover include marker in {source_name}')
-    return result
+    """Replace each ``{{> fragment}}`` with the fragment body (iterative, bounded depth)."""
+    result = text
+    for _ in range(32):
+        if "{{>" not in result:
+            return result
+        matches = list(_INCLUDE_MARKER_RE.finditer(result))
+        if not matches:
+            raise ValueError(f"unclosed or leftover include marker in {source_name}")
+        out, pos = [], 0
+        for match in matches:
+            out.append(result[pos : match.start()])
+            marker = match.group(0)
+            name = marker[3:-2].strip()  # between '{{>' and '}}'
+            if not _INCLUDE_NAME_RE.fullmatch(name):
+                raise ValueError(f"malformed include {marker!r} in {source_name}")
+            if name in GENERATED_HOLD_FRAGMENTS:
+                body = GENERATED_HOLD_FRAGMENTS[name]()
+            else:
+                path = FRAGMENTS_DIR / f"{name}.sql"
+                if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
+                    raise ValueError(f"unknown fragment {name!r} included from {source_name}")
+                body = _fragment_sql(path)
+            out.append(body)
+            pos = match.end()
+        out.append(result[pos:])
+        result = "".join(out)
+    raise ValueError(f"too many include expansion passes in {source_name}")
 
 # outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather
 # series does (history column, or a weather-table sample that as-of joins a history row of this
@@ -199,6 +352,17 @@ def _num(value):
 _SENSOR_RULE_FIELDS = {'SV-RANGE': ('lo', 'hi'), 'SV-SPIKE': ('spike_delta',), 'SV-FLATLINE': ('flat_tol',),
                        'SV-RATE': ('rate_per_h',)}
 
+_NO_FAULT_SPIKE_LIMIT = '1.0e100'
+_NO_FAULT_RANGE_LOW = '-1.0e100'
+_NO_FAULT_RANGE_HIGH = '1.0e100'
+
+def fragment_keys(rule_id):
+    """Placeholder keys substituted for per-role limit data on a sweep rule."""
+    keys = FRAGMENT_KEYS.get(rule_id)
+    if keys is None:
+        return ()
+    return keys if isinstance(keys, tuple) else (keys,)
+
 def _sweep_fragments(rule, role_limits, sql_by_name, names):
     """SQL fragments for the per-role limits of one sweep rule, in role-limit file order. #1763: a sensor with its own
     value for this rule gets its own arm (series_id = '<id>'), first, and its role's arm leaves it out."""
@@ -215,21 +379,26 @@ def _sweep_fragments(rule, role_limits, sql_by_name, names):
     heads = [(s, f"{sid_of(s)} AND sensor_role = '{sql_by_name[s['role']]}'") for s in own] + \
             [(e, f"sensor_role = '{sql_by_name[e['role']]}'{exclude(e['role'])}") for e in entries]
     if rid == 'SV-RANGE':
-        terms = []
+        whens_lo, whens_hi = [], []
         for e, head in heads:
             c = _num((Decimal(repr(e['lo'])) + Decimal(repr(e['hi']))) / 2)
             h = _num((Decimal(repr(e['hi'])) - Decimal(repr(e['lo']))) / 2)
             scale = _RANGE_SCALE.get(e['quantity'])
             hs = h + (' * ' + scale if scale else '')
-            terms.append(f"({head} AND (value < ({c} - {hs}) OR value > ({c} + {hs})))")
-        frag['SV_RANGE_BANDS'] = ' OR '.join(terms)
+            whens_lo.append(f"WHEN {head} THEN ({c} - {hs})")
+            whens_hi.append(f"WHEN {head} THEN ({c} + {hs})")
+        frag['SV_RANGE_LOW'] = (f"CASE {' '.join(whens_lo)} ELSE {_NO_FAULT_RANGE_LOW} END" if whens_lo
+                                else _NO_FAULT_RANGE_LOW)
+        frag['SV_RANGE_HIGH'] = (f"CASE {' '.join(whens_hi)} ELSE {_NO_FAULT_RANGE_HIGH} END" if whens_hi
+                                 else _NO_FAULT_RANGE_HIGH)
     elif rid == 'SV-SPIKE':
-        terms = []
+        whens = []
         for e, head in heads:
             scale = _SPIKE_SCALE.get(e['quantity'])
             lim = _num(e['spike_delta']) + (' * ' + scale if scale else '')
-            terms.append(f"({head} AND previous_value IS NOT NULL AND epoch_seconds - previous_epoch <= {{{{MAX_SILENCE_SECONDS}}}} AND ABS(value - previous_value) > {lim})")
-        frag['SV_SPIKE_BANDS'] = ' OR '.join(terms)
+            whens.append(f"WHEN {head} THEN {lim}")
+        frag['SV_SPIKE_LIMIT'] = (f"CASE {' '.join(whens)} ELSE {_NO_FAULT_SPIKE_LIMIT} END" if whens
+                                  else _NO_FAULT_SPIKE_LIMIT)
     elif rid == 'SV-FLATLINE':   # SV-STALE (#1673) is a missing-data rule: no per-role value tolerance
         field, tuner = 'flat_tol', '{{FLATLINE_TOL}}'
         groups = {}
@@ -254,12 +423,31 @@ def _sweep_fragments(rule, role_limits, sql_by_name, names):
 # per-role limit fragment left as a sentinel, plus the numbers those fragments reference. fill_template() below and the
 # NF hook (nf-app/hooks/lib/role-limits.js) fill it the same way; with the shipped limits the result is byte-identical
 # to render() (scripts/nf/build_sql_pack.py checks it, nf-app/tests/role-limits.test.mjs checks the JS twin).
-FRAGMENT_KEYS = {'SV-RANGE': 'SV_RANGE_BANDS', 'SV-SPIKE': 'SV_SPIKE_BANDS', 'SV-FLATLINE': 'SV_FLATLINE_TOL',
-                 'SV-RATE': 'SV_RATE_THRESHOLD'}
+FRAGMENT_KEYS = {'SV-RANGE': ('SV_RANGE_LOW', 'SV_RANGE_HIGH'), 'SV-SPIKE': ('SV_SPIKE_LIMIT',),
+                 'SV-FLATLINE': ('SV_FLATLINE_TOL',), 'SV-RATE': ('SV_RATE_THRESHOLD',)}
 _PLACEHOLDER = re.compile(r'\{\{([A-Z_0-9]+)\}\}')
 
 def sentinel(key):
     return f'__OFDD_{key}__'
+
+_LEGACY_ROLE_LIMIT_SENTINELS = frozenset({'SV_RANGE_BANDS', 'SV_SPIKE_BANDS'})
+_ROLE_LIMIT_SENTINEL_RE = re.compile(r'__OFDD_[A-Z0-9_]+__')
+
+def assert_role_limit_template_resolved(template_sql, rule_id):
+    """Refuse silent half-filled SQL when the pack and renderer disagree on SV-* limit fragment keys."""
+    for key in _LEGACY_ROLE_LIMIT_SENTINELS:
+        tok = sentinel(key)
+        if tok in template_sql:
+            raise ValueError(
+                f'{rule_id} role-limit template uses deprecated {tok}; upgrade the SQL pack and NF app together '
+                '(role_limit_templates version >= 2: SV_RANGE_LOW/SV_RANGE_HIGH and SV_SPIKE_LIMIT).'
+            )
+    left = _ROLE_LIMIT_SENTINEL_RE.findall(template_sql)
+    if left:
+        raise ValueError(
+            f'{rule_id} role-limit template has unresolved sentinels {left}; '
+            'the app is newer than the pack (install the matching open-fdd pack).'
+        )
 
 def _format_value(value):
     return str(int(value)) if float(value).is_integer() else repr(float(value))
@@ -270,31 +458,39 @@ def render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, r
 def render_template(rule_id, poll_seconds=300, overrides=None, parameter_controls=None):
     """{sql, fragment, sql_roles, values} for a sweep rule: sql has the role-limit fragment as sentinel(fragment);
     values are the formatted numbers the fragment's own placeholders take; sql_roles maps canonical role -> SQL role."""
-    key = FRAGMENT_KEYS.get(rule_id)
-    if key is None:
+    keys = fragment_keys(rule_id)
+    if not keys:
         raise ValueError(f'{rule_id} has no role-limit fragment')
     sql, values, inverse = _render(rule_id, poll_seconds, overrides, parameter_controls, None, sentinels=True)
     names = json.loads(SWEEP_ROLE_SOURCE.read_text(encoding='utf-8'))[rule_id]
     used = {}
-    probe = _sweep_fragments({'rule_id': rule_id}, sweep_catalog.load_role_limits(), inverse, set(names))[key]
+    frags = _sweep_fragments({'rule_id': rule_id}, sweep_catalog.load_role_limits(), inverse, set(names))
+    probe = ''.join(frags[k] for k in keys)
     # every placeholder a fragment can reference, whatever the limits (CASE arms appear only with explicit values)
-    probe += ' {{MAX_SILENCE_SECONDS}} {{SENSOR_SPAN}} ' + ' '.join(_RANGE_SCALE.values()) + ' ' + ' '.join(_SPIKE_SCALE.values())
+    probe += ' {{MAX_SILENCE_SECONDS}} {{SENSOR_SPAN}} {{SPIKE_SCALE}} ' + ' '.join(_RANGE_SCALE.values()) + ' ' + ' '.join(_SPIKE_SCALE.values())
     probe += ' {{FLATLINE_TOL}}' if rule_id == 'SV-FLATLINE' else ''
     probe += ' {{STEADY_FAULT_PER_HOUR}}' if rule_id == 'SV-RATE' else ''
     for k in sorted(set(_PLACEHOLDER.findall(probe))):
         if k in values:
             used[k] = _format_value(values[k])
-    return {'sql': sql, 'fragment': key, 'sql_roles': {name: inverse[name] for name in names}, 'values': used}
+    return {'sql': sql, 'fragment': keys[0], 'fragments': list(keys),
+            'sql_roles': {name: inverse[name] for name in names}, 'values': used}
 
 def fill_template(template_sql, rule_id, values, sql_roles, role_limits):
     """The rule SQL (or its timeline) for these role limits: the fragment rendered, its placeholders resolved, the sentinel replaced."""
-    key = FRAGMENT_KEYS[rule_id]
-    text = _sweep_fragments({'rule_id': rule_id}, role_limits, sql_roles, set(sql_roles))[key]
-    def replace(match):
-        if match[1] not in values:
-            raise ValueError(f'Unresolved placeholder {match[1]} in the {rule_id} fragment')
-        return values[match[1]]
-    return template_sql.replace(sentinel(key), _PLACEHOLDER.sub(replace, text))
+    frags = _sweep_fragments({'rule_id': rule_id}, role_limits, sql_roles, set(sql_roles))
+    def resolve(text):
+        def replace(match):
+            if match[1] not in values:
+                raise ValueError(f'Unresolved placeholder {match[1]} in the {rule_id} fragment')
+            return values[match[1]]
+        return _PLACEHOLDER.sub(replace, text)
+    out = template_sql
+    for key, text in frags.items():
+        resolved = resolve(text)
+        out = out.replace(sentinel(key), resolved)
+    assert_role_limit_template_resolved(out, rule_id)
+    return out
 
 def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, role_limits=None, sentinels=False, zone_band=None):
     rules = json.loads((ROOT / 'tuning_catalog.json').read_text())['rules']

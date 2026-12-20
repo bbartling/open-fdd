@@ -1,14 +1,6 @@
-# Parity notebooks: pandas vs SQL on the same synthetic data, with plots (examples/notebooks). Built from the code on
-# master and published, executed, to the orphan branch `notebooks` (GitHub renders .ipynb natively there): one notebook per
-# fault-rule family, one for the analytics, and the index README.md the generator writes. Each notebook installs the package
-# (`pip install "open-fdd[notebook]"`) and uses only its API (open_fdd/notebook); the install below is the same extra:
-#   https://github.com/bbartling/open-fdd/blob/notebooks/README.md
-# Not on topic PRs, so they stay thin. The `notebooks` branch is rewritten as one commit each run.
+# Parity notebooks: execute the committed notebooks under examples/notebooks/ (full run, ~10 min).
 name: Parity notebooks
 
-# Rebuilt on every revision that can change a result: a push to master or a release branch that touches the rule pack,
-# the pandas rules, the parity code or the notebook code (a docs-only push does not rebuild), and every v* tag.
-# Rapid pushes coalesce to the newest build (concurrency below). Each notebook and the index carry the ref, short SHA and build date.
 on:
   push:
     branches: [master, "release/**"]
@@ -24,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: parity-notebooks
@@ -32,7 +24,7 @@ concurrency:
 
 jobs:
   notebooks:
-    name: build and publish
+    name: build and execute
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -52,24 +44,8 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[notebook]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+          python -m pip install -e ".[notebook,datafusion]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
 
       - name: Build and execute the notebooks
         run: |
-          stamp="${GITHUB_REF_NAME} @ $(git rev-parse --short HEAD), built $(date -u +'%Y-%m-%d %H:%M') UTC"
-          python scripts/gen_parity_notebooks.py --out build/notebooks --jobs 3 --stamp "$stamp"
-
-      - name: Publish to the notebooks branch
-        run: |
-          set -euo pipefail
-          sha="$(git rev-parse --short HEAD)"
-          cd build/notebooks
-          git init -q -b notebooks
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- *.ipynb README.md
-          git commit -q -m "Parity notebooks from ${sha}"
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin notebooks
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3

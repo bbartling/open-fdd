@@ -43,6 +43,8 @@ const STEP = input.step_seconds;
 const FROM = new Date(input.window.from_ms);
 const TO = new Date(input.window.to_ms);
 const histCols = new Map(pack.contract.history.map((c) => [c.name, c]));
+/** History roles the hook derives (never points); parity supplies them on ``si_history`` rows. */
+const DERIVED_HISTORY = new Set(["zone_satisfied_fraction"]);
 
 const uuidOf = (key) => {
   const h = createHash("md5").update(key).digest("hex");
@@ -170,6 +172,19 @@ try {
     const { plan, args } = planFor(equip);
     await ts.syncPoints(db, { siteId: SITE, equipId: equip, rows: ts.pointRows({ pack, ...args }) });
     const loaded = await ts.loadHistory(db, { pack, ...args, from: FROM, to: TO, stepSec: STEP });
+    const siMap = siByEquip.get(equip);
+    if (siMap && histCols.has("zone_satisfied_fraction")) {
+      const zsfRows = [...siMap.entries()].filter(([, row]) =>
+        Object.prototype.hasOwnProperty.call(row, "zone_satisfied_fraction"));
+      if (zsfRows.length) {
+        await db.query(
+          `UPDATE pg_temp.history h SET zone_satisfied_fraction = v.f
+           FROM unnest($2::float8[], $3::float8[]) AS v(ts_ms, f)
+           WHERE h.equipment_id = $1 AND h.timestamp_utc = to_timestamp(v.ts_ms / 1000.0)`,
+          [equip, zsfRows.map(([t]) => t), zsfRows.map(([, row]) => num(row.zone_satisfied_fraction))],
+        );
+      }
+    }
     // #1673: loadHistory declares every fetched sweep series over the requested window [FROM, TO) (production). The
     // Python parity matrix compares every engine with the pandas oracle on the undeclared contract (the observed
     // window), so drop the declaration here. The declared window is covered by timescale.test.mjs (Timescale == pglite
@@ -179,9 +194,13 @@ try {
     // cell-for-cell: the loaded history == the SI dataset
     const got = new Map((await db.query("SELECT * FROM pg_temp.history ORDER BY timestamp_utc")).rows.map((r) => [r.timestamp_utc.getTime(), r]));
     const want = siByEquip.get(equip);
+    const rolesToCheck = [
+      ...Object.keys(args.roleToUuid),
+      ...DERIVED_HISTORY.values().filter((r) => histCols.has(r)),
+    ];
     for (const [t, row] of want) {
       const g = got.get(t);
-      for (const role of Object.keys(args.roleToUuid)) {
+      for (const role of rolesToCheck) {
         const w = num(row[role]);
         const v = g ? num(g[role]) : null;
         if ((w == null) !== (v == null) || (w != null && !close(v, w))) {
@@ -193,7 +212,7 @@ try {
     for (const t of got.keys()) if (!want.has(t)) history_mismatches.push(`${equip}: extra loaded row @${t}`);
     loaded_history[equip] = [...got.entries()].map(([t, g]) => {
       const cells = { ts: t };
-      for (const role of Object.keys(args.roleToUuid)) cells[role] = num(g[role]);
+      for (const role of rolesToCheck) cells[role] = num(g[role]);
       return cells;
     });
 

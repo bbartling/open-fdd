@@ -16,6 +16,7 @@ from importlib import resources
 from typing import Any, Iterable
 
 from open_fdd.analytics.motor_runtime import cap_ms, check_max_weeks, family_kind, motor_sql_parts, role_family
+from open_fdd.analytics.template_expand import expand_includes
 from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
 from open_fdd.analytics.sql_anomaly import (
     DEFAULT_SITE, ENGINES, _connect, _quote, create_core, load_core, normalize_engine,
@@ -25,8 +26,10 @@ from open_fdd.analytics.sql_anomaly import (
 TS_MS = {
     "sqlite": "s.ts",
     "duckdb": "epoch_ms(s.ts)",
+    "datafusion": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
     "postgres": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
     "timescale": "CAST(EXTRACT(EPOCH FROM s.ts) * 1000 AS BIGINT)",
+    "datafusion": "CAST(ROUND(EXTRACT(EPOCH FROM s.ts) * 1000) AS BIGINT)",
 }
 
 #: Motor roles (sql/analytics/motor_roles.json, 223P names): the pandas analytics roles are the same names.
@@ -105,7 +108,9 @@ def _strip_comments(sql: str) -> str:
 def render_skipped_sql(engine: str, *, site_id: str = DEFAULT_SITE, equipment_ids: Iterable[str] | None = None,
                        start_ms: int | None = None, end_ms: int | None = None) -> str:
     """Render the ambiguous-family query (same filters as :func:`render_runtime_sql`)."""
-    return _strip_comments(skipped_sql_template()).format(**_filters(engine, site_id, equipment_ids, start_ms, end_ms))
+    return _strip_comments(
+        expand_includes(skipped_sql_template(), "motor_weekly_runtime_skipped.sql")
+    ).format(**_filters(engine, site_id, equipment_ids, start_ms, end_ms))
 
 
 def render_runtime_sql(
@@ -135,7 +140,7 @@ def render_runtime_sql(
         raise ValueError("max_gap_seconds must be a positive number")
     weeks_kept = check_max_weeks(max_weeks)
     filters = _filters(engine, site_id, equipment_ids, start_ms, end_ms)
-    return _strip_comments(runtime_sql_template()).format(
+    return _strip_comments(expand_includes(runtime_sql_template(), "motor_weekly_runtime")).format(
         **filters,
         max_weeks=weeks_kept,
         cap_ms=cap_ms(weeks_kept),

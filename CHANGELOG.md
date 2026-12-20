@@ -3,6 +3,97 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
+
+### Upgrade
+
+1. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env doctor`
+2. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env install nf-app/app.json` (keeps your options).
+3. Verify: `doctor`, one `fdd` hook run and the Overview. Reload with `?v=N`.
+
+Fault hours to expect (summary; detail below):
+
+- **`zone_satisfied_fraction` derivation (#2077):** SCHED-MOTOR-OFFHRS on parity and synthetic datasets uses
+  `zone_satisfied_fraction_pandas` from zone temperatures, not a history column. Hours move on inject/basic/edge profiles;
+  republish `parity_hashes.json` when you pin dataset hashes. `GENERATOR_VERSION` is **18** (was 17).
+- **Binding precedence (#2076):** equipment-own points win over site-level points for the same role; weather sidecar is
+  site-level weather only; single-zone AHUs derive zone fraction from their own zone sensor. Sites with duplicate bindings
+  or shared weather sidecars may see hour changes on HW-OAT-1, MECH-OAT-1, economizer rules, and SCHED-MOTOR-OFFHRS.
+- **SV-SPIKE tuning (#2078):** `spike_scale` and per-quantity `spike_scale_*` keys now scale the rendered SQL bands;
+  tuning them changes fault hours (pandas == SQL).
+- **5.1.1 behavior** (missing input unknown, fan-on gate, TRIM-1/RESET-1, ECON-4/OA-1 min-OA, shared OAT-METEO, and the
+  rest) is unchanged from the 5.1.1 release notes; upgrade from 5.1.0 or earlier still follows that section first.
+
+Parity notebooks (#2071): nine notebooks and the index live under `examples/notebooks/` on **`release/5.1.2`**. They show
+authored rule SQL (10–20 line templates, #2075), DataFusion, and pandas side by side. **#2071 stays open** until this
+release merges to `master` and drift CI runs on the default branch; the orphan `notebooks` branch purge waits on #2074
+until after the `v5.1.2` tag.
+
+Release line PRs into `release/5.1.2` include [#2082](https://github.com/bbartling/open-fdd/pull/2082)–[#2098](https://github.com/bbartling/open-fdd/pull/2098),
+[#2106](https://github.com/bbartling/open-fdd/pull/2106)–[#2116](https://github.com/bbartling/open-fdd/pull/2116),
+[#2120](https://github.com/bbartling/open-fdd/pull/2120), and [#2094](https://github.com/bbartling/open-fdd/pull/2094),
+squash-merged before this version bump PR. Milestone **#2075** (textbook SQL) and directed issues **#2076**–**#2079** close
+with owner verification on the release branch; **#2071** / **#2074** remain open per the checklist above.
+
+### Behavior changes
+
+- **Parity `zone_satisfied_fraction` (#2077).** The generator no longer emits `zone_satisfied_fraction` as a history
+  point. The pandas oracle and SQL parity loaders derive it from each equipment's `zone_air_temperature` with
+  `zone_satisfied_fraction_pandas` (hook default band, gap and `min_valid_share`, one zone per AHU). `GENERATOR_VERSION`
+  17 → 18; `parity_hashes.json` republished. SCHED-MOTOR-OFFHRS fault hours on the synthetic datasets may move.
+- **Generator 17 note.** That version renamed the weather sidecar columns to their 223P role names; adapters that still
+  bound the old short names should map to `weather_service_air_temperature` and related roles.
+- **Input contract binding precedence (#2076).** `sql/fdd/input_contract.json` documents own-before-site binding, weather
+  sidecar scope, and zone-satisfied-fraction scope; `unit_tokens` lists QUDT local names and SI-scale wire spellings
+  (no ingest-conversion aliases; long-form spellings match SQL sensor-sweep gates). Directed parity: `tests/parity/test_binding_precedence_parity.py` (node engines, SPARQL,
+  Postgres lane in CI). Docs:
+  [Using SQL rules outside Open-FDD](docs/rules/borrowing-sql.md#point-binding-precedence).
+- **SV-SPIKE `spike_scale` wired (#2078).** Rendered SV-SPIKE SQL applies `{{SPIKE_SCALE}}` and per-quantity scales in
+  `sql/fdd/render_rule.py`; `scripts/check_tuning_keys.py` reports 0 unused catalog keys for the rule. pandas == SQL.
+- **Mechanical upstream fault linkage (#2032).** Portable post-step `open_fdd.upstream_cause` walks feeder topology
+  (223P `connectedTo`, Brick `feeds` / `isFedBy`, Haystack plant/air refs) and attaches `upstream_cause` on overlapping
+  downstream faults. Rule SQL and fault hours are unchanged. Topology and binding semantics follow #2076; ranked chains and
+  slightly leading upstream faults remain open scope on #2032. NF plugin surfacing is tracked separately (#1834).
+
+### Integration
+
+- **Engine-neutral reference bundle (5.1.2 seed).** Generic synthetic package under `open_fdd/data/integration_reference/`
+  (LF-stable `write_bytes` export, `.gitattributes`, wheel/on-disk hash tests);
+  (bind layer + scratch dataset + directed pandas golden rows). Python helpers in `open_fdd.integration`, export script
+  `scripts/nf/export_integration_reference.py`, gate `tests/test_integration_reference.py`, and published
+  [Integration contract](docs/integration-contract.md).
+
+### SQL and notebooks
+
+- **Textbook SQL (#2075).** All **114** computations (92 FDD rules + 22 analytics) use **10–20** authored template lines;
+  shared plumbing lives in `sql/fdd/postgres/fragments/` (and analytics paths). `sql/authored_sql_manifest.json` records
+  **114/114** compliant. Expanded pack SQL is byte-identical to pre-refactor renders (`tests/test_textbook_sql_pilots.py`).
+  Rollout: [#2107](https://github.com/bbartling/open-fdd/pull/2107) contract through [#2116](https://github.com/bbartling/open-fdd/pull/2116) and HW-OAT-1 follow-up [#2120](https://github.com/bbartling/open-fdd/pull/2120).
+- **Parity notebooks on `examples/notebooks/` (#2071, [#2094](https://github.com/bbartling/open-fdd/pull/2094)).** Generator
+  `scripts/gen_parity_notebooks.py`; drift and forbidden-link gates in `tests/test_notebooks.py`. Stamp is package + NF app
+  version only (no build date). Primary SQL cells use authored templates, not one-line placeholders; extras
+  `open-fdd[notebook,datafusion]`.
+
+### Parity
+
+- **SPARQL client CI bounds (#2079).** PR tier runs `tests/parity/test_sparql_parity.py` on 2×1 `basic` with
+  `pytest.mark.timeout(120)`; larger cases move to `test_sparql_parity_slow.py` when `OPENFDD_SPARQL_PARITY_SLOW=1`
+  (nightly `parity-stress.yml`).
+- **Three-engine harness (#1835 D, [#2098](https://github.com/bbartling/open-fdd/pull/2098)).** CI inventory **92/92** FDD rules
+  and **22/22** analytics on DuckDB, PostgreSQL/Timescale, and DataFusion (`open-fdd[datafusion]`) for PR and stress profiles;
+  production CLI remains future work (#1835).
+- **DataFusion binding-precedence cases (#1835 E).** `DataFusionAdapter.load` applies `zone_satisfied_fraction` like the DuckDB parity path; `tests/parity/test_binding_precedence_parity.py` includes the optional in-process DataFusion leg (MECH-OAT-1, HW-OAT-1, SCHED-MOTOR-OFFHRS, sidecar) when `open-fdd[datafusion]` is installed. Contract docs land with #2091 (#2076).
+
+### Other changes
+
+- **NF core footprint plan (#2073, [#2081](https://github.com/bbartling/open-fdd/pull/2081)).** `plans/nf-core-footprint.md`
+  documents staged shrink of `nf-app/` into `normalframework/nf-open-fdd`; execution is milestone **5.2.0** (S1–S8). Audit
+  only on 5.1.2.
+- **README PyPI extras table** and agent-spec pointers ([#2106](https://github.com/bbartling/open-fdd/pull/2106)); authored-SQL
+  CI ratchet for 10–20 line templates.
+- **Shifty shape-map spike (#2016, [#2096](https://github.com/bbartling/open-fdd/pull/2096)).** FC1, FC3, VAV-1 exploration on
+  the release branch; production SHACL scope stays on #2016 / 5.2.0.
+
 ## 5.1.1 - 2026-12-16 (app) / open-fdd 4.6.1 (PyPI)
 
 ### Upgrade

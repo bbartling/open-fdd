@@ -1,4 +1,4 @@
-# Architecture (5.0)
+# Architecture (5.1.2+)
 
 Open-FDD is an NF app. NF owns the field bus (BACnet, Modbus), the point model (Haystack tags), history, auth,
 remote access (Normal Online) and config backups. Open-FDD adds a UI and hooks. Decision: ADR-014 in `docs/architecture/`.
@@ -12,7 +12,8 @@ remote access (Normal Online) and config backups. Open-FDD adds a UI and hooks. 
 | `weather` hook | `nf-app/hooks/weather.js`, every 20 min | NF Node runtime; Open-Meteo to global variables |
 | `sparql` hook | `nf-app/hooks/sparql.js`, on request | NF Node runtime; Oxigraph over the model's Turtle |
 | `analytics` hook | `nf-app/hooks/analytics.js`, on request (`args.tool`) | NF Node runtime; read-only. Runs `sql/analytics/*.sql` in-process (`hooks/lib/sql-analytics.js`). Pandas twins are `open_fdd/analytics/sql_*.py`. CLI `open-fdd-nf analyze` |
-| Rule math | `sql/fdd/` (Postgres SQL) to `sql/fdd/generated/pack-*.json` (copied to `nf-app/rules/`) | built by `scripts/nf/build_*.py` |
+| Rule math | `sql/fdd/` (Postgres SQL + named fragments) to `sql/fdd/generated/pack-*.json` (copied to `nf-app/rules/`) | built by `scripts/nf/build_*.py` |
+| PyPI parity engines | `open_fdd/parity/` (pandas oracle, `DataFusionAdapter`, dialect helpers) | Python 3; optional `open-fdd[datafusion]` (#1835) |
 | Manifest | `nf-app/app.json` (application, file map, hooks) | read by `nf_app_sync.py` / the NF MCP |
 
 The UI and the `fdd` hook share code: the hook loads `static/model.js`, `fdd.js`, `units.js` and the catalog, so they
@@ -90,6 +91,25 @@ as views. Each run's scratch relations come from the SQL input contract (`sql/fd
 `history`, `weather`, `sensor_history`, `utility_interval`, `utility_monthly`.
 
 `sql/fdd/schema/core.sql` is the shared core schema (`fdd.point`, `fdd.rule_result`, `fdd.rule_config`): the NF app installs it, and downstream applications vendor it byte for byte (it ships in the wheel as `open_fdd/data/core.sql`). Schema version 4 (5.0.16) replaced `openfdd.fdd_results` and `openfdd.retention_log` with it; see [`docs/upgrade-5x.md`](../docs/upgrade-5x.md).
+
+## Parity and DataFusion (#1835)
+
+Production FDD on a box runs only in the NF `fdd` hook (Node DuckDB or Timescale). PyPI and CI prove the **same pack
+bytes** three ways: pandas (`open_fdd/rules`), SQL through DuckDB/Timescale adapters (`tests/parity/adapters.py`,
+`nf-app/hooks/lib/engines.js`), and Apache DataFusion when `open-fdd[datafusion]` is installed.
+
+`DataFusionAdapter` loads the Postgres pack unchanged. `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
+registers `fdd.*` UDFs that mirror `sql/fdd/postgres/postgres_helpers.sql`. Before planning,
+`open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites (operator precedence,
+correlated scalar subqueries, weather `EXISTS` decorrelation via `open_fdd/data/datafusion_weather_asof_equipment.sql`).
+Full inventory three-engine parity is required CI for 5.1.2; fix mismatches at the root. See
+`docs/rules/parity-harness.md`.
+
+Authored templates follow the acceptance table in `AGENTS.md` (**10–20** lines mandatory on all **114** computations:
+92 fault templates and 22 `sql/analytics/*.sql` files; fragments vs inline core math). `scripts/check_authored_sql_lines.py`
+(`--check` contract pilots, `--inventory` full catalog in CI `sql-portability.yml`) enforces the budget and
+anti-cramming guards with a shrinking grandfather manifest (`sql/authored_sql_manifest.json`, `fdd` + `analytics`).
+`scripts/check_sql_portability.py` transpiles every rule to nine SQL dialects from the Postgres source.
 
 ## Constraints
 

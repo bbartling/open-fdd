@@ -29,7 +29,7 @@ KNOWN_DIVERGENT = known_differences("all")
 STRESS_ONLY_DIVERGENT = known_differences("stress_only")
 
 
-NO_TWIN = {"AVG-ZONE-TEMP", "FAN-RUNTIME-HOURS", "FAULT-ELAPSED-HOURS", "UTIL-INTERVAL", "UTIL-MONTHLY", "ZONE-COMFORT-PCT"}
+NO_TWIN: set[str] = set()
 SWEEP_RULES = ("SV-RATE", "SV-RANGE", "SV-FLATLINE", "SV-SPIKE", "SV-STALE")
 
 
@@ -163,11 +163,6 @@ def test_sensor_sweep_parity_keeps_per_role_evidence(report):
             pandas_roles = result.get("pandas_sensor_fault_hours")
             silence_hours = result.get("pandas_sensor_silence_hours")
             assert sql_roles is not None and pandas_roles is not None, (rule, equip, result)
-            if rule == "SV-RATE" and not pandas_roles:
-                # SV-RATE deliberately remains algorithmically divergent and does not expose the same per-role oracle evidence.
-                assert rule in KNOWN_DIVERGENT and sql_roles, (rule, equip, result)
-                assert result["sql"] == pytest.approx(max(sql_roles.values(), default=0.0))
-                continue
             assert set(sql_roles) == set(pandas_roles), (rule, equip, sql_roles, pandas_roles)
             assert silence_hours is not None and set(silence_hours) == set(pandas_roles), (rule, equip, result)
             assert all(value >= 0 for value in silence_hours.values()), (rule, equip, silence_hours)

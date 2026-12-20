@@ -395,6 +395,11 @@ class TopologyGraph:
         has_aspect = URIRef(S223 + "hasAspect")
         has_qk = URIRef(QUDT_NS + "hasQuantityKind")
         equip_ref = URIRef(PH_IOT + "equipRef")
+        air_ref = URIRef(PH_IOT + "airRef")
+        chilled_ref = URIRef(PH_IOT + "chilledWaterRef")
+        hot_ref = URIRef(PH_IOT + "hotWaterRef")
+        is_fed_by = URIRef(PREFIXES["brick"] + "isFedBy")
+        brick_feeds = URIRef(PREFIXES["brick"] + "feeds")
         outlet_cp = URIRef(S223 + "OutletConnectionPoint")
         inlet_cp = URIRef(S223 + "InletConnectionPoint")
 
@@ -506,6 +511,20 @@ class TopologyGraph:
         for point, _, equip in g.triples((None, equip_ref, None)):
             if isinstance(point, URIRef) and isinstance(equip, URIRef):
                 add_edge(str(equip), str(point), "phIoT:equipRef")
+        for downstream, _, upstream in g.triples((None, is_fed_by, None)):
+            if isinstance(downstream, URIRef) and isinstance(upstream, URIRef):
+                add_edge(str(upstream), str(downstream), "brick:isFedBy")
+        for upstream, _, downstream in g.triples((None, brick_feeds, None)):
+            if isinstance(upstream, URIRef) and isinstance(downstream, URIRef):
+                add_edge(str(upstream), str(downstream), "brick:feeds")
+        for pred, label in (
+            (air_ref, "phIoT:airRef"),
+            (chilled_ref, "phIoT:chilledWaterRef"),
+            (hot_ref, "phIoT:hotWaterRef"),
+        ):
+            for downstream, _, upstream in g.triples((None, pred, None)):
+                if isinstance(downstream, URIRef) and isinstance(upstream, URIRef):
+                    add_edge(str(upstream), str(downstream), label)
 
         roles_by_equip: dict[str, list[str]] = {}
         roles_by_node: dict[str, list[str]] = {}
