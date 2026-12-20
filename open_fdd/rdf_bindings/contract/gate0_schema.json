@@ -4,7 +4,9 @@
   "core_version_target": 6,
   "shared_constants": {
     "topology_medium_unspecified": "unspecified",
-    "equipment_subject_sentinel": ""
+    "equipment_subject_sentinel": "",
+    "subject_id_prefix": "subj:",
+    "equipment_id_prefix": "equip:"
   },
   "namespaces": {
     "ofdd": "https://open-fdd.org/ns/5.2#",

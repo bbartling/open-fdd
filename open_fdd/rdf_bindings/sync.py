@@ -4,7 +4,9 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
 from open_fdd.rdf_bindings.ingest import IngestTables, apply_portable_ddl, _insert_rows, SYNC_ENGINE  # noqa: F401
+from open_fdd.rdf_bindings.subject import derive_equipment_id, derive_subject_id
 _RDF_SITE_TABLES = (
     "fdd.rdf_validation_status",
     "fdd.rdf_point_bindings",
@@ -17,6 +19,34 @@ _RDF_SITE_TABLES = (
 
 def snapshot_tables(tables: IngestTables) -> IngestTables:
     return copy.deepcopy(tables)
+
+
+def rekey_site(tables: IngestTables, new_site_id: str) -> None:
+    """Rewrite ``site_id`` and derived ids after cloning a one-site ingest (tests / fixtures)."""
+    subject_id_map: dict[str, str] = {}
+    for row in tables.equipment:
+        row["site_id"] = new_site_id
+        row["equipment_id"] = derive_equipment_id(new_site_id, row["equipment_uri"])
+    for row in tables.subject_map:
+        old_subj = row["subject_id"]
+        row["site_id"] = new_site_id
+        row["subject_id"] = derive_subject_id(new_site_id, row["external_ref_id"])
+        subject_id_map[old_subj] = row["subject_id"]
+    for row in tables.point_bindings:
+        old_subj = row["subject_id"]
+        row["site_id"] = new_site_id
+        if old_subj != EQUIPMENT_SUBJECT_SENTINEL and row.get("external_ref_id"):
+            row["subject_id"] = derive_subject_id(new_site_id, row["external_ref_id"])
+            subject_id_map[old_subj] = row["subject_id"]
+    for row in tables.validation_status:
+        row["site_id"] = new_site_id
+        old_subj = row["subject_id"]
+        if old_subj in subject_id_map:
+            row["subject_id"] = subject_id_map[old_subj]
+    for row in tables.topology_edges:
+        row["site_id"] = new_site_id
+    for row in tables.design_params:
+        row["site_id"] = new_site_id
 
 
 def apply_portable_ddl_migrate(con) -> None:

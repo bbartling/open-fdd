@@ -7,3 +7,6 @@ TOPOLOGY_MEDIUM_UNSPECIFIED = "unspecified"
 EQUIPMENT_SUBJECT_SENTINEL = ""
 
 SUBJECT_ID_PREFIX = "subj:"
+
+# Site-scoped wire id for ``fdd.rdf_equipment`` (distinct across sites for the same ``equipment_uri``).
+EQUIPMENT_ID_PREFIX = "equip:"

@@ -21,10 +21,38 @@ pytest.importorskip("shifty")
 def test_gate0_schema_matches_portable_ddl():
     schema = ing.load_gate0_schema()
     ddl = ing.PORTABLE_DDL.read_text(encoding="utf-8")
+    assert schema["contract_version"] in ddl
     for table, meta in schema["tables"].items():
         assert table in ddl, table
         for col in meta["columns"]:
             assert re.search(rf"\b{re.escape(col)}\b", ddl), (table, col)
+
+
+def test_gate0_contract_files_lf_normalized():
+    """Windows checkout: .gitattributes enforces LF; tests still normalize when comparing bytes."""
+    from open_fdd.rdf_bindings.fixture import gate0_contract_files, gate0_contract_version
+
+    assert gate0_contract_version() == ing.load_gate0_schema()["contract_version"]
+    for path in gate0_contract_files().values():
+        raw = path.read_bytes()
+        assert raw.replace(b"\r\n", b"\n") == raw, path.name
+    pilot = Path(__file__).resolve().parents[1] / "open_fdd/rdf_bindings/pilot"
+    for rel in ("manifest.json", "model_extension.ttl"):
+        raw = (pilot / rel).read_bytes()
+        assert raw.replace(b"\r\n", b"\n") == raw, rel
+
+
+def test_site_scoped_equipment_id_differs_for_same_uri(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    row_a = tables.equipment[0]
+    tables_b = rb_sync.snapshot_tables(tables)
+    site_b = "urn:ofdd-spike:site-isolated-west"
+    rb_sync.rekey_site(tables_b, site_b)
+    row_b = next(r for r in tables_b.equipment if r["equipment_uri"] == row_a["equipment_uri"])
+    assert row_b["site_id"] == site_b
+    assert row_a["equipment_id"].startswith("equip:")
+    assert row_b["equipment_id"] != row_a["equipment_id"]
 
 
 def test_pilot_manifest_loads():
@@ -234,14 +262,7 @@ def test_site_isolation_on_atomic_sync(tmp_path):
     site_a = tables.equipment[0]["site_id"]
     site_b = "urn:ofdd-spike:site-isolated-west"
     tables_b = rb_sync.snapshot_tables(tables)
-    for row in tables_b.equipment:
-        row["site_id"] = site_b
-    for row in tables_b.point_bindings:
-        row["site_id"] = site_b
-    for row in tables_b.validation_status:
-        row["site_id"] = site_b
-    for row in tables_b.topology_edges:
-        row["site_id"] = site_b
+    rb_sync.rekey_site(tables_b, site_b)
 
     con = duckdb.connect()
     rb_sync.apply_portable_ddl_migrate(con)

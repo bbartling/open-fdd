@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from open_fdd.rdf_bindings.subject import derive_equipment_id
+
 S223_NS = "http://data.ashrae.org/standard223#"
 PH = "https://project-haystack.org/def/ph/4.0.0#"
 PHIOT = "https://project-haystack.org/def/phIoT/4.0.0#"
@@ -42,7 +44,7 @@ def collect_equipment_rows(
             {
                 "site_id": site_id,
                 "equipment_uri": focus,
-                "equipment_id": focus,
+                "equipment_id": derive_equipment_id(site_id, focus),
                 "equipment_class": equipment_class_from_model(model_path, focus),
                 "label": labels.get(focus),
                 "model_hash": model_hash,
