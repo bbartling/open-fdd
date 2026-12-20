@@ -149,7 +149,7 @@ Fault rules use `Policy.abs_tol_h` on assessed hours. Metric notebooks compare S
 | --- | --- |
 | Zone °C (`avg_zone_temp`, `min`, `max`) | abs Δ ≤ max(1e-9 °C, 1e-12 × max(abs(a), abs(b))) |
 | `comfort_pct` | ±0.08 pp |
-| `fault_hours` (utility / elapsed) | ±0.09 h |
+| `fault_hours` (utility / elapsed) | abs Δ ≤ max(0.09 h, 1e-4 × max(1, abs(a), abs(b))) |
 | `fan_runtime_hours` | legacy notebook relative: abs Δ ≤ 1e-4 × max(1, abs(a), abs(b)) h |
 
 Bands cover FP noise in aggregates, not equipment sets, `NOT_ASSESSED*` vs `PASS`, missing rows, or timestamps.

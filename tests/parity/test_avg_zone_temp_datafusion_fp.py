@@ -100,6 +100,7 @@ def test_avg_zone_temp_datafusion_run_to_run_stable(profile, equips, days, dataf
     from open_fdd.parity.datafusion_adapter import DataFusionAdapter
 
     ds = generate(0, equips, days, profile)
+    expected = {str(e["equipment_id"]) for e in ds.equipment}
     runs: list[dict[str, dict]] = []
     for _ in range(25):
         ad = DataFusionAdapter()
@@ -107,7 +108,10 @@ def test_avg_zone_temp_datafusion_run_to_run_stable(profile, equips, days, dataf
         raw = ad.run([RULE])[RULE]
         assert ad.stats.get("errors") == {}, ad.stats.get("errors")
         mapped = _by_equip(raw)
-        assert mapped, "DataFusion returned no equipment rows"
+        assert set(mapped) == expected, (set(mapped) ^ expected)
+        assert any(r.get("avg_zone_temp") is not None for r in mapped.values()), (
+            "no assessed zone temperatures"
+        )
         runs.append(mapped)
         ad.close()
     base = runs[0]
