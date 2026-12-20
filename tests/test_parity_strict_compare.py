@@ -235,7 +235,9 @@ def test_native_timescale_threshold_tie_cannot_mask_denominator_failure():
     ref = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT", "active_samples": 96, "active_hours": 8.0}}}
     ref_v = compare(sql, ref, Policy())
     assert ref_v.ok
-    for field, value in (("active_hours", None), ("active_hours", float("nan")), ("covered_hours", -100.0)):
+    for field, value in (("active_hours", None), ("active_hours", float("nan")),
+                         ("covered_hours", -100.0), ("covered_hours", None), ("covered_hours", 0),
+                         ("covered_hours", 1)):
         bad = copy.deepcopy(sql)
         bad["FC1"][0][field] = value
         ts_v = compare(bad, ref, Policy(known={"FC1": "tie"}, pins={"FC1": {"hours": 0.0, "tol": 0.01}}))
@@ -407,6 +409,25 @@ def test_codex_negative_covered_hours_fails_on_inject_fixture():
     assert not v.ok
     assert any("AHU-1" in line and "covered_hours" in line and "negative" in line
                for line in v.active_hours_mismatches)
+
+
+def test_codex_ahu2_covered_hours_must_cover_subsets_on_inject_fixture():
+    """output_gated_cov: fault_hours and active_hours are subsets of covered_hours. None/0/1 fail."""
+    sql, ref, policy, expected = _inject_fc1_duckdb()
+    control = compare(sql, ref, policy, expected_identities=expected)
+    assert control.ok, control.to_dict()
+    ahu2 = next(r for r in sql["FC1"] if r["equipment_id"] == "AHU-2")
+    assert float(ahu2["fault_hours"]) > 1
+    assert float(ahu2["active_hours"]) > 1
+    assert float(ahu2["covered_hours"]) > float(ahu2["active_hours"])
+    for blank in (None, 0, 1):
+        mutated = copy.deepcopy(sql)
+        next(r for r in mutated["FC1"] if r["equipment_id"] == "AHU-2")["covered_hours"] = blank
+        v = compare(mutated, ref, policy, expected_identities=expected)
+        assert not v.ok, blank
+        assert v.active_hours_mismatches, blank
+        assert any("AHU-2" in line and "covered_hours" in line for line in v.active_hours_mismatches), (
+            blank, v.active_hours_mismatches)
 
 
 def test_codex_ghost_unconfirmed_timeline_fails():

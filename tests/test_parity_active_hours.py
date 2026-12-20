@@ -53,6 +53,15 @@ def test_negative_covered_hours_fails():
     assert any("covered_hours" in line and "negative" in line for line in v.active_hours_mismatches)
 
 
+def test_null_or_short_covered_hours_fails_when_subsets_exceed_it():
+    """Assessed non-UTIL rows that carry covered_hours need finite coverage that contains the subsets."""
+    for blank in (None, 0, 1):
+        rows = {"R": [{"equipment_id": "E", "fault_hours": 2.0, "covered_hours": blank, "active_hours": 42.0}]}
+        v = compare(rows, REF_HOURS, Policy())
+        assert not v.ok, blank
+        assert any("covered_hours" in line for line in v.active_hours_mismatches), (blank, v.active_hours_mismatches)
+
+
 def test_a_pandas_skip_is_not_compared():
     skipped = {"R": {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES", "active_samples": 0}}}
     rows = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 42.0, "active_hours": 42.0, "fault_pct": 0.0}]}

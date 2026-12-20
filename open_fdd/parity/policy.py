@@ -48,6 +48,11 @@ def _hours_problem(value) -> str | None:
         return "negative"
     return None
 
+
+def _nullable_covered_hours(rule: str) -> bool:
+    """UTIL-* metrics emit NULL ``covered_hours``; ``output_gated_cov`` rules do not."""
+    return str(rule).startswith("UTIL-")
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Scopes of an entry in parity_known_differences.json.
@@ -751,8 +756,9 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
             # Assessed catalog denominators must be finite and non-negative before subtracting.
             # #2124 skip/unassessed hours already returned above; this path is pandas-assessed.
             # ``active_hours`` is required only when pandas has a denominator to compare.
-            # ``covered_hours`` is checked only when SQL supplies a value: null coverage on
-            # UTIL-* metrics is legitimate, negative coverage is not.
+            # ``covered_hours`` is required finite on assessed rows that carry the contract
+            # field, except UTIL-* which may emit NULL. ``fault_hours`` and ``active_hours``
+            # are subsets of the same held-seconds total (output_gated_cov.sql).
             cols = rule_output_columns(rule)
             declared = None if cols is None else set(cols)
             pandas_has_active = ref.get("active_samples") is not None or ref.get("active_hours") is not None
@@ -769,10 +775,26 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     if abs(sa - pa) > policy.active_tol_h:
                         active_mismatches.append(
                             f"{rule}/{equip}: SQL active_hours {sa:.2f} h vs pandas active {pa:.2f} h")
-            if pandas_assessed(ref_status) and "covered_hours" in row and row.get("covered_hours") is not None:
-                why = _hours_problem(row.get("covered_hours"))
-                if why:
-                    active_mismatches.append(f"{rule}/{equip}: SQL covered_hours {why}")
+            declares_covered = declared is None or "covered_hours" in declared
+            if pandas_assessed(ref_status) and declares_covered and "covered_hours" in row:
+                if _nullable_covered_hours(rule) and row.get("covered_hours") is None:
+                    pass
+                else:
+                    why = _hours_problem(row.get("covered_hours"))
+                    if why:
+                        active_mismatches.append(f"{rule}/{equip}: SQL covered_hours {why}")
+                    else:
+                        cov = float(row["covered_hours"])
+                        fh = float(row["fault_hours"])
+                        if fh > cov + policy.abs_tol_h:
+                            active_mismatches.append(
+                                f"{rule}/{equip}: SQL fault_hours {fh:.2f} h exceeds covered_hours {cov:.2f} h")
+                        ah = row.get("active_hours")
+                        if ah is not None and _hours_problem(ah) is None:
+                            sa = float(ah)
+                            if sa > cov + policy.abs_tol_h:
+                                active_mismatches.append(
+                                    f"{rule}/{equip}: SQL active_hours {sa:.2f} h exceeds covered_hours {cov:.2f} h")
             if "sensor_fault_hours" in row:
                 item["sql_sensor_fault_hours"] = row["sensor_fault_hours"]
                 item["pandas_sensor_fault_hours"] = ref.get("pandas_sensor_fault_hours") or {}
