@@ -40,6 +40,16 @@
       "catalog_rule_id": "CHW-1"
     },
     {
+      "computation_id": "SV-RANGE",
+      "shape_table": "",
+      "shape_uri": "https://open-fdd.org/shapes/5.2#SvRangeSensorShape",
+      "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
+      "catalog_rule_id": "SV-RANGE",
+      "subject_grain": "sensor",
+      "sensor_roles": ["discharge_air_temperature"],
+      "sensor_scope_local_ids": ["ahu-sv-twin"]
+    },
+    {
       "computation_id": "economizer_metrics",
       "shape_table": "ofdd-shape:EconomizerMetricsShape",
       "shape_uri": "https://open-fdd.org/shapes/5.2#EconomizerMetricsShape",

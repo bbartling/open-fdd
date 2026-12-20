@@ -12,7 +12,11 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings import reason_codes as rc
+from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
 from open_fdd.rdf_bindings.rdf_model import collect_equipment_rows
+from open_fdd.rdf_bindings.subject import derive_subject_id
+from open_fdd.rdf_bindings.topology import normalize_topology_medium
+from open_fdd.rdf_bindings.units import point_unit_map, resolve_unit_for_role
 
 SYNC_ENGINE = "shifty_result_database"
 
@@ -30,6 +34,9 @@ class ComputationPilot:
     equipment_class: str
     catalog_rule_id: str | None = None
     catalog_analytics: bool = False
+    subject_grain: str = "equipment"
+    sensor_roles: tuple[str, ...] = ()
+    sensor_scope_local_ids: tuple[str, ...] = ()
 
 
 @dataclass
@@ -45,6 +52,7 @@ class PilotManifest:
 class IngestTables:
     equipment: list[dict[str, Any]] = field(default_factory=list)
     point_bindings: list[dict[str, Any]] = field(default_factory=list)
+    subject_map: list[dict[str, Any]] = field(default_factory=list)
     topology_edges: list[dict[str, Any]] = field(default_factory=list)
     design_params: list[dict[str, Any]] = field(default_factory=list)
     validation_status: list[dict[str, Any]] = field(default_factory=list)
@@ -75,6 +83,9 @@ def load_pilot_manifest(path: Path | None = None) -> PilotManifest:
             comp["equipment_class"],
             comp.get("catalog_rule_id"),
             bool(comp.get("catalog_analytics")),
+            comp.get("subject_grain", "equipment"),
+            tuple(comp.get("sensor_roles") or ()),
+            tuple(comp.get("sensor_scope_local_ids") or ()),
         )
         for comp in raw["computations"]
     ]
@@ -215,11 +226,286 @@ def _extract_topology(model_path: Path, site_id: str, model_hash: str) -> list[d
                 "upstream_uri": sm.normalize_iri(str(upstream)),
                 "downstream_uri": sm.normalize_iri(str(downstream)),
                 "relation": "feeds",
-                "medium": "air",
+                "medium": normalize_topology_medium("air"),
                 "hop_source": "brick_feeds",
             }
         )
     return rows
+
+
+def _append_subject_map(
+    tables: IngestTables,
+    *,
+    site_id: str,
+    subject_id: str,
+    external_ref_id: str,
+    point_uri: str | None,
+    synced: datetime,
+) -> None:
+    if subject_id == EQUIPMENT_SUBJECT_SENTINEL or not external_ref_id:
+        return
+    key = (site_id, subject_id)
+    seen = {(r["site_id"], r["subject_id"]) for r in tables.subject_map}
+    if key in seen:
+        return
+    tables.subject_map.append(
+        {
+            "site_id": site_id,
+            "subject_id": subject_id,
+            "external_ref_id": external_ref_id,
+            "point_key": None,
+            "point_uri": point_uri,
+            "first_seen_at": synced,
+            "bound_at": None,
+        }
+    )
+
+
+def _role_points_on_equipment(model_path: Path, equipment_uri: str, role: str) -> list[tuple[str, str]]:
+    """Return (point_uri, external_ref_id) pairs for ``role`` on one equipment focus."""
+    from rdflib import Graph, Literal, URIRef
+
+    OFDD_ROLE = URIRef("urn:ofdd-spike:ofddRole")  # NF export overlay on generic pilot graphs
+    ref = "https://brickschema.org/schema/Brick/ref#"
+    g = Graph().parse(model_path, format="turtle")
+    equip = URIRef(equipment_uri)
+    out: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for point in g.subjects(None, None):
+        if not isinstance(point, URIRef):
+            continue
+        equip_ref = g.value(point, URIRef("https://project-haystack.org/def/phIoT/4.0.0#equipRef"))
+        if equip_ref != equip:
+            continue
+        role_lit = g.value(point, OFDD_ROLE)
+        if role_lit is None or str(role_lit) != role:
+            continue
+        piri = sm.normalize_iri(str(point))
+        for ref_node in g.objects(point, URIRef(f"{ref}hasExternalReference")):
+            for tid in g.objects(ref_node, URIRef(f"{ref}hasTimeseriesId")):
+                if isinstance(tid, Literal):
+                    key = (piri, str(tid))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    out.append(key)
+    return out
+
+
+def _ahu_equipment_iris(model_path: Path) -> list[str]:
+    from rdflib import Graph, URIRef
+
+    ph = "https://project-haystack.org/def/ph/4.0.0#"
+    phiot = "https://project-haystack.org/def/phIoT/4.0.0#"
+    g = Graph().parse(model_path, format="turtle")
+    tags = {URIRef(f"{phiot}equip"), URIRef(f"{phiot}ahu")}
+    out: list[str] = []
+    seen: set[str] = set()
+    for equip in g.subjects(None, None):
+        if not isinstance(equip, URIRef):
+            continue
+        etags = {o for o in g.objects(equip, URIRef(f"{ph}hasTag")) if isinstance(o, URIRef)}
+        if tags <= etags:
+            iri = sm.normalize_iri(str(equip))
+            if iri in seen:
+                continue
+            seen.add(iri)
+            out.append(iri)
+    return out
+
+
+def _ingest_sensor_grain_computation(
+    tables: IngestTables,
+    comp: ComputationPilot,
+    *,
+    site_id: str,
+    model_path: Path,
+    ts_map: Mapping[str, str],
+    unit_by_point: Mapping[str, str],
+    labels: Mapping[str, str],
+    model_hash: str,
+    synced: datetime,
+    equipment_focuses: set[str],
+    shape_version: str,
+) -> None:
+    if not comp.sensor_scope_local_ids:
+        return
+    allowed = {sm.equip_focus_iri(lid) for lid in comp.sensor_scope_local_ids}
+    for focus in _ahu_equipment_iris(model_path):
+        if focus not in allowed:
+            continue
+        equipment_focuses.add(focus)
+        for role in comp.sensor_roles:
+            points = _role_points_on_equipment(model_path, focus, role)
+            if not points:
+                continue
+            if len(points) > 1 and comp.computation_id == "SV-RANGE":
+                # Repeated sensor slots: one binding + validation row per subject (#2118 §4.4).
+                for point_uri, ext in points:
+                    subject_id = derive_subject_id(site_id, ext)
+                    tgt = target_si_unit(role)
+                    unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
+                    eligible = unit_ev.valid
+                    tables.point_bindings.append(
+                        _binding_row(
+                            site_id,
+                            focus,
+                            comp,
+                            role,
+                            subject_id,
+                            point_uri,
+                            ext,
+                            True,
+                            unit_ev,
+                            value_count=1,
+                        )
+                    )
+                    _append_subject_map(
+                        tables,
+                        site_id=site_id,
+                        subject_id=subject_id,
+                        external_ref_id=ext,
+                        point_uri=point_uri,
+                        synced=synced,
+                    )
+                    tables.validation_status.append(
+                        _validation_row(
+                            site_id,
+                            focus,
+                            comp,
+                            subject_id,
+                            model_hash,
+                            synced,
+                            shape_version,
+                            conforms=eligible,
+                            reason_code=None if eligible else unit_ev.reason_code,
+                            missing_roles="[]",
+                        )
+                    )
+                continue
+            if len(points) == 1:
+                point_uri, ext = points[0]
+                subject_id = derive_subject_id(site_id, ext)
+            elif not points:
+                subject_id = EQUIPMENT_SUBJECT_SENTINEL
+                point_uri, ext = None, None
+            else:
+                tables.validation_status.append(
+                    _validation_row(
+                        site_id,
+                        focus,
+                        comp,
+                        EQUIPMENT_SUBJECT_SENTINEL,
+                        model_hash,
+                        synced,
+                        shape_version,
+                        conforms=False,
+                        reason_code=rc.AMBIGUOUS_ROLE_BINDING,
+                        missing_roles="[]",
+                    )
+                )
+                continue
+            tgt = target_si_unit(role)
+            unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
+            eligible = bool(points) and unit_ev.valid
+            tables.point_bindings.append(
+                _binding_row(
+                    site_id,
+                    focus,
+                    comp,
+                    role,
+                    subject_id,
+                    point_uri,
+                    ext,
+                    True,
+                    unit_ev,
+                    value_count=len(points),
+                )
+            )
+            _append_subject_map(
+                tables,
+                site_id=site_id,
+                subject_id=subject_id,
+                external_ref_id=ext or "",
+                point_uri=point_uri,
+                synced=synced,
+            )
+            tables.validation_status.append(
+                _validation_row(
+                    site_id,
+                    focus,
+                    comp,
+                    subject_id,
+                    model_hash,
+                    synced,
+                    shape_version,
+                    conforms=eligible,
+                    reason_code=None if eligible else (unit_ev.reason_code or rc.MISSING_REQUIRED_ROLE),
+                    missing_roles="[]" if points else json.dumps([role]),
+                )
+            )
+
+
+def _binding_row(
+    site_id: str,
+    focus_iri: str,
+    comp: ComputationPilot,
+    role: str,
+    subject_id: str,
+    point_uri: str | None,
+    ext: str | None,
+    is_required: bool,
+    unit_ev,
+    *,
+    value_count: int,
+) -> dict[str, Any]:
+    return {
+        "site_id": site_id,
+        "equipment_uri": focus_iri,
+        "computation_id": comp.computation_id,
+        "role": role,
+        "subject_id": subject_id,
+        "is_required": is_required,
+        "point_uri": point_uri,
+        "external_ref_id": ext,
+        "binding_scope": "own" if point_uri else "unbound",
+        "source_unit_uri": unit_ev.source_unit_uri,
+        "target_si_unit": unit_ev.target_si_unit,
+        "si_scale": unit_ev.si_scale,
+        "si_offset": unit_ev.si_offset,
+        "value_count": value_count,
+    }
+
+
+def _validation_row(
+    site_id: str,
+    focus_iri: str,
+    comp: ComputationPilot,
+    subject_id: str,
+    model_hash: str,
+    synced: datetime,
+    shape_version: str,
+    *,
+    conforms: bool,
+    reason_code: str | None,
+    missing_roles: str,
+) -> dict[str, Any]:
+    assessment = rc.ASSESSMENT_ELIGIBLE if conforms else rc.ASSESSMENT_NOT_ASSESSED
+    return {
+        "site_id": site_id,
+        "equipment_uri": focus_iri,
+        "computation_id": comp.computation_id,
+        "subject_id": subject_id,
+        "shape_uri": comp.shape_uri,
+        "shape_version": shape_version,
+        "conforms": conforms,
+        "assessment_status": assessment,
+        "reason_code": reason_code,
+        "missing_roles": missing_roles,
+        "diagnostic_detail": f"sync_engine={SYNC_ENGINE}",
+        "model_hash": model_hash,
+        "validated_at": synced,
+    }
 
 
 def _reason_for_focus(
@@ -259,12 +545,28 @@ def ingest_from_shifty(
     model_hash = closure_model_hash(manifest.model_files, manifest.shape_files)
     synced = datetime.now(timezone.utc)
     labels = _equipment_label_map(model_path)
+    unit_by_point = point_unit_map(model_path)
 
     tables = IngestTables(model_hash=model_hash, synced_at=synced)
     tables.topology_edges = _extract_topology(model_path, site, model_hash)
 
     equipment_focuses: set[str] = set()
     for comp in manifest.computations:
+        if comp.subject_grain == "sensor":
+            _ingest_sensor_grain_computation(
+                tables,
+                comp,
+                site_id=site,
+                model_path=model_path,
+                ts_map=ts_map,
+                unit_by_point=unit_by_point,
+                labels=labels,
+                model_hash=model_hash,
+                synced=synced,
+                equipment_focuses=equipment_focuses,
+                shape_version=manifest.shape_pack_version,
+            )
+            continue
         table = comp.shape_table
         required = required_roles_for_computation(comp)
         optional = optional_roles_for_computation(comp)
@@ -290,20 +592,18 @@ def ingest_from_shifty(
                 conn, table, focus_iri, conforms, required, miss_fields
             )
             tables.validation_status.append(
-                {
-                    "site_id": site,
-                    "equipment_uri": focus_iri,
-                    "computation_id": comp.computation_id,
-                    "shape_uri": comp.shape_uri,
-                    "shape_version": manifest.shape_pack_version,
-                    "conforms": conforms,
-                    "assessment_status": assessment,
-                    "reason_code": reason_code,
-                    "missing_roles": json.dumps(sorted(miss_fields & set(required))),
-                    "diagnostic_detail": f"sync_engine={SYNC_ENGINE}",
-                    "model_hash": model_hash,
-                    "validated_at": synced,
-                }
+                _validation_row(
+                    site,
+                    focus_iri,
+                    comp,
+                    EQUIPMENT_SUBJECT_SENTINEL,
+                    model_hash,
+                    synced,
+                    manifest.shape_pack_version,
+                    conforms=conforms,
+                    reason_code=reason_code,
+                    missing_roles=json.dumps(sorted(miss_fields & set(required))),
+                )
             )
             for role in slot_roles:
                 point_uri = (raw_points.get(focus_iri) or {}).get(role)
@@ -311,22 +611,32 @@ def ingest_from_shifty(
                 value_count = ambig_counts.get((focus_iri, role), 0)
                 if value_count == 0 and point_uri:
                     value_count = 1
+                tgt = target_si_unit(role)
+                unit_ev = resolve_unit_for_role(
+                    point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point
+                )
+                if ext:
+                    _append_subject_map(
+                        tables,
+                        site_id=site,
+                        subject_id=derive_subject_id(site, ext),
+                        external_ref_id=ext,
+                        point_uri=point_uri,
+                        synced=synced,
+                    )
                 tables.point_bindings.append(
-                    {
-                        "site_id": site,
-                        "equipment_uri": focus_iri,
-                        "computation_id": comp.computation_id,
-                        "role": role,
-                        "is_required": role in required,
-                        "point_uri": point_uri,
-                        "external_ref_id": ext,
-                        "binding_scope": "own" if point_uri else "unbound",
-                        "source_unit_uri": None,
-                        "target_si_unit": target_si_unit(role),
-                        "si_scale": 1.0,
-                        "si_offset": 0.0,
-                        "value_count": value_count,
-                    }
+                    _binding_row(
+                        site,
+                        focus_iri,
+                        comp,
+                        role,
+                        EQUIPMENT_SUBJECT_SENTINEL,
+                        point_uri,
+                        ext,
+                        role in required,
+                        unit_ev,
+                        value_count=value_count,
+                    )
                 )
     tables.equipment = collect_equipment_rows(
         model_path,
@@ -363,6 +673,7 @@ def write_tables_to_duckdb(con, tables: IngestTables) -> None:
     apply_portable_ddl(con)
     _insert_rows(con, "fdd.rdf_equipment", tables.equipment)
     _insert_rows(con, "fdd.rdf_point_bindings", tables.point_bindings)
+    _insert_rows(con, "fdd.binding_subject_map", tables.subject_map)
     _insert_rows(con, "fdd.rdf_topology_edges", tables.topology_edges)
     _insert_rows(con, "fdd.rdf_design_params", tables.design_params)
     _insert_rows(con, "fdd.rdf_validation_status", tables.validation_status)

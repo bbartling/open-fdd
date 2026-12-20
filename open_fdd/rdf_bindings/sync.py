@@ -8,6 +8,7 @@ from open_fdd.rdf_bindings.ingest import IngestTables, apply_portable_ddl, _inse
 _RDF_SITE_TABLES = (
     "fdd.rdf_validation_status",
     "fdd.rdf_point_bindings",
+    "fdd.binding_subject_map",
     "fdd.rdf_topology_edges",
     "fdd.rdf_design_params",
     "fdd.rdf_equipment",
@@ -35,6 +36,7 @@ def atomic_sync_site(con, tables: IngestTables, site_id: str) -> None:
         _delete_site_rows(con, site_id)
         _insert_rows(con, "fdd.rdf_equipment", [r for r in tables.equipment if r["site_id"] == site_id])
         _insert_rows(con, "fdd.rdf_point_bindings", [r for r in tables.point_bindings if r["site_id"] == site_id])
+        _insert_rows(con, "fdd.binding_subject_map", [r for r in tables.subject_map if r["site_id"] == site_id])
         _insert_rows(con, "fdd.rdf_topology_edges", [r for r in tables.topology_edges if r["site_id"] == site_id])
         _insert_rows(con, "fdd.rdf_design_params", [r for r in tables.design_params if r["site_id"] == site_id])
         _insert_rows(

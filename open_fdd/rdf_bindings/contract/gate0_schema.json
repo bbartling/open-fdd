@@ -1,7 +1,11 @@
 {
-  "_doc": "Gate 0 RDF-to-SQL binding contract (#2118). Portable types for DuckDB, PostgreSQL/TimescaleDB, and DataFusion. Target integration: core_version 6 fdd.* tables.",
-  "contract_version": "5.2.0-gate0.1",
+  "_doc": "Gate 0 RDF-to-SQL binding contract (#2118 v2). Portable types for DuckDB, PostgreSQL/TimescaleDB, and DataFusion.",
+  "contract_version": "5.2.0-gate0.2",
   "core_version_target": 6,
+  "shared_constants": {
+    "topology_medium_unspecified": "unspecified",
+    "equipment_subject_sentinel": ""
+  },
   "namespaces": {
     "ofdd": "https://open-fdd.org/ns/5.2#",
     "ofdd-shape": "https://open-fdd.org/shapes/5.2#"
@@ -21,12 +25,13 @@
       }
     },
     "fdd.rdf_point_bindings": {
-      "primary_key": ["site_id", "equipment_uri", "computation_id", "role"],
+      "primary_key": ["site_id", "equipment_uri", "computation_id", "role", "subject_id"],
       "columns": {
         "site_id": "TEXT NOT NULL",
         "equipment_uri": "TEXT NOT NULL",
         "computation_id": "TEXT NOT NULL",
         "role": "TEXT NOT NULL",
+        "subject_id": "TEXT NOT NULL",
         "is_required": "BOOLEAN NOT NULL",
         "point_uri": "TEXT",
         "external_ref_id": "TEXT",
@@ -38,6 +43,19 @@
         "value_count": "INTEGER NOT NULL DEFAULT 0"
       }
     },
+    "fdd.binding_subject_map": {
+      "primary_key": ["site_id", "subject_id"],
+      "unique": [["site_id", "external_ref_id"]],
+      "columns": {
+        "site_id": "TEXT NOT NULL",
+        "subject_id": "TEXT NOT NULL",
+        "external_ref_id": "TEXT NOT NULL",
+        "point_key": "TEXT",
+        "point_uri": "TEXT",
+        "first_seen_at": "TIMESTAMPTZ NOT NULL",
+        "bound_at": "TIMESTAMPTZ"
+      }
+    },
     "fdd.rdf_topology_edges": {
       "primary_key": ["site_id", "upstream_uri", "downstream_uri", "relation", "medium"],
       "columns": {
@@ -45,7 +63,7 @@
         "upstream_uri": "TEXT NOT NULL",
         "downstream_uri": "TEXT NOT NULL",
         "relation": "TEXT NOT NULL",
-        "medium": "TEXT",
+        "medium": "TEXT NOT NULL",
         "hop_source": "TEXT NOT NULL"
       }
     },
@@ -63,11 +81,12 @@
       }
     },
     "fdd.rdf_validation_status": {
-      "primary_key": ["site_id", "equipment_uri", "computation_id"],
+      "primary_key": ["site_id", "equipment_uri", "computation_id", "subject_id"],
       "columns": {
         "site_id": "TEXT NOT NULL",
         "equipment_uri": "TEXT NOT NULL",
         "computation_id": "TEXT NOT NULL",
+        "subject_id": "TEXT NOT NULL",
         "shape_uri": "TEXT NOT NULL",
         "shape_version": "TEXT NOT NULL",
         "conforms": "BOOLEAN NOT NULL",

@@ -15,7 +15,7 @@ Gate 0 shared contract ([#2118](https://github.com/bbartling/open-fdd/issues/211
 |------|------|
 | `contract/gate0_schema.json` | Machine-readable column contract |
 | `contract/rdf_tables_portable.sql` | Isolated DDL (not merged into `core.sql` until `core_version` 6) |
-| `pilot/manifest.json` | Shape-pack registry for five pilot computations |
+| `pilot/manifest.json` | Shape-pack registry for six pilot computations |
 | `ingest.py` | `RDF → pyshifty → fdd.rdf_*` sync-time ingest |
 | `sync.py` | Atomic per-site replace, rollback snapshot, validators |
 
