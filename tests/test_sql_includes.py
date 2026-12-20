@@ -103,10 +103,11 @@ def test_sql_include_scan_does_not_treat_dollar_inside_identifier_as_literal(tmp
     (tmp_path / "inner.sql").write_text("SELECT 42\n", encoding="utf-8")
     out = render_rule._expand_includes(probe, "probe.sql")
     assert "SELECT 42" in out
-    assert list(scan.structural_include_markers("SELECT $body$ {{> ghost}} $body$ {{> inner}}")) == []
-    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
-    (tmp_path / "inner.sql").write_text("SELECT 99\n", encoding="utf-8")
+    assert list(scan.structural_include_markers("SELECT $body$ {{> ghost}} $body$")) == []
     lit = "SELECT $body$ {{> ghost}} $body$, {{> inner}}"
+    markers = list(scan.structural_include_markers(lit))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    (tmp_path / "inner.sql").write_text("SELECT 99\n", encoding="utf-8")
     assert "SELECT 99" in render_rule._expand_includes(lit, "probe.sql")
 
 
