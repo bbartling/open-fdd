@@ -7,7 +7,9 @@ Haystack role) stay legitimate.
 """
 from __future__ import annotations
 
+import copy
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -228,6 +230,21 @@ def test_analytics_compare_frames_fails_on_adversarial_rows(mutation):
     assert bad, (mutation, bad)
 
 
+def test_native_timescale_threshold_tie_cannot_mask_denominator_failure():
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8.0, "active_hours": 8.0}]}
+    ref = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT", "active_samples": 96, "active_hours": 8.0}}}
+    ref_v = compare(sql, ref, Policy())
+    assert ref_v.ok
+    for field, value in (("active_hours", None), ("active_hours", float("nan")), ("covered_hours", -100.0)):
+        bad = copy.deepcopy(sql)
+        bad["FC1"][0][field] = value
+        ts_v = compare(bad, ref, Policy(known={"FC1": "tie"}, pins={"FC1": {"hours": 0.0, "tol": 0.01}}))
+        assert not ts_v.ok and ts_v.active_hours_mismatches, (field, value)
+        ok, gate = native_timescale_pandas_ok(ref_v, ts_v, ["FC1: threshold tie"])
+        assert ok is False
+        assert gate["structural_failures"]
+
+
 def test_native_timescale_threshold_tie_cannot_mask_structural_failure():
     ref_v = compare(MATCHING, REF, Policy())
     ts_v = compare(CONFLICTING, REF, Policy())
@@ -275,6 +292,26 @@ def test_mutated_timeline_fails_compare_and_release_helper():
     assert bad, bad
 
 
+def test_synthetic_null_active_hours_and_negative_coverage_fail():
+    """Catalog FC1 denominators: missing/nonfinite active_hours and negative coverage fail before subtract."""
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8.0, "active_hours": 8.0}]}
+    ref = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT", "active_samples": 96, "active_hours": 8.0}}}
+    assert compare(sql, ref, Policy()).ok
+    for blank in (None, float("nan"), math.inf):
+        bad = copy.deepcopy(sql)
+        bad["FC1"][0]["active_hours"] = blank
+        v = compare(bad, ref, Policy())
+        assert not v.ok and v.active_hours_mismatches
+    neg = copy.deepcopy(sql)
+    neg["FC1"][0]["covered_hours"] = -100.0
+    v_neg = compare(neg, ref, Policy())
+    assert not v_neg.ok
+    assert any("covered_hours" in line and "negative" in line for line in v_neg.active_hours_mismatches)
+    skip = {"FC1": [{"equipment_id": "AHU-4", "fault_hours": None, "covered_hours": 0.0}]}
+    skip_ref = {"FC1": {"AHU-4": {"pandas": None, "status": "SKIPPED_NO_RUN_PROOF"}}}
+    assert compare(skip, skip_ref, Policy()).ok
+
+
 def test_catalog_skip_row_absence_fails_strict_not_no_run_proof_agreement():
     """FC1 skip contract is a physical NULL-hours row. Dropping it is not SKIPPED agreement."""
     sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0}]}
@@ -297,8 +334,8 @@ def test_catalog_skip_row_absence_fails_strict_not_no_run_proof_agreement():
     assert compat.no_run_proof == {"FC1": ["AHU-4"]}
 
 
-def test_codex_drop_ahu4_skip_row_fails_on_inject_fixture():
-    """Real DuckDB inject 4x3: dropping AHU-4 (SKIPPED_NO_RUN_PROOF) must fail strict compare."""
+def _inject_fc1_duckdb():
+    """generate(0,4,3,'inject') DuckDB FC1 + pandas ref, same setup Codex used."""
     pytest.importorskip("duckdb")
     from adapters import DuckDBAdapter
     from open_fdd.parity import generate, reference
@@ -311,9 +348,15 @@ def test_codex_drop_ahu4_skip_row_fails_on_inject_fixture():
     finally:
         adapter.close()
     ref = reference(ds, rules=["FC1"])
-    assert ref["FC1"]["AHU-4"]["status"] == "SKIPPED_NO_RUN_PROOF"
     policy = Policy.default("inject", stress=True)
     expected = expected_identities_from_dataset(ds)
+    return sql, ref, policy, expected
+
+
+def test_codex_drop_ahu4_skip_row_fails_on_inject_fixture():
+    """Real DuckDB inject 4x3: dropping AHU-4 (SKIPPED_NO_RUN_PROOF) must fail strict compare."""
+    sql, ref, policy, expected = _inject_fc1_duckdb()
+    assert ref["FC1"]["AHU-4"]["status"] == "SKIPPED_NO_RUN_PROOF"
     control = compare(sql, ref, policy, expected_identities=expected)
     assert control.ok, control.to_dict()
     assert len(sql["FC1"]) == 4
@@ -324,6 +367,37 @@ def test_codex_drop_ahu4_skip_row_fails_on_inject_fixture():
     assert v.row_set_mismatches
     assert any("AHU-4" in line for line in v.missing_rows)
     assert "AHU-4" not in (v.no_run_proof.get("FC1") or [])
+
+
+def test_codex_null_or_nan_active_hours_fails_on_inject_fixture():
+    """Assessed FC1 with a declared active_hours field: None/NaN is not agreement with 56.75 h."""
+    sql, ref, policy, expected = _inject_fc1_duckdb()
+    control = compare(sql, ref, policy, expected_identities=expected)
+    assert control.ok, control.to_dict()
+    ahu1 = next(r for r in sql["FC1"] if r["equipment_id"] == "AHU-1")
+    assert ahu1.get("active_hours") is not None
+    mutated_999 = copy.deepcopy(sql)
+    next(r for r in mutated_999["FC1"] if r["equipment_id"] == "AHU-1")["active_hours"] = 999.0
+    v999 = compare(mutated_999, ref, policy, expected_identities=expected)
+    assert not v999.ok and v999.active_hours_mismatches
+    for blank in (None, float("nan")):
+        mutated = copy.deepcopy(sql)
+        next(r for r in mutated["FC1"] if r["equipment_id"] == "AHU-1")["active_hours"] = blank
+        v = compare(mutated, ref, policy, expected_identities=expected)
+        assert not v.ok, blank
+        assert v.active_hours_mismatches, blank
+        assert any("AHU-1" in line and "active_hours" in line for line in v.active_hours_mismatches)
+
+
+def test_codex_negative_covered_hours_fails_on_inject_fixture():
+    """Impossible negative coverage on assessed FC1 is a serialized denominator failure."""
+    sql, ref, policy, expected = _inject_fc1_duckdb()
+    mutated = copy.deepcopy(sql)
+    next(r for r in mutated["FC1"] if r["equipment_id"] == "AHU-1")["covered_hours"] = -100.0
+    v = compare(mutated, ref, policy, expected_identities=expected)
+    assert not v.ok
+    assert any("AHU-1" in line and "covered_hours" in line and "negative" in line
+               for line in v.active_hours_mismatches)
 
 
 def test_codex_ghost_unconfirmed_timeline_fails():

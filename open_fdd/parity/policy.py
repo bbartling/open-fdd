@@ -33,6 +33,21 @@ import math
 def _finite(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
+
+def _hours_problem(value) -> str | None:
+    """Reason a required hours denominator is unusable: missing, nonfinite, or negative."""
+    if value is None:
+        return "missing"
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return "nonfinite"
+    if not math.isfinite(x):
+        return "nonfinite"
+    if x < 0:
+        return "negative"
+    return None
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Scopes of an entry in parity_known_differences.json.
@@ -733,15 +748,30 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL assessed")
                     continue
             item = {"sql": float(row["fault_hours"]), "pandas": ref.get("pandas"), "status": ref.get("status")}
-            # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator).
-            # None/NaN active_hours and negative covered_hours are #2131 (strict comparator); do not fold them in here.
-            if row.get("active_hours") is not None and ref.get("active_samples") is not None and ref.get("pandas") is not None:
-                sa = float(row["active_hours"])
-                pa = (float(ref["active_hours"]) if ref.get("active_hours") is not None
-                      else float(ref["active_samples"]) * policy.poll_seconds / 3600.0)
-                item["sql_active_hours"], item["pandas_active_hours"] = sa, pa
-                if abs(sa - pa) > policy.active_tol_h:
-                    active_mismatches.append(f"{rule}/{equip}: SQL active_hours {sa:.2f} h vs pandas active {pa:.2f} h")
+            # Assessed catalog denominators must be finite and non-negative before subtracting.
+            # #2124 skip/unassessed hours already returned above; this path is pandas-assessed.
+            cols = rule_output_columns(rule)
+            declared = None if cols is None else set(cols)
+            pandas_has_active = ref.get("active_samples") is not None or ref.get("active_hours") is not None
+            check_active = (declared is None or "active_hours" in declared) and (
+                "active_hours" in row or pandas_has_active)
+            if pandas_assessed(ref_status) and check_active:
+                why = _hours_problem(row.get("active_hours"))
+                if why:
+                    active_mismatches.append(f"{rule}/{equip}: SQL active_hours {why}")
+                elif pandas_has_active and ref.get("pandas") is not None:
+                    sa = float(row["active_hours"])
+                    pa = (float(ref["active_hours"]) if ref.get("active_hours") is not None
+                          else float(ref["active_samples"]) * policy.poll_seconds / 3600.0)
+                    item["sql_active_hours"], item["pandas_active_hours"] = sa, pa
+                    if abs(sa - pa) > policy.active_tol_h:
+                        active_mismatches.append(
+                            f"{rule}/{equip}: SQL active_hours {sa:.2f} h vs pandas active {pa:.2f} h")
+            check_covered = (declared is None or "covered_hours" in declared) and "covered_hours" in row
+            if pandas_assessed(ref_status) and check_covered:
+                why = _hours_problem(row.get("covered_hours"))
+                if why:
+                    active_mismatches.append(f"{rule}/{equip}: SQL covered_hours {why}")
             if "sensor_fault_hours" in row:
                 item["sql_sensor_fault_hours"] = row["sensor_fault_hours"]
                 item["pandas_sensor_fault_hours"] = ref.get("pandas_sensor_fault_hours") or {}

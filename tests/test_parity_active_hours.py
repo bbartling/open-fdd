@@ -39,6 +39,20 @@ def test_within_tolerance_is_quiet():
     assert compare(_rows(42.5), REF_HOURS, Policy(active_tol_h=0.25)).active_hours_mismatches
 
 
+def test_missing_or_nonfinite_sql_active_hours_fails_when_pandas_has_a_denominator():
+    v_none = compare(_rows(None), REF_HOURS, Policy())
+    assert not v_none.ok and any("missing" in line for line in v_none.active_hours_mismatches)
+    v_nan = compare(_rows(float("nan")), REF_HOURS, Policy())
+    assert not v_nan.ok and any("nonfinite" in line for line in v_nan.active_hours_mismatches)
+
+
+def test_negative_covered_hours_fails():
+    rows = {"R": [{"equipment_id": "E", "fault_hours": 2.0, "covered_hours": -100.0, "active_hours": 42.0}]}
+    v = compare(rows, REF_HOURS, Policy())
+    assert not v.ok
+    assert any("covered_hours" in line and "negative" in line for line in v.active_hours_mismatches)
+
+
 def test_a_pandas_skip_is_not_compared():
     skipped = {"R": {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES", "active_samples": 0}}}
     rows = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 42.0, "active_hours": 42.0, "fault_pct": 0.0}]}
