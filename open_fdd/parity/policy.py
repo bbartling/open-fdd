@@ -289,9 +289,17 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     agreed.setdefault(rule, []).append(equip)
                 continue
             if not pandas_assessed(ref_status):
-                per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
-                proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL assessed")
-                continue
+                hours = float(row["fault_hours"])
+                covered = row.get("covered_hours")
+                sql_looks_assessed = hours > policy.abs_tol_h or (
+                    covered is not None and float(covered) > 0
+                )
+                # Metrics use NOT_ASSESSED*: SQL 0.0 is a measured zero, not a skip.
+                # SKIPPED* with SQL 0 and no coverage is the legacy skip encoding (not a covered PASS).
+                if ref_status.startswith("NOT_ASSESSED") or sql_looks_assessed:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL assessed")
+                    continue
             item = {"sql": float(row["fault_hours"]), "pandas": ref.get("pandas"), "status": ref.get("status")}
             # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator)
             if row.get("active_hours") is not None and ref.get("active_samples") is not None and ref.get("pandas") is not None:
