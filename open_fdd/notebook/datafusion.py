@@ -28,6 +28,10 @@ def fault_hours_agree(sql_rows: list[dict] | None, df_rows: list[dict] | None, *
         return True, None
     a = sql_fault_hours(sql_rows)
     b = sql_fault_hours(df_rows)
+    if set(a) != set(b):
+        missing = sorted(set(a) - set(b))
+        extra = sorted(set(b) - set(a))
+        return False, f"row keys differ: missing {missing or '-'} extra {extra or '-'}"
     keys = sorted(set(a) | set(b))
     for k in keys:
         p, q = a.get(k), b.get(k)
