@@ -10,6 +10,7 @@ from open_fdd.parity import Policy, compare, generate, reference
 from open_fdd.runtime.datafusion.benchmark import run_benchmark, write_report
 from open_fdd.runtime.datafusion.contract import PILOT_RULE_IDS, RUNTIME_CONTRACT_VERSION
 from open_fdd.runtime.datafusion.engine import DataFusionFddRuntime
+from open_fdd.runtime.datafusion.determinism import DEFAULT_REPEAT_RULE_IDS, repeated_run_report
 from open_fdd.runtime.datafusion.workloads import DEFAULT_BENCH_WORKLOADS, WORKLOADS
 
 
@@ -54,6 +55,19 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--rules", help=f"Comma-separated rule ids (default pilot: {','.join(PILOT_RULE_IDS)})")
     run.add_argument("--compare-pandas", action="store_true", help="Compare against the pandas oracle")
     run.add_argument("--json", action="store_true")
+
+    repeat = sub.add_parser(
+        "repeat",
+        help="Repeated-run numerical drift on synthetic data (Track B FP stability)",
+    )
+    repeat.add_argument("--size", type=_parse_size, default=_parse_size("8x7@basic"))
+    repeat.add_argument("--seed", type=int, default=0)
+    repeat.add_argument("--repeats", type=int, default=5)
+    repeat.add_argument(
+        "--rules",
+        help=f"Comma-separated rules (default: {','.join(DEFAULT_REPEAT_RULE_IDS)})",
+    )
+    repeat.add_argument("--json", action="store_true")
 
     return ap
 
@@ -128,6 +142,18 @@ def main(argv: list[str] | None = None) -> int:
             for rid in rule_ids:
                 print(f"{rid}: {len(rows.get(rid, []))} rows")
         return 0
+
+    if args.cmd == "repeat":
+        equips, days, profile = args.size
+        rule_text = args.rules or ",".join(DEFAULT_REPEAT_RULE_IDS)
+        rule_ids = [r.strip() for r in rule_text.split(",") if r.strip()]
+        ds = generate(args.seed, equips, days, profile)
+        rep = repeated_run_report(ds, rule_ids, repeats=args.repeats)
+        if args.json:
+            print(json.dumps(rep.to_dict(), indent=2))
+        else:
+            print(json.dumps(rep.to_dict(), indent=2))
+        return 0 if rep.ok else 1
 
     ap.error(args.cmd)
     return 2

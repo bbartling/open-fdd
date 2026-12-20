@@ -27,3 +27,7 @@ PILOT_RULE_IDS: tuple[str, ...] = (
     "PID-HUNT-1",
     "VAV-4",
 )
+
+# Track B: repeated runs on identical synthetic input (same engine, no NF). Identity columns are exact;
+# metric floats (e.g. AVG-ZONE-TEMP aggregates) allow ``METRIC_FP_REPEAT_ABS_TOL`` only for same-run drift checks.
+METRIC_FP_REPEAT_ABS_TOL = 1e-9

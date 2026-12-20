@@ -34,3 +34,10 @@ Defined in `open_fdd.runtime.datafusion.workloads`. Default CI smoke: **W1–W3*
 ## Pilot rules
 
 `FC1`, `ECON-1`, `SCHED-1`, `SV-RANGE`, `PID-HUNT-1`, `VAV-4` — helpers, EXISTS decorrelation, dialect shims, economizer, and sensor sweep coverage before full 114/114 rollout wiring.
+
+## Track B qualification (synthetic, no NF)
+
+- **Data:** parity `generate()` only; generic equipment ids (`AHU-*`, `VAV-*`, …); no site, customer, or infra names.
+- **Canonical SQL:** production runtime delegates to the same pack preparation as `DataFusionAdapter` (unchanged Postgres SQL + adapter shims).
+- **FP stability:** `open_fdd.runtime.datafusion.determinism.repeated_run_report` runs N executions on one dataset and records per-rule `max_abs_delta`. Equipment ids, assessment status, timestamps, and row membership must match exactly; only documented metric float columns may differ within `METRIC_FP_REPEAT_ABS_TOL` (default `1e-9`). CLI: `open-fdd-datafusion repeat`.
+- **Sensor identity:** per-sensor sweep rules (pilot `SV-RANGE`) return one row per `(equipment_id, series_id, sensor_role)` on synthetic data.
