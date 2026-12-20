@@ -15,7 +15,7 @@ from open_fdd.parity.three_engine_coverage import (
 _REQUIRED_RULE_ENGINES = frozenset({"duckdb-py", "datafusion"})
 _REQUIRED_ANALYTICS_ENGINES = ("duckdb", "datafusion")
 _VERDICT_KEYS = frozenset(
-    {"compared", "matched", "known_divergent", "unexpected", "unexpected_rules", "ok"}
+    {"compared", "matched", "known_divergent", "unexpected", "unexpected_rules", "ok", "row_set_mismatches"}
 )
 
 
@@ -131,6 +131,9 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
             )
         if verdict.get("ok") is not True:
             errs.append(f"{label}: verdict ok is not true")
+        row_set = verdict.get("row_set_mismatches") or []
+        if row_set:
+            errs.append(f"{label}: row-set mismatches {row_set[:5]}")
         ids = rep.get("pandas_compared_rule_ids")
         if not isinstance(ids, list):
             errs.append(f"{label}: pandas_compared_rule_ids missing")

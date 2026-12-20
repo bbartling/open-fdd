@@ -1,9 +1,25 @@
-from open_fdd.parity.policy import sql_result_key, sql_rows_by_equipment
+from open_fdd.parity.policy import Policy, compare, sql_result_key, sql_rows_by_equipment
 
 
 def test_key_defaults_and_values():
     assert sql_result_key({}) == ("", "", "")
     assert sql_result_key({"equipment_id": "E1", "series_id": "s", "sensor_role": "r"}) == ("E1", "s", "r")
+    assert sql_result_key({"equipment_id": "E1", "ts_epoch": 1}) == ("E1", "", "", 1)
+
+
+def test_repeated_sensor_bindings_are_distinct_identities():
+    """Same Haystack role on one equipment, two series_id values: legitimate, not a duplicate."""
+    a = {"equipment_id": "E1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
+         "fault_hours": 1.0, "covered_hours": 5.0}
+    b = {"equipment_id": "E1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature",
+         "fault_hours": 3.0, "covered_hours": 5.0}
+    assert sql_result_key(a) != sql_result_key(b)
+    agg = sql_rows_by_equipment([a, b])["E1"]
+    assert agg["fault_hours"] == 3.0 and agg["sensor_fault_hours"] == {"discharge_air_temperature": 3.0}
+    ref = {"SV-RANGE": {"E1": {"pandas": 3.0, "status": "FAULT",
+                               "pandas_sensor_fault_hours": {"discharge_air_temperature": 3.0}}}}
+    v = compare({"SV-RANGE": [a, b]}, ref, Policy())
+    assert v.ok and not v.duplicate_identities and not v.row_set_mismatches
 
 
 def test_plain_rows_keyed_by_equipment():

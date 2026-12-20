@@ -1,0 +1,216 @@
+"""#2123: strict parity comparator — row identity before aggregation, adversarial mutations.
+
+Every comparison mode (pandas ``compare``, SQL ``engines_disagree``, analytics ``compare_frames``,
+native Timescale threshold-tie gate) must fail on removed, duplicated, altered, or invented rows.
+Tolerances and golden counts are unchanged. Repeated sensor bindings (distinct ``series_id``, same
+Haystack role) stay legitimate.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests" / "parity"))
+
+from stress import engines_disagree  # noqa: E402
+from open_fdd.parity.analytics_leg import TOL_ABS, compare_frames  # noqa: E402
+from open_fdd.parity.policy import (  # noqa: E402
+    Policy,
+    compare,
+    inspect_timeline_rows,
+    native_timescale_pandas_ok,
+    sql_result_key,
+    structural_failures,
+)
+
+SQL_ENGINES = ("duckdb", "duckdb-py", "postgres", "timescale", "datafusion")
+ENGINE_PAIRS = [(a, b) for a in SQL_ENGINES for b in SQL_ENGINES if a != b]
+
+REF = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT"}}}
+MATCHING = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0}]}
+# Codex repro: same equipment, 111 h then 1 h. Last-write-wins would keep 1 h and pass pandas.
+CONFLICTING = {"FC1": [
+    {"equipment_id": "AHU-1", "fault_hours": 111.0},
+    {"equipment_id": "AHU-1", "fault_hours": 1.0},
+]}
+
+
+def _clean():
+    return compare(MATCHING, REF, Policy())
+
+
+def test_strict_is_the_release_qualification_default():
+    assert Policy().strict is True and Policy.default().strict is True
+    assert _clean().ok and not _clean().row_set_mismatches
+
+
+def test_codex_conflicting_duplicate_fails_before_aggregation():
+    v = compare(CONFLICTING, REF, Policy())
+    assert not v.ok
+    assert v.conflicting_rows
+    assert any("conflicting duplicate identity" in line for line in v.row_set_mismatches)
+    d = v.to_dict()
+    assert d["ok"] is False and d["conflicting_rows"] == v.conflicting_rows
+    json.dumps(d)
+    # last-write-wins hours still look like a match; identity fails first
+    assert v.per_rule["FC1"]["AHU-1"]["sql"] == 1.0
+    assert v.matched == 1 and v.unexpected == 0
+
+
+def test_identical_duplicate_identity_fails_even_when_hours_match():
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0},
+                   {"equipment_id": "AHU-1", "fault_hours": 1.0}]}
+    v = compare(sql, REF, Policy())
+    assert not v.ok and v.duplicate_identities and not v.conflicting_rows
+
+
+def test_remove_row_fails():
+    v = compare({"FC1": []}, REF, Policy())
+    assert not v.ok
+    assert v.missing_rows == ["FC1/AHU-1: missing SQL row"]
+    assert "FC1/AHU-1: pandas FAULT, SQL returned no row" in v.proof_mismatches
+
+
+def test_invent_equipment_row_fails():
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0},
+                   {"equipment_id": "AHU-99", "fault_hours": 0.0}]}
+    v = compare(sql, REF, Policy())
+    assert not v.ok
+    assert v.invented_rows == ["FC1/AHU-99: invented SQL row"]
+
+
+def test_invent_rule_id_fails():
+    sql = {**MATCHING, "NOPE": [{"equipment_id": "AHU-1", "fault_hours": 0.0}]}
+    v = compare(sql, REF, Policy())
+    assert not v.ok
+    assert "NOPE: unexpected rule id" in v.invented_rows
+
+
+def test_alter_hours_fails():
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 99.0}]}
+    v = compare(sql, REF, Policy())
+    assert not v.ok and "FC1" in v.unexpected_rules and not v.row_set_mismatches
+
+
+def test_wrong_assessment_status_fails():
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "assessment": "skipped"}]}
+    v = compare(sql, REF, Policy())
+    assert not v.ok and v.proof_mismatches
+
+
+def test_null_hours_for_assessed_equipment_fails():
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": None}]}
+    v = compare(sql, REF, Policy())
+    assert not v.ok
+    assert v.proof_mismatches == ["FC1/AHU-1: pandas FAULT, SQL fault_hours NULL"]
+    assert not v.missing_rows  # the row is present; null semantics are a proof mismatch
+
+
+def test_strict_false_still_reports_but_last_write_wins_hours_can_pass():
+    v = compare(CONFLICTING, REF, Policy(strict=False))
+    assert v.conflicting_rows and v.row_set_mismatches
+    assert v.ok  # qualification never uses strict=False
+
+
+def test_repeated_sensor_bindings_pass_strict_compare():
+    rows = [
+        {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
+         "fault_hours": 1.0, "covered_hours": 8.0},
+        {"equipment_id": "AHU-1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature",
+         "fault_hours": 1.0, "covered_hours": 8.0},
+    ]
+    assert sql_result_key(rows[0]) != sql_result_key(rows[1])
+    ref = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
+                                  "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}}}}
+    v = compare({"SV-RANGE": rows}, ref, Policy())
+    assert v.ok and not v.duplicate_identities
+
+
+def test_duplicate_sensor_series_identity_fails():
+    row = {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
+           "fault_hours": 1.0, "covered_hours": 8.0}
+    ref = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
+                                  "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}}}}
+    v = compare({"SV-RANGE": [row, dict(row)]}, ref, Policy())
+    assert not v.ok and v.duplicate_identities
+
+
+@pytest.mark.parametrize("left,right", ENGINE_PAIRS)
+@pytest.mark.parametrize("mutation,expect", [
+    ("remove", "row keys differ"),
+    ("duplicate", "duplicate key"),
+    ("alter", "1.0 vs 99.0"),
+    ("invent", "row keys differ"),
+    ("conflict", "duplicate key"),
+])
+def test_engines_disagree_fails_on_adversarial_rows(left, right, mutation, expect):
+    good = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0}]}
+    bad = {"FC1": [dict(r) for r in good["FC1"]]}
+    if mutation == "remove":
+        bad["FC1"] = []
+    elif mutation == "duplicate":
+        bad["FC1"].append(dict(bad["FC1"][0]))
+    elif mutation == "alter":
+        bad["FC1"][0]["fault_hours"] = 99.0
+    elif mutation == "invent":
+        bad["FC1"].append({"equipment_id": "AHU-99", "fault_hours": 0.0})
+    else:
+        bad["FC1"] = [{"equipment_id": "AHU-1", "fault_hours": 111.0},
+                      {"equipment_id": "AHU-1", "fault_hours": 1.0}]
+    lines = engines_disagree({left: good, right: bad}, other=right, ref_engine=left)
+    assert lines, (left, right, mutation, lines)
+    assert any(expect in line for line in lines), (left, right, mutation, lines)
+
+
+@pytest.mark.parametrize("mutation", ["remove", "duplicate", "alter", "invent"])
+def test_analytics_compare_frames_fails_on_adversarial_rows(mutation):
+    good = pd.DataFrame({"k": [1, 2], "v": [1.0, 2.0]})
+    if mutation == "remove":
+        other = good.iloc[:1]
+    elif mutation == "duplicate":
+        other = pd.concat([good, good.iloc[[0]]], ignore_index=True)
+    elif mutation == "alter":
+        other = good.assign(v=[1.0, 99.0])
+    else:
+        other = pd.DataFrame({"k": [1, 99], "v": [1.0, 2.0]})
+    assert compare_frames(good, good, ["k"], None, TOL_ABS) == []
+    bad = compare_frames(other, good, ["k"], None, TOL_ABS)
+    assert bad, (mutation, bad)
+
+
+def test_native_timescale_threshold_tie_cannot_mask_structural_failure():
+    ref_v = compare(MATCHING, REF, Policy())
+    ts_v = compare(CONFLICTING, REF, Policy())
+    assert ref_v.ok and not ts_v.ok
+    tie_lines = ["FC1.('AHU-1', '', '').fault_hours: 111.0 vs 1.0"]
+    ok, gate = native_timescale_pandas_ok(ref_v, ts_v, tie_lines)
+    assert ok is False
+    assert gate["structural_failures"]
+    assert structural_failures(ts_v) == gate["structural_failures"]
+    # a clean Timescale verdict with only a named pin-violation on a tie rule still passes the gate
+    clean = compare(MATCHING, REF, Policy(known={"FC1": "tie"}, pins={"FC1": {"hours": 0.0, "tol": 0.01}}))
+    tied = compare({"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0}]}, REF,
+                   Policy(known={"FC1": "tie"}, pins={"FC1": {"hours": 0.5, "tol": 0.01}}))
+    assert tied.pin_violations and not structural_failures(tied)
+    ok_tie, gate_tie = native_timescale_pandas_ok(clean, tied, ["FC1: threshold tie"])
+    assert ok_tie is True
+    assert gate_tie["pin_violations_threshold_ties"] == tied.pin_violations
+
+
+def test_timeline_duplicate_timestamp_fails():
+    rows = [
+        {"equipment_id": "AHU-1", "series_id": "s", "ts_epoch": 1, "confirmed": 1, "held_seconds": 300},
+        {"equipment_id": "AHU-1", "series_id": "s", "ts_epoch": 1, "confirmed": 0, "held_seconds": 300},
+    ]
+    bad = inspect_timeline_rows(rows, "FC1")
+    assert bad and "conflicting duplicate timeline identity" in bad[0]
+    ok_rows = [
+        {"equipment_id": "AHU-1", "series_id": "s", "ts_epoch": 1, "confirmed": 1, "held_seconds": 300},
+        {"equipment_id": "AHU-1", "series_id": "s", "ts_epoch": 2, "confirmed": 0, "held_seconds": 300},
+    ]
+    assert inspect_timeline_rows(ok_rows, "FC1") == []

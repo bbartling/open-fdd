@@ -61,6 +61,10 @@ class Policy:
     ``abs_tol_h``: fault hours must agree within this many hours (both sides integrate forward sample holds on the
     same grid, so equal rules agree to floating-point noise). Per-sensor sweep rules compare per-role hours that the
     pandas oracle reports rounded to 0.001 h: ``sensor_abs_tol_h`` + ``sensor_rel_tol``.
+
+    ``strict`` (default True): release-qualification mode. Row identities are validated *before* dict conversion
+    or equipment-level aggregation. Missing, invented, duplicate, and conflicting rows fail the verdict. Set
+    ``strict=False`` only for diagnostic subsets; qualification always uses the default.
     """
 
     known: Mapping[str, str] = field(default_factory=dict)
@@ -74,12 +78,14 @@ class Policy:
     #: sql/fdd/KNOWN_DIFFERENCES.md, "fault_pct denominators").
     poll_seconds: float = 300.0
     active_tol_h: float = 1.0
+    strict: bool = True
 
     @classmethod
     def default(cls, profile: str = "basic", stress: bool = True, dataset: str | None = None, **overrides) -> "Policy":
         """The shipped policy. ``stress`` adds the ``stress_only`` differences (longer datasets), ``profile="edge"``
         adds the ``edge`` ones. ``dataset`` (``Dataset.key()``) turns on the expected-delta pins when that dataset is
-        canonical (pinned in the known-difference list); other datasets are compared without pins."""
+        canonical (pinned in the known-difference list); other datasets are compared without pins.
+        ``strict=True`` (the default) is the release-qualification comparator: row identities fail before aggregation."""
         scopes = ["all"] + (["stress_only"] if stress else []) + (["edge"] if profile == "edge" else [])
         return cls(known=known_differences(*scopes), pins=expected_deltas(dataset) if dataset else {}, **overrides)
 
@@ -107,6 +113,12 @@ class Verdict:
     #: #1723: "rule/equipment: SQL active_hours X h vs pandas active Y h" beyond ``active_tol_h``. A failure since pandas
     #: divides run-proof gated rules by the same proven-on time (it was informational under #1631).
     active_hours_mismatches: list = field(default_factory=list)
+    #: #2123: identity/cardinality mismatches collected before dict conversion or equipment-level aggregation.
+    row_set_mismatches: list = field(default_factory=list)
+    duplicate_identities: list = field(default_factory=list)
+    conflicting_rows: list = field(default_factory=list)
+    missing_rows: list = field(default_factory=list)
+    invented_rows: list = field(default_factory=list)
 
     @property
     def unexpected(self) -> int:
@@ -122,7 +134,14 @@ class Verdict:
         return {"compared": self.compared, "matched": self.matched, "known_divergent": self.known_divergent,
                 "unexpected": self.unexpected, "unexpected_rules": list(self.unexpected_rules),
                 "pin_violations": list(self.pin_violations), "proof_mismatches": list(self.proof_mismatches),
-                "active_hours_mismatches": list(self.active_hours_mismatches), "ok": self.ok}
+                "active_hours_mismatches": list(self.active_hours_mismatches),
+                "row_set_mismatches": list(self.row_set_mismatches),
+                "duplicate_identities": list(self.duplicate_identities),
+                "conflicting_rows": list(self.conflicting_rows),
+                "missing_rows": list(self.missing_rows),
+                "invented_rows": list(self.invented_rows),
+                "no_twin": list(self.no_twin),
+                "ok": self.ok}
 
 
 def verdict_from_counts(compared: int, twins: int, diverged: Iterable[str], known: Iterable[str]) -> dict:
@@ -134,13 +153,32 @@ def verdict_from_counts(compared: int, twins: int, diverged: Iterable[str], know
             "ok": not unexpected and compared >= twins and compared > 0}
 
 
-def sql_result_key(row: dict) -> tuple[str, str, str]:
-    """Stable SQL row identity, including the physical series for per-sensor sweeps."""
-    return (row.get("equipment_id", ""), row.get("series_id", ""), row.get("sensor_role", ""))
+#: Timestamp columns that join the identity when present (timeline / analytics sample rows).
+_TS_IDENTITY_KEYS = ("timestamp_utc", "ts_epoch", "ts_ms")
+_IDENTITY_KEYS = ("equipment_id", "series_id", "sensor_role") + _TS_IDENTITY_KEYS
+
+
+def sql_result_key(row: dict) -> tuple:
+    """Stable SQL row identity: equipment, physical series, sensor role, and timestamp when present.
+
+    Per-sensor sweeps distinguish series even when two points share a Haystack role (legitimate repeated
+    sensor bindings). Equipment-level rules use ``(equipment_id, '', '')``. Timeline / sample rows add
+    the timestamp column the row actually carries (``timestamp_utc``, ``ts_epoch``, or ``ts_ms``).
+    """
+    key = (row.get("equipment_id", ""), row.get("series_id", ""), row.get("sensor_role", ""))
+    for ts_key in _TS_IDENTITY_KEYS:
+        if ts_key in row:
+            return (*key, row.get(ts_key))
+    return key
 
 
 def sql_rows_by_equipment(rows: list[dict] | None) -> dict[str, dict]:
-    """Rows by equipment; per-sensor rows (``sensor_role``) are aggregated by role, equipment total = worst role."""
+    """Rows by equipment; per-sensor rows (``sensor_role``) are aggregated by role, equipment total = worst role.
+
+    Repeated bindings of the same Haystack role on one equipment are legitimate when ``series_id`` differs:
+    identity is ``(equipment_id, series_id, sensor_role)``. This helper aggregates *after* identity is
+    established (worst hours per role). ``compare()`` rejects duplicate identities before calling it.
+    """
     rows = rows or []
     if not any("sensor_role" in row for row in rows):
         return {r["equipment_id"]: r for r in rows}
@@ -157,6 +195,52 @@ def sql_rows_by_equipment(rows: list[dict] | None) -> dict[str, dict]:
                 by_role[role] = max(float(hours), by_role.get(role, float("-inf")))
         out[equip] = {"equipment_id": equip, "fault_hours": max(by_role.values(), default=None),
                       "sensor_fault_hours": by_role, "sensor_series_rows": group}
+    return out
+
+
+def _cell_differs(v, w) -> bool:
+    if v is None or w is None:
+        return v is not w
+    if isinstance(v, bool) or isinstance(w, bool):
+        return v != w
+    if isinstance(v, (int, float)) and isinstance(w, (int, float)):
+        if not math.isfinite(v) or not math.isfinite(w):
+            return True
+        return abs(float(v) - float(w)) > 0.0
+    return v != w
+
+
+def _row_values_conflict(a: Mapping, b: Mapping) -> bool:
+    """True when two rows share an identity but disagree on any non-identity cell."""
+    for k in set(a) | set(b):
+        if k in _IDENTITY_KEYS:
+            continue
+        if _cell_differs(a.get(k), b.get(k)):
+            return True
+    return False
+
+
+def timeline_row_key(row: dict) -> tuple:
+    """Timeline sample identity: equipment, series (sweeps), and the sample timestamp."""
+    return (row.get("equipment_id", ""), row.get("series_id", ""),
+            row.get("ts_epoch", row.get("ts_ms", row.get("timestamp_utc", ""))))
+
+
+def inspect_timeline_rows(rows: Iterable[Mapping] | None, rule: str = "") -> list[str]:
+    """Duplicate (equipment, series, timestamp) identities on a fault-lane SQL result."""
+    prefix = f"{rule}: " if rule else ""
+    seen: dict[tuple, Mapping] = {}
+    out: list[str] = []
+    for row in rows or []:
+        if "ts_epoch" not in row and "ts_ms" not in row and "timestamp_utc" not in row:
+            out.append(f"{prefix}timeline row missing timestamp identity {sql_result_key(dict(row))!r}")
+            continue
+        key = timeline_row_key(dict(row))
+        if key in seen:
+            kind = "conflicting duplicate" if _row_values_conflict(seen[key], row) else "duplicate"
+            out.append(f"{prefix}{kind} timeline identity {key!r}")
+        else:
+            seen[key] = row
     return out
 
 
@@ -233,18 +317,95 @@ def pandas_assessed(status) -> bool:
     raise ValueError(f"unknown pandas status {s!r}: classify it in open_fdd.parity.policy (ASSESSED_STATUSES or NOT_ASSESSED_STATUSES)")
 
 
+def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
+                           ref_rows: Mapping[str, Mapping[str, dict]] | None) -> dict[str, list[str]]:
+    """Validate SQL row identities against the pandas reference *before* dict conversion or aggregation.
+
+    Returns four lists: ``duplicate_identities``, ``conflicting_rows``, ``missing_rows``, ``invented_rows``.
+    Repeated sensor bindings (same equipment + Haystack role, distinct ``series_id``) are not duplicates.
+    """
+    sql_rows = sql_rows or {}
+    ref_rows = ref_rows or {}
+    duplicate_identities: list[str] = []
+    conflicting_rows: list[str] = []
+    missing_rows: list[str] = []
+    invented_rows: list[str] = []
+    for rule, rows in sql_rows.items():
+        seen: dict[tuple, dict] = {}
+        for row in rows or []:
+            key = sql_result_key(row)
+            if key in seen:
+                if _row_values_conflict(seen[key], row):
+                    conflicting_rows.append(f"{rule}: conflicting duplicate identity {key!r}")
+                else:
+                    duplicate_identities.append(f"{rule}: duplicate identity {key!r}")
+            else:
+                seen[key] = row
+        if rule not in ref_rows:
+            invented_rows.append(f"{rule}: unexpected rule id")
+            continue
+        ref_equips = set(ref_rows[rule])
+        sql_equips = {row.get("equipment_id", "") for row in (rows or [])}
+        for equip in sorted(sql_equips - ref_equips):
+            invented_rows.append(f"{rule}/{equip}: invented SQL row")
+    for rule, ref_by_equip in ref_rows.items():
+        sql_equips = {row.get("equipment_id", "") for row in (sql_rows.get(rule) or [])}
+        for equip, ref in ref_by_equip.items():
+            if pandas_assessed(ref.get("status")) and equip not in sql_equips:
+                missing_rows.append(f"{rule}/{equip}: missing SQL row")
+    return {"duplicate_identities": duplicate_identities, "conflicting_rows": conflicting_rows,
+            "missing_rows": missing_rows, "invented_rows": invented_rows}
+
+
+def structural_failures(verdict: Verdict) -> list[str]:
+    """Row-set, proof, and active-hours mismatches. Threshold-tie pin_violations are not structural."""
+    return (list(verdict.row_set_mismatches) + list(verdict.proof_mismatches)
+            + list(verdict.active_hours_mismatches))
+
+
+def native_timescale_pandas_ok(ref: Verdict, ts: Verdict, threshold_tie_lines: Iterable[str]) -> tuple[bool, dict]:
+    """Native-unit Timescale may differ from the SI pandas verdict on threshold-tie pin_violations only.
+
+    Structural failures (missing/invented/duplicate/conflicting rows, proof mismatches, active-hours
+    mismatches) always fail. A threshold-tie pin_violation cannot mask them.
+    """
+    tie_rules = {t.split(":")[0].split(".")[0] for t in threshold_tie_lines}
+    pin_ties = [p for p in ts.pin_violations if p.split(":")[0] in tie_rules]
+    untied = [p for p in ts.pin_violations if p.split(":")[0] not in tie_rules]
+    keys = ("compared", "matched", "known_divergent", "unexpected", "unexpected_rules")
+    ref_d, ts_d = ref.to_dict(), ts.to_dict()
+    same_counts = all(ts_d[k] == ref_d[k] for k in keys)
+    structural = structural_failures(ts)
+    return same_counts and not untied and not structural, {
+        "pin_violations_threshold_ties": pin_ties,
+        "pin_violations_untied": untied,
+        "same_verdict_counts": same_counts,
+        "structural_failures": structural,
+    }
+
+
 def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[str, dict]],
             policy: Policy | None = None) -> Verdict:
-    """Compare engine rows with the pandas reference under ``policy`` (default: ``Policy.default()``)."""
+    """Compare engine rows with the pandas reference under ``policy`` (default: ``Policy.default()``).
+
+    Row identities are inspected on the raw engine lists *before* ``sql_rows_by_equipment`` converts them
+    to a dict or aggregates per-sensor series. Under ``policy.strict`` (the default) those mismatches fail
+    the verdict even when last-write-wins aggregation would have matched pandas hours.
+    """
     from open_fdd.parity.metric_ids import normalize_sql_rows_for_compare
 
     policy = policy or Policy.default()
+    normalized = {rule: normalize_sql_rows_for_compare(rule, sql_rows.get(rule) if sql_rows else None)
+                  for rule in set(sql_rows or ()) | set(ref_rows or ())}
+    identity = inspect_sql_identities(normalized, ref_rows)
+    row_set = (identity["duplicate_identities"] + identity["conflicting_rows"]
+               + identity["missing_rows"] + identity["invented_rows"])
     per_rule: dict[str, dict] = {}
     agreed: dict[str, list[str]] = {}
     proof_mismatches: list[str] = []
     active_mismatches: list[str] = []
     for rule, ref_by_equip in ref_rows.items():
-        sql = sql_rows_by_equipment(normalize_sql_rows_for_compare(rule, sql_rows.get(rule)))
+        sql = sql_rows_by_equipment(normalized.get(rule))
         per: dict[str, dict] = {}
         for equip, ref in ref_by_equip.items():
             row = sql.get(equip)
@@ -333,12 +494,16 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
     v = verdict_from_counts(len(per_rule) + len(fully_skipped), len(ref_rows) if policy.require_all_twins else 0,
                             diverged, policy.known)
     compared_rules = sorted(list(per_rule.keys()) + fully_skipped)
+    strict_fail = bool(policy.strict and row_set)
     return Verdict(
         compared=v["compared"], twins=len(ref_rows), matched=v["matched"], known_divergent=v["known_divergent"],
         unexpected_rules=v["unexpected_rules"], diverged=diverged,
         now_matching_but_listed=sorted(r for r in policy.known if r in per_rule and r not in diverged),
         no_twin=sorted(r for r in sql_rows if r not in ref_rows), per_rule=per_rule,
         compared_rule_ids=compared_rules,
-        ok=v["ok"] and not violations and not proof_mismatches and not active_mismatches,
+        ok=v["ok"] and not violations and not proof_mismatches and not active_mismatches and not strict_fail,
         deltas={r: rule_delta(per) for r, per in per_rule.items() if r in policy.known}, pin_violations=violations,
-        no_run_proof=agreed, proof_mismatches=proof_mismatches, active_hours_mismatches=sorted(active_mismatches))
+        no_run_proof=agreed, proof_mismatches=proof_mismatches, active_hours_mismatches=sorted(active_mismatches),
+        row_set_mismatches=row_set, duplicate_identities=identity["duplicate_identities"],
+        conflicting_rows=identity["conflicting_rows"], missing_rows=identity["missing_rows"],
+        invented_rows=identity["invented_rows"])

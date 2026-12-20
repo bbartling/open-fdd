@@ -40,7 +40,7 @@ from open_fdd.parity.analytics_leg import analytics_engines_from_stress_cli  # n
 from open_fdd.parity.pandas_ref import twin_rule_ids  # noqa: E402
 from open_fdd.parity.three_engine_coverage import fault_rule_ids  # noqa: E402
 from open_fdd.parity.three_engine_gate import gate_summary_lines, missing_rule_ids  # noqa: E402
-from open_fdd.parity.policy import sql_rows_by_equipment  # noqa: E402
+from open_fdd.parity.policy import native_timescale_pandas_ok, sql_rows_by_equipment  # noqa: E402
 
 
 BASELINE = HERE / "baseline.json"
@@ -308,12 +308,11 @@ def main() -> int:
             ved = ve.to_dict()
             verdict_by_engine[kind] = ved
             if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
-                tie_rules = {t.split(":")[0].split(".")[0] for t in rep["timescale"]["threshold_ties_vs_si_dataset"]}
-                ved["pin_violations_threshold_ties"] = [p for p in ve.pin_violations if p.split(":")[0] in tie_rules]
-                untied = [p for p in ve.pin_violations if p.split(":")[0] not in tie_rules]
-                same_verdict = all(ved[k] == v.to_dict()[k] for k in ("compared", "matched", "known_divergent", "unexpected",
-                                                                         "unexpected_rules"))
-                ok = ok and same_verdict and not untied
+                gate_ok, gate = native_timescale_pandas_ok(
+                    v, ve, rep["timescale"]["threshold_ties_vs_si_dataset"])
+                ved["pin_violations_threshold_ties"] = gate["pin_violations_threshold_ties"]
+                ved["structural_failures"] = gate["structural_failures"]
+                ok = ok and gate_ok
             else:
                 same_verdict = all(ved[k] == v.to_dict()[k] for k in ("compared", "matched", "known_divergent", "unexpected",
                                                                          "unexpected_rules"))
