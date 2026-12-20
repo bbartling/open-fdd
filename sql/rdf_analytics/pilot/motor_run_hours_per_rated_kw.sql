@@ -1,5 +1,6 @@
 -- Pilot: motor run hours per RDF-rated electrical power (kW).
-WITH {{> rdf_design_param_pivot }},
+WITH {{> rdf_equipment_registry }},
+{{> rdf_design_param_pivot }},
 src AS (
   SELECT p.equipment_id, {ts_ms} AS t, CAST(s.value AS DOUBLE PRECISION) AS value
   FROM fdd.input_sample s JOIN fdd.point p ON p.site_id = s.site_id AND p.point_key = s.point_key

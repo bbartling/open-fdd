@@ -17,7 +17,19 @@ def rdf_ddl(conn: Any, engine: str) -> None:
         text = stmt.strip()
         if not text:
             continue
+        if engine == "sqlite" and text.upper().startswith("CREATE SCHEMA"):
+            continue
         conn.execute(text)
+
+
+def seed_rdf_equipment(conn: Any, rows: Sequence[tuple]) -> None:
+    for site_id, equipment_uri, equipment_id, equipment_class, label in rows:
+        conn.execute(
+            "INSERT INTO fdd.rdf_equipment "
+            "(site_id, equipment_uri, equipment_id, equipment_class, label, model_hash) "
+            "VALUES (?, ?, ?, ?, ?, 'synth-model-hash')",
+            [site_id, equipment_uri, equipment_id, equipment_class, label],
+        )
 
 
 def seed_rdf_design_params(conn: Any, rows: Sequence[tuple]) -> None:
@@ -71,6 +83,7 @@ def load_pilot_core(
     *,
     points: Sequence[dict],
     samples: Sequence[tuple],
+    equipment_rows: Sequence[tuple] = (),
     design_params: Sequence[tuple] = (),
     validation_rows: Sequence[tuple] = (),
     topology_rows: Sequence[tuple] = (),
@@ -78,6 +91,8 @@ def load_pilot_core(
     create_core(conn, engine)
     rdf_ddl(conn, engine)
     load_core(conn, engine, points, samples)
+    if equipment_rows:
+        seed_rdf_equipment(conn, equipment_rows)
     if design_params:
         seed_rdf_design_params(conn, design_params)
     if validation_rows:

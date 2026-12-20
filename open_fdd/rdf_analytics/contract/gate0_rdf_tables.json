@@ -1,0 +1,12 @@
+{
+  "_doc": "Gate 0 fdd.rdf_* primary keys aligned with open_fdd/rdf_bindings/contract/gate0_schema.json (#2138).",
+  "tables": {
+    "fdd.rdf_equipment": {
+      "primary_key": ["site_id", "equipment_uri"],
+      "unique": [["site_id", "equipment_id"]]
+    },
+    "fdd.rdf_validation_status": {
+      "primary_key": ["site_id", "equipment_uri", "computation_id"]
+    }
+  }
+}
