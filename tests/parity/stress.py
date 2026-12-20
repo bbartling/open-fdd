@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stress / report mode of the SI parity suite: a thin CLI over open_fdd.parity.
 
-    python tests/parity/stress.py --equips 20 --days 14 [--profile basic|edge] [--seed N] [--no-pandas]
+    python tests/parity/stress.py --equips 20 --days 14 [--profile basic|edge|inject] [--seed N] [--no-pandas]
                                   [--engines pglite,sqlite[,duckdb][,postgres][,timescale]] [--out report.json] [--analytics]
 
 generate (open_fdd.parity, alternating healthy / fault-injected equipment, 5-minute grid) -> SQL adapters (PGlite,
@@ -17,6 +17,7 @@ wall times in the report (``analytics``) and the job summary. ``--analytics-only
 
 ``--engines ...,timescale`` defaults to ``ingest="si"`` (loads the exact same SI fixture through ``fdd.point`` /
 ``fdd.input_sample`` / ``fdd.rule_result`` with identity conversion so it must agree with PGlite row-for-row).
+``inject`` with ``--sparql`` is not a CI gate yet: the SPARQL-client oracle still diverges on some sensor sweeps.
 """
 from __future__ import annotations
 
@@ -122,7 +123,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--equips", type=int, default=4)
     ap.add_argument("--days", type=int, default=3)
-    ap.add_argument("--profile", default="basic", choices=("basic", "edge"))
+    ap.add_argument("--profile", default="basic", choices=("basic", "edge", "inject"))
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--engines", default="duckdb-py")
     ap.add_argument("--no-pandas", action="store_true", help="SQL engines only (fast; for large --equips/--days)")

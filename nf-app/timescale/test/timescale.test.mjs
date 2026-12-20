@@ -304,7 +304,7 @@ test("syncPoints mirrors the bound points and drops the equipment's unbound ones
 test("loadHistory builds the wide history in SI", { skip }, async () => {
   loaded = await load({ equipId: EQUIP, siteId: "site-1", ...scaled(roleToUuid, unitsByUuid).args, from: FROM, to: TO, stepSec: STEP });
   const days = (Date.parse(TO) - Date.parse(FROM)) / 864e5;
-  assert.equal(loaded.rows, days * 288, "one row per 5-minute bucket");
+  assert.equal(loaded.rows, days * 288, "one row per 5-minute sample on the fixture grid");
   assert.equal(loaded.si.discharge_air_temperature, "°C");
   assert.equal(loaded.si.discharge_air_static_pressure, "Pa");
   const t = "2026-10-05T10:00:00Z";
@@ -344,7 +344,7 @@ test("scales: loadHistory applies exactly what siPlan decided (fraction, boolean
   assert.equal(h.si.supply_fan_command, "bool");
   assert.equal(h.si.supply_fan_operating_status, "bool");
   assert.equal(h.si.outdoor_air_intake_relative_humidity, "%");
-  // a boolean role whose bucket average leaves [0, 1] is rejected (NULL), not rescaled or thresholded
+  // a boolean role whose value leaves [0, 1] is rejected (NULL), not rescaled or thresholded
   await db.query(`INSERT INTO public.data (point_id, "time", value) SELECT md5('bad/status')::uuid, g, 2 FROM generate_series('2026-09-21T00:00:00Z'::timestamptz, '2026-09-21T23:55:00Z', interval '5 minutes') g`);
   const bad = (await db.query("SELECT md5('bad/status')::uuid::text AS u")).rows[0].u;
   await load({ equipId: "BAD", roleToUuid: { supply_fan_operating_status: bad, supply_fan_command: roleToUuid.supply_fan_command }, unitsByUuid: { ...unitsByUuid, [bad]: "" },
