@@ -28,10 +28,11 @@ async function replaceHistoryDedup(conn, packColumns, { run, hasSensor = false, 
   if (histSpec.length) {
     const sql = dedupSelectSql(histSpec);
     if (postgres) {
+      await run("DROP TABLE IF EXISTS pg_temp.history__dedup");
       await run(`CREATE TEMP TABLE history__dedup ON COMMIT PRESERVE ROWS AS ${sql}`);
       await run("DELETE FROM pg_temp.history");
       await run("INSERT INTO pg_temp.history SELECT * FROM pg_temp.history__dedup");
-      await run("DROP TABLE pg_temp.history__dedup");
+      await run("DROP TABLE IF EXISTS pg_temp.history__dedup");
     } else {
       await run(`CREATE OR REPLACE TEMP TABLE history AS ${sql}`);
     }
@@ -41,10 +42,11 @@ async function replaceHistoryDedup(conn, packColumns, { run, hasSensor = false, 
   if (!sensorSpec.length) return;
   const sql = dedupSensorSelectSql(sensorSpec);
   if (postgres) {
+    await run("DROP TABLE IF EXISTS pg_temp.sensor_history__dedup");
     await run(`CREATE TEMP TABLE sensor_history__dedup ON COMMIT PRESERVE ROWS AS ${sql}`);
     await run("DELETE FROM pg_temp.sensor_history");
     await run("INSERT INTO pg_temp.sensor_history SELECT * FROM pg_temp.sensor_history__dedup");
-    await run("DROP TABLE pg_temp.sensor_history__dedup");
+    await run("DROP TABLE IF EXISTS pg_temp.sensor_history__dedup");
   } else {
     await run(`CREATE OR REPLACE TEMP TABLE sensor_history AS ${sql}`);
   }
