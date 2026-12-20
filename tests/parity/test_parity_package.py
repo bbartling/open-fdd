@@ -262,6 +262,8 @@ def test_policy_sql_null_hours_for_assessed_equipment_is_a_proof_mismatch():
 
 
 def test_policy_missing_sql_row_stays_skipped_when_pandas_did_not_assess():
+    """Unknown rule ids have no catalog skip-row contract: absence may agree. Catalog rules
+    (FC1) require the physical NULL-hours row; see ``tests/test_parity_strict_compare.py``."""
     ref = {"R": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"},
                  "E3": {"pandas": None, "status": "SKIPPED_NO_RUN_PROOF"}}}
     v = compare({"R": [{"equipment_id": "E1", "fault_hours": 1.0}]}, ref, Policy())

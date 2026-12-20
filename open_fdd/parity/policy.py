@@ -5,8 +5,10 @@
 * ``sql_rows``: ``{rule_id: [row, ...]}`` as an engine adapter returns it (the contract output columns of the rule,
   e.g. ``equipment_id``, ``fault_hours``; per-sensor sweep rules also ``series_id``, ``sensor_role``, ``covered_hours``);
 * ``ref_rows``: ``{rule_id: {equipment_id: {"pandas": hours | None, "status": str, ...}}}`` from ``reference()``.
-* ``expected_identities`` (optional): binding/fixture identity tuples for per-sensor rules, compared before reduction.
-* ``timelines`` (optional): fault-lane SQL rows; duplicate timestamps fail the verdict.
+* ``expected_identities`` (optional): binding/fixture identity tuples (equipment rows and
+  per-sensor series), compared before reduction.
+* ``timelines`` (optional): fault-lane SQL rows; identities are checked against the summary
+  population, including false (unconfirmed) lanes.
 
 A rule is *compared* when the reference has a twin for it and either the engine returned a non-null ``fault_hours``
 for at least one equipment, or every equipment is unassessed on both sides (SQL NULL hours or no row, pandas
@@ -66,8 +68,9 @@ class Policy:
 
     ``strict`` (default True): release-qualification mode. Row identities follow the rule contract and are
     validated *before* dict conversion or equipment-level aggregation. Missing, invented, duplicate,
-    conflicting, blank, and unexpected-dimension rows fail the verdict. Set ``strict=False`` only for
-    diagnostic subsets; qualification always uses the default.
+    conflicting, blank, and unexpected-dimension rows fail the verdict. Catalog skip contracts
+    (``SKIPPED_NO_RUN_PROOF``) still require the physical SQL row; ``strict=False`` is compatibility
+    mode only (absence may agree). Qualification always uses the default.
     """
 
     known: Mapping[str, str] = field(default_factory=dict)
@@ -273,28 +276,77 @@ def _row_values_conflict(a: Mapping, b: Mapping, identity_keys: Iterable[str] | 
     return False
 
 
+#: Catalog rules that omit skip equipment instead of emitting a NULL-hours row. Empty: every
+#: catalog skip contract (``SKIPPED_NO_RUN_PROOF``) is a physical row. Compatibility uses
+#: ``Policy(strict=False)`` or a rule id with no catalog contract.
+NO_ROW_CONTRACTS: frozenset[str] = frozenset()
+
+
+def catalog_requires_physical_row(rule_id: str | None) -> bool:
+    """True when release qualification requires a SQL row for every expected identity of this rule."""
+    if not rule_id or rule_id in NO_ROW_CONTRACTS:
+        return False
+    return rule_output_columns(rule_id) is not None
+
+
 def timeline_row_key(row: dict) -> tuple:
     """Timeline sample identity: equipment, series (sweeps), and the sample timestamp."""
     return (row.get("equipment_id", ""), row.get("series_id", ""),
             row.get("ts_epoch", row.get("ts_ms", row.get("timestamp_utc", ""))))
 
 
-def inspect_timeline_rows(rows: Iterable[Mapping] | None, rule: str = "") -> list[str]:
-    """Duplicate (equipment, series, timestamp) identities on a fault-lane SQL result."""
+def timeline_subject_key(row: Mapping, rule: str = "") -> tuple:
+    """Declared-population key for a lane or summary row (false lanes included)."""
+    equip = row.get("equipment_id", "") or ""
+    if "series_id" in rule_identity_keys(rule) or rule_output_columns(rule) is None:
+        return (equip, row.get("series_id", "") or "")
+    return (equip,)
+
+
+def _timeline_timestamp(row: Mapping) -> tuple[str | None, object]:
+    for k in _TS_IDENTITY_KEYS:
+        if k in row:
+            return k, row.get(k)
+    return None, None
+
+
+def inspect_timeline_rows(rows: Iterable[Mapping] | None, rule: str = "", *,
+                          declared_subjects: Iterable[tuple] | None = None,
+                          required_subjects: Iterable[tuple] | None = None) -> list[str]:
+    """Duplicate identities, blank timestamps, and invented/missing subjects on a fault lane.
+
+    ``declared_subjects`` is the summary population: a lane row (including
+    ``confirmed=False``) whose subject is not in it is invented. ``required_subjects``
+    is the subset that must appear on the lane (summary rows with a non-null
+    ``fault_hours``). Skip-shaped summary rows (NULL hours, no timeline) stay allowed.
+    """
     prefix = f"{rule}: " if rule else ""
     seen: dict[tuple, Mapping] = {}
     out: list[str] = []
     id_keys = ("equipment_id", "series_id") + _TS_IDENTITY_KEYS
+    subjects: set[tuple] = set()
+    declared = set(declared_subjects) if declared_subjects is not None else None
+    required = set(required_subjects) if required_subjects is not None else None
     for row in rows or []:
-        if "ts_epoch" not in row and "ts_ms" not in row and "timestamp_utc" not in row:
+        ts_key, ts_val = _timeline_timestamp(row)
+        if ts_key is None or ts_val is None or (isinstance(ts_val, str) and not ts_val.strip()):
             out.append(f"{prefix}timeline row missing timestamp identity {sql_result_key(dict(row), rule)!r}")
             continue
+        subject = timeline_subject_key(row, rule)
+        if not (row.get("equipment_id") or ""):
+            out.append(f"{prefix}blank equipment_id identity")
+        subjects.add(subject)
+        if declared is not None and subject not in declared:
+            out.append(f"{prefix}invented timeline subject {subject!r}")
         key = timeline_row_key(dict(row))
         if key in seen:
             kind = "conflicting duplicate" if _row_values_conflict(seen[key], row, id_keys) else "duplicate"
             out.append(f"{prefix}{kind} timeline identity {key!r}")
         else:
             seen[key] = row
+    if required is not None:
+        for subject in sorted(required - subjects, key=repr):
+            out.append(f"{prefix}missing timeline subject {subject!r}")
     return out
 
 
@@ -303,23 +355,34 @@ def timeline_parity_failures(rule: str, timeline_rows: Iterable[Mapping] | None,
                              abs_tol_h: float = 1e-6) -> list[str]:
     """Identity failures on a fault lane, then SUM(held_seconds WHERE confirmed) vs summary ``fault_hours``.
 
-    The release comparison (``tests/parity/test_timeline_matches_total.py``) and ``compare(..., timelines=)``
-    both go through :func:`inspect_timeline_rows` here so a mutated lane is a nonzero result.
+    All lane identities (including ``confirmed=False``) are checked against the declared summary
+    population *before* summing. Invented subjects, blank timestamps, and missing expected
+    subjects fail. The release comparison (``tests/parity/test_timeline_matches_total.py``) and
+    ``compare(..., timelines=)`` both go through this helper.
     """
-    bad = inspect_timeline_rows(timeline_rows, rule)
+    declared = required = None
+    if summary_rows is not None:
+        declared = {timeline_subject_key(r, rule) for r in summary_rows}
+        required = {timeline_subject_key(r, rule) for r in summary_rows
+                    if r.get("fault_hours") is not None}
+    bad = inspect_timeline_rows(timeline_rows, rule, declared_subjects=declared,
+                                required_subjects=required)
     if summary_rows is None:
         return bad
     lane: dict[tuple, float] = {}
     for row in timeline_rows or []:
-        key = (row.get("equipment_id"), row.get("series_id"))
+        key = timeline_subject_key(row, rule)
         if row.get("confirmed"):
             lane[key] = lane.get(key, 0.0) + float(row.get("held_seconds") or 0) / 3600.0
-    reported = {(r.get("equipment_id"), r.get("series_id")): r.get("fault_hours") for r in summary_rows or []}
+    reported = {timeline_subject_key(r, rule): r.get("fault_hours") for r in summary_rows or []}
     for key in set(lane) | set(reported):
-        hours = reported.get(key)
+        if key not in reported:
+            bad.append(f"{rule} {key}: invented timeline subject (no summary row)")
+            continue
+        hours = reported[key]
+        got = lane.get(key, 0.0)
         if hours is None:
             hours = 0.0
-        got = lane.get(key, 0.0)
         if abs(got - float(hours)) > abs_tol_h:
             bad.append(f"{rule} {key}: timeline {got:.4f} h vs fault_hours {float(hours):.4f} h")
     return bad
@@ -333,8 +396,9 @@ def expected_identities_from_bindings(bindings: Iterable[Mapping], rule_id: str)
 def expected_identities_from_dataset(ds) -> dict[str, set[tuple]]:
     """Per-sensor expected identities from ``dataset.series``, filtered to each sweep's assessable roles.
 
-    Equipment-only rules are omitted: their identity is ``equipment_id`` from the contract, checked
-    against the pandas reference. Pass the result to ``compare(..., expected_identities=)``.
+    Equipment-only catalog rules are not listed here: their expected physical row is every
+    pandas-ref equipment, required by the skip-row contract in :func:`inspect_sql_identities`
+    (``catalog_requires_physical_row``). Pass the result to ``compare(..., expected_identities=)``.
     """
     series = list(getattr(ds, "series", None) or [])
     if not series:
@@ -445,7 +509,8 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
     Returns ``duplicate_identities``, ``conflicting_rows``, ``missing_rows``, ``invented_rows``,
     ``unexpected_dimensions``. Repeated sensor bindings (same equipment + Haystack role, distinct
     ``series_id``) are not duplicates. When ``expected_identities`` is passed (bindings/fixture), that
-    set is the expected physical series population and is compared before reduction.
+    set is the expected physical population and is compared before reduction. Catalog skip
+    contracts still require a SQL row (``SKIPPED_NO_RUN_PROOF`` with NULL hours is not absence).
     """
     sql_rows = sql_rows or {}
     ref_rows = ref_rows or {}
@@ -495,7 +560,9 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
     for rule, ref_by_equip in ref_rows.items():
         sql_equips = {row.get("equipment_id", "") for row in (sql_rows.get(rule) or [])}
         for equip, ref in ref_by_equip.items():
-            if pandas_assessed(ref.get("status")) and equip not in sql_equips:
+            if equip in sql_equips:
+                continue
+            if pandas_assessed(ref.get("status")) or catalog_requires_physical_row(rule):
                 missing_rows.append(f"{rule}/{equip}: missing SQL row")
     return {"duplicate_identities": duplicate_identities, "conflicting_rows": conflicting_rows,
             "missing_rows": missing_rows, "invented_rows": invented_rows,
@@ -530,16 +597,20 @@ def native_timescale_pandas_ok(ref: Verdict, ts: Verdict, threshold_tie_lines: I
 
 
 def _fold_timeline_identities(identity: dict[str, list[str]],
-                              timelines: Mapping[str, Iterable[Mapping] | None] | None) -> None:
+                              timelines: Mapping[str, Iterable[Mapping] | None] | None,
+                              sql_rows: Mapping[str, list[dict] | None] | None = None) -> None:
     """Append fault-lane identity failures into the same diagnostic lists ``compare`` serializes."""
     if not timelines:
         return
+    sql_rows = sql_rows or {}
     for rule, rows in timelines.items():
-        for line in inspect_timeline_rows(rows, rule):
+        for line in timeline_parity_failures(rule, rows, sql_rows.get(rule)):
             if "conflicting" in line:
                 identity["conflicting_rows"].append(line)
             elif "duplicate" in line:
                 identity["duplicate_identities"].append(line)
+            elif "invented" in line:
+                identity["invented_rows"].append(line)
             else:
                 identity["missing_rows"].append(line)
 
@@ -552,8 +623,9 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
 
     Row identities follow the rule contract and are inspected on the raw engine lists *before*
     ``sql_rows_by_equipment`` converts them to a dict or aggregates per-sensor series.
-    ``expected_identities`` is the authoritative binding/fixture set for per-sensor rules (compared
-    before reduction). ``timelines`` runs :func:`inspect_timeline_rows` on fault-lane SQL.
+    ``expected_identities`` is the authoritative binding/fixture set (equipment rows and
+    per-sensor series, compared before reduction). ``timelines`` runs
+    :func:`timeline_parity_failures` against the SQL summary population.
     Under ``policy.strict`` (the default) those mismatches fail the verdict even when last-write-wins
     aggregation would have matched pandas hours.
     """
@@ -563,7 +635,7 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
     normalized = {rule: normalize_sql_rows_for_compare(rule, sql_rows.get(rule) if sql_rows else None)
                   for rule in set(sql_rows or ()) | set(ref_rows or ())}
     identity = inspect_sql_identities(normalized, ref_rows, expected_identities)
-    _fold_timeline_identities(identity, timelines)
+    _fold_timeline_identities(identity, timelines, normalized)
     row_set = (identity["duplicate_identities"] + identity["conflicting_rows"]
                + identity["missing_rows"] + identity["invented_rows"]
                + identity["unexpected_dimensions"])
@@ -579,11 +651,17 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
             no_proof = str(ref.get("status") or "") == "SKIPPED_NO_RUN_PROOF"
             if no_proof:
                 # #1608: no run proof is SKIPPED on BOTH sides. A SQL row that still reports hours is a divergence.
-                if row is None or row.get("fault_hours") is None:
+                # Catalog skip contracts still require the physical NULL-hours row; absence is not agreement
+                # under strict qualification. Unknown ids and ``strict=False`` keep the no-row compatibility path.
+                if row is None:
+                    if not (policy.strict and catalog_requires_physical_row(rule)):
+                        agreed.setdefault(rule, []).append(equip)
+                    continue
+                if row.get("fault_hours") is None:
                     agreed.setdefault(rule, []).append(equip)
-                else:
-                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref.get("status")}   # never finite: no match
-                    proof_mismatches.append(f"{rule}/{equip}: pandas skipped for no run proof, SQL assessed")
+                    continue
+                per[equip] = {"sql": float("nan"), "pandas": None, "status": ref.get("status")}   # never finite: no match
+                proof_mismatches.append(f"{rule}/{equip}: pandas skipped for no run proof, SQL assessed")
                 continue
             # #1670: a rule that reports its own assessment must agree on whether it assessed at all
             ref_status = str(ref.get("status") or "")

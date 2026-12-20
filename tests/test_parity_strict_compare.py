@@ -23,6 +23,7 @@ from open_fdd.parity.policy import (  # noqa: E402
     Policy,
     compare,
     expected_identities_from_bindings,
+    expected_identities_from_dataset,
     inspect_timeline_rows,
     native_timescale_pandas_ok,
     sql_result_key,
@@ -271,3 +272,84 @@ def test_mutated_timeline_fails_compare_and_release_helper():
     summary = [{"equipment_id": "AHU-1", "series_id": "s", "fault_hours": 1.0}]
     bad = timeline_parity_failures("FC1", dup, summary)
     assert bad, bad
+
+
+def test_catalog_skip_row_absence_fails_strict_not_no_run_proof_agreement():
+    """FC1 skip contract is a physical NULL-hours row. Dropping it is not SKIPPED agreement."""
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0}]}
+    ref = {"FC1": {
+        "AHU-1": {"pandas": 1.0, "status": "FAULT"},
+        "AHU-4": {"pandas": None, "status": "SKIPPED_NO_RUN_PROOF"},
+    }}
+    v = compare(sql, ref, Policy())
+    assert not v.ok
+    assert v.row_set_mismatches
+    assert any("AHU-4" in line for line in v.missing_rows)
+    assert "AHU-4" not in (v.no_run_proof.get("FC1") or [])
+    present = {"FC1": [
+        {"equipment_id": "AHU-1", "fault_hours": 1.0},
+        {"equipment_id": "AHU-4", "fault_hours": None, "covered_hours": 0.0},
+    ]}
+    assert compare(present, ref, Policy()).ok
+    compat = compare(sql, ref, Policy(strict=False))
+    assert compat.missing_rows and compat.ok
+    assert compat.no_run_proof == {"FC1": ["AHU-4"]}
+
+
+def test_codex_drop_ahu4_skip_row_fails_on_inject_fixture():
+    """Real DuckDB inject 4x3: dropping AHU-4 (SKIPPED_NO_RUN_PROOF) must fail strict compare."""
+    pytest.importorskip("duckdb")
+    from adapters import DuckDBAdapter
+    from open_fdd.parity import generate, reference
+
+    ds = generate(0, 4, 3, "inject")
+    adapter = DuckDBAdapter()
+    adapter.load(ds)
+    try:
+        sql = adapter.run(["FC1"])
+    finally:
+        adapter.close()
+    ref = reference(ds, rules=["FC1"])
+    assert ref["FC1"]["AHU-4"]["status"] == "SKIPPED_NO_RUN_PROOF"
+    policy = Policy.default("inject", stress=True)
+    expected = expected_identities_from_dataset(ds)
+    control = compare(sql, ref, policy, expected_identities=expected)
+    assert control.ok, control.to_dict()
+    assert len(sql["FC1"]) == 4
+    dropped = {"FC1": [r for r in sql["FC1"] if r["equipment_id"] != "AHU-4"]}
+    assert len(dropped["FC1"]) == 3
+    v = compare(dropped, ref, policy, expected_identities=expected)
+    assert not v.ok
+    assert v.row_set_mismatches
+    assert any("AHU-4" in line for line in v.missing_rows)
+    assert "AHU-4" not in (v.no_run_proof.get("FC1") or [])
+
+
+def test_codex_ghost_unconfirmed_timeline_fails():
+    """False lane for an invented subject against a declared zero-hour total must fail."""
+    lane = [{"equipment_id": "ghost", "ts_ms": 100, "confirmed": False, "held_seconds": 300}]
+    summary = [{"equipment_id": "A", "fault_hours": 0}]
+    bad = timeline_parity_failures("FC1", lane, summary)
+    assert bad, bad
+    assert any("invented timeline subject" in line for line in bad)
+    assert any("missing timeline subject" in line for line in bad)
+    v = compare({"FC1": summary}, {"FC1": {"A": {"pandas": 0.0, "status": "PASS"}}},
+                Policy(), timelines={"FC1": lane})
+    assert not v.ok
+    assert v.invented_rows and v.missing_rows
+    assert v.row_set_mismatches
+
+
+def test_timeline_blank_timestamp_and_replaced_subject_fail():
+    summary = [{"equipment_id": "A", "fault_hours": 0}]
+    blank = [{"equipment_id": "A", "ts_ms": "", "confirmed": False, "held_seconds": 300}]
+    assert any("missing timestamp" in line for line in timeline_parity_failures("FC1", blank, summary))
+    replaced = [{"equipment_id": "B", "ts_ms": 100, "confirmed": False, "held_seconds": 300}]
+    bad = timeline_parity_failures("FC1", replaced, summary)
+    assert any("invented" in line for line in bad)
+    assert any("missing timeline subject" in line for line in bad)
+    missing = timeline_parity_failures("FC1", [], summary)
+    assert any("missing timeline subject" in line for line in missing)
+    v = compare({"FC1": summary}, {"FC1": {"A": {"pandas": 0.0, "status": "PASS"}}},
+                Policy(), timelines={"FC1": blank})
+    assert not v.ok and v.missing_rows
