@@ -750,16 +750,18 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
             item = {"sql": float(row["fault_hours"]), "pandas": ref.get("pandas"), "status": ref.get("status")}
             # Assessed catalog denominators must be finite and non-negative before subtracting.
             # #2124 skip/unassessed hours already returned above; this path is pandas-assessed.
+            # ``active_hours`` is required only when pandas has a denominator to compare.
+            # ``covered_hours`` is checked only when SQL supplies a value: null coverage on
+            # UTIL-* metrics is legitimate, negative coverage is not.
             cols = rule_output_columns(rule)
             declared = None if cols is None else set(cols)
             pandas_has_active = ref.get("active_samples") is not None or ref.get("active_hours") is not None
-            check_active = (declared is None or "active_hours" in declared) and (
-                "active_hours" in row or pandas_has_active)
-            if pandas_assessed(ref_status) and check_active:
+            if pandas_assessed(ref_status) and pandas_has_active and (
+                    declared is None or "active_hours" in declared):
                 why = _hours_problem(row.get("active_hours"))
                 if why:
                     active_mismatches.append(f"{rule}/{equip}: SQL active_hours {why}")
-                elif pandas_has_active and ref.get("pandas") is not None:
+                elif ref.get("pandas") is not None:
                     sa = float(row["active_hours"])
                     pa = (float(ref["active_hours"]) if ref.get("active_hours") is not None
                           else float(ref["active_samples"]) * policy.poll_seconds / 3600.0)
@@ -767,8 +769,7 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     if abs(sa - pa) > policy.active_tol_h:
                         active_mismatches.append(
                             f"{rule}/{equip}: SQL active_hours {sa:.2f} h vs pandas active {pa:.2f} h")
-            check_covered = (declared is None or "covered_hours" in declared) and "covered_hours" in row
-            if pandas_assessed(ref_status) and check_covered:
+            if pandas_assessed(ref_status) and "covered_hours" in row and row.get("covered_hours") is not None:
                 why = _hours_problem(row.get("covered_hours"))
                 if why:
                     active_mismatches.append(f"{rule}/{equip}: SQL covered_hours {why}")

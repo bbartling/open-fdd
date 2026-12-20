@@ -292,6 +292,15 @@ def test_mutated_timeline_fails_compare_and_release_helper():
     assert bad, bad
 
 
+def test_null_covered_hours_on_util_metrics_is_not_a_denominator_failure():
+    """UTIL-* declare covered_hours but SQL leaves it null; that is not negative coverage."""
+    sql = {"UTIL-INTERVAL": [{"equipment_id": "__UTIL_INTERVAL__", "fault_hours": 0.0, "covered_hours": None}]}
+    ref = {"UTIL-INTERVAL": {"__UTIL_INTERVAL__": {"pandas": 0.0, "status": "PASS"}}}
+    v = compare(sql, ref, Policy())
+    assert v.ok, v.to_dict()
+    assert not v.active_hours_mismatches
+
+
 def test_synthetic_null_active_hours_and_negative_coverage_fail():
     """Catalog FC1 denominators: missing/nonfinite active_hours and negative coverage fail before subtract."""
     sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8.0, "active_hours": 8.0}]}
