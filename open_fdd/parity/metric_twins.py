@@ -85,6 +85,9 @@ def fan_runtime_hours_twin(df: pd.DataFrame) -> tuple[float | None, str]:
         return None, status or "NOT_ASSESSED"
     gap = _max_gap_s()
     held = _held_seconds(cmd.index, gap)
+    covered = float(held.where(cmd.notna()).sum())
+    if covered <= 0:
+        return None, "NOT_ASSESSED"
     on = (cmd > _fan_on_min()).fillna(False)
     hours = float(held.where(on).sum() / 3600.0)
     return hours, "PASS"
@@ -203,17 +206,25 @@ def util_monthly_twin(
         bas = bas.copy()
         bas["billing_period"] = bas["ts"].dt.strftime("%Y-%m")
         bas_m = bas.groupby("billing_period", as_index=False)["bas_kwh"].sum()
+    has_bas = any(r.get("electric_energy") is not None or r.get("electric_power") is not None for r in history)
+    if not has_bas:
+        return None, "NOT_ASSESSED_ALL_NULL"
     util_m = pd.DataFrame(bill_rows)
     joined = util_m.merge(bas_m, on="billing_period", how="left")
     faults = 0
+    assessed = 0
     for _, row in joined.iterrows():
         u = float(row["electric_energy"])
         if u <= 0:
             continue
         raw_bas = row.get("bas_kwh")
-        b = float(raw_bas) if raw_bas is not None and pd.notna(raw_bas) else 0.0
-        if abs(b - u) / u * 100.0 > pct_err:
+        if raw_bas is None or pd.isna(raw_bas):
+            continue
+        assessed += 1
+        if abs(float(raw_bas) - u) / u * 100.0 > pct_err:
             faults += 1
+    if assessed == 0:
+        return None, "NOT_ASSESSED_NO_OVERLAP"
     hours = float(faults) * 720.0
     return hours, "FAULT" if faults else "PASS"
 

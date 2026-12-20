@@ -174,7 +174,7 @@ def test_policy_zero_compared_fails():
     assert v.compared == 0 and not v.ok
     v = compare({"R": [{"equipment_id": "E", "fault_hours": None}]},
                 {"R": {"E": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"}}}, Policy())
-    assert v.compared == 0 and not v.ok
+    assert v.compared == 1 and v.matched == 1 and v.ok
     # pandas assessed E but SQL has NULL hours: no longer a silent skip (#1890)
     v = compare({"R": [{"equipment_id": "E", "fault_hours": None}]}, _ref(1.0), Policy())
     assert not v.ok and v.proof_mismatches == ["R/E: pandas FAULT, SQL fault_hours NULL"]
@@ -192,6 +192,9 @@ def test_policy_short_comparison_fails_unless_relaxed():
     ref = {**_ref(1.0), "S": {"E": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"}}}
     assert not compare(_sql(1.0), ref, Policy()).ok
     assert compare(_sql(1.0), ref, Policy(require_all_twins=False)).ok
+    null_row = {"R": [{"equipment_id": "E", "fault_hours": 1.0}],
+                "S": [{"equipment_id": "E", "fault_hours": None}]}
+    assert compare(null_row, ref, Policy()).ok
 
 
 def test_policy_sql_dropped_equipment_is_a_proof_mismatch():
@@ -207,6 +210,11 @@ def test_policy_sql_dropped_equipment_is_a_proof_mismatch():
     sref = {"SV-RANGE": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": 0.0, "status": "PASS"}}}
     v = compare(sweep, sref, Policy())
     assert not v.ok and v.proof_mismatches == ["SV-RANGE/E2: pandas PASS, SQL returned no row"]
+
+
+def test_policy_sql_zero_vs_pandas_unassessed_is_a_proof_mismatch():
+    v = compare(_sql(0.0), {"R": {"E": {"pandas": None, "status": "NOT_ASSESSED_EMPTY"}}}, Policy())
+    assert not v.ok and v.proof_mismatches == ["R/E: pandas NOT_ASSESSED_EMPTY, SQL assessed"]
 
 
 def test_policy_sql_null_hours_for_assessed_equipment_is_a_proof_mismatch():

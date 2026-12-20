@@ -7,6 +7,7 @@ SELECT
   equipment_id,
   CASE
     WHEN COUNT(supply_fan_command) = 0 THEN NULL::double precision
+    WHEN SUM(CASE WHEN supply_fan_command IS NOT NULL THEN held_seconds ELSE 0.0 END) <= 0.0 THEN NULL::double precision
     ELSE SUM(CASE WHEN supply_fan_command > {{FAN_ON_MIN}} THEN held_seconds ELSE 0.0 END) / 3600.0
   END AS fan_runtime_hours,
   SUM(CASE WHEN supply_fan_command IS NOT NULL THEN held_seconds ELSE 0.0 END) / 3600.0 AS total_hours

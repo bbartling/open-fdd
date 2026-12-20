@@ -6,9 +6,10 @@
   e.g. ``equipment_id``, ``fault_hours``; per-sensor sweep rules also ``series_id``, ``sensor_role``, ``covered_hours``);
 * ``ref_rows``: ``{rule_id: {equipment_id: {"pandas": hours | None, "status": str, ...}}}`` from ``reference()``.
 
-A rule is *compared* when the reference has a twin for it and the engine returned a non-null ``fault_hours`` for at
-least one equipment. A rule *matches* when every equipment agrees within the policy tolerance. A rule that does not
-match is *known* when the policy lists it, otherwise *unexpected*.
+A rule is *compared* when the reference has a twin for it and either the engine returned a non-null ``fault_hours``
+for at least one equipment, or every equipment is unassessed on both sides (SQL NULL hours or no row, pandas
+``NOT_ASSESSED*`` / ``SKIPPED*``). A rule *matches* when every equipment agrees within the policy tolerance. A rule
+that does not match is *known* when the policy lists it, otherwise *unexpected*.
 
 A known difference may also carry an *expected delta* per canonical dataset (``expected`` in
 ``parity_known_differences.json``, keyed ``profile/seed/equips/days`` like ``parity_hashes.json``): the L1 distance in
@@ -282,6 +283,14 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     why = "SQL returned no row" if row is None else "SQL fault_hours NULL"
                     per[equip] = {"sql": float("nan"), "pandas": ref.get("pandas"), "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, {why}")
+                elif row is not None:
+                    # #2124: SQL returned NULL hours and pandas is unassessed: both unknown, not a healthy 0.
+                    # A missing SQL row is still a short comparison (require_all_twins).
+                    agreed.setdefault(rule, []).append(equip)
+                continue
+            if not pandas_assessed(ref_status):
+                per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL assessed")
                 continue
             item = {"sql": float(row["fault_hours"]), "pandas": ref.get("pandas"), "status": ref.get("status")}
             # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator)

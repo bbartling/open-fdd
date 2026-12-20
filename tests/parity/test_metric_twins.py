@@ -48,10 +48,16 @@ def test_util_interval_null_energy_and_no_overlap_are_not_measured_zero():
     assert status == "NOT_ASSESSED_NO_OVERLAP" and hours is None
 
 
-def test_util_monthly_faults_when_bas_missing_but_bill_positive():
-    hist = [{"ts": 0, "electric_power": None, "electric_energy": None}]
-    util = [{"billing_period": "2026-01", "electric_energy": 100.0}]
-    hours, status = util_monthly_twin(hist, util, pct_err=5.0)
+def test_util_monthly_absent_bas_not_inferred_zero():
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    bill = [{"billing_period": "2026-01", "electric_energy": 100.0}]
+    hours, status = util_monthly_twin([], bill, pct_err=PCT_ERR)
+    assert status == "NOT_ASSESSED_EMPTY" and hours is None
+    hours, status = util_monthly_twin(
+        [{"ts": jan, "electric_power": None, "electric_energy": None}], bill, pct_err=PCT_ERR
+    )
+    assert status == "NOT_ASSESSED_ALL_NULL" and hours is None
+    hours, status = util_monthly_twin([{"ts": jan, "electric_energy": 0.0}], bill, pct_err=PCT_ERR)
     assert status == "FAULT" and hours == 720.0
 
 
@@ -187,6 +193,11 @@ def test_fan_runtime_missing_and_valid():
     assert status == "PASS" and hours == 0.0
     hours, status = fan_runtime_hours_twin(_fan_df([0.2, 0.2, 0.0]))
     assert status == "PASS" and hours > 0.0
+    hours, status = fan_runtime_hours_twin(_fan_df([0.0]))
+    assert status == "NOT_ASSESSED" and hours is None
+    stale = pd.DataFrame({"supply_fan_command": [0.0, 0.0]}, index=_idx(2, freq="2h"))
+    hours, status = fan_runtime_hours_twin(stale)
+    assert status == "NOT_ASSESSED" and hours is None
 
 
 def test_fan_runtime_order_invariance_and_duplicate_max():
@@ -363,5 +374,108 @@ def test_metric_rules_three_engine_parity_basic_and_empty_utility():
             empty_ref,
             Policy(require_all_twins=True),
         )
+        assert v.ok, (name, v.summary(), v.proof_mismatches)
         assert v.proof_mismatches == [], (name, v.proof_mismatches)
         assert v.unexpected_rules == [], (name, v.unexpected_rules)
+
+
+def test_util_monthly_cleared_history_sql_null_not_720():
+    """Owner repro: generate + empty history + one monthly bill must not infer 0 kWh BAS."""
+    pytest.importorskip("duckdb")
+    from open_fdd.parity import generate
+
+    engines = ["duckdb"]
+    try:
+        import datafusion  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        engines.append("datafusion")
+    ds = generate(0, 2, 1, "basic")
+    ds.history.clear()
+    ds.utility_monthly[:] = [dict(billing_period="2026-01", electric_energy=100.0)]
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    item = ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]
+    assert item["pandas"] is None and item["status"] == "NOT_ASSESSED_EMPTY"
+    sql = _sql_metric(ds, engines)
+    for name, rows in sql.items():
+        util_m = rows["UTIL-MONTHLY"]
+        assert util_m and util_m[0]["fault_hours"] is None, (name, util_m)
+
+
+def test_util_monthly_measured_zero_bas_faults_on_sql():
+    pytest.importorskip("duckdb")
+    from types import SimpleNamespace
+
+    jan_ms = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    bill = [{"billing_period": "2026-01", "electric_energy": 100.0}]
+    ds = SimpleNamespace(
+        history=[{"equipment_id": "E1", "ts": jan_ms, "electric_energy": 0.0}],
+        history_columns=[{"name": "electric_energy", "type": "double"}],
+        weather=[],
+        sensor_history=[],
+        utility_interval=[],
+        utility_monthly=bill,
+        units={},
+        equipment=[{"equipment_id": "E1"}],
+        step_seconds=300,
+        input_point=[],
+        sweep_series=[],
+    )
+    engines = ["duckdb"]
+    try:
+        import datafusion  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        engines.append("datafusion")
+    sql = _sql_metric(ds, engines)
+    for name, rows in sql.items():
+        util_m = rows["UTIL-MONTHLY"]
+        assert util_m and float(util_m[0]["fault_hours"]) == pytest.approx(720.0), (name, util_m)
+    hours, status = util_monthly_twin(
+        [{"ts": jan_ms, "electric_energy": 0.0}], bill, pct_err=PCT_ERR
+    )
+    assert status == "FAULT" and hours == 720.0
+
+
+def test_fan_runtime_sql_null_when_duration_uncovered():
+    pytest.importorskip("duckdb")
+    from types import SimpleNamespace
+
+    def _ds(rows):
+        return SimpleNamespace(
+            history=rows,
+            history_columns=[{"name": "supply_fan_command", "type": "double"}],
+            weather=[],
+            sensor_history=[],
+            utility_interval=[],
+            utility_monthly=[],
+            units={},
+            equipment=[{"equipment_id": "E1"}],
+            step_seconds=300,
+            input_point=[],
+            sweep_series=[],
+        )
+
+    engines = ["duckdb"]
+    try:
+        import datafusion  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        engines.append("datafusion")
+    one = _sql_metric(_ds([{"equipment_id": "E1", "ts": 0, "supply_fan_command": 0.0}]), engines)
+    for name, rows in one.items():
+        assert rows["FAN-RUNTIME-HOURS"][0]["fan_runtime_hours"] is None, (name, rows["FAN-RUNTIME-HOURS"])
+    pair = _sql_metric(
+        _ds(
+            [
+                {"equipment_id": "E1", "ts": 0, "supply_fan_command": 0.0},
+                {"equipment_id": "E1", "ts": 7_200_000, "supply_fan_command": 0.0},
+            ]
+        ),
+        engines,
+    )
+    for name, rows in pair.items():
+        assert rows["FAN-RUNTIME-HOURS"][0]["fan_runtime_hours"] is None, (name, rows["FAN-RUNTIME-HOURS"])
