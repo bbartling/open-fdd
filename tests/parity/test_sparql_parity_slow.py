@@ -92,7 +92,11 @@ def test_timescale_selected_client_equals_the_oracle_on_numeric_inputs():
     for e, df in frames.items():
         df.attrs["role_units"] = equip_frame(ds, e).attrs.get("role_units", {})
     oracle = reference_from_frames(
-        frames, weather_frame(ds), float(ds.step_seconds), input_point=getattr(ds, "input_point", None) or [],
+        frames,
+        weather_frame(ds),
+        float(ds.step_seconds),
+        input_point=getattr(ds, "input_point", None) or [],
+        dataset=ds,
     )
     bad = leg.oracle_mismatches(sparql, oracle)
     assert not bad, bad[:20]
