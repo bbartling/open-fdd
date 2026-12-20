@@ -1,0 +1,294 @@
+"""CI gates for the engineering notebook library (#2136 pilot)."""
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GEN = ROOT / "scripts" / "gen_engineering_notebooks.py"
+EXAMPLES = ROOT / "examples" / "notebooks"
+
+nbformat = pytest.importorskip("nbformat")
+
+
+def _load_gen():
+    spec = importlib.util.spec_from_file_location("gen_engineering_notebooks", GEN)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["gen_engineering_notebooks"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def eng():
+    return _load_gen()
+
+
+def test_inventory_covers_114():
+    from open_fdd.notebook.engineering_inventory import inventory_problems
+
+    assert inventory_problems() == []
+
+
+def test_pilot_notebooks_build_without_execute(eng, tmp_path_factory):
+    out = tmp_path_factory.mktemp("eng_nb")
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"}
+    proc = subprocess.run(
+        [sys.executable, str(GEN), "--pilot", "--no-execute", "--out", str(out)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(ROOT),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    for rel in PILOT_NOTEBOOKS:
+        assert (out / rel).is_file(), rel
+    assert (out / "getting_started.ipynb").is_file()
+
+
+def test_pilot_reader_blocks_respect_line_limits():
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_ANALYTICS, PILOT_FAULT_RULES
+    from open_fdd.notebook.source_blocks import AUTHORED_INLINE_MAX, AUTHORED_INLINE_MIN
+
+    for rid in PILOT_FAULT_RULES:
+        sql = ed.reader_fault_sql(rid)
+        n = len(sql.splitlines())
+        assert AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX, (rid, n)
+        assert "{{" not in sql
+        py = ed.reader_fault_pandas(rid)
+        assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
+    for name in PILOT_ANALYTICS:
+        sql = ed.reader_analytics_sql(name)
+        assert len(sql.splitlines()) <= AUTHORED_INLINE_MAX
+        assert "{{" not in sql
+        py = ed.reader_analytics_pandas(name)
+        assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
+
+
+def test_committed_pilot_sources_match_generator(eng, tmp_path):
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    pilot_paths = [EXAMPLES / rel for rel in PILOT_NOTEBOOKS]
+    if not all(p.is_file() for p in pilot_paths):
+        pytest.skip("pilot notebooks not committed yet")
+    out = tmp_path / "fresh"
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(GEN),
+            "--pilot",
+            "--no-execute",
+            "--out",
+            str(out),
+            "--stamp",
+            eng.default_stamp(),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(ROOT),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    drift = []
+    for path in pilot_paths:
+        rel = path.relative_to(EXAMPLES)
+        fresh = out / rel
+        a = eng.notebook_cell_sources(nbformat.read(path, as_version=4))
+        b = eng.notebook_cell_sources(nbformat.read(fresh, as_version=4))
+        if a != b:
+            drift.append(str(rel))
+    assert drift == []
+
+
+def test_committed_pilot_has_no_forbidden_content(eng):
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    problems: list[str] = []
+    for rel in PILOT_NOTEBOOKS:
+        path = EXAMPLES / rel
+        if not path.is_file():
+            continue
+        nb = nbformat.read(path, as_version=4)
+        blob = path.name + nbformat.writes(nb)
+        problems.extend(eng.find_forbidden_links(blob))
+        text = "\n".join(c.source for c in nb.cells)
+        ed.scan_reader_text(problems, text, where=rel)
+        if "html.escape(str(r.sql))" in text or "Expanded SQL" in text:
+            problems.append(f"{rel}: expanded SQL appendix in notebook")
+        if "<details>" in text:
+            problems.append(f"{rel}: collapsed HTML appendix")
+    assert problems == []
+
+
+def test_committed_pilot_executed_with_pngs():
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    problems = []
+    for rel in PILOT_NOTEBOOKS:
+        path = EXAMPLES / rel
+        if not path.is_file():
+            problems.append(f"missing {rel}")
+            continue
+        nb = nbformat.read(path, as_version=4)
+        code = [c for c in nb.cells if c.cell_type == "code"]
+        errs = [o for c in code for o in c.get("outputs", []) if o.output_type == "error"]
+        if errs:
+            problems.append(f"{rel}: {len(errs)} error outputs")
+        png = any(o.get("data", {}).get("image/png") for c in code for o in c.get("outputs", []))
+        if not png and "res.plot()" in "\n".join(c.source for c in code):
+            problems.append(f"{rel}: plot cell missing image/png")
+    if any("missing" in p for p in problems):
+        pytest.skip("pilot notebooks not committed yet")
+    assert problems == []
+
+
+def test_pilot_reader_sql_parses_and_runs():
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_ANALYTICS, PILOT_FAULT_RULES
+    from open_fdd.notebook.engineering_sql import (
+        smoke_reader_analytics_sql,
+        smoke_reader_fault_sql,
+    )
+
+    for rid in PILOT_FAULT_RULES:
+        sql = ed.reader_fault_sql(rid)
+        smoke_reader_fault_sql(rid, sql)
+    for name in PILOT_ANALYTICS:
+        sql = ed.reader_analytics_sql(name)
+        smoke_reader_analytics_sql(name, sql)
+
+
+def test_pilot_catalog_links_only_built_notebooks():
+    readme = (EXAMPLES / "README.md").read_text(encoding="utf-8")
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS, all_computations
+
+    built = set(PILOT_NOTEBOOKS)
+    for c in all_computations():
+        if c.rel_path not in built:
+            assert f"]({c.rel_path})" not in readme, c.rel_path
+
+
+def test_pilot_notebooks_link_to_root_catalog():
+    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
+
+    for rel in PILOT_NOTEBOOKS:
+        path = EXAMPLES / rel
+        if not path.is_file():
+            pytest.skip("pilot notebooks not committed")
+        nb = nbformat.read(path, as_version=4)
+        blob = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+        if "notebook catalog" in blob:
+            assert "../../README.md" in blob, rel
+
+
+def _econ_metric_frames(eq_rows: list[dict], *, extra_df: list[dict] | None = None):
+    import pandas as pd
+    from open_fdd.parity.analytics_leg import ECON_COLS
+
+    base = {c: (1.0 if "hours" in c or "resid" in c or c == "dt_min_f" else 1) for c in ECON_COLS}
+    base["has_damper"] = True
+    base["equipment_type"] = "AHU"
+    base["dt_min_f"] = 3.0
+
+    def build(rows):
+        out = []
+        for r in rows:
+            row = {**base, **r}
+            out.append(row)
+        return pd.DataFrame(out)
+
+    sql = build(eq_rows)
+    pan = build(eq_rows)
+    df = build(extra_df if extra_df is not None else eq_rows)
+    return sql, pan, df
+
+
+def test_engineering_analytics_parity_table_cases(monkeypatch):
+    import pandas as pd
+
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook import datafusion as dfmod
+    from open_fdd.notebook.analytics import Analytic, AnalyticResult
+
+    analytic = Analytic("economizer_metrics")
+    data = object()
+
+    sql, pan, _ = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}])
+    pan = pan.copy()
+    pan.loc[0, "fan_on_hours"] = 2.0
+    res = AnalyticResult(analytic, data, sql, pan, ["mismatch"], datafusion=None)
+    monkeypatch.setattr(dfmod, "available", lambda: True)
+    tbl = ed.engineering_analytics_parity_table(res)
+    assert ed.engineering_analytics_parity_verdict(tbl) == "MISMATCH"
+
+    sql, pan, df = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}])
+    res2 = AnalyticResult(analytic, data, sql, pan, [], df)
+    tbl2 = ed.engineering_analytics_parity_table(res2)
+    assert ed.engineering_analytics_parity_verdict(tbl2) == "MATCH"
+
+    monkeypatch.setattr(dfmod, "available", lambda: False)
+    res3 = AnalyticResult(analytic, data, sql, pan, [], None)
+    tbl3 = ed.engineering_analytics_parity_table(res3)
+    assert ed.engineering_analytics_parity_verdict(tbl3) == "MISMATCH"
+    assert (tbl3["df_status"] == "unavailable").all()
+
+    sql, pan, df = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}], extra_df=[{"equipment_id": "b", "fan_on_hours": 1.0}])
+    monkeypatch.setattr(dfmod, "available", lambda: True)
+    res4 = AnalyticResult(analytic, data, sql, pan, ["key"], df)
+    tbl4 = ed.engineering_analytics_parity_table(res4)
+    assert ed.engineering_analytics_parity_verdict(tbl4) == "MISMATCH"
+    assert (tbl4["df_status"] == "missing_row").any()
+
+    monkeypatch.setattr(dfmod, "available", lambda: True)
+    empty3 = AnalyticResult(analytic, data, pd.DataFrame(), pd.DataFrame(), [], pd.DataFrame())
+    tbl5 = ed.engineering_analytics_parity_table(empty3)
+    assert ed.engineering_analytics_parity_verdict(tbl5) == "MATCH"
+
+    monkeypatch.setattr(dfmod, "available", lambda: False)
+    empty_no_df = AnalyticResult(analytic, data, sql.iloc[:0], pan.iloc[:0], [], None)
+    tbl6 = ed.engineering_analytics_parity_table(empty_no_df)
+    assert ed.engineering_analytics_parity_verdict(tbl6) == "MISMATCH"
+    assert tbl6.iloc[0]["df_status"] == "unavailable"
+
+    sql, pan, df = _econ_metric_frames([{"equipment_id": "a", "fan_on_hours": 1.0}])
+    pan = pan.copy()
+    pan.loc[0, "equipment_type"] = "VAV"
+    res_lbl = AnalyticResult(analytic, data, sql, pan, [], df)
+    monkeypatch.setattr(dfmod, "available", lambda: True)
+    tbl7 = ed.engineering_analytics_parity_table(res_lbl)
+    assert ed.engineering_analytics_parity_verdict(tbl7) == "MISMATCH"
+    et_rows = tbl7[tbl7["metric"] == "equipment_type"]
+    assert len(et_rows) == 1 and et_rows.iloc[0]["delta_sql_pandas"] == ""
+
+    pan2 = pan.copy()
+    pan2.loc[0, "fan_on_hours"] = None
+    res_null = AnalyticResult(analytic, data, sql, pan2, [], df)
+    tbl8 = ed.engineering_analytics_parity_table(res_null)
+    assert ed.engineering_analytics_parity_verdict(tbl8) == "MISMATCH"
+
+
+def test_reader_pandas_is_substring_of_production():
+    import inspect
+
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_inventory import PILOT_FAULT_RULES
+    from open_fdd.notebook.rules import Rule
+
+    for rid in PILOT_FAULT_RULES:
+        twin = inspect.getsource(Rule(rid).pandas)
+        block = ed.reader_fault_pandas(rid)
+        for line in block.splitlines():
+            if line.strip().startswith("def "):
+                continue
+            if line.strip() and line.strip() not in twin:
+                pytest.fail(f"{rid}: reader pandas line not in twin: {line!r}")

@@ -11,6 +11,9 @@ on:
       - "nf-app/rules/**"
       - "examples/notebooks/**"
       - "scripts/gen_parity_notebooks.py"
+      - "scripts/gen_engineering_notebooks.py"
+      - "open_fdd/notebook/engineering_*.py"
+      - "open_fdd/notebook/families.py"
       - "tests/parity/**"
       - ".github/workflows/parity-notebooks.yml"
   workflow_dispatch:
