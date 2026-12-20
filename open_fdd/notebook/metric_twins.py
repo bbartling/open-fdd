@@ -78,7 +78,12 @@ def compare_metric_rows(
     keys = sorted(set(sql_by) | set(pan))
     for eid in keys:
         srow, prow = sql_by.get(eid), pan.get(eid)
-        if srow is None or prow is None:
+        if prow is None:
+            return False, f"{eid}: missing on one side"
+        pan_unassessed = all(prow.get(pk) is None for pk in pan_keys)
+        if srow is None:
+            if pan_unassessed:
+                continue
             return False, f"{eid}: missing on one side"
         for sk, pk in zip(metric_keys, pan_keys, strict=True):
             a, b = srow.get(sk), prow.get(pk)

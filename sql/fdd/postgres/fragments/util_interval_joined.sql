@@ -7,7 +7,7 @@ bas AS (
       CASE
         WHEN dt_seconds > 0.0 AND dt_seconds <= ({{MAX_GAP_HOURS}} * 3600.0)
         THEN CAST(electric_power AS DOUBLE PRECISION) * dt_seconds / 3600.0
-        ELSE 0.0
+        ELSE NULL
       END
     ) AS bas_kwh
   FROM bas_raw
@@ -26,4 +26,5 @@ joined AS (
     u.util_kwh
   FROM bas b
   INNER JOIN util u ON b.timestamp_utc = u.timestamp_utc
+  WHERE b.bas_kwh IS NOT NULL
 )

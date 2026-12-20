@@ -61,6 +61,91 @@ def test_util_monthly_absent_bas_not_inferred_zero():
     assert status == "FAULT" and hours == 720.0
 
 
+def test_uncovered_power_is_not_measured_zero_kwh():
+    """A lone power sample has no hold duration: not 0 kWh BAS vs a bill or interval."""
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    hist = [{"ts": jan, "electric_power": 10.0}]
+    interval = [{"ts": jan, "electric_energy": 0.0}]
+    bill = [{"billing_period": "2026-01", "electric_energy": 100.0}]
+    hours, status = util_interval_twin(hist, interval, mae_threshold=MAE)
+    assert hours is None and status == "NOT_ASSESSED_NO_OVERLAP"
+    hours, status = util_monthly_twin(hist, bill, pct_err=PCT_ERR)
+    assert hours is None and status == "NOT_ASSESSED_NO_OVERLAP"
+    hours, status = util_interval_twin(
+        [{"ts": jan, "electric_energy": 0.0}], interval, mae_threshold=MAE
+    )
+    assert status == "PASS" and hours == 0.0
+    pytest.importorskip("duckdb")
+    from types import SimpleNamespace
+
+    ds = SimpleNamespace(
+        history=[{**hist[0], "equipment_id": "E1"}],
+        history_columns=[{"name": "electric_power", "type": "double"}],
+        weather=[],
+        sensor_history=[],
+        utility_interval=interval,
+        utility_monthly=bill,
+        units={},
+        equipment=[{"equipment_id": "E1"}],
+        step_seconds=300,
+        input_point=[],
+        sweep_series=[],
+    )
+    sql = _sql_metric(ds, ["duckdb"])
+    for name, rows in sql.items():
+        assert rows["UTIL-INTERVAL"][0]["fault_hours"] is None, (name, rows["UTIL-INTERVAL"])
+        assert rows["UTIL-MONTHLY"][0]["fault_hours"] is None, (name, rows["UTIL-MONTHLY"])
+
+
+def test_invalid_utility_values_are_not_assessed_and_do_not_raise():
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    hist = [{"ts": jan, "electric_energy": 2.0}]
+    hours, status = util_interval_twin(hist, [{"ts": jan, "electric_energy": "bad"}], mae_threshold=MAE)
+    assert hours is None and status == "NOT_ASSESSED_INVALID"
+    hours, status = util_monthly_twin(hist, [{"billing_period": "2026-01", "electric_energy": "bad"}], pct_err=PCT_ERR)
+    assert hours is None and status == "NOT_ASSESSED_INVALID"
+    out = reference_from_frames(
+        {},
+        None,
+        300.0,
+        ["UTIL-INTERVAL", "UTIL-MONTHLY"],
+        history=hist,
+        utility_interval=[{"ts": jan, "electric_energy": "bad"}],
+        utility_monthly=[{"billing_period": "2026-01", "electric_energy": "bad"}],
+    )
+    assert out["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["pandas"] is None
+    assert out["UTIL-INTERVAL"]["__UTIL_INTERVAL__"]["status"] == "NOT_ASSESSED_INVALID"
+    assert out["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["pandas"] is None
+    assert out["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]["status"] == "NOT_ASSESSED_INVALID"
+
+
+def test_avg_zone_temp_sql_omits_unassessed_equipment_in_notebook_compare():
+    """SQL AVG-ZONE-TEMP drops all-null equipment; pandas still reports NOT_ASSESSED; notebook compare agrees."""
+    from open_fdd.notebook.metric_twins import compare_metric_rows
+    from open_fdd.parity.metric_twins import reference_metric_rule
+
+    missing = pd.DataFrame({"supply_fan_command": [0.0]}, index=_idx(1))
+    present = _zone_df([21.0])
+    pan = reference_metric_rule(
+        "AVG-ZONE-TEMP",
+        frames={"E1": missing, "E2": present},
+        history=None,
+        utility_interval=None,
+        utility_monthly=None,
+    )
+    assert pan["E1"]["pandas"] is None and pan["E1"]["status"] == "NOT_ASSESSED"
+    assert pan["E2"]["pandas"] == pytest.approx(21.0)
+    mapped = {
+        eid: {k: row.get(k, row.get("pandas")) for k in ("avg_zone_temp", "min_zone_temp", "max_zone_temp")}
+        for eid, row in pan.items()
+    }
+    sql = [{"equipment_id": "E2", "avg_zone_temp": 21.0, "min_zone_temp": 21.0, "max_zone_temp": 21.0}]
+    ok, why = compare_metric_rows(sql, mapped, metric_keys=("avg_zone_temp", "min_zone_temp", "max_zone_temp"))
+    assert ok, why
+    ok, why = compare_metric_rows([], {"E2": mapped["E2"]}, metric_keys=("avg_zone_temp", "min_zone_temp", "max_zone_temp"))
+    assert not ok and "missing on one side" in why
+
+
 def test_codex_omitted_utility_not_assessed_empty_list_not_measured_zero():
     """Omitted kwargs → NOT_ASSESSED; explicitly empty lists → NOT_ASSESSED_EMPTY (must not conflate, not PASS 0)."""
     omitted = reference_from_frames({}, None, 300.0, ["UTIL-INTERVAL", "UTIL-MONTHLY"])

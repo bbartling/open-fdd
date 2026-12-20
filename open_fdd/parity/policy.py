@@ -283,9 +283,15 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     why = "SQL returned no row" if row is None else "SQL fault_hours NULL"
                     per[equip] = {"sql": float("nan"), "pandas": ref.get("pandas"), "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, {why}")
+                elif str(ref_status).upper().startswith("ERROR"):
+                    # pandas ERROR is a failed reference. It is not SQL-NULL agreement; rule_matches never sees
+                    # agreed-only equipment. Identity/denominator checks stay on #2131.
+                    why = "SQL returned no row" if row is None else "SQL fault_hours NULL"
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, {why}")
                 elif row is not None:
-                    # #2124: SQL returned NULL hours and pandas is unassessed: both unknown, not a healthy 0.
-                    # A missing SQL row is still a short comparison (require_all_twins).
+                    # #2124: SQL returned NULL hours and pandas is unassessed (NOT_ASSESSED* / SKIPPED*): both
+                    # unknown, not a healthy 0. A missing SQL row is still a short comparison (require_all_twins).
                     agreed.setdefault(rule, []).append(equip)
                 continue
             if ref_status and not pandas_assessed(ref_status):
@@ -304,7 +310,8 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL assessed")
                     continue
             item = {"sql": float(row["fault_hours"]), "pandas": ref.get("pandas"), "status": ref.get("status")}
-            # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator)
+            # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator).
+            # None/NaN active_hours and negative covered_hours are #2131 (strict comparator); do not fold them in here.
             if row.get("active_hours") is not None and ref.get("active_samples") is not None and ref.get("pandas") is not None:
                 sa = float(row["active_hours"])
                 pa = (float(ref["active_hours"]) if ref.get("active_hours") is not None

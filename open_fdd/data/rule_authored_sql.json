@@ -287,7 +287,7 @@
   },
   "UTIL-INTERVAL": {
    "file": "util_interval_fault.sql",
-   "sql": "-- UTIL-INTERVAL: mean |BAS interval kWh \u2212 utility| exceeds UTIL_INTERVAL_MAE\nWITH {{> util_bas_raw}},\n{{> util_interval_joined}},\nagg AS (\n  SELECT\n    (SELECT COUNT(*) FROM util) AS n_util,\n    (SELECT COUNT(*) FROM joined) AS n_pair,\n    AVG(ABS(COALESCE(bas_kwh, 0.0) - COALESCE(util_kwh, 0.0))) AS mae\n  FROM joined\n)\nSELECT\n  '__UTIL_INTERVAL__' AS equipment_id,\n  CASE\n    WHEN n_util = 0 OR n_pair = 0 THEN NULL::double precision\n    WHEN mae > {{UTIL_INTERVAL_MAE}} THEN 720.0\n    ELSE 0.0\n  END AS fault_hours,\n  NULL::double precision AS covered_hours,\n  NULL::double precision AS fault_pct\nFROM agg;\n"
+   "sql": "-- UTIL-INTERVAL: mean |BAS interval kWh \u2212 utility| exceeds UTIL_INTERVAL_MAE\nWITH {{> util_bas_raw}},\n{{> util_interval_joined}},\nagg AS (\n  SELECT\n    (SELECT COUNT(*) FROM util) AS n_util,\n    (SELECT COUNT(*) FROM joined) AS n_pair,\n    AVG(ABS(bas_kwh - util_kwh)) AS mae\n  FROM joined\n)\nSELECT\n  '__UTIL_INTERVAL__' AS equipment_id,\n  CASE\n    WHEN n_util = 0 OR n_pair = 0 THEN NULL::double precision\n    WHEN mae > {{UTIL_INTERVAL_MAE}} THEN 720.0\n    ELSE 0.0\n  END AS fault_hours,\n  NULL::double precision AS covered_hours,\n  NULL::double precision AS fault_pct\nFROM agg;\n"
   },
   "UTIL-MONTHLY": {
    "file": "util_monthly_fault.sql",

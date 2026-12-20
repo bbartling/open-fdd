@@ -5,7 +5,7 @@ agg AS (
   SELECT
     (SELECT COUNT(*) FROM util) AS n_util,
     (SELECT COUNT(*) FROM joined) AS n_pair,
-    AVG(ABS(COALESCE(bas_kwh, 0.0) - COALESCE(util_kwh, 0.0))) AS mae
+    AVG(ABS(bas_kwh - util_kwh)) AS mae
   FROM joined
 )
 SELECT

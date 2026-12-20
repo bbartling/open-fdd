@@ -1,11 +1,25 @@
 """Pandas metric twins for SQL-only utility / summary rules (parity oracle)."""
 from __future__ import annotations
 
+import math
 from typing import Any, Mapping
 
 import pandas as pd
 
 from open_fdd.parity.packaged_sql_data import load_json
+
+
+def _as_float(v: Any) -> float | None:
+    """Finite float, or None when missing/invalid. Never coerce invalid or None to 0.0."""
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(x):
+        return None
+    return x
 
 
 def _runtime() -> dict[str, Any]:
@@ -125,33 +139,44 @@ def zone_comfort_pct_twin(df: pd.DataFrame, *, zone_t_lo: float, zone_t_hi: floa
     return pct, "PASS"
 
 
-def _bas_kwh_series(history: list[dict], max_gap_s: float) -> pd.DataFrame:
-    rows = sorted(
-        (
-            {
-                "ts": pd.to_datetime(r["ts"], unit="ms", utc=True),
-                "energy": r.get("electric_energy"),
-                "power": r.get("electric_power"),
-            }
-            for r in history
-            if r.get("electric_energy") is not None or r.get("electric_power") is not None
-        ),
-        key=lambda x: x["ts"],
-    )
-    if not rows:
-        return pd.DataFrame(columns=["ts", "bas_kwh"])
+def _bas_kwh_series(history: list[dict], max_gap_s: float) -> tuple[pd.DataFrame, str | None]:
+    """BAS interval kWh. Uncovered power is omitted (not 0 kWh). Invalid values are not measured zero."""
+    parsed: list[dict] = []
+    invalid = False
+    for r in history:
+        energy_raw, power_raw = r.get("electric_energy"), r.get("electric_power")
+        if energy_raw is None and power_raw is None:
+            continue
+        energy = _as_float(energy_raw) if energy_raw is not None else None
+        power = _as_float(power_raw) if power_raw is not None else None
+        if energy_raw is not None and energy is None:
+            invalid = True
+            continue
+        if energy is None and power_raw is not None and power is None:
+            invalid = True
+            continue
+        parsed.append({
+            "ts": pd.to_datetime(r["ts"], unit="ms", utc=True),
+            "energy": energy,
+            "power": power,
+        })
+    parsed.sort(key=lambda x: x["ts"])
+    empty = pd.DataFrame(columns=["ts", "bas_kwh"])
+    if not parsed:
+        return empty, "NOT_ASSESSED_INVALID" if invalid else None
     out = []
-    for i, row in enumerate(rows):
+    for i, row in enumerate(parsed):
         ts = row["ts"]
-        if i + 1 < len(rows):
-            dt = (rows[i + 1]["ts"] - ts).total_seconds()
-        else:
-            dt = 0.0
+        dt = (parsed[i + 1]["ts"] - ts).total_seconds() if i + 1 < len(parsed) else 0.0
         kwh = row["energy"]
         if kwh is None and row["power"] is not None and 0 < dt <= max_gap_s:
             kwh = float(row["power"]) * dt / 3600.0
-        out.append({"ts": ts, "bas_kwh": float(kwh or 0.0)})
-    return pd.DataFrame(out)
+        if kwh is None:
+            continue
+        out.append({"ts": ts, "bas_kwh": float(kwh)})
+    if not out:
+        return empty, "NOT_ASSESSED_INVALID" if invalid else None
+    return pd.DataFrame(out), None
 
 
 def util_interval_twin(
@@ -165,11 +190,23 @@ def util_interval_twin(
         return None, "NOT_ASSESSED"
     if not history or not utility_interval:
         return None, "NOT_ASSESSED_EMPTY"
-    util_rows = [r for r in utility_interval if r.get("electric_energy") is not None]
+    util_rows: list[dict] = []
+    util_invalid = False
+    for r in utility_interval:
+        raw = r.get("electric_energy")
+        if raw is None:
+            continue
+        kwh = _as_float(raw)
+        if kwh is None:
+            util_invalid = True
+            continue
+        util_rows.append({**r, "electric_energy": kwh})
     if not util_rows:
-        return None, "NOT_ASSESSED_ALL_NULL"
+        return None, "NOT_ASSESSED_INVALID" if util_invalid else "NOT_ASSESSED_ALL_NULL"
     gap = _max_gap_s()
-    bas = _bas_kwh_series(history, gap)
+    bas, bas_status = _bas_kwh_series(history, gap)
+    if bas_status:
+        return None, bas_status
     util = pd.DataFrame(
         {
             "ts": pd.to_datetime([r["ts"] for r in util_rows], unit="ms", utc=True),
@@ -195,11 +232,23 @@ def util_monthly_twin(
         return None, "NOT_ASSESSED"
     if not history or not utility_monthly:
         return None, "NOT_ASSESSED_EMPTY"
-    bill_rows = [r for r in utility_monthly if r.get("electric_energy") is not None]
+    bill_rows: list[dict] = []
+    bill_invalid = False
+    for r in utility_monthly:
+        raw = r.get("electric_energy")
+        if raw is None:
+            continue
+        kwh = _as_float(raw)
+        if kwh is None:
+            bill_invalid = True
+            continue
+        bill_rows.append({**r, "electric_energy": kwh})
     if not bill_rows:
-        return None, "NOT_ASSESSED_ALL_NULL"
+        return None, "NOT_ASSESSED_INVALID" if bill_invalid else "NOT_ASSESSED_ALL_NULL"
     gap = _max_gap_s()
-    bas = _bas_kwh_series(history, gap)
+    bas, bas_status = _bas_kwh_series(history, gap)
+    if bas_status:
+        return None, bas_status
     if bas.empty:
         bas_m = pd.DataFrame(columns=["billing_period", "bas_kwh"])
     else:
