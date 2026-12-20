@@ -12,6 +12,8 @@ from open_fdd.binding.turtle import read_turtle
 from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings import ingest as ing
 from open_fdd.rdf_bindings import reason_codes as rc
+from open_fdd.rdf_bindings import sync as rb_sync
+from open_fdd.rdf_bindings.rdf_model import S223_NS, equipment_class_from_model
 
 pytest.importorskip("shifty")
 
@@ -125,6 +127,155 @@ def test_duckdb_tables_round_trip(tmp_path):
     n_val = con.execute("SELECT COUNT(*) FROM fdd.rdf_validation_status").fetchone()[0]
     assert n_equip > 0
     assert n_val >= 5
+    con.close()
+
+
+def test_synthetic_pilot_has_no_private_identifiers():
+    root = Path(__file__).resolve().parents[1] / "open_fdd/rdf_bindings/pilot"
+    blob = b"".join(p.read_bytes() for p in root.rglob("*") if p.suffix in {".ttl", ".json"})
+    text = blob.decode("utf-8", errors="ignore").lower()
+    for banned in ("bbartling", "normal framework", "nf-console", "customer", "acme"):
+        assert banned not in text
+
+
+def test_equipment_and_sensor_identities_distinct(tmp_path):
+    tables, model_path, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    bound = [r for r in tables.point_bindings if r["point_uri"]]
+    assert bound
+    for row in bound:
+        assert row["equipment_uri"] != row["point_uri"]
+        assert row["external_ref_id"]
+        assert row["external_ref_id"] != row["point_uri"]
+    chiller = sm.equip_focus_iri("chiller-chw1-full")
+    cls = equipment_class_from_model(model_path, chiller)
+    assert cls == f"{S223_NS}Chiller"
+    equip_row = next(r for r in tables.equipment if r["equipment_uri"] == chiller)
+    assert equip_row["equipment_class"] == cls
+    assert not rb_sync.validate_binding_units(tables)
+    assert not rb_sync.validate_ingest_provenance(tables)
+    assert not rb_sync.validate_topology_rows(tables.topology_edges)
+
+
+def test_unit_metadata_matches_input_contract(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    chw = [
+        r
+        for r in tables.point_bindings
+        if r["computation_id"] == "CHW-1" and r["role"].endswith("water_temperature")
+    ]
+    assert chw
+    for row in chw:
+        assert row["target_si_unit"] == "DEG_C"
+        assert row["si_scale"] == 1.0
+        assert row["si_offset"] == 0.0
+
+
+def test_atomic_sync_replaces_model_hash(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables_v1, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables_v1.equipment[0]["site_id"]
+    snap_v1 = rb_sync.snapshot_tables(tables_v1)
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables_v1, site)
+    hash_v1 = con.execute(
+        "SELECT DISTINCT model_hash FROM fdd.rdf_equipment WHERE site_id = ?", [site]
+    ).fetchall()
+    assert len(hash_v1) == 1
+
+    tables_v2, _, shy_conn2 = ing.run_pilot_ingest(tmp_path)
+    shy_conn2.close()
+    assert tables_v2.model_hash == tables_v1.model_hash
+    tables_v2.model_hash = "synthetic-second-sync-hash"
+    for row in tables_v2.equipment:
+        if row["site_id"] == site:
+            row["model_hash"] = tables_v2.model_hash
+    for row in tables_v2.validation_status:
+        if row["site_id"] == site:
+            row["model_hash"] = tables_v2.model_hash
+    rb_sync.atomic_sync_site(con, tables_v2, site)
+    hashes = {
+        r[0]
+        for r in con.execute(
+            "SELECT DISTINCT model_hash FROM fdd.rdf_validation_status WHERE site_id = ?", [site]
+        ).fetchall()
+    }
+    assert hashes == {"synthetic-second-sync-hash"}
+    rb_sync.rollback_site(con, snap_v1, site)
+    rolled = con.execute(
+        "SELECT DISTINCT model_hash FROM fdd.rdf_validation_status WHERE site_id = ?", [site]
+    ).fetchone()[0]
+    assert rolled == snap_v1.model_hash
+    con.close()
+
+
+def test_site_isolation_on_atomic_sync(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site_a = tables.equipment[0]["site_id"]
+    site_b = "urn:ofdd-spike:site-isolated-west"
+    tables_b = rb_sync.snapshot_tables(tables)
+    for row in tables_b.equipment:
+        row["site_id"] = site_b
+    for row in tables_b.point_bindings:
+        row["site_id"] = site_b
+    for row in tables_b.validation_status:
+        row["site_id"] = site_b
+    for row in tables_b.topology_edges:
+        row["site_id"] = site_b
+
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables, site_a)
+    rb_sync.atomic_sync_site(con, tables_b, site_b)
+    assert rb_sync.count_site_rows(con, site_a)["fdd.rdf_equipment"] > 0
+    assert rb_sync.count_site_rows(con, site_b)["fdd.rdf_equipment"] > 0
+    rb_sync.atomic_sync_site(con, ing.IngestTables(), site_a)
+    assert rb_sync.count_site_rows(con, site_a)["fdd.rdf_equipment"] == 0
+    assert rb_sync.count_site_rows(con, site_b)["fdd.rdf_equipment"] > 0
+    con.close()
+
+
+def test_ddl_migration_idempotent(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    db_path = tmp_path / "migrate.duckdb"
+    con = duckdb.connect(str(db_path))
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.apply_portable_ddl_migrate(con)
+    con.execute("INSERT INTO fdd.rdf_equipment VALUES ('s', 'e', 'e', 'c', NULL, 'h', now())")
+    con.close()
+
+
+def test_failed_atomic_sync_rolls_back(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables.equipment[0]["site_id"]
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables, site)
+    before = rb_sync.count_site_rows(con, site)
+    bad = rb_sync.snapshot_tables(tables)
+    for suffix in ("1", "2"):
+        bad.equipment.append(
+            {
+                "site_id": site,
+                "equipment_uri": f"urn:ofdd-spike:dup-{suffix}",
+                "equipment_id": "duplicate-display-id",
+                "equipment_class": f"{S223_NS}Equipment",
+                "label": None,
+                "model_hash": bad.model_hash,
+                "synced_at": bad.synced_at,
+            }
+        )
+    with pytest.raises(duckdb.ConstraintException):
+        rb_sync.atomic_sync_site(con, bad, site)
+    after = rb_sync.count_site_rows(con, site)
+    assert after == before
     con.close()
 
 

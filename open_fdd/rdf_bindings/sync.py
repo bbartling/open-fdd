@@ -1,0 +1,104 @@
+"""Atomic site sync, rollback, and DDL migration for ``fdd.rdf_*`` (#2016)."""
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+from open_fdd.rdf_bindings.ingest import IngestTables, apply_portable_ddl, _insert_rows, SYNC_ENGINE  # noqa: F401
+_RDF_SITE_TABLES = (
+    "fdd.rdf_validation_status",
+    "fdd.rdf_point_bindings",
+    "fdd.rdf_topology_edges",
+    "fdd.rdf_design_params",
+    "fdd.rdf_equipment",
+)
+
+
+def snapshot_tables(tables: IngestTables) -> IngestTables:
+    return copy.deepcopy(tables)
+
+
+def apply_portable_ddl_migrate(con) -> None:
+    """Idempotent DDL apply (safe for empty DB or repeat migration)."""
+    apply_portable_ddl(con)
+
+
+def _delete_site_rows(con, site_id: str) -> None:
+    for table in _RDF_SITE_TABLES:
+        con.execute(f"DELETE FROM {table} WHERE site_id = ?", [site_id])
+
+
+def atomic_sync_site(con, tables: IngestTables, site_id: str) -> None:
+    """Replace all ``fdd.rdf_*`` rows for ``site_id`` in one transaction."""
+    con.execute("BEGIN TRANSACTION")
+    try:
+        _delete_site_rows(con, site_id)
+        _insert_rows(con, "fdd.rdf_equipment", [r for r in tables.equipment if r["site_id"] == site_id])
+        _insert_rows(con, "fdd.rdf_point_bindings", [r for r in tables.point_bindings if r["site_id"] == site_id])
+        _insert_rows(con, "fdd.rdf_topology_edges", [r for r in tables.topology_edges if r["site_id"] == site_id])
+        _insert_rows(con, "fdd.rdf_design_params", [r for r in tables.design_params if r["site_id"] == site_id])
+        _insert_rows(
+            con,
+            "fdd.rdf_validation_status",
+            [r for r in tables.validation_status if r["site_id"] == site_id],
+        )
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
+def rollback_site(con, snapshot: IngestTables, site_id: str) -> None:
+    """Restore a prior snapshot for ``site_id`` (atomic replace)."""
+    atomic_sync_site(con, snapshot, site_id)
+
+
+def count_site_rows(con, site_id: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for table in _RDF_SITE_TABLES:
+        out[table] = int(
+            con.execute(f"SELECT COUNT(*) FROM {table} WHERE site_id = ?", [site_id]).fetchone()[0]
+        )
+    return out
+
+
+def validate_ingest_provenance(tables: IngestTables, *, site_id: str | None = None) -> list[str]:
+    """Cross-check model_hash and assessment metadata on ingested rows."""
+    errors: list[str] = []
+    if not tables.model_hash:
+        errors.append("missing model_hash on ingest bundle")
+    for row in tables.validation_status:
+        if site_id and row["site_id"] != site_id:
+            continue
+        if row["model_hash"] != tables.model_hash:
+            errors.append(f"validation_status hash mismatch for {row['equipment_uri']}")
+        if row["shape_uri"] is None or not str(row["shape_uri"]).startswith("https://open-fdd.org/shapes/"):
+            errors.append(f"shape_uri not versioned for {row['computation_id']}")
+    for row in tables.equipment:
+        if site_id and row["site_id"] != site_id:
+            continue
+        if row["model_hash"] != tables.model_hash:
+            errors.append(f"equipment hash mismatch for {row['equipment_uri']}")
+    return errors
+
+
+def validate_binding_units(tables: IngestTables) -> list[str]:
+    errors: list[str] = []
+    for row in tables.point_bindings:
+        if row["si_scale"] is None or float(row["si_scale"]) <= 0:
+            errors.append(f"invalid si_scale for {row['role']}")
+        if not row["target_si_unit"]:
+            errors.append(f"missing target_si_unit for {row['role']}")
+        if row["point_uri"] and row["equipment_uri"] == row["point_uri"]:
+            errors.append(f"equipment_uri equals point_uri for role {row['role']}")
+    return errors
+
+
+def validate_topology_rows(rows: list[dict[str, Any]]) -> list[str]:
+    errors: list[str] = []
+    for row in rows:
+        if row["upstream_uri"] == row["downstream_uri"]:
+            errors.append("topology self-loop")
+        if row["hop_source"] not in ("brick_feeds", "s223_connection", "inferred"):
+            errors.append(f"unknown hop_source {row['hop_source']}")
+    return errors

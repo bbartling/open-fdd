@@ -12,6 +12,9 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings import reason_codes as rc
+from open_fdd.rdf_bindings.rdf_model import collect_equipment_rows
+
+SYNC_ENGINE = "shifty_result_database"
 
 PILOT_DIR = Path(__file__).resolve().parent / "pilot"
 CONTRACT_DIR = Path(__file__).resolve().parent / "contract"
@@ -260,7 +263,7 @@ def ingest_from_shifty(
     tables = IngestTables(model_hash=model_hash, synced_at=synced)
     tables.topology_edges = _extract_topology(model_path, site, model_hash)
 
-    seen_equipment: set[str] = set()
+    equipment_focuses: set[str] = set()
     for comp in manifest.computations:
         table = comp.shape_table
         required = required_roles_for_computation(comp)
@@ -280,19 +283,7 @@ def ingest_from_shifty(
         }
 
         for focus_iri, role_map in bindings.items():
-            if focus_iri not in seen_equipment:
-                seen_equipment.add(focus_iri)
-                tables.equipment.append(
-                    {
-                        "site_id": site,
-                        "equipment_uri": focus_iri,
-                        "equipment_id": focus_iri,
-                        "equipment_class": comp.equipment_class,
-                        "label": labels.get(focus_iri),
-                        "model_hash": model_hash,
-                        "synced_at": synced,
-                    }
-                )
+            equipment_focuses.add(focus_iri)
             conforms = conforms_map.get(focus_iri, False)
             miss_fields = miss_by_focus.get(focus_iri, set())
             reason_code, assessment = _reason_for_focus(
@@ -309,7 +300,7 @@ def ingest_from_shifty(
                     "assessment_status": assessment,
                     "reason_code": reason_code,
                     "missing_roles": json.dumps(sorted(miss_fields & set(required))),
-                    "diagnostic_detail": None,
+                    "diagnostic_detail": f"sync_engine={SYNC_ENGINE}",
                     "model_hash": model_hash,
                     "validated_at": synced,
                 }
@@ -337,6 +328,14 @@ def ingest_from_shifty(
                         "value_count": value_count,
                     }
                 )
+    tables.equipment = collect_equipment_rows(
+        model_path,
+        site_id=site,
+        focus_iris=equipment_focuses,
+        labels=labels,
+        model_hash=model_hash,
+        synced_at=synced,
+    )
     return tables
 
 
@@ -360,6 +359,7 @@ def _insert_rows(con, table: str, rows: Iterable[dict[str, Any]]) -> None:
 
 
 def write_tables_to_duckdb(con, tables: IngestTables) -> None:
+    """Append rows (non-atomic). Prefer :func:`open_fdd.rdf_bindings.sync.atomic_sync_site`."""
     apply_portable_ddl(con)
     _insert_rows(con, "fdd.rdf_equipment", tables.equipment)
     _insert_rows(con, "fdd.rdf_point_bindings", tables.point_bindings)
