@@ -27,12 +27,12 @@ pandas twin of every rule. CI checks that the two give the same results.
 
 | Computation | Kind | Notebook |
 |---|---|---|
-| ECON-1 | Fault | [economizer stuck closed](examples/notebooks/fault_detection/economizers/ECON-1.ipynb) |
-| VAV-1 | Fault | [zone comfort band](examples/notebooks/fault_detection/vav/VAV-1.ipynb) |
-| SV-SPIKE | Fault | [sensor spike](examples/notebooks/fault_detection/sensor_validation/SV-SPIKE.ipynb) |
-| CHW-1 | Fault | [chilled-water no-load](examples/notebooks/fault_detection/central_plant/CHW-1.ipynb) |
-| economizer_metrics | Analytics | [free-cooling fit](examples/notebooks/analytics/economizer_performance/economizer_metrics.ipynb) |
-| zone_comfort | Analytics | [comfort band share](examples/notebooks/analytics/zone_comfort/zone_comfort.ipynb) |
+| ECON-1 | Fault | [economizer stuck closed](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/economizers/ECON-1.ipynb) |
+| VAV-1 | Fault | [zone comfort band](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/vav/VAV-1.ipynb) |
+| SV-SPIKE | Fault | [sensor spike](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/sensor_validation/SV-SPIKE.ipynb) |
+| CHW-1 | Fault | [chilled-water no-load](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/central_plant/CHW-1.ipynb) |
+| economizer_metrics | Analytics | [free-cooling fit](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/economizer_performance/economizer_metrics.ipynb) |
+| zone_comfort | Analytics | [comfort band share](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/zone_comfort/zone_comfort.ipynb) |
 | Python package | [PyPI tools and examples](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) |
 | NF plugin | [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd) · [install guide](https://bbartling.github.io/open-fdd/install.html) |
 

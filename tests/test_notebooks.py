@@ -738,9 +738,18 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
 COMMITTED = ROOT / "examples" / "notebooks"
 
 
+def _legacy_family_notebook_paths() -> list[Path]:
+    """Root-level parity family notebooks (not engineering pilots or getting_started)."""
+    return sorted(
+        p
+        for p in COMMITTED.glob("*.ipynb")
+        if p.name.startswith("faults_") or p.name == "analytics_sql_vs_pandas.ipynb"
+    )
+
+
 def test_committed_notebooks_have_executed_outputs():
     """Committed notebooks must ship execution results and plot PNGs, not empty cells (#2071)."""
-    paths = sorted(COMMITTED.glob("*.ipynb"))
+    paths = _legacy_family_notebook_paths()
     if not paths:
         pytest.skip("examples/notebooks has no committed .ipynb yet")
     problems = []
@@ -774,7 +783,7 @@ def test_committed_notebooks_have_executed_outputs():
 
 def test_committed_notebook_sources_match_generator(gen, tmp_path):
     """Regenerating with --no-execute must match the committed markdown/code sources (#2071 drift check)."""
-    committed = sorted(COMMITTED.glob("*.ipynb"))
+    committed = _legacy_family_notebook_paths()
     if not committed:
         pytest.skip("examples/notebooks has no committed .ipynb yet")
     out = tmp_path / "fresh"
