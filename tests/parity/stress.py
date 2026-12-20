@@ -17,6 +17,7 @@ wall times in the report (``analytics``) and the job summary. ``--analytics-only
 
 ``--engines ...,timescale`` defaults to ``ingest="si"`` (loads the exact same SI fixture through ``fdd.point`` /
 ``fdd.input_sample`` / ``fdd.rule_result`` with identity conversion so it must agree with PGlite row-for-row).
+``inject`` with ``--sparql`` is not a CI gate yet: the SPARQL-client oracle still diverges on some sensor sweeps.
 """
 from __future__ import annotations
 

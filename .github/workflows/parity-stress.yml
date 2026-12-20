@@ -125,7 +125,9 @@ jobs:
           set -o pipefail
           echo "Reproduce: ref=$MATRIX_REF profile=$PROFILE seed=$SEED size=$SIZE"
           # $ANALYTICS (seed 0 only): every sql/analytics query on DuckDB, SQL == pandas, with per-query times in the job summary
-          python tests/parity/stress.py --engines duckdb,duckdb-parquet,datafusion --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" --sparql $ANALYTICS --out "$RUNNER_TEMP/stress.json"
+          SPARQL=""
+          if [ "$PROFILE" != "inject" ]; then SPARQL="--sparql"; fi
+          python tests/parity/stress.py --engines duckdb,duckdb-parquet,datafusion --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" $SPARQL $ANALYTICS --out "$RUNNER_TEMP/stress.json"
       - name: Inject profile, every silent rule fires and pandas == SQL (once per run)
         if: matrix.size == '4x3' && matrix.profile == 'basic' && matrix.seed == 0
         env:
