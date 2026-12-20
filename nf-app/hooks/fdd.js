@@ -729,9 +729,10 @@ const FEEDER_EQUIP_KIND = 'ahu';       // an air-side feeder: AHU, RTU, MAU, DOA
 const ZONE_MAX_GAP_SECONDS = 3600;     // MAX_GAP_HOURS (sql/fdd/run_proof.json alignment, runtime_defaults.json)
 
 /**
- * Grid timestamps (ms) of [from, to) on whole `step`-second buckets counted from the Unix epoch: the origin of loadHistory's
- * time_bucket. It starts at the bucket at or BEFORE `from`, so a run-grid timestamp in [from, next bucket) floors to a bucket
- * that is in the grid (the lookback fetch already covers the earlier samples).
+ * Grid timestamps (ms) of [from, to) on whole `step`-second buckets aligned to the Unix epoch. Used only for
+ * zone_satisfied_fraction (samples are raw NF timestamps; the SQL leg evaluates on this display grid). FDD history loaders
+ * keep source sample times (DuckDB Parquet, Timescale fdd.input_sample); the hook's regular equip grid is still
+ * `for (t = from; t < to; t += step)` in runFdd.
  */
 function epochGrid(from, to, step) {
   const stepMs = step * 1e3;
@@ -811,7 +812,7 @@ function siteZoneFraction({ http, engine, model, shared, siteId, band, from, to,
         }
         return rows;
       };
-      const grid = epochGrid(from, to, step);   // the epoch buckets loadHistory's time_bucket (Timescale) and NF's resample (DuckDB) use
+      const grid = epochGrid(from, to, step);   // zone fraction SQL grid; equip history stays on raw source timestamps
       // One scope = the zones it serves (list.length, also those with no sample) and the share of them that must report:
       // a time step with fewer valid zones is unknown (null), never a 0 or 100 decided by one zone. Steps with no valid zone
       // at all are not "dropped" (nothing reported); dropped counts steps where some zones reported but too few.

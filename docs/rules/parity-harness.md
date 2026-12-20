@@ -44,6 +44,7 @@ assert verdict.ok
   grid, Monday 2026-01-05 00:00 UTC).
 - `edge`: `basic` plus null runs, a 3 hour gap on every even unit, timestamp jitter of +-60 s, duplicate rows,
   out-of-order rows, a DST-transition week, and planted faults whose nominal windows are in `dataset.faults`.
+- `inject`: `basic` plus short windows that trip rules `basic` never fires; needs at least four equipment and two days.
 
 `Policy.default("edge")` includes the edge-scope rows of `parity_known_differences.json`.
 `generate(..., edge_features=[...])` turns on `nulls`, `planted`, `gap`, `jitter`, `duplicates` or `out_of_order`.
@@ -68,10 +69,10 @@ Each tier fails on unexpected disagreement under the pinned known-difference pol
 | Tier | Data | When | Workflow / job |
 | --- | --- | --- | --- |
 | PR | unit-level parity tests (Node DuckDB, Parquet through DuckDB) | every PR | `parity.yml` / `pandas oracle vs SQL pack` (required on `master`) |
-| PR | 2x3 `basic` and `edge`, three-way (`stress.py --sparql`); SPARQL pytest on 2×1 `basic` only | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
+| PR | 2x3 `basic` and `edge`, 4x3 `inject`, three-way (`stress.py --sparql`); SPARQL pytest on 2×1 `basic` only | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
 | Large | SPARQL pytest slow tier (`test_sparql_parity_slow.py`, 11 cases; `OPENFDD_SPARQL_PARITY_SLOW=1`) | `parity-stress.yml`, 4×3 basic seed 0 (beside `test_inject_profile.py`) | `parity-stress.yml` |
 | PR | 2x3, standalone PostgreSQL | same as SPARQL-client | `parity.yml` / `standalone PostgreSQL parity (no Timescale)` |
-| Large | 4x3 and 8x7, `basic` and `edge`, three-way (Parquet too) and standalone PostgreSQL | nightly on `master` and the newest-updated `release/*` branch on origin; every pull request into `master`; before each release (`workflow_dispatch`) | `parity-stress.yml` |
+| Large | 4x3 and 8x7, `basic`, `edge`, and `inject`, three-way (Parquet too) and standalone PostgreSQL | nightly on `master` and the newest-updated `release/*` branch on origin; every pull request into `master`; before each release (`workflow_dispatch`) | `parity-stress.yml` |
 | Speed | per-rule time at 16x28 and 32x28 on Python DuckDB, Parquet and PostgreSQL (`tests/parity/bench.py`); regression diff vs last weekly artifact | weekly; on demand | `sql-bench.yml` (report, not a gate) |
 
 Before a release, run `gh workflow run parity-stress.yml -f ref=<branch>` and link the green run.

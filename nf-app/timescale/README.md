@@ -171,5 +171,10 @@ samples / first / last, uuids without data), `truncated` and `max_points`. Limit
 
 Scales (issue #1541): `loadHistory` never decides a scale itself. The `fdd` hook's `siPlan` (driven by `sql/fdd/role_scales.json`)
 decides per role and passes `fractionRoles` (roles divided by 100: declared-% fraction or boolean roles) and `booleanRoles`
-(bucket average must lie in [0, 1], else NULL). Fraction roles with no unit are skipped by `siPlan` and never reach SQL, so their
+(the stored value must lie in [0, 1], else NULL). Fraction roles with no unit are skipped by `siPlan` and never reach SQL, so their
 rules are not assessed. Without the two arrays a role is just an SI conversion by unit.
+
+`loadHistory` emits **raw source timestamps** from `fdd.input_sample` (no `time_bucket` on the FDD scratch path). Duplicate
+`(point_key, ts)` samples collapse with `MAX(value)` before the wide pivot; scratch `history` / `sensor_history` then obey
+`sql/fdd/input_contract.json` `history_grain.duplicate_policy` (`max_per_column` per equipment and timestamp). Long-range chart
+buckets still use `openfdd.history_buckets` / the `history` hook.
