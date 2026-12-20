@@ -156,6 +156,18 @@ def test_repeated_sensor_bindings_pass_strict_compare():
     assert v.ok and not v.duplicate_identities and not v.row_set_mismatches
 
 
+def test_sensor_coverage_below_fault_hours_fails_before_reduction():
+    """Per-series coverage must contain fault hours before role-max aggregation drops the denominator."""
+    short = {**SAT_A, "covered_hours": 0.5}
+    v = compare({"SV-RANGE": [short, SAT_B]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
+    assert not v.ok
+    assert any("sat-a" in line and "covered_hours" in line for line in structural_failures(v)), (
+        v.to_dict())
+    skip = {**SAT_A, "fault_hours": None, "covered_hours": 0.0}
+    ok = compare({"SV-RANGE": [skip, SAT_B]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
+    assert ok.ok, ok.to_dict()
+
+
 def test_drop_repeated_sensor_binding_fails():
     v = compare({"SV-RANGE": [SAT_A]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
     assert not v.ok
@@ -493,6 +505,28 @@ def test_timeline_blank_timestamp_and_replaced_subject_fail():
     assert not v.ok and v.missing_rows
 
 
+def test_unassessed_metric_may_omit_sql_row():
+    """AVG-ZONE-TEMP may omit all-null equipment (NOT_ASSESSED_*). FC1 skip still needs the NULL-hours row."""
+    sql = {"AVG-ZONE-TEMP": [
+        {"equipment_id": "E2", "avg_zone_temp": 21.0, "min_zone_temp": 21.0, "max_zone_temp": 21.0},
+    ]}
+    ref = {"AVG-ZONE-TEMP": {
+        "E1": {"pandas": None, "status": "NOT_ASSESSED_ALL_NULL"},
+        "E2": {"pandas": 21.0, "status": "PASS"},
+    }}
+    v = compare(sql, ref, Policy())
+    assert v.ok, v.to_dict()
+    assert not any("E1" in line for line in v.missing_rows)
+    skip = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0}]}
+    skip_ref = {"FC1": {
+        "AHU-1": {"pandas": 1.0, "status": "FAULT"},
+        "AHU-4": {"pandas": None, "status": "SKIPPED_NO_RUN_PROOF"},
+    }}
+    v_fc1 = compare(skip, skip_ref, Policy())
+    assert not v_fc1.ok
+    assert any("AHU-4" in line for line in v_fc1.missing_rows)
+
+
 def test_sensor_rule_does_not_require_equipment_row_without_bindings():
     """SV-RANGE skip equipment with no assessable sensor is not a missing SQL row."""
     assert catalog_requires_physical_row("FC1") and not catalog_requires_physical_row("SV-RANGE")
@@ -513,6 +547,17 @@ def test_timeline_parity_failures_materializes_iterators():
     lane = iter([{"equipment_id": "A", "ts_ms": 1, "confirmed": True, "held_seconds": 3600}])
     summary = iter([{"equipment_id": "A", "fault_hours": 1.0}])
     assert timeline_parity_failures("FC1", lane, summary) == []
+
+
+def test_timeline_nonfinite_held_seconds_on_confirmed_fails():
+    summary = [{"equipment_id": "A", "fault_hours": 1.0}]
+    for bad_held in (float("nan"), float("inf")):
+        lane = [{"equipment_id": "A", "ts_ms": 1, "confirmed": True, "held_seconds": bad_held}]
+        bad = timeline_parity_failures("FC1", lane, summary)
+        assert any("held_seconds" in line for line in bad), (bad_held, bad)
+        v = compare({"FC1": summary}, {"FC1": {"A": {"pandas": 1.0, "status": "PASS"}}},
+                    Policy(), timelines={"FC1": lane})
+        assert not v.ok, bad_held
 
 
 def test_compare_extra_timeline_rule_uses_empty_summary_population():

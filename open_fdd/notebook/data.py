@@ -15,8 +15,9 @@ _CURRENT: "Data | None" = None
 
 def classify_compare_status(v, rid: str, policy) -> tuple[str, str | None]:
     """Map a ``compare()`` verdict to notebook status. Structural identity failures are never MATCH."""
-    structural = (list(v.row_set_mismatches) + list(v.proof_mismatches)
-                  + list(v.active_hours_mismatches))
+    from open_fdd.parity.policy import structural_failures
+
+    structural = structural_failures(v)
     if structural:
         return "MISMATCH", "; ".join(structural)
     if rid in v.diverged:
@@ -24,6 +25,14 @@ def classify_compare_status(v, rid: str, policy) -> tuple[str, str | None]:
     if rid in v.per_rule or rid in v.no_run_proof:
         return "MATCH", None
     return "NOT COMPARED", None
+
+
+def datafusion_compare_note(dv) -> str | None:
+    """Notebook DataFusion note from ``compare()`` structural failures, including denominators."""
+    from open_fdd.parity.policy import structural_failures
+
+    failures = structural_failures(dv)
+    return "; ".join(failures) if failures else None
 
 
 @dataclass
@@ -221,9 +230,9 @@ class Data:
                     if df_ok and rid in ref:
                         dv = compare({rid: df_rows}, {rid: ref[rid]}, self.policy,
                                      expected_identities=expected_identities_from_dataset(self.ds))
-                        if dv.row_set_mismatches or dv.proof_mismatches:
-                            df_ok, df_note = False, "; ".join(
-                                dv.row_set_mismatches or dv.proof_mismatches)
+                        note = datafusion_compare_note(dv)
+                        if note:
+                            df_ok, df_note = False, note
             else:
                 df_ok, df_note = True, None
             ev = Evaluation(rid, rows, ref.get(rid), err, status, self.policy)

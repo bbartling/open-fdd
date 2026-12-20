@@ -1066,6 +1066,24 @@ def test_zone_comfort_pct_total_is_mean_not_sum():
     assert "239" not in html
 
 
+def test_notebook_datafusion_denominator_failure_is_structural():
+    """DataFusion hours can agree while coverage is invalid; that is still a notebook mismatch."""
+    from open_fdd.notebook.data import classify_compare_status, datafusion_compare_note
+    from open_fdd.parity import Policy, compare
+
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8.0, "active_hours": 8.0}]}
+    ref = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT", "active_samples": 96, "active_hours": 8.0}}}
+    short = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 0.5, "active_hours": 8.0}]}
+    dv = compare(short, ref, Policy())
+    assert not dv.ok and dv.active_hours_mismatches
+    assert not dv.row_set_mismatches and not dv.proof_mismatches
+    note = datafusion_compare_note(dv)
+    assert note and "covered_hours" in note
+    status, classified = classify_compare_status(dv, "FC1", Policy())
+    assert status == "MISMATCH" and classified and "covered_hours" in classified
+    assert compare(sql, ref, Policy()).ok
+
+
 def test_notebook_classify_does_not_match_on_row_set_failure():
     """Dropped same-role series is MISMATCH with diagnostics; Result.ok is False."""
     from open_fdd.notebook.data import Data, Evaluation, classify_compare_status

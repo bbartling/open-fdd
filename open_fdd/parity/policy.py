@@ -73,6 +73,40 @@ def _full_release_output(row: Mapping, rule: str | None) -> bool:
         return any(k not in hours_only and k not in _IDENTITY_KEYS for k in row)
     return False
 
+
+def _sql_row_label(rule: str, row: Mapping) -> str:
+    """Diagnostic label: ``rule/equip`` or ``rule/equip/series`` for per-sensor rows."""
+    equip = row.get("equipment_id", "") or ""
+    if "series_id" in rule_identity_keys(rule):
+        series = row.get("series_id") or ""
+        if series:
+            return f"{rule}/{equip}/{series}"
+    return f"{rule}/{equip}"
+
+
+def _coverage_problems(rule: str, row: Mapping, abs_tol_h: float) -> list[str]:
+    """Coverage issues on one raw SQL row (before equipment/role reduction)."""
+    cols = rule_output_columns(rule)
+    declares = cols is None or "covered_hours" in cols
+    if not declares or not _full_release_output(row, rule):
+        return []
+    if _nullable_covered_hours(rule) and row.get("covered_hours") is None:
+        return []
+    label = _sql_row_label(rule, row)
+    why = _hours_problem(row.get("covered_hours"))
+    if why:
+        return [f"{label}: SQL covered_hours {why}"]
+    cov = float(row["covered_hours"])
+    out: list[str] = []
+    fh = row.get("fault_hours")
+    if fh is not None and _hours_problem(fh) is None and float(fh) > cov + abs_tol_h:
+        out.append(f"{label}: SQL fault_hours {float(fh):.2f} h exceeds covered_hours {cov:.2f} h")
+    ah = row.get("active_hours")
+    if ah is not None and _hours_problem(ah) is None and float(ah) > cov + abs_tol_h:
+        out.append(f"{label}: SQL active_hours {float(ah):.2f} h exceeds covered_hours {cov:.2f} h")
+    return out
+
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 #: Scopes of an entry in parity_known_differences.json.
@@ -427,7 +461,16 @@ def timeline_parity_failures(rule: str, timeline_rows: Iterable[Mapping] | None,
     for row in timeline:
         key = timeline_subject_key(row, rule)
         if row.get("confirmed"):
-            lane[key] = lane.get(key, 0.0) + float(row.get("held_seconds") or 0) / 3600.0
+            held = row.get("held_seconds") or 0
+            try:
+                x = float(held)
+            except (TypeError, ValueError):
+                bad.append(f"{rule} {key}: nonfinite held_seconds")
+                continue
+            if not math.isfinite(x):
+                bad.append(f"{rule} {key}: nonfinite held_seconds")
+                continue
+            lane[key] = lane.get(key, 0.0) + x / 3600.0
     reported = {timeline_subject_key(r, rule): r.get("fault_hours") for r in summary}
     for key in set(lane) | set(reported):
         if key not in reported:
@@ -567,6 +610,8 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
     contracts still require a SQL row (``SKIPPED_NO_RUN_PROOF`` with NULL hours is not absence).
     Assessed full-release rows that declare ``covered_hours`` must include that column (UTIL-*
     may omit or NULL it). Hours-only compatibility fixtures are not full release output.
+    ``NOT_ASSESSED*`` metric equipment may omit a SQL row; ``SKIPPED*`` skip contracts on
+    equipment-only rules still require the physical NULL-hours row.
     """
     sql_rows = sql_rows or {}
     ref_rows = ref_rows or {}
@@ -599,7 +644,7 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
                     and _full_release_output(row, rule)
                     and "covered_hours" not in row
                     and not _nullable_covered_hours(rule)):
-                missing_rows.append(f"{rule}/{equip}: missing covered_hours column")
+                missing_rows.append(f"{_sql_row_label(rule, row)}: missing covered_hours column")
             key = sql_result_key(row, rule)
             sql_keys.add(key)
             if key in seen:
@@ -626,7 +671,10 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
         for equip, ref in ref_by_equip.items():
             if equip in sql_equips:
                 continue
-            if pandas_assessed(ref.get("status")) or catalog_requires_physical_row(rule):
+            status = str(ref.get("status") or "")
+            if pandas_assessed(status):
+                missing_rows.append(f"{rule}/{equip}: missing SQL row")
+            elif catalog_requires_physical_row(rule) and status.startswith("SKIPPED"):
                 missing_rows.append(f"{rule}/{equip}: missing SQL row")
     return {"duplicate_identities": duplicate_identities, "conflicting_rows": conflicting_rows,
             "missing_rows": missing_rows, "invented_rows": invented_rows,
@@ -712,6 +760,12 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
     agreed: dict[str, list[str]] = {}
     proof_mismatches: list[str] = []
     active_mismatches: list[str] = []
+    for rule, rows in normalized.items():
+        ref_by = ref_rows.get(rule) or {}
+        for row in rows or []:
+            ref = ref_by.get(row.get("equipment_id", "")) or {}
+            if pandas_assessed(ref.get("status")):
+                active_mismatches.extend(_coverage_problems(rule, row, policy.abs_tol_h))
     for rule, ref_by_equip in ref_rows.items():
         sql = sql_rows_by_equipment(normalized.get(rule))
         per: dict[str, dict] = {}
@@ -788,11 +842,8 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
             # Assessed catalog denominators must be finite and non-negative before subtracting.
             # #2124 skip/unassessed hours already returned above; this path is pandas-assessed.
             # ``active_hours`` is required only when pandas has a denominator to compare.
-            # ``covered_hours`` is required finite on assessed full-release rows that
-            # declare the field, except UTIL-* which may emit NULL. Hours-only
-            # compatibility fixtures omit extras. Use ``row.get`` so an omitted key
-            # is missing, not skipped. ``fault_hours`` and ``active_hours`` are
-            # subsets of the same held-seconds total (output_gated_cov.sql).
+            # ``covered_hours`` (including fault/active subsets) is checked on raw rows
+            # before reduction so per-sensor coverage cannot be dropped by role max.
             cols = rule_output_columns(rule)
             declared = None if cols is None else set(cols)
             pandas_has_active = ref.get("active_samples") is not None or ref.get("active_hours") is not None
@@ -809,27 +860,6 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     if abs(sa - pa) > policy.active_tol_h:
                         active_mismatches.append(
                             f"{rule}/{equip}: SQL active_hours {sa:.2f} h vs pandas active {pa:.2f} h")
-            declares_covered = declared is None or "covered_hours" in declared
-            if (pandas_assessed(ref_status) and declares_covered
-                    and _full_release_output(row, rule)):
-                if _nullable_covered_hours(rule) and row.get("covered_hours") is None:
-                    pass
-                else:
-                    why = _hours_problem(row.get("covered_hours"))
-                    if why:
-                        active_mismatches.append(f"{rule}/{equip}: SQL covered_hours {why}")
-                    else:
-                        cov = float(row["covered_hours"])
-                        fh = float(row["fault_hours"])
-                        if fh > cov + policy.abs_tol_h:
-                            active_mismatches.append(
-                                f"{rule}/{equip}: SQL fault_hours {fh:.2f} h exceeds covered_hours {cov:.2f} h")
-                        ah = row.get("active_hours")
-                        if ah is not None and _hours_problem(ah) is None:
-                            sa = float(ah)
-                            if sa > cov + policy.abs_tol_h:
-                                active_mismatches.append(
-                                    f"{rule}/{equip}: SQL active_hours {sa:.2f} h exceeds covered_hours {cov:.2f} h")
             if "sensor_fault_hours" in row:
                 item["sql_sensor_fault_hours"] = row["sensor_fault_hours"]
                 item["pandas_sensor_fault_hours"] = ref.get("pandas_sensor_fault_hours") or {}
