@@ -48,6 +48,8 @@
     "authoritative_topology": "ASHRAE 223P with Brick bridge predicates; packaged as Turtle, materialized to fdd.rdf_* at sync time.",
     "fault_preservation": "fdd.rca_fault_link is additive only; fdd.rule_result rows and fault episodes are never dropped or rewritten.",
     "identity": "equipment_uri and equipment_id remain stable across RDF, SQL projection, and fault-link rows; sensors remain points in RDF.",
-    "no_json_building_model": "Pilot scenarios ship topology.ttl plus synthetic fault timelines only (scenario.json has no parallel JSON graph)."
+    "no_json_building_model": "Pilot scenarios ship topology.ttl plus synthetic fault timelines only (scenario.json has no parallel JSON graph).",
+    "site_partition": "fdd.rdf_equipment primary key is (site_id, equipment_uri). Build one TopologyGraph per site_id (or reject duplicate URIs across sites when site_id is omitted).",
+    "medium_enum": "Edge medium values match fdd.rdf_topology_edges enum above; normalize with shared Gate 0 materialization (#2138) when that lands."
   }
 }

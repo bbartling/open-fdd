@@ -17,6 +17,8 @@ from open_fdd.rca.provenance import assert_topology_provenance
 from open_fdd.rca.rank import analyze_rca
 from open_fdd.rca.report import report_to_dict
 from open_fdd.rca.topology_sql import (
+    RdfEquipmentRow,
+    RdfTopologyEdgeRow,
     equipment_rows_from_graph,
     load_topology_sqlite,
     topology_edges_from_graph,
@@ -114,6 +116,85 @@ def test_sql_topology_matches_rdf_plant_projection():
     ttl_trace = analyze_rca(ttl_graph, collector, site_id=site, symptom_equip="zone-1").traces[0]
     sql_trace = analyze_rca(sql_graph, collector, site_id=site, symptom_equip="zone-1").traces[0]
     assert ttl_trace.candidates[0].equipment_id == sql_trace.candidates[0].equipment_id == "ahu-1"
+
+
+def test_topology_graph_partitions_by_site_when_uri_reused():
+    """Gate 0 keys (site_id, equipment_uri); TopologyGraph keys nodes by URI only."""
+    shared_uri = "urn:openfdd:fixture:shared:unit"
+    site_a = "site-synthetic-campus-a"
+    site_b = "site-synthetic-campus-b"
+    equipment = [
+        RdfEquipmentRow(site_a, shared_uri, "equip-a", label="A"),
+        RdfEquipmentRow(site_b, shared_uri, "equip-b", label="B"),
+    ]
+    edges = [
+        RdfTopologyEdgeRow(site_a, "urn:openfdd:fixture:a:plant", shared_uri, "feeds", "air", "brick_feeds"),
+        RdfTopologyEdgeRow(site_b, "urn:openfdd:fixture:b:plant", shared_uri, "feeds", "air", "brick_feeds"),
+    ]
+    with pytest.raises(ValueError, match="TopologyGraph nodes key on URI alone"):
+        topology_graph_from_tables(equipment, edges)
+
+    graph_a = topology_graph_from_tables(equipment, edges, site_id=site_a)
+    graph_b = topology_graph_from_tables(equipment, edges, site_id=site_b)
+    assert graph_a.nodes[shared_uri].node_id == "equip-a"
+    assert graph_b.nodes[shared_uri].node_id == "equip-b"
+    assert graph_a.traverse_upstream("equip-a", site_id=site_a).ancestors[0].node.node_id == "plant"
+    assert graph_b.traverse_upstream("equip-b", site_id=site_b).ancestors[0].node.node_id == "plant"
+
+
+def test_topology_sqlite_site_filter_isolates_cross_site_evidence():
+    """SQLite round-trip must select site_id before graph build when URIs repeat."""
+    shared_uri = "urn:openfdd:fixture:shared:unit"
+    site_a = "site-synthetic-campus-a"
+    site_b = "site-synthetic-campus-b"
+    plant_a = "urn:openfdd:fixture:a:plant"
+    plant_b = "urn:openfdd:fixture:b:plant"
+    equipment = [
+        RdfEquipmentRow(site_a, plant_a, "plant", label="plant"),
+        RdfEquipmentRow(site_a, shared_uri, "unit-a", label="unit-a"),
+        RdfEquipmentRow(site_b, plant_b, "plant", label="plant"),
+        RdfEquipmentRow(site_b, shared_uri, "unit-b", label="unit-b"),
+    ]
+    edges = [
+        RdfTopologyEdgeRow(site_a, plant_a, shared_uri, "feeds", "air", "brick_feeds"),
+        RdfTopologyEdgeRow(site_b, plant_b, shared_uri, "feeds", "air", "brick_feeds"),
+    ]
+    conn = sqlite3.connect(":memory:")
+    upsert_topology_sqlite(conn, equipment, edges)
+    with pytest.raises(ValueError, match="URI alone"):
+        load_topology_sqlite(conn)
+    graph_a = load_topology_sqlite(conn, site_id=site_a)
+    graph_b = load_topology_sqlite(conn, site_id=site_b)
+    start = parse_utc("2026-03-01T10:00:00Z")
+    collector_a = InMemoryEvidenceCollector(
+        faults=[
+            FaultEvidence(equipment_id="plant", rule_id="SAT-HIGH", start=start, site_id=site_a),
+            FaultEvidence(
+                equipment_id="unit-a",
+                rule_id="ZNT-HIGH",
+                start=parse_utc("2026-03-01T10:10:00Z"),
+                site_id=site_a,
+            ),
+        ]
+    )
+    collector_b = InMemoryEvidenceCollector(
+        faults=[
+            FaultEvidence(equipment_id="plant", rule_id="SAT-HIGH", start=start, site_id=site_b),
+            FaultEvidence(
+                equipment_id="unit-b",
+                rule_id="ZNT-HIGH",
+                start=parse_utc("2026-03-01T10:10:00Z"),
+                site_id=site_b,
+            ),
+        ]
+    )
+    tr_a = analyze_rca(graph_a, collector_a, site_id=site_a, symptom_equip="unit-a").traces[0]
+    tr_b = analyze_rca(graph_b, collector_b, site_id=site_b, symptom_equip="unit-b").traces[0]
+    assert tr_a.candidates[0].equipment_id == "plant"
+    assert tr_b.candidates[0].equipment_id == "plant"
+    assert tr_a.candidates[0].equipment_iri == plant_a
+    assert tr_b.candidates[0].equipment_iri == plant_b
+    conn.close()
 
 
 def test_sqlite_loader_roundtrip():

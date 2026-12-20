@@ -63,6 +63,20 @@ def _is_source_root(class_iri: str) -> bool:
     return tok in SOURCE_ROOT_CLASSES
 
 
+def ambiguous_equipment_uris(
+    equipment_rows: Sequence[RdfEquipmentRow],
+    edge_rows: Sequence[RdfTopologyEdgeRow],
+) -> dict[str, frozenset[str]]:
+    """Map equipment_uri → site_ids when the same URI appears under more than one site."""
+    by_uri: dict[str, set[str]] = {}
+    for row in equipment_rows:
+        by_uri.setdefault(row.equipment_uri, set()).add(row.site_id)
+    for row in edge_rows:
+        by_uri.setdefault(row.upstream_uri, set()).add(row.site_id)
+        by_uri.setdefault(row.downstream_uri, set()).add(row.site_id)
+    return {uri: frozenset(sites) for uri, sites in by_uri.items() if len(sites) > 1}
+
+
 def topology_graph_from_tables(
     equipment_rows: Sequence[RdfEquipmentRow],
     edge_rows: Sequence[RdfTopologyEdgeRow],
@@ -70,11 +84,32 @@ def topology_graph_from_tables(
     site_id: str | None = None,
 ) -> TopologyGraph:
     """Build a traversable graph from materialized Gate 0 SQL rows (pilot path for #2032)."""
+    if site_id is None:
+        ambiguous = ambiguous_equipment_uris(equipment_rows, edge_rows)
+        if ambiguous:
+            sample = ", ".join(f"{uri!r}→{sorted(sites)}" for uri, sites in list(ambiguous.items())[:3])
+            raise ValueError(
+                "topology_graph_from_tables: Gate 0 keys (site_id, equipment_uri) but "
+                "TopologyGraph nodes key on URI alone; pass site_id= to build one partition, "
+                f"or deduplicate URIs across sites. Ambiguous: {sample}"
+            )
+
     nodes: dict[str, GraphNode] = {}
     edges: dict[str, list[UpstreamEdge]] = {}
 
     def ensure_node(uri: str, *, site: str, equip_id: str = "", label: str = "", equip_class: str = "") -> None:
         if uri in nodes:
+            existing = nodes[uri]
+            if existing.site_id and site and existing.site_id != site:
+                raise ValueError(
+                    f"topology_graph_from_tables: URI {uri!r} already bound to site {existing.site_id!r}, "
+                    f"cannot add site {site!r}"
+                )
+            if equip_id and existing.node_id != equip_id:
+                raise ValueError(
+                    f"topology_graph_from_tables: URI {uri!r} maps to equipment_id {existing.node_id!r}, "
+                    f"conflicts with {equip_id!r} for site {site!r}"
+                )
             return
         node_id = equip_id or _local_id(uri)
         display = label or node_id
@@ -109,6 +144,13 @@ def topology_graph_from_tables(
             continue
         for uri in (row.upstream_uri, row.downstream_uri):
             ensure_node(uri, site=row.site_id)
+        up_node = nodes.get(row.upstream_uri)
+        down_node = nodes.get(row.downstream_uri)
+        if up_node and down_node and up_node.site_id and down_node.site_id and up_node.site_id != down_node.site_id:
+            raise ValueError(
+                f"topology_graph_from_tables: cross-site edge {row.upstream_uri!r} → {row.downstream_uri!r} "
+                f"({up_node.site_id!r} vs {down_node.site_id!r})"
+            )
         predicate = _predicate_for_edge(row)
         edge = UpstreamEdge(
             upstream_iri=row.upstream_uri,
