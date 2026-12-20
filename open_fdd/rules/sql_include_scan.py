@@ -73,6 +73,13 @@ def _skip_between_adjacent_string_parts(text: str, j: int, n: int) -> tuple[int,
     return j, saw_nl
 
 
+def _dollar_tag_body_char(c: str) -> bool:
+    """Characters legal in a PostgreSQL dollar-quote tag (not ``$``, comma, or whitespace)."""
+    if c in "$,{} \t\n\r\v\f":
+        return False
+    return c.isalnum() or c == "_" or ord(c) > 127
+
+
 def _dollar_delimiter(text: str, i: int) -> tuple[str, int] | None:
     """Return ``($delimiter$, end_index)`` when ``text[i]`` opens a dollar quote."""
     n = len(text)
@@ -80,6 +87,8 @@ def _dollar_delimiter(text: str, i: int) -> tuple[str, int] | None:
         return None
     j = i + 1
     while j < n and text[j] != "$":
+        if not _dollar_tag_body_char(text[j]):
+            return None
         j += 1
     if j >= n or text[j] != "$":
         return None
