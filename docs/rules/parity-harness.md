@@ -147,7 +147,7 @@ Fault rules use `Policy.abs_tol_h` on assessed hours. Metric notebooks compare S
 
 | Field | Band |
 | --- | --- |
-| Zone °C (`avg_zone_temp`, `min`, `max`) | `|a-b| <= max(1e-12 * max(|a|,|b|), 1e-9)` °C |
+| Zone °C (`avg_zone_temp`, `min`, `max`) | `|a-b| <= max(1e-9, 1e-12 * max(|a|,|b|))` °C |
 | `comfort_pct` | ±0.08 pp |
 | Metric `fault_hours` / fan hours | ±0.09 h |
 

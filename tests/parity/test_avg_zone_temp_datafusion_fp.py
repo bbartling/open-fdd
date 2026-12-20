@@ -1,4 +1,4 @@
-"""AVG-ZONE-TEMP: DataFusion FP aggregates are deterministic on synthetic fixtures (#5.1.3 Track A)."""
+"""AVG-ZONE-TEMP: DataFusion FP aggregates and notebook comparator (#5.1.3 Track A)."""
 from __future__ import annotations
 
 import math
@@ -7,12 +7,8 @@ import pytest
 
 RULE = "AVG-ZONE-TEMP"
 COLS = ("avg_zone_temp", "min_zone_temp", "max_zone_temp")
-# Documented notebook / qualification band (open_fdd.notebook.metric_twins.METRIC_FP_TOL).
-REL, ABS_TOL = 1e-12, 1e-9
-
-
-def _fp_close(a: float, b: float) -> bool:
-    return abs(a - b) <= max(REL * max(abs(a), abs(b)), ABS_TOL)
+ABS_TOL = 1e-9
+KEYS = COLS
 
 
 def _by_equip(rows: list[dict]) -> dict[str, dict]:
@@ -28,8 +24,29 @@ def _max_delta(a: dict[str, dict], b: dict[str, dict]) -> float:
             if fa is None and fb is None:
                 continue
             assert fa is not None and fb is not None, (eid, c, fa, fb)
-            m = max(m, abs(float(fa) - float(fb)))
+            d = abs(float(fa) - float(fb))
+            assert math.isfinite(d), (eid, c, fa, fb)
+            m = max(m, d)
     return m
+
+
+def test_compare_metric_rows_enforces_zone_fp_band():
+    from open_fdd.notebook.metric_twins import compare_metric_rows, metric_fp_band
+
+    pan = {"E1": {"avg_zone_temp": 20.0, "min_zone_temp": 20.0, "max_zone_temp": 20.0}}
+    sql_out = [{"equipment_id": "E1", "avg_zone_temp": 20.001, "min_zone_temp": 20.0, "max_zone_temp": 20.0}]
+    ok, why = compare_metric_rows(sql_out, pan, metric_keys=KEYS)
+    assert not ok and "avg_zone_temp" in why
+
+    ulp = 20.0 + metric_fp_band(20.0, 20.0, rel=1e-12, abs_tol=ABS_TOL) * 0.5
+    sql_in = [{"equipment_id": "E1", "avg_zone_temp": ulp, "min_zone_temp": 20.0, "max_zone_temp": 20.0}]
+    ok, why = compare_metric_rows(sql_in, pan, metric_keys=KEYS)
+    assert ok, why
+
+    for bad in (float("inf"), float("nan")):
+        sql_bad = [{"equipment_id": "E1", "avg_zone_temp": bad, "min_zone_temp": 20.0, "max_zone_temp": 20.0}]
+        ok, why = compare_metric_rows(sql_bad, pan, metric_keys=KEYS)
+        assert not ok and "non-finite" in why, (bad, why)
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +56,7 @@ def datafusion():
 
 
 def test_avg_zone_temp_datafusion_matches_duckdb_and_pandas_three_profiles(datafusion):
+    from open_fdd.notebook.metric_twins import compare_metric_rows
     from open_fdd.parity import compare, generate, reference
     from open_fdd.parity.datafusion_adapter import DataFusionAdapter
     from open_fdd.parity.duckdb_adapter import DuckDBAdapter
@@ -61,6 +79,19 @@ def test_avg_zone_temp_datafusion_matches_duckdb_and_pandas_three_profiles(dataf
         assert compare({RULE: df_rows}, ref, policy).ok
         assert _by_equip(duck_rows).keys() == _by_equip(df_rows).keys()
         assert _max_delta(_by_equip(duck_rows), _by_equip(df_rows)) <= ABS_TOL
+
+        pan = {
+            eid: {
+                "avg_zone_temp": item.get("pandas"),
+                "min_zone_temp": item.get("min_zone_temp"),
+                "max_zone_temp": item.get("max_zone_temp"),
+            }
+            for eid, item in ref[RULE].items()
+        }
+        ok, note = compare_metric_rows(duck_rows, pan, metric_keys=KEYS)
+        assert ok, note
+        ok, note = compare_metric_rows(df_rows, pan, metric_keys=KEYS)
+        assert ok, note
 
 
 @pytest.mark.parametrize("profile,equips,days", [("edge", 8, 7), ("inject", 8, 7)])

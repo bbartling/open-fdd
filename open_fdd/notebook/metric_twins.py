@@ -53,9 +53,26 @@ def _reference_metric(
     return out
 
 
+def metric_fp_band(a: float, b: float, *, rel: float, abs_tol: float) -> float:
+    """Allowed |a-b| for FP metric fields: max(abs_tol, rel * max(|a|, |b|))."""
+    return max(abs_tol, rel * max(abs(a), abs(b)))
+
+
 def metric_fp_close(a: float, b: float, *, rel: float, abs_tol: float) -> bool:
-    """True when |a - b| <= max(rel * max(|a|, |b|), abs_tol). FP metric outputs only."""
-    return abs(a - b) <= max(rel * max(abs(a), abs(b)), abs_tol)
+    """True when |a - b| <= metric_fp_band(...). Both operands must be finite."""
+    if not math.isfinite(a) or not math.isfinite(b):
+        return False
+    return abs(a - b) <= metric_fp_band(a, b, rel=rel, abs_tol=abs_tol)
+
+
+def _finite_float(v: Any) -> float | None:
+    if v is None:
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
 
 
 def metric_values_close(a: Any, b: Any, *, tol: float = 1e-4) -> bool:
@@ -101,9 +118,17 @@ def compare_metric_rows(
         for sk, pk in zip(metric_keys, pan_keys, strict=True):
             a, b = srow.get(sk), prow.get(pk)
             fp = METRIC_FP_TOL.get(sk)
-            if fp is not None and a is not None and b is not None:
-                if metric_fp_close(float(a), float(b), rel=fp[0], abs_tol=fp[1]):
+            if fp is not None:
+                if a is None and b is None:
                     continue
+                if a is None or b is None:
+                    return False, f"{eid}: SQL {sk}={a!r} vs pandas {pk}={b!r}"
+                fa, fb = _finite_float(a), _finite_float(b)
+                if fa is None or fb is None:
+                    return False, f"{eid}: non-finite SQL {sk}={a!r} vs pandas {pk}={b!r}"
+                if metric_fp_close(fa, fb, rel=fp[0], abs_tol=fp[1]):
+                    continue
+                return False, f"{eid}: SQL {sk}={a!r} vs pandas {pk}={b!r}"
             tol = (abs_tol or {}).get(sk)
             if tol is not None and a is not None and b is not None:
                 if abs(float(a) - float(b)) <= tol:
