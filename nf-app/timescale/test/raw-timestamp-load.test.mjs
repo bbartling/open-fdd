@@ -142,10 +142,19 @@ test("loadHistory collapses duplicate same-instant sensor samples with MAX", { s
   const sensorSeries = [{ uuid, role, unit: "degC" }];
   const from = "2026-12-03T00:00:00Z";
   const to = "2026-12-04T00:00:00Z";
-  await ts.syncPoints(db, { siteId: site, equipId: equip, rows: ts.pointRows({ pack, roleToUuid: r2u, unitsByUuid: units, sensorSeries }) });
-  const loaded = await ts.loadHistory(db, {
-    pack, equipId: equip, siteId: site, roleToUuid: r2u, unitsByUuid: units, sensorSeries,
-    from, to, stepSec: pack.poll_seconds, fractionRoles: [], booleanRoles: [], percentRoles: [], raisedRoles: [],
+  const loaded = await load({
+    equipId: equip,
+    siteId: site,
+    roleToUuid: r2u,
+    unitsByUuid: units,
+    sensorSeries,
+    from,
+    to,
+    stepSec: pack.poll_seconds,
+    fractionRoles: [],
+    booleanRoles: [],
+    percentRoles: [],
+    raisedRoles: [],
   });
   assert.equal(loaded.sensorRows, 1);
   const row = (await db.query(
