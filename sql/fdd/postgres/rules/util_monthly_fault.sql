@@ -12,7 +12,7 @@ joined AS (
   LEFT JOIN bas_monthly b ON b.billing_period = u.billing_period
 )
 SELECT '__UTIL_MONTHLY__' AS equipment_id,
-  CAST(SUM(raw_fault) AS DOUBLE PRECISION) * 720.0 AS fault_hours,
+  COALESCE(CAST(SUM(raw_fault) AS DOUBLE PRECISION), 0.0) * 720.0 AS fault_hours,
   NULL::double precision AS covered_hours,
   NULL::double precision AS fault_pct
 FROM joined;

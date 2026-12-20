@@ -12,15 +12,6 @@ from open_fdd.parity.metric_twins import reference_metric_rule
 
 METRIC_RULE_IDS = frozenset(_PARITY_METRIC_IDS)
 
-_SQL_OUT_KEY: dict[str, str] = {
-    "AVG-ZONE-TEMP": "avg_zone_temp",
-    "FAN-RUNTIME-HOURS": "fan_runtime_hours",
-    "FAULT-ELAPSED-HOURS": "fault_hours",
-    "ZONE-COMFORT-PCT": "comfort_pct",
-    "UTIL-INTERVAL": "fault_hours",
-    "UTIL-MONTHLY": "fault_hours",
-}
-
 
 def _params(rule_id: str, poll_seconds: float) -> dict[str, float]:
     from open_fdd.notebook.render import _placeholder_values, tunable
@@ -43,33 +34,24 @@ def _reference_metric(
     utility_monthly: list[dict] | None,
     history: list[dict] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    if rule_id == "AVG-ZONE-TEMP":
-        out: dict[str, dict[str, Any]] = {}
-        for eid, df in frames.items():
-            col = "zone_air_temperature"
-            if col not in df.columns:
-                continue
-            s = df[col].dropna()
-            if s.empty:
-                continue
-            out[eid] = {
-                "avg_zone_temp": float(s.mean()),
-                "min_zone_temp": float(s.min()),
-                "max_zone_temp": float(s.max()),
-            }
-        return out
+    # Pass None through: omitted utility/history is NOT_ASSESSED. Do not coerce to [].
     per = reference_metric_rule(
         rule_id,
         frames=frames,
-        history=list(history or []),
-        utility_interval=list(utility_interval or []),
-        utility_monthly=list(utility_monthly or []),
+        history=history,
+        utility_interval=utility_interval,
+        utility_monthly=utility_monthly,
         params=_params(rule_id, poll_seconds),
     )
-    col = _SQL_OUT_KEY[rule_id]
+    keys = METRIC_KEYS[rule_id]
     out: dict[str, dict[str, Any]] = {}
     for eid, row in per.items():
-        out[eid] = {col: row["pandas"]}
+        if row.get("pandas") is None and not str(row.get("status") or "").startswith(("FAULT", "PASS")):
+            continue
+        fields: dict[str, Any] = {}
+        for key in keys:
+            fields[key] = row[key] if key in row else row.get("pandas")
+        out[eid] = fields
     return out
 
 

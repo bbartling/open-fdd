@@ -3,7 +3,8 @@
 Needs pandas (``pip install open-fdd[oracle]``). Nothing here converts units: the dataset is SI and so are the rules.
 
 ``reference(dataset)`` returns ``{rule_id: {equipment_id: {"pandas": fault_hours | None, "status": str, ...}}}`` for
-every SQL rule that has a pandas twin (same rule id, ``PANDAS_ID`` where they differ). Per-sensor sweep rules also carry
+every SQL rule that has a pandas twin (same rule id, ``PANDAS_ID`` where they differ). Unassessed equipment and
+missing run proof keep ``pandas`` ``None`` (never ``0.0``). Per-sensor sweep rules also carry
 ``pandas_sensor_fault_hours`` / ``pandas_sensor_silence_hours`` keyed by SQL column name. Feed it to
 ``open_fdd.parity.compare``.
 """
@@ -165,6 +166,15 @@ def pandas_rule_result(rule_id: str, df, weather, poll_seconds: float = 300.0, p
     return res.fault_hours, str(res.status), res
 
 
+def _sidecar(explicit: list[dict] | None, dataset: Dataset | None, name: str) -> list[dict] | None:
+    """``None`` means omitted; a list (including ``[]``) is an explicit input. Dataset fills only when omitted."""
+    if explicit is not None:
+        return explicit
+    if dataset is not None:
+        return list(getattr(dataset, name))
+    return None
+
+
 def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "sorted",
               params: dict | None = None) -> dict[str, dict[str, dict]]:
     """Run the pandas twin of every (or each given) SQL rule on every equipment of ``ds`` (``params``: extra parameters for
@@ -179,6 +189,9 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
         params,
         input_point=ip,
         dataset=ds,
+        history=list(ds.history),
+        utility_interval=list(ds.utility_interval),
+        utility_monthly=list(ds.utility_monthly),
     )
 
 
@@ -191,9 +204,18 @@ def reference_from_frames(
     *,
     input_point: list[dict] | None = None,
     dataset: Dataset | None = None,
+    history: list[dict] | None = None,
+    utility_interval: list[dict] | None = None,
+    utility_monthly: list[dict] | None = None,
 ) -> dict[str, dict[str, dict]]:
     """``reference`` for frames built elsewhere (``{equipment_id: frame}``; e.g. by the SPARQL data client): the same
-    pandas twin of every SQL rule, run the same way, so any difference comes from the frames alone."""
+    pandas twin of every SQL rule, run the same way, so any difference comes from the frames alone.
+
+    Metric rules (``AVG-ZONE-TEMP``, ``FAN-RUNTIME-HOURS``, ``FAULT-ELAPSED-HOURS``, ``ZONE-COMFORT-PCT``,
+    ``UTIL-INTERVAL``, ``UTIL-MONTHLY``) take explicit ``history`` / ``utility_interval`` / ``utility_monthly``.
+    ``None`` (omitted, and no ``dataset`` to fill from) is ``NOT_ASSESSED``; an explicit empty list is ``PASS``
+    with 0 h, matching SQL empty tables. Do not coerce ``None`` to ``[]``.
+    """
     from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
 
     frames = {
@@ -207,20 +229,22 @@ def reference_from_frames(
     from open_fdd.parity.metric_ids import METRIC_RULE_IDS
     from open_fdd.parity.metric_twins import reference_metric_rule
 
+    history = _sidecar(history, dataset, "history")
+    utility_interval = _sidecar(utility_interval, dataset, "utility_interval")
+    utility_monthly = _sidecar(utility_monthly, dataset, "utility_monthly")
+
     out: dict[str, dict[str, dict]] = {}
     for rule in twins:
         if wanted is not None and rule not in wanted:
             continue
         per: dict[str, dict] = {}
         if rule in METRIC_RULE_IDS:
-            if dataset is None:
-                continue
             out[rule] = reference_metric_rule(
                 rule,
                 frames=frames,
-                history=list(dataset.history),
-                utility_interval=list(dataset.utility_interval),
-                utility_monthly=list(dataset.utility_monthly),
+                history=history,
+                utility_interval=utility_interval,
+                utility_monthly=utility_monthly,
                 params=params,
             )
             continue
@@ -280,10 +304,18 @@ def reference_from_frames(
                            for r in evidence if r.get("role") is not None and r.get("silence_hours") is not None}
                 for role_key in roles:
                     silence.setdefault(role_key, 0.0)
-                item["pandas_sensor_fault_hours"] = roles
-                item["pandas_sensor_silence_hours"] = silence
-                # equipment-level convention is the worst sensor, not the union of faulted time
-                item["pandas"] = max(roles.values()) if roles else 0.0
+                assessed = str(status).startswith(("FAULT", "PASS"))
+                if roles or assessed:
+                    item["pandas_sensor_fault_hours"] = roles
+                    item["pandas_sensor_silence_hours"] = silence
+                # Worst sensor, not the union of faulted time. Empty roles on an unassessed
+                # path (no run proof, missing evidence) stay None — never a silent 0 h.
+                if roles:
+                    item["pandas"] = max(roles.values())
+                elif assessed:
+                    item["pandas"] = 0.0 if ph is None else float(ph)
+                else:
+                    item["pandas"] = None
             per[e] = item
         out[rule] = per
     return out
