@@ -5,6 +5,8 @@
 * ``sql_rows``: ``{rule_id: [row, ...]}`` as an engine adapter returns it (the contract output columns of the rule,
   e.g. ``equipment_id``, ``fault_hours``; per-sensor sweep rules also ``series_id``, ``sensor_role``, ``covered_hours``);
 * ``ref_rows``: ``{rule_id: {equipment_id: {"pandas": hours | None, "status": str, ...}}}`` from ``reference()``.
+* ``expected_identities`` (optional): binding/fixture identity tuples for per-sensor rules, compared before reduction.
+* ``timelines`` (optional): fault-lane SQL rows; duplicate timestamps fail the verdict.
 
 A rule is *compared* when the reference has a twin for it and either the engine returned a non-null ``fault_hours``
 for at least one equipment, or every equipment is unassessed on both sides (SQL NULL hours or no row, pandas
@@ -62,9 +64,10 @@ class Policy:
     same grid, so equal rules agree to floating-point noise). Per-sensor sweep rules compare per-role hours that the
     pandas oracle reports rounded to 0.001 h: ``sensor_abs_tol_h`` + ``sensor_rel_tol``.
 
-    ``strict`` (default True): release-qualification mode. Row identities are validated *before* dict conversion
-    or equipment-level aggregation. Missing, invented, duplicate, and conflicting rows fail the verdict. Set
-    ``strict=False`` only for diagnostic subsets; qualification always uses the default.
+    ``strict`` (default True): release-qualification mode. Row identities follow the rule contract and are
+    validated *before* dict conversion or equipment-level aggregation. Missing, invented, duplicate,
+    conflicting, blank, and unexpected-dimension rows fail the verdict. Set ``strict=False`` only for
+    diagnostic subsets; qualification always uses the default.
     """
 
     known: Mapping[str, str] = field(default_factory=dict)
@@ -119,6 +122,7 @@ class Verdict:
     conflicting_rows: list = field(default_factory=list)
     missing_rows: list = field(default_factory=list)
     invented_rows: list = field(default_factory=list)
+    unexpected_dimensions: list = field(default_factory=list)
 
     @property
     def unexpected(self) -> int:
@@ -140,6 +144,7 @@ class Verdict:
                 "conflicting_rows": list(self.conflicting_rows),
                 "missing_rows": list(self.missing_rows),
                 "invented_rows": list(self.invented_rows),
+                "unexpected_dimensions": list(self.unexpected_dimensions),
                 "no_twin": list(self.no_twin),
                 "ok": self.ok}
 
@@ -156,20 +161,67 @@ def verdict_from_counts(compared: int, twins: int, diverged: Iterable[str], know
 #: Timestamp columns that join the identity when present (timeline / analytics sample rows).
 _TS_IDENTITY_KEYS = ("timestamp_utc", "ts_epoch", "ts_ms")
 _IDENTITY_KEYS = ("equipment_id", "series_id", "sensor_role") + _TS_IDENTITY_KEYS
+_OUTPUT_COLUMNS: dict[str, tuple[str, ...]] | None = None
+_SWEEP_ROLES: dict[str, tuple[str, ...]] | None = None
 
 
-def sql_result_key(row: dict) -> tuple:
-    """Stable SQL row identity: equipment, physical series, sensor role, and timestamp when present.
+def _tuning_output_columns() -> dict[str, tuple[str, ...]]:
+    """Rule id -> contract output columns from the shipped tuning catalog."""
+    global _OUTPUT_COLUMNS
+    if _OUTPUT_COLUMNS is None:
+        path = DATA_DIR / "tuning_catalog.json"
+        if not path.is_file():
+            path = Path(__file__).resolve().parents[2] / "sql" / "fdd" / "tuning_catalog.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        _OUTPUT_COLUMNS = {r["rule_id"]: tuple(r.get("output_columns") or ()) for r in doc["rules"]}
+    return _OUTPUT_COLUMNS
+
+
+def _sweep_assessable_roles() -> dict[str, tuple[str, ...]]:
+    global _SWEEP_ROLES
+    if _SWEEP_ROLES is None:
+        path = DATA_DIR / "sensor_sweep_roles.json"
+        _SWEEP_ROLES = {k: tuple(v) for k, v in json.loads(path.read_text(encoding="utf-8")).items()}
+    return _SWEEP_ROLES
+
+
+def rule_output_columns(rule_id: str | None) -> tuple[str, ...] | None:
+    """Contract output columns for ``rule_id``, or None when the id is not in the catalog."""
+    if not rule_id:
+        return None
+    return _tuning_output_columns().get(rule_id)
+
+
+def rule_identity_keys(rule_id: str | None) -> tuple[str, ...]:
+    """Identity columns the rule contract allows. Equipment-only rules are ``("equipment_id",)``.
+
+    Unknown ids keep the full identity tuple so unit fixtures that are not catalog rules still key by
+    series when those columns are present on the row.
+    """
+    cols = rule_output_columns(rule_id)
+    if cols is None:
+        return _IDENTITY_KEYS
+    keys = tuple(k for k in _IDENTITY_KEYS if k in cols)
+    return keys or ("equipment_id",)
+
+
+def sql_result_key(row: dict, rule_id: str | None = None) -> tuple:
+    """Stable SQL row identity from the rule contract, before dict conversion or aggregation.
 
     Per-sensor sweeps distinguish series even when two points share a Haystack role (legitimate repeated
-    sensor bindings). Equipment-level rules use ``(equipment_id, '', '')``. Timeline / sample rows add
-    the timestamp column the row actually carries (``timestamp_utc``, ``ts_epoch``, or ``ts_ms``).
+    sensor bindings). Equipment-level rules (no ``series_id`` in ``output_columns``) key only by
+    ``equipment_id``: an extra ``series_id`` does not split the identity. Timeline / sample rows add
+    the timestamp column the row actually carries when that column is in the contract or, for unknown
+    rule ids, when it is present on the row.
     """
-    key = (row.get("equipment_id", ""), row.get("series_id", ""), row.get("sensor_role", ""))
-    for ts_key in _TS_IDENTITY_KEYS:
-        if ts_key in row:
-            return (*key, row.get(ts_key))
-    return key
+    cols = rule_output_columns(rule_id)
+    if cols is None:
+        key = (row.get("equipment_id", ""), row.get("series_id", ""), row.get("sensor_role", ""))
+        for ts_key in _TS_IDENTITY_KEYS:
+            if ts_key in row:
+                return (*key, row.get(ts_key))
+        return key
+    return tuple(row.get(k, "") for k in rule_identity_keys(rule_id))
 
 
 def sql_rows_by_equipment(rows: list[dict] | None) -> dict[str, dict]:
@@ -210,10 +262,11 @@ def _cell_differs(v, w) -> bool:
     return v != w
 
 
-def _row_values_conflict(a: Mapping, b: Mapping) -> bool:
+def _row_values_conflict(a: Mapping, b: Mapping, identity_keys: Iterable[str] | None = None) -> bool:
     """True when two rows share an identity but disagree on any non-identity cell."""
+    skip = set(identity_keys if identity_keys is not None else _IDENTITY_KEYS)
     for k in set(a) | set(b):
-        if k in _IDENTITY_KEYS:
+        if k in skip:
             continue
         if _cell_differs(a.get(k), b.get(k)):
             return True
@@ -231,16 +284,69 @@ def inspect_timeline_rows(rows: Iterable[Mapping] | None, rule: str = "") -> lis
     prefix = f"{rule}: " if rule else ""
     seen: dict[tuple, Mapping] = {}
     out: list[str] = []
+    id_keys = ("equipment_id", "series_id") + _TS_IDENTITY_KEYS
     for row in rows or []:
         if "ts_epoch" not in row and "ts_ms" not in row and "timestamp_utc" not in row:
-            out.append(f"{prefix}timeline row missing timestamp identity {sql_result_key(dict(row))!r}")
+            out.append(f"{prefix}timeline row missing timestamp identity {sql_result_key(dict(row), rule)!r}")
             continue
         key = timeline_row_key(dict(row))
         if key in seen:
-            kind = "conflicting duplicate" if _row_values_conflict(seen[key], row) else "duplicate"
+            kind = "conflicting duplicate" if _row_values_conflict(seen[key], row, id_keys) else "duplicate"
             out.append(f"{prefix}{kind} timeline identity {key!r}")
         else:
             seen[key] = row
+    return out
+
+
+def timeline_parity_failures(rule: str, timeline_rows: Iterable[Mapping] | None,
+                             summary_rows: Iterable[Mapping] | None = None, *,
+                             abs_tol_h: float = 1e-6) -> list[str]:
+    """Identity failures on a fault lane, then SUM(held_seconds WHERE confirmed) vs summary ``fault_hours``.
+
+    The release comparison (``tests/parity/test_timeline_matches_total.py``) and ``compare(..., timelines=)``
+    both go through :func:`inspect_timeline_rows` here so a mutated lane is a nonzero result.
+    """
+    bad = inspect_timeline_rows(timeline_rows, rule)
+    if summary_rows is None:
+        return bad
+    lane: dict[tuple, float] = {}
+    for row in timeline_rows or []:
+        key = (row.get("equipment_id"), row.get("series_id"))
+        if row.get("confirmed"):
+            lane[key] = lane.get(key, 0.0) + float(row.get("held_seconds") or 0) / 3600.0
+    reported = {(r.get("equipment_id"), r.get("series_id")): r.get("fault_hours") for r in summary_rows or []}
+    for key in set(lane) | set(reported):
+        hours = reported.get(key)
+        if hours is None:
+            hours = 0.0
+        got = lane.get(key, 0.0)
+        if abs(got - float(hours)) > abs_tol_h:
+            bad.append(f"{rule} {key}: timeline {got:.4f} h vs fault_hours {float(hours):.4f} h")
+    return bad
+
+
+def expected_identities_from_bindings(bindings: Iterable[Mapping], rule_id: str) -> set[tuple]:
+    """Authoritative identity tuples from a binding/fixture list for one rule, before reduction."""
+    return {sql_result_key(dict(b), rule_id) for b in bindings}
+
+
+def expected_identities_from_dataset(ds) -> dict[str, set[tuple]]:
+    """Per-sensor expected identities from ``dataset.series``, filtered to each sweep's assessable roles.
+
+    Equipment-only rules are omitted: their identity is ``equipment_id`` from the contract, checked
+    against the pandas reference. Pass the result to ``compare(..., expected_identities=)``.
+    """
+    series = list(getattr(ds, "series", None) or [])
+    if not series:
+        return {}
+    out: dict[str, set[tuple]] = {}
+    for rule, roles in _sweep_assessable_roles().items():
+        allowed = set(roles)
+        bindings = [{"equipment_id": s["equipment_id"], "series_id": s["series_id"],
+                     "sensor_role": s.get("sensor_role", s.get("role", ""))}
+                    for s in series if s.get("role", s.get("sensor_role")) in allowed]
+        if bindings:
+            out[rule] = expected_identities_from_bindings(bindings, rule)
     return out
 
 
@@ -317,30 +423,68 @@ def pandas_assessed(status) -> bool:
     raise ValueError(f"unknown pandas status {s!r}: classify it in open_fdd.parity.policy (ASSESSED_STATUSES or NOT_ASSESSED_STATUSES)")
 
 
-def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
-                           ref_rows: Mapping[str, Mapping[str, dict]] | None) -> dict[str, list[str]]:
-    """Validate SQL row identities against the pandas reference *before* dict conversion or aggregation.
+def _blank_identity(row: Mapping, keys: tuple[str, ...]) -> str | None:
+    """Return the first required identity column that is missing or blank."""
+    for k in keys:
+        if k == "equipment_id" or k in _TS_IDENTITY_KEYS:
+            val = row.get(k, "")
+            if val is None or (isinstance(val, str) and not val.strip()):
+                return k
+            continue
+        val = row.get(k, "")
+        if val is None or (isinstance(val, str) and not str(val).strip()):
+            return k
+    return None
 
-    Returns four lists: ``duplicate_identities``, ``conflicting_rows``, ``missing_rows``, ``invented_rows``.
-    Repeated sensor bindings (same equipment + Haystack role, distinct ``series_id``) are not duplicates.
+
+def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
+                           ref_rows: Mapping[str, Mapping[str, dict]] | None,
+                           expected_identities: Mapping[str, Iterable[tuple]] | None = None) -> dict[str, list[str]]:
+    """Validate SQL row identities against the contract and pandas reference *before* aggregation.
+
+    Returns ``duplicate_identities``, ``conflicting_rows``, ``missing_rows``, ``invented_rows``,
+    ``unexpected_dimensions``. Repeated sensor bindings (same equipment + Haystack role, distinct
+    ``series_id``) are not duplicates. When ``expected_identities`` is passed (bindings/fixture), that
+    set is the expected physical series population and is compared before reduction.
     """
     sql_rows = sql_rows or {}
     ref_rows = ref_rows or {}
+    expected = {rule: set(keys) for rule, keys in (expected_identities or {}).items()}
     duplicate_identities: list[str] = []
     conflicting_rows: list[str] = []
     missing_rows: list[str] = []
     invented_rows: list[str] = []
+    unexpected_dimensions: list[str] = []
     for rule, rows in sql_rows.items():
+        contract = rule_output_columns(rule)
+        id_keys = rule_identity_keys(rule)
         seen: dict[tuple, dict] = {}
+        sql_keys: set[tuple] = set()
         for row in rows or []:
-            key = sql_result_key(row)
+            if contract is not None:
+                extra = [k for k in _IDENTITY_KEYS if k != "equipment_id" and k in row and k not in contract]
+                if extra:
+                    unexpected_dimensions.append(
+                        f"{rule}/{row.get('equipment_id', '')}: unexpected dimension {extra} on equipment-only output"
+                        if "series_id" not in contract else
+                        f"{rule}/{row.get('equipment_id', '')}: unexpected dimension {extra}")
+            blank = _blank_identity(row, id_keys) if contract is not None else None
+            if blank:
+                missing_rows.append(f"{rule}/{row.get('equipment_id', '')}: blank {blank} identity")
+            key = sql_result_key(row, rule)
+            sql_keys.add(key)
             if key in seen:
-                if _row_values_conflict(seen[key], row):
+                if _row_values_conflict(seen[key], row, id_keys):
                     conflicting_rows.append(f"{rule}: conflicting duplicate identity {key!r}")
                 else:
                     duplicate_identities.append(f"{rule}: duplicate identity {key!r}")
             else:
                 seen[key] = row
+        if rule in expected:
+            for key in sorted(expected[rule] - sql_keys, key=repr):
+                missing_rows.append(f"{rule}: missing identity {key!r}")
+            for key in sorted(sql_keys - expected[rule], key=repr):
+                invented_rows.append(f"{rule}: invented identity {key!r}")
         if rule not in ref_rows:
             invented_rows.append(f"{rule}: unexpected rule id")
             continue
@@ -354,7 +498,8 @@ def inspect_sql_identities(sql_rows: Mapping[str, list[dict] | None] | None,
             if pandas_assessed(ref.get("status")) and equip not in sql_equips:
                 missing_rows.append(f"{rule}/{equip}: missing SQL row")
     return {"duplicate_identities": duplicate_identities, "conflicting_rows": conflicting_rows,
-            "missing_rows": missing_rows, "invented_rows": invented_rows}
+            "missing_rows": missing_rows, "invented_rows": invented_rows,
+            "unexpected_dimensions": unexpected_dimensions}
 
 
 def structural_failures(verdict: Verdict) -> list[str]:
@@ -384,22 +529,44 @@ def native_timescale_pandas_ok(ref: Verdict, ts: Verdict, threshold_tie_lines: I
     }
 
 
+def _fold_timeline_identities(identity: dict[str, list[str]],
+                              timelines: Mapping[str, Iterable[Mapping] | None] | None) -> None:
+    """Append fault-lane identity failures into the same diagnostic lists ``compare`` serializes."""
+    if not timelines:
+        return
+    for rule, rows in timelines.items():
+        for line in inspect_timeline_rows(rows, rule):
+            if "conflicting" in line:
+                identity["conflicting_rows"].append(line)
+            elif "duplicate" in line:
+                identity["duplicate_identities"].append(line)
+            else:
+                identity["missing_rows"].append(line)
+
+
 def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[str, dict]],
-            policy: Policy | None = None) -> Verdict:
+            policy: Policy | None = None, *,
+            expected_identities: Mapping[str, Iterable[tuple]] | None = None,
+            timelines: Mapping[str, Iterable[Mapping] | None] | None = None) -> Verdict:
     """Compare engine rows with the pandas reference under ``policy`` (default: ``Policy.default()``).
 
-    Row identities are inspected on the raw engine lists *before* ``sql_rows_by_equipment`` converts them
-    to a dict or aggregates per-sensor series. Under ``policy.strict`` (the default) those mismatches fail
-    the verdict even when last-write-wins aggregation would have matched pandas hours.
+    Row identities follow the rule contract and are inspected on the raw engine lists *before*
+    ``sql_rows_by_equipment`` converts them to a dict or aggregates per-sensor series.
+    ``expected_identities`` is the authoritative binding/fixture set for per-sensor rules (compared
+    before reduction). ``timelines`` runs :func:`inspect_timeline_rows` on fault-lane SQL.
+    Under ``policy.strict`` (the default) those mismatches fail the verdict even when last-write-wins
+    aggregation would have matched pandas hours.
     """
     from open_fdd.parity.metric_ids import normalize_sql_rows_for_compare
 
     policy = policy or Policy.default()
     normalized = {rule: normalize_sql_rows_for_compare(rule, sql_rows.get(rule) if sql_rows else None)
                   for rule in set(sql_rows or ()) | set(ref_rows or ())}
-    identity = inspect_sql_identities(normalized, ref_rows)
+    identity = inspect_sql_identities(normalized, ref_rows, expected_identities)
+    _fold_timeline_identities(identity, timelines)
     row_set = (identity["duplicate_identities"] + identity["conflicting_rows"]
-               + identity["missing_rows"] + identity["invented_rows"])
+               + identity["missing_rows"] + identity["invented_rows"]
+               + identity["unexpected_dimensions"])
     per_rule: dict[str, dict] = {}
     agreed: dict[str, list[str]] = {}
     proof_mismatches: list[str] = []
@@ -506,4 +673,5 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
         no_run_proof=agreed, proof_mismatches=proof_mismatches, active_hours_mismatches=sorted(active_mismatches),
         row_set_mismatches=row_set, duplicate_identities=identity["duplicate_identities"],
         conflicting_rows=identity["conflicting_rows"], missing_rows=identity["missing_rows"],
-        invented_rows=identity["invented_rows"])
+        invented_rows=identity["invented_rows"],
+        unexpected_dimensions=identity["unexpected_dimensions"])

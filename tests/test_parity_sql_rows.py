@@ -5,6 +5,9 @@ def test_key_defaults_and_values():
     assert sql_result_key({}) == ("", "", "")
     assert sql_result_key({"equipment_id": "E1", "series_id": "s", "sensor_role": "r"}) == ("E1", "s", "r")
     assert sql_result_key({"equipment_id": "E1", "ts_epoch": 1}) == ("E1", "", "", 1)
+    # FC1 contract is equipment-only: extra series_id does not split the identity
+    assert sql_result_key({"equipment_id": "AHU-1", "series_id": "junk", "fault_hours": 111.0}, "FC1") == ("AHU-1",)
+    assert sql_result_key({"equipment_id": "AHU-1", "fault_hours": 1.0}, "FC1") == ("AHU-1",)
 
 
 def test_repeated_sensor_bindings_are_distinct_identities():

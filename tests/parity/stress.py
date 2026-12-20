@@ -35,7 +35,7 @@ sys.path.insert(0, str(HERE))
 
 import harness as h  # noqa: E402
 from adapters import ADAPTERS  # noqa: E402
-from open_fdd.parity import Policy, compare, generate, known_differences, reference  # noqa: E402
+from open_fdd.parity import Policy, compare, expected_identities_from_dataset, generate, known_differences, reference  # noqa: E402
 from open_fdd.parity.analytics_leg import analytics_engines_from_stress_cli  # noqa: E402
 from open_fdd.parity.pandas_ref import twin_rule_ids  # noqa: E402
 from open_fdd.parity.three_engine_coverage import fault_rule_ids  # noqa: E402
@@ -68,7 +68,7 @@ def baseline_applies(args) -> dict | None:
 def _index_rows(rows: list[dict], engine: str, rule: str, bad: list[str]) -> dict[str, dict]:
     indexed: dict[str, dict] = {}
     for row in rows:
-        key = h.sql_result_key(row)
+        key = h.sql_result_key(row, rule)
         if key in indexed:
             bad.append(f"{rule}.{key}: duplicate key in {engine}")
         else:
@@ -269,7 +269,8 @@ def main() -> int:
     if not args.no_pandas:
         t1 = time.time()
         ref = reference(ds)
-        v = compare(results[ref_sql_engine], ref, policy)
+        expected_ids = expected_identities_from_dataset(ds)
+        v = compare(results[ref_sql_engine], ref, policy, expected_identities=expected_ids)
         twins, no_twin = twin_rule_ids()
         rep["pandas_s"] = round(time.time() - t1, 2)
         listed_all = set(known_differences("all"))
@@ -304,7 +305,7 @@ def main() -> int:
         for kind in engine_list:
             if kind == ref_sql_engine:
                 continue
-            ve = compare(results[kind], ref, policy)
+            ve = compare(results[kind], ref, policy, expected_identities=expected_ids)
             ved = ve.to_dict()
             verdict_by_engine[kind] = ved
             if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
@@ -345,7 +346,7 @@ def main() -> int:
             for kind in engine_list:  # the SPARQL client against every SQL engine of this run, like the oracle
                 if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
                     continue  # native-unit ingest has its own threshold-tie accounting above
-                vs = compare(results[kind], sref, policy)
+                vs = compare(results[kind], sref, policy, expected_identities=expected_ids)
                 vsd = vs.to_dict()
                 same = all(vsd[k] == verdict_by_engine[kind][k] for k in keys)
                 by_engine[kind] = {**vsd, "same_verdict_as_oracle": same}

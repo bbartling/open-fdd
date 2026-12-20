@@ -113,7 +113,7 @@ class Data:
 
     def _run(self, rule_ids: list[str], tuning: dict | None) -> None:
         """Run the SQL and the pandas twin of ``rule_ids`` and fill the cache (a tuning is one rule at a time)."""
-        from open_fdd.parity import compare
+        from open_fdd.parity import compare, expected_identities_from_dataset
         from open_fdd.parity.pandas_ref import reference_from_frames
         from open_fdd.notebook import datafusion as df
         from open_fdd.notebook.metric_twins import (
@@ -180,7 +180,8 @@ class Data:
             elif rid not in ref:
                 status, v = "NO PANDAS TWIN", None
             else:
-                v = compare({rid: rows}, {rid: ref[rid]}, self.policy)
+                v = compare({rid: rows}, {rid: ref[rid]}, self.policy,
+                            expected_identities=expected_identities_from_dataset(self.ds))
                 if rid in v.diverged:
                     status = "KNOWN DIFFERENCE" if rid in self.policy.known else "MISMATCH"
                 elif rid in v.per_rule or rid in v.no_run_proof:

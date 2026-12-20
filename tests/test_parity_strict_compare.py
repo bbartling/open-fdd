@@ -22,10 +22,12 @@ from open_fdd.parity.analytics_leg import TOL_ABS, compare_frames  # noqa: E402
 from open_fdd.parity.policy import (  # noqa: E402
     Policy,
     compare,
+    expected_identities_from_bindings,
     inspect_timeline_rows,
     native_timescale_pandas_ok,
     sql_result_key,
     structural_failures,
+    timeline_parity_failures,
 )
 
 SQL_ENGINES = ("duckdb", "duckdb-py", "postgres", "timescale", "datafusion")
@@ -47,6 +49,20 @@ def _clean():
 def test_strict_is_the_release_qualification_default():
     assert Policy().strict is True and Policy.default().strict is True
     assert _clean().ok and not _clean().row_set_mismatches
+
+
+def test_codex_equipment_only_junk_series_id_fails_before_reduction():
+    """Contract identity is equipment_id for FC1. Extra series_id must not split the 111 h vs 1 h pair."""
+    sql = {"FC1": [
+        {"equipment_id": "AHU-1", "fault_hours": 111.0, "series_id": "junk", "covered_hours": 8},
+        {"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8},
+    ]}
+    v = compare(sql, REF, Policy())
+    assert not v.ok
+    assert v.unexpected_dimensions
+    assert v.conflicting_rows
+    assert v.row_set_mismatches
+    assert v.per_rule["FC1"]["AHU-1"]["sql"] == 1.0
 
 
 def test_codex_conflicting_duplicate_fails_before_aggregation():
@@ -117,18 +133,44 @@ def test_strict_false_still_reports_but_last_write_wins_hours_can_pass():
     assert v.ok  # qualification never uses strict=False
 
 
-def test_repeated_sensor_bindings_pass_strict_compare():
-    rows = [
-        {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
-         "fault_hours": 1.0, "covered_hours": 8.0},
-        {"equipment_id": "AHU-1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature",
-         "fault_hours": 1.0, "covered_hours": 8.0},
-    ]
-    assert sql_result_key(rows[0]) != sql_result_key(rows[1])
-    ref = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
+SAT_A = {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
+         "fault_hours": 1.0, "covered_hours": 8.0}
+SAT_B = {"equipment_id": "AHU-1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature",
+         "fault_hours": 1.0, "covered_hours": 8.0}
+SAT_BINDINGS = [
+    {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature"},
+    {"equipment_id": "AHU-1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature"},
+]
+SAT_EXPECTED = {"SV-RANGE": expected_identities_from_bindings(SAT_BINDINGS, "SV-RANGE")}
+SAT_REF = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
                                   "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}}}}
-    v = compare({"SV-RANGE": rows}, ref, Policy())
-    assert v.ok and not v.duplicate_identities
+
+
+def test_repeated_sensor_bindings_pass_strict_compare():
+    assert sql_result_key(SAT_A, "SV-RANGE") != sql_result_key(SAT_B, "SV-RANGE")
+    v = compare({"SV-RANGE": [SAT_A, SAT_B]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
+    assert v.ok and not v.duplicate_identities and not v.row_set_mismatches
+
+
+def test_drop_repeated_sensor_binding_fails():
+    v = compare({"SV-RANGE": [SAT_A]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
+    assert not v.ok
+    assert any("sat-b" in line for line in v.missing_rows)
+
+
+def test_fabricated_sensor_series_fails():
+    fake = {**SAT_B, "series_id": "sat-forged"}
+    v = compare({"SV-RANGE": [SAT_A, fake]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
+    assert not v.ok
+    assert any("sat-forged" in line for line in v.invented_rows)
+    assert any("sat-b" in line for line in v.missing_rows)
+
+
+def test_blank_series_id_fails():
+    blank = {**SAT_A, "series_id": ""}
+    v = compare({"SV-RANGE": [blank]}, SAT_REF, Policy(), expected_identities=SAT_EXPECTED)
+    assert not v.ok
+    assert any("blank series_id" in line for line in v.missing_rows)
 
 
 def test_duplicate_sensor_series_identity_fails():
@@ -136,7 +178,8 @@ def test_duplicate_sensor_series_identity_fails():
            "fault_hours": 1.0, "covered_hours": 8.0}
     ref = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
                                   "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}}}}
-    v = compare({"SV-RANGE": [row, dict(row)]}, ref, Policy())
+    v = compare({"SV-RANGE": [row, dict(row)]}, ref, Policy(),
+                expected_identities={"SV-RANGE": {sql_result_key(row, "SV-RANGE")}})
     assert not v.ok and v.duplicate_identities
 
 
@@ -214,3 +257,17 @@ def test_timeline_duplicate_timestamp_fails():
         {"equipment_id": "AHU-1", "series_id": "s", "ts_epoch": 2, "confirmed": 0, "held_seconds": 300},
     ]
     assert inspect_timeline_rows(ok_rows, "FC1") == []
+
+
+def test_mutated_timeline_fails_compare_and_release_helper():
+    """inspect_timeline_rows is on the compare() path; a mutated lane is a nonzero failure."""
+    dup = [
+        {"equipment_id": "AHU-1", "series_id": "s", "ts_epoch": 1, "confirmed": 1, "held_seconds": 3600},
+        {"equipment_id": "AHU-1", "series_id": "s", "ts_epoch": 1, "confirmed": 1, "held_seconds": 3600},
+    ]
+    v = compare(MATCHING, REF, Policy(), timelines={"FC1": dup})
+    assert not v.ok and v.row_set_mismatches
+    assert any("duplicate timeline identity" in line for line in v.row_set_mismatches)
+    summary = [{"equipment_id": "AHU-1", "series_id": "s", "fault_hours": 1.0}]
+    bad = timeline_parity_failures("FC1", dup, summary)
+    assert bad, bad

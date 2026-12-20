@@ -51,3 +51,4 @@ def test_verdict_to_dict_includes_row_set_diagnostics():
     assert d["ok"] is False
     assert d["row_set_mismatches"] and d["conflicting_rows"]
     assert "duplicate_identities" in d and "missing_rows" in d and "invented_rows" in d and "no_twin" in d
+    assert "unexpected_dimensions" in d
