@@ -17,10 +17,25 @@ const catalog = JSON.parse(readFileSync(new URL("../../static/fdd-catalog.json",
 const PGURL = process.env.PGURL;
 const TOKEN = newToken();
 const DBNAME = dbNameFor(TOKEN);
+const PG_NET_ERRORS = new Set(["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN"]);
 let admin = null;
 let raw = null;
 let db = null;
 let skip = false;
+
+async function teardownDisposable() {
+  if (raw) {
+    try { await raw.end(); } catch (_) { /* ignore */ }
+    raw = null;
+  }
+  if (admin) {
+    try { await dropDb(admin, DBNAME); } catch (_) { /* ignore */ }
+    try { await admin.end(); } catch (_) { /* ignore */ }
+    admin = null;
+  }
+  db = null;
+}
+
 if (process.env[OPT_IN] !== "1") skip = `${OPT_IN}=1 is not set`;
 else if (!PGURL) skip = "PGURL is not set";
 else {
@@ -34,8 +49,9 @@ else {
     await db.query(seedSql);
     await ts.install(db);
   } catch (e) {
-    skip = `TimescaleDB not reachable (${e.code || e.message})`;
-    if (admin) { try { await dropDb(admin, DBNAME); } catch (_) { /* ignore */ } await admin.end(); admin = null; }
+    if (PG_NET_ERRORS.has(e?.code)) skip = `TimescaleDB not reachable at PGURL (${e.code || e.message})`;
+    await teardownDisposable();
+    if (!skip) throw e;
   }
 }
 if (skip) console.log(`# SKIPPED: ${skip}`);
