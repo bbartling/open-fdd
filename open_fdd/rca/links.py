@@ -1,0 +1,150 @@
+"""Materialize additive ``fdd.rca_fault_link`` rows from an advisory :class:`~open_fdd.rca.rank.RCAReport`."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from open_fdd.rca.evidence import FaultEvidence
+from open_fdd.rca.graph import TopologyGraph
+from open_fdd.rca.rank import RCAReport
+
+LINK_COLUMNS = (
+    "site_id",
+    "link_id",
+    "symptom_equipment_uri",
+    "symptom_equipment_id",
+    "symptom_rule_id",
+    "symptom_window_start",
+    "symptom_window_end",
+    "root_equipment_uri",
+    "root_equipment_id",
+    "root_rule_id",
+    "candidate_rank",
+    "confidence",
+    "share",
+    "precedence",
+    "topology_source",
+    "inferred",
+    "cause_chain_json",
+    "relations_json",
+    "model_hash",
+    "created_at",
+)
+
+
+@dataclass(frozen=True)
+class RcaFaultLinkRow:
+    site_id: str
+    link_id: str
+    symptom_equipment_uri: str
+    symptom_equipment_id: str
+    symptom_rule_id: str
+    symptom_window_start: str | None
+    symptom_window_end: str | None
+    root_equipment_uri: str
+    root_equipment_id: str
+    root_rule_id: str
+    candidate_rank: int
+    confidence: float | None
+    share: float | None
+    precedence: str | None
+    topology_source: str
+    inferred: bool
+    cause_chain_json: str
+    relations_json: str | None
+    model_hash: str | None
+    created_at: str
+
+
+def _link_id(site_id: str, parts: tuple[str, ...]) -> str:
+    digest = hashlib.sha256("|".join((site_id, *parts)).encode("utf-8")).hexdigest()
+    return digest[:32]
+
+
+def fault_link_rows_from_report(
+    report: RCAReport,
+    graph: TopologyGraph,
+    *,
+    site_id: str | None = None,
+    model_hash: str | None = None,
+    max_candidates_per_trace: int = 3,
+    created_at: datetime | None = None,
+) -> list[RcaFaultLinkRow]:
+    """Emit additive link rows; does not mutate or remove underlying fault evidence."""
+    stamp = (created_at or datetime.now(tz=UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows: list[RcaFaultLinkRow] = []
+    for trace in report.traces:
+        row_site = trace.symptom_site or site_id or ""
+        if site_id and row_site and row_site != site_id:
+            continue
+        if not row_site:
+            continue
+        symptom_node = graph.resolve_node(trace.symptom_equipment, site_id=row_site)
+        symptom_uri = symptom_node.iri if symptom_node else trace.symptom_equipment
+        for rank, cand in enumerate(trace.candidates[:max_candidates_per_trace], 1):
+            root_node = graph.resolve_node(cand.equipment_id, site_id=row_site)
+            root_uri = cand.equipment_iri or (root_node.iri if root_node else cand.equipment_id)
+            lid = _link_id(
+                row_site,
+                (
+                    symptom_uri,
+                    trace.symptom_rule,
+                    trace.symptom_start or "",
+                    trace.symptom_end or "",
+                    root_uri,
+                    cand.rule_id,
+                    str(rank),
+                ),
+            )
+            rows.append(
+                RcaFaultLinkRow(
+                    site_id=row_site,
+                    link_id=lid,
+                    symptom_equipment_uri=symptom_uri,
+                    symptom_equipment_id=trace.symptom_equipment,
+                    symptom_rule_id=trace.symptom_rule,
+                    symptom_window_start=trace.symptom_start,
+                    symptom_window_end=trace.symptom_end,
+                    root_equipment_uri=root_uri,
+                    root_equipment_id=cand.equipment_id,
+                    root_rule_id=cand.rule_id,
+                    candidate_rank=rank,
+                    confidence=cand.confidence,
+                    share=cand.share,
+                    precedence=cand.precedence,
+                    topology_source=cand.topology_source,
+                    inferred=cand.inferred,
+                    cause_chain_json=json.dumps(list(cand.cause_chain), separators=(",", ":")),
+                    relations_json=json.dumps(list(cand.relations), separators=(",", ":")),
+                    model_hash=model_hash,
+                    created_at=stamp,
+                )
+            )
+    return rows
+
+
+def link_rows_as_dicts(rows: Sequence[RcaFaultLinkRow]) -> list[dict[str, Any]]:
+    return [asdict(r) for r in rows]
+
+
+def assert_faults_preserved(before: Sequence[FaultEvidence], after: Sequence[FaultEvidence]) -> None:
+    """Guardrail: RCA linking must not drop or rewrite fault episodes."""
+    key = lambda f: (  # noqa: E731
+        f.site_id,
+        f.equipment_id,
+        f.rule_id,
+        f.start,
+        f.end,
+        f.status,
+    )
+    before_set = {key(f) for f in before}
+    after_set = {key(f) for f in after}
+    if not before_set.issubset(after_set):
+        missing = before_set - after_set
+        raise AssertionError(f"RCA must preserve all fault rows; missing keys: {missing!r}")
+

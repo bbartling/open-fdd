@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-fdd.org/schemas/5.2/rca_report.schema.json",
+  "title": "Open-FDD advisory graph RCA report",
+  "type": "object",
+  "required": ["report_version", "advisory", "units", "totals", "common_causes", "traces", "next_checks"],
+  "properties": {
+    "report_version": { "const": 1 },
+    "advisory": { "type": "string" },
+    "units": { "const": "SI" },
+    "source": { "type": "object" },
+    "totals": { "type": "object" },
+    "common_causes": { "type": "array" },
+    "traces": { "type": "array" },
+    "next_checks": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

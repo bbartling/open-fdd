@@ -34,7 +34,15 @@ from open_fdd.rca.rank import (
     RCAReport,
     analyze_rca,
 )
+from open_fdd.rca.links import RcaFaultLinkRow, assert_faults_preserved, fault_link_rows_from_report
+from open_fdd.rca.pilot import list_scenarios, load_scenario, run_scenario
 from open_fdd.rca.report import report_to_dict, report_to_json, report_to_markdown
+from open_fdd.rca.topology_sql import (
+    RdfEquipmentRow,
+    RdfTopologyEdgeRow,
+    load_topology_sqlite,
+    topology_graph_from_tables,
+)
 
 __all__ = [
     "CandidateCause",
@@ -50,12 +58,22 @@ __all__ = [
     "NodeEvidence",
     "PointDeviation",
     "RCAReport",
+    "RcaFaultLinkRow",
+    "RdfEquipmentRow",
+    "RdfTopologyEdgeRow",
     "SqlEvidenceCollector",
     "TopologyGraph",
     "UpstreamEdge",
     "UpstreamHop",
     "UpstreamTraversal",
     "analyze_rca",
+    "assert_faults_preserved",
+    "fault_link_rows_from_report",
+    "list_scenarios",
+    "load_scenario",
+    "load_topology_sqlite",
+    "run_scenario",
+    "topology_graph_from_tables",
     "infer_topology",
     "load_graph",
     "load_graph_from_nf",

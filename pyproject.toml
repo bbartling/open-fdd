@@ -190,7 +190,12 @@ include = ["open_fdd*"]
 [tool.setuptools.package-data]
 "open_fdd" = ["data/*.json", "data/*.sql", "data/integration_reference/*"]
 "open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*", "data/shifty_spike/*"]
-"open_fdd.rca" = ["data/*.ttl", "data/*.json"]
+"open_fdd.rca" = [
+    "data/*.ttl",
+    "data/*.json",
+    "contract/*",
+    "fixtures/**/*.json",
+]
 "open_fdd.scorecard" = ["*.sql"]
 "open_fdd.ecm_engineering" = [
     "data/*.xlsx",

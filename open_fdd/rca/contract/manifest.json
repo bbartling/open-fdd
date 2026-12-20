@@ -1,0 +1,47 @@
+{
+  "contract_version": "5.2.0-pilot.1",
+  "gate0_issue": 2118,
+  "deliverable_issue": 2032,
+  "namespace": "https://open-fdd.org/ns/5.2#",
+  "shape_namespace": "https://open-fdd.org/shapes/5.2#",
+  "tables": {
+    "fdd.rdf_topology_edges": {
+      "description": "Directed mechanical graph edges materialized from ASHRAE 223P connections and Brick feeds (Gate 0 table C).",
+      "primary_key": ["site_id", "upstream_uri", "downstream_uri", "relation", "medium"],
+      "columns": {
+        "site_id": { "type": "TEXT", "nullable": false },
+        "upstream_uri": { "type": "TEXT", "nullable": false },
+        "downstream_uri": { "type": "TEXT", "nullable": false },
+        "relation": {
+          "type": "TEXT",
+          "nullable": false,
+          "enum": ["feeds", "contains", "serves", "meters", "controls"]
+        },
+        "medium": {
+          "type": "TEXT",
+          "nullable": false,
+          "enum": ["air", "chw", "hw", "cw", "steam", "electric", "gas", "other"]
+        },
+        "hop_source": {
+          "type": "TEXT",
+          "nullable": false,
+          "enum": ["s223_connection", "brick_feeds", "inferred"]
+        }
+      }
+    },
+    "fdd.rdf_equipment": {
+      "description": "Equipment registry keyed by normalized focus IRI (Gate 0 table A). RCA pilot reads label and equipment_id for alias resolution.",
+      "primary_key": ["site_id", "equipment_uri"]
+    },
+    "fdd.rca_fault_link": {
+      "description": "Additive graph RCA links from ranked upstream root causes to downstream symptom faults. Never replaces or hides fdd.rule_result rows.",
+      "primary_key": ["site_id", "link_id"],
+      "ddl_file": "rca_fault_link.ddl.sql"
+    }
+  },
+  "report": {
+    "schema_file": "rca_report.schema.json",
+    "report_version": 1,
+    "units": "SI"
+  }
+}

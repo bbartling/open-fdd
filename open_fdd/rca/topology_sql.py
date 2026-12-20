@@ -1,0 +1,288 @@
+"""Load Gate 0 ``fdd.rdf_topology_edges`` / ``fdd.rdf_equipment`` into a :class:`~open_fdd.rca.graph.TopologyGraph`."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from open_fdd.rca.graph import GraphNode, TopologyGraph, UpstreamEdge, _local_id, _norm_token
+from open_fdd.ontology_audit.terms import split_iri
+
+RELATION_PREDICATE = {
+    "feeds": "brick:feeds",
+    "serves": "s223:serves",
+    "contains": "s223:contains",
+    "meters": "brick:meters",
+    "controls": "s223:controls",
+}
+
+SOURCE_ROOT_CLASSES = frozenset(
+    {
+        "chiller",
+        "boiler",
+        "plant",
+        "coolingtower",
+        "cooling_tower",
+    }
+)
+
+
+@dataclass(frozen=True)
+class RdfEquipmentRow:
+    site_id: str
+    equipment_uri: str
+    equipment_id: str
+    equipment_class: str = ""
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class RdfTopologyEdgeRow:
+    site_id: str
+    upstream_uri: str
+    downstream_uri: str
+    relation: str
+    medium: str
+    hop_source: str
+
+
+def _predicate_for_edge(row: RdfTopologyEdgeRow) -> str:
+    if row.hop_source == "s223_connection":
+        return "s223:connectsTo"
+    if row.hop_source == "brick_feeds":
+        return "brick:feeds"
+    return RELATION_PREDICATE.get(row.relation, "brick:feeds")
+
+
+def _is_source_root(class_iri: str) -> bool:
+    if not class_iri:
+        return False
+    tok = _norm_token(split_iri(class_iri)[1])
+    return tok in SOURCE_ROOT_CLASSES
+
+
+def topology_graph_from_tables(
+    equipment_rows: Sequence[RdfEquipmentRow],
+    edge_rows: Sequence[RdfTopologyEdgeRow],
+    *,
+    site_id: str | None = None,
+) -> TopologyGraph:
+    """Build a traversable graph from materialized Gate 0 SQL rows (pilot path for #2032)."""
+    nodes: dict[str, GraphNode] = {}
+    edges: dict[str, list[UpstreamEdge]] = {}
+
+    def ensure_node(uri: str, *, site: str, equip_id: str = "", label: str = "", equip_class: str = "") -> None:
+        if uri in nodes:
+            return
+        node_id = equip_id or _local_id(uri)
+        display = label or node_id
+        aliases = tuple({node_id, display, uri, equip_id} - {""})
+        nodes[uri] = GraphNode(
+            iri=uri,
+            node_id=node_id,
+            label=display,
+            site_id=site,
+            site_iri="",
+            equip_types=(equip_class,) if equip_class else (),
+            tags=(),
+            is_source_root=_is_source_root(equip_class),
+            is_point=False,
+            aliases=aliases,
+            site_ids=(site,),
+        )
+
+    for row in equipment_rows:
+        if site_id and row.site_id != site_id:
+            continue
+        ensure_node(
+            row.equipment_uri,
+            site=row.site_id,
+            equip_id=row.equipment_id,
+            label=row.label,
+            equip_class=row.equipment_class,
+        )
+
+    for row in edge_rows:
+        if site_id and row.site_id != site_id:
+            continue
+        for uri in (row.upstream_uri, row.downstream_uri):
+            ensure_node(uri, site=row.site_id)
+        predicate = _predicate_for_edge(row)
+        edge = UpstreamEdge(
+            upstream_iri=row.upstream_uri,
+            downstream_iri=row.downstream_uri,
+            predicate=predicate,
+        )
+        edges.setdefault(row.downstream_uri, []).append(edge)
+
+    return TopologyGraph(nodes=nodes, upstream_edges=edges)
+
+
+def _table_name(schema: str | None, table: str) -> str:
+    return f"{schema}.{table}" if schema else table
+
+
+def load_topology_sqlite(
+    conn: sqlite3.Connection,
+    *,
+    site_id: str | None = None,
+    edges_table: str = "rdf_topology_edges",
+    equipment_table: str = "rdf_equipment",
+    schema: str | None = None,
+) -> TopologyGraph:
+    """Read ``fdd.rdf_*`` pilot tables from SQLite (in-memory or DuckDB-exported)."""
+    eq_tbl = _table_name(schema, equipment_table)
+    edge_tbl = _table_name(schema, edges_table)
+    eq_sql = f"SELECT site_id, equipment_uri, equipment_id, equipment_class, label FROM {eq_tbl}"
+    edge_sql = (
+        f"SELECT site_id, upstream_uri, downstream_uri, relation, medium, hop_source "
+        f"FROM {edge_tbl}"
+    )
+    params: list[Any] = []
+    if site_id:
+        eq_sql += " WHERE site_id = ?"
+        edge_sql += " WHERE site_id = ?"
+        params = [site_id]
+
+    equipment = [
+        RdfEquipmentRow(
+            site_id=r[0],
+            equipment_uri=r[1],
+            equipment_id=r[2],
+            equipment_class=r[3] or "",
+            label=r[4] or "",
+        )
+        for r in conn.execute(eq_sql, params).fetchall()
+    ]
+    edge_rows = [
+        RdfTopologyEdgeRow(
+            site_id=r[0],
+            upstream_uri=r[1],
+            downstream_uri=r[2],
+            relation=r[3],
+            medium=r[4] or "other",
+            hop_source=r[5],
+        )
+        for r in conn.execute(edge_sql, params).fetchall()
+    ]
+    return topology_graph_from_tables(equipment, edge_rows, site_id=site_id)
+
+
+def topology_edges_from_graph(
+    graph: TopologyGraph,
+    site_id: str,
+    *,
+    default_medium: str = "air",
+    hop_source: str = "s223_connection",
+) -> list[RdfTopologyEdgeRow]:
+    """Project modeled RDF edges into Gate 0 ``fdd.rdf_topology_edges`` rows (fixtures / tests)."""
+    seen: set[tuple[str, str, str, str]] = set()
+    rows: list[RdfTopologyEdgeRow] = []
+
+    def append_edge(upstream_uri: str, downstream_uri: str, medium: str, *, relation: str = "feeds") -> None:
+        key = (upstream_uri, downstream_uri, relation, medium)
+        if key in seen:
+            return
+        seen.add(key)
+        rows.append(
+            RdfTopologyEdgeRow(
+                site_id=site_id,
+                upstream_uri=upstream_uri,
+                downstream_uri=downstream_uri,
+                relation=relation,
+                medium=medium,
+                hop_source=hop_source,
+            )
+        )
+
+    for downstream, edge_list in graph.upstream_edges.items():
+        down = graph.nodes.get(downstream)
+        if down is None or down.is_point:
+            continue
+        for edge in edge_list:
+            up = graph.nodes.get(edge.upstream_iri)
+            if up is None or up.is_point or edge.inferred:
+                continue
+            medium = default_medium
+            if "water" in edge.predicate.lower() or "chilled" in edge.predicate.lower():
+                medium = "chw"
+            append_edge(edge.upstream_iri, downstream, medium)
+            for zone_iri, members in graph.members.items():
+                if downstream in members:
+                    append_edge(edge.upstream_iri, zone_iri, medium, relation="serves")
+    return rows
+
+
+def upsert_topology_sqlite(
+    conn: sqlite3.Connection,
+    equipment_rows: Sequence[RdfEquipmentRow],
+    edge_rows: Sequence[RdfTopologyEdgeRow],
+    *,
+    schema: str | None = None,
+) -> None:
+    """Create pilot tables and load rows (SQLite test helper)."""
+    eq_tbl = _table_name(schema, "rdf_equipment")
+    edge_tbl = _table_name(schema, "rdf_topology_edges")
+    conn.executescript(
+        f"""
+        CREATE TABLE IF NOT EXISTS {eq_tbl} (
+            site_id TEXT NOT NULL,
+            equipment_uri TEXT NOT NULL,
+            equipment_id TEXT NOT NULL,
+            equipment_class TEXT,
+            label TEXT,
+            PRIMARY KEY (site_id, equipment_uri)
+        );
+        CREATE TABLE IF NOT EXISTS {edge_tbl} (
+            site_id TEXT NOT NULL,
+            upstream_uri TEXT NOT NULL,
+            downstream_uri TEXT NOT NULL,
+            relation TEXT NOT NULL,
+            medium TEXT NOT NULL,
+            hop_source TEXT NOT NULL,
+            PRIMARY KEY (site_id, upstream_uri, downstream_uri, relation, medium)
+        );
+        """
+    )
+    conn.executemany(
+        f"INSERT OR REPLACE INTO {eq_tbl} VALUES (?,?,?,?,?)",
+        [(r.site_id, r.equipment_uri, r.equipment_id, r.equipment_class, r.label) for r in equipment_rows],
+    )
+    conn.executemany(
+        f"INSERT OR REPLACE INTO {edge_tbl} VALUES (?,?,?,?,?,?)",
+        [
+            (r.site_id, r.upstream_uri, r.downstream_uri, r.relation, r.medium, r.hop_source)
+            for r in edge_rows
+        ],
+    )
+
+
+def rows_from_mappings(
+    equipment: Iterable[Mapping[str, Any]],
+    edges: Iterable[Mapping[str, Any]],
+) -> tuple[list[RdfEquipmentRow], list[RdfTopologyEdgeRow]]:
+    """Parse JSON fixture payloads into typed rows."""
+    eq_rows = [
+        RdfEquipmentRow(
+            site_id=str(item["site_id"]),
+            equipment_uri=str(item["equipment_uri"]),
+            equipment_id=str(item["equipment_id"]),
+            equipment_class=str(item.get("equipment_class") or ""),
+            label=str(item.get("label") or ""),
+        )
+        for item in equipment
+    ]
+    edge_rows = [
+        RdfTopologyEdgeRow(
+            site_id=str(item["site_id"]),
+            upstream_uri=str(item["upstream_uri"]),
+            downstream_uri=str(item["downstream_uri"]),
+            relation=str(item["relation"]),
+            medium=str(item.get("medium") or "other"),
+            hop_source=str(item.get("hop_source") or "s223_connection"),
+        )
+        for item in edges
+    ]
+    return eq_rows, edge_rows
