@@ -26,7 +26,8 @@ assert verdict.ok
 | Call | What it does |
 |---|---|
 | `generate(seed, equips, days, profile="basic")` | Returns a `Dataset`: `history` (wide engine-input rows), `samples()` (long format `(equipment_id, column, ts_ms, value)`), `weather`, `model` (site, equipment, points with role, scale and unit), `role_map`, `faults` (planted windows), `to_engine_input()`, `content_hash()`. |
-| `reference(dataset)` | Runs the pandas twin of every SQL rule and returns `{rule_id: {equipment_id: {"pandas": hours, "status": ...}}}`. |
+| `reference(dataset)` | Runs the pandas twin of every SQL rule and returns `{rule_id: {equipment_id: {"pandas": hours or None, "status": ...}}}`. Unassessed paths (no run proof, missing evidence) keep `pandas` **None**, never `0.0`. |
+| `reference_from_frames(frames, weather, poll_seconds, ..., history=, utility_interval=, utility_monthly=)` | Same oracle for frames built elsewhere. Metric rules (`AVG-ZONE-TEMP`, `FAN-RUNTIME-HOURS`, `FAULT-ELAPSED-HOURS`, `ZONE-COMFORT-PCT`, `UTIL-INTERVAL`, `UTIL-MONTHLY`) take explicit history/utility lists. **Omitted** (`None`, no dataset to fill from) → `NOT_ASSESSED`. **Explicitly empty** (`[]`) → `NOT_ASSESSED_EMPTY` (not a measured zero). All-null, invalid, and no-overlap keep `pandas` `None` with an explicit `NOT_ASSESSED_*` reason. Valid measured zero remains `PASS`, 0 h. Do not coerce `None` to `[]`. |
 | `Policy.default(profile, stress)` | Tolerance (`abs_tol_h` 1e-6 h; per-sensor sweeps 0.0005 h plus 1e-6 relative), fail-on-zero-compared, fail-on-short-comparison, and the shipped known-difference list for the chosen scopes. |
 | `compare(sql_rows, ref_rows, policy)` | Returns a `Verdict` (`ok`, `compared`, `matched`, `known_divergent`, `unexpected_rules`, `summary()`). |
 | `known_differences(*scopes)` | `{rule: reason}` from `open_fdd/data/parity_known_differences.json`; scope is `all`, `stress_only` or `edge`. |

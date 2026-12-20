@@ -6,9 +6,10 @@
   e.g. ``equipment_id``, ``fault_hours``; per-sensor sweep rules also ``series_id``, ``sensor_role``, ``covered_hours``);
 * ``ref_rows``: ``{rule_id: {equipment_id: {"pandas": hours | None, "status": str, ...}}}`` from ``reference()``.
 
-A rule is *compared* when the reference has a twin for it and the engine returned a non-null ``fault_hours`` for at
-least one equipment. A rule *matches* when every equipment agrees within the policy tolerance. A rule that does not
-match is *known* when the policy lists it, otherwise *unexpected*.
+A rule is *compared* when the reference has a twin for it and either the engine returned a non-null ``fault_hours``
+for at least one equipment, or every equipment is unassessed on both sides (SQL NULL hours or no row, pandas
+``NOT_ASSESSED*`` / ``SKIPPED*``). A rule *matches* when every equipment agrees within the policy tolerance. A rule
+that does not match is *known* when the policy lists it, otherwise *unexpected*.
 
 A known difference may also carry an *expected delta* per canonical dataset (``expected`` in
 ``parity_known_differences.json``, keyed ``profile/seed/equips/days`` like ``parity_hashes.json``): the L1 distance in
@@ -282,9 +283,35 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     why = "SQL returned no row" if row is None else "SQL fault_hours NULL"
                     per[equip] = {"sql": float("nan"), "pandas": ref.get("pandas"), "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, {why}")
+                elif str(ref_status).upper().startswith("ERROR"):
+                    # pandas ERROR is a failed reference. It is not SQL-NULL agreement; rule_matches never sees
+                    # agreed-only equipment. Identity/denominator checks stay on #2131.
+                    why = "SQL returned no row" if row is None else "SQL fault_hours NULL"
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, {why}")
+                elif row is not None:
+                    # #2124: SQL returned NULL hours and pandas is unassessed (NOT_ASSESSED* / SKIPPED*): both
+                    # unknown, not a healthy 0. A missing SQL row is still a short comparison (require_all_twins).
+                    agreed.setdefault(rule, []).append(equip)
                 continue
+            if ref_status and not pandas_assessed(ref_status):
+                hours = float(row["fault_hours"])
+                covered = row.get("covered_hours")
+                sql_looks_assessed = hours > policy.abs_tol_h
+                if ref_status.startswith("SKIPPED_MISSING_ROLES"):
+                    sql_looks_assessed = sql_looks_assessed or (
+                        covered is not None and float(covered) > 0
+                    )
+                # Metrics use NOT_ASSESSED*: SQL 0.0 is a measured zero, not a skip.
+                # SKIPPED_EQUIPMENT_OFF with SQL 0 h is the off encoding (coverage may be > 0).
+                # SKIPPED_MISSING_ROLES with SQL 0 and no coverage is not a covered PASS.
+                if ref_status.startswith("NOT_ASSESSED") or sql_looks_assessed:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL assessed")
+                    continue
             item = {"sql": float(row["fault_hours"]), "pandas": ref.get("pandas"), "status": ref.get("status")}
-            # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator)
+            # #1723: compare denominators only where pandas assessed the rule (a pandas SKIPPED has no denominator).
+            # None/NaN active_hours and negative covered_hours are #2131 (strict comparator); do not fold them in here.
             if row.get("active_hours") is not None and ref.get("active_samples") is not None and ref.get("pandas") is not None:
                 sa = float(row["active_hours"])
                 pa = (float(ref["active_hours"]) if ref.get("active_hours") is not None

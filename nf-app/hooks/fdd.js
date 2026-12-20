@@ -1625,8 +1625,9 @@ async function runFdd({ sdk, config: rawConfig = {}, createEngine, pack: packIn,
               ...(row && row.subject_point_id ? { subject_point_id: row.subject_point_id, shared_point: !!row.shared_point } : {}),
               ...(sensorFaultHours ? { sensor_fault_hours: sensorFaultHours } : {}) });
             if (engine.resultRow && !perSensor.length) dbRows.push(engine.resultRow({ runTs: to, equip: equipId, site: siteId, ruleId: r.rule.id, row, windowStart: from, windowEnd: to, ...tuned }));
-          } else if (noProof && engine.resultRow && !perSensor.length) {
-            // a skip is a durable result: stored as SKIPPED no_run_proof (unknown, never an assessed zero)
+          } else if (engine.resultRow && !perSensor.length) {
+            // Persist not-assessed (metric NULL, zero coverage, no_run_proof) so a same-window rerun
+            // replaces a prior assessed fdd.rule_result row. noProof still overwrites status below.
             dbRows.push(engine.resultRow({ runTs: to, equip: equipId, site: siteId, ruleId: r.rule.id,
               row: row || { equipment_id: equipId, fault_hours: null, covered_hours: null }, windowStart: from, windowEnd: to, ...tuned }));
           }

@@ -27,6 +27,12 @@ _HELD_S_POSITIVE = re.compile(
     flags=re.IGNORECASE | re.DOTALL,
 )
 
+# Postgres to_char YYYY-MM is chrono literals in DataFusion 55; use strftime tokens.
+_TO_CHAR_YYYY_MM = re.compile(
+    r"to_char\(\s*(.*?)\s+AT\s+TIME\s+ZONE\s+'UTC'\s*,\s*'YYYY-MM'\s*\)",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+
 
 def rewrite_rule_sql_for_datafusion(sql: str) -> str:
     """Return pack SQL adjusted for DataFusion planning (bytes unchanged on disk)."""
@@ -42,6 +48,7 @@ def rewrite_rule_sql_for_datafusion(sql: str) -> str:
             f"THEN 0.0 ELSE dt_fwd END AS held_s"
         )
 
+    sql = _TO_CHAR_YYYY_MM.sub(r"to_char(\1, '%Y-%m')", sql)
     return _HELD_S_POSITIVE.sub(_held_s_inv, sql)
 
 

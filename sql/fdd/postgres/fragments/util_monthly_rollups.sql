@@ -8,9 +8,8 @@ bas_monthly AS (
         CASE
           WHEN dt_seconds > 0.0 AND dt_seconds <= ({{MAX_GAP_HOURS}} * 3600.0)
           THEN CAST(electric_power AS DOUBLE PRECISION) * dt_seconds / 3600.0
-          ELSE 0.0
-        END,
-        0.0
+          ELSE NULL
+        END
       )
     ) AS bas_kwh
   FROM bas_raw

@@ -99,7 +99,15 @@ def sql_vs_pandas(frames: Mapping[str, "pd.DataFrame"], rules: Sequence[str] | N
     from open_fdd.ml import lbnl
 
     wx = lbnl.local_oat_weather_frame(next(iter(frames.values())))
-    ref = reference_from_frames(prepared, wx, float(step_seconds), wanted)
+    ref = reference_from_frames(
+        prepared,
+        wx,
+        float(step_seconds),
+        wanted,
+        history=list(ds.history),
+        utility_interval=list(ds.utility_interval),
+        utility_monthly=list(ds.utility_monthly),
+    )
     policy = Policy.default(profile="basic", stress=True)
     verdict = compare(sql, ref, policy)
     rows = []
