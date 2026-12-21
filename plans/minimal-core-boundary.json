@@ -1,0 +1,83 @@
+{
+ "_doc": "Machine-readable minimal-core vs NF-host boundary (#2073). CI (scripts/check_minimal_core_boundary.py) enforces nf_host_transitional paths while nf_removal_compatibility_gate.status is blocked. Human plan: plans/nf-core-footprint.md.",
+ "schema_version": "1.1.0",
+ "baseline": {
+  "release_branch": "release/5.2.0",
+  "portable_tag": "v5.1.2",
+  "portable_commit": "935be5c6be0d6ab06a364cd3c502edb1600c7a8e"
+ },
+ "minimal_core": {
+  "required_directories": [
+   "sql/fdd",
+   "sql/analytics",
+   "roles",
+   "open_fdd",
+   "tests/parity",
+   "openfdd_agent_spec",
+   "tools/rdf-check",
+   "tools/bacnet-scan"
+  ],
+  "required_files": [
+   "open_fdd/data/host_artifact_contract.json",
+   "open_fdd/data/core.sql",
+   "sql/authored_sql_manifest.json",
+   "plans/nf-core-footprint.md",
+   "plans/nf-plugin-compatibility-gate.md",
+   "scripts/check_minimal_core_boundary.py"
+  ],
+  "build_scripts_remain_in_core": [
+   "scripts/nf/build_rule_catalog.py",
+   "scripts/nf/build_sql_pack.py",
+   "scripts/nf/build_input_contract.py",
+   "scripts/nf/build_core_schema.py",
+   "scripts/nf/sync_pypi_data.py",
+   "scripts/nf/gen_rule_docs.py",
+   "scripts/nf/gen_cookbook.py",
+   "scripts/nf/gen_roles_223p.py",
+   "scripts/nf/docs_units.py",
+   "scripts/nf/input_contract.py"
+  ]
+ },
+ "nf_host_transitional": {
+  "removal_gate_contract_path": "open_fdd/data/host_artifact_contract.json",
+  "required_directories": [
+   "nf-app",
+   "shared",
+   "deploy/nf-caddy",
+   "docs/operations/nf",
+   "docs/migration/nf-plugin",
+   "openapi",
+   "contract"
+  ],
+  "required_files": [
+   "scripts/nf/sync_shared.py",
+   "scripts/nf/build_app_dist.py",
+   "scripts/nf/hooks/nf_app_sync.py",
+   "nf-app/timescale/install.sql",
+   "nf-app/timescale/adapter_nf.sql"
+  ],
+  "required_workflows": [
+   ".github/workflows/nf-app-ci.yml",
+   ".github/workflows/nf-app-release.yml",
+   ".github/workflows/caddy-routes.yml"
+  ]
+ },
+ "migration_stages": {
+  "plan": "plans/nf-core-footprint.md#8-staged-migration-file-issues-on-a-later-milestone",
+  "stage_ids": [
+   "S1",
+   "S2",
+   "S3",
+   "S4",
+   "S5",
+   "S6",
+   "S7",
+   "S8"
+  ],
+  "bucket_issue": "https://github.com/bbartling/open-fdd/issues/1834"
+ },
+ "deprecation_shims": {
+  "python": "open_fdd.migration.nf_host",
+  "check_command": "python3 scripts/check_minimal_core_boundary.py --check"
+ }
+}
