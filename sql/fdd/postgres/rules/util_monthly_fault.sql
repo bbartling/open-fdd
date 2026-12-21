@@ -1,4 +1,4 @@
--- UTIL-MONTHLY: |BAS−bill| vs UTIL_PCT_ERR%; UTIL_KWH_ZERO_TOL kWh for zero bills (consumption-only).
+-- UTIL-MONTHLY: |BAS−bill| vs UTIL_PCT_ERR%; UTIL_KWH_ZERO_TOL kWh for zero bills (signed kWh).
 WITH {{> util_bas_raw}},
 {{> util_monthly_rollups}},
 monthly AS (

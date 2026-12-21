@@ -13,6 +13,14 @@ if TYPE_CHECKING:
 
 # Postgres mod(float, float); pack uses MOD(...) in PID-HUNT-1 only.
 _MOD_UDF = None
+_IS_FINITE_F64_UDF = None
+
+# Portable pack SQL uses Postgres infinity bounds; DataFusion 55 mishandles -Infinity literals.
+_FINITE_F64_BOUNDS = re.compile(
+    r"CAST\((?P<expr>[^)]+) AS DOUBLE PRECISION\) > '-Infinity'\s+"
+    r"AND CAST\((?P=expr) AS DOUBLE PRECISION\) < 'Infinity'",
+    flags=re.IGNORECASE | re.DOTALL,
+)
 
 _RP_SCALAR_SUBQUERY = re.compile(
     r"\(\s*SELECT\s+rpx\.no_run_proof\s+FROM\s+rp\s+rpx\s+"
@@ -49,7 +57,21 @@ def rewrite_rule_sql_for_datafusion(sql: str) -> str:
         )
 
     sql = _TO_CHAR_YYYY_MM.sub(r"to_char(\1, '%Y-%m')", sql)
+    sql = _FINITE_F64_BOUNDS.sub(
+        r"is_finite_f64(CAST(\g<expr> AS DOUBLE PRECISION))",
+        sql,
+    )
     return _HELD_S_POSITIVE.sub(_held_s_inv, sql)
+
+
+def is_finite_f64_array(x):
+    """``math.isfinite`` on float64 arrays for utility BAS/utility filters."""
+    import numpy as np
+    import pyarrow as pa
+
+    xa = np.asarray(x.cast(pa.float64()), dtype=np.float64)
+    out = np.isfinite(xa)
+    return pa.array(out, type=pa.bool_())
 
 
 def mod_float64_arrays(x, y):
@@ -73,15 +95,20 @@ def mod_float64_arrays(x, y):
 
 def register_datafusion_dialect_udfs(ctx: SessionContext) -> None:
     """Register Postgres-compat functions not built into DataFusion."""
-    global _MOD_UDF
-    if _MOD_UDF is None:
-        import pyarrow as pa
-        from datafusion.user_defined import ScalarUDF
+    global _MOD_UDF, _IS_FINITE_F64_UDF
+    import pyarrow as pa
+    from datafusion.user_defined import ScalarUDF
 
+    if _MOD_UDF is None:
         _MOD_UDF = ScalarUDF.udf(
             mod_float64_arrays, [pa.float64(), pa.float64()], pa.float64(), "immutable", "mod"
         )
+    if _IS_FINITE_F64_UDF is None:
+        _IS_FINITE_F64_UDF = ScalarUDF.udf(
+            is_finite_f64_array, [pa.float64()], pa.bool_(), "immutable", "is_finite_f64"
+        )
     ctx.register_udf(_MOD_UDF)
+    ctx.register_udf(_IS_FINITE_F64_UDF)
 
 
 def prepare_datafusion_session(ctx: SessionContext) -> None:

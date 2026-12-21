@@ -651,36 +651,87 @@ def test_util_monthly_nonfinite_bill_skips_invalid_month_assesses_overlap():
     assert status == "PASS" and hours == 0.0
 
 
-def test_util_monthly_consumption_only_three_engine_parity():
-    pytest.importorskip("duckdb")
+def _util_monthly_ds(history, utility_monthly):
     from types import SimpleNamespace
 
+    cols = [{"name": "electric_energy", "type": "double"}]
+    if any("electric_power" in r for r in history):
+        cols.append({"name": "electric_power", "type": "double"})
+    return SimpleNamespace(
+        history=[{**r, "equipment_id": "E1"} for r in history],
+        history_columns=cols,
+        weather=[],
+        sensor_history=[],
+        utility_interval=[],
+        utility_monthly=utility_monthly,
+        units={},
+        equipment=[{"equipment_id": "E1"}],
+        step_seconds=300,
+        input_point=[],
+        sweep_series=[],
+    )
+
+
+@pytest.mark.parametrize(
+    "bas_energy,util_kwh,expect_status,expect_hours",
+    [
+        (80.0, 0.0, "FAULT", 720.0),
+        (80.0, -40.0, "FAULT", 720.0),
+        (0.0, 0.0, "PASS", 0.0),
+        (float("inf"), 0.0, "NOT_ASSESSED_INVALID", None),
+        (float("-inf"), 0.0, "NOT_ASSESSED_INVALID", None),
+        (float("nan"), 0.0, "NOT_ASSESSED_INVALID", None),
+    ],
+)
+def test_util_monthly_consumption_only_three_engine_parity(
+    bas_energy, util_kwh, expect_status, expect_hours,
+):
+    pytest.importorskip("duckdb")
     from open_fdd.parity import Policy, compare
 
     jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
     engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
-    for util_kwh in (0.0, -40.0):
-        ds = SimpleNamespace(
-            history=[{"equipment_id": "E1", "ts": jan, "electric_energy": 80.0}],
-            history_columns=[{"name": "electric_energy", "type": "double"}],
-            weather=[],
-            sensor_history=[],
-            utility_interval=[],
-            utility_monthly=[{"billing_period": "2026-01", "electric_energy": util_kwh}],
-            units={},
-            equipment=[{"equipment_id": "E1"}],
-            step_seconds=300,
-            input_point=[],
-            sweep_series=[],
-        )
-        ref = reference(ds, rules=["UTIL-MONTHLY"])
-        item = ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]
-        assert item["status"] == "FAULT" and item["pandas"] == 720.0, (util_kwh, item)
-        for name, rows in _sql_metric(ds, engines).items():
-            util_m = rows["UTIL-MONTHLY"]
-            assert util_m and float(util_m[0]["fault_hours"]) == pytest.approx(720.0), (util_kwh, name, util_m)
-            v = compare({"UTIL-MONTHLY": util_m}, ref, Policy(require_all_twins=True))
-            assert v.ok, (util_kwh, name, v.summary(), v.proof_mismatches)
+    ds = _util_monthly_ds(
+        [{"ts": jan, "electric_energy": bas_energy}],
+        [{"billing_period": "2026-01", "electric_energy": util_kwh}],
+    )
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    item = ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]
+    assert item["status"] == expect_status and item["pandas"] == expect_hours, (bas_energy, util_kwh, item)
+    for name, rows in _sql_metric(ds, engines).items():
+        util_m = rows["UTIL-MONTHLY"]
+        assert util_m, (bas_energy, util_kwh, name)
+        fh = util_m[0]["fault_hours"]
+        if expect_hours is None:
+            assert fh is None, (bas_energy, util_kwh, name, fh)
+        else:
+            assert float(fh) == pytest.approx(expect_hours), (bas_energy, util_kwh, name, fh)
+        v = compare({"UTIL-MONTHLY": util_m}, ref, Policy(require_all_twins=True))
+        assert v.ok, (bas_energy, util_kwh, name, v.summary(), v.proof_mismatches)
+
+
+def test_util_monthly_nonfinite_bas_skipped_valid_month_still_assessed():
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    feb = int(pd.Timestamp("2026-02-15", tz="UTC").timestamp() * 1000)
+    hist = [
+        {"ts": jan, "electric_energy": float("inf"), "electric_power": 10.0},
+        {"ts": feb, "electric_energy": 100.0},
+    ]
+    bills = [
+        {"billing_period": "2026-01", "electric_energy": 0.0},
+        {"billing_period": "2026-02", "electric_energy": 100.0},
+    ]
+    hours, status = util_monthly_twin(hist, bills, pct_err=PCT_ERR)
+    assert status == "PASS" and hours == 0.0
+    pytest.importorskip("duckdb")
+    from open_fdd.parity import Policy, compare
+
+    ds = _util_monthly_ds(hist, bills)
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
+    for name, rows in _sql_metric(ds, engines).items():
+        v = compare({"UTIL-MONTHLY": rows["UTIL-MONTHLY"]}, ref, Policy(require_all_twins=True))
+        assert v.ok, (name, v.summary(), v.proof_mismatches)
 
 
 def test_fan_runtime_sql_null_when_duration_uncovered():

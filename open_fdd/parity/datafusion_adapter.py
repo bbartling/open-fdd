@@ -15,7 +15,11 @@ from open_fdd.parity.datafusion_dialect import prepare_datafusion_session, rewri
 from open_fdd.parity.datafusion_helpers import register_fdd_helpers
 from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
 from open_fdd.parity.duckdb_adapter import PACK_PG_PATH, _cell_value, _peak_rss_mb, _table_columns
-from open_fdd.parity.history_dedup import dedup_select_sql, dedup_sensor_select_sql
+from open_fdd.parity.history_dedup import (
+    dedup_select_sql,
+    dedup_sensor_select_sql,
+    history_rows_drop_nonfinite_energy,
+)
 from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
 
 HELPER_DEPENDENT_RULE_IDS: tuple[str, ...] = (
@@ -106,7 +110,9 @@ class DataFusionAdapter:
 
         t0 = time.time()
         cols = _table_columns(self._pack, dataset)
-        history = apply_zone_satisfied_fraction_to_history(dataset.history)
+        history = history_rows_drop_nonfinite_energy(
+            apply_zone_satisfied_fraction_to_history(dataset.history)
+        )
         input_map = {
             "history": history,
             "weather": dataset.weather,

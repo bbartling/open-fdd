@@ -243,10 +243,11 @@ def util_monthly_twin(
     *,
     pct_err: float,
 ) -> tuple[float | None, str]:
-    """Consumption-only contract: finite monthly kWh (negative export, zero, or positive).
+    """Finite signed monthly kWh on bills (import, zero, or net export) vs BAS interval sums.
 
     Percent deviation uses |utility| with floor UTIL_KWH_ZERO_TOL kWh so zero and negative bills
-    never divide by zero. Nonfinite bills are skipped; valid overlapping months are still assessed.
+    never divide by zero. Nonfinite utility or BAS samples are skipped like ``_bas_kwh_series``;
+    valid overlapping months are still assessed when any finite evidence remains.
     """
     if history is None or utility_monthly is None:
         return None, "NOT_ASSESSED"

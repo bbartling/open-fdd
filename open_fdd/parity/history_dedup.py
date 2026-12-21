@@ -6,11 +6,38 @@ production DuckDB path (``max`` per role in ``viewHistory``).
 """
 from __future__ import annotations
 
+import math
 from typing import Callable, Sequence
 
 
 def quote_id(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
+
+
+def history_rows_drop_nonfinite_energy(rows: list[dict]) -> list[dict]:
+    """Drop history rows whose ``electric_energy`` or ``electric_power`` is present but nonfinite.
+
+    Matches ``metric_twins._bas_kwh_series`` (a bad energy cell drops the row; power is not a fallback).
+    DataFusion ``MAX(-inf)`` would clamp to ``-DBL_MAX`` otherwise (#2124 UTIL-MONTHLY).
+    """
+    if not rows:
+        return rows
+    out: list[dict] = []
+    for row in rows:
+        keep = True
+        for key in ("electric_energy", "electric_power"):
+            if key not in row or row[key] is None:
+                continue
+            try:
+                if not math.isfinite(float(row[key])):
+                    keep = False
+                    break
+            except (TypeError, ValueError):
+                keep = False
+                break
+        if keep:
+            out.append(row)
+    return out
 
 
 def dedup_select_sql(
