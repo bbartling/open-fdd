@@ -73,16 +73,35 @@ def _authoritative_site_tokens(node: GraphNode) -> set[str]:
     return {t for t in tokens if t}
 
 
-def node_belongs_to_site(node: GraphNode, site_id: str) -> bool:
-    """True when ``site_id`` matches the node's authoritative site id or Haystack site tags."""
+def node_belongs_to_site(
+    node: GraphNode,
+    site_id: str,
+    *,
+    graph: TopologyGraph | None = None,
+) -> bool:
+    """Partition membership: exact Gate 0 site keys, Haystack alias fold on ``site_ids``, then inherited RDF site."""
     if not site_id:
         return True
-    wanted = site_id.lower()
-    return wanted in {t.lower() for t in _authoritative_site_tokens(node)}
+    direct = _authoritative_site_tokens(node)
+    if site_id in direct:
+        return True
+    for alias in node.site_ids:
+        if alias and alias != node.site_id and site_id.lower() == alias.lower():
+            return True
+    if graph is not None:
+        inherited = graph._site_tokens(node)
+        if inherited and site_id.lower() in inherited:
+            return True
+    return False
 
 
-def _emit_registry_site_id(node: GraphNode, requested_site: str) -> str:
-    if requested_site and node_belongs_to_site(node, requested_site):
+def _emit_registry_site_id(
+    node: GraphNode,
+    requested_site: str,
+    *,
+    graph: TopologyGraph | None = None,
+) -> str:
+    if requested_site and node_belongs_to_site(node, requested_site, graph=graph):
         return requested_site
     return node.site_id or requested_site or ""
 
@@ -137,7 +156,8 @@ def topology_graph_from_tables(
             return
         node_id = equip_id or _local_id(uri)
         display = label or node_id
-        aliases = tuple({node_id, display, uri, equip_id} - {""})
+        local_name = _local_id(uri)
+        aliases = tuple({node_id, display, uri, equip_id, local_name} - {""})
         nodes[uri] = GraphNode(
             iri=uri,
             node_id=node_id,
@@ -326,7 +346,9 @@ def topology_edges_from_graph(
             up = graph.nodes.get(edge.upstream_iri)
             if up is None or up.is_point or edge.inferred:
                 continue
-            if not node_belongs_to_site(up, site_id) or not node_belongs_to_site(down, site_id):
+            if not node_belongs_to_site(up, site_id, graph=graph) or not node_belongs_to_site(
+                down, site_id, graph=graph
+            ):
                 continue
             medium = normalize_topology_medium(None)
             pred = edge.predicate.lower()
@@ -383,9 +405,9 @@ def equipment_rows_from_graph(graph: TopologyGraph, site_id: str = "") -> list[R
     for iri, node in sorted(graph.nodes.items()):
         if not is_registry_equipment(node):
             continue
-        if site_id and not node_belongs_to_site(node, site_id):
+        if site_id and not node_belongs_to_site(node, site_id, graph=graph):
             continue
-        emit_site = _emit_registry_site_id(node, site_id)
+        emit_site = _emit_registry_site_id(node, site_id, graph=graph)
         rows.append(
             RdfEquipmentRow(
                 site_id=emit_site,

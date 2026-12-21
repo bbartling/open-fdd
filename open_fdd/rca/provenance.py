@@ -48,7 +48,7 @@ def validate_edge_endpoint_sites(
             node = graph.nodes.get(uri)
             if node is None:
                 continue
-            if not node_belongs_to_site(node, row.site_id):
+            if not node_belongs_to_site(node, row.site_id, graph=graph):
                 issues.append(
                     ProvenanceIssue(
                         "ENDPOINT_SITE_MISMATCH",
@@ -83,7 +83,7 @@ def validate_equipment_registry(
         if site_id:
             from open_fdd.rca.topology_sql import node_belongs_to_site
 
-            if not node_belongs_to_site(node, site_id):
+            if not node_belongs_to_site(node, site_id, graph=graph):
                 continue
         matched = [r for r in equipment_rows if r.equipment_uri == iri]
         if not matched:

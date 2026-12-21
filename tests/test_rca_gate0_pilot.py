@@ -16,15 +16,18 @@ from open_fdd.rca.pilot import list_scenarios, load_scenario, run_scenario
 from open_fdd.rca.provenance import assert_topology_provenance
 from open_fdd.rca.rank import analyze_rca
 from open_fdd.rca.report import report_to_dict
+from open_fdd.rdf_bindings.subject import derive_equipment_id
 from open_fdd.rca.topology_sql import (
     RdfEquipmentRow,
     RdfTopologyEdgeRow,
     equipment_rows_from_graph,
     load_topology_sqlite,
+    node_belongs_to_site,
     topology_edges_from_graph,
     topology_graph_from_tables,
     upsert_topology_sqlite,
 )
+from open_fdd.rca.graph import GraphNode, TopologyGraph, UpstreamEdge
 
 FIXTURES = Path(files("open_fdd.rca").joinpath("fixtures"))
 EXAMPLE_PLANT = Path(files("open_fdd.rca").joinpath("data/example_plant.ttl"))
@@ -133,6 +136,80 @@ def test_sql_topology_matches_rdf_plant_projection():
     assert ttl_trace.candidates[0].equipment_iri == sql_trace.candidates[0].equipment_iri
     assert ttl_trace.candidates[0].equipment_id == "ahu-1"
     assert sql_trace.candidates[0].equipment_id.startswith("equip:")
+
+
+def test_gate0_site_ids_are_case_sensitive():
+    node_upper = GraphNode(
+        iri="urn:x",
+        node_id="id1",
+        label="x",
+        site_id="A",
+        site_iri="",
+        site_ids=("A",),
+    )
+    node_lower = GraphNode(
+        iri="urn:y",
+        node_id="id2",
+        label="y",
+        site_id="a",
+        site_iri="",
+        site_ids=("a",),
+    )
+    assert node_belongs_to_site(node_upper, "a") is False
+    assert node_belongs_to_site(node_lower, "a") is True
+
+
+def test_node_belongs_to_site_inherits_upstream_partition():
+    ahu = GraphNode(
+        iri="urn:ahu",
+        node_id="ahu-1",
+        label="AHU",
+        site_id="site-A",
+        site_iri="",
+        site_ids=("site-A",),
+    )
+    zone = GraphNode(
+        iri="urn:vav",
+        node_id="vav-1",
+        label="VAV",
+        site_id="",
+        site_iri="",
+        site_ids=(),
+        equip_types=("brick:VAV",),
+    )
+    graph = TopologyGraph(
+        nodes={"urn:ahu": ahu, "urn:vav": zone},
+        upstream_edges={
+            "urn:vav": [
+                UpstreamEdge(upstream_iri="urn:ahu", downstream_iri="urn:vav", predicate="brick:feeds")
+            ]
+        },
+    )
+    assert node_belongs_to_site(zone, "site-A", graph=graph) is True
+    assert "urn:vav" in {r.equipment_uri for r in equipment_rows_from_graph(graph, "site-A")}
+
+
+def test_sql_roundtrip_keeps_uri_local_id_alias():
+    uri = "urn:test:ahu-1"
+    site = "site-A"
+    eq_id = derive_equipment_id(site, uri)
+    graph = topology_graph_from_tables(
+        [RdfEquipmentRow(site, uri, eq_id, label="West AHU")],
+        [],
+        site_id=site,
+    )
+    assert graph.resolve_node("ahu-1", site_id=site) is not None
+
+
+def test_s00_fault_link_ids_match_registry_projection():
+    result = run_scenario("S00")
+    by_uri = {row.equipment_uri: row.equipment_id for row in result["equipment_rows"]}
+    for link in result["fault_links"]:
+        assert link.symptom_equipment_id == by_uri.get(
+            link.symptom_equipment_uri, link.symptom_equipment_id
+        )
+        assert link.root_equipment_id == by_uri.get(link.root_equipment_uri, link.root_equipment_id)
+        assert link.symptom_equipment_id.startswith("equip:")
 
 
 def test_equipment_export_site_membership_ignores_equipment_aliases():

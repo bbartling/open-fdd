@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from open_fdd.rdf_bindings.subject import derive_equipment_id
 from open_fdd.rca.evidence import FaultEvidence
 from open_fdd.rca.graph import TopologyGraph
 from open_fdd.rca.rank import RCAReport
@@ -66,6 +67,12 @@ def _link_id(site_id: str, parts: tuple[str, ...]) -> str:
     return digest[:32]
 
 
+def _registry_equipment_id(site: str, equipment_uri: str, fallback: str) -> str:
+    if site and equipment_uri:
+        return derive_equipment_id(site, equipment_uri)
+    return fallback
+
+
 def _utc_z_stamp(created_at: datetime | None = None) -> str:
     value = created_at or datetime.now(tz=UTC)
     if value.tzinfo is None:
@@ -95,11 +102,13 @@ def fault_link_rows_from_report(
             continue
         symptom_node = graph.resolve_node(trace.symptom_equipment, site_id=row_site)
         symptom_uri = symptom_node.iri if symptom_node else trace.symptom_equipment
-        symptom_registry_id = symptom_node.node_id if symptom_node else trace.symptom_equipment
+        symptom_registry_id = _registry_equipment_id(
+            row_site, symptom_uri, trace.symptom_equipment
+        )
         for rank, cand in enumerate(trace.candidates[:max_candidates_per_trace], 1):
             root_node = graph.resolve_node(cand.equipment_id, site_id=row_site)
             root_uri = cand.equipment_iri or (root_node.iri if root_node else cand.equipment_id)
-            root_registry_id = root_node.node_id if root_node else cand.equipment_id
+            root_registry_id = _registry_equipment_id(row_site, root_uri, cand.equipment_id)
             lid = _link_id(
                 row_site,
                 (
