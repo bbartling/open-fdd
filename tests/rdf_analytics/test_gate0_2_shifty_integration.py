@@ -11,8 +11,8 @@ import pytest
 
 from open_fdd.gate0_rdf import CONTRACT_VERSION, apply_portable_ddl, load_gate0_schema, portable_ddl_text
 from open_fdd.rdf_analytics.pilot_sql import execute_sql, render_economizer_design_context
+from open_fdd.rdf_analytics.pilot_sql import gate0_economizer_computation_id
 from tests.rdf_analytics.gate0_shifty_bridge import (
-    SHIFTY_ECONOMIZER_COMPUTATION_ID,
     add_site2_shared_uri,
     enrich_snapshot_with_mapped_fan_key,
     fan_on_h_from_samples,
@@ -66,13 +66,16 @@ def _run_economizer(
     site_id: str,
     equipment_id: str,
     fan_point_key: str,
-    computation_id: str = SHIFTY_ECONOMIZER_COMPUTATION_ID,
 ) -> list[dict]:
     roles = [(equipment_id, "fan", fan_point_key)]
-    sql = render_economizer_design_context(
-        "duckdb", roles, site_id=site_id, computation_id=computation_id
-    )
+    sql = render_economizer_design_context("duckdb", roles, site_id=site_id)
     return execute_sql(conn, "duckdb", sql)
+
+
+def test_economizer_render_defaults_to_gate0_producer_computation_id():
+    assert gate0_economizer_computation_id() == "economizer_metrics"
+    snap = _load_snapshot()
+    assert snap["validation_economizer"]["computation_id"] == gate0_economizer_computation_id()
 
 
 def test_shifty_snapshot_feeds_economizer_with_mapped_point_key_and_site_isolation():
@@ -97,12 +100,7 @@ def test_shifty_snapshot_feeds_economizer_with_mapped_point_key_and_site_isolati
         assert float(rows1[0]["fan_on_h"]) == pytest.approx(fan_on_h_from_samples())
 
         wrong_roles = [(eq1, "fan", fan_ext)]
-        sql_wrong = render_economizer_design_context(
-            "duckdb",
-            wrong_roles,
-            site_id=site1,
-            computation_id=SHIFTY_ECONOMIZER_COMPUTATION_ID,
-        )
+        sql_wrong = render_economizer_design_context("duckdb", wrong_roles, site_id=site1)
         bad = execute_sql(conn, "duckdb", sql_wrong)
         assert bad == []
 
@@ -149,7 +147,7 @@ def test_live_shifty_ingest_runs_economizer_analytic(tmp_path):
         for b in tables.point_bindings
         if b["site_id"] == site
         and b["equipment_uri"] == target_uri
-        and b["computation_id"] == SHIFTY_ECONOMIZER_COMPUTATION_ID
+        and b["computation_id"] == gate0_economizer_computation_id()
         and b["role"] == "supply_fan_command"
         and b.get("external_ref_id")
     )
@@ -173,7 +171,7 @@ def test_live_shifty_ingest_runs_economizer_analytic(tmp_path):
             for v in tables.validation_status
             if v["site_id"] == site
             and v["equipment_uri"] == target_uri
-            and v["computation_id"] == SHIFTY_ECONOMIZER_COMPUTATION_ID
+            and v["computation_id"] == gate0_economizer_computation_id()
         )
         if val["conforms"]:
             assert rows[0]["assessment_status"] == "ELIGIBLE"

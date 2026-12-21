@@ -26,7 +26,14 @@
       "type": "object",
       "required": ["computation_id", "base_sql", "rdf_tables"],
       "properties": {
-        "computation_id": { "type": "string" },
+        "computation_id": {
+          "type": "string",
+          "description": "fdd.rdf_* computation_id as materialized by Gate 0 / Shifty ingest (#2138)."
+        },
+        "catalog_rule_id": {
+          "type": "string",
+          "description": "sql/analytics pack stem when it differs from computation_id."
+        },
         "base_sql": { "type": "string" },
         "family": {
           "type": "string",

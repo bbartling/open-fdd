@@ -36,6 +36,11 @@ def validate_metadata_document(doc: dict[str, Any] | None = None) -> list[str]:
         for field in ("computation_id", "base_sql"):
             if not row.get(field):
                 errors.append(f"{key}: missing {field}")
+        if key == "economizer_metrics":
+            if row.get("computation_id") != "economizer_metrics":
+                errors.append("economizer_metrics: computation_id must be economizer_metrics (Gate 0 producer)")
+            if row.get("catalog_rule_id") != "ECONOMIZER-METRICS":
+                errors.append("economizer_metrics: catalog_rule_id must be ECONOMIZER-METRICS")
         for pref in row.get("design_params") or []:
             pname = pref.get("param_name")
             if pname and pname not in catalog:

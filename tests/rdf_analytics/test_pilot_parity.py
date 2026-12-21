@@ -82,7 +82,7 @@ def test_economizer_design_context_parity(engine_conn):
         (SITE, EQ_URI, "min_oa_fraction", 0.2, None, "rdf_declared", "NUM"),
         (SITE, EQ_URI, "economizer_type", None, "dry_bulb_only", "rdf_declared", "TEXT"),
     ]
-    validation = [(SITE, EQ_URI, "ECONOMIZER-METRICS", True, "ELIGIBLE", None)]
+    validation = [(SITE, EQ_URI, "economizer_metrics", True, "ELIGIBLE", None)]
     load_pilot_core(
         conn,
         engine,
@@ -123,7 +123,7 @@ def test_economizer_not_assessed_reason_preserved(engine_conn):
         samples=_samples(SITE, "synth:ref:supply-fan-status-01", [1, 1]),
         equipment_rows=[_equip(SITE, EQ_URI, EQ_ID, S223_AHU)],
         validation_rows=[
-            (SITE, EQ_URI, "ECONOMIZER-METRICS", False, "NOT_ASSESSED", "MISSING_REQUIRED_ROLE"),
+            (SITE, EQ_URI, "economizer_metrics", False, "NOT_ASSESSED", "MISSING_REQUIRED_ROLE"),
         ],
     )
     row = execute_sql(conn, engine, render_economizer_design_context(engine, roles, site_id=SITE))[0]

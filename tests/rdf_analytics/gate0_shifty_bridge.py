@@ -7,9 +7,7 @@ from typing import Any, Mapping
 from open_fdd.analytics.sql_anomaly import create_core, load_core
 from open_fdd.gate0_rdf import apply_portable_ddl
 from open_fdd.gate0_rdf.duckdb_insert import insert_rows
-
-# #2138 pilot manifest computation_id (distinct from analytics catalog ECONOMIZER-METRICS).
-SHIFTY_ECONOMIZER_COMPUTATION_ID = "economizer_metrics"
+from open_fdd.rdf_analytics.pilot_sql import gate0_economizer_computation_id
 
 T0 = 1_700_000_000_000
 STEP = 300_000

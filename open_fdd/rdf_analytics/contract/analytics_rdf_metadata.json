@@ -73,7 +73,8 @@
       "topology_relations": []
     },
     "economizer_metrics": {
-      "computation_id": "ECONOMIZER-METRICS",
+      "computation_id": "economizer_metrics",
+      "catalog_rule_id": "ECONOMIZER-METRICS",
       "base_sql": "sql/analytics/economizer_metrics.sql",
       "family": "economizer",
       "rdf_tables": [

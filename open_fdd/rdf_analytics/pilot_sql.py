@@ -23,6 +23,12 @@ _SPEC.loader.exec_module(_RENDER)
 expand_template = _RENDER.expand_template
 
 
+def gate0_economizer_computation_id() -> str:
+    from open_fdd.rdf_analytics.contract.loader import load_analytics_metadata
+
+    return load_analytics_metadata()["analytics"]["economizer_metrics"]["computation_id"]
+
+
 def _template(name: str) -> str:
     return (PILOT_DIR / name).read_text(encoding="utf-8")
 
@@ -32,10 +38,12 @@ def render_economizer_design_context(
     roles: Iterable[tuple[str, str, str]],
     *,
     site_id: str = DEFAULT_SITE,
-    computation_id: str = "ECONOMIZER-METRICS",
+    computation_id: str | None = None,
     max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
     window_filter: str = "",
 ) -> str:
+    if computation_id is None:
+        computation_id = gate0_economizer_computation_id()
     body = expand_template(_template("economizer_design_context.sql"), "economizer_design_context.sql")
     return body.format(
         roles=_inline([("equipment_id", "TEXT"), ("role", "TEXT"), ("point_key", "TEXT")], list(roles)),
