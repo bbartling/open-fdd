@@ -80,7 +80,8 @@ def test_missing_input_or_stopped_fan_is_not_assessed_in_sql_and_pandas(name, co
         assert float(sql["covered_hours"] or 0.0) == 0.0, (name, sql)
         assert not verdict.diverged, (name, verdict.diverged)
     else:
-        assert float(sql["fault_hours"] or 0.0) == pytest.approx(0.0, abs=0.02), (name, sql)
+        assert sql["fault_hours"] is None, (name, sql)
+        assert float(sql.get("active_hours") or 0.0) == pytest.approx(0.0, abs=0.02), (name, sql)
         assert verdict.ok and not verdict.diverged, (name, verdict.per_rule, verdict.proof_mismatches)
     assert not verdict.active_hours_mismatches
     print(name, "SQL covered/active", sql.get("covered_hours"), sql.get("active_hours"), "pandas", pandas)
