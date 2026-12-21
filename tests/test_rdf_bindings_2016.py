@@ -950,7 +950,9 @@ def test_invalid_unit_rejected():
         "mixed_air_temperature",
         target_si_unit="DEG_C",
         unit_by_point={
-            "urn:ofdd-spike:pt-dat-bad-unit": "http://qudt.org/vocab/unit/NOT_A_REAL_UNIT",
+            "urn:ofdd-spike:pt-dat-bad-unit": frozenset(
+                {"http://qudt.org/vocab/unit/NOT_A_REAL_UNIT"}
+            ),
         },
     )
     assert not ev.valid
@@ -1008,6 +1010,86 @@ def test_chw_invalid_supply_unit_blocks_rule_eligibility(tmp_path):
     assert status["conforms"] is False
     assert status["reason_code"] == rc.UNIT_MISSING_OR_INVALID
     assert not ing.eligible_bindings_for_rule(tables, "CHW-1")
+
+
+def test_chw_conflicting_dual_unit_declarations_block_eligibility(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    deg_f_line = "    qudt:hasUnit unit:DEG_F ;\n"
+    for extra in (
+        deg_f_line + "    qudt:hasUnit unit:DEG_C ;\n",
+        "    qudt:hasUnit unit:DEG_C ;\n" + deg_f_line,
+    ):
+        tables = _pilot_ingest_with_model_extension(
+            tmp_path, base.replace(deg_f_line, extra, 1)
+        )
+        chiller = sm.equip_focus_iri("chiller-chw1-full")
+        status = next(
+            r for r in tables.validation_status
+            if r["equipment_uri"] == chiller and r["computation_id"] == "CHW-1"
+        )
+        assert status["conforms"] is False
+        assert status["reason_code"] == rc.UNIT_MISSING_OR_INVALID
+        assert not ing.eligible_bindings_for_rule(tables, "CHW-1")
+
+
+def test_chw_repeated_identical_unit_declaration_still_eligible(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    deg_f_line = "    qudt:hasUnit unit:DEG_F ;\n"
+    tables = _pilot_ingest_with_model_extension(
+        tmp_path, base.replace(deg_f_line, deg_f_line + deg_f_line, 1)
+    )
+    chiller = sm.equip_focus_iri("chiller-chw1-full")
+    status = next(
+        r for r in tables.validation_status
+        if r["equipment_uri"] == chiller and r["computation_id"] == "CHW-1"
+    )
+    assert status["conforms"] is True
+    assert ing.eligible_bindings_for_rule(tables, "CHW-1")
+
+
+def test_point_unit_map_survives_shifty_refresh(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    conflict = base.replace(
+        "    qudt:hasUnit unit:DEG_F ;\n",
+        "    qudt:hasUnit unit:DEG_F ;\n    qudt:hasUnit unit:DEG_C ;\n",
+        1,
+    )
+    from open_fdd.rdf_bindings.units import point_unit_map
+
+    tables_v1, model_v1, shy1 = _pilot_ingest_with_model_extension_full(tmp_path, conflict)
+    shy1.close()
+    supply = next(
+        r["point_uri"]
+        for r in tables_v1.point_bindings
+        if r["role"] == "supply_chilled_water_temperature" and r["computation_id"] == "CHW-1"
+    )
+    units = point_unit_map(model_v1)
+    assert len(units[sm.normalize_iri(supply)]) == 2
+    tables_v2, model_v2, shy2 = _pilot_ingest_with_model_extension_full(
+        tmp_path / "refresh", conflict
+    )
+    shy2.close()
+    units2 = point_unit_map(model_v2)
+    assert len(units2[sm.normalize_iri(supply)]) == 2
+    status = next(
+        r for r in tables_v2.validation_status
+        if r["computation_id"] == "CHW-1"
+        and r["equipment_uri"] == sm.equip_focus_iri("chiller-chw1-full")
+    )
+    assert status["conforms"] is False
+
+
+def _pilot_ingest_with_model_extension_full(tmp_path: Path, extension_ttl: str):
+    manifest = ing.load_pilot_manifest()
+    custom_ext = tmp_path / "model_extension.ttl"
+    custom_ext.parent.mkdir(parents=True, exist_ok=True)
+    custom_ext.write_text(extension_ttl, encoding="utf-8")
+    model_files = [manifest.model_files[0], custom_ext]
+    model_merged = ing.merge_turtle(model_files, tmp_path / "pilot_model.ttl")
+    shy_db = ing.refresh_shifty_database(model_merged, manifest.shape_files, tmp_path / "shifty.sqlite")
+    shy_conn = sqlite3.connect(shy_db)
+    tables = ing.ingest_from_shifty(shy_conn, manifest=manifest, model_path=model_merged)
+    return tables, model_merged, shy_conn
 
 
 def test_chw_supply_fahrenheit_conversion_metadata(tmp_path):

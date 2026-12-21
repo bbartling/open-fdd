@@ -34,49 +34,27 @@ class UnitEvidence:
     reason_code: str | None = None
 
 
-def point_unit_map(model_path: Path) -> dict[str, str]:
-    """Point IRI -> QUDT unit IRI (if declared on graph)."""
+def point_unit_map(model_path: Path) -> dict[str, frozenset[str]]:
+    """Normalized point IRI -> distinct ``qudt:hasUnit`` object IRIs on the graph."""
     from rdflib import Graph, URIRef
 
     g = Graph().parse(model_path, format="turtle")
     has_unit = URIRef(f"{QUDT}hasUnit")
-    out: dict[str, str] = {}
+    acc: dict[str, set[str]] = {}
     for point, unit in g.subject_objects(has_unit):
         if isinstance(point, URIRef) and isinstance(unit, URIRef):
             iri = sm.normalize_iri(str(point))
-            out[iri] = str(unit)
-    return out
+            acc.setdefault(iri, set()).add(str(unit))
+    return {iri: frozenset(units) for iri, units in acc.items()}
 
 
-def convert_value_to_si(value: float, evidence: UnitEvidence) -> float:
-    """Apply binding metadata once: ``value_si = value * si_scale + si_offset``."""
-    return value * evidence.si_scale + evidence.si_offset
-
-
-def _requires_unit_evidence(target_si_unit: str) -> bool:
-    return target_si_unit not in _DIMENSIONLESS_SI_TARGETS
-
-
-def resolve_unit_for_role(
-    point_uri: str | None,
-    role: str,
-    *,
-    target_si_unit: str,
-    unit_by_point: dict[str, str],
-) -> UnitEvidence:
-    if not point_uri:
-        return UnitEvidence(None, target_si_unit, 1.0, 0.0, True)
+def _units_for_point(point_uri: str, unit_by_point: Mapping[str, frozenset[str]]) -> frozenset[str]:
     lookup = sm.normalize_iri(point_uri)
-    if not _requires_unit_evidence(target_si_unit):
-        return UnitEvidence(
-            unit_by_point.get(lookup) or unit_by_point.get(point_uri),
-            target_si_unit,
-            1.0,
-            0.0,
-            True,
-        )
-    src = unit_by_point.get(lookup) or unit_by_point.get(point_uri)
-    if not src:
+    return unit_by_point.get(lookup) or unit_by_point.get(point_uri) or frozenset()
+
+
+def _evidence_from_unit_set(units: frozenset[str], target_si_unit: str) -> UnitEvidence:
+    if not units:
         return UnitEvidence(
             None,
             target_si_unit,
@@ -85,6 +63,16 @@ def resolve_unit_for_role(
             False,
             rc.UNIT_MISSING_OR_INVALID,
         )
+    if len(units) > 1:
+        return UnitEvidence(
+            None,
+            target_si_unit,
+            1.0,
+            0.0,
+            False,
+            rc.UNIT_MISSING_OR_INVALID,
+        )
+    src = next(iter(units))
     spec = _KNOWN_SI.get(src)
     if not spec:
         return UnitEvidence(
@@ -108,6 +96,38 @@ def resolve_unit_for_role(
     return UnitEvidence(src, tgt, scale, offset, True)
 
 
+def convert_value_to_si(value: float, evidence: UnitEvidence) -> float:
+    """Apply binding metadata once: ``value_si = value * si_scale + si_offset``."""
+    return value * evidence.si_scale + evidence.si_offset
+
+
+def _requires_unit_evidence(target_si_unit: str) -> bool:
+    return target_si_unit not in _DIMENSIONLESS_SI_TARGETS
+
+
+def resolve_unit_for_role(
+    point_uri: str | None,
+    role: str,
+    *,
+    target_si_unit: str,
+    unit_by_point: Mapping[str, frozenset[str]],
+) -> UnitEvidence:
+    if not point_uri:
+        return UnitEvidence(None, target_si_unit, 1.0, 0.0, True)
+    units = _units_for_point(point_uri, unit_by_point)
+    if not _requires_unit_evidence(target_si_unit):
+        src = next(iter(units), None) if len(units) <= 1 else None
+        return UnitEvidence(
+            src,
+            target_si_unit,
+            1.0,
+            0.0,
+            len(units) <= 1,
+            None if len(units) <= 1 else rc.UNIT_MISSING_OR_INVALID,
+        )
+    return _evidence_from_unit_set(units, target_si_unit)
+
+
 def binding_row_unit_valid(row: Mapping[str, Any]) -> bool:
     """Whether stored binding metadata still reflects valid unit evidence."""
     point_uri = row.get("point_uri")
@@ -117,7 +137,9 @@ def binding_row_unit_valid(row: Mapping[str, Any]) -> bool:
     tgt = str(row.get("target_si_unit") or "NUM")
     src = row.get("source_unit_uri")
     lookup = sm.normalize_iri(str(point_uri))
-    unit_map = {lookup: str(src)} if src else {}
+    unit_map: dict[str, frozenset[str]] = (
+        {lookup: frozenset({str(src)})} if src else {}
+    )
     return resolve_unit_for_role(
         str(point_uri),
         role,
