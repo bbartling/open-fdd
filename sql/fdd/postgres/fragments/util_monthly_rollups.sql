@@ -21,4 +21,6 @@ util AS (
     CAST(electric_energy AS DOUBLE PRECISION) AS util_kwh
   FROM utility_monthly
   WHERE electric_energy IS NOT NULL
+    AND CAST(electric_energy AS DOUBLE PRECISION) < 'Infinity'
+    AND CAST(electric_energy AS DOUBLE PRECISION) > '-Infinity'
 )
