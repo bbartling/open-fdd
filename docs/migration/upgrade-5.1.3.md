@@ -12,10 +12,11 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 | **App vs PyPI versions** | NF app (`VERSION`, `nf-app/package.json`, tag `vX.Y.Z`) and wheel (`pyproject.toml`, tag `open-fdd-vX.Y.Z`) are independent. |
 | **Host migration** | Same `doctor` → `install` → verify flow as 5.1.2; see install steps and table below. |
 | **Historian timestamps** | Timescale and DuckDB scratch history use **raw source sample times** ([#2129](https://github.com/bbartling/open-fdd/pull/2129)); duplicate instants use `history_grain` / `max_per_column`. |
-| **Sensor sweep identity** | One row per assessed sensor (`equipment_id`, `series_id`, `sensor_role`); integrators comparing engines must preserve identities, not only equipment totals. |
+| **Sensor sweep identity** | One row per assessed sensor (`equipment_id`, `series_id`, `sensor_role`); release qualification ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) rejects missing, extra, or duplicate identities — compare full row sets. |
 | **Utility / missing evidence** | Omitted inputs → `NOT_ASSESSED`; explicit empty lists → `NOT_ASSESSED_EMPTY`; measured agreement → `PASS` with `0.0` h ([#2132](https://github.com/bbartling/open-fdd/pull/2132)). Machine-readable assessment reasons follow parity twins. |
 | **DuckDB backend** | Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms; load failure stops the run (no silent engine swap). PyPI extras use `duckdb>=2.0.1`; `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows. |
-| **SQL pack rendering** | Portable PostgreSQL pack bytes on disk today; include/comment edge-case hardening ([#2125](https://github.com/bbartling/open-fdd/issues/2125)) lands on the release line separately. **114/114** authored 10–20 line templates unchanged. |
+| **SQL pack rendering** | Portable PostgreSQL pack ([#2130](https://github.com/bbartling/open-fdd/pull/2130)): include scanner respects comments/literals; nested fragments; SV-SPIKE tuning bounds. **114/114** authored 10–20 line templates unchanged. |
+| **Metric FP (DataFusion)** | Zone °C aggregates only ([#2145](https://github.com/bbartling/open-fdd/pull/2145)): documented abs/rel bands for `AVG-ZONE-TEMP`; not used for fault hours, identities, or timestamps. |
 
 ## Install steps
 
@@ -30,9 +31,9 @@ Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the
 | Topic | Issue | Host impact |
 | --- | --- | --- |
 | Timescale history timestamps | [#2122](https://github.com/bbartling/open-fdd/issues/2122) / [#2129](https://github.com/bbartling/open-fdd/pull/2129) **(shipped on `release/5.1.3`)** | Sensor and equipment history use **raw source timestamps** instead of `time_bucket` averages. Fault hours and sweeps on irregular, jittered, COV, or async samples align with DuckDB. Same-instant duplicates follow a deterministic policy (`history_grain` / `max_per_column`). |
-| Strict parity qualification | [#2123](https://github.com/bbartling/open-fdd/issues/2123) **(pending)** | Release tests will reject missing, duplicate, or invented SQL rows; integrators should compare **full row sets** (equipment + sensor identity for sweeps), not only equipment-level fault hours. |
+| Strict parity qualification | [#2123](https://github.com/bbartling/open-fdd/issues/2123) / [#2131](https://github.com/bbartling/open-fdd/pull/2131) **(shipped)** | Release tests reject missing, duplicate, or invented SQL rows; integrators should compare **full row sets** (equipment + sensor identity for sweeps), not only equipment-level fault hours. |
 | Missing vs empty inputs | [#2124](https://github.com/bbartling/open-fdd/issues/2124) / [#2132](https://github.com/bbartling/open-fdd/pull/2132) **(shipped)** | See **Utility rules** below. Omitted utility tables are not measured-zero PASS. |
-| SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) **(pending)** | Pack rendering stays portable; SV-SPIKE tuning bounds and fragment edge cases tightened. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
+| SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) / [#2130](https://github.com/bbartling/open-fdd/pull/2130) **(shipped)** | Include/comment/literal handling and fragment expansion aligned across renderers; SV-SPIKE tuning bounds validated. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
 | Textbook SQL prose | [#2126](https://github.com/bbartling/open-fdd/issues/2126) | **Numerical equivalence** (fault hours, analytics) is what parity guarantees; expanded SQL **text** may differ from 5.1.x after authoring refactors while hours stay matched. |
 | Engineering notebook pilot | [#2137](https://github.com/bbartling/open-fdd/pull/2137) **(shipped)** | PyPI path: six fault/analytics pilot notebooks under `examples/notebooks/` plus generator `scripts/gen_engineering_notebooks.py`. Does not replace full [#2127](https://github.com/bbartling/open-fdd/issues/2127) catalog regen. |
 
@@ -55,7 +56,7 @@ Shipped with [#2132](https://github.com/bbartling/open-fdd/pull/2132) (`referenc
   `spike_scale` with per-quantity `spike_scale_*` keys scale the rendered bands in SQL and pandas. Changing them changes
   fault hours; keep site and equipment overrides in `fdd.rule_config` revision order.
 - **SV-RATE identity:** Each assessed sensor is one output row (`equipment_id`, `series_id`, `sensor_role`). Downstream
-  rollups must not merge distinct sensors; strict parity ([#2123](https://github.com/bbartling/open-fdd/issues/2123))
+  rollups must not merge distinct sensors; strict parity ([#2131](https://github.com/bbartling/open-fdd/pull/2131))
   treats duplicate identities as failures.
 
 ### DuckDB backend hardware
