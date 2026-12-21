@@ -915,6 +915,17 @@ def run_cookbook_rule(
         ):
             if sidecar.get(side_key):
                 metrics[metric_key] = sidecar[side_key]
+        if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in sidecar:
+            pct_mask_val = sidecar["sched_motor_assessed"]
+        elif proof_ok is not None:
+            # #1723 / #2124: SQL ``proof_active`` is run proof intersect fan_on for fan-state rules.
+            pct_mask_val = _with_mode(proof_ok)
+            if rule.id in cb.FAN_STATE_RULES:
+                pct_mask_val = pct_mask_val & cb.fan_on_mask(d)
+        elif rule.id in run_proof_gated_ids():
+            pct_mask_val = _with_mode(pd.Series(True, index=d.index))
+        else:
+            pct_mask_val = None
         result = finalize_result(
             rule.id,
             equipment_id,
@@ -928,11 +939,7 @@ def run_cookbook_rule(
             plot_series=_plot_series_for_rule(rule, d),
             active_mask=active if use_active else None,
             params_fingerprint=fp,
-            # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
-            # every sample when the gate is off, exactly the SQL active_hours (proof_active).
-            pct_mask=(sidecar["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in sidecar
-                      else _with_mode(proof_ok) if proof_ok is not None
-                      else _with_mode(pd.Series(True, index=d.index)) if rule.id in run_proof_gated_ids() else None),
+            pct_mask=pct_mask_val,
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"} else None)

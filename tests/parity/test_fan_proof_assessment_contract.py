@@ -6,6 +6,7 @@ fault hours or nonzero active hours when pandas returns SKIPPED_EQUIPMENT_OFF.
 from __future__ import annotations
 
 import dataclasses
+import importlib.util
 import json
 import subprocess
 import sys
@@ -18,7 +19,6 @@ pytest.importorskip("pandas")
 
 from adapters import DuckDBAdapter  # noqa: E402
 from open_fdd.parity import Policy, compare, expected_identities_from_dataset, generate  # noqa: E402
-from open_fdd.parity.datafusion_adapter import DataFusionAdapter  # noqa: E402
 from open_fdd.parity.duckdb_adapter import DuckDBAdapter as PkgDuckDBAdapter  # noqa: E402
 from open_fdd.parity.pandas_ref import reference  # noqa: E402
 
@@ -48,11 +48,15 @@ def _base_ds(op_status: float):
 
 def _run_all_engines(ds, rule_ids):
     out = {}
-    for name, cls in (
+    engines: list[tuple[str, type]] = [
         ("duckdb-py", PkgDuckDBAdapter),
-        ("datafusion", DataFusionAdapter),
         ("duckdb-test", DuckDBAdapter),
-    ):
+    ]
+    if importlib.util.find_spec("datafusion") is not None:
+        from open_fdd.parity.datafusion_adapter import DataFusionAdapter  # noqa: E402
+
+        engines.insert(1, ("datafusion", DataFusionAdapter))
+    for name, cls in engines:
         ad = cls()
         ad.load(ds)
         try:
@@ -90,6 +94,43 @@ def test_ffc14a2c_fan_off_regression_three_engines(rule_id, operating_status):
         v = compare({rule_id: rows[rule_id]}, ref, policy, expected_identities=expected)
         assert v.ok, (eng, v.to_dict())
         assert _consumer_status(sql_row) == "INCONCLUSIVE"
+
+
+def _mixed_fan_on_rows(rule_id: str):
+    ds = generate(0, 1, 1, "basic")
+    rows = [dict(r) for r in ds.history if r["equipment_id"] == ds.equipment[0]["equipment_id"]]
+    mid = len(rows) // 2
+    for i, r in enumerate(rows):
+        fan_on = 1.0 if i >= mid else 0.0
+        r.update(
+            discharge_air_temperature=12.8,
+            discharge_air_temperature_setpoint=12.8,
+            operating_status=1.0,
+            supply_fan_operating_status=fan_on,
+            supply_fan_command=fan_on,
+        )
+        if rule_id == "PID-HUNT-1":
+            r["cooling_valve_position_command"] = 0.45
+            r["operating_mode_status"] = 1.0
+    return dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
+
+
+@pytest.mark.parametrize("rule_id", RULES)
+def test_mixed_fan_off_on_active_hours_match_sql(rule_id):
+    """SQL proof_active excludes proven-off fan samples; pandas active_hours must match."""
+    ds = _mixed_fan_on_rows(rule_id)
+    ref = reference(ds, [rule_id])
+    eid = ds.equipment[0]["equipment_id"]
+    assert ref[rule_id][eid]["status"] in ("PASS", "FAULT")
+    pa = ref[rule_id][eid].get("active_hours")
+    assert pa is not None and float(pa) > 1.0
+    policy = Policy.default("basic", stress=True)
+    for eng, rows in _run_all_engines(ds, [rule_id]).items():
+        sql_row = rows[rule_id][0]
+        sa = float(sql_row.get("active_hours") or 0)
+        assert sa == pytest.approx(float(pa), abs=0.1), (eng, sa, pa)
+        v = compare({rule_id: rows[rule_id]}, ref, policy, expected_identities=expected_identities_from_dataset(ds))
+        assert v.ok, (eng, v.to_dict())
 
 
 @pytest.mark.parametrize("rule_id", RULES)
@@ -154,7 +195,10 @@ def test_conflicting_or_missing_fan_proof_signals(status, cmd, expect_on):
         assert ref["AHU-SATDEV"][eid]["status"] == "SKIPPED_EQUIPMENT_OFF"
         assert sql["fault_hours"] is None
     else:
-        assert ref["AHU-SATDEV"][eid]["status"] in ("PASS", "FAULT", "SKIPPED_EQUIPMENT_OFF")
+        assert ref["AHU-SATDEV"][eid]["status"] == "PASS"
+        assert float(ref["AHU-SATDEV"][eid]["pandas"] or 0) == 0.0
+        assert float(sql["fault_hours"] or 0) == pytest.approx(0.0, abs=0.05)
+        assert float(sql.get("active_hours") or 0) > 1.0
 
 
 def test_fan_on_measured_zero_fault_is_pass():
