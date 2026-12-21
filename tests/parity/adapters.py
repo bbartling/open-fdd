@@ -50,7 +50,12 @@ def node() -> str:
 
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
     DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
-from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql  # noqa: E402
+from open_fdd.parity.history_dedup import (  # noqa: E402
+    apply_history_dedup_sql,
+    dedup_select_sql,
+    dedup_sensor_select_sql,
+    history_strip_invalid_utility_fields,
+)
 from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history, parity_step_seconds  # noqa: E402
 
 
