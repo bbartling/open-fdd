@@ -1,0 +1,35 @@
+{
+  "authority": "consumer_integration_v1",
+  "cases": [
+    {
+      "id": "CI-01-numeric-strings",
+      "title": "Numeric values delivered as numeric strings"
+    },
+    {
+      "id": "CI-02-null-absent-invalid-zero",
+      "title": "Null, absent, invalid, and explicitly zero signals"
+    },
+    {
+      "id": "CI-03-missing-duplicate-bindings",
+      "title": "Missing and duplicate bindings"
+    },
+    {
+      "id": "CI-04-irregular-timestamps",
+      "title": "Irregular historian sampling and timestamp precision"
+    },
+    {
+      "id": "CI-05-mixed-utility-coverage",
+      "title": "Mixed coverage across reporting periods without inventing zero consumption"
+    },
+    {
+      "id": "CI-06-same-window-rerun",
+      "title": "Same-window reruns replace previous assessments cleanly"
+    },
+    {
+      "id": "CI-07-sensor-identity-before-aggregate",
+      "title": "Full equipment and per-sensor identity before aggregation"
+    }
+  ],
+  "executable_without_nf": true,
+  "version": 1
+}
