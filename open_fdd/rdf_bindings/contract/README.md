@@ -76,7 +76,9 @@ JOIN fdd.rdf_validation_status v
  AND v.equipment_uri = b.equipment_uri
  AND v.computation_id = b.computation_id
  AND v.subject_id = b.subject_id
-WHERE b.site_id = ? AND b.computation_id = ?
+WHERE b.site_id = ?
+  AND b.computation_id = ?
+  AND b.unit_evidence_valid
 ```
 
 **Historian / series id from binding:**

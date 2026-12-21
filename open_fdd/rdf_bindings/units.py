@@ -133,6 +133,8 @@ def binding_row_unit_valid(row: Mapping[str, Any]) -> bool:
     point_uri = row.get("point_uri")
     if not point_uri:
         return False
+    if "unit_evidence_valid" in row:
+        return bool(row["unit_evidence_valid"])
     role = str(row.get("role") or "")
     tgt = str(row.get("target_si_unit") or "NUM")
     src = row.get("source_unit_uri")

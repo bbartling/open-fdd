@@ -143,6 +143,26 @@ def evaluate_role_contract(
     return not missing, sorted(missing), unit_reason
 
 
+def excluded_or_group_alternative_roles(
+    contract: RoleContract | None,
+    by_role: Mapping[str, Mapping[str, Any]],
+) -> set[str]:
+    """Roles in satisfied ``any_of`` groups that lost to a valid alternative."""
+    if not contract:
+        return set()
+    excluded: set[str] = set()
+    for group in contract.any_of:
+        valid_roles = [
+            role
+            for role in group.roles
+            if role in by_role and binding_row_unit_valid(by_role[role])
+        ]
+        for role in group.roles:
+            if role in by_role and role not in valid_roles:
+                excluded.add(role)
+    return excluded
+
+
 def filter_eligible_point_bindings(
     computation_id: str,
     bindings: Sequence[Mapping[str, Any]],
@@ -172,17 +192,7 @@ def filter_eligible_point_bindings(
     out: list[dict[str, Any]] = []
     for _gkey, rows in grouped.items():
         by_role = {r["role"]: r for r in rows}
-        excluded: set[str] = set()
-        if contract:
-            for group in contract.any_of:
-                valid_roles = [
-                    role
-                    for role in group.roles
-                    if role in by_role and binding_row_unit_valid(by_role[role])
-                ]
-                for role in group.roles:
-                    if role in by_role and role not in valid_roles:
-                        excluded.add(role)
+        excluded = excluded_or_group_alternative_roles(contract, by_role)
         for row in rows:
             if row["role"] in excluded:
                 continue

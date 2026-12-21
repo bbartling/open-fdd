@@ -823,6 +823,28 @@ local:pt-econ-dpr-dual a phIoT:point ;
     )]
     assert len(oat_rows) == 1
     assert oat_rows[0]["role"] == "weather_service_air_temperature"
+    econ_id = ing.gate0_computation_id("economizer_metrics")
+    published_oat = [
+        r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus
+        and r["computation_id"] == econ_id
+        and r["role"] in (
+            "outdoor_air_intake_temperature",
+            "weather_service_air_temperature",
+        )
+    ]
+    assert len(published_oat) == 1
+    assert published_oat[0]["role"] == "weather_service_air_temperature"
+    assert published_oat[0]["unit_evidence_valid"] is True
+    bas_bad = [
+        r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus
+        and r["computation_id"] == econ_id
+        and r["role"] == "outdoor_air_intake_temperature"
+    ]
+    assert not bas_bad
 
 
 def test_economizer_required_role_unit_failure_reason_preserved(tmp_path):
@@ -957,6 +979,86 @@ def test_invalid_unit_rejected():
     )
     assert not ev.valid
     assert ev.reason_code == rc.UNIT_MISSING_OR_INVALID
+
+
+def test_binding_row_unit_valid_uses_persisted_evidence_flag():
+    from open_fdd.rdf_bindings.units import binding_row_unit_valid
+
+    row = {
+        "point_uri": "urn:example/status",
+        "role": "supply_fan_operating_status",
+        "target_si_unit": "NUM",
+        "source_unit_uri": None,
+        "unit_evidence_valid": False,
+    }
+    assert binding_row_unit_valid(row) is False
+
+
+def test_economizer_omits_ambiguous_fan_status_when_command_satisfies_group(tmp_path):
+    snippet = """
+local:ahu-econ-dual-fan a phIoT:equip ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+local:pt-econ-oat-f a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phScience:temp, phIoT:weather, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-fan ;
+    local:ofddRole "weather_service_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-oat-f" ] .
+local:pt-econ-mat-f a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-fan ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-mat-f" ] .
+local:pt-econ-rat-f a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-fan ;
+    local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-rat-f" ] .
+local:pt-econ-sf-f a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-fan ;
+    local:ofddRole "supply_fan_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-sf-f" ] .
+local:pt-econ-st-f a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:fan, phIoT:run, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-fan ;
+    local:ofddRole "supply_fan_operating_status" ;
+    qudt:hasUnit unit:DEG_C ;
+    qudt:hasUnit unit:PA ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-st-f" ] .
+local:pt-econ-dpr-f a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-fan ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-dpr-f" ] .
+"""
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    tables = _pilot_ingest_with_model_extension(tmp_path, base + snippet)
+    focus = sm.equip_focus_iri("ahu-econ-dual-fan")
+    status = _economizer_validation(tables, "ahu-econ-dual-fan")
+    assert status["conforms"] is True
+    econ_id = ing.gate0_computation_id("economizer_metrics")
+    fan_rows = [
+        r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus
+        and r["computation_id"] == econ_id
+        and r["role"] in ("supply_fan_operating_status", "supply_fan_command")
+    ]
+    assert len(fan_rows) == 1
+    assert fan_rows[0]["role"] == "supply_fan_command"
+    assert fan_rows[0]["unit_evidence_valid"] is True
 
 
 def _pilot_ingest_with_model_extension(tmp_path: Path, extension_ttl: str) -> ing.IngestTables:
@@ -1128,6 +1230,7 @@ def test_analytics_join_against_pilot_bindings(tmp_path):
         WHERE b.site_id = ?
           AND b.computation_id = ?
           AND b.equipment_uri = ?
+          AND b.unit_evidence_valid
         ORDER BY b.role
         """,
         [site, ing.gate0_computation_id("economizer_metrics"), focus],

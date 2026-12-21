@@ -511,6 +511,7 @@ def _binding_row(
         "si_scale": unit_ev.si_scale,
         "si_offset": unit_ev.si_offset,
         "value_count": value_count,
+        "unit_evidence_valid": unit_ev.valid,
     }
 
 
@@ -653,6 +654,7 @@ def ingest_from_shifty(
             role_unit_ok: dict[str, bool] = {}
             role_unit_reasons: dict[str, str | None] = {}
             unit_reason: str | None = None
+            focus_binding_rows: list[dict[str, Any]] = []
             for role in slot_roles:
                 point_uri = (raw_points.get(focus_iri) or {}).get(role)
                 role_points[role] = point_uri
@@ -674,16 +676,7 @@ def ingest_from_shifty(
                 )
                 if is_required_row and point_uri and not unit_ev.valid:
                     unit_reason = unit_ev.reason_code or rc.UNIT_MISSING_OR_INVALID
-                if ext:
-                    _append_subject_map(
-                        tables,
-                        site_id=site,
-                        subject_id=derive_subject_id(site, ext),
-                        external_ref_id=ext,
-                        point_uri=point_uri,
-                        synced=synced,
-                    )
-                tables.point_bindings.append(
+                focus_binding_rows.append(
                     _binding_row(
                         site,
                         focus_iri,
@@ -697,6 +690,24 @@ def ingest_from_shifty(
                         value_count=value_count,
                     )
                 )
+            excluded_roles = rc_contract.excluded_or_group_alternative_roles(
+                role_contract,
+                {r["role"]: r for r in focus_binding_rows},
+            )
+            for row in focus_binding_rows:
+                if row["role"] in excluded_roles:
+                    continue
+                ext = row.get("external_ref_id")
+                if ext:
+                    _append_subject_map(
+                        tables,
+                        site_id=site,
+                        subject_id=derive_subject_id(site, ext),
+                        external_ref_id=ext,
+                        point_uri=row.get("point_uri"),
+                        synced=synced,
+                    )
+                tables.point_bindings.append(row)
             contract_missing: list[str] | None = None
             contract_unit_reason: str | None = None
             if role_contract:
@@ -763,6 +774,15 @@ def ingest_from_shifty(
 def apply_portable_ddl(con) -> None:
     sql = PORTABLE_DDL.read_text(encoding="utf-8")
     con.execute(sql)
+    cols = {
+        row[1]
+        for row in con.execute('PRAGMA table_info("fdd.rdf_point_bindings")').fetchall()
+    }
+    if "unit_evidence_valid" not in cols:
+        con.execute(
+            "ALTER TABLE fdd.rdf_point_bindings "
+            "ADD COLUMN unit_evidence_valid BOOLEAN NOT NULL DEFAULT TRUE"
+        )
 
 
 def _insert_rows(con, table: str, rows: Iterable[dict[str, Any]]) -> None:

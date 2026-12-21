@@ -175,7 +175,8 @@ def fetch_site_tables(con, site_id: str) -> IngestTables:
         dict(zip(_binding_cols(), r))
         for r in con.execute(
             "SELECT site_id, equipment_uri, computation_id, role, subject_id, is_required, point_uri, "
-            "external_ref_id, binding_scope, source_unit_uri, target_si_unit, si_scale, si_offset, value_count "
+            "external_ref_id, binding_scope, source_unit_uri, target_si_unit, si_scale, si_offset, value_count, "
+            "unit_evidence_valid "
             "FROM fdd.rdf_point_bindings WHERE site_id = ? ORDER BY equipment_uri, computation_id, role, subject_id",
             [site_id],
         ).fetchall()
@@ -238,6 +239,7 @@ def _binding_cols():
         "si_scale",
         "si_offset",
         "value_count",
+        "unit_evidence_valid",
     )
 
 
