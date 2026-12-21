@@ -13,6 +13,15 @@
       "gate0_computation_id": "economizer_metrics",
       "analytics_sql_stem": "economizer_metrics",
       "analytics_roles_manifest": "sql/analytics/roles.json",
+      "required_roles": [
+        "supply_fan_operating_status",
+        "supply_fan_command",
+        "outdoor_air_intake_temperature",
+        "weather_service_air_temperature",
+        "return_air_temperature",
+        "mixed_air_temperature",
+        "outdoor_air_intake_damper_position_command"
+      ],
       "_consumers": "#2138 pilot manifest, #2141 analytics RDF joins"
     }
   },
@@ -48,8 +57,8 @@
         "binding_scope": "TEXT NOT NULL",
         "source_unit_uri": "TEXT",
         "target_si_unit": "TEXT NOT NULL",
-        "si_scale": "DOUBLE NOT NULL DEFAULT 1.0",
-        "si_offset": "DOUBLE NOT NULL DEFAULT 0.0",
+        "si_scale": "DOUBLE PRECISION NOT NULL DEFAULT 1.0",
+        "si_offset": "DOUBLE PRECISION NOT NULL DEFAULT 0.0",
         "value_count": "INTEGER NOT NULL DEFAULT 0"
       }
     },
@@ -83,7 +92,7 @@
         "site_id": "TEXT NOT NULL",
         "equipment_uri": "TEXT NOT NULL",
         "param_name": "TEXT NOT NULL",
-        "value_si": "DOUBLE",
+        "value_si": "DOUBLE PRECISION",
         "value_text": "TEXT",
         "source_unit_uri": "TEXT",
         "target_si_unit": "TEXT",

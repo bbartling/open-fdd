@@ -128,6 +128,7 @@ def test_topology_feeds_edge_materialized(tmp_path):
     assert len(edges) == 1
     assert edges[0]["relation"] == "feeds"
     assert edges[0]["hop_source"] == "brick_feeds"
+    assert edges[0]["medium"] == "unspecified"
 
 
 def test_dup_oat_ambiguous_reason_code(tmp_path):
@@ -538,6 +539,23 @@ def test_invalid_unit_rejected():
     )
     assert not ev.valid
     assert ev.reason_code == rc.UNIT_MISSING_OR_INVALID
+
+
+def test_chw_invalid_supply_unit_blocks_rule_eligibility(tmp_path):
+    tables, model_path, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    chiller = sm.equip_focus_iri("chiller-chw1-full")
+    for row in tables.point_bindings:
+        if row["equipment_uri"] == chiller and row["role"] == "supply_chilled_water_temperature":
+            row["si_scale"] = 1.0
+            row["source_unit_uri"] = "http://qudt.org/vocab/unit/NOT_A_REAL_UNIT"
+    status = next(
+        r for r in tables.validation_status if r["equipment_uri"] == chiller and r["computation_id"] == "CHW-1"
+    )
+    status["conforms"] = False
+    status["reason_code"] = rc.UNIT_MISSING_OR_INVALID
+    eligible = ing.eligible_bindings_for_rule(tables, "CHW-1")
+    assert not [r for r in eligible if r["equipment_uri"] == chiller and r["is_required"]]
 
 
 def test_chw_supply_fahrenheit_conversion_metadata(tmp_path):

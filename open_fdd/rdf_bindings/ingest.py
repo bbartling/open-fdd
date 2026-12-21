@@ -119,13 +119,29 @@ def closure_model_hash(model_paths: Sequence[Path], shape_paths: Sequence[Path])
 
 def _load_si_units() -> dict[str, str]:
     contract = Path(__file__).resolve().parents[2] / "sql" / "fdd" / "input_contract.json"
-    data = json.loads(contract.read_text(encoding="utf-8"))
-    roles_meta = data.get("roles") or {}
-    return {
-        role: str(meta["scale"])
-        for role, meta in roles_meta.items()
-        if isinstance(meta, dict) and meta.get("scale")
-    }
+    if contract.is_file():
+        data = json.loads(contract.read_text(encoding="utf-8"))
+        roles_meta = data.get("roles") or {}
+        return {
+            role: str(meta["scale"])
+            for role, meta in roles_meta.items()
+            if isinstance(meta, dict) and meta.get("scale")
+        }
+    from open_fdd.point_roles import load_vocabulary
+
+    doc = load_vocabulary()
+    units = doc.get("units") or {}
+    out: dict[str, str] = {}
+    for entry in doc.get("roles") or []:
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get("role")
+        uid = entry.get("unit")
+        if role and isinstance(uid, str) and uid in units:
+            wire = units[uid].get("wire")
+            if wire:
+                out[str(role)] = str(wire)
+    return out
 
 
 _SI_UNITS: dict[str, str] | None = None
@@ -140,6 +156,10 @@ def target_si_unit(role: str) -> str:
 
 def required_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
     if comp.catalog_analytics:
+        mapping = load_gate0_schema().get("computation_ids") or {}
+        entry = mapping.get(comp.computation_id) or {}
+        if entry.get("required_roles"):
+            return tuple(entry["required_roles"])
         manifest_path = Path(__file__).resolve().parents[2] / "sql" / "analytics" / "roles.json"
         stem = comp.computation_id
         roles_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -226,7 +246,7 @@ def _extract_topology(model_path: Path, site_id: str, model_hash: str) -> list[d
                 "upstream_uri": sm.normalize_iri(str(upstream)),
                 "downstream_uri": sm.normalize_iri(str(downstream)),
                 "relation": "feeds",
-                "medium": normalize_topology_medium("air"),
+                "medium": normalize_topology_medium(None),
                 "hop_source": "brick_feeds",
             }
         )
@@ -318,6 +338,7 @@ def _ingest_sensor_grain_computation(
     tables: IngestTables,
     comp: ComputationPilot,
     *,
+    conn: sqlite3.Connection,
     site_id: str,
     model_path: Path,
     ts_map: Mapping[str, str],
@@ -328,6 +349,9 @@ def _ingest_sensor_grain_computation(
     equipment_focuses: set[str],
     shape_version: str,
 ) -> None:
+    conforms_by_point: dict[str, bool] = {}
+    if comp.shape_table:
+        conforms_by_point = sm.conforms_by_focus(conn, comp.shape_table)
     if not comp.sensor_scope_local_ids:
         return
     allowed = {sm.equip_focus_iri(lid) for lid in comp.sensor_scope_local_ids}
@@ -345,7 +369,13 @@ def _ingest_sensor_grain_computation(
                     subject_id = derive_subject_id(site_id, ext)
                     tgt = target_si_unit(role)
                     unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
-                    eligible = unit_ev.valid
+                    shape_ok = conforms_by_point.get(point_uri, False)
+                    eligible = shape_ok and unit_ev.valid
+                    reason = None
+                    if not shape_ok:
+                        reason = rc.MISSING_RUN_PROOF
+                    elif not unit_ev.valid:
+                        reason = unit_ev.reason_code
                     tables.point_bindings.append(
                         _binding_row(
                             site_id,
@@ -378,7 +408,7 @@ def _ingest_sensor_grain_computation(
                             synced,
                             shape_version,
                             conforms=eligible,
-                            reason_code=None if eligible else unit_ev.reason_code,
+                            reason_code=reason,
                             missing_roles="[]",
                         )
                     )
@@ -556,6 +586,7 @@ def ingest_from_shifty(
             _ingest_sensor_grain_computation(
                 tables,
                 comp,
+                conn=conn,
                 site_id=site,
                 model_path=model_path,
                 ts_map=ts_map,
@@ -588,23 +619,10 @@ def ingest_from_shifty(
             equipment_focuses.add(focus_iri)
             conforms = conforms_map.get(focus_iri, False)
             miss_fields = miss_by_focus.get(focus_iri, set())
-            reason_code, assessment = _reason_for_focus(
+            reason_code, _assessment = _reason_for_focus(
                 conn, table, focus_iri, conforms, required, miss_fields
             )
-            tables.validation_status.append(
-                _validation_row(
-                    site,
-                    focus_iri,
-                    comp,
-                    EQUIPMENT_SUBJECT_SENTINEL,
-                    model_hash,
-                    synced,
-                    manifest.shape_pack_version,
-                    conforms=conforms,
-                    reason_code=reason_code,
-                    missing_roles=json.dumps(sorted(miss_fields & set(required))),
-                )
-            )
+            unit_reason: str | None = None
             for role in slot_roles:
                 point_uri = (raw_points.get(focus_iri) or {}).get(role)
                 ext = sm._timeseries_for_point(point_uri, ts_map)
@@ -615,6 +633,8 @@ def ingest_from_shifty(
                 unit_ev = resolve_unit_for_role(
                     point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point
                 )
+                if role in required and point_uri and not unit_ev.valid:
+                    unit_reason = unit_ev.reason_code or rc.UNIT_MISSING_OR_INVALID
                 if ext:
                     _append_subject_map(
                         tables,
@@ -638,6 +658,22 @@ def ingest_from_shifty(
                         value_count=value_count,
                     )
                 )
+            conforms_final = conforms and unit_reason is None
+            reason_final = reason_code if conforms_final else (unit_reason or reason_code)
+            tables.validation_status.append(
+                _validation_row(
+                    site,
+                    focus_iri,
+                    comp,
+                    EQUIPMENT_SUBJECT_SENTINEL,
+                    model_hash,
+                    synced,
+                    manifest.shape_pack_version,
+                    conforms=conforms_final,
+                    reason_code=reason_final,
+                    missing_roles=json.dumps(sorted(miss_fields & set(required))),
+                )
+            )
     tables.equipment = collect_equipment_rows(
         model_path,
         site_id=site,

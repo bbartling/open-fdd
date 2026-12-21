@@ -83,7 +83,7 @@ WHERE b.site_id = ? AND b.computation_id = ?
 SELECT b.external_ref_id, m.point_uri
 FROM fdd.rdf_point_bindings b
 LEFT JOIN fdd.binding_subject_map m
-  ON m.site_id = b.site_id AND m.subject_id = b.subject_id
+  ON m.site_id = b.site_id AND m.external_ref_id = b.external_ref_id
 WHERE b.site_id = ? AND b.equipment_uri = ?
 ```
 

@@ -295,7 +295,8 @@ def validate_ingest_provenance(tables: IngestTables, *, site_id: str | None = No
             continue
         if row["model_hash"] != tables.model_hash:
             errors.append(f"validation_status hash mismatch for {row['equipment_uri']}")
-        if row["shape_uri"] is None or not str(row["shape_uri"]).startswith("https://open-fdd.org/shapes/"):
+        uri = str(row["shape_uri"] or "")
+        if not (uri.startswith("https://open-fdd.org/shapes/") or uri.startswith("urn:open-fdd:shapes:")):
             errors.append(f"shape_uri not versioned for {row['computation_id']}")
     for row in tables.equipment:
         if site_id and row["site_id"] != site_id:
