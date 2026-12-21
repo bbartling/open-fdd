@@ -147,4 +147,3 @@ def assert_faults_preserved(before: Sequence[FaultEvidence], after: Sequence[Fau
     if not before_set.issubset(after_set):
         missing = before_set - after_set
         raise AssertionError(f"RCA must preserve all fault rows; missing keys: {missing!r}")
-

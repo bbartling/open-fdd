@@ -3,6 +3,7 @@
 from open_fdd.rdf_bindings.ingest import (
     IngestTables,
     apply_portable_ddl,
+    gate0_computation_id,
     ingest_from_shifty,
     load_gate0_schema,
     load_pilot_manifest,
@@ -23,6 +24,7 @@ __all__ = [
     "apply_portable_ddl",
     "apply_portable_ddl_migrate",
     "atomic_sync_site",
+    "gate0_computation_id",
     "ingest_from_shifty",
     "load_gate0_schema",
     "load_pilot_manifest",

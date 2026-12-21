@@ -1,4 +1,5 @@
 -- Gate 0 portable DDL for fdd.rdf_* tables (#2118 v2 / #2016 pilot).
+-- contract_version: 5.2.0-gate0.2 (keep in sync with contract/gate0_schema.json)
 CREATE SCHEMA IF NOT EXISTS fdd;
 
 CREATE TABLE IF NOT EXISTS fdd.rdf_equipment (

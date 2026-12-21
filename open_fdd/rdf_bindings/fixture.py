@@ -3,8 +3,24 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from open_fdd.rdf_bindings.ingest import run_pilot_ingest
+from open_fdd.rdf_bindings.ingest import (
+    GATE0_SCHEMA,
+    PORTABLE_DDL,
+    gate0_computation_id,
+    load_gate0_schema,
+    run_pilot_ingest,
+)
 from open_fdd.rdf_bindings.sync import apply_portable_ddl_migrate, atomic_sync_site
+
+
+def gate0_contract_version() -> str:
+    """Canonical Gate 0 schema version string (#2141 / #2142 must match)."""
+    return str(load_gate0_schema()["contract_version"])
+
+
+def gate0_contract_files() -> dict[str, Path]:
+    """Paths to the authoritative DDL and JSON contract on disk."""
+    return {"gate0_schema": GATE0_SCHEMA, "portable_ddl": PORTABLE_DDL}
 
 
 def publish_pilot_to_duckdb(con, tmp_dir: Path, *, site_id: str | None = None):

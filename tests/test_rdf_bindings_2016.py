@@ -21,10 +21,38 @@ pytest.importorskip("shifty")
 def test_gate0_schema_matches_portable_ddl():
     schema = ing.load_gate0_schema()
     ddl = ing.PORTABLE_DDL.read_text(encoding="utf-8")
+    assert schema["contract_version"] in ddl
     for table, meta in schema["tables"].items():
         assert table in ddl, table
         for col in meta["columns"]:
             assert re.search(rf"\b{re.escape(col)}\b", ddl), (table, col)
+
+
+def test_gate0_contract_files_lf_normalized():
+    """Windows checkout: .gitattributes enforces LF; tests still normalize when comparing bytes."""
+    from open_fdd.rdf_bindings.fixture import gate0_contract_files, gate0_contract_version
+
+    assert gate0_contract_version() == ing.load_gate0_schema()["contract_version"]
+    for path in gate0_contract_files().values():
+        raw = path.read_bytes()
+        assert raw.replace(b"\r\n", b"\n") == raw, path.name
+    pilot = Path(__file__).resolve().parents[1] / "open_fdd/rdf_bindings/pilot"
+    for rel in ("manifest.json", "model_extension.ttl"):
+        raw = (pilot / rel).read_bytes()
+        assert raw.replace(b"\r\n", b"\n") == raw, rel
+
+
+def test_site_scoped_equipment_id_differs_for_same_uri(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    row_a = tables.equipment[0]
+    tables_b = rb_sync.snapshot_tables(tables)
+    site_b = "urn:ofdd-spike:site-isolated-west"
+    rb_sync.rekey_site(tables_b, site_b)
+    row_b = next(r for r in tables_b.equipment if r["equipment_uri"] == row_a["equipment_uri"])
+    assert row_b["site_id"] == site_b
+    assert row_a["equipment_id"].startswith("equip:")
+    assert row_b["equipment_id"] != row_a["equipment_id"]
 
 
 def test_pilot_manifest_loads():
@@ -234,14 +262,7 @@ def test_site_isolation_on_atomic_sync(tmp_path):
     site_a = tables.equipment[0]["site_id"]
     site_b = "urn:ofdd-spike:site-isolated-west"
     tables_b = rb_sync.snapshot_tables(tables)
-    for row in tables_b.equipment:
-        row["site_id"] = site_b
-    for row in tables_b.point_bindings:
-        row["site_id"] = site_b
-    for row in tables_b.validation_status:
-        row["site_id"] = site_b
-    for row in tables_b.topology_edges:
-        row["site_id"] = site_b
+    rb_sync.rekey_site(tables_b, site_b)
 
     con = duckdb.connect()
     rb_sync.apply_portable_ddl_migrate(con)
@@ -292,6 +313,102 @@ def test_failed_atomic_sync_rolls_back(tmp_path):
     after = rb_sync.count_site_rows(con, site)
     assert after == before
     con.close()
+
+
+def test_eligible_bindings_respects_subject_level_validation(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    twin = sm.equip_focus_iri("ahu-sv-twin")
+    sv_valid = [
+        r
+        for r in tables.validation_status
+        if r["computation_id"] == "SV-RANGE" and r["equipment_uri"] == twin
+    ]
+    assert len(sv_valid) == 2
+    failed = sv_valid[0]
+    failed["conforms"] = False
+    failed["assessment_status"] = rc.ASSESSMENT_NOT_ASSESSED
+    failed["reason_code"] = rc.MISSING_REQUIRED_ROLE
+    eligible = ing.eligible_bindings_for_rule(tables, "SV-RANGE")
+    twin_bindings = [r for r in eligible if r["equipment_uri"] == twin]
+    assert len(twin_bindings) == 1
+    assert twin_bindings[0]["subject_id"] == sv_valid[1]["subject_id"]
+
+    focus = sm.equip_focus_iri("ahu-fc1-full")
+    fc1_eligible = ing.eligible_bindings_for_rule(tables, "FC1")
+    assert fc1_eligible
+    assert all(r["subject_id"] == "" for r in fc1_eligible if r["equipment_uri"] == focus)
+
+
+def test_gate0_economizer_computation_id_shared_with_analytics():
+    assert ing.gate0_computation_id("economizer_metrics") == "economizer_metrics"
+    pilot = ing.load_pilot_manifest()
+    econ = next(c for c in pilot.computations if c.catalog_analytics)
+    assert econ.computation_id == ing.gate0_computation_id("economizer_metrics")
+
+
+def test_subject_map_resync_preserves_point_key_and_bound_at(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables_v1, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables_v1.equipment[0]["site_id"]
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables_v1, site)
+    first_seen = {
+        r[0]: r[1]
+        for r in con.execute(
+            "SELECT subject_id, first_seen_at FROM fdd.binding_subject_map WHERE site_id = ?",
+            [site],
+        ).fetchall()
+    }
+    assert first_seen
+    expected_keys = {}
+    for sid, ext in con.execute(
+        "SELECT subject_id, external_ref_id FROM fdd.binding_subject_map WHERE site_id = ?",
+        [site],
+    ).fetchall():
+        pk = f"pk:{ext}"
+        expected_keys[sid] = pk
+        con.execute(
+            "UPDATE fdd.binding_subject_map SET point_key = ?, bound_at = first_seen_at WHERE site_id = ? AND subject_id = ?",
+            [pk, site, sid],
+        )
+    tables_v2, _, shy_conn2 = ing.run_pilot_ingest(tmp_path)
+    shy_conn2.close()
+    rb_sync.atomic_sync_site(con, tables_v2, site)
+    rows = con.execute(
+        "SELECT subject_id, point_key, bound_at, first_seen_at FROM fdd.binding_subject_map WHERE site_id = ?",
+        [site],
+    ).fetchall()
+    con.close()
+    assert len(rows) == len(expected_keys)
+    for sid, pk, bound_at, seen in rows:
+        assert pk == expected_keys[sid]
+        assert bound_at is not None
+        assert seen == first_seen[sid]
+
+
+def test_subject_map_rollback_restores_snapshot_keys(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables.equipment[0]["site_id"]
+    for row in tables.subject_map:
+        row["point_key"] = f"rollback:{row['external_ref_id']}"
+        row["bound_at"] = tables.synced_at
+    snap = rb_sync.snapshot_tables(tables)
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables, site)
+    con.execute("UPDATE fdd.binding_subject_map SET point_key = NULL WHERE site_id = ?", [site])
+    rb_sync.rollback_site(con, snap, site)
+    keys = con.execute(
+        "SELECT point_key FROM fdd.binding_subject_map WHERE site_id = ? AND point_key IS NOT NULL",
+        [site],
+    ).fetchall()
+    con.close()
+    assert len(keys) == len(snap.subject_map)
 
 
 def test_sv_range_twin_sensors_share_role_distinct_subject_pk(tmp_path):
@@ -374,11 +491,11 @@ def test_analytics_join_against_pilot_bindings(tmp_path):
          AND v.computation_id = b.computation_id
          AND v.subject_id = b.subject_id
         WHERE b.site_id = ?
-          AND b.computation_id = 'economizer_metrics'
+          AND b.computation_id = ?
           AND b.equipment_uri = ?
         ORDER BY b.role
         """,
-        [site, focus],
+        [site, ing.gate0_computation_id("economizer_metrics"), focus],
     ).fetchall()
     con.close()
     roles = {r[0] for r in rows}
