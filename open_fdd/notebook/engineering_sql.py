@@ -181,14 +181,17 @@ def reader_mech_cooling_oat_bins_sql() -> str:
 
 def reader_motor_weekly_runtime_sql() -> str:
     return (
-        "-- Prepared aligned motor samples with occupancy flags (SI, ms deltas).\n"
+        "-- Prepared `weekly`: per-sample on_ms from motor status (223P roles, SI ms).\n"
+        "-- UTC week_start_ms buckets; partial_week when span under six days.\n"
         "SELECT equipment_id,\n"
         "  signal,\n"
         "  motor_family,\n"
         "  week_start_ms,\n"
-        "  SUM(on_ms) / 3600000.0 AS run_hours\n"
+        "  SUM(on_ms) / 3600000.0 AS run_hours,\n"
+        "  COUNT(*) AS n_samples\n"
         "FROM weekly\n"
         "GROUP BY equipment_id, signal, motor_family, week_start_ms\n"
+        "HAVING SUM(on_ms) > 0\n"
         "ORDER BY equipment_id, week_start_ms\n"
     )
 

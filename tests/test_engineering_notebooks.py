@@ -217,6 +217,65 @@ def test_reader_pandas_ast_valid():
     validate_all_reader_pandas()
 
 
+def test_metric_readers_show_production_math():
+    from open_fdd.notebook.engineering_pandas import assert_metric_readers_not_wrappers
+
+    assert_metric_readers_not_wrappers()
+
+
+def test_metric_readers_match_oracle_on_dataset():
+    import math
+
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.engineering_pandas import evaluate_metric_hand_snippet
+    from open_fdd.notebook.metric_twins import (
+        METRIC_PRIMARY_KEY,
+        METRIC_RULE_IDS,
+        _params,
+        metric_values_close,
+    )
+    from open_fdd.parity.metric_twins import reference_metric_rule
+
+    data = dataset(equips=4, days=4, seed=7, profile="inject")
+    poll = float(data.ds.step_seconds)
+    params_by_rule = {rid: _params(rid, poll) for rid in METRIC_RULE_IDS}
+    data.prefetch(list(METRIC_RULE_IDS))
+    for rid in METRIC_RULE_IDS:
+        ev = data.evaluate(rid)
+        assert ev.status == "MATCH", f"{rid}: SQL vs oracle on inject: {ev.error!r}"
+        oracle = reference_metric_rule(
+            rid,
+            frames=data.frames,
+            history=data.history,
+            utility_interval=data.ds.utility_interval,
+            utility_monthly=data.ds.utility_monthly,
+            params=params_by_rule[rid],
+        )
+        shown = evaluate_metric_hand_snippet(
+            rid,
+            frames=data.frames,
+            history=data.history,
+            utility_interval=data.ds.utility_interval,
+            utility_monthly=data.ds.utility_monthly,
+            params=params_by_rule[rid],
+        )
+        pk = METRIC_PRIMARY_KEY[rid]
+        for eid, row in oracle.items():
+            expected = row.get(pk) if row.get(pk) is not None else row.get("pandas")
+            got = shown.get(eid)
+            if expected is None and got is None:
+                continue
+            if expected is None or got is None:
+                raise AssertionError(f"{rid} {eid}: snippet {got!r} vs oracle {expected!r}")
+            if isinstance(expected, float) and isinstance(got, float):
+                if not (math.isfinite(expected) and math.isfinite(got)):
+                    raise AssertionError(f"{rid} {eid}: non-finite snippet/oracle")
+                if not metric_values_close(got, expected):
+                    raise AssertionError(f"{rid} {eid}: snippet {got!r} vs oracle {expected!r}")
+            elif got != expected:
+                raise AssertionError(f"{rid} {eid}: snippet {got!r} vs oracle {expected!r}")
+
+
 def test_committed_notebooks_parity_verdict_in_outputs():
     from open_fdd.notebook import datafusion as dfmod
 
@@ -338,5 +397,3 @@ def test_engineering_analytics_parity_table_cases(monkeypatch):
     res_null = AnalyticResult(analytic, data, sql, pan2, [], df)
     tbl8 = ed.engineering_analytics_parity_table(res_null)
     assert ed.engineering_analytics_parity_verdict(tbl8) == "MISMATCH"
-
-

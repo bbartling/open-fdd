@@ -39,6 +39,99 @@ _FAULT_HAND: dict[str, str] = {
         "raw = (unocc & motor).astype(int)\n"
         "return confirmed_fault_output(raw, mapped)\n"
     ),
+    "FC1": (
+        "err = float(p.get('eps_dsp', p.get('duct_static_err', 29.8608)))\n"
+        "speed_err = _gl36_value(p, 'eps_vfd_spd', None, 0.13)\n"
+        "fan_hi = _gl36_value(p, 'fan_hi', None, 1.0 - speed_err)\n"
+        "speed = norm_cmd(d['supply_fan_speed_command'])\n"
+        "fan = _fan(d) > FAN_ON_MIN\n"
+        "sp_low = d['discharge_air_static_pressure'] < d['discharge_air_static_pressure_setpoint'] - err\n"
+        "raw = (\n"
+        "    d['discharge_air_static_pressure'].notna()\n"
+        "    & d['discharge_air_static_pressure_setpoint'].notna()\n"
+        "    & sp_low\n"
+        "    & fan\n"
+        "    & (speed >= fan_hi)\n"
+        ")\n"
+        "return raw.fillna(False) & _fc1_mode_stable(d, p, poll)\n"
+    ),
+}
+
+_METRIC_HAND: dict[str, str] = {
+    "AVG-ZONE-TEMP": (
+        "zt = pd.to_numeric(mapped['zone_air_temperature'], errors='coerce')\n"
+        "s = zt.dropna()\n"
+        "if s.empty:\n"
+        "    avg_zone_temp = min_zone_temp = max_zone_temp = float('nan')\n"
+        "else:\n"
+        "    avg_zone_temp = float(s.mean())\n"
+        "    min_zone_temp = float(s.min())\n"
+        "    max_zone_temp = float(s.max())\n"
+    ),
+    "FAN-RUNTIME-HOURS": (
+        "cmd = pd.to_numeric(mapped['supply_fan_command'], errors='coerce')\n"
+        "fwd_s = cmd.index.to_series().shift(-1).sub(cmd.index.to_series()).dt.total_seconds()\n"
+        "held = fwd_s.where((fwd_s > 0) & (fwd_s <= max_gap_s), 0.0).fillna(0.0)\n"
+        "covered = float(held.where(cmd.notna()).sum())\n"
+        "on = (cmd > fan_on_min).fillna(False)\n"
+        "fan_runtime_hours = float(held.where(on).sum() / 3600.0) if covered > 0 else None\n"
+    ),
+    "FAULT-ELAPSED-HOURS": (
+        "zt = pd.to_numeric(mapped['zone_air_temperature'], errors='coerce').dropna()\n"
+        "held = zt.index.to_series().shift(-1).sub(zt.index.to_series()).dt.total_seconds()\n"
+        "held = held.where((held > 0) & (held <= max_gap_s), 0.0).fillna(0.0)\n"
+        "band_fault = (zt < zone_t_lo) | (zt > zone_t_hi)\n"
+        "fault_hours = float(held.where(band_fault.fillna(False)).sum() / 3600.0)\n"
+    ),
+    "ZONE-COMFORT-PCT": (
+        "zt = pd.to_numeric(mapped['zone_air_temperature'], errors='coerce').dropna()\n"
+        "held = zt.index.to_series().shift(-1).sub(zt.index.to_series()).dt.total_seconds()\n"
+        "held = held.where((held > 0) & (held <= max_gap_s), 0.0).fillna(0.0)\n"
+        "total = float(held.sum())\n"
+        "if total <= 0:\n"
+        "    comfort_pct = None\n"
+        "else:\n"
+        "    in_band = (zt >= zone_t_lo) & (zt <= zone_t_hi)\n"
+        "    comfort_pct = 100.0 * float(held.where(in_band.fillna(False)).sum()) / total\n"
+    ),
+    "UTIL-INTERVAL": (
+        "joined = bas_kwh.merge(util_kwh, on='ts', how='inner')\n"
+        "if joined.empty:\n"
+        "    fault_hours = None\n"
+        "else:\n"
+        "    mae = float((joined['bas_kwh'] - joined['util_kwh']).abs().mean())\n"
+        "    fault_hours = 720.0 if mae > mae_threshold else 0.0\n"
+    ),
+    "UTIL-MONTHLY": (
+        "joined = util_monthly.merge(bas_monthly, on='billing_period', how='left')\n"
+        "zero_tol = float(runtime['UTIL_KWH_ZERO_TOL'])\n"
+        "faults = assessed = 0\n"
+        "for _, row in joined.iterrows():\n"
+        "    u = float(row['electric_energy'])\n"
+        "    bas = row.get('bas_kwh')\n"
+        "    if bas is None or pd.isna(bas):\n"
+        "        continue\n"
+        "    assessed += 1\n"
+        "    b = float(bas)\n"
+        "    if abs(u) <= zero_tol and abs(b) <= zero_tol:\n"
+        "        month_fault = 0\n"
+        "    elif abs(u) <= zero_tol and abs(b) > zero_tol:\n"
+        "        month_fault = 1\n"
+        "    else:\n"
+        "        denom = max(abs(u), zero_tol)\n"
+        "        month_fault = int(abs(b - u) / denom * 100.0 > pct_err)\n"
+        "    faults += month_fault\n"
+        "fault_hours = None if assessed == 0 else float(faults) * 720.0\n"
+    ),
+}
+
+_METRIC_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {
+    "AVG-ZONE-TEMP": ("avg_zone_temp", "zone_air_temperature"),
+    "FAN-RUNTIME-HOURS": ("fan_runtime_hours", "supply_fan_command", "3600"),
+    "FAULT-ELAPSED-HOURS": ("fault_hours", "zone_t_lo", "3600"),
+    "ZONE-COMFORT-PCT": ("comfort_pct", "zone_t_hi", "100.0"),
+    "UTIL-INTERVAL": ("mae", "mae_threshold", "720.0"),
+    "UTIL-MONTHLY": ("billing_period", "UTIL_KWH_ZERO_TOL", "pct_err", "720.0", "assessed"),
 }
 
 _ANALYTICS_HAND: dict[str, str] = {
@@ -198,6 +291,9 @@ def fault_reader_pandas(rule_id: str) -> str:
     from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
     from open_fdd.notebook.rules import Rule
 
+    if rule_id in METRIC_RULE_IDS:
+        return _validate_block(_METRIC_HAND[rule_id], rule_id)
+
     block, _refs = pandas_notebook_block(rule_id)
     if block:
         block = _pad_short_rule_block(block, rule_id)
@@ -217,18 +313,6 @@ def fault_reader_pandas(rule_id: str) -> str:
             if fn:
                 return _validate_block(_function_body_excerpt(fn), rule_id)
     fn = Rule(rule_id).pandas
-    if fn is None and rule_id in METRIC_RULE_IDS:
-        import open_fdd.parity.metric_twins as mt
-
-        metric_fn = {
-            "AVG-ZONE-TEMP": mt.avg_zone_temp_twin,
-            "FAN-RUNTIME-HOURS": mt.fan_runtime_hours_twin,
-            "FAULT-ELAPSED-HOURS": mt.fault_elapsed_hours_twin,
-            "ZONE-COMFORT-PCT": mt.zone_comfort_pct_twin,
-            "UTIL-INTERVAL": mt.util_interval_twin,
-            "UTIL-MONTHLY": mt.util_monthly_twin,
-        }[rule_id]
-        fn = metric_fn
     if fn is None:
         raise ValueError(f"{rule_id}: no pandas twin for engineering reader")
     excerpt = _ensure_min_lines(_function_body_excerpt(fn))
@@ -299,3 +383,111 @@ def validate_all_reader_pandas() -> None:
         fault_reader_pandas(rid)
     for name in _data.analytics_names():
         analytics_reader_pandas(name)
+
+
+def assert_metric_readers_not_wrappers() -> None:
+    from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+
+    for rid in METRIC_RULE_IDS:
+        text = fault_reader_pandas(rid)
+        assert "_reference_metric" not in text
+        assert "reference_metric_rule" not in text
+        for tok in _METRIC_REQUIRED_TOKENS[rid]:
+            assert tok in text, f"{rid} missing {tok!r}"
+
+
+def _exec_metric_snippet(rule_id: str, namespace: dict) -> None:
+    import pandas as pd
+
+    ns = {"pd": pd, **namespace}
+    code = _METRIC_HAND[rule_id]
+    exec(compile(code, f"<metric-{rule_id}>", "exec"), ns)  # noqa: S102
+    namespace.update(ns)
+
+
+def evaluate_metric_hand_snippet(
+    rule_id: str,
+    *,
+    frames,
+    history,
+    utility_interval,
+    utility_monthly,
+    params: dict | None = None,
+) -> dict[str, float | None]:
+    """Evaluate the visible metric pandas snippet (same math as engineering notebooks)."""
+    import pandas as pd
+
+    from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY
+    from open_fdd.parity.metric_twins import _bas_kwh_series, _fan_on_min, _max_gap_s, _tuning_default
+    from open_fdd.parity.packaged_sql_data import load_json
+
+    params = params or {}
+    runtime = load_json("runtime_defaults.json")
+    max_gap_s = float(params.get("max_gap_s", _max_gap_s()))
+    pk = METRIC_PRIMARY_KEY[rule_id]
+
+    if rule_id == "UTIL-INTERVAL":
+        bas_df, _ = _bas_kwh_series(history or [], max_gap_s)
+        util_rows = [
+            r
+            for r in utility_interval or []
+            if r.get("electric_energy") is not None and pd.notna(pd.to_numeric(r.get("electric_energy"), errors="coerce"))
+        ]
+        util_kwh = pd.DataFrame(
+            {
+                "ts": pd.to_datetime([r["ts"] for r in util_rows], unit="ms", utc=True),
+                "util_kwh": [float(r["electric_energy"]) for r in util_rows],
+            }
+        )
+        bas_kwh = bas_df.rename(columns={"bas_kwh": "bas_kwh"}) if not bas_df.empty else bas_df
+        mae_threshold = float(
+            params.get("util_interval_mae", _tuning_default("UTIL-INTERVAL", "util_interval_mae"))
+        )
+        ns = {
+            "bas_kwh": bas_kwh,
+            "util_kwh": util_kwh,
+            "mae_threshold": mae_threshold,
+            "runtime": runtime,
+        }
+        _exec_metric_snippet(rule_id, ns)
+        return {"__UTIL_INTERVAL__": ns.get("fault_hours")}
+
+    if rule_id == "UTIL-MONTHLY":
+        gap = max_gap_s
+        bas_df, _ = _bas_kwh_series(history or [], gap)
+        if bas_df.empty:
+            bas_monthly = pd.DataFrame(columns=["billing_period", "bas_kwh"])
+        else:
+            bas = bas_df.copy()
+            bas["billing_period"] = bas["ts"].dt.strftime("%Y-%m")
+            bas_monthly = bas.groupby("billing_period", as_index=False)["bas_kwh"].sum()
+        util_monthly = pd.DataFrame(utility_monthly or [])
+        pct_err = float(params.get("util_pct_err", _tuning_default("UTIL-MONTHLY", "util_pct_err")))
+        ns = {
+            "util_monthly": util_monthly,
+            "bas_monthly": bas_monthly,
+            "pct_err": pct_err,
+            "runtime": runtime,
+        }
+        _exec_metric_snippet(rule_id, ns)
+        return {"__UTIL_MONTHLY__": ns.get("fault_hours")}
+
+    zone_lo = float(params.get("zone_t_lo", _tuning_default("FAULT-ELAPSED-HOURS", "zone_t_lo")))
+    zone_hi = float(params.get("zone_t_hi", _tuning_default("FAULT-ELAPSED-HOURS", "zone_t_hi")))
+    if rule_id == "ZONE-COMFORT-PCT":
+        zone_lo = float(params.get("zone_t_lo", _tuning_default("ZONE-COMFORT-PCT", "zone_t_lo")))
+        zone_hi = float(params.get("zone_t_hi", _tuning_default("ZONE-COMFORT-PCT", "zone_t_hi")))
+    fan_on_min = _fan_on_min()
+    out: dict[str, float | None] = {}
+    for eid, mapped in frames.items():
+        ns = {
+            "mapped": mapped.sort_index(),
+            "max_gap_s": max_gap_s,
+            "fan_on_min": fan_on_min,
+            "zone_t_lo": zone_lo,
+            "zone_t_hi": zone_hi,
+            "runtime": runtime,
+        }
+        _exec_metric_snippet(rule_id, ns)
+        out[eid] = ns.get(pk)
+    return out

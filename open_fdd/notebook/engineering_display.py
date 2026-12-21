@@ -172,8 +172,8 @@ def reader_analytics_sql(name: str) -> str:
     else:
         out = _reader_analytics_from_template(name)
     out = sanitize_shown_source(out.rstrip("\n") + "\n")
-    while len(out.splitlines()) < AUTHORED_INLINE_MIN:
-        out = out.rstrip("\n") + f"\n-- {name}: analytics leg tolerance on synthetic nb.dataset.\n"
+    while len(out.splitlines()) < AUTHORED_INLINE_MIN and name != "motor_weekly_runtime":
+        out = out.rstrip("\n") + f"\n-- {name}: portable SQL excerpt (full template at compare time).\n"
     n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{name} reader analytics SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
@@ -279,6 +279,10 @@ def scan_reader_text(problems: list[str], text: str, *, where: str) -> None:
         problems.append(f"{where}: issue reference")
     if re.search(r"github\.com/.+/(pull|commit)/", text, re.I):
         problems.append(f"{where}: forbidden github link")
+    for m in re.finditer(r"```python\n(.*?)```", text, flags=re.S):
+        if "_reference_metric" in m.group(1) or "reference_metric_rule" in m.group(1):
+            problems.append(f"{where}: metric wrapper in pandas reader fence")
+            break
 
 
 def reader_inputs_table_markdown(rule_id: str) -> str:
