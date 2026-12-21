@@ -11,6 +11,8 @@ Canonical **shared database schema** for RDF-derived bindings on the `release/5.
 
 `contract_version` in JSON must match the `contract_version:` comment in the SQL header.
 
+**Computation ids** (`gate0_schema.json` → `computation_ids`): analytics SQL file stems map to Gate 0 `computation_id` strings. Example: `economizer_metrics` in `sql/analytics/economizer_metrics.sql` and `sql/analytics/roles.json` uses `gate0_computation_id` **`economizer_metrics`** (Python: `ingest.gate0_computation_id("economizer_metrics")`). #2141 must import this mapping from `gate0_schema.json`, not redefine it.
+
 ## Apply schema (DuckDB or Postgres)
 
 ```python

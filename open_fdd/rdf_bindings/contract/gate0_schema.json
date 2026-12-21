@@ -8,6 +8,14 @@
     "subject_id_prefix": "subj:",
     "equipment_id_prefix": "equip:"
   },
+  "computation_ids": {
+    "economizer_metrics": {
+      "gate0_computation_id": "economizer_metrics",
+      "analytics_sql_stem": "economizer_metrics",
+      "analytics_roles_manifest": "sql/analytics/roles.json",
+      "_consumers": "#2138 pilot manifest, #2141 analytics RDF joins"
+    }
+  },
   "namespaces": {
     "ofdd": "https://open-fdd.org/ns/5.2#",
     "ofdd-shape": "https://open-fdd.org/shapes/5.2#"

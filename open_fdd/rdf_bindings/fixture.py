@@ -6,6 +6,7 @@ from pathlib import Path
 from open_fdd.rdf_bindings.ingest import (
     GATE0_SCHEMA,
     PORTABLE_DDL,
+    gate0_computation_id,
     load_gate0_schema,
     run_pilot_ingest,
 )

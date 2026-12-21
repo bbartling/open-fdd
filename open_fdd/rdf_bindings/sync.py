@@ -54,19 +54,72 @@ def apply_portable_ddl_migrate(con) -> None:
     apply_portable_ddl(con)
 
 
-def _delete_site_rows(con, site_id: str) -> None:
-    for table in _RDF_SITE_TABLES:
+_SUBJECT_MAP_COLS = (
+    "site_id",
+    "subject_id",
+    "external_ref_id",
+    "point_key",
+    "point_uri",
+    "first_seen_at",
+    "bound_at",
+)
+
+
+def _delete_site_rows(con, site_id: str, *, include_subject_map: bool = True) -> None:
+    tables = (
+        _RDF_SITE_TABLES
+        if include_subject_map
+        else tuple(t for t in _RDF_SITE_TABLES if t != "fdd.binding_subject_map")
+    )
+    for table in tables:
         con.execute(f"DELETE FROM {table} WHERE site_id = ?", [site_id])
+
+
+def _existing_subject_map(con, site_id: str) -> dict[str, dict[str, Any]]:
+    rows = con.execute(
+        "SELECT site_id, subject_id, external_ref_id, point_key, point_uri, first_seen_at, bound_at "
+        "FROM fdd.binding_subject_map WHERE site_id = ?",
+        [site_id],
+    ).fetchall()
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        data = dict(zip(_SUBJECT_MAP_COLS, row))
+        out[str(data["subject_id"])] = data
+    return out
+
+
+def merge_subject_map_rows(
+    existing_by_subject: dict[str, dict[str, Any]], incoming: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Preserve ``first_seen_at`` and resolved ``point_key`` / ``bound_at`` on unchanged identities."""
+    merged: list[dict[str, Any]] = []
+    for row in incoming:
+        old = existing_by_subject.get(row["subject_id"])
+        if not old:
+            merged.append(dict(row))
+            continue
+        out = dict(row)
+        out["first_seen_at"] = old["first_seen_at"]
+        if out.get("point_key") is None and old.get("point_key") is not None:
+            out["point_key"] = old["point_key"]
+        if out.get("bound_at") is None and old.get("bound_at") is not None:
+            out["bound_at"] = old["bound_at"]
+        merged.append(out)
+    return merged
 
 
 def atomic_sync_site(con, tables: IngestTables, site_id: str) -> None:
     """Replace all ``fdd.rdf_*`` rows for ``site_id`` in one transaction."""
     con.execute("BEGIN TRANSACTION")
     try:
-        _delete_site_rows(con, site_id)
+        existing_subjects = _existing_subject_map(con, site_id)
+        _delete_site_rows(con, site_id, include_subject_map=False)
         _insert_rows(con, "fdd.rdf_equipment", [r for r in tables.equipment if r["site_id"] == site_id])
         _insert_rows(con, "fdd.rdf_point_bindings", [r for r in tables.point_bindings if r["site_id"] == site_id])
-        _insert_rows(con, "fdd.binding_subject_map", [r for r in tables.subject_map if r["site_id"] == site_id])
+        incoming_map = [r for r in tables.subject_map if r["site_id"] == site_id]
+        merged_map = merge_subject_map_rows(existing_subjects, incoming_map)
+        con.execute("DELETE FROM fdd.binding_subject_map WHERE site_id = ?", [site_id])
+        _insert_rows(con, "fdd.binding_subject_map", merged_map)
         _insert_rows(con, "fdd.rdf_topology_edges", [r for r in tables.topology_edges if r["site_id"] == site_id])
         _insert_rows(con, "fdd.rdf_design_params", [r for r in tables.design_params if r["site_id"] == site_id])
         _insert_rows(

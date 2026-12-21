@@ -694,14 +694,24 @@ def eligible_bindings_for_rule(
     tables: IngestTables, computation_id: str, *, site_id: str | None = None
 ) -> list[dict[str, Any]]:
     eligible = {
-        (row["site_id"], row["equipment_uri"])
+        (row["site_id"], row["equipment_uri"], row["computation_id"], row["subject_id"])
         for row in tables.validation_status
-        if row["computation_id"] == computation_id and row["conforms"]
+        if row["computation_id"] == computation_id
+        and row["conforms"]
         and (site_id is None or row["site_id"] == site_id)
     }
     out = []
     for row in tables.point_bindings:
-        key = (row["site_id"], row["equipment_uri"])
+        key = (row["site_id"], row["equipment_uri"], row["computation_id"], row["subject_id"])
         if row["computation_id"] == computation_id and key in eligible and row["external_ref_id"]:
             out.append(row)
     return out
+
+
+def gate0_computation_id(analytics_sql_stem: str) -> str:
+    """Shared Gate 0 computation id for an analytics SQL stem (#2141 / #2138)."""
+    mapping = load_gate0_schema().get("computation_ids") or {}
+    entry = mapping.get(analytics_sql_stem)
+    if not entry:
+        raise KeyError(analytics_sql_stem)
+    return str(entry["gate0_computation_id"])
