@@ -5,7 +5,7 @@ on:
   pull_request:
     paths:
       - "open_fdd/rdf_analytics/**"
-      - "open_fdd/gate0_rdf/**"
+      - "open_fdd/rdf_bindings/**"
       - "sql/rdf_analytics/**"
       - "tests/rdf_analytics/**"
       - "scripts/check_rdf_analytics_pilot_sql.py"
@@ -15,7 +15,7 @@ on:
       - "release/5.2.0"
     paths:
       - "open_fdd/rdf_analytics/**"
-      - "open_fdd/gate0_rdf/**"
+      - "open_fdd/rdf_bindings/**"
       - "sql/rdf_analytics/**"
       - "tests/rdf_analytics/**"
       - "scripts/check_rdf_analytics_pilot_sql.py"

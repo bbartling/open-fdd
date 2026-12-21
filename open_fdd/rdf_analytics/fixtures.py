@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import Any, Iterable, Sequence
 
 from open_fdd.analytics.sql_anomaly import create_core, load_core, normalize_engine
-from open_fdd.gate0_rdf import EQUIPMENT_SUBJECT_SENTINEL, apply_portable_ddl
+from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
+from open_fdd.rdf_analytics.gate0_ddl import apply_portable_ddl
 
 # Synthetic conformance site (generic URIs only; no deployment-specific identifiers).
 SITE = "urn:open-fdd.org:conformance:site/synth-alpha"

@@ -1,9 +1,0 @@
-{
-  "bindings_branch": "cursor/rdf-bindings-2016-7598",
-  "contract_version": "5.2.0-gate0.2",
-  "sha256": {
-    "gate0_schema.json": "71ca7e0a36bdcef70d7c2139e7939d730a188f50661c9a46df7e955328a88f64",
-    "rdf_tables_portable.sql": "cc7a366624e32a357e0860dfc422ab6bba374d2f129fc44dce2cda15b2abeb56"
-  },
-  "_doc": "Pins vendored open_fdd/gate0_rdf/contract/* to #2138 until ingest imports that package directly post-merge."
-}

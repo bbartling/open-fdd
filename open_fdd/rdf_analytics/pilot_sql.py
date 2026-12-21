@@ -24,9 +24,9 @@ expand_template = _RENDER.expand_template
 
 
 def gate0_economizer_computation_id() -> str:
-    from open_fdd.rdf_analytics.contract.loader import load_analytics_metadata
+    from open_fdd.rdf_bindings.ingest import gate0_computation_id
 
-    return load_analytics_metadata()["analytics"]["economizer_metrics"]["computation_id"]
+    return gate0_computation_id("economizer_metrics")
 
 
 def _template(name: str) -> str:

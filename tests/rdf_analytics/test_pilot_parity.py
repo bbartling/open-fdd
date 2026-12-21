@@ -61,7 +61,7 @@ def engine_conn(request):
 
 
 def test_gate0_validation_status_pk_matches_shared_contract():
-    from open_fdd.gate0_rdf import load_gate0_schema
+    from open_fdd.rdf_bindings.ingest import load_gate0_schema
 
     schema = load_gate0_schema()
     assert schema["tables"]["fdd.rdf_validation_status"]["primary_key"] == [

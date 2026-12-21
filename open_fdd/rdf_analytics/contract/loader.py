@@ -36,11 +36,16 @@ def validate_metadata_document(doc: dict[str, Any] | None = None) -> list[str]:
         for field in ("computation_id", "base_sql"):
             if not row.get(field):
                 errors.append(f"{key}: missing {field}")
-        if key == "economizer_metrics":
-            if row.get("computation_id") != "economizer_metrics":
-                errors.append("economizer_metrics: computation_id must be economizer_metrics (Gate 0 producer)")
-            if row.get("catalog_rule_id") != "ECONOMIZER-METRICS":
-                errors.append("economizer_metrics: catalog_rule_id must be ECONOMIZER-METRICS")
+        try:
+            from open_fdd.rdf_bindings.ingest import gate0_computation_id
+        except ImportError:
+            gate0_computation_id = None  # type: ignore[misc, assignment]
+        if gate0_computation_id is not None and key in ("economizer_metrics",):
+            expected = gate0_computation_id(key)
+            if row.get("computation_id") != expected:
+                errors.append(f"{key}: computation_id must match gate0_schema ({expected!r})")
+        if key == "economizer_metrics" and row.get("catalog_rule_id") != "ECONOMIZER-METRICS":
+            errors.append("economizer_metrics: catalog_rule_id must be ECONOMIZER-METRICS")
         for pref in row.get("design_params") or []:
             pname = pref.get("param_name")
             if pname and pname not in catalog:

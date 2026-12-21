@@ -2,12 +2,26 @@
 from __future__ import annotations
 
 import copy
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 from open_fdd.analytics.sql_anomaly import create_core, load_core
-from open_fdd.gate0_rdf import apply_portable_ddl
-from open_fdd.gate0_rdf.duckdb_insert import insert_rows
-from open_fdd.rdf_analytics.pilot_sql import gate0_economizer_computation_id
+
+from open_fdd.rdf_bindings.ingest import apply_portable_ddl
+from open_fdd.rdf_bindings.subject import derive_equipment_id
+
+
+def insert_rows(conn, table: str, rows: Iterable[Mapping[str, Any]]) -> None:
+    batch = list(rows)
+    if not batch:
+        return
+    cols = list(batch[0].keys())
+    placeholders = ", ".join("?" for _ in cols)
+    col_sql = ", ".join(cols)
+    for row in batch:
+        conn.execute(
+            f"INSERT INTO {table} ({col_sql}) VALUES ({placeholders})",
+            [row[c] for c in cols],
+        )
 
 T0 = 1_700_000_000_000
 STEP = 300_000
@@ -24,6 +38,18 @@ def resolve_historian_point_key(
             if pk:
                 return str(pk)
     return external_ref_id
+
+
+def _ensure_binding_unit_evidence(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        if item.get("point_uri") and "unit_evidence_valid" not in item:
+            item["unit_evidence_valid"] = True
+        if not item.get("point_uri") and "unit_evidence_valid" not in item:
+            item["unit_evidence_valid"] = False
+        out.append(item)
+    return out
 
 
 def enrich_snapshot_with_mapped_fan_key(snap: dict) -> dict:
@@ -52,10 +78,10 @@ def enrich_snapshot_with_mapped_fan_key(snap: dict) -> dict:
 
 
 def add_site2_shared_uri(snap: dict) -> tuple[str, str]:
-    """Second site: same equipment_uri, distinct equipment_id and NOT_ASSESSED validation."""
+    """Second site: same equipment_uri, distinct site-scoped equipment_id."""
     site2 = "urn:ofdd-spike:site2"
     base_uri = snap["equipment"]["equipment_uri"]
-    eq2 = "urn:ofdd-spike:hist-equipment-id-site2"
+    eq2 = derive_equipment_id(site2, base_uri)
     equip2 = {**snap["equipment"], "site_id": site2, "equipment_uri": base_uri, "equipment_id": eq2}
     snap.setdefault("extra_equipment", []).append(equip2)
     val2 = {
@@ -71,13 +97,18 @@ def add_site2_shared_uri(snap: dict) -> tuple[str, str]:
 
 def materialize_gate02_duckdb(conn, snap: dict) -> None:
     create_core(conn, "duckdb")
-    apply_portable_ddl(conn, engine="duckdb")
+    apply_portable_ddl(conn)
     insert_rows(conn, "fdd.rdf_equipment", [snap["equipment"]])
     for row in snap.get("extra_equipment") or []:
         insert_rows(conn, "fdd.rdf_equipment", [row])
-    insert_rows(conn, "fdd.rdf_point_bindings", snap["economizer_bindings"])
+    econ_rows = _ensure_binding_unit_evidence(list(snap["economizer_bindings"]))
+    insert_rows(conn, "fdd.rdf_point_bindings", econ_rows)
     if snap.get("sv_range_bindings"):
-        insert_rows(conn, "fdd.rdf_point_bindings", snap["sv_range_bindings"])
+        insert_rows(
+            conn,
+            "fdd.rdf_point_bindings",
+            _ensure_binding_unit_evidence(list(snap["sv_range_bindings"])),
+        )
     if snap.get("subject_map"):
         insert_rows(conn, "fdd.binding_subject_map", snap["subject_map"])
     if snap.get("design_params"):

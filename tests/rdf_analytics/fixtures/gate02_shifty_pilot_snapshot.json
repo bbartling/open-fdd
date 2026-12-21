@@ -4,11 +4,11 @@
   "equipment": {
     "site_id": "urn:ofdd-spike:site1",
     "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
-    "equipment_id": "urn:ofdd-spike:ahu-fc3-full",
+    "equipment_id": "equip:9eed9f3cdee43ddb2a31d74141f5c10d",
     "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
     "label": "AHU FC3 full",
-    "model_hash": "bdd29b367ee7c82d84718a28a819f459063900c055fe395c80c7c679b4256629",
-    "synced_at": "2026-12-20 23:47:48.760805+00:00"
+    "model_hash": "ed24292e5fec284481ca2d11c3bfd97d235930ca942538b6d1323d172679ff83",
+    "synced_at": "2026-12-21T21:55:59.675417+00:00"
   },
   "validation_economizer": {
     "site_id": "urn:ofdd-spike:site1",
@@ -22,74 +22,10 @@
     "reason_code": null,
     "missing_roles": "[]",
     "diagnostic_detail": "sync_engine=shifty_result_database",
-    "model_hash": "bdd29b367ee7c82d84718a28a819f459063900c055fe395c80c7c679b4256629",
-    "validated_at": "2026-12-20 23:47:48.760805+00:00"
+    "model_hash": "ed24292e5fec284481ca2d11c3bfd97d235930ca942538b6d1323d172679ff83",
+    "validated_at": "2026-12-21T21:55:59.675417+00:00"
   },
   "economizer_bindings": [
-    {
-      "site_id": "urn:ofdd-spike:site1",
-      "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
-      "computation_id": "economizer_metrics",
-      "role": "supply_fan_operating_status",
-      "subject_id": "",
-      "is_required": true,
-      "point_uri": null,
-      "external_ref_id": null,
-      "binding_scope": "unbound",
-      "source_unit_uri": null,
-      "target_si_unit": "boolean",
-      "si_scale": 1.0,
-      "si_offset": 0.0,
-      "value_count": 0
-    },
-    {
-      "site_id": "urn:ofdd-spike:site1",
-      "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
-      "computation_id": "economizer_metrics",
-      "role": "supply_fan_command",
-      "subject_id": "",
-      "is_required": true,
-      "point_uri": "urn:ofdd-spike:pt-sf-cmd",
-      "external_ref_id": "ts-sf-cmd",
-      "binding_scope": "own",
-      "source_unit_uri": null,
-      "target_si_unit": "boolean",
-      "si_scale": 1.0,
-      "si_offset": 0.0,
-      "value_count": 1
-    },
-    {
-      "site_id": "urn:ofdd-spike:site1",
-      "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
-      "computation_id": "economizer_metrics",
-      "role": "outdoor_air_intake_temperature",
-      "subject_id": "",
-      "is_required": true,
-      "point_uri": "urn:ofdd-spike:pt-oat-a",
-      "external_ref_id": "ts-oat-a",
-      "binding_scope": "own",
-      "source_unit_uri": null,
-      "target_si_unit": "DEG_C",
-      "si_scale": 1.0,
-      "si_offset": 0.0,
-      "value_count": 1
-    },
-    {
-      "site_id": "urn:ofdd-spike:site1",
-      "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
-      "computation_id": "economizer_metrics",
-      "role": "weather_service_air_temperature",
-      "subject_id": "",
-      "is_required": true,
-      "point_uri": null,
-      "external_ref_id": null,
-      "binding_scope": "unbound",
-      "source_unit_uri": null,
-      "target_si_unit": "DEG_C",
-      "si_scale": 1.0,
-      "si_offset": 0.0,
-      "value_count": 0
-    },
     {
       "site_id": "urn:ofdd-spike:site1",
       "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
@@ -100,11 +36,12 @@
       "point_uri": "urn:ofdd-spike:pt-rat",
       "external_ref_id": "ts-rat",
       "binding_scope": "own",
-      "source_unit_uri": null,
+      "source_unit_uri": "http://qudt.org/vocab/unit/DEG_C",
       "target_si_unit": "DEG_C",
       "si_scale": 1.0,
       "si_offset": 0.0,
-      "value_count": 1
+      "value_count": 1,
+      "unit_evidence_valid": true
     },
     {
       "site_id": "urn:ofdd-spike:site1",
@@ -116,11 +53,12 @@
       "point_uri": "urn:ofdd-spike:pt-mat",
       "external_ref_id": "ts-mat",
       "binding_scope": "own",
-      "source_unit_uri": null,
+      "source_unit_uri": "http://qudt.org/vocab/unit/DEG_C",
       "target_si_unit": "DEG_C",
       "si_scale": 1.0,
       "si_offset": 0.0,
-      "value_count": 1
+      "value_count": 1,
+      "unit_evidence_valid": true
     },
     {
       "site_id": "urn:ofdd-spike:site1",
@@ -132,14 +70,66 @@
       "point_uri": "urn:ofdd-spike:pt-damper-econ",
       "external_ref_id": "ts-damper-econ",
       "binding_scope": "own",
-      "source_unit_uri": null,
+      "source_unit_uri": "http://qudt.org/vocab/unit/PERCENT",
       "target_si_unit": "PERCENT",
       "si_scale": 1.0,
       "si_offset": 0.0,
-      "value_count": 1
+      "value_count": 1,
+      "unit_evidence_valid": true
+    },
+    {
+      "site_id": "urn:ofdd-spike:site1",
+      "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
+      "computation_id": "economizer_metrics",
+      "role": "supply_fan_command",
+      "subject_id": "",
+      "is_required": false,
+      "point_uri": "urn:ofdd-spike:pt-sf-cmd",
+      "external_ref_id": "ts-sf-cmd",
+      "binding_scope": "own",
+      "source_unit_uri": null,
+      "target_si_unit": "boolean",
+      "si_scale": 1.0,
+      "si_offset": 0.0,
+      "value_count": 1,
+      "unit_evidence_valid": true
+    },
+    {
+      "site_id": "urn:ofdd-spike:site1",
+      "equipment_uri": "urn:ofdd-spike:ahu-fc3-full",
+      "computation_id": "economizer_metrics",
+      "role": "outdoor_air_intake_temperature",
+      "subject_id": "",
+      "is_required": false,
+      "point_uri": "urn:ofdd-spike:pt-oat-a",
+      "external_ref_id": "ts-oat-a",
+      "binding_scope": "own",
+      "source_unit_uri": "http://qudt.org/vocab/unit/DEG_C",
+      "target_si_unit": "DEG_C",
+      "si_scale": 1.0,
+      "si_offset": 0.0,
+      "value_count": 1,
+      "unit_evidence_valid": true
     }
   ],
   "sv_range_bindings": [
+    {
+      "site_id": "urn:ofdd-spike:site1",
+      "equipment_uri": "urn:ofdd-spike:ahu-sv-solo",
+      "computation_id": "SV-RANGE",
+      "role": "discharge_air_temperature",
+      "subject_id": "subj:1fc2ced897a9a49483df1a25bb1053c2",
+      "is_required": true,
+      "point_uri": "urn:ofdd-spike:pt-dat-solo",
+      "external_ref_id": "ts-dat-solo",
+      "binding_scope": "own",
+      "source_unit_uri": "http://qudt.org/vocab/unit/DEG_C",
+      "target_si_unit": "DEG_C",
+      "si_scale": 1.0,
+      "si_offset": 0.0,
+      "value_count": 1,
+      "unit_evidence_valid": true
+    },
     {
       "site_id": "urn:ofdd-spike:site1",
       "equipment_uri": "urn:ofdd-spike:ahu-sv-twin",
@@ -154,7 +144,8 @@
       "target_si_unit": "DEG_C",
       "si_scale": 1.0,
       "si_offset": 0.0,
-      "value_count": 1
+      "value_count": 1,
+      "unit_evidence_valid": true
     },
     {
       "site_id": "urn:ofdd-spike:site1",
@@ -170,7 +161,8 @@
       "target_si_unit": "DEG_C",
       "si_scale": 1.0,
       "si_offset": 0.0,
-      "value_count": 1
+      "value_count": 1,
+      "unit_evidence_valid": true
     }
   ],
   "subject_map": [
@@ -180,7 +172,7 @@
       "external_ref_id": "ts-dsp-collision-east",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dsp-collision-east",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -189,7 +181,7 @@
       "external_ref_id": "ts-dsp-collision-west",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dsp-collision-west",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -198,7 +190,7 @@
       "external_ref_id": "ts-dsp-full",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dsp-full",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -207,7 +199,7 @@
       "external_ref_id": "ts-dsp-sp-full",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dsp-sp-full",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -216,7 +208,7 @@
       "external_ref_id": "ts-vfd-full",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-vfd-full",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -225,7 +217,7 @@
       "external_ref_id": "ts-dsp-sp-miss",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dsp-sp-miss",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -234,7 +226,7 @@
       "external_ref_id": "ts-vfd-miss",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-vfd-miss",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -243,7 +235,7 @@
       "external_ref_id": "ts-mat-dup",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-mat-dup",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -252,7 +244,7 @@
       "external_ref_id": "ts-rat-dup",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-rat-dup",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -261,7 +253,7 @@
       "external_ref_id": "ts-sf-cmd-dup",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-sf-cmd-dup",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -270,7 +262,7 @@
       "external_ref_id": "ts-mat",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-mat",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -279,7 +271,7 @@
       "external_ref_id": "ts-oat-a",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-oat-a",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -288,7 +280,7 @@
       "external_ref_id": "ts-rat",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-rat",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -297,7 +289,7 @@
       "external_ref_id": "ts-sf-cmd",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-sf-cmd",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -306,7 +298,7 @@
       "external_ref_id": "ts-bad-unit",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dat-bad-unit",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -315,7 +307,7 @@
       "external_ref_id": "ts-zone-t",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-zone-t",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -324,7 +316,7 @@
       "external_ref_id": "ts-chw-supply",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-chw-supply",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -333,7 +325,16 @@
       "external_ref_id": "ts-chw-return",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-chw-return",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
+      "bound_at": null
+    },
+    {
+      "site_id": "urn:ofdd-spike:site1",
+      "subject_id": "subj:1fc2ced897a9a49483df1a25bb1053c2",
+      "external_ref_id": "ts-dat-solo",
+      "point_key": null,
+      "point_uri": "urn:ofdd-spike:pt-dat-solo",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -342,7 +343,7 @@
       "external_ref_id": "ts-dat-north",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dat-north",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -351,7 +352,7 @@
       "external_ref_id": "ts-dat-south",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-dat-south",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     },
     {
@@ -360,7 +361,7 @@
       "external_ref_id": "ts-damper-econ",
       "point_key": null,
       "point_uri": "urn:ofdd-spike:pt-damper-econ",
-      "first_seen_at": "2026-12-20 23:47:48.760805+00:00",
+      "first_seen_at": "2026-12-21T21:55:59.675417+00:00",
       "bound_at": null
     }
   ],

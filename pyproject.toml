@@ -203,7 +203,6 @@ include = ["open_fdd*"]
     "examples/**/*.md",
     "examples/**/*.json",
 ]
-"open_fdd.gate0_rdf" = ["contract/*.json", "contract/*.sql", "README.md"]
 "open_fdd.rdf_analytics" = ["contract/*.json"]
 
 [tool.pytest.ini_options]
