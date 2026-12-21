@@ -14,6 +14,7 @@ remote access (Normal Online) and config backups. Open-FDD adds a UI and hooks. 
 | `analytics` hook | `nf-app/hooks/analytics.js`, on request (`args.tool`) | NF Node runtime; read-only. Runs `sql/analytics/*.sql` in-process (`hooks/lib/sql-analytics.js`). Pandas twins are `open_fdd/analytics/sql_*.py`. CLI `open-fdd-nf analyze` |
 | Rule math | `sql/fdd/` (Postgres SQL + named fragments) to `sql/fdd/generated/pack-*.json` (copied to `nf-app/rules/`) | built by `scripts/nf/build_*.py` |
 | PyPI parity engines | `open_fdd/parity/` (pandas oracle, `DataFusionAdapter`, dialect helpers) | Python 3; optional `open-fdd[datafusion]` (#1835) |
+| PyPI DataFusion runtime | `open_fdd/runtime/datafusion/` (`DataFusionFddRuntime`, `open-fdd-datafusion`) | Same pack + shims as parity; not an NF hook engine (#1835) |
 | Manifest | `nf-app/app.json` (application, file map, hooks) | read by `nf_app_sync.py` / the NF MCP |
 
 The UI and the `fdd` hook share code: the hook loads `static/model.js`, `fdd.js`, `units.js` and the catalog, so they
