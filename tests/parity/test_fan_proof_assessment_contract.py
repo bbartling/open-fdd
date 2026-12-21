@@ -232,23 +232,57 @@ def test_nf_result_value_consumer_round_trip():
     node = shutil.which("node")
     if not node:
         pytest.skip("node required")
-    hook_path = ROOT / "nf-app" / "hooks" / "fdd.js"
     proc = subprocess.run(
-        [node, "-e", f"""
-const {{ createRequire }} = require('module');
-const hook = createRequire({json.dumps(str(hook_path))})();
-const pack = {{ output_columns: ['equipment_id', 'fault_hours', 'fault_pct', 'covered_hours', 'active_hours'] }};
-const off = hook.resultValue(pack, {{ fault_hours: null, fault_pct: null, covered_hours: 24, active_hours: 0 }});
-const bad = hook.resultValue(pack, {{ fault_hours: 0, fault_pct: 0, covered_hours: 24, active_hours: 24 }});
-console.log(JSON.stringify({{ off: off.status, bad: bad.status }}));
+        [node, "-e", r"""
+const hook = require('./nf-app/hooks/fdd.js');
+const pack = { output_columns: ['equipment_id', 'fault_hours', 'fault_pct', 'covered_hours', 'active_hours'] };
+const off = hook.resultValue(pack, { fault_hours: null, fault_pct: null, covered_hours: 24, active_hours: 0 });
+const bad = hook.resultValue(pack, { fault_hours: 0, fault_pct: 0, covered_hours: 24, active_hours: 24 });
+console.log(JSON.stringify({ off: off.status, bad: bad.status }));
 """],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
-    if proc.returncode != 0:
-        pytest.skip(f"fdd hook load failed: {proc.stderr[:500]}")
+    assert proc.returncode == 0, proc.stderr
     data = json.loads(proc.stdout.strip().splitlines()[-1])
     assert data["off"] == "not-assessed"
     assert data["bad"] == "ok"
+
+
+_CONTRADICTORY_OFF_FIELDS = (
+    ("assessment", "assessed"),
+    ("fault_pct", 0.0),
+    ("active_hours", -1.0),
+    ("active_hours", float("nan")),
+)
+
+
+@pytest.mark.parametrize("rule_id", RULES)
+@pytest.mark.parametrize("field,value", _CONTRADICTORY_OFF_FIELDS)
+def test_skipped_equipment_off_rejects_contradictory_sql_fields(rule_id, field, value):
+    """One bad column at a time; fault_hours stay NULL so hours checks cannot mask proof failures."""
+    ds = _base_ds(1.0)
+    ref = reference(ds, [rule_id])
+    eid = ds.equipment[0]["equipment_id"]
+    assert ref[rule_id][eid]["status"] == "SKIPPED_EQUIPMENT_OFF"
+
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        base = dict(ad.run([rule_id])[rule_id][0])
+    finally:
+        ad.close()
+    base["fault_hours"] = None
+    base["fault_pct"] = None
+    base["active_hours"] = 0.0
+    base.pop("assessment", None)
+
+    mutated = dict(base)
+    mutated[field] = value
+    policy = Policy.default("basic", stress=True)
+    expected = expected_identities_from_dataset(ds)
+    v = compare({rule_id: [mutated]}, ref, policy, expected_identities=expected)
+    assert not v.ok, (field, value, v.proof_mismatches)
+    assert v.proof_mismatches

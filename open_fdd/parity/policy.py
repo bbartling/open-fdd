@@ -799,12 +799,28 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     proof_mismatches.append(f"{rule}/{equip}: SQL {row.get('assessment')}, pandas assessed")
                     continue
             if ref_status == "SKIPPED_EQUIPMENT_OFF":
-                # #2123/#2124: never treat a confirmed-off fan as a measured zero or nonzero active time.
+                # #2123/#2124: never treat a confirmed-off fan as assessed, a measured %, or active time.
                 if row is None:
                     per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL returned no row")
                     continue
+                if row.get("assessment") == "assessed":
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL assessment {row.get('assessment')}")
+                    continue
+                if row.get("fault_pct") is not None:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL fault_pct {row.get('fault_pct')}")
+                    continue
                 active_h = row.get("active_hours")
+                active_why = _hours_problem(active_h)
+                if active_why and active_h is not None:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL active_hours {active_why}")
+                    continue
                 if active_h is not None and float(active_h) > policy.abs_tol_h:
                     per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
                     proof_mismatches.append(
