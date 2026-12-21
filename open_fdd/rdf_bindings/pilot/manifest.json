@@ -47,7 +47,7 @@
       "catalog_rule_id": "SV-RANGE",
       "subject_grain": "sensor",
       "sensor_roles": ["discharge_air_temperature"],
-      "sensor_scope_local_ids": ["ahu-sv-twin"]
+      "sensor_scope_local_ids": ["ahu-sv-twin", "ahu-sv-solo"]
     },
     {
       "computation_id": "economizer_metrics",

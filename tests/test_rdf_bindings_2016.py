@@ -748,6 +748,131 @@ def test_rollback_failed_transaction_preserves_live_site(tmp_path):
     assert still == len(tables.subject_map)
 
 
+def test_sv_range_singleton_requires_shape_conformance(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    solo = sm.equip_focus_iri("ahu-sv-solo")
+    status = next(
+        r
+        for r in tables.validation_status
+        if r["equipment_uri"] == solo and r["computation_id"] == "SV-RANGE"
+    )
+    assert status["conforms"] is False
+    assert status["reason_code"] == rc.MISSING_RUN_PROOF
+    eligible = ing.eligible_bindings_for_rule(tables, "SV-RANGE")
+    assert not [r for r in eligible if r["equipment_uri"] == solo]
+
+
+def test_economizer_excludes_invalid_oat_alternative_when_web_satisfies_group(tmp_path):
+    snippet = """
+local:ahu-econ-dual-oat a phIoT:equip ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+local:pt-econ-bas-bad a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:outside, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-oat ;
+    local:ofddRole "outdoor_air_intake_temperature" ;
+    qudt:hasUnit <http://qudt.org/vocab/unit/NOT_A_REAL_UNIT> ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-bas-bad" ] .
+local:pt-econ-wx-good a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phScience:temp, phIoT:weather, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-oat ;
+    local:ofddRole "weather_service_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-wx-good" ] .
+local:pt-econ-mat-dual a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-oat ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-mat-dual" ] .
+local:pt-econ-rat-dual a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-oat ;
+    local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-rat-dual" ] .
+local:pt-econ-sf-dual a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-oat ;
+    local:ofddRole "supply_fan_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-sf-dual" ] .
+local:pt-econ-dpr-dual a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-dual-oat ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-dpr-dual" ] .
+"""
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    tables = _pilot_ingest_with_model_extension(tmp_path, base + snippet)
+    focus = sm.equip_focus_iri("ahu-econ-dual-oat")
+    status = _economizer_validation(tables, "ahu-econ-dual-oat")
+    assert status["conforms"] is True
+    eligible = ing.eligible_bindings_for_rule(tables, "economizer_metrics")
+    oat_rows = [r for r in eligible if r["equipment_uri"] == focus and r["role"] in (
+        "outdoor_air_intake_temperature",
+        "weather_service_air_temperature",
+    )]
+    assert len(oat_rows) == 1
+    assert oat_rows[0]["role"] == "weather_service_air_temperature"
+
+
+def test_economizer_required_role_unit_failure_reason_preserved(tmp_path):
+    snippet = """
+local:ahu-econ-rat-no-unit a phIoT:equip ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+local:pt-econ-rat-nounit a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-rat-no-unit ;
+    local:ofddRole "return_air_temperature" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-rat-nounit" ] .
+local:pt-econ-mat-nu a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-rat-no-unit ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-mat-nu" ] .
+local:pt-econ-oat-nu a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:outside, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-rat-no-unit ;
+    local:ofddRole "outdoor_air_intake_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-oat-nu" ] .
+local:pt-econ-sf-nu a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-rat-no-unit ;
+    local:ofddRole "supply_fan_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-sf-nu" ] .
+local:pt-econ-dpr-nu a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-rat-no-unit ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-dpr-nu" ] .
+"""
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    tables = _pilot_ingest_with_model_extension(tmp_path, base + snippet)
+    status = _economizer_validation(tables, "ahu-econ-rat-no-unit")
+    assert status["conforms"] is False
+    assert status["reason_code"] == rc.UNIT_MISSING_OR_INVALID
+    assert "return_air_temperature" in json.loads(status["missing_roles"])
+
+
 def test_sv_range_twin_sensors_share_role_distinct_subject_pk(tmp_path):
     duckdb = pytest.importorskip("duckdb")
     tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)

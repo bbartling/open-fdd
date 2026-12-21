@@ -45,6 +45,19 @@ local:ahu-sv-twin a phIoT:equip ;
     ph:hasTag phIoT:equip, phIoT:ahu ;
     phIoT:siteRef local:site1 .
 
+local:ahu-sv-solo a phIoT:equip ;
+    rdfs:label "AHU SV singleton (outside shape target)" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:pt-dat-solo a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-sv-solo ;
+    local:ofddRole "discharge_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dat-solo" ] .
+
 local:ahu-sv-ambig a phIoT:equip ;
     rdfs:label "AHU SV ambiguous singleton" ;
     ph:hasTag phIoT:equip, phIoT:ahu ;

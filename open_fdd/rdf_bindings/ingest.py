@@ -435,7 +435,16 @@ def _ingest_sensor_grain_computation(
                 continue
             tgt = target_si_unit(role)
             unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
-            eligible = bool(points) and unit_ev.valid
+            shape_ok = False
+            if comp.shape_table and point_uri:
+                norm = sm.normalize_iri(point_uri)
+                shape_ok = conforms_by_point.get(norm, False) or conforms_by_point.get(point_uri, False)
+            eligible = shape_ok and unit_ev.valid
+            reason = None
+            if not shape_ok:
+                reason = rc.MISSING_RUN_PROOF
+            elif not unit_ev.valid:
+                reason = unit_ev.reason_code
             tables.point_bindings.append(
                 _binding_row(
                     site_id,
@@ -468,7 +477,7 @@ def _ingest_sensor_grain_computation(
                     synced,
                     shape_version,
                     conforms=eligible,
-                    reason_code=None if eligible else (unit_ev.reason_code or rc.MISSING_REQUIRED_ROLE),
+                    reason_code=reason if not eligible else None,
                     missing_roles="[]" if points else json.dumps([role]),
                 )
             )
@@ -642,6 +651,7 @@ def ingest_from_shifty(
             miss_fields = miss_by_focus.get(focus_iri, set())
             role_points: dict[str, str | None] = {}
             role_unit_ok: dict[str, bool] = {}
+            role_unit_reasons: dict[str, str | None] = {}
             unit_reason: str | None = None
             for role in slot_roles:
                 point_uri = (raw_points.get(focus_iri) or {}).get(role)
@@ -655,6 +665,8 @@ def ingest_from_shifty(
                     point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point
                 )
                 role_unit_ok[role] = unit_ev.valid or not point_uri
+                if point_uri and not unit_ev.valid:
+                    role_unit_reasons[role] = unit_ev.reason_code or rc.UNIT_MISSING_OR_INVALID
                 is_required_row = (
                     role_contract.is_individually_required(role)
                     if role_contract
@@ -686,12 +698,17 @@ def ingest_from_shifty(
                     )
                 )
             contract_missing: list[str] | None = None
+            contract_unit_reason: str | None = None
             if role_contract:
-                _ok, contract_missing = rc_contract.evaluate_role_contract(
-                    role_contract, role_points, role_unit_ok=role_unit_ok
+                _ok, contract_missing, contract_unit_reason = rc_contract.evaluate_role_contract(
+                    role_contract,
+                    role_points,
+                    role_unit_ok=role_unit_ok,
+                    role_unit_reasons=role_unit_reasons,
                 )
                 if _ok:
                     contract_missing = None
+                    contract_unit_reason = None
             reason_code, _assessment = _reason_for_focus(
                 conn,
                 table,
@@ -711,7 +728,7 @@ def ingest_from_shifty(
                 reason_final = reason_code
             elif contract_missing:
                 conforms_final = False
-                reason_final = reason_code
+                reason_final = contract_unit_reason or unit_reason or reason_code
             elif unit_reason:
                 conforms_final = False
                 reason_final = unit_reason
@@ -794,12 +811,14 @@ def eligible_bindings_for_rule(
         and row["conforms"]
         and (site_id is None or row["site_id"] == site_id)
     }
-    out = []
-    for row in tables.point_bindings:
-        key = (row["site_id"], row["equipment_uri"], row["computation_id"], row["subject_id"])
-        if row["computation_id"] == computation_id and key in eligible and row["external_ref_id"]:
-            out.append(row)
-    return out
+    gate0_ids = load_gate0_schema().get("computation_ids") or {}
+    catalog_analytics = computation_id in gate0_ids
+    return rc_contract.filter_eligible_point_bindings(
+        computation_id,
+        tables.point_bindings,
+        eligible,
+        catalog_analytics=catalog_analytics,
+    )
 
 
 def gate0_computation_id(analytics_sql_stem: str) -> str:

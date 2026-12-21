@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Mapping
 
 from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings import reason_codes as rc
@@ -105,3 +106,21 @@ def resolve_unit_for_role(
             rc.UNIT_MISSING_OR_INVALID,
         )
     return UnitEvidence(src, tgt, scale, offset, True)
+
+
+def binding_row_unit_valid(row: Mapping[str, Any]) -> bool:
+    """Whether stored binding metadata still reflects valid unit evidence."""
+    point_uri = row.get("point_uri")
+    if not point_uri:
+        return False
+    role = str(row.get("role") or "")
+    tgt = str(row.get("target_si_unit") or "NUM")
+    src = row.get("source_unit_uri")
+    lookup = sm.normalize_iri(str(point_uri))
+    unit_map = {lookup: str(src)} if src else {}
+    return resolve_unit_for_role(
+        str(point_uri),
+        role,
+        target_si_unit=tgt,
+        unit_by_point=unit_map,
+    ).valid

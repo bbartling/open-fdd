@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from open_fdd.rdf_bindings import reason_codes as rc
+from open_fdd.rdf_bindings.units import binding_row_unit_valid
+
 _GATE0_SCHEMA = Path(__file__).resolve().parent / "contract" / "gate0_schema.json"
 
 
@@ -111,15 +114,19 @@ def evaluate_role_contract(
     role_points: Mapping[str, str | None],
     *,
     role_unit_ok: Mapping[str, bool] | None = None,
-) -> tuple[bool, list[str]]:
-    """Return (satisfied, missing tokens: group ids and/or required role names)."""
+    role_unit_reasons: Mapping[str, str | None] | None = None,
+) -> tuple[bool, list[str], str | None]:
+    """Return (satisfied, missing tokens, preferred unit-failure reason)."""
     unit_ok = role_unit_ok or {}
+    reasons = role_unit_reasons or {}
     missing: list[str] = []
+    unit_reason: str | None = None
     for role in contract.required:
         if not _role_bound(role_points.get(role)):
             missing.append(role)
         elif not unit_ok.get(role, True):
             missing.append(role)
+            unit_reason = unit_reason or reasons.get(role) or rc.UNIT_MISSING_OR_INVALID
     for group in contract.any_of:
         satisfied = False
         for role in group.roles:
@@ -128,7 +135,61 @@ def evaluate_role_contract(
                 break
         if not satisfied:
             missing.append(group.group_id)
-    return not missing, sorted(missing)
+            if unit_reason is None:
+                for role in group.roles:
+                    if _role_bound(role_points.get(role)) and not unit_ok.get(role, True):
+                        unit_reason = reasons.get(role) or rc.UNIT_MISSING_OR_INVALID
+                        break
+    return not missing, sorted(missing), unit_reason
+
+
+def filter_eligible_point_bindings(
+    computation_id: str,
+    bindings: Sequence[Mapping[str, Any]],
+    validation_keys: set[tuple[str, str, str, str]],
+    *,
+    catalog_analytics: bool,
+) -> list[dict[str, Any]]:
+    """Drop ineligible rows: invalid unit evidence and losing OR-group alternatives."""
+    contract = role_contract_for_computation(computation_id, catalog_analytics=catalog_analytics)
+    grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for row in bindings:
+        if row.get("computation_id") != computation_id:
+            continue
+        vkey = (
+            row["site_id"],
+            row["equipment_uri"],
+            row["computation_id"],
+            row["subject_id"],
+        )
+        if vkey not in validation_keys:
+            continue
+        if not row.get("external_ref_id"):
+            continue
+        gkey = (row["site_id"], row["equipment_uri"], row["computation_id"])
+        grouped.setdefault(gkey, []).append(dict(row))
+
+    out: list[dict[str, Any]] = []
+    for _gkey, rows in grouped.items():
+        by_role = {r["role"]: r for r in rows}
+        excluded: set[str] = set()
+        if contract:
+            for group in contract.any_of:
+                valid_roles = [
+                    role
+                    for role in group.roles
+                    if role in by_role and binding_row_unit_valid(by_role[role])
+                ]
+                for role in group.roles:
+                    if role in by_role and role not in valid_roles:
+                        excluded.add(role)
+        for row in rows:
+            if row["role"] in excluded:
+                continue
+            if row.get("point_uri") and not binding_row_unit_valid(row):
+                continue
+            out.append(row)
+    return out
 
 
 def flatten_required_for_shape_miss(contract: RoleContract | None, flat_required: Sequence[str]) -> set[str]:
