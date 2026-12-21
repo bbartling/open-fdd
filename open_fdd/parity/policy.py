@@ -798,6 +798,41 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     per[equip] = {"sql": float("nan"), "pandas": ref.get("pandas"), "status": ref_status}
                     proof_mismatches.append(f"{rule}/{equip}: SQL {row.get('assessment')}, pandas assessed")
                     continue
+            if ref_status == "SKIPPED_EQUIPMENT_OFF":
+                # #2123/#2124: never treat a confirmed-off fan as assessed, a measured %, or active time.
+                if row is None:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(f"{rule}/{equip}: pandas {ref_status}, SQL returned no row")
+                    continue
+                if row.get("assessment") == "assessed":
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL assessment {row.get('assessment')}")
+                    continue
+                if row.get("fault_pct") is not None:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL fault_pct {row.get('fault_pct')}")
+                    continue
+                active_h = row.get("active_hours")
+                active_why = _hours_problem(active_h)
+                if active_why and active_h is not None:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL active_hours {active_why}")
+                    continue
+                if active_h is not None and float(active_h) > policy.abs_tol_h:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL active_hours {float(active_h):.4f}")
+                    continue
+                if row.get("fault_hours") is not None:
+                    per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
+                    proof_mismatches.append(
+                        f"{rule}/{equip}: pandas {ref_status}, SQL fault_hours {row.get('fault_hours')}")
+                    continue
+                agreed.setdefault(rule, []).append(equip)
+                continue
             # sensor aggregates included: a null-hours, zero-coverage SQL row is SQL's skip
             if (row is not None and row.get("fault_hours") is None and "covered_hours" in row
                     and not row.get("covered_hours") and pandas_assessed(ref.get("status"))):
@@ -832,7 +867,7 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                         covered is not None and float(covered) > 0
                     )
                 # Metrics use NOT_ASSESSED*: SQL 0.0 is a measured zero, not a skip.
-                # SKIPPED_EQUIPMENT_OFF with SQL 0 h is the off encoding (coverage may be > 0).
+                # SKIPPED_EQUIPMENT_OFF is handled above (NULL fault_hours, zero active_hours).
                 # SKIPPED_MISSING_ROLES with SQL 0 and no coverage is not a covered PASS.
                 if ref_status.startswith("NOT_ASSESSED") or sql_looks_assessed:
                     per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}

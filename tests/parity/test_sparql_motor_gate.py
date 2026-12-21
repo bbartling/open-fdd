@@ -6,7 +6,7 @@ sits on its setpoint except where a fault is injected (+8 K for two hours):
 * ``off_only``: the fault is inside the OFF window only, so it must not count anywhere;
 * ``on_and_off``: the same OFF-window fault plus one inside the second ON window, which must count;
 * ``cmd_only``: as ``on_and_off`` but without a fan status point, so the gate falls back to the fan command;
-* ``always_off``: the fan is off all day, with the fault injected, so nothing is assessed and nothing counts.
+* ``always_off``: the fan is off all day, with the fault injected, so pandas skips and SQL returns NULL fault hours.
 
 The rule is AHU-SATDEV (``fan_running`` gate with a 10 min startup delay). Fault hours must be equal across the three
 legs. The two pandas legs must also agree on how many samples survived the gate, and SQL ``covered_hours`` stays the
@@ -65,15 +65,21 @@ def test_three_legs_agree_on_status_hours_and_gated_samples(legs):
     variant, sql, oracle, sparql = legs
     assert sparql["status"] == oracle["status"], variant
     assert sparql["active_samples"] == oracle["active_samples"], variant
-    for got in (float(sql["fault_hours"]), sparql["pandas"] or 0.0):
-        assert got == pytest.approx(oracle["pandas"] or 0.0, abs=1e-9), (variant, sql, oracle, sparql)
+    for label, got in (("sql", sql["fault_hours"]), ("sparql", sparql["pandas"])):
+        want = oracle["pandas"]
+        if want is None:
+            assert got is None, (variant, label, got, oracle)
+        else:
+            assert float(got) == pytest.approx(float(want), abs=1e-9), (variant, label, sql, oracle, sparql)
     assert float(sql["covered_hours"]) == pytest.approx(23 + 11 / 12), "SQL coverage is the day's data coverage"
 
 
 def test_off_window_faults_never_count_on_window_faults_do(legs):
     variant, sql, oracle, sparql = legs
-    hours = oracle["pandas"] or 0.0
-    if variant in ("off_only", "always_off"):
+    hours = oracle["pandas"]
+    if variant == "always_off":
+        assert hours is None and sql["fault_hours"] is None and oracle["status"] == "SKIPPED_EQUIPMENT_OFF", variant
+    elif variant == "off_only":
         assert hours == 0.0 and float(sql["fault_hours"]) == 0 and oracle["status"] != "FAULT", variant
     else:  # 2 h injected while ON; the rule's confirmation delay trims the first samples
         assert oracle["status"] == "FAULT" and 1.5 <= hours <= 2.0, (variant, hours)

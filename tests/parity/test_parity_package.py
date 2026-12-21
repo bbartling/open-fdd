@@ -229,10 +229,22 @@ def test_policy_skipped_zero_without_coverage_is_not_sql_assessed():
 
 
 def test_policy_skipped_equipment_off_zero_hours_is_not_sql_assessed():
-    sql = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0}]}
+    sql = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0, "active_hours": 0.0}]}
     ref = {"R": {"E": {"pandas": None, "status": "SKIPPED_EQUIPMENT_OFF"}}}
     v = compare(sql, ref, Policy())
-    assert v.ok and not v.proof_mismatches
+    assert not v.ok and v.proof_mismatches
+    sql_active = {"R": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 5.0, "active_hours": 3.0}]}
+    v2 = compare(sql_active, ref, Policy())
+    assert not v2.ok and any("active_hours" in m for m in v2.proof_mismatches)
+    sql_ok = {"R": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 5.0, "active_hours": 0.0}]}
+    assert compare(sql_ok, ref, Policy()).ok
+    for bad in (
+        {"fault_hours": None, "covered_hours": 5.0, "active_hours": 0.0, "assessment": "assessed"},
+        {"fault_hours": None, "covered_hours": 5.0, "active_hours": 0.0, "fault_pct": 0.0},
+        {"fault_hours": None, "covered_hours": 5.0, "active_hours": -1.0},
+    ):
+        v3 = compare({"R": [{"equipment_id": "E", **bad}]}, ref, Policy())
+        assert not v3.ok and v3.proof_mismatches
 
 
 def test_policy_empty_status_compares_hours_only():
