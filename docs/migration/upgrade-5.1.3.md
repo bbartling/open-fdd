@@ -20,7 +20,7 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 | **Rule output contract** | Each catalog rule’s `output_columns` in `sql/fdd/tuning_catalog.json` is the integrator shape; strict parity ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) enforces identities and declared columns before aggregation. |
 | **`fault_pct` denominator** | Varies by output fragment (held time vs run-proof `active_hours` vs UTIL metrics); see **Rule output contract** below. |
 | **Strict hour diagnostics** | `compare()` reports **column absent** vs **NULL** for required `active_hours` / `covered_hours` cells (not the same failure mode). |
-| **Fan-off run proof** | Pending [#2149](https://github.com/bbartling/open-fdd/pull/2149): fan-gated rules must not report assessed `0` h or nonzero `active_hours` when pandas is `SKIPPED_EQUIPMENT_OFF`; SQL uses NULL hours and 0 `active_hours`. Reconcile this row after #2149 merges. |
+| **Fan-off run proof** | [#2149](https://github.com/bbartling/open-fdd/pull/2149) **(shipped):** fan-gated rules return NULL fault metrics and **0** `active_hours` when pandas is `SKIPPED_EQUIPMENT_OFF`; charts must not treat NULL as a measured zero. |
 
 ## Install steps
 
@@ -40,7 +40,7 @@ Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the
 | SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) / [#2130](https://github.com/bbartling/open-fdd/pull/2130) **(shipped)** | Include/comment/literal handling and fragment expansion aligned across renderers; SV-SPIKE tuning bounds validated. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
 | Textbook SQL prose | [#2126](https://github.com/bbartling/open-fdd/issues/2126) | **Numerical equivalence** (fault hours, analytics) is what parity guarantees; expanded SQL **text** may differ from 5.1.x after authoring refactors while hours stay matched. |
 | Engineering notebook pilot | [#2137](https://github.com/bbartling/open-fdd/pull/2137) **(shipped)** | PyPI path: six fault/analytics pilot notebooks under `examples/notebooks/` plus generator `scripts/gen_engineering_notebooks.py`. Full **114** catalog ([#2127](https://github.com/bbartling/open-fdd/issues/2127) / [#2146](https://github.com/bbartling/open-fdd/pull/2146)) may change layout — re-run `check_links` after #2146 lands. |
-| Fan-proof SQL vs pandas | [#2123](https://github.com/bbartling/open-fdd/issues/2123) / [#2149](https://github.com/bbartling/open-fdd/pull/2149) **(pending)** | `AHU-SATDEV`, `PID-HUNT-1`, and related fan-gated SQL: NULL fault metrics with **0** `active_hours` when fan proof is off; NF maps NULL to not-assessed. Update this table when #2149 ships. |
+| Fan-proof SQL vs pandas | [#2123](https://github.com/bbartling/open-fdd/issues/2123) / [#2149](https://github.com/bbartling/open-fdd/pull/2149) **(shipped)** | `AHU-SATDEV`, `PID-HUNT-1`, `TRIM-1`, and related fan-gated SQL: NULL `fault_hours` / `fault_pct` with **0** `active_hours` when fan proof is off; NF maps NULL to not-assessed. |
 
 ### Rule output contract (consumers and parity)
 
