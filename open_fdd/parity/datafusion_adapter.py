@@ -18,7 +18,7 @@ from open_fdd.parity.duckdb_adapter import PACK_PG_PATH, _cell_value, _peak_rss_
 from open_fdd.parity.history_dedup import (
     dedup_select_sql,
     dedup_sensor_select_sql,
-    history_rows_drop_nonfinite_energy,
+    history_strip_invalid_utility_fields,
 )
 from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
 
@@ -110,7 +110,7 @@ class DataFusionAdapter:
 
         t0 = time.time()
         cols = _table_columns(self._pack, dataset)
-        history = history_rows_drop_nonfinite_energy(
+        history = history_strip_invalid_utility_fields(
             apply_zone_satisfied_fraction_to_history(dataset.history)
         )
         input_map = {

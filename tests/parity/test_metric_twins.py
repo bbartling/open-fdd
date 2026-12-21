@@ -710,6 +710,87 @@ def test_util_monthly_consumption_only_three_engine_parity(
         assert v.ok, (bas_energy, util_kwh, name, v.summary(), v.proof_mismatches)
 
 
+@pytest.mark.parametrize(
+    "history,expect_status,expect_hours",
+    [
+        (
+            [{"ts": int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000),
+              "electric_energy": float("nan"), "electric_power": 10.0}],
+            "NOT_ASSESSED_INVALID",
+            None,
+        ),
+        (
+            [{"ts": int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000),
+              "electric_energy": 100.0, "electric_power": float("inf")}],
+            "PASS",
+            0.0,
+        ),
+    ],
+)
+def test_util_monthly_energy_first_bas_three_engine(history, expect_status, expect_hours):
+    pytest.importorskip("duckdb")
+    from open_fdd.parity import Policy, compare
+
+    bills = [{"billing_period": "2026-01", "electric_energy": 100.0}]
+    ds = _util_monthly_ds(history, bills)
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    item = ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]
+    assert item["status"] == expect_status and item["pandas"] == expect_hours
+    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
+    for name, rows in _sql_metric(ds, engines).items():
+        fh = rows["UTIL-MONTHLY"][0]["fault_hours"]
+        if expect_hours is None:
+            assert fh is None, (name, fh)
+        else:
+            assert float(fh) == pytest.approx(expect_hours), (name, fh)
+        v = compare({"UTIL-MONTHLY": rows["UTIL-MONTHLY"]}, ref, Policy(require_all_twins=True))
+        assert v.ok, (name, v.summary(), v.proof_mismatches)
+
+
+def test_datafusion_inf_energy_preserves_zone_temp_for_avg_zone_temp():
+    """history_strip_invalid_utility_fields must not drop non-utility columns (#2147)."""
+    pytest.importorskip("duckdb")
+    if not _has_datafusion():
+        pytest.skip("datafusion extra not installed")
+    from types import SimpleNamespace
+
+    from open_fdd.parity import Policy, compare
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+    from open_fdd.parity.datafusion_adapter import DataFusionAdapter
+
+    t0 = int(pd.Timestamp("2026-01-01", tz="UTC").timestamp() * 1000)
+    t1 = int(pd.Timestamp("2026-01-01 00:05", tz="UTC").timestamp() * 1000)
+    ds = SimpleNamespace(
+        history=[
+            {"equipment_id": "E1", "ts": t0, "zone_air_temperature": 20.0, "electric_energy": float("inf")},
+            {"equipment_id": "E1", "ts": t1, "zone_air_temperature": 30.0},
+        ],
+        history_columns=[
+            {"name": "zone_air_temperature", "type": "double"},
+            {"name": "electric_energy", "type": "double"},
+        ],
+        weather=[],
+        sensor_history=[],
+        utility_interval=[],
+        utility_monthly=[],
+        units={},
+        equipment=[{"equipment_id": "E1"}],
+        step_seconds=300,
+        input_point=[],
+        sweep_series=[],
+    )
+    ref = reference(ds, rules=["AVG-ZONE-TEMP"])
+    for cls in (DuckDBAdapter, DataFusionAdapter):
+        ad = cls()
+        ad.load(ds)
+        try:
+            out = ad.run(["AVG-ZONE-TEMP"])["AVG-ZONE-TEMP"]
+        finally:
+            ad.close()
+        v = compare({"AVG-ZONE-TEMP": out}, ref, Policy(require_all_twins=True))
+        assert v.ok, (cls.name, v.summary())
+
+
 def test_util_monthly_nonfinite_bas_skipped_valid_month_still_assessed():
     jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
     feb = int(pd.Timestamp("2026-02-15", tz="UTC").timestamp() * 1000)

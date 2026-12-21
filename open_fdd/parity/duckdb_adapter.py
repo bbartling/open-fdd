@@ -60,6 +60,9 @@ def _cell_value(row: dict, col: dict) -> Any:
     if col["type"] == "text":
         return str(raw)
     val = float(raw)
+    # NaN electric_energy must stay non-NULL so util_bas_raw rejects it (not power fallback).
+    if col["name"] == "electric_energy" and math.isnan(val):
+        return val
     return None if math.isnan(val) else val
 
 

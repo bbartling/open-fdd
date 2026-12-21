@@ -3,10 +3,42 @@ from __future__ import annotations
 
 from open_fdd.parity import generate
 from open_fdd.parity.duckdb_adapter import DuckDBAdapter
-from open_fdd.parity.history_dedup import dedup_select_sql
+from open_fdd.parity.history_dedup import dedup_select_sql, history_strip_invalid_utility_fields
 from open_fdd.parity.pandas_ref import equip_frame, pandas_rule_result, weather_frame
 from tests.parity.adapters import PACK_PG_PATH
 import json
+
+
+def test_strip_invalid_utility_fields_energy_first():
+    rows = history_strip_invalid_utility_fields([
+        {
+            "equipment_id": "E1",
+            "ts": 0,
+            "zone_air_temperature": 21.0,
+            "electric_energy": 100.0,
+            "electric_power": float("inf"),
+        },
+        {
+            "equipment_id": "E1",
+            "ts": 1,
+            "zone_air_temperature": 22.0,
+            "electric_energy": float("nan"),
+            "electric_power": 10.0,
+        },
+        {
+            "equipment_id": "E1",
+            "ts": 2,
+            "zone_air_temperature": 23.0,
+            "electric_power": float("inf"),
+        },
+    ])
+    assert rows[0]["zone_air_temperature"] == 21.0
+    assert rows[0]["electric_energy"] == 100.0
+    assert rows[0]["electric_power"] == float("inf")
+    assert rows[1]["zone_air_temperature"] == 22.0
+    assert rows[1]["electric_energy"] is None and rows[1]["electric_power"] is None
+    assert rows[2]["zone_air_temperature"] == 23.0
+    assert rows[2].get("electric_energy") is None and rows[2]["electric_power"] is None
 
 
 def test_dedup_select_collapses_exact_duplicate_rows():

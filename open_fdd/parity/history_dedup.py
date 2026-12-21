@@ -14,29 +14,37 @@ def quote_id(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def history_rows_drop_nonfinite_energy(rows: list[dict]) -> list[dict]:
-    """Drop history rows whose ``electric_energy`` or ``electric_power`` is present but nonfinite.
+def _utility_scalar_finite(raw: object) -> bool | None:
+    if raw is None:
+        return None
+    try:
+        return math.isfinite(float(raw))
+    except (TypeError, ValueError):
+        return False
 
-    Matches ``metric_twins._bas_kwh_series`` (a bad energy cell drops the row; power is not a fallback).
-    DataFusion ``MAX(-inf)`` would clamp to ``-DBL_MAX`` otherwise (#2124 UTIL-MONTHLY).
+
+def history_strip_invalid_utility_fields(rows: list[dict]) -> list[dict]:
+    """Clear bad utility cells on history rows; keep zone and other roles.
+
+    Energy-first, matching ``metric_twins._bas_kwh_series``: present nonfinite
+    ``electric_energy`` clears both utility columns (no power fallback). Nonfinite
+    ``electric_power`` is cleared only when energy is absent. Used before DataFusion
+    dedup so ``MAX(-inf)`` does not clamp (#2124) without removing whole rows.
     """
     if not rows:
         return rows
     out: list[dict] = []
     for row in rows:
-        keep = True
-        for key in ("electric_energy", "electric_power"):
-            if key not in row or row[key] is None:
-                continue
-            try:
-                if not math.isfinite(float(row[key])):
-                    keep = False
-                    break
-            except (TypeError, ValueError):
-                keep = False
-                break
-        if keep:
-            out.append(row)
+        r = dict(row)
+        e_raw, p_raw = r.get("electric_energy"), r.get("electric_power")
+        e_ok = _utility_scalar_finite(e_raw)
+        p_ok = _utility_scalar_finite(p_raw)
+        if e_raw is not None and not e_ok:
+            r["electric_energy"] = None
+            r["electric_power"] = None
+        elif e_raw is None and p_raw is not None and not p_ok:
+            r["electric_power"] = None
+        out.append(r)
     return out
 
 
