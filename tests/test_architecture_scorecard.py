@@ -162,7 +162,7 @@ def test_openfdd_roles_wheel_mirror_resolves_symlink():
     wheel = ROOT / "open_fdd/data/openfdd-roles.json"
     assert roles.is_file() and wheel.is_file()
     canonical = json.loads(mirror_file_bytes(roles).decode("utf-8"))
-    packaged = json.loads(mirror_file_bytes(wheel).decode("utf-8"))
+    packaged = json.loads(mirror_file_bytes(wheel, canonical_target=roles).decode("utf-8"))
     assert canonical == packaged
 
 
@@ -260,6 +260,83 @@ def test_projection_row_counts_and_two_subjects_same_role(tmp_path):
         )
         assert blocked["assessment"] == "NOT_ASSESSED"
         assert blocked["fault_hours"] is None
+    finally:
+        shy_conn.close()
+        con.close()
+
+
+def test_binding_rows_replaced_on_role_resync(tmp_path):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("shifty")
+    import sqlite3
+
+    from open_fdd.architecture.gate0_adapter import apply_persistent_ddl, upsert_gate0_from_shifty
+    from open_fdd.binding.model import load_catalog
+    from open_fdd.ontology_audit import shape_maps as sm
+    from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
+
+    duckdb = __import__("duckdb")
+    model_path, shapes_path = sm.spike_data_paths()
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    site_id = "generic-site-1"
+    full_iri = sm.equip_focus_iri("ahu-fc1-full")
+    shy_path = sm.refresh_result_database(model_path, shapes_path, tmp_path / "shy.sqlite")
+    con = duckdb.connect()
+    shy_conn = sqlite3.connect(shy_path)
+    try:
+        apply_persistent_ddl(con)
+        upsert_gate0_from_shifty(
+            con,
+            shy_conn=shy_conn,
+            shape_table=sm.RULE_SHAPE_TABLE["FC1"],
+            rule_id="FC1",
+            site_id=site_id,
+            required_roles=required,
+            ts_map=sm.point_timeseries_map(model_path),
+            model_path=model_path,
+            shapes_path=shapes_path,
+            shape_local_name="Fc1Shape",
+        )
+        role = "discharge_air_static_pressure"
+        con.execute(
+            """
+            DELETE FROM fdd.rdf_point_bindings
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1' AND role = ?
+            """,
+            [site_id, full_iri, role],
+        )
+        con.execute(
+            """
+            INSERT INTO fdd.rdf_point_bindings
+              (site_id, equipment_uri, computation_id, role, subject_id, is_required,
+               point_uri, external_ref_id, binding_scope, target_si_unit, si_scale, si_offset, value_count)
+            VALUES (?, ?, 'FC1', ?, ?, TRUE, NULL, NULL, 'own', 'PA', 1.0, 0.0, 0)
+            """,
+            [site_id, full_iri, role, EQUIPMENT_SUBJECT_SENTINEL],
+        )
+        upsert_gate0_from_shifty(
+            con,
+            shy_conn=shy_conn,
+            shape_table=sm.RULE_SHAPE_TABLE["FC1"],
+            rule_id="FC1",
+            site_id=site_id,
+            required_roles=required,
+            ts_map=sm.point_timeseries_map(model_path),
+            model_path=model_path,
+            shapes_path=shapes_path,
+            shape_local_name="Fc1Shape",
+        )
+        rows = con.execute(
+            """
+            SELECT subject_id, external_ref_id FROM fdd.rdf_point_bindings
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1' AND role = ?
+            """,
+            [site_id, full_iri, role],
+        ).fetchall()
+        assert len(rows) == 1
+        assert rows[0][1] is not None
+        assert rows[0][0] != EQUIPMENT_SUBJECT_SENTINEL
     finally:
         shy_conn.close()
         con.close()

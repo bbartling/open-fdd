@@ -107,9 +107,12 @@ def evaluate_scorecard() -> ScorecardReport:
 
     roles_json = ROOT / "roles/openfdd-roles.json"
     wheel_roles = ROOT / "open_fdd/data/openfdd-roles.json"
-    if roles_json.is_file() and wheel_roles.is_file():
-        if mirror_file_bytes(roles_json) != mirror_file_bytes(wheel_roles):
-            mirror_problems.append("openfdd-roles.json wheel mirror stale")
+    if not roles_json.is_file():
+        mirror_problems.append("missing canonical roles/openfdd-roles.json")
+    elif not wheel_roles.is_file():
+        mirror_problems.append("missing wheel mirror open_fdd/data/openfdd-roles.json")
+    elif mirror_file_bytes(roles_json) != mirror_file_bytes(wheel_roles, canonical_target=roles_json):
+        mirror_problems.append("openfdd-roles.json wheel mirror stale")
     c3 = not mirror_problems
     _criterion_ok(report, 3, c3, "; ".join(mirror_problems) or "canonical schema mirror mismatch")
 

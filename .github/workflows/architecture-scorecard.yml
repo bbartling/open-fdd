@@ -9,7 +9,8 @@ on:
       - "open_fdd/data/architecture_scorecard.json"
       - "open_fdd/rdf_bindings/**"
       - "open_fdd/data/rdf_projection.sql"
-      - "sql/fdd/schema/rdf_projection.sql"
+      - "sql/fdd/**"
+      - "sql/analytics/**"
       - "scripts/build_rdf_education_notebook.py"
       - "scripts/check_architecture_scorecard.py"
       - "scripts/nf/build_rdf_projection_schema.py"
@@ -41,7 +42,7 @@ jobs:
       - name: Install test, DuckDB, Shifty, notebook extras
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[test,duckdb,ontology-align,notebook,datafusion]"
+          python -m pip install -e ".[test,duckdb,ontology-align,notebook,datafusion]" nbformat
 
       - name: RDF projection mirror --check
         run: python3 scripts/nf/build_rdf_projection_schema.py --check
@@ -55,4 +56,7 @@ jobs:
         run: python -m pytest tests/test_architecture_scorecard.py -q --tb=short
 
       - name: Flagship education notebook
-        run: python -m pytest tests/test_architecture_scorecard.py::test_flagship_notebook_committed -q
+        run: |
+          python -c "import nbformat"
+          python -m pytest tests/test_architecture_scorecard.py::test_flagship_notebook_committed -q
+          python -m pytest tests/test_architecture_scorecard.py::test_education_notebook_matches_generator_sources -q

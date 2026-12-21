@@ -13,7 +13,23 @@ from open_fdd.architecture.ddl_inventory import ROOT, permanent_tables_in_sql
 from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
 from open_fdd.rdf_bindings.portable import apply_portable_ddl
-from open_fdd.rdf_bindings.subject import derive_subject_id
+from open_fdd.rdf_bindings.subject import derive_equipment_id, derive_subject_id
+
+_SI_UNITS: dict[str, str] | None = None
+
+
+def _target_si_unit(role: str) -> str:
+    global _SI_UNITS
+    if _SI_UNITS is None:
+        ic = ROOT / "sql/fdd/input_contract.json"
+        data = json.loads(ic.read_text(encoding="utf-8")) if ic.is_file() else {}
+        roles_meta = data.get("roles") or {}
+        _SI_UNITS = {
+            str(k): str(v["scale"])
+            for k, v in roles_meta.items()
+            if isinstance(v, dict) and v.get("scale")
+        }
+    return _SI_UNITS.get(role, "NUM")
 
 RFC_NS = "https://open-fdd.org/ns/5.2#"
 SHAPE_NS = "https://open-fdd.org/shapes/5.2#"
@@ -99,7 +115,8 @@ def upsert_gate0_from_shifty(
 
     n = 0
     for focus_iri, role_map in bindings.items():
-        equip_id = sm.focus_local_id(focus_iri)
+        wire_equip_id = derive_equipment_id(site_id, focus_iri)
+        label = sm.focus_local_id(focus_iri)
         subject_id = EQUIPMENT_SUBJECT_SENTINEL
         con.execute(
             """
@@ -111,7 +128,7 @@ def upsert_gate0_from_shifty(
               model_hash = excluded.model_hash,
               synced_at = excluded.synced_at
             """,
-            [site_id, focus_iri, equip_id, f"{RFC_NS}AirHandlingUnit", equip_id, mhash, now],
+            [site_id, focus_iri, wire_equip_id, f"{RFC_NS}AirHandlingUnit", label, mhash, now],
         )
         conf = conforms.get(focus_iri, False)
         gap = miss_by_focus.get(focus_iri, [])
@@ -155,11 +172,19 @@ def upsert_gate0_from_shifty(
             row_subject = derive_subject_id(site_id, ts_id)
             con.execute(
                 """
+                DELETE FROM fdd.rdf_point_bindings
+                WHERE site_id = ? AND equipment_uri = ? AND computation_id = ? AND role = ?
+                """,
+                [site_id, focus_iri, rule_id, role],
+            )
+            tgt_unit = _target_si_unit(role)
+            con.execute(
+                """
                 INSERT INTO fdd.rdf_point_bindings
                   (site_id, equipment_uri, computation_id, role, subject_id, is_required, point_uri,
                    external_ref_id, binding_scope, source_unit_uri, target_si_unit,
                    si_scale, si_offset, value_count)
-                VALUES (?, ?, ?, ?, ?, TRUE, ?, ?, 'own', NULL, 'PA', 1.0, 0.0, ?)
+                VALUES (?, ?, ?, ?, ?, TRUE, ?, ?, 'own', NULL, ?, 1.0, 0.0, ?)
                 ON CONFLICT (site_id, equipment_uri, computation_id, role, subject_id) DO UPDATE SET
                   point_uri = excluded.point_uri,
                   external_ref_id = excluded.external_ref_id,
@@ -173,6 +198,7 @@ def upsert_gate0_from_shifty(
                     row_subject,
                     point_uri,
                     ts_id,
+                    tgt_unit,
                     0 if ts_id is None else 1,
                 ],
             )
@@ -203,7 +229,8 @@ def bindings_tuples_from_projection(
             """
             SELECT external_ref_id FROM fdd.rdf_point_bindings
             WHERE site_id = ? AND equipment_uri = ? AND computation_id = ? AND role = ?
-            ORDER BY is_required DESC, subject_id
+            ORDER BY CASE WHEN external_ref_id IS NULL THEN 1 ELSE 0 END,
+                     is_required DESC, subject_id
             LIMIT 1
             """,
             [site_id, equipment_uri, computation_id, role],

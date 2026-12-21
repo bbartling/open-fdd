@@ -15,32 +15,26 @@ Canonical **shared database schema** for RDF-derived bindings on the `release/5.
 
 ## Apply schema (DuckDB or Postgres)
 
-```python
-from open_fdd.rdf_bindings.ingest import apply_portable_ddl, load_gate0_schema, PORTABLE_DDL, GATE0_SCHEMA
-from open_fdd.rdf_bindings.sync import apply_portable_ddl_migrate
-
-# Idempotent on an existing connection:
-apply_portable_ddl_migrate(con)
-
-# Or run the SQL file directly:
-#   duckdb ... < open_fdd/rdf_bindings/contract/rdf_tables_portable.sql
-```
-
-Public paths for downstream PRs:
-
-- `open_fdd.rdf_bindings.ingest.PORTABLE_DDL`
-- `open_fdd.rdf_bindings.ingest.GATE0_SCHEMA`
-- `open_fdd.rdf_bindings.ingest.load_gate0_schema()`
-
-## Pilot fixture (#2141 / #2142 join tests)
+This tree ships the **portable contract** only. Full Shifty ingest, site sync, and pilot fixtures live in PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** (`open_fdd.rdf_bindings.ingest`, `sync`, `fixture`).
 
 ```python
-from open_fdd.rdf_bindings.fixture import publish_pilot_to_duckdb
+from open_fdd.rdf_bindings import apply_portable_ddl, load_gate0_schema, PORTABLE_DDL, GATE0_SCHEMA
 
-con = duckdb.connect()
-tables, site = publish_pilot_to_duckdb(con, tmp_path)
-# fdd.rdf_* populated for ``site`` via atomic site replace
+apply_portable_ddl(con)  # idempotent
+schema = load_gate0_schema()
 ```
+
+Or run the SQL file directly:
+
+```bash
+duckdb … < open_fdd/rdf_bindings/contract/rdf_tables_portable.sql
+```
+
+Public paths in this checkout:
+
+- `open_fdd.rdf_bindings.portable.PORTABLE_DDL`
+- `open_fdd.rdf_bindings.portable.GATE0_SCHEMA`
+- `open_fdd.rdf_bindings.portable.load_gate0_schema()`
 
 ## Site scope (no cross-site collisions)
 
@@ -64,7 +58,9 @@ Derived wire ids (see `gate0_schema.json` → `shared_constants`):
 
 Always constrain **`site_id`** first.
 
-**Bindings ↔ validation (equipment or sensor grain):**
+**Bindings ↔ validation (equipment-level rule, sensor-grain bindings):**
+
+Equipment assessments use `subject_id = ''`; populated bindings use derived sensor `subject_id`s. Join on equipment grain, then filter `ELIGIBLE` on the equipment row:
 
 ```sql
 SELECT b.*, v.assessment_status, v.reason_code
@@ -73,9 +69,11 @@ JOIN fdd.rdf_validation_status v
   ON v.site_id = b.site_id
  AND v.equipment_uri = b.equipment_uri
  AND v.computation_id = b.computation_id
- AND v.subject_id = b.subject_id
+ AND v.subject_id = ''
 WHERE b.site_id = ? AND b.computation_id = ?
 ```
+
+Sensor-grain computations (for example `SV-RANGE`) use equality on both `subject_id` columns instead.
 
 **Historian / series id from binding:**
 
