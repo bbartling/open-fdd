@@ -927,6 +927,9 @@ def run_cookbook_rule(
         if pct_mask_val is not None and rule.id in cb.FAN_STATE_RULES:
             # #2124: fan-state SQL ``proof_active`` always intersects fan_on, even when require_run_proof=0.
             pct_mask_val = pct_mask_val & cb.fan_on_mask(d)
+        elif pct_mask_val is not None and rule.id == "TRIM-1":
+            # TRIM-1 SQL proof_active: proven-off fan_on=0 never counts; unknown fan keeps run-proof fallback in base.
+            pct_mask_val = pct_mask_val & (cb.fan_on_tri_state(d) != 0)
         result = finalize_result(
             rule.id,
             equipment_id,

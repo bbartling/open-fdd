@@ -87,6 +87,40 @@ def test_missing_input_or_stopped_fan_is_not_assessed_in_sql_and_pandas(name, co
     print(name, "SQL covered/active", sql.get("covered_hours"), sql.get("active_hours"), "pandas", pandas)
 
 
+@pytest.mark.parametrize("require_run_proof", (0, 1))
+def test_mixed_fan_off_on_active_hours_match_sql(require_run_proof):
+    """SQL TRIM-1 proof_active drops fan_on=0 even when operating_status stays 1 (#2124)."""
+    from pathlib import Path
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "sql" / "fdd"))
+    import render_rule  # noqa: E402
+
+    ds = _dataset(0.0)
+    rows = ds.history
+    mid = len(rows) // 2
+    rows = [dict(r) for r in rows]
+    for i, r in enumerate(rows):
+        fan = 1.0 if i >= mid else 0.0
+        r.update(supply_fan_operating_status=fan, supply_fan_command=fan, operating_status=1.0)
+    ds = dataclasses.replace(ds, history=rows)
+    params = {"require_run_proof": require_run_proof}
+    ref = reference(ds, ["TRIM-1"], params=params)
+    eid = ds.equipment[0]["equipment_id"]
+    pa = float(ref["TRIM-1"][eid]["active_hours"])
+    rendered = render_rule.render(
+        "TRIM-1", ds.step_seconds, overrides={"require_run_proof": require_run_proof},
+    )
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    try:
+        sql_row = ad.run(["TRIM-1"], rule_sql={"TRIM-1": rendered})["TRIM-1"][0]
+    finally:
+        ad.close()
+    sa = float(sql_row.get("active_hours") or 0)
+    assert sa == pytest.approx(pa, abs=0.1), (require_run_proof, sa, pa)
+
+
 def test_fan_command_between_005_and_05_without_status_is_on_in_sql_and_pandas():
     """#1980: a VFD at 30 % with no status point is running. SQL gated at 0.5 (off), pandas at 0.05 (on): 0 vs 2.5 h (the status-less fan carries the 300 s start-up hold-off)."""
     ds = _dataset(0.0, supply_fan_command=0.3, supply_fan_operating_status=None)
