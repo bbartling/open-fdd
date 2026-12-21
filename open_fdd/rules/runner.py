@@ -918,14 +918,15 @@ def run_cookbook_rule(
         if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in sidecar:
             pct_mask_val = sidecar["sched_motor_assessed"]
         elif proof_ok is not None:
-            # #1723 / #2124: SQL ``proof_active`` is run proof intersect fan_on for fan-state rules.
             pct_mask_val = _with_mode(proof_ok)
-            if rule.id in cb.FAN_STATE_RULES:
-                pct_mask_val = pct_mask_val & cb.fan_on_mask(d)
         elif rule.id in run_proof_gated_ids():
+            # Disabled equipment run-proof: every mode-valid sample (SQL still fans out fan_on proof_active).
             pct_mask_val = _with_mode(pd.Series(True, index=d.index))
         else:
             pct_mask_val = None
+        if pct_mask_val is not None and rule.id in cb.FAN_STATE_RULES:
+            # #2124: fan-state SQL ``proof_active`` always intersects fan_on, even when require_run_proof=0.
+            pct_mask_val = pct_mask_val & cb.fan_on_mask(d)
         result = finalize_result(
             rule.id,
             equipment_id,

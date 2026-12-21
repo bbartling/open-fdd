@@ -96,14 +96,18 @@ def test_ffc14a2c_fan_off_regression_three_engines(rule_id, operating_status):
         assert _consumer_status(sql_row) == "INCONCLUSIVE"
 
 
-def _mixed_fan_on_rows(rule_id: str):
+def _mixed_fan_on_rows(rule_id: str, *, sat_fault_tail: bool = False):
     ds = generate(0, 1, 1, "basic")
     rows = [dict(r) for r in ds.history if r["equipment_id"] == ds.equipment[0]["equipment_id"]]
     mid = len(rows) // 2
+    tail = len(rows) // 4
     for i, r in enumerate(rows):
         fan_on = 1.0 if i >= mid else 0.0
+        sat = 12.8
+        if sat_fault_tail and rule_id == "AHU-SATDEV" and i >= len(rows) - tail:
+            sat = 20.0
         r.update(
-            discharge_air_temperature=12.8,
+            discharge_air_temperature=sat,
             discharge_air_temperature_setpoint=12.8,
             operating_status=1.0,
             supply_fan_operating_status=fan_on,
@@ -112,24 +116,79 @@ def _mixed_fan_on_rows(rule_id: str):
         if rule_id == "PID-HUNT-1":
             r["cooling_valve_position_command"] = 0.45
             r["operating_mode_status"] = 1.0
+        if rule_id == "AHU-SATDEV" and sat_fault_tail:
+            r["cooling_valve_position_command"] = 0.5
+            r["operating_mode_status"] = 1.0
     return dataclasses.replace(ds, history=rows, equipment=ds.equipment[:1])
 
 
+def _sql_rows_for_rule(ds, rule_id: str, require_run_proof: int | None):
+    rendered = None
+    if require_run_proof is not None:
+        rendered = {
+            rule_id: render_rule.render(
+                rule_id, ds.step_seconds, overrides={"require_run_proof": require_run_proof},
+            ),
+        }
+    out = {}
+    for name, cls in (
+        ("duckdb-py", PkgDuckDBAdapter),
+        ("duckdb-test", DuckDBAdapter),
+    ):
+        ad = cls()
+        ad.load(ds)
+        try:
+            out[name] = ad.run([rule_id], rule_sql=rendered)[rule_id][0]
+        finally:
+            ad.close()
+    if importlib.util.find_spec("datafusion") is not None:
+        from open_fdd.parity.datafusion_adapter import DataFusionAdapter  # noqa: E402
+
+        ad = DataFusionAdapter()
+        ad.load(ds)
+        try:
+            out["datafusion"] = ad.run([rule_id], rule_sql=rendered)[rule_id][0]
+        finally:
+            ad.close()
+    return out
+
+
 @pytest.mark.parametrize("rule_id", RULES)
-def test_mixed_fan_off_on_active_hours_match_sql(rule_id):
+@pytest.mark.parametrize("require_run_proof", (0, 1))
+def test_mixed_fan_off_on_active_hours_match_sql(rule_id, require_run_proof):
     """SQL proof_active excludes proven-off fan samples; pandas active_hours must match."""
     ds = _mixed_fan_on_rows(rule_id)
-    ref = reference(ds, [rule_id])
+    rp = require_run_proof if require_run_proof == 0 else None
+    ref = reference(ds, [rule_id], params=({"require_run_proof": 0} if rp == 0 else {}))
     eid = ds.equipment[0]["equipment_id"]
     assert ref[rule_id][eid]["status"] in ("PASS", "FAULT")
     pa = ref[rule_id][eid].get("active_hours")
     assert pa is not None and float(pa) > 1.0
     policy = Policy.default("basic", stress=True)
-    for eng, rows in _run_all_engines(ds, [rule_id]).items():
-        sql_row = rows[rule_id][0]
+    expected = expected_identities_from_dataset(ds)
+    for eng, sql_row in _sql_rows_for_rule(ds, rule_id, rp).items():
         sa = float(sql_row.get("active_hours") or 0)
-        assert sa == pytest.approx(float(pa), abs=0.1), (eng, sa, pa)
-        v = compare({rule_id: rows[rule_id]}, ref, policy, expected_identities=expected_identities_from_dataset(ds))
+        assert sa == pytest.approx(float(pa), abs=0.1), (eng, require_run_proof, sa, pa)
+        v = compare({rule_id: [sql_row]}, ref, policy, expected_identities=expected)
+        assert v.ok, (eng, require_run_proof, v.to_dict())
+
+
+@pytest.mark.parametrize("require_run_proof", (0, 1))
+def test_mixed_fan_ahu_satdev_fault_hours_and_pct_match_sql(require_run_proof):
+    ds = _mixed_fan_on_rows("AHU-SATDEV", sat_fault_tail=True)
+    rp = require_run_proof if require_run_proof == 0 else None
+    ref = reference(ds, ["AHU-SATDEV"], params=({"require_run_proof": 0} if rp == 0 else {}))
+    eid = ds.equipment[0]["equipment_id"]
+    assert ref["AHU-SATDEV"][eid]["status"] == "FAULT"
+    ph = float(ref["AHU-SATDEV"][eid]["pandas"] or 0)
+    assert ph == pytest.approx(5.833333, abs=0.05)
+    policy = Policy.default("basic", stress=True)
+    for eng, sql_row in _sql_rows_for_rule(ds, "AHU-SATDEV", rp).items():
+        assert float(sql_row["fault_hours"] or 0) == pytest.approx(ph, abs=0.05), eng
+        sql_pct = float(sql_row.get("fault_pct") or 0)
+        pandas_pct = 100.0 * ph / float(ref["AHU-SATDEV"][eid]["active_hours"])
+        assert sql_pct == pytest.approx(pandas_pct, abs=0.5), (eng, sql_pct, pandas_pct)
+        v = compare({"AHU-SATDEV": [sql_row]}, ref, policy)
         assert v.ok, (eng, v.to_dict())
 
 
