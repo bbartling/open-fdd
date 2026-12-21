@@ -17,6 +17,15 @@ def _on_fraction(series: pd.Series) -> pd.Series:
     return (norm > ON_THRESH).astype(int)
 
 
+def economizer_fan_on_h_pandas(fan: pd.Series, *, max_gap_ms: int = GAP_MS) -> float:
+    """Fan run hours from the fan series alone (async context roles must not split intervals)."""
+    ts = fan.index.as_unit("ms").asi8
+    fan_on = _on_fraction(fan.astype(float))
+    dt = pd.Series(ts, index=fan.index).diff().shift(-1)
+    on_ms = (fan_on * dt).where((dt > 0) & (dt <= max_gap_ms), 0).sum()
+    return float(on_ms) / 3_600_000.0
+
+
 def economizer_design_context_pandas(
     frames: dict[str, pd.DataFrame],
     roles: list[tuple[str, str, str]],
@@ -31,11 +40,7 @@ def economizer_design_context_pandas(
     for equipment_id, frame in frames.items():
         if equipment_id not in fan_eq or "fan" not in frame.columns:
             continue
-        ts = frame.index.as_unit("ms").asi8
-        fan_on = _on_fraction(frame["fan"])
-        dt = pd.Series(ts, index=frame.index).diff().shift(-1)
-        on_ms = (fan_on * dt).where((dt > 0) & (dt <= max_gap_ms), 0).sum()
-        fan_on_h = float(on_ms) / 3_600_000.0
+        fan_on_h = economizer_fan_on_h_pandas(frame["fan"], max_gap_ms=max_gap_ms)
         drow = design.get(equipment_id, {})
         vrow = validation.get(equipment_id, {})
         out.append(
@@ -89,13 +94,19 @@ def mech_cooling_pct_rated_pandas(
 def meter_equipment_rollup_pandas(
     daily: pd.DataFrame,
     edges: list[tuple[str, str]],
+    *,
+    energy_role: str = "electric_energy",
 ) -> pd.DataFrame:
     """served_energy_delta(day) = sum meter delta_val for meters feeding equipment."""
     if daily.empty:
         return pd.DataFrame(columns=["equipment_id", "day_ms", "served_energy_delta"])
+    if "role" in daily.columns:
+        daily = daily[daily["role"] == energy_role]
     edge_map: dict[str, list[str]] = {}
-    for meter_uri, equip_uri in edges:
-        edge_map.setdefault(equip_uri, []).append(meter_uri)
+    for meter_id, equip_id in edges:
+        edge_map.setdefault(equip_id, [])
+        if meter_id not in edge_map[equip_id]:
+            edge_map[equip_id].append(meter_id)
     parts = []
     for equip, meters in edge_map.items():
         sub = daily[daily["equipment_id"].isin(meters)]

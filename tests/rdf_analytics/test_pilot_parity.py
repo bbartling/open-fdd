@@ -11,6 +11,7 @@ import pytest
 from open_fdd.rdf_analytics.fixtures import SITE, insert_points_from_roles, load_pilot_core
 from open_fdd.rdf_analytics.pilot_pandas import (
     economizer_design_context_pandas,
+    economizer_fan_on_h_pandas,
     mech_cooling_pct_rated_pandas,
     meter_equipment_rollup_pandas,
     run_hours_per_rated_kw_pandas,
@@ -113,6 +114,33 @@ def test_economizer_design_context_parity(engine_conn):
     assert s["assessment_status"] == "ELIGIBLE"
 
 
+def test_economizer_fan_hours_ignore_async_context_samples(engine_conn):
+    conn, engine = engine_conn
+    fan_key = "synth:ref:supply-fan-status-01"
+    oat_key = "synth:ref:oat-01"
+    roles = [(EQ_ID, "fan", fan_key), (EQ_ID, "oat", oat_key)]
+    fan_ts = [T0, T0 + STEP, T0 + 2 * STEP]
+    fan_vals = [1.0, 1.0, 0.0]
+    fan_samples = [(SITE, fan_key, t, v) for t, v in zip(fan_ts, fan_vals)]
+    oat_samples = [(SITE, oat_key, T0 + 150_000, 18.0)]
+    load_pilot_core(
+        conn,
+        engine,
+        points=insert_points_from_roles(SITE, roles),
+        samples=fan_samples + oat_samples,
+        equipment_rows=[_equip(SITE, EQ_URI, EQ_ID, S223_AHU)],
+        validation_rows=[(SITE, EQ_URI, "economizer_metrics", True, "ELIGIBLE", None)],
+    )
+    sql_rows = execute_sql(
+        conn, engine, render_economizer_design_context(engine, roles, site_id=SITE, max_gap_seconds=300)
+    )
+    idx = pd.to_datetime(fan_ts, unit="ms", utc=True)
+    expected_h = economizer_fan_on_h_pandas(pd.Series(fan_vals, index=idx), max_gap_ms=GAP_MS)
+    assert len(sql_rows) == 1
+    assert math.isclose(float(sql_rows[0]["fan_on_h"]), expected_h, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(expected_h, 2 * STEP / 3_600_000.0, rel_tol=0, abs_tol=1e-9)
+
+
 def test_economizer_not_assessed_reason_preserved(engine_conn):
     conn, engine = engine_conn
     roles = [(EQ_ID, "fan", "synth:ref:supply-fan-status-01")]
@@ -191,15 +219,20 @@ def test_mech_cooling_pct_rated_parity(engine_conn):
 
 def test_meter_equipment_rollup_parity(engine_conn):
     conn, engine = engine_conn
-    point_key = "synth:ref:electric-energy-01"
-    points = [{"site_id": SITE, "point_key": point_key, "equipment_id": METER_ID, "role": "electric_energy"}]
-    samples = _samples(SITE, point_key, [10.0, 12.0, 15.5])
+    energy_key = "synth:ref:electric-energy-01"
+    power_key = "synth:ref:electric-power-01"
+    points = [
+        {"site_id": SITE, "point_key": energy_key, "equipment_id": METER_ID, "role": "electric_energy"},
+        {"site_id": SITE, "point_key": power_key, "equipment_id": METER_ID, "role": "electric_power"},
+    ]
+    energy_samples = _samples(SITE, energy_key, [10.0, 12.0, 15.5])
+    power_samples = _samples(SITE, power_key, [10.0, 110.0, 10.0])
     topology = [(SITE, METER_URI, CHILLER_URI, "meters", "electric", "brick_feeds")]
     load_pilot_core(
         conn,
         engine,
         points=points,
-        samples=samples,
+        samples=energy_samples + power_samples,
         equipment_rows=[
             _equip(SITE, METER_URI, METER_ID, S223_AHU),
             _equip(SITE, CHILLER_URI, CHILLER_ID, S223_AHU),
@@ -211,13 +244,22 @@ def test_meter_equipment_rollup_parity(engine_conn):
         engine,
         render_meter_equipment_rollup_daily(engine, site_id=SITE, limit=10),
     )
+    day_ms = T0 - (T0 % 86_400_000)
     daily = pd.DataFrame(
-        [{"equipment_id": METER_ID, "day_ms": T0 - (T0 % 86_400_000), "delta_val": 5.5}]
+        [
+            {
+                "equipment_id": METER_ID,
+                "role": "electric_energy",
+                "day_ms": day_ms,
+                "delta_val": 5.5,
+            }
+        ]
     )
     pd_out = meter_equipment_rollup_pandas(daily, [(METER_ID, CHILLER_ID)])
     assert METER_ID != METER_URI and CHILLER_ID != CHILLER_URI
     assert len(sql_rows) >= 1
     assert sql_rows[0]["equipment_id"] == CHILLER_ID
+    assert math.isclose(float(sql_rows[0]["served_energy_delta"]), 5.5, rel_tol=0, abs_tol=1e-9)
     assert math.isclose(float(sql_rows[0]["served_energy_delta"]), float(pd_out.iloc[0]["served_energy_delta"]))
 
 
