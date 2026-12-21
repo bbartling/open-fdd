@@ -57,7 +57,7 @@ jobs:
       - name: Closure, role file, import fixture and export shapes
         run: |
           set -o pipefail
-          python -m pytest tests/test_223p_closure.py tests/test_sparql_engines.py tests/test_shifty_shape_maps.py -q -rs 2>&1 | tee "$RUNNER_TEMP/align.log"
+          python -m pytest tests/test_223p_closure.py tests/test_sparql_engines.py tests/test_shifty_shape_maps.py tests/test_rdf_bindings_2016.py -q -rs 2>&1 | tee "$RUNNER_TEMP/align.log"
           if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/align.log"; then echo "alignment tests skipped"; exit 1; fi
           python -m open_fdd.ontology_audit.align --report "$RUNNER_TEMP/shacl-report" --cross-check
 

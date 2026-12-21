@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-fdd.org/schemas/conformance/bundle_v2.schema.json",
+  "title": "Open-FDD engine-neutral conformance bundle v2",
+  "description": "Synthetic reference site, time-series scratch dataset, and engineering oracle rows for multi-engine CI.",
+  "type": "object",
+  "required": ["bundle_version", "suite", "site_id", "dataset", "pilot_computations", "engineering_oracle_authority"],
+  "properties": {
+    "bundle_version": { "const": 2 },
+    "suite": { "enum": ["pilot", "full"] },
+    "site_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+      "description": "Generic synthetic tenant id (no customer names)."
+    },
+    "generator_version": { "type": "integer", "minimum": 1 },
+    "dataset": {
+      "type": "object",
+      "required": ["seed", "equips", "days", "profile", "content_hash"],
+      "properties": {
+        "seed": { "type": "integer" },
+        "equips": { "type": "integer", "minimum": 1 },
+        "days": { "type": "integer", "minimum": 1 },
+        "profile": { "type": "string", "enum": ["basic", "edge", "inject"] },
+        "content_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "additionalProperties": false
+    },
+    "pilot_computations": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "engineering_oracle_authority": { "const": "engineering_oracle_v1" },
+    "engineering_oracle_baseline": { "type": "string" },
+    "open_fdd_baseline_sha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "consumer_integration_authority": { "const": "consumer_integration_v1" },
+    "rdf_reference": { "type": "string" },
+    "executable_without_nf": { "type": "boolean" },
+    "negative_control": {
+      "type": "object",
+      "required": ["rule_id", "equipment_id", "field", "wrong_value"],
+      "properties": {
+        "rule_id": { "type": "string" },
+        "equipment_id": { "type": "string" },
+        "field": { "type": "string" },
+        "wrong_value": {},
+        "note": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

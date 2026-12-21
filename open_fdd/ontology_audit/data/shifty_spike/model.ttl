@@ -8,6 +8,8 @@
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix local: <urn:ofdd-spike:> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
 
 local:site1 a phIoT:site ;
     rdfs:label "Spike site" ;
@@ -51,6 +53,7 @@ local:pt-dsp-full a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-full ;
     local:ofddRole "discharge_air_static_pressure" ;
+    qudt:hasUnit unit:PA ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-full" ] .
 
 local:pt-dsp-sp-full a phIoT:point ;
@@ -59,6 +62,7 @@ local:pt-dsp-sp-full a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-full ;
     local:ofddRole "discharge_air_static_pressure_setpoint" ;
+    qudt:hasUnit unit:PA ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-sp-full" ] .
 
 local:pt-vfd-full a phIoT:point ;
@@ -67,6 +71,7 @@ local:pt-vfd-full a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-full ;
     local:ofddRole "supply_fan_speed_command" ;
+    qudt:hasUnit unit:PERCENT ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-vfd-full" ] .
 
 local:pt-proof-full a phIoT:point ;
@@ -82,6 +87,7 @@ local:pt-dsp-so a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-sensors-only ;
     local:ofddRole "discharge_air_static_pressure" ;
+    qudt:hasUnit unit:PA ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-full" ] .
 
 local:pt-dsp-sp-so a phIoT:point ;
@@ -90,6 +96,7 @@ local:pt-dsp-sp-so a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-sensors-only ;
     local:ofddRole "discharge_air_static_pressure_setpoint" ;
+    qudt:hasUnit unit:PA ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-sp-full" ] .
 
 local:pt-vfd-so a phIoT:point ;
@@ -98,6 +105,7 @@ local:pt-vfd-so a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-sensors-only ;
     local:ofddRole "supply_fan_speed_command" ;
+    qudt:hasUnit unit:PERCENT ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-vfd-full" ] .
 
 local:pt-proof-missing-case a phIoT:point ;
@@ -113,6 +121,7 @@ local:pt-dsp-sp-miss a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-missing ;
     local:ofddRole "discharge_air_static_pressure_setpoint" ;
+    qudt:hasUnit unit:PA ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-sp-miss" ] .
 
 local:pt-vfd-miss a phIoT:point ;
@@ -121,6 +130,7 @@ local:pt-vfd-miss a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc1-missing ;
     local:ofddRole "supply_fan_speed_command" ;
+    qudt:hasUnit unit:PERCENT ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-vfd-miss" ] .
 
 local:pt-mat a phIoT:point ;
@@ -129,6 +139,7 @@ local:pt-mat a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-full ;
     local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-mat" ] .
 
 local:pt-oat-a a phIoT:point ;
@@ -137,6 +148,7 @@ local:pt-oat-a a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-full ;
     local:ofddRole "outdoor_air_intake_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-oat-a" ] .
 
 local:pt-rat a phIoT:point ;
@@ -145,6 +157,7 @@ local:pt-rat a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-full ;
     local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-rat" ] .
 
 local:pt-sf-cmd a phIoT:point ;
@@ -161,6 +174,7 @@ local:pt-oat-dup1 a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-dup-oat ;
     local:ofddRole "outdoor_air_intake_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-oat-dup1" ] .
 
 local:pt-oat-dup2 a phIoT:point ;
@@ -169,6 +183,7 @@ local:pt-oat-dup2 a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-dup-oat ;
     local:ofddRole "outdoor_air_intake_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-oat-dup2" ] .
 
 local:pt-mat-dup a phIoT:point ;
@@ -177,6 +192,7 @@ local:pt-mat-dup a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-dup-oat ;
     local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-mat-dup" ] .
 
 local:pt-rat-dup a phIoT:point ;
@@ -185,6 +201,7 @@ local:pt-rat-dup a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-dup-oat ;
     local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-rat-dup" ] .
 
 local:pt-sf-cmd-dup a phIoT:point ;
@@ -201,6 +218,7 @@ local:pt-zone-t a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:vav-1 ;
     local:ofddRole "zone_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-zone-t" ] .
 
 local:site-east a phIoT:site ;
@@ -226,6 +244,7 @@ local:pt-dsp-collision-east a phIoT:point ;
     phIoT:siteRef local:site-east ;
     phIoT:equipRef local:ahu-collision-east ;
     local:ofddRole "discharge_air_static_pressure" ;
+    qudt:hasUnit unit:PA ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-collision-east" ] .
 
 local:pt-dsp-collision-west a phIoT:point ;
@@ -233,6 +252,7 @@ local:pt-dsp-collision-west a phIoT:point ;
     phIoT:siteRef local:site-west ;
     phIoT:equipRef local:ahu-collision-west ;
     local:ofddRole "discharge_air_static_pressure" ;
+    qudt:hasUnit unit:PA ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-dsp-collision-west" ] .
 
 local:ofddRole a rdf:Property ;

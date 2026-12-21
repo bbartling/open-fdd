@@ -1,0 +1,970 @@
+{
+  "authority": "engineering_oracle_v1",
+  "baseline": "duckdb_sql_pack",
+  "pilot_computations": [
+    "FC1",
+    "FC3",
+    "VAV-1",
+    "SV-RANGE",
+    "AVG-ZONE-TEMP",
+    "SV-STALE"
+  ],
+  "rules": {
+    "AVG-ZONE-TEMP": [
+      {
+        "avg_zone_temp": 22.186854911458298,
+        "equipment_id": "AHU-1",
+        "max_zone_temp": 23.055556,
+        "min_zone_temp": 20.0
+      },
+      {
+        "avg_zone_temp": 20.91098865798614,
+        "equipment_id": "AHU-2",
+        "max_zone_temp": 26.110258,
+        "min_zone_temp": 15.000853
+      },
+      {
+        "avg_zone_temp": 22.38327258680553,
+        "equipment_id": "AHU-3",
+        "max_zone_temp": 30.0,
+        "min_zone_temp": 21.388889
+      },
+      {
+        "avg_zone_temp": 22.247107793103446,
+        "equipment_id": "AHU-4",
+        "max_zone_temp": 22.94391,
+        "min_zone_temp": 21.500534
+      }
+    ],
+    "FC1": [
+      {
+        "active_hours": 42.75,
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "fault_pct": 0.0
+      },
+      {
+        "active_hours": 23.0,
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 5.166666666666667,
+        "fault_pct": 22.463768115942027
+      },
+      {
+        "active_hours": 36.5,
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "fault_pct": 0.0
+      },
+      {
+        "active_hours": 0.0,
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "fault_pct": null
+      }
+    ],
+    "FC3": [
+      {
+        "active_hours": 42.75,
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "fault_pct": 0.0
+      },
+      {
+        "active_hours": 23.0,
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.6666666666666666,
+        "fault_pct": 2.898550724637681
+      },
+      {
+        "active_hours": 36.5,
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "fault_pct": 0.0
+      },
+      {
+        "active_hours": 0.0,
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "fault_pct": null
+      }
+    ],
+    "SV-RANGE": [
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-1-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-1-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-1-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-1-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-1-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-1-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-1-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-1-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-1-return_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-1-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-1-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-1-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-1-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-1-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-1-zone_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-2-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-2-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.16666666666666666,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-2-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-2-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-2-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-2-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-2-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-2-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-2-return_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-2-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-2-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-2-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-2-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-2-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-2-zone_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-3-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-3-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-3-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-3-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 46.333333333333336,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-3-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-3-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-3-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-3-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-3-return_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-3-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-3-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-3-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-3-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-3-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-3-zone_air_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-4-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-4-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-4-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-4-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-4-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-4-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-4-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-4-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-4-return_air_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-4-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-4-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-4-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-4-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-4-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 0.0,
+        "equipment_id": "AHU-4",
+        "fault_hours": null,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-4-zone_air_temperature"
+      }
+    ],
+    "SV-STALE": [
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-1-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-1-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-1-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-1-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-1-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-1-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-1-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-1-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-1-return_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-1-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-1-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-1-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-1-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-1-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-1-zone_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-2-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-2-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-2-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-2-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-2-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-2-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-2-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-2-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-2-return_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-2-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-2-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-2-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-2-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-2-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-2-zone_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-3-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-3-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-3-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-3-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 1.5833333333333333,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-3-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-3-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-3-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-3-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-3-return_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-3-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-3-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-3-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-3-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-3-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-3-zone_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_relative_humidity",
+        "series_id": "series-AHU-4-discharge_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_static_pressure",
+        "series_id": "series-AHU-4-discharge_air_static_pressure"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "discharge_air_temperature",
+        "series_id": "series-AHU-4-discharge_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_relative_humidity",
+        "series_id": "series-AHU-4-mixed_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "mixed_air_temperature",
+        "series_id": "series-AHU-4-mixed_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_relative_humidity",
+        "series_id": "series-AHU-4-outdoor_air_intake_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "outdoor_air_intake_temperature",
+        "series_id": "series-AHU-4-outdoor_air_intake_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_relative_humidity",
+        "series_id": "series-AHU-4-return_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "return_air_temperature",
+        "series_id": "series-AHU-4-return_air_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "return_chilled_water_temperature",
+        "series_id": "series-AHU-4-return_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "return_hot_water_temperature",
+        "series_id": "series-AHU-4-return_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_chilled_water_temperature",
+        "series_id": "series-AHU-4-supply_chilled_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "supply_hot_water_temperature",
+        "series_id": "series-AHU-4-supply_hot_water_temperature"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "sensor_role": "zone_air_relative_humidity",
+        "series_id": "series-AHU-4-zone_air_relative_humidity"
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-4",
+        "fault_hours": 33.416666666666664,
+        "sensor_role": "zone_air_temperature",
+        "series_id": "series-AHU-4-zone_air_temperature"
+      }
+    ],
+    "VAV-1": [
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-1",
+        "fault_hours": 1.3333333333333333,
+        "fault_pct": 2.782608695652174
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-2",
+        "fault_hours": 17.75,
+        "fault_pct": 37.04347826086956
+      },
+      {
+        "covered_hours": 47.916666666666664,
+        "equipment_id": "AHU-3",
+        "fault_hours": 0.0,
+        "fault_pct": 0.0
+      },
+      {
+        "covered_hours": 31.416666666666668,
+        "equipment_id": "AHU-4",
+        "fault_hours": 0.0,
+        "fault_pct": 0.0
+      }
+    ]
+  }
+}
