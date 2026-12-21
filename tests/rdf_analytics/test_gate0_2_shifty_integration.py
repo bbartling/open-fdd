@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import math
-import subprocess
+import re
 from pathlib import Path
 
 import duckdb
@@ -15,7 +15,6 @@ from open_fdd.gate0_rdf.duckdb_insert import insert_rows
 from open_fdd.rdf_analytics.pilot_sql import execute_sql, render_economizer_design_context
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "gate02_shifty_pilot_snapshot.json"
-ROOT = Path(__file__).resolve().parents[2]
 T0 = 1_700_000_000_000
 STEP = 300_000
 
@@ -30,31 +29,14 @@ def test_gate0_schema_is_canonical_v2():
     assert "fdd.binding_subject_map" in schema["tables"]
 
 
-def test_portable_ddl_matches_2138_bindings_branch():
-    ref = subprocess.check_output(
-        [
-            "git",
-            "show",
-            "origin/cursor/rdf-bindings-2016-7598:open_fdd/rdf_bindings/contract/rdf_tables_portable.sql",
-        ],
-        cwd=ROOT,
-        text=True,
-    )
-    assert portable_ddl_text().replace("\r\n", "\n") == ref.replace("\r\n", "\n")
-
-
-def test_portable_schema_json_matches_2138_bindings_branch():
-    ref = subprocess.check_output(
-        [
-            "git",
-            "show",
-            "origin/cursor/rdf-bindings-2016-7598:open_fdd/rdf_bindings/contract/gate0_schema.json",
-        ],
-        cwd=ROOT,
-        text=True,
-    )
-    ours = (ROOT / "open_fdd/gate0_rdf/contract/gate0_schema.json").read_text(encoding="utf-8")
-    assert json.loads(ours) == json.loads(ref)
+def test_portable_ddl_declares_every_gate0_table_column():
+    """Vendored copy of #2138 gate0.2 (CI shallow checkout has no bindings remote ref)."""
+    schema = load_gate0_schema()
+    ddl = portable_ddl_text()
+    for table, meta in schema["tables"].items():
+        assert table in ddl, table
+        for col in meta["columns"]:
+            assert re.search(rf"\b{re.escape(col)}\b", ddl), (table, col)
 
 
 def _load_snapshot() -> dict:
