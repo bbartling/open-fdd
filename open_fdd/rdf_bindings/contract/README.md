@@ -1,6 +1,6 @@
 # Gate 0 RDF table contract (`5.2.0-gate0.2`)
 
-Canonical **shared database schema** for RDF-derived bindings on the `release/5.2.0` milestone. PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** owns this tree; **[#2141](https://github.com/bbartling/open-fdd/issues/2141)** (analytics) and **[#2142](https://github.com/bbartling/open-fdd/issues/2142)** (graph RCA) must import the same bytes — do not fork DDL or column names in those PRs.
+Canonical **shared database schema** for RDF-derived bindings on the `release/5.2.0` milestone. PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** owns this tree; **[#2141](https://github.com/bbartling/open-fdd/issues/2141)** (analytics), **[#2142](https://github.com/bbartling/open-fdd/issues/2142)** (graph RCA), and **[#2148](https://github.com/bbartling/open-fdd/issues/2148)** must import the same bytes — do not fork DDL or column names in those PRs.
 
 ## Authority files
 

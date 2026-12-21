@@ -164,6 +164,7 @@ def test_refresh_after_removing_binding_drops_role(tmp_path):
         "    phIoT:siteRef local:site1 ;\n"
         "    phIoT:equipRef local:ahu-fc1-full ;\n"
         "    local:ofddRole \"discharge_air_static_pressure\" ;\n"
+        "    qudt:hasUnit unit:PA ;\n"
         "    ref:hasExternalReference [ ref:hasTimeseriesId \"ts-dsp-full\" ] .\n\n",
         "",
     )

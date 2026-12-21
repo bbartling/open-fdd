@@ -212,6 +212,7 @@ def test_unit_metadata_matches_input_contract(tmp_path):
     for row in chw:
         assert row["target_si_unit"] == "DEG_C"
         if row["role"] == "return_chilled_water_temperature":
+            assert row["source_unit_uri"] == "http://qudt.org/vocab/unit/DEG_C"
             assert row["si_scale"] == 1.0
             assert row["si_offset"] == 0.0
 
@@ -526,6 +527,44 @@ def test_sv_range_twin_sensors_share_role_distinct_subject_pk(tmp_path):
     assert all(v["assessment_status"] == rc.ASSESSMENT_ELIGIBLE for v in validations)
 
 
+def test_missing_dimensional_unit_rejected():
+    from open_fdd.rdf_bindings.units import resolve_unit_for_role
+
+    ev = resolve_unit_for_role(
+        "urn:ofdd-spike:pt-chw-supply",
+        "supply_chilled_water_temperature",
+        target_si_unit="DEG_C",
+        unit_by_point={},
+    )
+    assert not ev.valid
+    assert ev.reason_code == rc.UNIT_MISSING_OR_INVALID
+
+
+def test_native_fahrenheit_and_stored_celsius_same_si(tmp_path):
+    from open_fdd.rdf_bindings.units import convert_value_to_si, point_unit_map, resolve_unit_for_role
+
+    tables, model_path, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    units = point_unit_map(model_path)
+    supply = sm.equip_focus_iri("chiller-chw1-full")
+    supply_uri = next(
+        r["point_uri"]
+        for r in tables.point_bindings
+        if r["equipment_uri"] == supply and r["role"] == "supply_chilled_water_temperature"
+    )
+    return_uri = next(
+        r["point_uri"]
+        for r in tables.point_bindings
+        if r["equipment_uri"] == supply and r["role"] == "return_chilled_water_temperature"
+    )
+    ev_f = resolve_unit_for_role(supply_uri, "supply_chilled_water_temperature", target_si_unit="DEG_C", unit_by_point=units)
+    ev_c = resolve_unit_for_role(return_uri, "return_chilled_water_temperature", target_si_unit="DEG_C", unit_by_point=units)
+    assert ev_f.valid and ev_c.valid
+    raw_f = 68.0
+    raw_c = 20.0
+    assert convert_value_to_si(raw_f, ev_f) == pytest.approx(convert_value_to_si(raw_c, ev_c))
+
+
 def test_invalid_unit_rejected():
     from open_fdd.rdf_bindings.units import resolve_unit_for_role
 
@@ -541,21 +580,57 @@ def test_invalid_unit_rejected():
     assert ev.reason_code == rc.UNIT_MISSING_OR_INVALID
 
 
-def test_chw_invalid_supply_unit_blocks_rule_eligibility(tmp_path):
-    tables, model_path, shy_conn = ing.run_pilot_ingest(tmp_path)
-    shy_conn.close()
+def _pilot_ingest_with_model_extension(tmp_path: Path, extension_ttl: str) -> ing.IngestTables:
+    manifest = ing.load_pilot_manifest()
+    custom_ext = tmp_path / "model_extension.ttl"
+    custom_ext.write_text(extension_ttl, encoding="utf-8")
+    model_files = [manifest.model_files[0], custom_ext]
+    model_merged = ing.merge_turtle(model_files, tmp_path / "pilot_model.ttl")
+    shy_db = ing.refresh_shifty_database(model_merged, manifest.shape_files, tmp_path / "shifty.sqlite")
+    shy_conn = sqlite3.connect(shy_db)
+    try:
+        return ing.ingest_from_shifty(shy_conn, manifest=manifest, model_path=model_merged)
+    finally:
+        shy_conn.close()
+
+
+def test_chw_missing_supply_unit_rejected_at_ingest(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    no_unit_supply = base.replace("    qudt:hasUnit unit:DEG_F ;\n", "")
+    tables = _pilot_ingest_with_model_extension(tmp_path, no_unit_supply)
     chiller = sm.equip_focus_iri("chiller-chw1-full")
-    for row in tables.point_bindings:
-        if row["equipment_uri"] == chiller and row["role"] == "supply_chilled_water_temperature":
-            row["si_scale"] = 1.0
-            row["source_unit_uri"] = "http://qudt.org/vocab/unit/NOT_A_REAL_UNIT"
     status = next(
         r for r in tables.validation_status if r["equipment_uri"] == chiller and r["computation_id"] == "CHW-1"
     )
-    status["conforms"] = False
-    status["reason_code"] = rc.UNIT_MISSING_OR_INVALID
-    eligible = ing.eligible_bindings_for_rule(tables, "CHW-1")
-    assert not [r for r in eligible if r["equipment_uri"] == chiller and r["is_required"]]
+    supply = next(
+        r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == chiller
+        and r["computation_id"] == "CHW-1"
+        and r["role"] == "supply_chilled_water_temperature"
+    )
+    assert not supply["source_unit_uri"]
+    assert status["conforms"] is False
+    assert status["reason_code"] == rc.UNIT_MISSING_OR_INVALID
+    assert status["assessment_status"] == rc.ASSESSMENT_NOT_ASSESSED
+    assert not ing.eligible_bindings_for_rule(tables, "CHW-1")
+
+
+def test_chw_invalid_supply_unit_blocks_rule_eligibility(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    bad = base.replace(
+        "qudt:hasUnit unit:DEG_F ;",
+        "qudt:hasUnit <http://qudt.org/vocab/unit/NOT_A_REAL_UNIT> ;",
+        1,
+    )
+    tables = _pilot_ingest_with_model_extension(tmp_path, bad)
+    chiller = sm.equip_focus_iri("chiller-chw1-full")
+    status = next(
+        r for r in tables.validation_status if r["equipment_uri"] == chiller and r["computation_id"] == "CHW-1"
+    )
+    assert status["conforms"] is False
+    assert status["reason_code"] == rc.UNIT_MISSING_OR_INVALID
+    assert not ing.eligible_bindings_for_rule(tables, "CHW-1")
 
 
 def test_chw_supply_fahrenheit_conversion_metadata(tmp_path):

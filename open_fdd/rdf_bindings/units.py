@@ -4,10 +4,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings import reason_codes as rc
 
 QUDT = "http://qudt.org/schema/qudt/"
 UNIT = "http://qudt.org/vocab/unit/"
+
+# Roles whose scratch contract uses NUM: no QUDT evidence required (boolean / enum / fraction).
+_DIMENSIONLESS_SI_TARGETS = frozenset({"NUM", "boolean"})
 
 # Pilot subset; full closure uses QUDT at production ingest.
 _KNOWN_SI: dict[str, tuple[str, float, float]] = {
@@ -15,6 +19,7 @@ _KNOWN_SI: dict[str, tuple[str, float, float]] = {
     f"{UNIT}DEG_F": ("DEG_C", 5.0 / 9.0, -32.0 * 5.0 / 9.0),
     f"{UNIT}PA": ("PA", 1.0, 0.0),
     f"{UNIT}IN_H2O": ("PA", 249.0889, 0.0),
+    f"{UNIT}PERCENT": ("PERCENT", 1.0, 0.0),
 }
 
 
@@ -37,10 +42,18 @@ def point_unit_map(model_path: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     for point, unit in g.subject_objects(has_unit):
         if isinstance(point, URIRef) and isinstance(unit, URIRef):
-            out[str(point)] = str(unit)
-            if str(point).startswith("<"):
-                out[str(point).strip("<>")] = str(unit)
+            iri = sm.normalize_iri(str(point))
+            out[iri] = str(unit)
     return out
+
+
+def convert_value_to_si(value: float, evidence: UnitEvidence) -> float:
+    """Apply binding metadata once: ``value_si = value * si_scale + si_offset``."""
+    return value * evidence.si_scale + evidence.si_offset
+
+
+def _requires_unit_evidence(target_si_unit: str) -> bool:
+    return target_si_unit not in _DIMENSIONLESS_SI_TARGETS
 
 
 def resolve_unit_for_role(
@@ -52,9 +65,25 @@ def resolve_unit_for_role(
 ) -> UnitEvidence:
     if not point_uri:
         return UnitEvidence(None, target_si_unit, 1.0, 0.0, True)
-    src = unit_by_point.get(point_uri)
+    lookup = sm.normalize_iri(point_uri)
+    if not _requires_unit_evidence(target_si_unit):
+        return UnitEvidence(
+            unit_by_point.get(lookup) or unit_by_point.get(point_uri),
+            target_si_unit,
+            1.0,
+            0.0,
+            True,
+        )
+    src = unit_by_point.get(lookup) or unit_by_point.get(point_uri)
     if not src:
-        return UnitEvidence(None, target_si_unit, 1.0, 0.0, True)
+        return UnitEvidence(
+            None,
+            target_si_unit,
+            1.0,
+            0.0,
+            False,
+            rc.UNIT_MISSING_OR_INVALID,
+        )
     spec = _KNOWN_SI.get(src)
     if not spec:
         return UnitEvidence(

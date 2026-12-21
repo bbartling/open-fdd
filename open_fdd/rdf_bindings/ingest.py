@@ -658,8 +658,15 @@ def ingest_from_shifty(
                         value_count=value_count,
                     )
                 )
-            conforms_final = conforms and unit_reason is None
-            reason_final = reason_code if conforms_final else (unit_reason or reason_code)
+            if not conforms:
+                conforms_final = False
+                reason_final = reason_code
+            elif unit_reason:
+                conforms_final = False
+                reason_final = unit_reason
+            else:
+                conforms_final = True
+                reason_final = reason_code
             tables.validation_status.append(
                 _validation_row(
                     site,
