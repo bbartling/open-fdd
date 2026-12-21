@@ -61,6 +61,11 @@ jobs:
           if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/align.log"; then echo "alignment tests skipped"; exit 1; fi
           python -m open_fdd.ontology_audit.align --report "$RUNNER_TEMP/shacl-report" --cross-check
 
+      - name: Gate 0.2 Shifty snapshot → RDF analytics (required)
+        run: |
+          python -m pip install -e ".[oracle,duckdb]"
+          python -m pytest tests/rdf_analytics/test_gate0_2_shifty_integration.py -q -k "not live_shifty"
+
       - name: Upload SHACL report
         if: always()
         uses: actions/upload-artifact@v4

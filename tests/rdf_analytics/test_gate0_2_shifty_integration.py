@@ -1,22 +1,29 @@
 """Cross-PR Gate 0.2: Shifty-shaped DuckDB tables feed #2141 analytics (#2138 contract)."""
 from __future__ import annotations
 
+import hashlib
 import json
-import math
 import re
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from open_fdd.analytics.sql_anomaly import create_core, load_core
 from open_fdd.gate0_rdf import CONTRACT_VERSION, apply_portable_ddl, load_gate0_schema, portable_ddl_text
-from open_fdd.gate0_rdf.duckdb_insert import insert_rows
 from open_fdd.rdf_analytics.pilot_sql import execute_sql, render_economizer_design_context
+from tests.rdf_analytics.gate0_shifty_bridge import (
+    SHIFTY_ECONOMIZER_COMPUTATION_ID,
+    add_site2_shared_uri,
+    enrich_snapshot_with_mapped_fan_key,
+    fan_on_h_from_samples,
+    fan_role_tuple,
+    materialize_gate02_duckdb,
+    seed_fan_history,
+)
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "gate02_shifty_pilot_snapshot.json"
-T0 = 1_700_000_000_000
-STEP = 300_000
+DIGEST = Path(__file__).resolve().parent / "fixtures" / "gate0_2138_contract_digest.json"
+CONTRACT_DIR = Path(__file__).resolve().parents[2] / "open_fdd" / "gate0_rdf" / "contract"
 
 
 def test_gate0_schema_is_canonical_v2():
@@ -29,8 +36,16 @@ def test_gate0_schema_is_canonical_v2():
     assert "fdd.binding_subject_map" in schema["tables"]
 
 
+def test_vendored_gate0_contract_matches_2138_digest():
+    pins = json.loads(DIGEST.read_text(encoding="utf-8"))
+    assert pins["contract_version"] == CONTRACT_VERSION
+    for name, expected in pins["sha256"].items():
+        body = (CONTRACT_DIR / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        assert digest == expected, name
+
+
 def test_portable_ddl_declares_every_gate0_table_column():
-    """Vendored copy of #2138 gate0.2 (CI shallow checkout has no bindings remote ref)."""
     schema = load_gate0_schema()
     ddl = portable_ddl_text()
     for table, meta in schema["tables"].items():
@@ -45,65 +60,60 @@ def _load_snapshot() -> dict:
     return doc
 
 
-def _materialize_shifty_like_duckdb(conn, snap: dict) -> tuple[str, str, str]:
-    create_core(conn, "duckdb")
-    apply_portable_ddl(conn, engine="duckdb")
-    site = snap["site_id"]
-    equip = snap["equipment"]
-    insert_rows(conn, "fdd.rdf_equipment", [equip])
-    insert_rows(conn, "fdd.rdf_point_bindings", snap["economizer_bindings"])
-    if snap.get("sv_range_bindings"):
-        insert_rows(conn, "fdd.rdf_point_bindings", snap["sv_range_bindings"])
-    if snap.get("subject_map"):
-        insert_rows(conn, "fdd.binding_subject_map", snap["subject_map"])
-    if snap.get("design_params"):
-        insert_rows(conn, "fdd.rdf_design_params", snap["design_params"])
-    val = dict(snap["validation_economizer"])
-    val["computation_id"] = "ECONOMIZER-METRICS"
-    insert_rows(conn, "fdd.rdf_validation_status", [val])
-
-    eq_id = equip["equipment_id"]
-    eq_uri = equip["equipment_uri"]
-    assert eq_uri
-    points = []
-    samples = []
-    fan_key = None
-    for row in snap["economizer_bindings"]:
-        ext = row.get("external_ref_id")
-        if not ext:
-            continue
-        point_key = ext
-        for sm in snap.get("subject_map") or []:
-            if sm["external_ref_id"] == ext:
-                point_key = sm.get("point_key") or ext
-                break
-        role = row["role"]
-        if role == "supply_fan_command":
-            fan_key = ext
-            samples.extend((site, point_key, T0 + i * STEP, v) for i, v in enumerate([0, 1, 1, 0, 1]))
-        hist_role = "fan" if role == "supply_fan_command" else role
-        points.append({"site_id": site, "point_key": point_key, "equipment_id": eq_id, "role": hist_role})
-    assert fan_key is not None
-    load_core(conn, "duckdb", points, samples)
-    return site, eq_id, fan_key
+def _run_economizer(
+    conn,
+    *,
+    site_id: str,
+    equipment_id: str,
+    fan_point_key: str,
+    computation_id: str = SHIFTY_ECONOMIZER_COMPUTATION_ID,
+) -> list[dict]:
+    roles = [(equipment_id, "fan", fan_point_key)]
+    sql = render_economizer_design_context(
+        "duckdb", roles, site_id=site_id, computation_id=computation_id
+    )
+    return execute_sql(conn, "duckdb", sql)
 
 
-def test_shifty_snapshot_feeds_economizer_pilot():
-    duckdb = pytest.importorskip("duckdb")
-    snap = _load_snapshot()
+def test_shifty_snapshot_feeds_economizer_with_mapped_point_key_and_site_isolation():
+    pytest.importorskip("duckdb")
+    snap = enrich_snapshot_with_mapped_fan_key(_load_snapshot())
+    site2, eq2 = add_site2_shared_uri(snap)
+    site1 = snap["site_id"]
+    eq1 = snap["equipment"]["equipment_id"]
+    _, _, fan_pk, fan_ext = fan_role_tuple(snap, site_id=site1, equipment_id=eq1)
+    assert fan_pk != fan_ext, "integration must exercise binding_subject_map point_key != external_ref_id"
+
     conn = duckdb.connect(":memory:")
     try:
-        site, eq_id, fan_key = _materialize_shifty_like_duckdb(conn, snap)
-        roles = [(eq_id, "fan", fan_key)]
-        rows = execute_sql(conn, "duckdb", render_economizer_design_context("duckdb", roles, site_id=site))
-        assert len(rows) == 1
-        assert rows[0]["equipment_id"] == eq_id
-        if snap["validation_economizer"]["conforms"]:
-            assert rows[0]["assessment_status"] == "ELIGIBLE"
-        else:
-            assert rows[0]["assessment_status"] == "NOT_ASSESSED"
-            assert rows[0]["reason_code"]
-        assert math.isclose(float(rows[0]["fan_on_h"]), 2 * STEP / 3_600_000.0, rel_tol=0, abs_tol=1e-9)
+        materialize_gate02_duckdb(conn, snap)
+        seed_fan_history(conn, site_id=site1, point_key=fan_pk, equipment_id=eq1)
+
+        rows1 = _run_economizer(conn, site_id=site1, equipment_id=eq1, fan_point_key=fan_pk)
+        assert len(rows1) == 1
+        assert rows1[0]["equipment_id"] == eq1
+        assert rows1[0]["assessment_status"] == "ELIGIBLE"
+        assert rows1[0]["reason_code"] in (None, "")
+        assert float(rows1[0]["fan_on_h"]) == pytest.approx(fan_on_h_from_samples())
+
+        wrong_roles = [(eq1, "fan", fan_ext)]
+        sql_wrong = render_economizer_design_context(
+            "duckdb",
+            wrong_roles,
+            site_id=site1,
+            computation_id=SHIFTY_ECONOMIZER_COMPUTATION_ID,
+        )
+        bad = execute_sql(conn, "duckdb", sql_wrong)
+        assert bad == []
+
+        seed_fan_history(conn, site_id=site2, point_key=fan_pk, equipment_id=eq2)
+        rows2 = _run_economizer(conn, site_id=site2, equipment_id=eq2, fan_point_key=fan_pk)
+        assert len(rows2) == 1
+        assert rows2[0]["equipment_id"] == eq2
+        assert rows2[0]["assessment_status"] == "NOT_ASSESSED"
+        assert rows2[0]["reason_code"] == "MISSING_REQUIRED_ROLE"
+        assert float(rows2[0]["fan_on_h"]) == pytest.approx(fan_on_h_from_samples())
+        assert eq2 != eq1
     finally:
         conn.close()
 
@@ -117,15 +127,58 @@ def test_sv_range_bindings_use_distinct_subject_ids():
     assert subjects <= map_ids
 
 
-def test_live_shifty_ingest_feeds_analytics_when_bindings_present(tmp_path):
-    ingest = pytest.importorskip(
+def test_live_shifty_ingest_runs_economizer_analytic(tmp_path):
+    ingest_mod = pytest.importorskip(
         "open_fdd.rdf_bindings.ingest",
-        reason="live Shifty ingest requires #2138 open_fdd.rdf_bindings on PYTHONPATH",
+        reason="live ingest needs #2138 open_fdd.rdf_bindings",
     )
     pytest.importorskip("shifty")
-    tables, _, shy = ingest.run_pilot_ingest(tmp_path)
+    from open_fdd.analytics.sql_anomaly import create_core
+
+    tables, _, shy = ingest_mod.run_pilot_ingest(tmp_path)
     shy.close()
-    schema = load_gate0_schema()
-    assert schema["contract_version"] == CONTRACT_VERSION
-    assert tables.point_bindings
-    assert tables.subject_map or any(r["subject_id"] for r in tables.point_bindings)
+    assert load_gate0_schema()["contract_version"] == CONTRACT_VERSION
+
+    site = "urn:ofdd-spike:site1"
+    target_uri = "urn:ofdd-spike:ahu-fc3-full"
+    equip_rows = [e for e in tables.equipment if e["site_id"] == site and e["equipment_uri"] == target_uri]
+    assert equip_rows
+    eq_id = next(e["equipment_id"] for e in equip_rows if e["equipment_uri"] == target_uri)
+    fan_row = next(
+        b
+        for b in tables.point_bindings
+        if b["site_id"] == site
+        and b["equipment_uri"] == target_uri
+        and b["computation_id"] == SHIFTY_ECONOMIZER_COMPUTATION_ID
+        and b["role"] == "supply_fan_command"
+        and b.get("external_ref_id")
+    )
+    ext = fan_row["external_ref_id"]
+    fan_pk = ext
+    for sm in tables.subject_map:
+        if sm["site_id"] == site and sm["external_ref_id"] == ext and sm.get("point_key"):
+            fan_pk = sm["point_key"]
+            break
+
+    conn = duckdb.connect(":memory:")
+    try:
+        create_core(conn, "duckdb")
+        ingest_mod.write_tables_to_duckdb(conn, tables)
+        seed_fan_history(conn, site_id=site, point_key=fan_pk, equipment_id=eq_id)
+        rows = _run_economizer(conn, site_id=site, equipment_id=eq_id, fan_point_key=fan_pk)
+        assert len(rows) == 1
+        assert rows[0]["equipment_id"] == eq_id
+        val = next(
+            v
+            for v in tables.validation_status
+            if v["site_id"] == site
+            and v["equipment_uri"] == target_uri
+            and v["computation_id"] == SHIFTY_ECONOMIZER_COMPUTATION_ID
+        )
+        if val["conforms"]:
+            assert rows[0]["assessment_status"] == "ELIGIBLE"
+        else:
+            assert rows[0]["assessment_status"] == "NOT_ASSESSED"
+        assert float(rows[0]["fan_on_h"]) == pytest.approx(fan_on_h_from_samples())
+    finally:
+        conn.close()

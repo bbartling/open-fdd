@@ -32,6 +32,7 @@ def render_economizer_design_context(
     roles: Iterable[tuple[str, str, str]],
     *,
     site_id: str = DEFAULT_SITE,
+    computation_id: str = "ECONOMIZER-METRICS",
     max_gap_seconds: float = ELAPSED_MAX_GAP_SECONDS,
     window_filter: str = "",
 ) -> str:
@@ -42,7 +43,7 @@ def render_economizer_design_context(
         site_id=_quote(site_id),
         window_filter=window_filter,
         max_gap_ms=int(round(max_gap_seconds * 1000.0)),
-        computation_id=_quote("ECONOMIZER-METRICS"),
+        computation_id=_quote(computation_id),
         subject_id=_quote(""),
     )
 
