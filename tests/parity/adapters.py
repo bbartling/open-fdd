@@ -54,7 +54,7 @@ from open_fdd.parity.history_dedup import (  # noqa: E402
     apply_history_dedup_sql,
     dedup_select_sql,
     dedup_sensor_select_sql,
-    history_strip_invalid_utility_fields,
+    parity_prepared_history,
 )
 from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history, parity_step_seconds  # noqa: E402
 
@@ -141,6 +141,7 @@ class PostgresAdapter:
     def __init__(self):
         self._dataset = None
         self._pack: dict | None = None
+        self._prepared_history: list[dict] | None = None
         self.stats: dict = {}
         self.raw: dict = {}
 
@@ -149,9 +150,10 @@ class PostgresAdapter:
             raise RuntimeError("PostgresAdapter needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
         self._dataset = dataset
         self._pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))
+        self._prepared_history = parity_prepared_history(dataset.history)
 
     def run(self, rule_ids: Sequence[str] | None = None, rule_sql: dict | None = None) -> dict[str, list[dict]]:
-        if self._dataset is None or self._pack is None:
+        if self._dataset is None or self._pack is None or self._prepared_history is None:
             raise RuntimeError("load(dataset) before run()")
         import psycopg
 
@@ -180,7 +182,7 @@ class PostgresAdapter:
                 t0 = time.time()
                 cols = _table_columns(self._pack, self._dataset)
                 input_map = {
-                    "history": apply_zone_satisfied_fraction_to_history(self._dataset.history),
+                    "history": self._prepared_history,
                     "weather": self._dataset.weather,
                     "sensor_history": self._dataset.sensor_history,
                     "sweep_series": getattr(self._dataset, "sweep_series", []),
@@ -253,6 +255,7 @@ class PostgresAdapter:
 
     def close(self) -> None:
         self._dataset = None
+        self._prepared_history = None
 
 
 def timescale_configured() -> bool:

@@ -399,15 +399,34 @@ def test_util_monthly_matrix_valid_zero_and_fault():
     assert status == "FAULT" and hours == 720.0
 
 
+def _metric_engine_names() -> list[str]:
+    names = ["duckdb"]
+    if _has_datafusion():
+        names.append("datafusion")
+    try:
+        from tests.parity.adapters import postgres_configured
+    except ImportError:
+        from adapters import postgres_configured  # type: ignore[no-redef]
+    if postgres_configured():
+        names.append("postgres")
+    return names
+
+
 def _sql_metric(ds, engines: list[str]) -> dict[str, dict[str, list[dict]]]:
     from open_fdd.parity.duckdb_adapter import DuckDBAdapter
 
     out: dict[str, dict[str, list[dict]]] = {}
-    adapters = [("duckdb", DuckDBAdapter)]
+    adapters: list[tuple[str, type]] = [("duckdb", DuckDBAdapter)]
     if "datafusion" in engines:
         from open_fdd.parity.datafusion_adapter import DataFusionAdapter
 
         adapters.append(("datafusion", DataFusionAdapter))
+    if "postgres" in engines:
+        try:
+            from tests.parity.adapters import PostgresAdapter
+        except ImportError:
+            from adapters import PostgresAdapter  # type: ignore[no-redef]
+        adapters.append(("postgres", PostgresAdapter))
     wanted = sorted(METRIC_RULE_IDS)
     for name, cls in adapters:
         ad = cls()
@@ -690,7 +709,7 @@ def test_util_monthly_consumption_only_three_engine_parity(
     from open_fdd.parity import Policy, compare
 
     jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
-    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
+    engines = _metric_engine_names()
     ds = _util_monthly_ds(
         [{"ts": jan, "electric_energy": bas_energy}],
         [{"billing_period": "2026-01", "electric_energy": util_kwh}],
@@ -813,8 +832,7 @@ def test_util_monthly_dedup_max_preserves_finite_energy_three_engine(
     assert status == expect_status and hours == expect_hours
     ds = _util_monthly_ds(hist, bills)
     ref = reference(ds, rules=["UTIL-MONTHLY"])
-    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
-    for name, rows in _sql_metric(ds, engines).items():
+    for name, rows in _sql_metric(ds, _metric_engine_names()).items():
         fh = rows["UTIL-MONTHLY"][0]["fault_hours"]
         assert float(fh) == pytest.approx(expect_hours), (name, bad_first, bad_energy, util_kwh, fh)
         v = compare({"UTIL-MONTHLY": rows["UTIL-MONTHLY"]}, ref, Policy(require_all_twins=True))
@@ -838,8 +856,7 @@ def test_util_monthly_dedup_all_invalid_energy_remains_null(bad_first, bad_energ
     assert status == "NOT_ASSESSED_INVALID" and hours is None
     ds = _util_monthly_ds(hist, bills)
     ref = reference(ds, rules=["UTIL-MONTHLY"])
-    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
-    for name, out in _sql_metric(ds, engines).items():
+    for name, out in _sql_metric(ds, _metric_engine_names()).items():
         assert out["UTIL-MONTHLY"][0]["fault_hours"] is None, name
         v = compare({"UTIL-MONTHLY": out["UTIL-MONTHLY"]}, ref, Policy(require_all_twins=True))
         assert v.ok, (name, v.summary())

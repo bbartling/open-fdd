@@ -23,6 +23,13 @@ def _utility_scalar_finite(raw: object) -> bool | None:
         return False
 
 
+def parity_prepared_history(history: list[dict]) -> list[dict]:
+    """Zone fractions then energy-first utility sanitization before MAX dedup (#2124)."""
+    from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
+
+    return history_strip_invalid_utility_fields(apply_zone_satisfied_fraction_to_history(history))
+
+
 def history_strip_invalid_utility_fields(rows: list[dict]) -> list[dict]:
     """Clear bad utility cells on history rows; keep zone and other roles.
 

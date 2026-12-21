@@ -1,6 +1,8 @@
 """Shared scratch history de-duplication at load (#1904)."""
 from __future__ import annotations
 
+import pytest
+
 from open_fdd.parity import generate
 from open_fdd.parity.duckdb_adapter import DuckDBAdapter
 from open_fdd.parity.history_dedup import dedup_select_sql, history_strip_invalid_utility_fields
@@ -87,6 +89,50 @@ def test_duckdb_dedup_finite_energy_wins_over_inf_on_duplicate_timestamp():
     ref = reference(ds, rules=["UTIL-MONTHLY"])
     v = compare({"UTIL-MONTHLY": out}, ref, Policy(require_all_twins=True))
     assert v.ok and float(out[0]["fault_hours"]) == 720.0
+
+
+@pytest.mark.parametrize("bad_first", [True, False])
+@pytest.mark.parametrize("util_kwh", [0.0, 10.0])
+def test_postgres_dedup_finite_energy_wins_over_inf_on_duplicate_timestamp(bad_first, util_kwh):
+    from tests.parity.adapters import PostgresAdapter, postgres_configured
+
+    if not postgres_configured():
+        pytest.skip("POSTGRES_TEST_URL + OPENFDD_PG_TEST_DISPOSABLE=1 required")
+    import pandas as pd
+    from open_fdd.parity import Policy, compare
+    from open_fdd.parity.pandas_ref import reference
+    from types import SimpleNamespace
+
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    rows = [
+        {"ts": jan, "electric_energy": float("inf")},
+        {"ts": jan, "electric_energy": 10.0},
+    ]
+    hist = list(reversed(rows)) if bad_first else rows
+    bill_kwh = util_kwh
+    expect = 720.0 if util_kwh == 0.0 else 0.0
+    ds = SimpleNamespace(
+        history=[{**r, "equipment_id": "E1"} for r in hist],
+        history_columns=[{"name": "electric_energy", "type": "double"}],
+        weather=[],
+        sensor_history=[],
+        utility_interval=[],
+        utility_monthly=[{"billing_period": "2026-01", "electric_energy": bill_kwh}],
+        units={},
+        equipment=[{"equipment_id": "E1"}],
+        step_seconds=300,
+        input_point=[],
+        sweep_series=[],
+    )
+    pg = PostgresAdapter()
+    pg.load(ds)
+    try:
+        out = pg.run(["UTIL-MONTHLY"])["UTIL-MONTHLY"]
+    finally:
+        pg.close()
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    v = compare({"UTIL-MONTHLY": out}, ref, Policy(require_all_twins=True))
+    assert v.ok and float(out[0]["fault_hours"]) == expect
 
 
 def test_edge_duplicate_timestamps_match_pandas_vav7():

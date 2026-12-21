@@ -18,9 +18,8 @@ from open_fdd.parity.duckdb_adapter import PACK_PG_PATH, _cell_value, _peak_rss_
 from open_fdd.parity.history_dedup import (
     dedup_select_sql,
     dedup_sensor_select_sql,
-    history_strip_invalid_utility_fields,
+    parity_prepared_history,
 )
-from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
 
 HELPER_DEPENDENT_RULE_IDS: tuple[str, ...] = (
     "SCHED-1",
@@ -110,9 +109,7 @@ class DataFusionAdapter:
 
         t0 = time.time()
         cols = _table_columns(self._pack, dataset)
-        history = history_strip_invalid_utility_fields(
-            apply_zone_satisfied_fraction_to_history(dataset.history)
-        )
+        history = parity_prepared_history(dataset.history)
         input_map = {
             "history": history,
             "weather": dataset.weather,
