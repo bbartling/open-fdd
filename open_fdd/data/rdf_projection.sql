@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS fdd.rdf_point_bindings (
   si_scale         DOUBLE PRECISION NOT NULL DEFAULT 1.0,
   si_offset        DOUBLE PRECISION NOT NULL DEFAULT 0.0,
   value_count      INTEGER NOT NULL DEFAULT 0,
+  unit_evidence_valid BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (site_id, equipment_uri, computation_id, role, subject_id)
 );
 CREATE INDEX IF NOT EXISTS rdf_point_bindings_external_ref_idx

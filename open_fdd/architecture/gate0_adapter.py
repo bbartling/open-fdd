@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -11,25 +10,11 @@ from typing import Any, Mapping, Sequence
 
 from open_fdd.architecture.ddl_inventory import ROOT, permanent_tables_in_sql
 from open_fdd.ontology_audit import shape_maps as sm
+from open_fdd.rdf_bindings import ingest as ing
+from open_fdd.rdf_bindings import reason_codes as rc
 from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
-from open_fdd.rdf_bindings.portable import apply_portable_ddl
 from open_fdd.rdf_bindings.subject import derive_equipment_id, derive_subject_id
-
-_SI_UNITS: dict[str, str] | None = None
-
-
-def _target_si_unit(role: str) -> str:
-    global _SI_UNITS
-    if _SI_UNITS is None:
-        ic = ROOT / "sql/fdd/input_contract.json"
-        data = json.loads(ic.read_text(encoding="utf-8")) if ic.is_file() else {}
-        roles_meta = data.get("roles") or {}
-        _SI_UNITS = {
-            str(k): str(v["scale"])
-            for k, v in roles_meta.items()
-            if isinstance(v, dict) and v.get("scale")
-        }
-    return _SI_UNITS.get(role, "NUM")
+from open_fdd.rdf_bindings.units import point_unit_map, resolve_unit_for_role
 
 RFC_NS = "https://open-fdd.org/ns/5.2#"
 SHAPE_NS = "https://open-fdd.org/shapes/5.2#"
@@ -46,6 +31,8 @@ class PersistentDdlSnapshot:
 
 
 def persistent_ddl_snapshot() -> PersistentDdlSnapshot:
+    import json
+
     manifest_path = ROOT / "open_fdd/data/architecture_scorecard.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     core = permanent_tables_in_sql(ROOT / manifest["canonical_ddl"]["reference_core"])
@@ -54,8 +41,8 @@ def persistent_ddl_snapshot() -> PersistentDdlSnapshot:
 
 
 def apply_persistent_ddl(con) -> None:
-    """Create optional Gate 0 ``fdd.rdf_*`` tables (shared portable contract)."""
-    apply_portable_ddl(con)
+    """Create optional Gate 0 ``fdd.rdf_*`` tables (shared portable contract from #2138)."""
+    ing.apply_portable_ddl(con)
 
 
 def model_hash(model_path: Path, shapes_path: Path) -> str:
@@ -89,6 +76,16 @@ def _upsert_subject_map(
     )
 
 
+def _insert_binding_row(con, row: dict[str, Any]) -> None:
+    cols = list(row.keys())
+    placeholders = ", ".join("?" for _ in cols)
+    col_sql = ", ".join(cols)
+    con.execute(
+        f"INSERT INTO fdd.rdf_point_bindings ({col_sql}) VALUES ({placeholders})",
+        [row[c] for c in cols],
+    )
+
+
 def upsert_gate0_from_shifty(
     con,
     *,
@@ -106,7 +103,10 @@ def upsert_gate0_from_shifty(
     now = datetime.now(timezone.utc).isoformat()
     mhash = model_hash(model_path, shapes_path)
     shape_uri = f"{SHAPE_NS}{shape_local_name}"
-    bindings = sm.bindings_from_shape_table(shy_conn, shape_table, list(required_roles), ts_map=ts_map)
+    roles = list(required_roles)
+    bindings = sm.bindings_from_shape_table(shy_conn, shape_table, roles, ts_map=ts_map)
+    raw_points = ing._raw_shape_bindings(shy_conn, shape_table, roles)
+    unit_by_point = point_unit_map(model_path)
     conforms = sm.conforms_by_focus(shy_conn, shape_table)
     missing = sm.missing_required_from_db(shy_conn, shape_table)
     miss_by_focus: dict[str, list[str]] = {}
@@ -133,9 +133,20 @@ def upsert_gate0_from_shifty(
         conf = conforms.get(focus_iri, False)
         gap = miss_by_focus.get(focus_iri, [])
         reason = None
-        status = ASSESSMENT_ELIGIBLE if conf else ASSESSMENT_NOT_ASSESSED
+        unit_reason: str | None = None
+        for role in roles:
+            point_uri = (raw_points.get(focus_iri) or {}).get(role)
+            if point_uri and not resolve_unit_for_role(
+                point_uri, role, target_si_unit=ing.target_si_unit(role), unit_by_point=unit_by_point
+            ).valid:
+                unit_reason = rc.UNIT_MISSING_OR_INVALID
+                break
         if not conf:
             reason = "MISSING_REQUIRED_ROLE" if gap else "UNSUPPORTED_EQUIPMENT_CLASS"
+        elif unit_reason:
+            conf = False
+            reason = unit_reason
+        status = ASSESSMENT_ELIGIBLE if conf and not unit_reason else ASSESSMENT_NOT_ASSESSED
         con.execute(
             """
             INSERT INTO fdd.rdf_validation_status
@@ -166,9 +177,9 @@ def upsert_gate0_from_shifty(
                 now,
             ],
         )
-        for role in required_roles:
+        for role in roles:
+            point_uri = (raw_points.get(focus_iri) or {}).get(role)
             ts_id = role_map.get(role)
-            point_uri = None
             row_subject = derive_subject_id(site_id, ts_id)
             con.execute(
                 """
@@ -177,31 +188,29 @@ def upsert_gate0_from_shifty(
                 """,
                 [site_id, focus_iri, rule_id, role],
             )
-            tgt_unit = _target_si_unit(role)
-            con.execute(
-                """
-                INSERT INTO fdd.rdf_point_bindings
-                  (site_id, equipment_uri, computation_id, role, subject_id, is_required, point_uri,
-                   external_ref_id, binding_scope, source_unit_uri, target_si_unit,
-                   si_scale, si_offset, value_count)
-                VALUES (?, ?, ?, ?, ?, TRUE, ?, ?, 'own', NULL, ?, 1.0, 0.0, ?)
-                ON CONFLICT (site_id, equipment_uri, computation_id, role, subject_id) DO UPDATE SET
-                  point_uri = excluded.point_uri,
-                  external_ref_id = excluded.external_ref_id,
-                  value_count = excluded.value_count
-                """,
-                [
-                    site_id,
-                    focus_iri,
-                    rule_id,
-                    role,
-                    row_subject,
-                    point_uri,
-                    ts_id,
-                    tgt_unit,
-                    0 if ts_id is None else 1,
-                ],
+            tgt = ing.target_si_unit(role)
+            unit_ev = resolve_unit_for_role(
+                point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point
             )
+            value_count = 0 if ts_id is None else 1
+            binding = {
+                "site_id": site_id,
+                "equipment_uri": focus_iri,
+                "computation_id": rule_id,
+                "role": role,
+                "subject_id": row_subject,
+                "is_required": True,
+                "point_uri": point_uri,
+                "external_ref_id": ts_id,
+                "binding_scope": "own" if point_uri else "unbound",
+                "source_unit_uri": unit_ev.source_unit_uri,
+                "target_si_unit": unit_ev.target_si_unit,
+                "si_scale": unit_ev.si_scale,
+                "si_offset": unit_ev.si_offset,
+                "value_count": value_count,
+                "unit_evidence_valid": unit_ev.valid,
+            }
+            _insert_binding_row(con, binding)
             _upsert_subject_map(
                 con,
                 site_id=site_id,
@@ -227,7 +236,7 @@ def bindings_tuples_from_projection(
     for role in required_roles:
         rec = con.execute(
             """
-            SELECT external_ref_id FROM fdd.rdf_point_bindings
+            SELECT external_ref_id, unit_evidence_valid FROM fdd.rdf_point_bindings
             WHERE site_id = ? AND equipment_uri = ? AND computation_id = ? AND role = ?
             ORDER BY CASE WHEN external_ref_id IS NULL THEN 1 ELSE 0 END,
                      is_required DESC, subject_id
@@ -235,8 +244,10 @@ def bindings_tuples_from_projection(
             """,
             [site_id, equipment_uri, computation_id, role],
         ).fetchone()
-        ext = rec[0] if rec else None
-        rows.append((equipment_uri, role, ext))
+        if rec is None or not bool(rec[1]):
+            rows.append((equipment_uri, role, None))
+            continue
+        rows.append((equipment_uri, role, rec[0]))
     return rows
 
 

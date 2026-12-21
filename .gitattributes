@@ -8,4 +8,5 @@ open_fdd/data/core.sql text eol=lf
 sql/fdd/schema/core.catalog.json text eol=lf
 sql/fdd/generated/* text eol=lf
 open_fdd/data/integration_reference/*.json text eol=lf
+open_fdd/rdf_bindings/** text eol=lf
 open_fdd/data/conformance_bundle/** text eol=lf

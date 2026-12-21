@@ -216,8 +216,9 @@ def test_projection_row_counts_and_two_subjects_same_role(tmp_path):
                 """
                 INSERT INTO fdd.rdf_point_bindings
                   (site_id, equipment_uri, computation_id, role, subject_id, is_required,
-                   point_uri, external_ref_id, binding_scope, target_si_unit, si_scale, si_offset, value_count)
-                VALUES (?, ?, 'SV-RANGE', ?, ?, TRUE, ?, ?, 'own', 'PA', 1.0, 0.0, 1)
+                   point_uri, external_ref_id, binding_scope, target_si_unit, si_scale, si_offset,
+                   value_count, unit_evidence_valid)
+                VALUES (?, ?, 'SV-RANGE', ?, ?, TRUE, ?, ?, 'own', 'PA', 1.0, 0.0, 1, TRUE)
                 """,
                 [site_id, full_iri, role, sid, f"urn:pt:{ext}", ext],
             )
@@ -310,8 +311,9 @@ def test_binding_rows_replaced_on_role_resync(tmp_path):
             """
             INSERT INTO fdd.rdf_point_bindings
               (site_id, equipment_uri, computation_id, role, subject_id, is_required,
-               point_uri, external_ref_id, binding_scope, target_si_unit, si_scale, si_offset, value_count)
-            VALUES (?, ?, 'FC1', ?, ?, TRUE, NULL, NULL, 'own', 'PA', 1.0, 0.0, 0)
+               point_uri, external_ref_id, binding_scope, target_si_unit, si_scale, si_offset,
+               value_count, unit_evidence_valid)
+            VALUES (?, ?, 'FC1', ?, ?, TRUE, NULL, NULL, 'own', 'PA', 1.0, 0.0, 0, FALSE)
             """,
             [site_id, full_iri, role, EQUIPMENT_SUBJECT_SENTINEL],
         )
@@ -337,6 +339,86 @@ def test_binding_rows_replaced_on_role_resync(tmp_path):
         assert len(rows) == 1
         assert rows[0][1] is not None
         assert rows[0][0] != EQUIPMENT_SUBJECT_SENTINEL
+        valid = con.execute(
+            """
+            SELECT unit_evidence_valid FROM fdd.rdf_point_bindings
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1' AND role = ?
+            """,
+            [site_id, full_iri, role],
+        ).fetchone()[0]
+        assert valid is True
+    finally:
+        shy_conn.close()
+        con.close()
+
+
+def test_fc1_projection_rejects_untrusted_unit_evidence(tmp_path):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("shifty")
+    import sqlite3
+
+    from open_fdd.architecture.gate0_adapter import (
+        apply_persistent_ddl,
+        fc1_from_projection,
+        upsert_gate0_from_shifty,
+    )
+    from open_fdd.binding.model import load_catalog
+    from open_fdd.ontology_audit import shape_maps as sm
+
+    duckdb = __import__("duckdb")
+    model_path, shapes_path = sm.spike_data_paths()
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    site_id = "generic-site-1"
+    full_iri = sm.equip_focus_iri("ahu-fc1-full")
+    shy_path = sm.refresh_result_database(model_path, shapes_path, tmp_path / "shy.sqlite")
+    con = duckdb.connect()
+    shy_conn = sqlite3.connect(shy_path)
+    try:
+        apply_persistent_ddl(con)
+        upsert_gate0_from_shifty(
+            con,
+            shy_conn=shy_conn,
+            shape_table=sm.RULE_SHAPE_TABLE["FC1"],
+            rule_id="FC1",
+            site_id=site_id,
+            required_roles=required,
+            ts_map=sm.point_timeseries_map(model_path),
+            model_path=model_path,
+            shapes_path=shapes_path,
+            shape_local_name="Fc1Shape",
+        )
+        series = sm.spike_fc1_point_series(fault=True)
+        assert (
+            fc1_from_projection(
+                con,
+                site_id=site_id,
+                equipment_uri=full_iri,
+                computation_id="FC1",
+                required_roles=required,
+                series=series,
+            )["assessment"]
+            == "ASSESSED"
+        )
+        con.execute(
+            """
+            UPDATE fdd.rdf_point_bindings
+            SET unit_evidence_valid = FALSE
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1'
+              AND role = 'discharge_air_static_pressure'
+            """,
+            [site_id, full_iri],
+        )
+        blocked = fc1_from_projection(
+            con,
+            site_id=site_id,
+            equipment_uri=full_iri,
+            computation_id="FC1",
+            required_roles=required,
+            series=series,
+        )
+        assert blocked["assessment"] == "NOT_ASSESSED"
+        assert blocked["fault_hours"] is None
     finally:
         shy_conn.close()
         con.close()

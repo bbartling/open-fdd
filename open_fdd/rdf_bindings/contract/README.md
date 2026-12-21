@@ -1,6 +1,6 @@
 # Gate 0 RDF table contract (`5.2.0-gate0.2`)
 
-Canonical **shared database schema** for RDF-derived bindings on the `release/5.2.0` milestone. PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** owns this tree; **[#2141](https://github.com/bbartling/open-fdd/issues/2141)** (analytics) and **[#2142](https://github.com/bbartling/open-fdd/issues/2142)** (graph RCA) must import the same bytes — do not fork DDL or column names in those PRs.
+Canonical **shared database schema** for RDF-derived bindings on the `release/5.2.0` milestone. PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** owns this tree; **[#2141](https://github.com/bbartling/open-fdd/issues/2141)** (analytics), **[#2142](https://github.com/bbartling/open-fdd/issues/2142)** (graph RCA), and **[#2148](https://github.com/bbartling/open-fdd/issues/2148)** must import the same bytes — do not fork DDL or column names in those PRs.
 
 ## Authority files
 
@@ -13,28 +13,41 @@ Canonical **shared database schema** for RDF-derived bindings on the `release/5.
 
 **Computation ids** (`gate0_schema.json` → `computation_ids`): analytics SQL file stems map to Gate 0 `computation_id` strings. Example: `economizer_metrics` in `sql/analytics/economizer_metrics.sql` and `sql/analytics/roles.json` uses `gate0_computation_id` **`economizer_metrics`** (Python: `ingest.gate0_computation_id("economizer_metrics")`). #2141 must import this mapping from `gate0_schema.json`, not redefine it.
 
+**Role contracts** (analytics): `computation_ids.<stem>.role_contract` holds mandatory role names and `any_of` groups (OR-ed alternatives). Python: `open_fdd.rdf_bindings.role_contract.role_contract_for_computation` and `evaluate_role_contract`. `economizer_metrics` groups **`fan`** (`supply_fan_operating_status` | `supply_fan_command`) and **`oat`** (`outdoor_air_intake_temperature` | `weather_service_air_temperature`), aligned with `sql/analytics/roles.json` notes.
+
 ## Apply schema (DuckDB or Postgres)
 
-This tree ships the **portable contract** only. Full Shifty ingest, site sync, and pilot fixtures live in PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** (`open_fdd.rdf_bindings.ingest`, `sync`, `fixture`).
+```python
+from open_fdd.rdf_bindings.ingest import apply_portable_ddl, load_gate0_schema, PORTABLE_DDL, GATE0_SCHEMA
+from open_fdd.rdf_bindings.sync import apply_portable_ddl_migrate
+
+# Idempotent on an existing connection:
+apply_portable_ddl_migrate(con)
+
+# Or run the SQL file directly:
+#   duckdb ... < open_fdd/rdf_bindings/contract/rdf_tables_portable.sql
+```
+
+Upgrading a database created before `unit_evidence_valid` (gate0.2): migration drops
+`fdd.rdf_point_bindings_external_ref_idx` (DuckDB 2.0.1 catalog name), adds the column
+with default **FALSE** for existing rows (stale unit metadata must not be trusted until
+a full re-ingest), then re-runs `rdf_tables_portable.sql` to restore indexes.
+
+Public paths for downstream PRs:
+
+- `open_fdd.rdf_bindings.ingest.PORTABLE_DDL`
+- `open_fdd.rdf_bindings.ingest.GATE0_SCHEMA`
+- `open_fdd.rdf_bindings.ingest.load_gate0_schema()`
+
+## Pilot fixture (#2141 / #2142 join tests)
 
 ```python
-from open_fdd.rdf_bindings import apply_portable_ddl, load_gate0_schema, PORTABLE_DDL, GATE0_SCHEMA
+from open_fdd.rdf_bindings.fixture import publish_pilot_to_duckdb
 
-apply_portable_ddl(con)  # idempotent
-schema = load_gate0_schema()
+con = duckdb.connect()
+tables, site = publish_pilot_to_duckdb(con, tmp_path)
+# fdd.rdf_* populated for ``site`` via atomic site replace
 ```
-
-Or run the SQL file directly:
-
-```bash
-duckdb … < open_fdd/rdf_bindings/contract/rdf_tables_portable.sql
-```
-
-Public paths in this checkout:
-
-- `open_fdd.rdf_bindings.portable.PORTABLE_DDL`
-- `open_fdd.rdf_bindings.portable.GATE0_SCHEMA`
-- `open_fdd.rdf_bindings.portable.load_gate0_schema()`
 
 ## Site scope (no cross-site collisions)
 
@@ -58,9 +71,7 @@ Derived wire ids (see `gate0_schema.json` → `shared_constants`):
 
 Always constrain **`site_id`** first.
 
-**Bindings ↔ validation (equipment-level rule, sensor-grain bindings):**
-
-Equipment assessments use `subject_id = ''`; populated bindings use derived sensor `subject_id`s. Join on equipment grain, then filter `ELIGIBLE` on the equipment row:
+**Bindings ↔ validation (equipment or sensor grain):**
 
 ```sql
 SELECT b.*, v.assessment_status, v.reason_code
@@ -69,11 +80,11 @@ JOIN fdd.rdf_validation_status v
   ON v.site_id = b.site_id
  AND v.equipment_uri = b.equipment_uri
  AND v.computation_id = b.computation_id
- AND v.subject_id = ''
-WHERE b.site_id = ? AND b.computation_id = ?
+ AND v.subject_id = b.subject_id
+WHERE b.site_id = ?
+  AND b.computation_id = ?
+  AND b.unit_evidence_valid
 ```
-
-Sensor-grain computations (for example `SV-RANGE`) use equality on both `subject_id` columns instead.
 
 **Historian / series id from binding:**
 
