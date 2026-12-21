@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -34,6 +35,13 @@ FORBIDDEN_PROOF_TOKENS = (
     "simplesense",
 )
 REQUIRED_EVIDENCE_ISSUE_MARKERS = ("/issues/2073", "/issues/2119")
+_FULL_GIT_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _is_full_git_sha(val: object) -> bool:
+    if not isinstance(val, str):
+        return False
+    return bool(_FULL_GIT_SHA.match(val.strip().lower()))
 
 
 def _load(path: Path, label: str) -> dict:
@@ -97,8 +105,11 @@ def _check_gate_state(gate: dict) -> list[str]:
     elif normalized == "open":
         for field in ("tested_core_sha", "tested_plugin_sha"):
             val = gate.get(field)
-            if not isinstance(val, str) or not val.strip():
-                problems.append(f"nf_removal_compatibility_gate: status open requires non-empty {field}")
+            if not _is_full_git_sha(val):
+                problems.append(
+                    f"nf_removal_compatibility_gate: status open requires a full 40-character "
+                    f"lowercase hex git commit id for {field}"
+                )
     else:
         problems.append(
             f"nf_removal_compatibility_gate.status {status!r} invalid; use blocked or open with evidence"
@@ -114,13 +125,8 @@ def _nf_host_paths_required(gate: dict) -> bool:
     status = str(gate.get("status")).strip().lower()
     if status != "open":
         return True
-    core_sha = gate.get("tested_core_sha")
-    plugin_sha = gate.get("tested_plugin_sha")
     return not (
-        isinstance(core_sha, str)
-        and core_sha.strip()
-        and isinstance(plugin_sha, str)
-        and plugin_sha.strip()
+        _is_full_git_sha(gate.get("tested_core_sha")) and _is_full_git_sha(gate.get("tested_plugin_sha"))
     )
 
 

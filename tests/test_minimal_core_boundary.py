@@ -80,8 +80,8 @@ def test_open_gate_passes_check_without_nf_host_files():
     contract = json.loads(json.dumps(load_host_artifact_contract()))
     gate = dict(contract["nf_removal_compatibility_gate"])
     gate["status"] = "open"
-    gate["tested_core_sha"] = "a" * 40
-    gate["tested_plugin_sha"] = "b" * 40
+    gate["tested_core_sha"] = "4bd45161f4a5a5ab164e7f5bd141f39c19a7f872"
+    gate["tested_plugin_sha"] = "935be5c6be0d6ab06a364cd3c502edb1600c7a8e"
     contract["nf_removal_compatibility_gate"] = gate
     boundary["nf_host_transitional"]["required_files"] = ["__nf_host_removed_after_cutover__"]
     problems = mcb.check(boundary, contract)
@@ -92,16 +92,54 @@ def test_open_gate_passes_check_without_nf_host_files():
 
 def test_gate_open_requires_both_shas():
     mcb = _boundary_module()
+    valid_core = "4bd45161f4a5a5ab164e7f5bd141f39c19a7f872"
+    valid_plugin = "935be5c6be0d6ab06a364cd3c502edb1600c7a8e"
     gate = {
         "status": "open",
-        "tested_core_sha": "abc" * 10,
+        "tested_core_sha": valid_core,
         "tested_plugin_sha": None,
         "record_tested_shas_on": [],
     }
     assert mcb._check_gate_state(gate)
-    gate["tested_plugin_sha"] = "def" * 10
+    gate["tested_plugin_sha"] = valid_plugin
     assert not mcb._check_gate_state(gate)
     assert mcb._nf_host_paths_required(gate) is False
+
+
+@pytest.mark.parametrize(
+    "core_sha,plugin_sha,expect_gate_errors",
+    [
+        (
+            "4bd45161f4a5a5ab164e7f5bd141f39c19a7f872",
+            "935be5c6be0d6ab06a364cd3c502edb1600c7a8e",
+            False,
+        ),
+        (
+            "4BD45161F4A5A5AB164E7F5BD141F39C19A7F872",
+            "935be5c6be0d6ab06a364cd3c502edb1600c7a8e",
+            False,
+        ),
+        ("a" * 30, "b" * 40, True),
+        ("a" * 40, "b" * 30, True),
+        ("pending", "b" * 40, True),
+        ("a" * 40, "pending", True),
+        ("g" * 40, "b" * 40, True),
+        ("", "b" * 40, True),
+    ],
+)
+def test_open_gate_requires_full_40_hex_shas(core_sha, plugin_sha, expect_gate_errors):
+    mcb = _boundary_module()
+    gate = {
+        "status": "open",
+        "tested_core_sha": core_sha,
+        "tested_plugin_sha": plugin_sha,
+    }
+    problems = mcb._check_gate_state(gate)
+    assert bool(problems) is expect_gate_errors
+    if expect_gate_errors:
+        assert mcb._nf_host_paths_required(gate) is True
+    else:
+        assert mcb._nf_host_paths_required(gate) is False
 
 
 def test_check_fails_when_protected_nf_file_missing():
