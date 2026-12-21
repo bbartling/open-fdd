@@ -1,4 +1,4 @@
-"""Parse permanent Open-FDD DDL from canonical SQL sources (stdlib only)."""
+"""Parse permanent Open-F-DD DDL from canonical SQL sources (stdlib only)."""
 from __future__ import annotations
 
 import hashlib
@@ -8,18 +8,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 _CREATE_TABLE = re.compile(
-    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(\w+)\.)?(\w+)\s*(?:\(|(?=\s+AS\s+))",
-    re.IGNORECASE,
-)
-_CREATE_TABLE_AS = re.compile(
-    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(\w+)\.)?(\w+)\s+AS\s+",
-    re.IGNORECASE,
+    r"""
+    CREATE\s+
+    (?:(?:OR\s+REPLACE|GLOBAL|LOCAL)\s+)*
+    (?P<temp>(?:TEMP|TEMPORARY)\s+)?
+    TABLE\s+
+    (?:IF\s+NOT\s+EXISTS\s+)?
+    (?:
+        (?:(?P<schema>\w+)|"(?P<schema_q>[^"]+)")\.
+    )?
+    (?:(?P<name>\w+)|"(?P<name_q>[^"]+)")
+    (?:\s*\(|\s+AS\s+)
+    """,
+    re.IGNORECASE | re.VERBOSE | re.MULTILINE,
 )
 # Git symlink checked out as a one-line relative path on Windows (roles wheel mirror only).
 _KNOWN_POINTER_MIRRORS: dict[str, str] = {
     "open_fdd/data/openfdd-roles.json": "roles/openfdd-roles.json",
 }
 _FORBIDDEN_DDL_IN_RULES = re.compile(r"\bCREATE\s+TABLE\b", re.IGNORECASE)
+_LINE_COMMENT = re.compile(r"--[^\n]*")
+_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 
 def lf(data: bytes) -> bytes:
@@ -48,13 +57,23 @@ def sha256_path(path: Path) -> str:
     return hashlib.sha256(mirror_file_bytes(path)).hexdigest()
 
 
+def strip_sql_comments(text: str) -> str:
+    """Remove ``--`` and ``/* */`` comments so identifiers inside comments are not counted."""
+    text = _BLOCK_COMMENT.sub(" ", text)
+    return _LINE_COMMENT.sub("\n", text)
+
+
 def permanent_tables_in_sql(path: Path) -> list[str]:
-    text = path.read_text(encoding="utf-8")
+    text = strip_sql_comments(path.read_text(encoding="utf-8"))
     out: list[str] = []
-    for schema, name in _CREATE_TABLE.findall(text) + _CREATE_TABLE_AS.findall(text):
-        qual = f"{schema}.{name}" if schema else name
-        if qual.lower().startswith("temp") or name.lower().startswith("temp"):
+    for match in _CREATE_TABLE.finditer(text):
+        if match.group("temp"):
             continue
+        schema = match.group("schema") or match.group("schema_q")
+        name = match.group("name") or match.group("name_q")
+        if not name:
+            continue
+        qual = f"{schema}.{name}" if schema else name
         out.append(qual.lower())
     return sorted(set(out))
 

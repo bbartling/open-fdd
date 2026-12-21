@@ -140,7 +140,8 @@ def test_flagship_notebook_committed():
         for o in c.get("outputs", [])
     )
     md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
-    assert "{{>" not in md and "issue #" not in md.lower()
+    assert "issue #" not in md.lower()
+    assert "textbook_fc1_operating" in md and "mode_stable" in md
 
 
 def test_three_path_fc1_outputs_match(tmp_path):
@@ -422,6 +423,100 @@ def test_fc1_projection_rejects_untrusted_unit_evidence(tmp_path):
     finally:
         shy_conn.close()
         con.close()
+
+
+def test_permanent_tables_in_sql_regression(tmp_path):
+    from open_fdd.architecture.ddl_inventory import permanent_tables_in_sql
+
+    sql = tmp_path / "sample.sql"
+    sql.write_text(
+        """
+        -- CREATE TABLE ghost (id INT);
+        CREATE TABLE temperature_history (v DOUBLE);
+        CREATE TABLE "extra_table" (v DOUBLE);
+        CREATE TABLE fdd.point (id INT);
+        CREATE TEMP TABLE scratch_only (id INT);
+        CREATE TEMPORARY TABLE IF NOT EXISTS session_rows (id INT);
+        """,
+        encoding="utf-8",
+    )
+    names = permanent_tables_in_sql(sql)
+    assert "temperature_history" in names
+    assert "extra_table" in names
+    assert "fdd.point" in names
+    assert "scratch_only" not in names
+    assert "session_rows" not in names
+    assert "ghost" not in names
+
+
+def test_fc1_four_engine_parity_includes_datafusion(tmp_path):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("shifty")
+    pytest.importorskip("datafusion")
+    from open_fdd.architecture.independent_consumer import (
+        assert_fc1_engine_parity,
+        path_a_standalone_sql,
+        path_b_pandas,
+        path_c_rdf_shacl_shifty,
+        path_d_datafusion,
+    )
+    from open_fdd.binding.turtle import read_turtle
+    from open_fdd.ontology_audit import shape_maps as sm
+
+    model_path, shapes_path = sm.spike_data_paths()
+    model = read_turtle(model_path)
+    cat = sm.catalog_rule_bindings(model, "FC1")
+    full_iri = sm.equip_focus_iri("ahu-fc1-full")
+    bindings = sm.binding_rows_from_map({full_iri: cat["ahu-fc1-full"]}, by_focus_iri=True)
+    series = sm.spike_fc1_point_series(fault=True)
+    sql_h = path_a_standalone_sql(series, bindings, equipment_id=full_iri).fault_hours
+    py_h = path_b_pandas(series, bindings, equipment_id=full_iri).fault_hours
+    rd_h = path_c_rdf_shacl_shifty(
+        tmp_path / "shy.sqlite", model_path, shapes_path, series, equipment_id=full_iri
+    ).fault_hours
+    df_h = path_d_datafusion(series, bindings, equipment_id=full_iri).fault_hours
+    assert_fc1_engine_parity(sql_h, py_h, rd_h, df_h)
+
+
+def test_assert_fc1_engine_parity_rejects_datafusion_drift():
+    with pytest.raises(AssertionError, match="DataFusion"):
+        from open_fdd.architecture.independent_consumer import assert_fc1_engine_parity
+
+        assert_fc1_engine_parity(1.9, 1.9, 1.9, 9.0)
+
+
+def test_fc1_mode_delay_negative_control(tmp_path):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("shifty")
+    from open_fdd.architecture.independent_consumer import (
+        fc1_mode_delay_negative_control,
+        path_a_standalone_sql,
+    )
+    from open_fdd.binding.turtle import read_turtle
+    from open_fdd.ontology_audit import shape_maps as sm
+
+    model_path, shapes_path = sm.spike_data_paths()
+    model = read_turtle(model_path)
+    cat = sm.catalog_rule_bindings(model, "FC1")
+    full_iri = sm.equip_focus_iri("ahu-fc1-full")
+    bindings = sm.binding_rows_from_map({full_iri: cat["ahu-fc1-full"]}, by_focus_iri=True)
+    series = sm.spike_fc1_point_series(fault=True)
+    stable = path_a_standalone_sql(series, bindings, equipment_id=full_iri).fault_hours
+    assert stable is not None and stable > 0
+    fc1_mode_delay_negative_control(bindings, equipment_id=full_iri, stable_hours=float(stable))
+
+
+def test_fc1_education_markdown_uses_canonical_sources():
+    from open_fdd.architecture.education_fc1 import fc1_authored_sql_text, fc1_education_markdown, fc1_pandas_source
+
+    sql = fc1_authored_sql_text()
+    assert "{{> textbook_fc1_operating}}" in sql
+    assert "mode_stable" in sql
+    assert "output_gated_cov" in sql
+    py = fc1_pandas_source()
+    assert "def fc1(" in py and "_fc1_mode_stable" in py
+    md = fc1_education_markdown()
+    assert sql in md and py in md
 
 
 def test_education_notebook_matches_generator_sources():

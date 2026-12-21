@@ -1,9 +1,10 @@
-"""Generic three-path FC1 independent consumer demo (synthetic historian, #2119)."""
+"""Generic FC1 independent consumer demo (synthetic historian, #2119)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from open_fdd.ontology_audit import shape_maps as sm
 
@@ -125,6 +126,134 @@ def path_c_rdf_shacl_shifty(
         if shy_conn is not None:
             shy_conn.close()
         con.close()
+
+
+def _history_rows_for_datafusion(con) -> list[dict]:
+    rows = con.execute("SELECT * FROM history ORDER BY equipment_id, timestamp_utc").fetchall()
+    cols = [d[0] for d in con.description]
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        rec: dict[str, Any] = {}
+        for col, val in zip(cols, row, strict=True):
+            if col == "timestamp_utc":
+                if val is not None and hasattr(val, "timestamp"):
+                    aware = val if val.tzinfo else val.replace(tzinfo=timezone.utc)
+                    rec["ts"] = int(aware.timestamp() * 1000)
+                else:
+                    rec["ts"] = val
+            elif val is None:
+                rec[col] = None
+            elif isinstance(val, (int, float)):
+                rec[col] = float(val)
+            else:
+                rec[col] = val
+        out.append(rec)
+    return out
+
+
+def _minimal_parity_dataset(history: list[dict[str, Any]], *, equipment_id: str) -> Any:
+    from open_fdd.parity.dataset import Dataset, history_columns
+
+    return Dataset(
+        seed=0,
+        equips=1,
+        days=1,
+        profile="basic",
+        step_seconds=300,
+        history_columns=history_columns(),
+        history=history,
+        weather=[],
+        authorized_series=[],
+        series=[],
+        equipment=[{"equipment_id": equipment_id}],
+        utility_monthly=[],
+        utility_interval=[],
+        model={},
+        role_map={},
+        units={},
+    )
+
+
+def path_d_datafusion(
+    series: Mapping[str, Any],
+    bindings: list[tuple[str, str, str | None]],
+    *,
+    equipment_id: str,
+    constants: Mapping[str, float] | None = None,
+) -> Fc1Result:
+    """Path D: Apache DataFusion on the shipped FC1 pack SQL (same bindings window as SQL/pandas)."""
+    from open_fdd.notebook import datafusion as dfleg
+    from open_fdd.parity.datafusion_adapter import DataFusionAdapter
+
+    if not dfleg.available():
+        raise RuntimeError("DataFusion extra required (pip install open-fdd[datafusion])")
+
+    duckdb = __import__("duckdb")
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    const = dict(constants) if constants else None
+    sm.duckdb_load_history_from_bindings(con, bindings, series, constants=const)
+    history = _history_rows_for_datafusion(con)
+    con.close()
+
+    ds = _minimal_parity_dataset(history, equipment_id=equipment_id)
+    adapter = DataFusionAdapter()
+    try:
+        adapter.load(ds)
+        rows = adapter.run(rule_ids=["FC1"]).get("FC1") or []
+    finally:
+        adapter.close()
+    fh = _fault_hours_from_rows(rows, equipment_id)
+    return Fc1Result(equipment_id, fh, "datafusion")
+
+
+def assert_fc1_engine_parity(
+    sql_h: float | None,
+    py_h: float | None,
+    rd_h: float | None,
+    df_h: float | None,
+    *,
+    tol: float = 0.05,
+) -> None:
+    """Require independent SQL, pandas, RDF projection, and DataFusion measurements to agree."""
+    if sql_h is None or py_h is None or rd_h is None or df_h is None:
+        raise AssertionError(
+            f"all engines must return fault_hours (SQL={sql_h}, pandas={py_h}, RDF={rd_h}, DataFusion={df_h})"
+        )
+    if abs(sql_h - py_h) > tol or abs(sql_h - rd_h) > tol or abs(sql_h - df_h) > tol:
+        raise AssertionError(
+            f"FC1 fault_hours mismatch: SQL={sql_h}, pandas={py_h}, RDF projection={rd_h}, DataFusion={df_h}"
+        )
+
+
+def fc1_mode_delay_negative_control(
+    bindings: Sequence[tuple[str, str, str | None]],
+    *,
+    equipment_id: str,
+    stable_hours: float,
+) -> float:
+    """Return fault_hours with a fan-restart window; must be below ``stable_hours`` (mode_stable gate)."""
+    restart_series = sm.spike_fc1_fan_restart_series(fault=True)
+    extra = list(bindings) + [
+        (equipment_id, "supply_fan_operating_status", "ts-fan-status-restart"),
+    ]
+    duckdb = __import__("duckdb")
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    sm.duckdb_load_history_from_bindings(
+        con,
+        extra,
+        restart_series,
+        constants={"operating_status": 1.0, "supply_fan_command": 1.0},
+        omit_run_proof_defaults=("supply_fan_operating_status",),
+    )
+    hours = sm.duckdb_fc1_fault_hours(con).get(equipment_id)
+    con.close()
+    if hours is None:
+        raise AssertionError("mode-delay negative control expected assessable fault_hours")
+    if hours >= stable_hours:
+        raise AssertionError(f"expected restart holdoff to reduce hours ({hours} vs {stable_hours})")
+    return float(hours)
 
 
 def run_three_path_fc1_demo(tmp_dir: Path, *, fault: bool = True) -> dict[str, Fc1Result]:
