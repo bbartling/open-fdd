@@ -791,6 +791,60 @@ def test_datafusion_inf_energy_preserves_zone_temp_for_avg_zone_temp():
         assert v.ok, (cls.name, v.summary())
 
 
+@pytest.mark.parametrize("bad_first", [True, False])
+@pytest.mark.parametrize("bad_energy", [float("inf"), float("nan")])
+@pytest.mark.parametrize(
+    "util_kwh,expect_status,expect_hours",
+    [(0.0, "FAULT", 720.0), (10.0, "PASS", 0.0)],
+)
+def test_util_monthly_dedup_max_preserves_finite_energy_three_engine(
+    bad_first, bad_energy, util_kwh, expect_status, expect_hours,
+):
+    """DuckDB MAX dedup must not let +inf/NaN win over finite electric_energy (#2124)."""
+    pytest.importorskip("duckdb")
+    from open_fdd.parity import Policy, compare
+
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    good = {"ts": jan, "electric_energy": 10.0}
+    bad = {"ts": jan, "electric_energy": bad_energy}
+    hist = [bad, good] if bad_first else [good, bad]
+    bills = [{"billing_period": "2026-01", "electric_energy": util_kwh}]
+    hours, status = util_monthly_twin(hist, bills, pct_err=PCT_ERR)
+    assert status == expect_status and hours == expect_hours
+    ds = _util_monthly_ds(hist, bills)
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
+    for name, rows in _sql_metric(ds, engines).items():
+        fh = rows["UTIL-MONTHLY"][0]["fault_hours"]
+        assert float(fh) == pytest.approx(expect_hours), (name, bad_first, bad_energy, util_kwh, fh)
+        v = compare({"UTIL-MONTHLY": rows["UTIL-MONTHLY"]}, ref, Policy(require_all_twins=True))
+        assert v.ok, (name, v.summary(), v.proof_mismatches)
+
+
+@pytest.mark.parametrize("bad_first", [True, False])
+@pytest.mark.parametrize("bad_energy", [float("inf"), float("nan")])
+def test_util_monthly_dedup_all_invalid_energy_remains_null(bad_first, bad_energy):
+    pytest.importorskip("duckdb")
+    from open_fdd.parity import Policy, compare
+
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    rows = [
+        {"ts": jan, "electric_energy": bad_energy},
+        {"ts": jan, "electric_energy": bad_energy},
+    ]
+    hist = list(reversed(rows)) if bad_first else rows
+    bills = [{"billing_period": "2026-01", "electric_energy": 0.0}]
+    hours, status = util_monthly_twin(hist, bills, pct_err=PCT_ERR)
+    assert status == "NOT_ASSESSED_INVALID" and hours is None
+    ds = _util_monthly_ds(hist, bills)
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
+    for name, out in _sql_metric(ds, engines).items():
+        assert out["UTIL-MONTHLY"][0]["fault_hours"] is None, name
+        v = compare({"UTIL-MONTHLY": out["UTIL-MONTHLY"]}, ref, Policy(require_all_twins=True))
+        assert v.ok, (name, v.summary())
+
+
 def test_util_monthly_nonfinite_bas_skipped_valid_month_still_assessed():
     jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
     feb = int(pd.Timestamp("2026-02-15", tz="UTC").timestamp() * 1000)

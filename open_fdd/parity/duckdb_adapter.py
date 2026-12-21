@@ -19,7 +19,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
-from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql
+from open_fdd.parity.history_dedup import (
+    apply_history_dedup_sql,
+    dedup_select_sql,
+    dedup_sensor_select_sql,
+    history_strip_invalid_utility_fields,
+)
 
 PACK_PG_PATH = Path(__file__).resolve().parents[1] / "data" / "pack-postgres.json"
 
@@ -109,7 +114,9 @@ class DuckDBAdapter:
         cols = _table_columns(self._pack, dataset)
         from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
 
-        history = apply_zone_satisfied_fraction_to_history(dataset.history)
+        history = history_strip_invalid_utility_fields(
+            apply_zone_satisfied_fraction_to_history(dataset.history)
+        )
         input_map = {
             "history": history,
             "weather": dataset.weather,

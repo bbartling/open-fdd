@@ -48,6 +48,47 @@ def test_dedup_select_collapses_exact_duplicate_rows():
     assert "GROUP BY" in sql and 'MAX("zone_air_temperature")' in sql
 
 
+def test_duckdb_dedup_finite_energy_wins_over_inf_on_duplicate_timestamp():
+    """MAX dedup after utility strip must match pandas keeping finite samples (#2124)."""
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    ds = SimpleNamespace(
+        history=[
+            {"equipment_id": "E1", "ts": jan, "electric_energy": float("inf")},
+            {"equipment_id": "E1", "ts": jan, "electric_energy": 10.0},
+        ],
+        history_columns=[{"name": "electric_energy", "type": "double"}],
+        weather=[],
+        sensor_history=[],
+        utility_interval=[],
+        utility_monthly=[{"billing_period": "2026-01", "electric_energy": 0.0}],
+        units={},
+        equipment=[{"equipment_id": "E1"}],
+        step_seconds=300,
+        input_point=[],
+        sweep_series=[],
+    )
+    from open_fdd.parity import Policy, compare
+    from open_fdd.parity.metric_twins import util_monthly_twin
+    from open_fdd.parity.pandas_ref import reference
+
+    hist = [{"ts": jan, "electric_energy": float("inf")}, {"ts": jan, "electric_energy": 10.0}]
+    hours, status = util_monthly_twin(hist, ds.utility_monthly, pct_err=10.0)
+    assert status == "FAULT" and hours == 720.0
+    duck = DuckDBAdapter(pack_path=PACK_PG_PATH)
+    duck.load(ds)
+    try:
+        out = duck.run(["UTIL-MONTHLY"])["UTIL-MONTHLY"]
+    finally:
+        duck.close()
+    ref = reference(ds, rules=["UTIL-MONTHLY"])
+    v = compare({"UTIL-MONTHLY": out}, ref, Policy(require_all_twins=True))
+    assert v.ok and float(out[0]["fault_hours"]) == 720.0
+
+
 def test_edge_duplicate_timestamps_match_pandas_vav7():
     ds = generate(0, 2, 3, "edge")
     assert len(ds.history) > len({(r["equipment_id"], r["ts"]) for r in ds.history})
