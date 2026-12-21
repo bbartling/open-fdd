@@ -13,16 +13,16 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 | **Host migration** | Same `doctor` → `install` → verify flow as 5.1.2; see install steps and table below. |
 | **Historian timestamps** | Timescale and DuckDB scratch history use **raw source sample times** ([#2129](https://github.com/bbartling/open-fdd/pull/2129)); duplicate instants use `history_grain` / `max_per_column`. |
 | **Sensor sweep identity** | One row per assessed sensor (`equipment_id`, `series_id`, `sensor_role`); release qualification ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) rejects missing, extra, or duplicate identities — compare full row sets. |
-| **Utility / missing evidence** | Omitted inputs → `NOT_ASSESSED`; explicit empty lists → `NOT_ASSESSED_EMPTY`; measured agreement → `PASS` with `0.0` h ([#2132](https://github.com/bbartling/open-fdd/pull/2132)). Machine-readable assessment reasons follow parity twins. |
+| **Utility / missing evidence** | Omitted sidecars (no `dataset` fill) → `NOT_ASSESSED`; explicit `[]` on utility or history → `NOT_ASSESSED_EMPTY`; measured agreement → `PASS` with `0.0` h ([#2132](https://github.com/bbartling/open-fdd/pull/2132)). Pandas twins **omit** `fault_hours` when unassessed; SQL uses `NULL`. |
 | **DuckDB backend** | Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms; load failure stops the run (no silent engine swap). PyPI extras use `duckdb>=2.0.1`; `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows. |
 | **SQL pack rendering** | Portable PostgreSQL pack ([#2130](https://github.com/bbartling/open-fdd/pull/2130)): include scanner respects comments/literals; nested fragments; SV-SPIKE tuning bounds. **114/114** authored 10–20 line templates unchanged. |
 | **Metric FP (DataFusion)** | Zone °C aggregates only ([#2145](https://github.com/bbartling/open-fdd/pull/2145)): documented abs/rel bands for `AVG-ZONE-TEMP`; not used for fault hours, identities, or timestamps. |
 
 ## Install steps
 
-1. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env doctor`
+1. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env doctor nf-app/app.json`
 2. `python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_console.env install nf-app/app.json` (keeps your options).
-3. Verify: `doctor`, one `fdd` hook run and the Overview. Reload static assets with `?v=N`.
+3. Verify: `doctor nf-app/app.json`, one `fdd` hook run and the Overview. Reload static assets with `?v=N`.
 
 Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the schema probe reports drift.
 
@@ -35,20 +35,23 @@ Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the
 | Missing vs empty inputs | [#2124](https://github.com/bbartling/open-fdd/issues/2124) / [#2132](https://github.com/bbartling/open-fdd/pull/2132) **(shipped)** | See **Utility rules** below. Omitted utility tables are not measured-zero PASS. |
 | SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) / [#2130](https://github.com/bbartling/open-fdd/pull/2130) **(shipped)** | Include/comment/literal handling and fragment expansion aligned across renderers; SV-SPIKE tuning bounds validated. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
 | Textbook SQL prose | [#2126](https://github.com/bbartling/open-fdd/issues/2126) | **Numerical equivalence** (fault hours, analytics) is what parity guarantees; expanded SQL **text** may differ from 5.1.x after authoring refactors while hours stay matched. |
-| Engineering notebook pilot | [#2137](https://github.com/bbartling/open-fdd/pull/2137) **(shipped)** | PyPI path: six fault/analytics pilot notebooks under `examples/notebooks/` plus generator `scripts/gen_engineering_notebooks.py`. Does not replace full [#2127](https://github.com/bbartling/open-fdd/issues/2127) catalog regen. |
+| Engineering notebook pilot | [#2137](https://github.com/bbartling/open-fdd/pull/2137) **(shipped)** | PyPI path: six fault/analytics pilot notebooks under `examples/notebooks/` plus generator `scripts/gen_engineering_notebooks.py`. Full **114** catalog ([#2127](https://github.com/bbartling/open-fdd/issues/2127) / [#2146](https://github.com/bbartling/open-fdd/pull/2146)) may change layout — re-run `check_links` after #2146 lands. |
 
 ### Utility rules (`UTIL-INTERVAL`, `UTIL-MONTHLY`)
 
 Shipped with [#2132](https://github.com/bbartling/open-fdd/pull/2132) (`reference_from_frames` / parity twins):
 
-| Input | `UTIL-INTERVAL` / `UTIL-MONTHLY` assessment | `fault_hours` |
-| --- | --- | --- |
-| Utility key **omitted** (no `utility_interval` / `utility_monthly` frame) | `NOT_ASSESSED` | `NULL` |
-| Utility key present, value **`[]`** | `NOT_ASSESSED_EMPTY` | `NULL` |
-| Valid rows, comparison under threshold | `PASS` | **`0.0`** (measured zero — agreement, not missing data) |
-| Valid rows, comparison over threshold | `FAULT` | positive hours |
+| Input | Assessment | pandas twin `fault_hours` | SQL `fault_hours` |
+| --- | --- | --- | --- |
+| Utility **and** `history` omitted (`None`, no `dataset` fill) | `NOT_ASSESSED` | **omitted** | `NULL` |
+| Utility key omitted but `dataset` supplies sidecars | assessed from filled frames | per rule | per rule |
+| Utility `[]` **or** `history` `[]` (explicit empty lists) | `NOT_ASSESSED_EMPTY` | **omitted** | `NULL` |
+| Valid rows, comparison under threshold | `PASS` | **`0.0`** | **`0.0`** (measured zero) |
+| Valid rows, comparison over threshold | `FAULT` | positive hours | positive hours |
 
-**Measured-zero example:** `utility_interval` carries interval kWh that align with BAS-integrated energy and mean absolute error is below `util_interval_mae` → `PASS` with **`0.0`** fault hours. That is not the same as omitting `utility_interval` (`NOT_ASSESSED`, null hours) or supplying `utility_interval: []` (`NOT_ASSESSED_EMPTY`, null hours).
+**`reference_from_frames`:** omitted keyword arguments can be filled from an optional `dataset` (`history`, `utility_interval`, `utility_monthly`); only when the argument stays `None` after that fill is the utility/history path `NOT_ASSESSED`. Status depends on **both** utility and history sidecars, not the utility argument alone.
+
+**Measured-zero example:** `utility_interval` carries interval kWh that align with BAS-integrated energy and mean absolute error is below `util_interval_mae` → `PASS` with **`0.0`** fault hours on both engines. That is not the same as omitted sidecars (`NOT_ASSESSED`, twin omits `fault_hours`) or explicit `[]` on either sidecar (`NOT_ASSESSED_EMPTY`).
 
 ### Sensor sweeps (SV-RANGE, SV-SPIKE, SV-RATE)
 
