@@ -66,11 +66,12 @@ python3 scripts/nf/export_integration_reference.py
 python3 scripts/nf/export_integration_reference.py --check   # CI
 ```
 
-Version 5.2.0 will extend this seed with consumer SHACL, Turtle site models, and full 114-computation goldens; the
-5.1.2 bundle stays generic and small on purpose.
+Version 5.2.0 extends this seed with the [architecture scorecard](architecture-scorecard.html), Gate 0 RDF projection DDL,
+and a three-path FC1 independent-consumer proof; full 114-computation SHACL goldens land in follow-on slices.
 
 ## Related docs
 
+- Architecture scorecard and DDL budget: [Architecture scorecard](architecture-scorecard.html)
 - Units and roles: [Data model](modeling.html)
 - Standalone SQL setup: [Borrowing SQL](rules/borrowing-sql.html)
 - Parity API and adapters: [Parity harness](rules/parity-harness.html)
