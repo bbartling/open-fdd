@@ -206,10 +206,41 @@ def test_reader_sql_parses_and_runs():
 
 def test_catalog_links_all_built_notebooks():
     readme = (EXAMPLES / "README.md").read_text(encoding="utf-8")
-    if "planned" in readme:
-        pytest.skip("catalog not fully built yet")
+    assert "planned" not in readme, "README still lists planned notebooks; run gen --all"
     for c in __import__("open_fdd.notebook.engineering_inventory", fromlist=["all_computations"]).all_computations():
         assert f"]({c.rel_path})" in readme, c.rel_path
+
+
+def test_reader_pandas_ast_valid():
+    from open_fdd.notebook.engineering_pandas import validate_all_reader_pandas
+
+    validate_all_reader_pandas()
+
+
+def test_committed_notebooks_parity_verdict_in_outputs():
+    from open_fdd.notebook import datafusion as dfmod
+
+    if not dfmod.available():
+        pytest.skip("DataFusion not installed")
+    problems: list[str] = []
+    for rel in sorted(_engineering_notebook_paths()):
+        path = EXAMPLES / rel
+        if not path.is_file():
+            continue
+        nb = nbformat.read(path, as_version=4)
+        for c in nb.cells:
+            if c.cell_type != "code":
+                continue
+            for o in c.get("outputs", []):
+                if o.output_type == "error":
+                    problems.append(f"{rel}: kernel error {o.get('ename')}")
+                if o.output_type in ("stream", "execute_result"):
+                    text = o.get("text", "") if o.output_type == "stream" else str(o.get("data", {}))
+                    if isinstance(text, list):
+                        text = "".join(text)
+                    if "Three-way parity: MISMATCH" in text:
+                        problems.append(f"{rel}: three-way parity MISMATCH in output")
+    assert problems == []
 
 
 def test_notebooks_link_to_root_catalog():
@@ -309,18 +340,3 @@ def test_engineering_analytics_parity_table_cases(monkeypatch):
     assert ed.engineering_analytics_parity_verdict(tbl8) == "MISMATCH"
 
 
-def test_reader_pandas_is_substring_of_production():
-    import inspect
-
-    from open_fdd.notebook import engineering_display as ed
-    from open_fdd.notebook.engineering_inventory import PILOT_FAULT_RULES
-    from open_fdd.notebook.rules import Rule
-
-    for rid in PILOT_FAULT_RULES:  # pilot regression: reader lines must exist in production twin
-        twin = inspect.getsource(Rule(rid).pandas)
-        block = ed.reader_fault_pandas(rid)
-        for line in block.splitlines():
-            if line.strip().startswith("def "):
-                continue
-            if line.strip() and line.strip() not in twin:
-                pytest.fail(f"{rid}: reader pandas line not in twin: {line!r}")

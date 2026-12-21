@@ -114,7 +114,10 @@ def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
             "## Three-engine compare\n\n"
             "`r.compare(data)` runs DuckDB pack SQL, the pandas twin, and DataFusion (when `open-fdd[datafusion]` is installed)."
         ),
-        new_code_cell(f"res = r.compare(data)\n"),
+        new_code_cell(
+            "res = r.compare(data)\n"
+            "assert res.verdict in ('MATCH', 'NO FAULT'), res.verdict\n"
+        ),
         new_markdown_cell("## Three-engine results\n\nVerdict table from `compare` (tolerances match CI parity tests)."),
         new_code_cell("display(res.table())"),
         new_markdown_cell("## Figures\n\nOverview and zoom on the equipment with most fault time (colorblind-friendly engine lanes)."),
@@ -153,11 +156,17 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
         new_code_cell("res = q.compare(data)\n"),
         new_markdown_cell("## Three-engine results\n\nQuantitative parity keyed by equipment or point (tolerances match CI analytics leg)."),
         new_code_cell(
+            "from open_fdd.notebook import datafusion as dfmod\n"
             "from open_fdd.notebook.engineering_display import (\n"
             "    engineering_analytics_parity_table, engineering_analytics_parity_verdict)\n"
             "from open_fdd.notebook import style as st_\n"
+            "assert res.verdict == 'MATCH', res.verdict\n"
+            "if not dfmod.available():\n"
+            "    raise RuntimeError('DataFusion required for three-way notebook parity')\n"
             "tbl = engineering_analytics_parity_table(res)\n"
-            "print('Three-way parity:', engineering_analytics_parity_verdict(tbl))\n"
+            "parity = engineering_analytics_parity_verdict(tbl)\n"
+            "print('Three-way parity:', parity)\n"
+            "assert parity == 'MATCH', parity\n"
             "display(st_.base_style(tbl).map(st_.verdict_css, subset=['verdict']))\n"
         ),
         new_markdown_cell("## Figures"),
@@ -224,11 +233,9 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
     by_cat: dict[str, list[str]] = {}
     for c in inv.all_computations():
         key = f"{c.kind}/{c.category}"
-        mark = "✓" if c.rel_path in built_paths else "planned"
-        if c.rel_path in built_paths:
-            path_cell = f"[{c.rel_path}]({c.rel_path})"
-        else:
-            path_cell = f"`{c.rel_path}`"
+        built = c.rel_path in built_paths or (out / c.rel_path).is_file()
+        mark = "✓" if built else "planned"
+        path_cell = f"[{c.rel_path}]({c.rel_path})" if built else f"`{c.rel_path}`"
         by_cat.setdefault(key, []).append(f"| `{c.computation_id}` | {path_cell} | {mark} |")
 
     sections = []

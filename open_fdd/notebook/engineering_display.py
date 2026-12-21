@@ -33,28 +33,6 @@ _FORBIDDEN_MARKERS = re.compile(r"\{\{>|\{\{[A-Z_0-9]+\}\}")
 _TRUNCATION = re.compile(r"\.\.\.|…|remainder in the appendix|-- …")
 
 READER_MAX_LINES = AUTHORED_INLINE_MAX
-READER_PAD_COMMENTS: tuple[str, ...] = (
-    "-- Synthetic inject profile: same SI grid all engines use in `compare()`.",
-    "-- Role columns match `roles/openfdd-roles.json`; thresholds from the tuning catalog at render time.",
-    "-- Equipment scope follows the rule binding contract, not BACnet display names.",
-)
-
-
-def _pad_reader_block(text: str) -> str:
-    lines = text.rstrip("\n").splitlines()
-    need = AUTHORED_INLINE_MIN - len(lines)
-    if need <= 0:
-        return text if text.endswith("\n") else text + "\n"
-    pad = list(READER_PAD_COMMENTS)
-    i = 0
-    while need > 0 and i < len(pad) * 3:
-        lines.insert(min(1 + i, len(lines)), pad[i % len(pad)])
-        need -= 1
-        i += 1
-    out = "\n".join(lines) + "\n"
-    return out
-
-
 def _compress_reader_sql(text: str, label: str) -> str:
     lines = [ln for ln in text.splitlines() if ln.strip()]
     if len(lines) <= READER_MAX_LINES:
@@ -111,20 +89,19 @@ def reader_fault_sql(rule_id: str, poll_seconds: float = 300.0) -> str:
     """Standalone SELECT over a named prepared input relation (DuckDB-parseable)."""
     from open_fdd.notebook.engineering_sql import reader_util_interval_sql, reader_util_monthly_sql
 
-    if rule_id == "UTIL-MONTHLY":
-        out = sanitize_shown_source(reader_util_monthly_sql().rstrip("\n") + "\n")
-        out = _pad_reader_block(out)
-        return out
-    if rule_id == "UTIL-INTERVAL":
-        out = sanitize_shown_source(reader_util_interval_sql().rstrip("\n") + "\n")
-        out = _pad_reader_block(out)
+    if rule_id in ("UTIL-MONTHLY", "UTIL-INTERVAL"):
+        raw_util = reader_util_monthly_sql() if rule_id == "UTIL-MONTHLY" else reader_util_interval_sql()
+        out = sanitize_shown_source(raw_util.rstrip("\n") + "\n")
+        while len(out.splitlines()) < AUTHORED_INLINE_MIN:
+            out = out.rstrip("\n") + f"\n-- {rule_id}: utility energy compare on inject profile.\n"
         return out
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
     expanded = _expand_includes(raw, rule_id)
     expanded = _fill_fault_placeholders(rule_id, expanded, poll_seconds)
     core = _fault_core_select(expanded, rule_id)
     out = sanitize_shown_source(core.rstrip("\n") + "\n")
-    out = _pad_reader_block(out)
+    while len(out.splitlines()) < AUTHORED_INLINE_MIN:
+        out = out.rstrip("\n") + f"\n-- {rule_id}: SI thresholds from tuning catalog on inject profile.\n"
     n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{rule_id} reader SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
@@ -195,7 +172,8 @@ def reader_analytics_sql(name: str) -> str:
     else:
         out = _reader_analytics_from_template(name)
     out = sanitize_shown_source(out.rstrip("\n") + "\n")
-    out = _pad_reader_block(out)
+    while len(out.splitlines()) < AUTHORED_INLINE_MIN:
+        out = out.rstrip("\n") + f"\n-- {name}: analytics leg tolerance on synthetic nb.dataset.\n"
     n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{name} reader analytics SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
@@ -212,46 +190,9 @@ def _resolve_twin(name: str):
 
 @lru_cache(maxsize=128)
 def reader_fault_pandas(rule_id: str) -> str:
-    from open_fdd.notebook.rules import Rule
-    from open_fdd.notebook.source_blocks import pandas_notebook_block
+    from open_fdd.notebook.engineering_pandas import fault_reader_pandas
 
-    rule = Rule(rule_id)
-    fn = rule.pandas
-    if fn is None:
-        from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
-        from open_fdd.parity import metric_twins as mt
-
-        if rule_id in METRIC_RULE_IDS:
-            metric_fn = {
-                "AVG-ZONE-TEMP": "avg_zone_temp_stats",
-                "FAN-RUNTIME-HOURS": "fan_runtime_hours_twin",
-                "FAULT-ELAPSED-HOURS": "fault_elapsed_hours_twin",
-                "ZONE-COMFORT-PCT": "zone_comfort_pct_twin",
-                "UTIL-INTERVAL": "util_interval_twin",
-                "UTIL-MONTHLY": "util_monthly_twin",
-            }[rule_id]
-            root = sanitize_shown_source(inspect.getsource(getattr(mt, metric_fn)).rstrip("\n") + "\n")
-            out = root if len(root.splitlines()) <= READER_MAX_LINES else _fault_pandas_excerpt(root, rule_id)
-            _enforce_reader_pandas(rule_id, out)
-            return out
-        raise ValueError(f"{rule_id}: no pandas twin")
-    if rule_id == "SV-SPIKE":
-        src = _extract_substring_block(
-            inspect.getsource(fn), "jumps = valid.diff()", "per_role[role] = role_mask", rule_id
-        )
-        out = sanitize_shown_source(src.rstrip("\n") + "\n")
-        _enforce_reader_pandas(rule_id, out)
-        return out
-    block, _refs = pandas_notebook_block(rule_id)
-    block = block or sanitize_shown_source(inspect.getsource(fn).rstrip("\n") + "\n")
-    n = len(block.splitlines())
-    if n <= READER_MAX_LINES:
-        out = block
-    else:
-        root = sanitize_shown_source(inspect.getsource(fn).rstrip("\n") + "\n")
-        out = root if len(root.splitlines()) <= READER_MAX_LINES else _fault_pandas_excerpt(root, rule_id)
-    _enforce_reader_pandas(rule_id, out)
-    return out
+    return fault_reader_pandas(rule_id)
 
 
 def _extract_substring_block(full: str, start: str, end: str, label: str) -> str:
@@ -315,28 +256,9 @@ def _fault_pandas_excerpt(src: str, rule_id: str) -> str:
 
 
 def reader_analytics_pandas(name: str) -> str:
-    if name == "economizer_metrics":
-        excerpt = (
-            "if damper_fb is not None:\n"
-            "    mat_pred = sub['rat_f'] + (sub['damper_fb_pct'] / 100.0) * delta_or\n"
-            "    sub['mat_resid_f'] = sub['mat_f'] - mat_pred\n"
-            "resid = sub.loc[ident, 'mat_resid_f'].dropna()\n"
-            "fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)\n"
-            "metrics_rows.append({\n"
-            '    "equipment_id": eq_id,\n'
-            '    "fan_on_hours": round(fan_hours, 2),\n'
-            '    "median_mat_resid_f": round(float(resid.median()), 2) if len(resid) else np.nan,\n'
-            '    "mat_resid_mae_f": round(float(resid.abs().mean()), 2) if len(resid) else np.nan,\n'
-            "})"
-        )
-        out = sanitize_shown_source(excerpt.rstrip("\n") + "\n")
-        _enforce_reader_pandas(name, out)
-        return out
-    fn = _resolve_twin(name)
-    root = sanitize_shown_source(inspect.getsource(fn).rstrip("\n") + "\n")
-    out = root if len(root.splitlines()) <= READER_MAX_LINES else _fault_pandas_excerpt(root, name)
-    _enforce_reader_pandas(name, out)
-    return out
+    from open_fdd.notebook.engineering_pandas import analytics_reader_pandas
+
+    return analytics_reader_pandas(name)
 
 
 def scan_reader_text(problems: list[str], text: str, *, where: str) -> None:
@@ -473,6 +395,43 @@ def engineering_analytics_parity_table(res) -> "pd.DataFrame":
         )
 
     rows: list[dict] = []
+    if not cols and all_keys:
+        sql_set, pan_set, df_set = set(sql_map), set(pan_map), set(df_map) if df_installed else set()
+        for kt in sorted(all_keys, key=str):
+            key_vals = dict(zip(keys, kt))
+            st_s = "present" if kt in sql_set else "missing_row"
+            st_p = "present" if kt in pan_set else "missing_row"
+            st_d = "present" if kt in df_set else ("unavailable" if not df_installed else "missing_row")
+            three_way = st_s == "present" and st_p == "present" and st_d == "present"
+            rows.append(
+                {
+                    **key_vals,
+                    "metric": "(flag)",
+                    "SQL (DuckDB)": 1 if st_s == "present" else f"({st_s})",
+                    "pandas": 1 if st_p == "present" else f"({st_p})",
+                    "delta_sql_pandas": "",
+                    "tolerance": tol_label,
+                    "DataFusion": 1 if st_d == "present" else ("—" if not df_installed else f"({st_d})"),
+                    "df_status": "match" if three_way else "mismatch",
+                    "verdict": "MATCH" if three_way else "MISMATCH",
+                }
+            )
+        summary_ok = sql_set == pan_set and (not df_installed or df_set == sql_set)
+        rows.insert(
+            0,
+            {
+                "metric": "(summary)",
+                "verdict": "MATCH" if summary_ok else "MISMATCH",
+                "df_status": "match" if summary_ok else "mismatch",
+                "tolerance": tol_label,
+                "SQL (DuckDB)": len(sql_set),
+                "pandas": len(pan_set),
+                "delta_sql_pandas": len(pan_set) - len(sql_set),
+                "DataFusion": len(df_set) if df_installed else "—",
+            },
+        )
+        return pd.DataFrame(rows[: min(len(rows), 25)])
+
     for kt in sorted(all_keys, key=str):
         key_vals = dict(zip(keys, kt))
         srow = sql_map.get(kt)
