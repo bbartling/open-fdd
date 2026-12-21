@@ -613,6 +613,76 @@ def test_util_monthly_measured_zero_bas_faults_on_sql():
     assert status == "FAULT" and hours == 720.0
 
 
+def test_util_monthly_zero_and_negative_bills_overlap_are_assessed():
+    """Zero and net-export bills with BAS in the same month are not NOT_ASSESSED_NO_OVERLAP (#2124)."""
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    hist = [{"ts": jan, "electric_energy": 100.0}]
+    cases = [
+        (0.0, "FAULT", 720.0),
+        (-50.0, "FAULT", 720.0),
+        (100.0, "PASS", 0.0),
+    ]
+    for util_kwh, status, fh in cases:
+        bill = [{"billing_period": "2026-01", "electric_energy": util_kwh}]
+        hours, st = util_monthly_twin(hist, bill, pct_err=PCT_ERR)
+        assert st == status and hours == fh, (util_kwh, st, hours)
+
+
+def test_util_monthly_both_zero_consumption_pass():
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    hist = [{"ts": jan, "electric_energy": 0.0}]
+    bill = [{"billing_period": "2026-01", "electric_energy": 0.0}]
+    hours, status = util_monthly_twin(hist, bill, pct_err=PCT_ERR)
+    assert status == "PASS" and hours == 0.0
+
+
+def test_util_monthly_nonfinite_bill_skips_invalid_month_assesses_overlap():
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    feb = int(pd.Timestamp("2026-02-15", tz="UTC").timestamp() * 1000)
+    hist = [
+        {"ts": jan, "electric_energy": 100.0},
+        {"ts": feb, "electric_energy": 100.0},
+    ]
+    bills = [
+        {"billing_period": "2026-01", "electric_energy": float("nan")},
+        {"billing_period": "2026-02", "electric_energy": 100.0},
+    ]
+    hours, status = util_monthly_twin(hist, bills, pct_err=PCT_ERR)
+    assert status == "PASS" and hours == 0.0
+
+
+def test_util_monthly_consumption_only_three_engine_parity():
+    pytest.importorskip("duckdb")
+    from types import SimpleNamespace
+
+    from open_fdd.parity import Policy, compare
+
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    engines = ["duckdb", "datafusion"] if _has_datafusion() else ["duckdb"]
+    for util_kwh in (0.0, -40.0):
+        ds = SimpleNamespace(
+            history=[{"equipment_id": "E1", "ts": jan, "electric_energy": 80.0}],
+            history_columns=[{"name": "electric_energy", "type": "double"}],
+            weather=[],
+            sensor_history=[],
+            utility_interval=[],
+            utility_monthly=[{"billing_period": "2026-01", "electric_energy": util_kwh}],
+            units={},
+            equipment=[{"equipment_id": "E1"}],
+            step_seconds=300,
+            input_point=[],
+            sweep_series=[],
+        )
+        ref = reference(ds, rules=["UTIL-MONTHLY"])
+        item = ref["UTIL-MONTHLY"]["__UTIL_MONTHLY__"]
+        assert item["status"] == "FAULT" and item["pandas"] == 720.0, (util_kwh, item)
+        for name, rows in _sql_metric(ds, engines).items():
+            util_m = rows["UTIL-MONTHLY"]
+            assert util_m and float(util_m[0]["fault_hours"]) == pytest.approx(720.0), (util_kwh, name, util_m)
+            v = compare({"UTIL-MONTHLY": util_m}, ref, Policy(require_all_twins=True))
+            assert v.ok, (util_kwh, name, v.summary(), v.proof_mismatches)
+
+
 def test_fan_runtime_sql_null_when_duration_uncovered():
     pytest.importorskip("duckdb")
     from types import SimpleNamespace

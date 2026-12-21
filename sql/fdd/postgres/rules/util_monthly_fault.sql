@@ -1,17 +1,20 @@
--- UTIL-MONTHLY: |BAS monthly − utility| / utility exceeds UTIL_PCT_ERR percent
+-- UTIL-MONTHLY: |BAS−bill| vs UTIL_PCT_ERR%; UTIL_KWH_ZERO_TOL kWh for zero bills (consumption-only).
 WITH {{> util_bas_raw}},
 {{> util_monthly_rollups}},
-comparable AS (
+monthly AS (
   SELECT CASE
-      WHEN ABS(b.bas_kwh - u.util_kwh) / u.util_kwh * 100.0 > {{UTIL_PCT_ERR}} THEN 1
+      WHEN ABS(u.util_kwh) <= {{UTIL_KWH_ZERO_TOL}} AND ABS(b.bas_kwh) <= {{UTIL_KWH_ZERO_TOL}} THEN 0
+      WHEN ABS(u.util_kwh) <= {{UTIL_KWH_ZERO_TOL}} AND ABS(b.bas_kwh) > {{UTIL_KWH_ZERO_TOL}} THEN 1
+      WHEN ABS(b.bas_kwh - u.util_kwh) / CASE WHEN ABS(u.util_kwh) >= {{UTIL_KWH_ZERO_TOL}}
+          THEN ABS(u.util_kwh) ELSE {{UTIL_KWH_ZERO_TOL}} END * 100.0 > {{UTIL_PCT_ERR}} THEN 1
       ELSE 0
     END AS raw_fault
   FROM util u
   INNER JOIN bas_monthly b ON b.billing_period = u.billing_period
-  WHERE u.util_kwh > 0 AND b.bas_kwh IS NOT NULL
-)
+  WHERE b.bas_kwh IS NOT NULL
+),
+agg AS (SELECT COUNT(*) AS n_month, COALESCE(SUM(raw_fault), 0) AS faults FROM monthly)
 SELECT '__UTIL_MONTHLY__' AS equipment_id,
-  CAST(SUM(raw_fault) AS DOUBLE PRECISION) * 720.0 AS fault_hours,
-  NULL::double precision AS covered_hours,
-  NULL::double precision AS fault_pct
-FROM comparable;
+  CASE WHEN n_month = 0 THEN NULL::double precision ELSE CAST(faults AS DOUBLE PRECISION) * 720.0 END AS fault_hours,
+  NULL::double precision AS covered_hours, NULL::double precision AS fault_pct
+FROM agg;

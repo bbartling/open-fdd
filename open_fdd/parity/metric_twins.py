@@ -38,6 +38,21 @@ def _max_gap_s() -> float:
     return float(_runtime()["MAX_GAP_HOURS"]) * 3600.0
 
 
+def _util_kwh_zero_tol() -> float:
+    """Absolute kWh band for consumption-only zero-bill months (runtime_defaults.json)."""
+    return float(_runtime()["UTIL_KWH_ZERO_TOL"])
+
+
+def _util_monthly_month_fault(bas_kwh: float, util_kwh: float, *, pct_err: float, zero_tol: float) -> int:
+    """One overlapped billing month under the consumption-only contract (finite kWh only)."""
+    if abs(util_kwh) <= zero_tol and abs(bas_kwh) <= zero_tol:
+        return 0
+    if abs(util_kwh) <= zero_tol and abs(bas_kwh) > zero_tol:
+        return 1
+    denom = max(abs(util_kwh), zero_tol)
+    return 1 if abs(bas_kwh - util_kwh) / denom * 100.0 > pct_err else 0
+
+
 def _fan_on_min() -> float:
     return float(_runtime()["FAN_ON_MIN"])
 
@@ -228,6 +243,11 @@ def util_monthly_twin(
     *,
     pct_err: float,
 ) -> tuple[float | None, str]:
+    """Consumption-only contract: finite monthly kWh (negative export, zero, or positive).
+
+    Percent deviation uses |utility| with floor UTIL_KWH_ZERO_TOL kWh so zero and negative bills
+    never divide by zero. Nonfinite bills are skipped; valid overlapping months are still assessed.
+    """
     if history is None or utility_monthly is None:
         return None, "NOT_ASSESSED"
     if not history or not utility_monthly:
@@ -260,18 +280,16 @@ def util_monthly_twin(
         return None, "NOT_ASSESSED_ALL_NULL"
     util_m = pd.DataFrame(bill_rows)
     joined = util_m.merge(bas_m, on="billing_period", how="left")
+    zero_tol = _util_kwh_zero_tol()
     faults = 0
     assessed = 0
     for _, row in joined.iterrows():
         u = float(row["electric_energy"])
-        if u <= 0:
-            continue
         raw_bas = row.get("bas_kwh")
         if raw_bas is None or pd.isna(raw_bas):
             continue
         assessed += 1
-        if abs(float(raw_bas) - u) / u * 100.0 > pct_err:
-            faults += 1
+        faults += _util_monthly_month_fault(float(raw_bas), u, pct_err=pct_err, zero_tol=zero_tol)
     if assessed == 0:
         return None, "NOT_ASSESSED_NO_OVERLAP"
     hours = float(faults) * 720.0
