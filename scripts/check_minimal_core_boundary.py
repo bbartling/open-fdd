@@ -124,7 +124,7 @@ def _nf_host_paths_required(gate: dict) -> bool:
     )
 
 
-def _check_contract_qualifiers(contract: dict) -> list[str]:
+def _check_contract_qualifiers(contract: dict, *, require_host_ddl: bool) -> list[str]:
     problems: list[str] = []
     if contract.get("host_artifact_contract_version") != CONTRACT_VERSION:
         problems.append(
@@ -154,13 +154,13 @@ def _check_contract_qualifiers(contract: dict) -> list[str]:
         problems.append("host_artifact_contract: building_model_authority incomplete")
 
     ts = contract.get("timescale_host_boundary") or {}
-    for rel in (
-        ts.get("portable_core_ddl"),
-        ts.get("host_install_ddl"),
-        ts.get("adapter_ddl"),
-    ):
-        if rel:
-            problems.extend(_missing([rel], kind="timescale boundary DDL"))
+    portable = ts.get("portable_core_ddl")
+    if portable:
+        problems.extend(_missing([portable], kind="timescale boundary DDL"))
+    if require_host_ddl:
+        for rel in (ts.get("host_install_ddl"), ts.get("adapter_ddl")):
+            if rel:
+                problems.extend(_missing([rel], kind="timescale host boundary DDL"))
     hypertables = ts.get("hypertables") or []
     if not hypertables:
         problems.append("timescale_host_boundary: hypertables list empty")
@@ -181,10 +181,10 @@ def check(boundary: dict, contract: dict) -> list[str]:
     if boundary.get("schema_version") != SCHEMA_VERSION:
         problems.append(f"plans/minimal-core-boundary.json: expected schema_version {SCHEMA_VERSION}")
 
-    problems.extend(_check_contract_qualifiers(contract))
-
     gate = contract.get("nf_removal_compatibility_gate") or {}
     problems.extend(_check_gate_state(gate))
+    require_host = _nf_host_paths_required(gate)
+    problems.extend(_check_contract_qualifiers(contract, require_host_ddl=require_host))
 
     core = boundary.get("minimal_core") or {}
     problems.extend(_missing(core.get("required_directories") or [], kind="minimal_core directory"))

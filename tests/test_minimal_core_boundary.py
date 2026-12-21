@@ -74,6 +74,22 @@ def test_boundary_manifest_references_contract():
     assert (ROOT / rel).is_file()
 
 
+def test_open_gate_passes_check_without_nf_host_files():
+    mcb = _boundary_module()
+    boundary = json.loads((ROOT / "plans" / "minimal-core-boundary.json").read_text(encoding="utf-8"))
+    contract = json.loads(json.dumps(load_host_artifact_contract()))
+    gate = dict(contract["nf_removal_compatibility_gate"])
+    gate["status"] = "open"
+    gate["tested_core_sha"] = "a" * 40
+    gate["tested_plugin_sha"] = "b" * 40
+    contract["nf_removal_compatibility_gate"] = gate
+    boundary["nf_host_transitional"]["required_files"] = ["__nf_host_removed_after_cutover__"]
+    problems = mcb.check(boundary, contract)
+    assert not any("nf_host file missing" in p for p in problems)
+    assert not any("timescale host boundary DDL" in p for p in problems)
+    assert problems == []
+
+
 def test_gate_open_requires_both_shas():
     mcb = _boundary_module()
     gate = {
