@@ -135,10 +135,54 @@ def test_economizer_fan_hours_ignore_async_context_samples(engine_conn):
         conn, engine, render_economizer_design_context(engine, roles, site_id=SITE, max_gap_seconds=300)
     )
     idx = pd.to_datetime(fan_ts, unit="ms", utc=True)
-    expected_h = economizer_fan_on_h_pandas(pd.Series(fan_vals, index=idx), max_gap_ms=GAP_MS)
+    union_idx = pd.to_datetime([T0, T0 + 150_000, T0 + STEP, T0 + 2 * STEP], unit="ms", utc=True)
+    wide = pd.DataFrame(
+        {"fan": [1.0, None, 1.0, 0.0], "oat": [None, 18.0, None, None]},
+        index=union_idx,
+    )
+    pd_rows = economizer_design_context_pandas(
+        {EQ_ID: wide},
+        roles,
+        {EQ_ID: {}},
+        {EQ_ID: {"assessment_status": "ELIGIBLE", "reason_code": None}},
+        max_gap_ms=GAP_MS,
+    )
     assert len(sql_rows) == 1
-    assert math.isclose(float(sql_rows[0]["fan_on_h"]), expected_h, rel_tol=0, abs_tol=1e-9)
-    assert math.isclose(expected_h, 2 * STEP / 3_600_000.0, rel_tol=0, abs_tol=1e-9)
+    assert len(pd_rows) == 1
+    assert math.isclose(float(sql_rows[0]["fan_on_h"]), float(pd_rows[0]["fan_on_h"]), rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(float(sql_rows[0]["fan_on_h"]), 2 * STEP / 3_600_000.0, rel_tol=0, abs_tol=1e-9)
+
+
+def test_economizer_fan_hours_gap_over_limit(engine_conn):
+    conn, engine = engine_conn
+    fan_key = "synth:ref:supply-fan-status-01"
+    roles = [(EQ_ID, "fan", fan_key)]
+    gap_ms = 600_000
+    fan_ts = [T0, T0 + gap_ms, T0 + gap_ms + STEP]
+    fan_vals = [1.0, 1.0, 0.0]
+    load_pilot_core(
+        conn,
+        engine,
+        points=insert_points_from_roles(SITE, roles),
+        samples=[(SITE, fan_key, t, v) for t, v in zip(fan_ts, fan_vals)],
+        equipment_rows=[_equip(SITE, EQ_URI, EQ_ID, S223_AHU)],
+        validation_rows=[(SITE, EQ_URI, "economizer_metrics", True, "ELIGIBLE", None)],
+    )
+    sql_rows = execute_sql(
+        conn,
+        engine,
+        render_economizer_design_context(engine, roles, site_id=SITE, max_gap_seconds=300),
+    )
+    idx = pd.to_datetime(fan_ts, unit="ms", utc=True)
+    pd_h = economizer_design_context_pandas(
+        {EQ_ID: pd.DataFrame({"fan": fan_vals}, index=idx)},
+        roles,
+        {EQ_ID: {}},
+        {EQ_ID: {"assessment_status": "ELIGIBLE", "reason_code": None}},
+        max_gap_ms=GAP_MS,
+    )[0]["fan_on_h"]
+    assert math.isclose(float(sql_rows[0]["fan_on_h"]), pd_h, rel_tol=0, abs_tol=1e-9)
+    assert float(sql_rows[0]["fan_on_h"]) == pytest.approx(STEP / 3_600_000.0)
 
 
 def test_economizer_not_assessed_reason_preserved(engine_conn):

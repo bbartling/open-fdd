@@ -18,10 +18,13 @@ def _on_fraction(series: pd.Series) -> pd.Series:
 
 
 def economizer_fan_on_h_pandas(fan: pd.Series, *, max_gap_ms: int = GAP_MS) -> float:
-    """Fan run hours from the fan series alone (async context roles must not split intervals)."""
-    ts = fan.index.as_unit("ms").asi8
-    fan_on = _on_fraction(fan.astype(float))
-    dt = pd.Series(ts, index=fan.index).diff().shift(-1)
+    """Fan run hours on fan observation times only (NaN = context-only, not an off sample)."""
+    obs = fan.dropna()
+    if obs.empty:
+        return 0.0
+    ts = obs.index.as_unit("ms").asi8
+    fan_on = _on_fraction(obs.astype(float))
+    dt = pd.Series(ts, index=obs.index).diff().shift(-1)
     on_ms = (fan_on * dt).where((dt > 0) & (dt <= max_gap_ms), 0).sum()
     return float(on_ms) / 3_600_000.0
 
