@@ -35,9 +35,9 @@ def _finite(x) -> bool:
 
 
 def _hours_problem(value) -> str | None:
-    """Reason a required hours denominator is unusable: missing, nonfinite, or negative."""
+    """Reason a present hours field is unusable: NULL, nonfinite, or negative."""
     if value is None:
-        return "missing"
+        return "NULL"
     try:
         x = float(value)
     except (TypeError, ValueError):
@@ -47,6 +47,13 @@ def _hours_problem(value) -> str | None:
     if x < 0:
         return "negative"
     return None
+
+
+def _hours_field_problem(row: Mapping, key: str) -> str | None:
+    """Like :func:`_hours_problem`, but distinguishes a missing column from a NULL cell."""
+    if key not in row:
+        return "column absent"
+    return _hours_problem(row.get(key))
 
 
 def _nullable_covered_hours(rule: str) -> bool:
@@ -93,7 +100,7 @@ def _coverage_problems(rule: str, row: Mapping, abs_tol_h: float) -> list[str]:
     if _nullable_covered_hours(rule) and row.get("covered_hours") is None:
         return []
     label = _sql_row_label(rule, row)
-    why = _hours_problem(row.get("covered_hours"))
+    why = _hours_field_problem(row, "covered_hours")
     if why:
         return [f"{label}: SQL covered_hours {why}"]
     cov = float(row["covered_hours"])
@@ -891,7 +898,7 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
             pandas_has_active = ref.get("active_samples") is not None or ref.get("active_hours") is not None
             if pandas_assessed(ref_status) and pandas_has_active and (
                     declared is None or "active_hours" in declared):
-                why = _hours_problem(row.get("active_hours"))
+                why = _hours_field_problem(row, "active_hours")
                 if why:
                     active_mismatches.append(f"{rule}/{equip}: SQL active_hours {why}")
                 elif ref.get("pandas") is not None:

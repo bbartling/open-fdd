@@ -17,6 +17,9 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 | **DuckDB backend** | Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms; load failure stops the run (no silent engine swap). PyPI extras use `duckdb>=2.0.1`; `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows. |
 | **SQL pack rendering** | Portable PostgreSQL pack ([#2130](https://github.com/bbartling/open-fdd/pull/2130)): include scanner respects comments/literals; nested fragments; SV-SPIKE tuning bounds. **114/114** authored 10–20 line templates unchanged. |
 | **Metric FP (DataFusion)** | Zone °C aggregates only ([#2145](https://github.com/bbartling/open-fdd/pull/2145)): documented abs/rel bands for `AVG-ZONE-TEMP`; not used for fault hours, identities, or timestamps. |
+| **Rule output contract** | Each catalog rule’s `output_columns` in `sql/fdd/tuning_catalog.json` is the integrator shape; strict parity ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) enforces identities and declared columns before aggregation. |
+| **`fault_pct` denominator** | Varies by output fragment (held time vs run-proof `active_hours` vs UTIL metrics); see **Rule output contract** below. |
+| **Strict hour diagnostics** | `compare()` reports **column absent** vs **NULL** for required `active_hours` / `covered_hours` cells (not the same failure mode). |
 
 ## Install steps
 
@@ -36,6 +39,43 @@ Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the
 | SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) / [#2130](https://github.com/bbartling/open-fdd/pull/2130) **(shipped)** | Include/comment/literal handling and fragment expansion aligned across renderers; SV-SPIKE tuning bounds validated. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
 | Textbook SQL prose | [#2126](https://github.com/bbartling/open-fdd/issues/2126) | **Numerical equivalence** (fault hours, analytics) is what parity guarantees; expanded SQL **text** may differ from 5.1.x after authoring refactors while hours stay matched. |
 | Engineering notebook pilot | [#2137](https://github.com/bbartling/open-fdd/pull/2137) **(shipped)** | PyPI path: six fault/analytics pilot notebooks under `examples/notebooks/` plus generator `scripts/gen_engineering_notebooks.py`. Full **114** catalog ([#2127](https://github.com/bbartling/open-fdd/issues/2127) / [#2146](https://github.com/bbartling/open-fdd/pull/2146)) may change layout — re-run `check_links` after #2146 lands. |
+
+### Rule output contract (consumers and parity)
+
+`sql/fdd/tuning_catalog.json` lists **`output_columns`** per rule — the columns SQL engines return and integrators should
+persist. Typical FDD equipment rows include `equipment_id`, `fault_hours`, `covered_hours`, and often `fault_pct`; run-proof
+gated rules also emit **`active_hours`** (the `fault_pct` denominator). Sensor sweeps add **`series_id`** and
+**`sensor_role`**; one row per assessed sensor identity.
+
+| Consumer check | Behavior on `release/5.1.3` |
+| --- | --- |
+| Row identity | Equipment-only rules key on `equipment_id` only; sweeps use `(equipment_id, series_id, sensor_role)`. |
+| Skip contracts | `SKIPPED_NO_RUN_PROOF` and similar still require a physical SQL row with `fault_hours` **NULL** and `covered_hours` **0** — not a missing row. |
+| Metric `NOT_ASSESSED*` | Pandas twins omit `fault_hours`; SQL uses **NULL**; equipment may omit a SQL row. **`0.0` h with zero covered time is not a measured PASS.** |
+| Release qualification | `Policy.strict` (default) compares full row sets; partial/hours-only fixtures are harness compatibility only. |
+
+Authoritative column lists: `python3 -c "import json; c=json.load(open('sql/fdd/tuning_catalog.json')); print({r['rule_id']: r.get('output_columns') for r in c['rules'] if r.get('output_columns')})"` (or read the catalog in-repo).
+
+### `fault_pct` denominator by rule class
+
+| Output pattern | `fault_pct` divides confirmed fault time by | Rules (examples) |
+| --- | --- | --- |
+| `output_simple` / `output_simple_rp_fan` | Sum of forward **held** seconds in the window (`covered_hours`) | Many FC/ECON rules without separate run-proof denominator |
+| `output_gated` / `output_gated_cov` | Sum of **held** seconds while **run proof is active** (`active_hours`) | FC1, FC4, VAV-4, PID-HUNT-1, … |
+| Sensor sweeps | Per-series `covered_hours` (elapsed silence caps apply) | SV-RANGE, SV-SPIKE, SV-FLATLINE, SV-STALE, SV-RATE |
+| UTIL-* | Fixed 720 h proxy per fault month/interval when assessed | UTIL-INTERVAL, UTIL-MONTHLY |
+| Zone elapsed metrics | Held zone-temperature seconds (`covered_hours`) | FAULT-ELAPSED-HOURS, ZONE-COMFORT-PCT |
+
+Parity compares SQL `active_hours` to pandas `active_hours` / gate samples when the twin supplies a denominator
+(`Policy.active_tol_h`, default 1 h). See `sql/fdd/KNOWN_DIFFERENCES.md` § fault_pct denominators and
+[parity harness](../rules/parity-harness.md).
+
+### `FAULT-ELAPSED-HOURS` and zero covered time
+
+When forward hold sums to **zero** (single sample, gap longer than `MAX_GAP_HOURS`, or stale tail), there is no measurement
+evidence for comfort fault hours. Pandas reports **`NOT_ASSESSED`** with no hours; SQL returns **`fault_hours` NULL**,
+**`covered_hours` 0**, and parity must not treat the equipment as healthy. Directed coverage:
+`tests/parity/test_metric_twins.py` (`test_fault_elapsed_zero_covered_hours_sql_null_not_healthy`).
 
 ### Utility rules (`UTIL-INTERVAL`, `UTIL-MONTHLY`)
 
