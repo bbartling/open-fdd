@@ -16,6 +16,7 @@ from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
 from open_fdd.rdf_bindings.rdf_model import collect_equipment_rows
 from open_fdd.rdf_bindings.subject import derive_subject_id
 from open_fdd.rdf_bindings.topology import normalize_topology_medium
+from open_fdd.rdf_bindings import role_contract as rc_contract
 from open_fdd.rdf_bindings.units import point_unit_map, resolve_unit_for_role
 
 SYNC_ENGINE = "shifty_result_database"
@@ -119,13 +120,29 @@ def closure_model_hash(model_paths: Sequence[Path], shape_paths: Sequence[Path])
 
 def _load_si_units() -> dict[str, str]:
     contract = Path(__file__).resolve().parents[2] / "sql" / "fdd" / "input_contract.json"
-    data = json.loads(contract.read_text(encoding="utf-8"))
-    roles_meta = data.get("roles") or {}
-    return {
-        role: str(meta["scale"])
-        for role, meta in roles_meta.items()
-        if isinstance(meta, dict) and meta.get("scale")
-    }
+    if contract.is_file():
+        data = json.loads(contract.read_text(encoding="utf-8"))
+        roles_meta = data.get("roles") or {}
+        return {
+            role: str(meta["scale"])
+            for role, meta in roles_meta.items()
+            if isinstance(meta, dict) and meta.get("scale")
+        }
+    from open_fdd.point_roles import load_vocabulary
+
+    doc = load_vocabulary()
+    units = doc.get("units") or {}
+    out: dict[str, str] = {}
+    for entry in doc.get("roles") or []:
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get("role")
+        uid = entry.get("unit")
+        if role and isinstance(uid, str) and uid in units:
+            wire = units[uid].get("wire")
+            if wire:
+                out[str(role)] = str(wire)
+    return out
 
 
 _SI_UNITS: dict[str, str] | None = None
@@ -139,15 +156,16 @@ def target_si_unit(role: str) -> str:
 
 
 def required_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
-    if comp.catalog_analytics:
-        manifest_path = Path(__file__).resolve().parents[2] / "sql" / "analytics" / "roles.json"
-        stem = comp.computation_id
-        roles_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return tuple(roles_doc["files"][stem]["roles"])
-    from open_fdd.binding.model import load_catalog
-
-    rule = next(r for r in load_catalog()["rules"] if r["id"] == comp.catalog_rule_id)
-    return tuple(rule.get("required_roles") or [])
+    contract = rc_contract.role_contract_for_computation(
+        comp.computation_id, catalog_analytics=comp.catalog_analytics
+    )
+    if contract:
+        return contract.all_roles()
+    return rc_contract.fallback_flat_required(
+        comp.computation_id,
+        catalog_analytics=comp.catalog_analytics,
+        catalog_rule_id=comp.catalog_rule_id,
+    )
 
 
 def optional_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
@@ -226,7 +244,7 @@ def _extract_topology(model_path: Path, site_id: str, model_hash: str) -> list[d
                 "upstream_uri": sm.normalize_iri(str(upstream)),
                 "downstream_uri": sm.normalize_iri(str(downstream)),
                 "relation": "feeds",
-                "medium": normalize_topology_medium("air"),
+                "medium": normalize_topology_medium(None),
                 "hop_source": "brick_feeds",
             }
         )
@@ -318,6 +336,7 @@ def _ingest_sensor_grain_computation(
     tables: IngestTables,
     comp: ComputationPilot,
     *,
+    conn: sqlite3.Connection,
     site_id: str,
     model_path: Path,
     ts_map: Mapping[str, str],
@@ -328,6 +347,9 @@ def _ingest_sensor_grain_computation(
     equipment_focuses: set[str],
     shape_version: str,
 ) -> None:
+    conforms_by_point: dict[str, bool] = {}
+    if comp.shape_table:
+        conforms_by_point = sm.conforms_by_focus(conn, comp.shape_table)
     if not comp.sensor_scope_local_ids:
         return
     allowed = {sm.equip_focus_iri(lid) for lid in comp.sensor_scope_local_ids}
@@ -345,7 +367,13 @@ def _ingest_sensor_grain_computation(
                     subject_id = derive_subject_id(site_id, ext)
                     tgt = target_si_unit(role)
                     unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
-                    eligible = unit_ev.valid
+                    shape_ok = conforms_by_point.get(point_uri, False)
+                    eligible = shape_ok and unit_ev.valid
+                    reason = None
+                    if not shape_ok:
+                        reason = rc.MISSING_RUN_PROOF
+                    elif not unit_ev.valid:
+                        reason = unit_ev.reason_code
                     tables.point_bindings.append(
                         _binding_row(
                             site_id,
@@ -378,7 +406,7 @@ def _ingest_sensor_grain_computation(
                             synced,
                             shape_version,
                             conforms=eligible,
-                            reason_code=None if eligible else unit_ev.reason_code,
+                            reason_code=reason,
                             missing_roles="[]",
                         )
                     )
@@ -407,7 +435,16 @@ def _ingest_sensor_grain_computation(
                 continue
             tgt = target_si_unit(role)
             unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
-            eligible = bool(points) and unit_ev.valid
+            shape_ok = False
+            if comp.shape_table and point_uri:
+                norm = sm.normalize_iri(point_uri)
+                shape_ok = conforms_by_point.get(norm, False) or conforms_by_point.get(point_uri, False)
+            eligible = shape_ok and unit_ev.valid
+            reason = None
+            if not shape_ok:
+                reason = rc.MISSING_RUN_PROOF
+            elif not unit_ev.valid:
+                reason = unit_ev.reason_code
             tables.point_bindings.append(
                 _binding_row(
                     site_id,
@@ -440,7 +477,7 @@ def _ingest_sensor_grain_computation(
                     synced,
                     shape_version,
                     conforms=eligible,
-                    reason_code=None if eligible else (unit_ev.reason_code or rc.MISSING_REQUIRED_ROLE),
+                    reason_code=reason if not eligible else None,
                     missing_roles="[]" if points else json.dumps([role]),
                 )
             )
@@ -474,6 +511,7 @@ def _binding_row(
         "si_scale": unit_ev.si_scale,
         "si_offset": unit_ev.si_offset,
         "value_count": value_count,
+        "unit_evidence_valid": unit_ev.valid,
     }
 
 
@@ -515,7 +553,11 @@ def _reason_for_focus(
     conforms: bool,
     required: Sequence[str],
     miss_fields: set[str],
+    *,
+    contract_missing: Sequence[str] | None = None,
 ) -> tuple[str | None, str]:
+    if contract_missing:
+        return rc.MISSING_REQUIRED_ROLE, rc.ASSESSMENT_NOT_ASSESSED
     if conforms:
         return None, rc.ASSESSMENT_ELIGIBLE
     ambiguous = [
@@ -556,6 +598,7 @@ def ingest_from_shifty(
             _ingest_sensor_grain_computation(
                 tables,
                 comp,
+                conn=conn,
                 site_id=site,
                 model_path=model_path,
                 ts_map=ts_map,
@@ -568,11 +611,29 @@ def ingest_from_shifty(
             )
             continue
         table = comp.shape_table
-        required = required_roles_for_computation(comp)
+        role_contract = rc_contract.role_contract_for_computation(
+            comp.computation_id, catalog_analytics=comp.catalog_analytics
+        )
+        flat_required = rc_contract.fallback_flat_required(
+            comp.computation_id,
+            catalog_analytics=comp.catalog_analytics,
+            catalog_rule_id=comp.catalog_rule_id,
+        )
+        if role_contract and comp.catalog_analytics:
+            flat_required = role_contract.required
+        elif not comp.catalog_analytics:
+            from open_fdd.binding.model import load_catalog
+
+            rule = next(r for r in load_catalog()["rules"] if r["id"] == comp.catalog_rule_id)
+            flat_required = tuple(rule.get("required_roles") or [])
         optional = optional_roles_for_computation(comp)
-        roles = list(required) + [r for r in optional if r not in required]
         shape_cols = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
-        slot_roles = [r for r in roles if r in shape_cols or r in required]
+        slot_roles = rc_contract.slot_roles_for_contract(
+            role_contract,
+            flat_required=flat_required,
+            optional=optional,
+            shape_cols=shape_cols,
+        )
         raw_points = _raw_shape_bindings(conn, table, slot_roles)
         bindings = sm.bindings_from_shape_table(conn, table, slot_roles, ts_map=ts_map)
         conforms_map = sm.conforms_by_focus(conn, table)
@@ -584,13 +645,107 @@ def ingest_from_shifty(
             for focus, field, count in sm.binding_ambiguity(conn, table)
         }
 
+        shape_miss_required = rc_contract.flatten_required_for_shape_miss(role_contract, flat_required)
         for focus_iri, role_map in bindings.items():
             equipment_focuses.add(focus_iri)
             conforms = conforms_map.get(focus_iri, False)
             miss_fields = miss_by_focus.get(focus_iri, set())
-            reason_code, assessment = _reason_for_focus(
-                conn, table, focus_iri, conforms, required, miss_fields
+            role_points: dict[str, str | None] = {}
+            role_unit_ok: dict[str, bool] = {}
+            role_unit_reasons: dict[str, str | None] = {}
+            unit_reason: str | None = None
+            focus_binding_rows: list[dict[str, Any]] = []
+            for role in slot_roles:
+                point_uri = (raw_points.get(focus_iri) or {}).get(role)
+                role_points[role] = point_uri
+                ext = sm._timeseries_for_point(point_uri, ts_map)
+                value_count = ambig_counts.get((focus_iri, role), 0)
+                if value_count == 0 and point_uri:
+                    value_count = 1
+                tgt = target_si_unit(role)
+                unit_ev = resolve_unit_for_role(
+                    point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point
+                )
+                role_unit_ok[role] = unit_ev.valid or not point_uri
+                if point_uri and not unit_ev.valid:
+                    role_unit_reasons[role] = unit_ev.reason_code or rc.UNIT_MISSING_OR_INVALID
+                is_required_row = (
+                    role_contract.is_individually_required(role)
+                    if role_contract
+                    else role in flat_required
+                )
+                if is_required_row and point_uri and not unit_ev.valid:
+                    unit_reason = unit_ev.reason_code or rc.UNIT_MISSING_OR_INVALID
+                focus_binding_rows.append(
+                    _binding_row(
+                        site,
+                        focus_iri,
+                        comp,
+                        role,
+                        EQUIPMENT_SUBJECT_SENTINEL,
+                        point_uri,
+                        ext,
+                        is_required_row,
+                        unit_ev,
+                        value_count=value_count,
+                    )
+                )
+            excluded_roles = rc_contract.excluded_or_group_alternative_roles(
+                role_contract,
+                {r["role"]: r for r in focus_binding_rows},
             )
+            for row in focus_binding_rows:
+                ext = row.get("external_ref_id")
+                if ext:
+                    _append_subject_map(
+                        tables,
+                        site_id=site,
+                        subject_id=derive_subject_id(site, ext),
+                        external_ref_id=ext,
+                        point_uri=row.get("point_uri"),
+                        synced=synced,
+                    )
+                if row["role"] in excluded_roles:
+                    continue
+                tables.point_bindings.append(row)
+            contract_missing: list[str] | None = None
+            contract_unit_reason: str | None = None
+            if role_contract:
+                _ok, contract_missing, contract_unit_reason = rc_contract.evaluate_role_contract(
+                    role_contract,
+                    role_points,
+                    role_unit_ok=role_unit_ok,
+                    role_unit_reasons=role_unit_reasons,
+                )
+                if _ok:
+                    contract_missing = None
+                    contract_unit_reason = None
+            reason_code, _assessment = _reason_for_focus(
+                conn,
+                table,
+                focus_iri,
+                conforms,
+                flat_required,
+                miss_fields & shape_miss_required,
+                contract_missing=contract_missing,
+            )
+            missing_report = (
+                list(contract_missing)
+                if contract_missing is not None
+                else sorted(miss_fields & shape_miss_required)
+            )
+            if not conforms:
+                conforms_final = False
+                reason_final = reason_code
+            elif contract_missing:
+                conforms_final = False
+                reason_final = contract_unit_reason or unit_reason or reason_code
+            elif unit_reason:
+                conforms_final = False
+                reason_final = unit_reason
+            else:
+                conforms_final = True
+                reason_final = reason_code
             tables.validation_status.append(
                 _validation_row(
                     site,
@@ -600,44 +755,11 @@ def ingest_from_shifty(
                     model_hash,
                     synced,
                     manifest.shape_pack_version,
-                    conforms=conforms,
-                    reason_code=reason_code,
-                    missing_roles=json.dumps(sorted(miss_fields & set(required))),
+                    conforms=conforms_final,
+                    reason_code=reason_final,
+                    missing_roles=json.dumps(missing_report),
                 )
             )
-            for role in slot_roles:
-                point_uri = (raw_points.get(focus_iri) or {}).get(role)
-                ext = sm._timeseries_for_point(point_uri, ts_map)
-                value_count = ambig_counts.get((focus_iri, role), 0)
-                if value_count == 0 and point_uri:
-                    value_count = 1
-                tgt = target_si_unit(role)
-                unit_ev = resolve_unit_for_role(
-                    point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point
-                )
-                if ext:
-                    _append_subject_map(
-                        tables,
-                        site_id=site,
-                        subject_id=derive_subject_id(site, ext),
-                        external_ref_id=ext,
-                        point_uri=point_uri,
-                        synced=synced,
-                    )
-                tables.point_bindings.append(
-                    _binding_row(
-                        site,
-                        focus_iri,
-                        comp,
-                        role,
-                        EQUIPMENT_SUBJECT_SENTINEL,
-                        point_uri,
-                        ext,
-                        role in required,
-                        unit_ev,
-                        value_count=value_count,
-                    )
-                )
     tables.equipment = collect_equipment_rows(
         model_path,
         site_id=site,
@@ -649,9 +771,49 @@ def ingest_from_shifty(
     return tables
 
 
+_BINDINGS_TABLE = "fdd.rdf_point_bindings"
+_BINDINGS_EXTERNAL_REF_IDX = "rdf_point_bindings_external_ref_idx"
+_BINDINGS_EXTERNAL_REF_IDX_QUAL = "fdd.rdf_point_bindings_external_ref_idx"
+
+
+def _binding_table_column_names(con) -> set[str]:
+    return {
+        row[1]
+        for row in con.execute(f'PRAGMA table_info("{_BINDINGS_TABLE}")').fetchall()
+    }
+
+
+def _reapply_portable_ddl(con) -> None:
+    """Re-run canonical Gate 0 DDL (indexes, any newer columns)."""
+    con.execute(PORTABLE_DDL.read_text(encoding="utf-8"))
+
+
+def _drop_bindings_external_ref_index(con) -> None:
+    """DuckDB 2.0.1 indexes on ``fdd.rdf_point_bindings`` use a schema-qualified catalog name."""
+    con.execute(f"DROP INDEX IF EXISTS {_BINDINGS_EXTERNAL_REF_IDX_QUAL}")
+
+
+def _migrate_bindings_unit_evidence_column(con) -> None:
+    """Add ``unit_evidence_valid`` on pre-gate0.2 layouts (index blocks bare ``ALTER TABLE``)."""
+    if "unit_evidence_valid" in _binding_table_column_names(con):
+        return
+    con.execute("BEGIN TRANSACTION")
+    try:
+        _drop_bindings_external_ref_index(con)
+        con.execute(
+            f"ALTER TABLE {_BINDINGS_TABLE} "
+            "ADD COLUMN unit_evidence_valid BOOLEAN NOT NULL DEFAULT FALSE"
+        )
+        _reapply_portable_ddl(con)
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
 def apply_portable_ddl(con) -> None:
-    sql = PORTABLE_DDL.read_text(encoding="utf-8")
-    con.execute(sql)
+    _reapply_portable_ddl(con)
+    _migrate_bindings_unit_evidence_column(con)
 
 
 def _insert_rows(con, table: str, rows: Iterable[dict[str, Any]]) -> None:
@@ -700,12 +862,14 @@ def eligible_bindings_for_rule(
         and row["conforms"]
         and (site_id is None or row["site_id"] == site_id)
     }
-    out = []
-    for row in tables.point_bindings:
-        key = (row["site_id"], row["equipment_uri"], row["computation_id"], row["subject_id"])
-        if row["computation_id"] == computation_id and key in eligible and row["external_ref_id"]:
-            out.append(row)
-    return out
+    gate0_ids = load_gate0_schema().get("computation_ids") or {}
+    catalog_analytics = computation_id in gate0_ids
+    return rc_contract.filter_eligible_point_bindings(
+        computation_id,
+        tables.point_bindings,
+        eligible,
+        catalog_analytics=catalog_analytics,
+    )
 
 
 def gate0_computation_id(analytics_sql_stem: str) -> str:

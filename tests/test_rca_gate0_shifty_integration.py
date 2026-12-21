@@ -13,6 +13,7 @@ pytest.importorskip("shifty")
 
 from open_fdd.rdf_bindings import ingest as gate0_ing  # noqa: E402
 from open_fdd.rdf_bindings import sync as rb_sync  # noqa: E402
+from open_fdd.rdf_bindings.units import binding_row_unit_valid  # noqa: E402
 
 
 def test_gate0_contract_versions_aligned():
@@ -23,6 +24,7 @@ def test_gate0_contract_versions_aligned():
     assert schema["shared_constants"]["subject_id_prefix"] == "subj:"
     assert schema["tables"]["fdd.rdf_point_bindings"]["columns"]["subject_id"]
     assert schema["tables"]["fdd.binding_subject_map"]["primary_key"] == ["site_id", "subject_id"]
+    assert "unit_evidence_valid" in schema["tables"]["fdd.rdf_point_bindings"]["columns"]
 
 
 def test_shifty_duckdb_tables_feed_rca_topology_and_site_partitions(tmp_path):
@@ -35,6 +37,12 @@ def test_shifty_duckdb_tables_feed_rca_topology_and_site_partitions(tmp_path):
     assert tables.topology_edges
     assert all(row["medium"] for row in tables.topology_edges)
     assert all(row["equipment_id"].startswith("equip:") for row in tables.equipment)
+    assert tables.point_bindings
+    for row in tables.point_bindings:
+        assert "unit_evidence_valid" in row
+        if not row["unit_evidence_valid"]:
+            assert binding_row_unit_valid(row) is False
+    assert any(row["unit_evidence_valid"] for row in tables.point_bindings)
 
     site = tables.equipment[0]["site_id"]
     ahu = sm.equip_focus_iri("ahu-fc3-full")

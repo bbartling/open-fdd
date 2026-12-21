@@ -1,0 +1,162 @@
+{
+ "_doc": "Host-neutral portable artifact contract for Open-FDD core (#2073 pilot, 5.2.0). Describes portable artifacts and host boundaries without site, customer, or private infrastructure names. NF application runtime trees remain in core only until nf_removal_compatibility_gate closes with evidence on #2073 and #2119.",
+ "host_artifact_contract_version": "1.1.0",
+ "proof_data_policy": {
+  "requirement": "Compatibility proofs and CI fixtures use only public synthetic or integration_reference datasets in-repo; no private hostnames, org names, or customer identifiers in gate evidence.",
+  "approved_fixture_roots": [
+   "open_fdd/data/integration_reference/",
+   "tests/fixtures/",
+   "tests/parity/"
+  ]
+ },
+ "portable_release_baseline": {
+  "tag": "v5.1.2",
+  "commit": "935be5c6be0d6ab06a364cd3c502edb1600c7a8e"
+ },
+ "artifact_kinds": {
+  "fdd_catalog": {
+   "canonical_path": "sql/fdd/generated/fdd-catalog.json",
+   "wheel_mirror": "open_fdd/data/fdd-catalog.json",
+   "content": "92 fault templates, role bindings, rule metadata"
+  },
+  "sql_pack_postgres": {
+   "canonical_path": "sql/fdd/generated/pack-postgres.json",
+   "wheel_mirror": "open_fdd/data/pack-postgres.json",
+   "content": "114 computations (92 faults + 22 analytics), portable Postgres SQL"
+  },
+  "roles_registry": {
+   "canonical_path": "roles/openfdd-roles.json",
+   "wheel_mirror": "open_fdd/data/openfdd-roles.json",
+   "content": "223P role contract and Haystack binding overlay (not a parallel building graph)"
+  },
+  "core_schema": {
+   "canonical_path": "open_fdd/data/core.sql",
+   "content": "fdd schema DDL; core_version in fdd.schema_meta; portable hypertable policy excluded"
+  },
+  "authored_sql_manifest": {
+   "canonical_path": "sql/authored_sql_manifest.json",
+   "content": "10–20 line authored SQL inventory for CI"
+  },
+  "parity_contract": {
+   "canonical_path": "open_fdd/data/parity_contract.json",
+   "derived_by": "scripts/nf/sync_pypi_data.py",
+   "content": "history columns and default confirm_min for parity harness"
+  }
+ },
+ "building_model_authority": {
+  "authoritative": [
+   "RDF/Turtle site and equipment graph (223P + Brick closure)",
+   "Versioned SHACL consumer shapes per computation (Gate 0 #2118)"
+  ],
+  "binding_overlay_only": [
+   "roles/openfdd-roles.json",
+   "Haystack class/marker rows inside sql/fdd/generated/fdd-catalog.json"
+  ],
+  "forbidden_pilot_additions": [
+   "New hand-maintained JSON building inventory that replaces or shadows RDF/SHACL",
+   "Portable artifacts that drop per-equipment or per-sensor subject identity"
+  ],
+  "identity_preservation": {
+   "equipment_row_key": "(site_id, equipment_id) in fdd.rule_result and SQL history pivots",
+   "sensor_subject_key": "subject_key on fdd.rule_result (sensor sweeps: one row per sensor subject)",
+   "future_gate_0_keys": "equipment_uri and point_uri materialized in fdd.rdf_* (#2118); must not collapse sensors"
+  },
+  "gate_0_rfc": "https://github.com/bbartling/open-fdd/issues/2118"
+ },
+ "timescale_host_boundary": {
+  "_doc": "Host-specific Timescale policy ships with the NF plugin tree until removal gate opens; portable core.sql stays hypertable-neutral.",
+  "portable_core_ddl": "open_fdd/data/core.sql",
+  "host_install_ddl": "nf-app/timescale/install.sql",
+  "adapter_ddl": "nf-app/timescale/adapter_nf.sql",
+  "install_order": [
+   "core.sql",
+   "adapter_nf.sql",
+   "install.sql"
+  ],
+  "hypertables": [
+   {
+    "table": "fdd.rule_result",
+    "time_column": "window_end",
+    "chunk_time_interval": "30 days",
+    "declared_in": "nf-app/timescale/install.sql"
+   }
+  ],
+  "retention": {
+   "config_table": "openfdd.config",
+   "cap_bytes_key": "max_bytes",
+   "allowlist_key": "retention_allowlist",
+   "chunks_budget_key": "max_chunks_per_call",
+   "scope_function": "openfdd.retention_scope()",
+   "enforce_function": "openfdd.enforce_size_cap()",
+   "preview_function": "openfdd.retention_preview()",
+   "isolation_rule": "Hypertables outside schemas openfdd and fdd are never trimmed unless listed in retention_allowlist"
+  },
+  "atomic_refresh_and_migration": {
+   "install_transaction": "psql -v ON_ERROR_STOP=1 -1 runs core, adapter, and install in one transaction",
+   "upgrade_guard": "Schema v3 to v4 copies openfdd.fdd_results into fdd.rule_result with row-count equality before destructive drops",
+   "rollback_on_failure": "Raised exceptions abort the transaction before legacy tables are dropped",
+   "privilege_isolation": "openfdd.config_guard restricts installer-only retention keys from runtime roles"
+  },
+  "compatibility_gate_proofs": [
+   "timescaledb_parity_on_disposable_instance",
+   "retention_preview_dry_run_matches_enforce_scope"
+  ]
+ },
+ "hosts": {
+  "pypi": {
+   "package": "open-fdd",
+   "delivers": [
+    "open_fdd/",
+    "open_fdd/data/"
+   ],
+   "optional_extras": {
+    "nf": "open_fdd/nf read-only host client (not plugin UI or hooks)"
+   },
+   "must_not_bundle": [
+    "nf-app/",
+    "shared/",
+    "deploy/nf-caddy/"
+   ]
+  },
+  "plugin_host": {
+   "pin_manifest_filename": "core-pin.json",
+   "consumes_artifact_kinds": [
+    "fdd_catalog",
+    "sql_pack_postgres",
+    "roles_registry",
+    "core_schema"
+   ],
+   "timescale_boundary_ref": "timescale_host_boundary",
+   "runtime_modules_not_pin_only": [
+    "hooks/lib/timescale.js",
+    "hooks/lib/history-dedup.js",
+    "hooks/lib/engines.js",
+    "hooks/fdd.js"
+   ]
+  }
+ },
+ "nf_removal_compatibility_gate": {
+  "status": "blocked",
+  "blocking_issue": "https://github.com/bbartling/open-fdd/issues/2119",
+  "deliverable_issue": "https://github.com/bbartling/open-fdd/issues/2073",
+  "gate_0_rfc": "https://github.com/bbartling/open-fdd/issues/2118",
+  "record_tested_shas_on": [
+   "https://github.com/bbartling/open-fdd/issues/2119",
+   "https://github.com/bbartling/open-fdd/issues/2073"
+  ],
+  "required_runtime_proofs": [
+   "raw_history_timestamps_preserved",
+   "sub_millisecond_history_enrichment",
+   "same_window_metric_rerun_replaces_prior_assessed_row",
+   "timescaledb_parity_on_disposable_instance"
+  ],
+  "required_plugin_reconciliation": [
+   "core_pin_matches_published_core_bytes_for_portable_artifacts",
+   "timescale_loader_not_legacy_time_bucket_avg_value_only",
+   "plugin_ci_covers_pin_excluded_runtime_hooks",
+   "timescale_hypertable_retention_and_atomic_install_proven"
+  ],
+  "tested_core_sha": null,
+  "tested_plugin_sha": null
+ }
+}

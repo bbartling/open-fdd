@@ -14,21 +14,21 @@
     {
       "computation_id": "FC1",
       "shape_table": "ofdd:Fc1Shape",
-      "shape_uri": "https://open-fdd.org/shapes/5.2#Fc1Shape",
+      "shape_uri": "urn:open-fdd:shapes:Fc1Shape",
       "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
       "catalog_rule_id": "FC1"
     },
     {
       "computation_id": "FC3",
       "shape_table": "ofdd:Fc3Shape",
-      "shape_uri": "https://open-fdd.org/shapes/5.2#Fc3Shape",
+      "shape_uri": "urn:open-fdd:shapes:Fc3Shape",
       "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
       "catalog_rule_id": "FC3"
     },
     {
       "computation_id": "VAV-1",
       "shape_table": "ofdd:Vav1Shape",
-      "shape_uri": "https://open-fdd.org/shapes/5.2#Vav1Shape",
+      "shape_uri": "urn:open-fdd:shapes:Vav1Shape",
       "equipment_class": "http://data.ashrae.org/standard223#SingleDuctTerminal",
       "catalog_rule_id": "VAV-1"
     },
@@ -41,13 +41,13 @@
     },
     {
       "computation_id": "SV-RANGE",
-      "shape_table": "",
+      "shape_table": "ofdd-shape:SvRangeSensorShape",
       "shape_uri": "https://open-fdd.org/shapes/5.2#SvRangeSensorShape",
       "equipment_class": "http://data.ashrae.org/standard223#AirHandlingUnit",
       "catalog_rule_id": "SV-RANGE",
       "subject_grain": "sensor",
       "sensor_roles": ["discharge_air_temperature"],
-      "sensor_scope_local_ids": ["ahu-sv-twin"]
+      "sensor_scope_local_ids": ["ahu-sv-twin", "ahu-sv-solo"]
     },
     {
       "computation_id": "economizer_metrics",

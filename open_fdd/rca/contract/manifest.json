@@ -27,6 +27,7 @@
     "no_json_building_model": "Pilot scenarios ship topology.ttl plus synthetic fault timelines only (scenario.json has no parallel JSON graph).",
     "site_partition": "Build one TopologyGraph per site_id from Gate 0 tables; reject unscoped loads when the same equipment_uri appears under multiple site_id values.",
     "medium_normalization": "Use open_fdd.rdf_bindings.topology.normalize_topology_medium; PK uses 'unspecified' instead of SQL NULL.",
-    "subject_id": "fdd.rdf_point_bindings and fdd.rdf_validation_status include subject_id (equipment-level assessments use empty string sentinel per Gate 0)."
+    "subject_id": "fdd.rdf_point_bindings and fdd.rdf_validation_status include subject_id (equipment-level assessments use empty string sentinel per Gate 0).",
+    "unit_evidence_valid": "Consumer paths must honor fdd.rdf_point_bindings.unit_evidence_valid; FALSE rows are not trusted SI unit evidence (upgraded sites re-ingest per Gate 0 contract README)."
   }
 }

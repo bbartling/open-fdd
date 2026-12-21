@@ -58,6 +58,8 @@ open-fdd-ml = "open_fdd.ml.cli:main"
 open-fdd-scorecard = "open_fdd.scorecard.cli:main"
 open-fdd-ontology-audit = "open_fdd.ontology_audit.cli:main"
 open-fdd-rca = "open_fdd.rca.cli:main"
+open-fdd-conformance = "open_fdd.conformance.cli:main"
+open-fdd-datafusion = "open_fdd.runtime.datafusion.cli:main"
 
 [project.optional-dependencies]
 ecm-web = [
@@ -113,7 +115,7 @@ notebook = [
 postgres = [
     "psycopg[binary]>=3.3.9",
 ]
-# DataFusion parity engine (#1835): test-only until the full pandas == SQL == DataFusion harness ships.
+# DataFusion parity + production runtime (#1835): in-process engine on the same pack bytes.
 datafusion = [
     "datafusion==55.0.0",
     "pandas>=3.1.1",
@@ -189,7 +191,8 @@ release = [
 include = ["open_fdd*"]
 
 [tool.setuptools.package-data]
-"open_fdd" = ["data/*.json", "data/*.sql", "data/integration_reference/*"]
+"open_fdd" = ["data/*.json", "data/*.sql", "data/integration_reference/*", "data/conformance_bundle/**/*"]
+"open_fdd.rdf_bindings" = ["contract/*", "pilot/**/*"]
 "open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*", "data/shifty_spike/*"]
 "open_fdd.rca" = [
     "data/*.ttl",
@@ -197,11 +200,6 @@ include = ["open_fdd*"]
     "contract/*",
     "fixtures/**/*.json",
     "fixtures/**/*.ttl",
-]
-"open_fdd.rdf_bindings" = [
-    "contract/*",
-    "pilot/**/*.json",
-    "pilot/**/*.ttl",
 ]
 "open_fdd.scorecard" = ["*.sql"]
 "open_fdd.ecm_engineering" = [

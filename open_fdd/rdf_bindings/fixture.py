@@ -10,7 +10,7 @@ from open_fdd.rdf_bindings.ingest import (
     load_gate0_schema,
     run_pilot_ingest,
 )
-from open_fdd.rdf_bindings.sync import apply_portable_ddl_migrate, atomic_sync_site
+from open_fdd.rdf_bindings.sync import apply_portable_ddl_migrate, atomic_sync_site, rekey_site
 
 
 def gate0_contract_version() -> str:
@@ -27,7 +27,10 @@ def publish_pilot_to_duckdb(con, tmp_dir: Path, *, site_id: str | None = None):
     """Materialize the pilot ingest into ``con`` with atomic site replace."""
     tables, _, shy = run_pilot_ingest(tmp_dir)
     shy.close()
-    site = site_id or tables.equipment[0]["site_id"]
+    default_site = tables.equipment[0]["site_id"]
+    site = site_id or default_site
+    if site != default_site:
+        rekey_site(tables, site)
     apply_portable_ddl_migrate(con)
     atomic_sync_site(con, tables, site)
     return tables, site

@@ -38,9 +38,10 @@ CREATE TABLE IF NOT EXISTS fdd.rdf_point_bindings (
   binding_scope    TEXT NOT NULL,
   source_unit_uri  TEXT,
   target_si_unit   TEXT NOT NULL,
-  si_scale         DOUBLE NOT NULL DEFAULT 1.0,
-  si_offset        DOUBLE NOT NULL DEFAULT 0.0,
+  si_scale         DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+  si_offset        DOUBLE PRECISION NOT NULL DEFAULT 0.0,
   value_count      INTEGER NOT NULL DEFAULT 0,
+  unit_evidence_valid BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (site_id, equipment_uri, computation_id, role, subject_id)
 );
 CREATE INDEX IF NOT EXISTS rdf_point_bindings_external_ref_idx
@@ -62,7 +63,7 @@ CREATE TABLE IF NOT EXISTS fdd.rdf_design_params (
   site_id          TEXT NOT NULL,
   equipment_uri    TEXT NOT NULL,
   param_name       TEXT NOT NULL,
-  value_si         DOUBLE,
+  value_si         DOUBLE PRECISION,
   value_text       TEXT,
   source_unit_uri  TEXT,
   target_si_unit   TEXT,

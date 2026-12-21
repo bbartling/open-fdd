@@ -1,6 +1,6 @@
 # Gate 0 RDF table contract (`5.2.0-gate0.2`)
 
-Canonical **shared database schema** for RDF-derived bindings on the `release/5.2.0` milestone. PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** owns this tree; **[#2141](https://github.com/bbartling/open-fdd/issues/2141)** (analytics) and **[#2142](https://github.com/bbartling/open-fdd/issues/2142)** (graph RCA) must import the same bytes — do not fork DDL or column names in those PRs.
+Canonical **shared database schema** for RDF-derived bindings on the `release/5.2.0` milestone. PR **[#2138](https://github.com/bbartling/open-fdd/pull/2138)** owns this tree; **[#2141](https://github.com/bbartling/open-fdd/issues/2141)** (analytics), **[#2142](https://github.com/bbartling/open-fdd/issues/2142)** (graph RCA), and **[#2148](https://github.com/bbartling/open-fdd/issues/2148)** must import the same bytes — do not fork DDL or column names in those PRs.
 
 ## Authority files
 
@@ -12,6 +12,8 @@ Canonical **shared database schema** for RDF-derived bindings on the `release/5.
 `contract_version` in JSON must match the `contract_version:` comment in the SQL header.
 
 **Computation ids** (`gate0_schema.json` → `computation_ids`): analytics SQL file stems map to Gate 0 `computation_id` strings. Example: `economizer_metrics` in `sql/analytics/economizer_metrics.sql` and `sql/analytics/roles.json` uses `gate0_computation_id` **`economizer_metrics`** (Python: `ingest.gate0_computation_id("economizer_metrics")`). #2141 must import this mapping from `gate0_schema.json`, not redefine it.
+
+**Role contracts** (analytics): `computation_ids.<stem>.role_contract` holds mandatory role names and `any_of` groups (OR-ed alternatives). Python: `open_fdd.rdf_bindings.role_contract.role_contract_for_computation` and `evaluate_role_contract`. `economizer_metrics` groups **`fan`** (`supply_fan_operating_status` | `supply_fan_command`) and **`oat`** (`outdoor_air_intake_temperature` | `weather_service_air_temperature`), aligned with `sql/analytics/roles.json` notes.
 
 ## Apply schema (DuckDB or Postgres)
 
@@ -25,6 +27,11 @@ apply_portable_ddl_migrate(con)
 # Or run the SQL file directly:
 #   duckdb ... < open_fdd/rdf_bindings/contract/rdf_tables_portable.sql
 ```
+
+Upgrading a database created before `unit_evidence_valid` (gate0.2): migration drops
+`fdd.rdf_point_bindings_external_ref_idx` (DuckDB 2.0.1 catalog name), adds the column
+with default **FALSE** for existing rows (stale unit metadata must not be trusted until
+a full re-ingest), then re-runs `rdf_tables_portable.sql` to restore indexes.
 
 Public paths for downstream PRs:
 
@@ -74,7 +81,9 @@ JOIN fdd.rdf_validation_status v
  AND v.equipment_uri = b.equipment_uri
  AND v.computation_id = b.computation_id
  AND v.subject_id = b.subject_id
-WHERE b.site_id = ? AND b.computation_id = ?
+WHERE b.site_id = ?
+  AND b.computation_id = ?
+  AND b.unit_evidence_valid
 ```
 
 **Historian / series id from binding:**
@@ -83,7 +92,7 @@ WHERE b.site_id = ? AND b.computation_id = ?
 SELECT b.external_ref_id, m.point_uri
 FROM fdd.rdf_point_bindings b
 LEFT JOIN fdd.binding_subject_map m
-  ON m.site_id = b.site_id AND m.subject_id = b.subject_id
+  ON m.site_id = b.site_id AND m.external_ref_id = b.external_ref_id
 WHERE b.site_id = ? AND b.equipment_uri = ?
 ```
 

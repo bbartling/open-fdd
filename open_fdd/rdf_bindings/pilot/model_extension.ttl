@@ -27,6 +27,7 @@ local:pt-chw-return a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:chiller-chw1-full ;
     local:ofddRole "return_chilled_water_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-chw-return" ] .
 
 local:pt-damper-econ a phIoT:point ;
@@ -34,6 +35,7 @@ local:pt-damper-econ a phIoT:point ;
     phIoT:siteRef local:site1 ;
     phIoT:equipRef local:ahu-fc3-full ;
     local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
     ref:hasExternalReference [ ref:hasTimeseriesId "ts-damper-econ" ] .
 
 local:ahu-fc3-full brick:feeds local:vav-1 .
@@ -42,6 +44,19 @@ local:ahu-sv-twin a phIoT:equip ;
     rdfs:label "AHU SV twin DAT" ;
     ph:hasTag phIoT:equip, phIoT:ahu ;
     phIoT:siteRef local:site1 .
+
+local:ahu-sv-solo a phIoT:equip ;
+    rdfs:label "AHU SV singleton (outside shape target)" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+
+local:pt-dat-solo a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-sv-solo ;
+    local:ofddRole "discharge_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-dat-solo" ] .
 
 local:ahu-sv-ambig a phIoT:equip ;
     rdfs:label "AHU SV ambiguous singleton" ;
