@@ -52,15 +52,25 @@ ofdd-shape:EconomizerMetricsShape a sh:NodeShape ;
         sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "mixed_air_temperature" ] ] ;
         sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
     ] , [
-        sh:name "outdoor_air_intake_temperature" ;
+        sh:name "supply_fan_operating_status" ;
         sh:path [ sh:inversePath phIoT:equipRef ] ;
-        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "outdoor_air_intake_temperature" ] ] ;
-        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_fan_operating_status" ] ] ;
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
     ] , [
         sh:name "supply_fan_command" ;
         sh:path [ sh:inversePath phIoT:equipRef ] ;
         sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_fan_command" ] ] ;
-        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "outdoor_air_intake_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "outdoor_air_intake_temperature" ] ] ;
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "weather_service_air_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "weather_service_air_temperature" ] ] ;
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
     ] , [
         sh:name "outdoor_air_intake_damper_position_command" ;
         sh:path [ sh:inversePath phIoT:equipRef ] ;

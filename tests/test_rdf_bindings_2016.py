@@ -144,6 +144,258 @@ def test_dup_oat_ambiguous_reason_code(tmp_path):
     assert status["reason_code"] == rc.AMBIGUOUS_ROLE_BINDING
 
 
+_ECONIZER_FIXTURE_AHUS = """
+local:ahu-econ-fan-status-only a phIoT:equip ;
+    rdfs:label "Economizer fan status only" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+local:pt-econ-sf-stat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-fan-status-only ;
+    local:ofddRole "supply_fan_operating_status" ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-sf-stat" ] .
+local:pt-econ-mat-stat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-fan-status-only ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-mat-stat" ] .
+local:pt-econ-rat-stat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-fan-status-only ;
+    local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-rat-stat" ] .
+local:pt-econ-oat-stat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:outside, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-fan-status-only ;
+    local:ofddRole "outdoor_air_intake_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-oat-stat" ] .
+local:pt-econ-dpr-stat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-fan-status-only ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-dpr-stat" ] .
+
+local:ahu-econ-web-oat-only a phIoT:equip ;
+    rdfs:label "Economizer web OAT only" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+local:pt-econ-sf-web a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-web-oat-only ;
+    local:ofddRole "supply_fan_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-sf-web" ] .
+local:pt-econ-wx-oat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phScience:temp, phIoT:weather, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-web-oat-only ;
+    local:ofddRole "weather_service_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-wx-oat" ] .
+local:pt-econ-mat-web a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-web-oat-only ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-mat-web" ] .
+local:pt-econ-rat-web a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-web-oat-only ;
+    local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-rat-web" ] .
+local:pt-econ-dpr-web a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-web-oat-only ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-dpr-web" ] .
+
+local:ahu-econ-missing-fan a phIoT:equip ;
+    rdfs:label "Economizer missing fan group" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+local:pt-econ-mat-nofan a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-fan ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-mat-nofan" ] .
+local:pt-econ-rat-nofan a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-fan ;
+    local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-rat-nofan" ] .
+local:pt-econ-oat-nofan a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:outside, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-fan ;
+    local:ofddRole "outdoor_air_intake_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-oat-nofan" ] .
+local:pt-econ-dpr-nofan a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-fan ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-dpr-nofan" ] .
+
+local:ahu-econ-missing-oat a phIoT:equip ;
+    rdfs:label "Economizer missing oat group" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:site1 .
+local:pt-econ-sf-no-oat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:fan, phIoT:run, phIoT:discharge, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-oat ;
+    local:ofddRole "supply_fan_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-sf-no-oat" ] .
+local:pt-econ-mat-no-oat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:mixed, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-oat ;
+    local:ofddRole "mixed_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-mat-no-oat" ] .
+local:pt-econ-rat-no-oat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:return, phScience:air, phScience:temp, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-oat ;
+    local:ofddRole "return_air_temperature" ;
+    qudt:hasUnit unit:DEG_C ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-rat-no-oat" ] .
+local:pt-econ-dpr-no-oat a phIoT:point ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:damper, phIoT:outside, phIoT:his, phIoT:cur ;
+    phIoT:siteRef local:site1 ;
+    phIoT:equipRef local:ahu-econ-missing-oat ;
+    local:ofddRole "outdoor_air_intake_damper_position_command" ;
+    qudt:hasUnit unit:PERCENT ;
+    ref:hasExternalReference [ ref:hasTimeseriesId "ts-econ-dpr-no-oat" ] .
+"""
+
+
+def _economizer_validation(tables, local_equip_id: str) -> dict:
+    focus = sm.equip_focus_iri(local_equip_id)
+    return next(
+        r
+        for r in tables.validation_status
+        if r["equipment_uri"] == focus and r["computation_id"] == "economizer_metrics"
+    )
+
+
+def test_economizer_command_only_fan_passes(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    status = _economizer_validation(tables, "ahu-fc3-full")
+    assert status["conforms"] is True
+    assert status["reason_code"] is None
+    assert json.loads(status["missing_roles"]) == []
+    focus = sm.equip_focus_iri("ahu-fc3-full")
+    by_role = {
+        r["role"]: r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus and r["computation_id"] == "economizer_metrics"
+    }
+    assert by_role["supply_fan_command"]["point_uri"]
+    assert not by_role.get("supply_fan_operating_status", {}).get("point_uri")
+    assert by_role["supply_fan_command"]["is_required"] is False
+
+
+def test_economizer_status_only_fan_passes(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    tables = _pilot_ingest_with_model_extension(tmp_path, base + _ECONIZER_FIXTURE_AHUS)
+    status = _economizer_validation(tables, "ahu-econ-fan-status-only")
+    assert status["conforms"] is True
+    assert json.loads(status["missing_roles"]) == []
+    focus = sm.equip_focus_iri("ahu-econ-fan-status-only")
+    by_role = {
+        r["role"]: r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus and r["computation_id"] == "economizer_metrics"
+    }
+    assert by_role["supply_fan_operating_status"]["point_uri"]
+    assert not by_role.get("supply_fan_command", {}).get("point_uri")
+
+
+def test_economizer_bas_oat_only_passes(tmp_path):
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    status = _economizer_validation(tables, "ahu-fc3-full")
+    assert status["conforms"] is True
+    focus = sm.equip_focus_iri("ahu-fc3-full")
+    by_role = {
+        r["role"]: r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus and r["computation_id"] == "economizer_metrics"
+    }
+    assert by_role["outdoor_air_intake_temperature"]["point_uri"]
+    assert not by_role.get("weather_service_air_temperature", {}).get("point_uri")
+
+
+def test_economizer_web_oat_only_passes(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    tables = _pilot_ingest_with_model_extension(tmp_path, base + _ECONIZER_FIXTURE_AHUS)
+    status = _economizer_validation(tables, "ahu-econ-web-oat-only")
+    assert status["conforms"] is True
+    assert json.loads(status["missing_roles"]) == []
+    focus = sm.equip_focus_iri("ahu-econ-web-oat-only")
+    by_role = {
+        r["role"]: r
+        for r in tables.point_bindings
+        if r["equipment_uri"] == focus and r["computation_id"] == "economizer_metrics"
+    }
+    assert by_role["weather_service_air_temperature"]["point_uri"]
+    assert not by_role.get("outdoor_air_intake_temperature", {}).get("point_uri")
+
+
+def test_economizer_missing_fan_group_reported(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    tables = _pilot_ingest_with_model_extension(tmp_path, base + _ECONIZER_FIXTURE_AHUS)
+    status = _economizer_validation(tables, "ahu-econ-missing-fan")
+    assert status["conforms"] is False
+    assert status["reason_code"] == rc.MISSING_REQUIRED_ROLE
+    assert json.loads(status["missing_roles"]) == ["fan"]
+
+
+def test_economizer_missing_oat_group_reported(tmp_path):
+    base = (ing.PILOT_DIR / "model_extension.ttl").read_text(encoding="utf-8")
+    tables = _pilot_ingest_with_model_extension(tmp_path, base + _ECONIZER_FIXTURE_AHUS)
+    status = _economizer_validation(tables, "ahu-econ-missing-oat")
+    assert status["conforms"] is False
+    assert status["reason_code"] == rc.MISSING_REQUIRED_ROLE
+    assert json.loads(status["missing_roles"]) == ["oat"]
+
+
+def test_economizer_role_contract_matches_gate0_schema():
+    from open_fdd.rdf_bindings.role_contract import role_contract_for_computation
+
+    contract = role_contract_for_computation("economizer_metrics", catalog_analytics=True)
+    assert contract is not None
+    assert "return_air_temperature" in contract.required
+    fan = next(g for g in contract.any_of if g.group_id == "fan")
+    assert set(fan.roles) == {"supply_fan_operating_status", "supply_fan_command"}
+    oat = next(g for g in contract.any_of if g.group_id == "oat")
+    assert set(oat.roles) == {"outdoor_air_intake_temperature", "weather_service_air_temperature"}
+
+
 def test_economizer_metrics_requires_damper_on_full_ahu(tmp_path):
     tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
     shy_conn.close()

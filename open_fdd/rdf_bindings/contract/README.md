@@ -13,6 +13,8 @@ Canonical **shared database schema** for RDF-derived bindings on the `release/5.
 
 **Computation ids** (`gate0_schema.json` → `computation_ids`): analytics SQL file stems map to Gate 0 `computation_id` strings. Example: `economizer_metrics` in `sql/analytics/economizer_metrics.sql` and `sql/analytics/roles.json` uses `gate0_computation_id` **`economizer_metrics`** (Python: `ingest.gate0_computation_id("economizer_metrics")`). #2141 must import this mapping from `gate0_schema.json`, not redefine it.
 
+**Role contracts** (analytics): `computation_ids.<stem>.role_contract` holds mandatory role names and `any_of` groups (OR-ed alternatives). Python: `open_fdd.rdf_bindings.role_contract.role_contract_for_computation` and `evaluate_role_contract`. `economizer_metrics` groups **`fan`** (`supply_fan_operating_status` | `supply_fan_command`) and **`oat`** (`outdoor_air_intake_temperature` | `weather_service_air_temperature`), aligned with `sql/analytics/roles.json` notes.
+
 ## Apply schema (DuckDB or Postgres)
 
 ```python

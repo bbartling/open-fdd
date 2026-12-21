@@ -16,6 +16,7 @@ from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
 from open_fdd.rdf_bindings.rdf_model import collect_equipment_rows
 from open_fdd.rdf_bindings.subject import derive_subject_id
 from open_fdd.rdf_bindings.topology import normalize_topology_medium
+from open_fdd.rdf_bindings import role_contract as rc_contract
 from open_fdd.rdf_bindings.units import point_unit_map, resolve_unit_for_role
 
 SYNC_ENGINE = "shifty_result_database"
@@ -155,19 +156,16 @@ def target_si_unit(role: str) -> str:
 
 
 def required_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
-    if comp.catalog_analytics:
-        mapping = load_gate0_schema().get("computation_ids") or {}
-        entry = mapping.get(comp.computation_id) or {}
-        if entry.get("required_roles"):
-            return tuple(entry["required_roles"])
-        manifest_path = Path(__file__).resolve().parents[2] / "sql" / "analytics" / "roles.json"
-        stem = comp.computation_id
-        roles_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return tuple(roles_doc["files"][stem]["roles"])
-    from open_fdd.binding.model import load_catalog
-
-    rule = next(r for r in load_catalog()["rules"] if r["id"] == comp.catalog_rule_id)
-    return tuple(rule.get("required_roles") or [])
+    contract = rc_contract.role_contract_for_computation(
+        comp.computation_id, catalog_analytics=comp.catalog_analytics
+    )
+    if contract:
+        return contract.all_roles()
+    return rc_contract.fallback_flat_required(
+        comp.computation_id,
+        catalog_analytics=comp.catalog_analytics,
+        catalog_rule_id=comp.catalog_rule_id,
+    )
 
 
 def optional_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
@@ -545,7 +543,11 @@ def _reason_for_focus(
     conforms: bool,
     required: Sequence[str],
     miss_fields: set[str],
+    *,
+    contract_missing: Sequence[str] | None = None,
 ) -> tuple[str | None, str]:
+    if contract_missing:
+        return rc.MISSING_REQUIRED_ROLE, rc.ASSESSMENT_NOT_ASSESSED
     if conforms:
         return None, rc.ASSESSMENT_ELIGIBLE
     ambiguous = [
@@ -599,11 +601,29 @@ def ingest_from_shifty(
             )
             continue
         table = comp.shape_table
-        required = required_roles_for_computation(comp)
+        role_contract = rc_contract.role_contract_for_computation(
+            comp.computation_id, catalog_analytics=comp.catalog_analytics
+        )
+        flat_required = rc_contract.fallback_flat_required(
+            comp.computation_id,
+            catalog_analytics=comp.catalog_analytics,
+            catalog_rule_id=comp.catalog_rule_id,
+        )
+        if role_contract and comp.catalog_analytics:
+            flat_required = role_contract.required
+        elif not comp.catalog_analytics:
+            from open_fdd.binding.model import load_catalog
+
+            rule = next(r for r in load_catalog()["rules"] if r["id"] == comp.catalog_rule_id)
+            flat_required = tuple(rule.get("required_roles") or [])
         optional = optional_roles_for_computation(comp)
-        roles = list(required) + [r for r in optional if r not in required]
         shape_cols = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
-        slot_roles = [r for r in roles if r in shape_cols or r in required]
+        slot_roles = rc_contract.slot_roles_for_contract(
+            role_contract,
+            flat_required=flat_required,
+            optional=optional,
+            shape_cols=shape_cols,
+        )
         raw_points = _raw_shape_bindings(conn, table, slot_roles)
         bindings = sm.bindings_from_shape_table(conn, table, slot_roles, ts_map=ts_map)
         conforms_map = sm.conforms_by_focus(conn, table)
@@ -615,16 +635,17 @@ def ingest_from_shifty(
             for focus, field, count in sm.binding_ambiguity(conn, table)
         }
 
+        shape_miss_required = rc_contract.flatten_required_for_shape_miss(role_contract, flat_required)
         for focus_iri, role_map in bindings.items():
             equipment_focuses.add(focus_iri)
             conforms = conforms_map.get(focus_iri, False)
             miss_fields = miss_by_focus.get(focus_iri, set())
-            reason_code, _assessment = _reason_for_focus(
-                conn, table, focus_iri, conforms, required, miss_fields
-            )
+            role_points: dict[str, str | None] = {}
+            role_unit_ok: dict[str, bool] = {}
             unit_reason: str | None = None
             for role in slot_roles:
                 point_uri = (raw_points.get(focus_iri) or {}).get(role)
+                role_points[role] = point_uri
                 ext = sm._timeseries_for_point(point_uri, ts_map)
                 value_count = ambig_counts.get((focus_iri, role), 0)
                 if value_count == 0 and point_uri:
@@ -633,7 +654,13 @@ def ingest_from_shifty(
                 unit_ev = resolve_unit_for_role(
                     point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point
                 )
-                if role in required and point_uri and not unit_ev.valid:
+                role_unit_ok[role] = unit_ev.valid or not point_uri
+                is_required_row = (
+                    role_contract.is_individually_required(role)
+                    if role_contract
+                    else role in flat_required
+                )
+                if is_required_row and point_uri and not unit_ev.valid:
                     unit_reason = unit_ev.reason_code or rc.UNIT_MISSING_OR_INVALID
                 if ext:
                     _append_subject_map(
@@ -653,12 +680,36 @@ def ingest_from_shifty(
                         EQUIPMENT_SUBJECT_SENTINEL,
                         point_uri,
                         ext,
-                        role in required,
+                        is_required_row,
                         unit_ev,
                         value_count=value_count,
                     )
                 )
+            contract_missing: list[str] | None = None
+            if role_contract:
+                _ok, contract_missing = rc_contract.evaluate_role_contract(
+                    role_contract, role_points, role_unit_ok=role_unit_ok
+                )
+                if _ok:
+                    contract_missing = None
+            reason_code, _assessment = _reason_for_focus(
+                conn,
+                table,
+                focus_iri,
+                conforms,
+                flat_required,
+                miss_fields & shape_miss_required,
+                contract_missing=contract_missing,
+            )
+            missing_report = (
+                list(contract_missing)
+                if contract_missing is not None
+                else sorted(miss_fields & shape_miss_required)
+            )
             if not conforms:
+                conforms_final = False
+                reason_final = reason_code
+            elif contract_missing:
                 conforms_final = False
                 reason_final = reason_code
             elif unit_reason:
@@ -678,7 +729,7 @@ def ingest_from_shifty(
                     manifest.shape_pack_version,
                     conforms=conforms_final,
                     reason_code=reason_final,
-                    missing_roles=json.dumps(sorted(miss_fields & set(required))),
+                    missing_roles=json.dumps(missing_report),
                 )
             )
     tables.equipment = collect_equipment_rows(

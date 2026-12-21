@@ -1,0 +1,138 @@
+"""Role binding contract for analytics computations (#2118 Gate 0).
+
+Fault rules keep flat ``required_roles`` from the SQL catalog. Analytics stems may declare
+``any_of`` groups (OR-ed alternatives) in ``contract/gate0_schema.json``, matching
+``sql/analytics/roles.json`` notes.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+_GATE0_SCHEMA = Path(__file__).resolve().parent / "contract" / "gate0_schema.json"
+
+
+@dataclass(frozen=True)
+class RoleAlternativeGroup:
+    """At least one role in ``roles`` must be bound on the equipment focus."""
+
+    group_id: str
+    roles: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RoleContract:
+    required: tuple[str, ...]
+    any_of: tuple[RoleAlternativeGroup, ...]
+
+    def all_roles(self) -> tuple[str, ...]:
+        out: list[str] = list(self.required)
+        for group in self.any_of:
+            out.extend(group.roles)
+        return tuple(dict.fromkeys(out))
+
+    def is_individually_required(self, role: str) -> bool:
+        return role in self.required
+
+
+def _parse_role_contract(raw: Mapping[str, Any]) -> RoleContract | None:
+    if not raw:
+        return None
+    required = tuple(raw.get("required") or ())
+    groups: list[RoleAlternativeGroup] = []
+    for entry in raw.get("any_of") or []:
+        if not isinstance(entry, dict):
+            continue
+        gid = str(entry.get("id") or "")
+        roles = tuple(str(r) for r in (entry.get("roles") or ()))
+        if gid and roles:
+            groups.append(RoleAlternativeGroup(gid, roles))
+    if not required and not groups:
+        return None
+    return RoleContract(required=required, any_of=tuple(groups))
+
+
+def role_contract_for_computation(
+    computation_id: str, *, catalog_analytics: bool
+) -> RoleContract | None:
+    """Gate 0 role contract for an analytics computation, if declared."""
+    if not catalog_analytics:
+        return None
+    mapping = json.loads(_GATE0_SCHEMA.read_text(encoding="utf-8")).get("computation_ids") or {}
+    entry = mapping.get(computation_id) or {}
+    contract = _parse_role_contract(entry.get("role_contract") or {})
+    if contract:
+        return contract
+    flat = entry.get("required_roles")
+    if flat:
+        return RoleContract(required=tuple(flat), any_of=())
+    return None
+
+
+def fallback_flat_required(
+    computation_id: str, *, catalog_analytics: bool, catalog_rule_id: str | None
+) -> tuple[str, ...]:
+    """Catalog flat required roles when no Gate 0 contract exists."""
+    from pathlib import Path
+
+    if catalog_analytics:
+        manifest_path = Path(__file__).resolve().parents[2] / "sql" / "analytics" / "roles.json"
+        roles_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return tuple(roles_doc["files"][computation_id]["roles"])
+    from open_fdd.binding.model import load_catalog
+
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == catalog_rule_id)
+    return tuple(rule.get("required_roles") or ())
+
+
+def slot_roles_for_contract(
+    contract: RoleContract | None,
+    *,
+    flat_required: Sequence[str],
+    optional: Sequence[str],
+    shape_cols: set[str],
+) -> list[str]:
+    """Roles to read from the Shifty shape table for this computation."""
+    if contract:
+        roles = list(contract.all_roles())
+    else:
+        roles = list(flat_required) + [r for r in optional if r not in flat_required]
+    return [r for r in roles if r in shape_cols or r in flat_required or (contract and r in contract.all_roles())]
+
+
+def _role_bound(point_uri: str | None) -> bool:
+    return bool(point_uri)
+
+
+def evaluate_role_contract(
+    contract: RoleContract,
+    role_points: Mapping[str, str | None],
+    *,
+    role_unit_ok: Mapping[str, bool] | None = None,
+) -> tuple[bool, list[str]]:
+    """Return (satisfied, missing tokens: group ids and/or required role names)."""
+    unit_ok = role_unit_ok or {}
+    missing: list[str] = []
+    for role in contract.required:
+        if not _role_bound(role_points.get(role)):
+            missing.append(role)
+        elif not unit_ok.get(role, True):
+            missing.append(role)
+    for group in contract.any_of:
+        satisfied = False
+        for role in group.roles:
+            if _role_bound(role_points.get(role)) and unit_ok.get(role, True):
+                satisfied = True
+                break
+        if not satisfied:
+            missing.append(group.group_id)
+    return not missing, sorted(missing)
+
+
+def flatten_required_for_shape_miss(contract: RoleContract | None, flat_required: Sequence[str]) -> set[str]:
+    """Roles SHACL ``missing_required`` may mention for this computation."""
+    if contract:
+        return set(contract.required)
+    return set(flat_required)
