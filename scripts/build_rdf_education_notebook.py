@@ -11,16 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "examples/notebooks/rdf_to_fault_detection.ipynb"
 
 
-def main(argv: list[str] | None = None) -> int:
-    os.environ.setdefault("MPLBACKEND", "Agg")
-    sys.path.insert(0, str(ROOT))
+def build_notebook():
+    """Return the flagship notebook structure (sources only; no execution)."""
     import nbformat
     from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 
     from open_fdd.version import package_version
 
     pin = package_version()
-    nb = new_notebook(
+    return new_notebook(
         cells=[
             new_markdown_cell(
                 f"# RDF → fault detection (FC1)\n\n"
@@ -103,6 +102,14 @@ def main(argv: list[str] | None = None) -> int:
         ],
         metadata={"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}},
     )
+
+
+def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("MPLBACKEND", "Agg")
+    sys.path.insert(0, str(ROOT))
+    import nbformat
+
+    nb = build_notebook()
     assert len(nb.cells) <= 15
     ap = argparse.ArgumentParser()
     ap.add_argument("--execute", action="store_true")

@@ -7,8 +7,10 @@ on:
     paths:
       - "open_fdd/architecture/**"
       - "open_fdd/data/architecture_scorecard.json"
+      - "open_fdd/rdf_bindings/**"
       - "open_fdd/data/rdf_projection.sql"
       - "sql/fdd/schema/rdf_projection.sql"
+      - "scripts/build_rdf_education_notebook.py"
       - "scripts/check_architecture_scorecard.py"
       - "scripts/nf/build_rdf_projection_schema.py"
       - "tests/test_architecture_scorecard.py"

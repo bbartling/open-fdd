@@ -103,10 +103,12 @@ def evaluate_scorecard() -> ScorecardReport:
         manifest["canonical_ddl"]["optional_rdf_projection"],
         manifest["wheel_mirrors"]["optional_rdf_projection"],
     )
+    from open_fdd.architecture.ddl_inventory import mirror_file_bytes
+
     roles_json = ROOT / "roles/openfdd-roles.json"
     wheel_roles = ROOT / "open_fdd/data/openfdd-roles.json"
     if roles_json.is_file() and wheel_roles.is_file():
-        if roles_json.read_bytes() != wheel_roles.read_bytes():
+        if mirror_file_bytes(roles_json) != mirror_file_bytes(wheel_roles):
             mirror_problems.append("openfdd-roles.json wheel mirror stale")
     c3 = not mirror_problems
     _criterion_ok(report, 3, c3, "; ".join(mirror_problems) or "canonical schema mirror mismatch")
@@ -155,9 +157,17 @@ def evaluate_scorecard() -> ScorecardReport:
 
     # Criterion 10: honest eligibility / missing-data semantics in portable DDL + published scorecard
     rdf_text = rdf_path.read_text(encoding="utf-8")
+    gate0_schema = ROOT / "open_fdd/rdf_bindings/contract/gate0_schema.json"
+    gate0_text = gate0_schema.read_text(encoding="utf-8") if gate0_schema.is_file() else ""
     scorecard_doc = ROOT / "docs/architecture-scorecard.md"
     doc_text = scorecard_doc.read_text(encoding="utf-8") if scorecard_doc.is_file() else ""
-    c10 = "NOT_ASSESSED" in rdf_text and "ELIGIBLE" in rdf_text and "NOT_ASSESSED" in doc_text
+    c10 = (
+        "subject_id" in rdf_text
+        and "binding_subject_map" in rdf_text
+        and "NOT_ASSESSED" in doc_text
+        and "ELIGIBLE" in doc_text
+        and "subject_id" in gate0_text
+    )
     _criterion_ok(report, 10, c10, "scorecard doc or rdf_projection missing NOT_ASSESSED semantics")
 
     # Criterion 11: no parallel JSON building model in portable artifacts

@@ -11,7 +11,7 @@
   },
   "canonical_ddl": {
     "reference_core": "sql/fdd/schema/core.sql",
-    "optional_rdf_projection": "sql/fdd/schema/rdf_projection.sql"
+    "optional_rdf_projection": "open_fdd/rdf_bindings/contract/rdf_tables_portable.sql"
   },
   "wheel_mirrors": {
     "reference_core": "open_fdd/data/core.sql",
@@ -24,10 +24,11 @@
     "fdd.schema_meta"
   ],
   "rdf_projection_tables": [
+    "fdd.binding_subject_map",
+    "fdd.rdf_design_params",
     "fdd.rdf_equipment",
     "fdd.rdf_point_bindings",
     "fdd.rdf_topology_edges",
-    "fdd.rdf_design_params",
     "fdd.rdf_validation_status"
   ],
   "transient_inventories": {

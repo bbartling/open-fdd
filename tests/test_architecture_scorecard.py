@@ -30,7 +30,7 @@ def test_scorecard_manifest_loads():
     assert m["manifest_version"] == "1.0.0"
     assert m["budgets"]["full_reference_permanent_tables_max"] == 10
     assert len(m["reference_core_tables"]) == 4
-    assert len(m["rdf_projection_tables"]) == 5
+    assert len(m["rdf_projection_tables"]) == 6
 
 
 def test_evaluate_scorecard_passes_on_release_branch():
@@ -153,3 +153,130 @@ def test_three_path_fc1_outputs_match(tmp_path):
     assert a is not None and a > 0
     assert b == pytest.approx(a, abs=0.05)
     assert c == pytest.approx(a, abs=0.05)
+
+
+def test_openfdd_roles_wheel_mirror_resolves_symlink():
+    from open_fdd.architecture.ddl_inventory import mirror_file_bytes
+
+    roles = ROOT / "roles/openfdd-roles.json"
+    wheel = ROOT / "open_fdd/data/openfdd-roles.json"
+    assert roles.is_file() and wheel.is_file()
+    canonical = json.loads(mirror_file_bytes(roles).decode("utf-8"))
+    packaged = json.loads(mirror_file_bytes(wheel).decode("utf-8"))
+    assert canonical == packaged
+
+
+def test_projection_row_counts_and_two_subjects_same_role(tmp_path):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("shifty")
+    import sqlite3
+
+    from open_fdd.architecture.gate0_adapter import (
+        apply_persistent_ddl,
+        count_projection_objects,
+        fc1_from_projection,
+        upsert_gate0_from_shifty,
+    )
+    from open_fdd.binding.model import load_catalog
+    from open_fdd.ontology_audit import shape_maps as sm
+    from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
+    from open_fdd.rdf_bindings.subject import derive_subject_id
+
+    duckdb = __import__("duckdb")
+    model_path, shapes_path = sm.spike_data_paths()
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    site_id = "generic-site-1"
+    full_iri = sm.equip_focus_iri("ahu-fc1-full")
+    shy_path = sm.refresh_result_database(model_path, shapes_path, tmp_path / "shy.sqlite")
+    shy_conn = sqlite3.connect(shy_path)
+    con = duckdb.connect()
+    try:
+        apply_persistent_ddl(con)
+        upsert_gate0_from_shifty(
+            con,
+            shy_conn=shy_conn,
+            shape_table=sm.RULE_SHAPE_TABLE["FC1"],
+            rule_id="FC1",
+            site_id=site_id,
+            required_roles=required,
+            ts_map=sm.point_timeseries_map(model_path),
+            model_path=model_path,
+            shapes_path=shapes_path,
+            shape_local_name="Fc1Shape",
+        )
+        counts = count_projection_objects(con)
+        assert counts["fdd.rdf_point_bindings"] >= len(required)
+        assert counts["fdd.binding_subject_map"] >= 1
+        subj_a = derive_subject_id(site_id, "ts-dup-a")
+        subj_b = derive_subject_id(site_id, "ts-dup-b")
+        role = "discharge_air_static_pressure"
+        for sid, ext in ((subj_a, "ts-dup-a"), (subj_b, "ts-dup-b")):
+            con.execute(
+                """
+                INSERT INTO fdd.rdf_point_bindings
+                  (site_id, equipment_uri, computation_id, role, subject_id, is_required,
+                   point_uri, external_ref_id, binding_scope, target_si_unit, si_scale, si_offset, value_count)
+                VALUES (?, ?, 'SV-RANGE', ?, ?, TRUE, ?, ?, 'own', 'PA', 1.0, 0.0, 1)
+                """,
+                [site_id, full_iri, role, sid, f"urn:pt:{ext}", ext],
+            )
+        twin_rows = con.execute(
+            """
+            SELECT subject_id FROM fdd.rdf_point_bindings
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'SV-RANGE' AND role = ?
+            """,
+            [site_id, full_iri, role],
+        ).fetchall()
+        subjects = {r[0] for r in twin_rows}
+        assert EQUIPMENT_SUBJECT_SENTINEL not in subjects
+        assert len(subjects) == 2
+
+        series = sm.spike_fc1_point_series(fault=True)
+        ok = fc1_from_projection(
+            con,
+            site_id=site_id,
+            equipment_uri=full_iri,
+            computation_id="FC1",
+            required_roles=required,
+            series=series,
+        )
+        assert ok["assessment"] == "ASSESSED"
+        con.execute(
+            """
+            DELETE FROM fdd.rdf_point_bindings
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1'
+              AND role = 'discharge_air_static_pressure'
+            """,
+            [site_id, full_iri],
+        )
+        blocked = fc1_from_projection(
+            con,
+            site_id=site_id,
+            equipment_uri=full_iri,
+            computation_id="FC1",
+            required_roles=required,
+            series=series,
+        )
+        assert blocked["assessment"] == "NOT_ASSESSED"
+        assert blocked["fault_hours"] is None
+    finally:
+        shy_conn.close()
+        con.close()
+
+
+def test_education_notebook_matches_generator_sources():
+    pytest.importorskip("nbformat")
+    import importlib.util
+    import nbformat
+
+    spec = importlib.util.spec_from_file_location(
+        "build_rdf_education_notebook",
+        ROOT / "scripts/build_rdf_education_notebook.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    generated = mod.build_notebook()
+    committed = nbformat.read(ROOT / "examples/notebooks/rdf_to_fault_detection.ipynb", as_version=4)
+    assert [c.source for c in generated.cells] == [c.source for c in committed.cells]

@@ -19,11 +19,11 @@ CI enforces a **database complexity budget** for Open-FDD 5.2.0: one portable SQ
 | Layer | Cap | Source |
 |---|---|---|
 | Reference core | 4 | `sql/fdd/schema/core.sql` |
-| RDF projection (Gate 0) | 6 | `sql/fdd/schema/rdf_projection.sql` |
+| RDF projection (Gate 0) | 6 | `open_fdd/rdf_bindings/contract/rdf_tables_portable.sql` |
 
-Current permanent relations: four `fdd.*` core tables plus five optional `fdd.rdf_*` tables. New computations or shapes must not add permanent DDL. Scratch tables (`input_contract.json`), Shifty `_shifty_result_*` intermediates, and host views (`fdd.input_sample`) are inventoried separately.
+Current permanent relations: four `fdd.*` core tables plus six optional Gate 0 tables (`fdd.rdf_*` and `fdd.binding_subject_map`). Wheel and NF mirrors copy the same portable DDL bytes. New computations or shapes must not add permanent DDL. Scratch tables (`input_contract.json`), Shifty `_shifty_result_*` intermediates, and host views (`fdd.input_sample`) are inventoried separately.
 
-SHACL validates RDF at sync; Shifty fills **temporary** shape tables; a versioned adapter upserts `fdd.rdf_*`. `fdd.rdf_validation_status` uses `ELIGIBLE` or `NOT_ASSESSED` with explicit `reason_code` values—no silent passes when bindings fail.
+SHACL validates RDF at sync; Shifty fills **temporary** shape tables; a versioned adapter upserts the shared projection. `subject_id` keys sensor-grain rows; equipment-level validation uses `subject_id = ''`. `fdd.rdf_validation_status` uses `ELIGIBLE` or `NOT_ASSESSED` with explicit `reason_code` values—no silent passes when bindings fail.
 
 ## Twelve CI criteria
 

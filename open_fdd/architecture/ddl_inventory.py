@@ -18,8 +18,29 @@ def lf(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n")
 
 
+def mirror_file_bytes(path: Path) -> bytes:
+    """Bytes used for canonical vs wheel mirror comparison (resolves git symlinks)."""
+    raw = path.read_bytes()
+    if path.is_symlink():
+        return lf(path.resolve().read_bytes())
+    if len(raw) > 512:
+        return lf(raw)
+    try:
+        text = raw.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return lf(raw)
+    if not text or "\n" in text or text.startswith(("{", "[", "--", "CREATE")):
+        return lf(raw)
+    if not (text.endswith(".json") or text.endswith(".sql")):
+        return lf(raw)
+    candidate = (path.parent / text).resolve()
+    if candidate.is_file() and candidate != path.resolve():
+        return lf(candidate.read_bytes())
+    return lf(raw)
+
+
 def sha256_path(path: Path) -> str:
-    return hashlib.sha256(lf(path.read_bytes())).hexdigest()
+    return hashlib.sha256(mirror_file_bytes(path)).hexdigest()
 
 
 def permanent_tables_in_sql(path: Path) -> list[str]:
@@ -57,6 +78,6 @@ def mirror_bytes_match(canonical_rel: str, mirror_rel: str) -> list[str]:
     if not dst.is_file():
         problems.append(f"missing wheel mirror {mirror_rel}")
         return problems
-    if lf(src.read_bytes()) != lf(dst.read_bytes()):
+    if mirror_file_bytes(src) != mirror_file_bytes(dst):
         problems.append(f"stale wheel mirror {mirror_rel} (run scripts/nf/build_rdf_projection_schema.py)")
     return problems

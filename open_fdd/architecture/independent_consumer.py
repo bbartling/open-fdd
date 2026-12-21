@@ -80,10 +80,10 @@ def path_c_rdf_shacl_shifty(
     equipment_id: str,
     site_id: str = "generic-site-1",
 ) -> Fc1Result:
-    """Path C: optional 223P + SHACL via Shifty temp tables and relational adapter."""
+    """Path C: Shifty → portable ``fdd.rdf_*`` projection → FC1 (no runtime SQLite reads for math)."""
     import sqlite3
 
-    from open_fdd.architecture.gate0_adapter import apply_persistent_ddl, upsert_gate0_from_shifty
+    from open_fdd.architecture.gate0_adapter import apply_persistent_ddl, fc1_from_projection, upsert_gate0_from_shifty
     from open_fdd.binding.model import load_catalog
 
     duckdb = __import__("duckdb")
@@ -108,15 +108,22 @@ def path_c_rdf_shacl_shifty(
             shapes_path=shapes_path,
             shape_local_name="Fc1Shape",
         )
-        sm.duckdb_install_pack_helpers(con)
-        sm.duckdb_attach_sqlite_readonly(con, shy_path)
-        assessment = sm.duckdb_fc1_shifty_assessment(con, table, required, ts_map, series)
-        row = next((r for r in assessment if r["equipment_id"] == equipment_id), None)
-        if row is None or row.get("assessment") != "ASSESSED":
-            return Fc1Result(equipment_id, None, "rdf_shacl")
-        return Fc1Result(equipment_id, row.get("fault_hours"), "rdf_shacl")
-    finally:
         shy_conn.close()
+        shy_conn = None
+        assessment = fc1_from_projection(
+            con,
+            site_id=site_id,
+            equipment_uri=equipment_id,
+            computation_id="FC1",
+            required_roles=required,
+            series=series,
+        )
+        if assessment.get("assessment") != "ASSESSED":
+            return Fc1Result(equipment_id, None, "rdf_shacl")
+        return Fc1Result(equipment_id, assessment.get("fault_hours"), "rdf_shacl")
+    finally:
+        if shy_conn is not None:
+            shy_conn.close()
         con.close()
 
 

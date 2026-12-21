@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Copy sql/fdd/schema/rdf_projection.sql into the wheel mirror (open_fdd/data/rdf_projection.sql).
+"""Copy Gate 0 portable DDL into wheel mirror and NF schema path.
+
+Canonical source: ``open_fdd/rdf_bindings/contract/rdf_tables_portable.sql`` (#2138).
 
     python3 scripts/nf/build_rdf_projection_schema.py
     python3 scripts/nf/build_rdf_projection_schema.py --check
@@ -12,8 +14,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "sql/fdd/schema/rdf_projection.sql"
-COPY = ROOT / "open_fdd/data/rdf_projection.sql"
+SOURCE = ROOT / "open_fdd/rdf_bindings/contract/rdf_tables_portable.sql"
+MIRRORS = (
+    ROOT / "open_fdd/data/rdf_projection.sql",
+    ROOT / "sql/fdd/schema/rdf_projection.sql",
+)
 
 
 def lf(data: bytes) -> bytes:
@@ -28,11 +33,14 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"missing source {SOURCE}")
     data = lf(SOURCE.read_bytes())
     if args.check:
-        if not COPY.is_file() or lf(COPY.read_bytes()) != data:
-            raise SystemExit(f"stale {COPY.relative_to(ROOT)} (run build_rdf_projection_schema.py)")
+        for copy in MIRRORS:
+            if not copy.is_file() or lf(copy.read_bytes()) != data:
+                rel = copy.relative_to(ROOT)
+                raise SystemExit(f"stale {rel} (run build_rdf_projection_schema.py)")
         return 0
-    COPY.write_bytes(data)
-    print(f"wrote {COPY.relative_to(ROOT)} sha256={hashlib.sha256(data).hexdigest()}")
+    for copy in MIRRORS:
+        copy.write_bytes(data)
+        print(f"wrote {copy.relative_to(ROOT)} sha256={hashlib.sha256(data).hexdigest()}")
     return 0
 
 

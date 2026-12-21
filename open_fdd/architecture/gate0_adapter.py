@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -10,10 +11,15 @@ from typing import Any, Mapping, Sequence
 
 from open_fdd.architecture.ddl_inventory import ROOT, permanent_tables_in_sql
 from open_fdd.ontology_audit import shape_maps as sm
+from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
+from open_fdd.rdf_bindings.portable import apply_portable_ddl
+from open_fdd.rdf_bindings.subject import derive_subject_id
 
 RFC_NS = "https://open-fdd.org/ns/5.2#"
 SHAPE_NS = "https://open-fdd.org/shapes/5.2#"
 SHAPE_VERSION = "5.2.0"
+ASSESSMENT_ELIGIBLE = "ELIGIBLE"
+ASSESSMENT_NOT_ASSESSED = "NOT_ASSESSED"
 
 
 @dataclass(frozen=True)
@@ -25,8 +31,6 @@ class PersistentDdlSnapshot:
 
 def persistent_ddl_snapshot() -> PersistentDdlSnapshot:
     manifest_path = ROOT / "open_fdd/data/architecture_scorecard.json"
-    import json
-
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     core = permanent_tables_in_sql(ROOT / manifest["canonical_ddl"]["reference_core"])
     proj = permanent_tables_in_sql(ROOT / manifest["canonical_ddl"]["optional_rdf_projection"])
@@ -34,9 +38,8 @@ def persistent_ddl_snapshot() -> PersistentDdlSnapshot:
 
 
 def apply_persistent_ddl(con) -> None:
-    """Create optional Gate 0 ``fdd.rdf_*`` tables in DuckDB (Postgres ``core.sql`` stays host-specific)."""
-    rdf_sql = (ROOT / "sql/fdd/schema/rdf_projection.sql").read_text(encoding="utf-8")
-    con.execute(rdf_sql)
+    """Create optional Gate 0 ``fdd.rdf_*`` tables (shared portable contract)."""
+    apply_portable_ddl(con)
 
 
 def model_hash(model_path: Path, shapes_path: Path) -> str:
@@ -44,6 +47,30 @@ def model_hash(model_path: Path, shapes_path: Path) -> str:
     h.update(model_path.read_bytes())
     h.update(shapes_path.read_bytes())
     return h.hexdigest()
+
+
+def _upsert_subject_map(
+    con,
+    *,
+    site_id: str,
+    subject_id: str,
+    external_ref_id: str | None,
+    point_uri: str | None,
+    synced: str,
+) -> None:
+    if subject_id == EQUIPMENT_SUBJECT_SENTINEL or not external_ref_id:
+        return
+    con.execute(
+        """
+        INSERT INTO fdd.binding_subject_map
+          (site_id, subject_id, external_ref_id, point_key, point_uri, first_seen_at, bound_at)
+        VALUES (?, ?, ?, NULL, ?, ?, NULL)
+        ON CONFLICT (site_id, subject_id) DO UPDATE SET
+          external_ref_id = excluded.external_ref_id,
+          point_uri = COALESCE(fdd.binding_subject_map.point_uri, excluded.point_uri)
+        """,
+        [site_id, subject_id, external_ref_id, point_uri, synced],
+    )
 
 
 def upsert_gate0_from_shifty(
@@ -73,6 +100,7 @@ def upsert_gate0_from_shifty(
     n = 0
     for focus_iri, role_map in bindings.items():
         equip_id = sm.focus_local_id(focus_iri)
+        subject_id = EQUIPMENT_SUBJECT_SENTINEL
         con.execute(
             """
             INSERT INTO fdd.rdf_equipment
@@ -88,16 +116,16 @@ def upsert_gate0_from_shifty(
         conf = conforms.get(focus_iri, False)
         gap = miss_by_focus.get(focus_iri, [])
         reason = None
-        status = "ELIGIBLE" if conf else "NOT_ASSESSED"
+        status = ASSESSMENT_ELIGIBLE if conf else ASSESSMENT_NOT_ASSESSED
         if not conf:
             reason = "MISSING_REQUIRED_ROLE" if gap else "UNSUPPORTED_EQUIPMENT_CLASS"
         con.execute(
             """
             INSERT INTO fdd.rdf_validation_status
-              (site_id, equipment_uri, computation_id, shape_uri, shape_version, conforms,
+              (site_id, equipment_uri, computation_id, subject_id, shape_uri, shape_version, conforms,
                assessment_status, reason_code, missing_roles, diagnostic_detail, model_hash, validated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (site_id, equipment_uri, computation_id) DO UPDATE SET
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (site_id, equipment_uri, computation_id, subject_id) DO UPDATE SET
               conforms = excluded.conforms,
               assessment_status = excluded.assessment_status,
               reason_code = excluded.reason_code,
@@ -109,6 +137,7 @@ def upsert_gate0_from_shifty(
                 site_id,
                 focus_iri,
                 rule_id,
+                subject_id,
                 shape_uri,
                 SHAPE_VERSION,
                 conf,
@@ -121,16 +150,17 @@ def upsert_gate0_from_shifty(
             ],
         )
         for role in required_roles:
-            point_cell = role_map.get(role)
-            ts_id = sm._timeseries_for_point(point_cell, ts_map) if point_cell else None
+            ts_id = role_map.get(role)
+            point_uri = None
+            row_subject = derive_subject_id(site_id, ts_id)
             con.execute(
                 """
                 INSERT INTO fdd.rdf_point_bindings
-                  (site_id, equipment_uri, computation_id, role, is_required, point_uri,
+                  (site_id, equipment_uri, computation_id, role, subject_id, is_required, point_uri,
                    external_ref_id, binding_scope, source_unit_uri, target_si_unit,
                    si_scale, si_offset, value_count)
-                VALUES (?, ?, ?, ?, TRUE, ?, ?, 'own', NULL, 'PA', 1.0, 0.0, ?)
-                ON CONFLICT (site_id, equipment_uri, computation_id, role) DO UPDATE SET
+                VALUES (?, ?, ?, ?, ?, TRUE, ?, ?, 'own', NULL, 'PA', 1.0, 0.0, ?)
+                ON CONFLICT (site_id, equipment_uri, computation_id, role, subject_id) DO UPDATE SET
                   point_uri = excluded.point_uri,
                   external_ref_id = excluded.external_ref_id,
                   value_count = excluded.value_count
@@ -140,13 +170,84 @@ def upsert_gate0_from_shifty(
                     focus_iri,
                     rule_id,
                     role,
-                    sm.normalize_iri(point_cell) if point_cell else None,
+                    row_subject,
+                    point_uri,
                     ts_id,
                     0 if ts_id is None else 1,
                 ],
             )
+            _upsert_subject_map(
+                con,
+                site_id=site_id,
+                subject_id=row_subject,
+                external_ref_id=ts_id,
+                point_uri=point_uri,
+                synced=now,
+            )
             n += 1
     return n
+
+
+def bindings_tuples_from_projection(
+    con,
+    *,
+    site_id: str,
+    equipment_uri: str,
+    computation_id: str,
+    required_roles: Sequence[str],
+) -> list[tuple[str, str, str | None]]:
+    """History join rows from persisted ``fdd.rdf_point_bindings`` (one row per role)."""
+    rows: list[tuple[str, str, str | None]] = []
+    for role in required_roles:
+        rec = con.execute(
+            """
+            SELECT external_ref_id FROM fdd.rdf_point_bindings
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = ? AND role = ?
+            ORDER BY is_required DESC, subject_id
+            LIMIT 1
+            """,
+            [site_id, equipment_uri, computation_id, role],
+        ).fetchone()
+        ext = rec[0] if rec else None
+        rows.append((equipment_uri, role, ext))
+    return rows
+
+
+def fc1_from_projection(
+    con,
+    *,
+    site_id: str,
+    equipment_uri: str,
+    computation_id: str,
+    required_roles: Sequence[str],
+    series: Mapping[str, Any],
+    subject_id: str = EQUIPMENT_SUBJECT_SENTINEL,
+) -> dict[str, Any]:
+    """Assess FC1 using only persisted projection tables (not attached Shifty SQLite)."""
+    row = con.execute(
+        """
+        SELECT assessment_status, conforms FROM fdd.rdf_validation_status
+        WHERE site_id = ? AND equipment_uri = ? AND computation_id = ? AND subject_id = ?
+        """,
+        [site_id, equipment_uri, computation_id, subject_id],
+    ).fetchone()
+    if row is None or row[0] != ASSESSMENT_ELIGIBLE or not row[1]:
+        return {"equipment_id": equipment_uri, "assessment": "NOT_ASSESSED", "fault_hours": None}
+    binding_rows = bindings_tuples_from_projection(
+        con,
+        site_id=site_id,
+        equipment_uri=equipment_uri,
+        computation_id=computation_id,
+        required_roles=required_roles,
+    )
+    if any(ext is None for _, _, ext in binding_rows):
+        return {"equipment_id": equipment_uri, "assessment": "NOT_ASSESSED", "fault_hours": None}
+    sm.duckdb_install_pack_helpers(con)
+    sm.duckdb_load_history_from_bindings(con, binding_rows, series)
+    hours = sm.duckdb_fc1_fault_hours(con).get(equipment_uri)
+    if hours is None:
+        return {"equipment_id": equipment_uri, "assessment": "NOT_ASSESSED", "fault_hours": None}
+    return {"equipment_id": equipment_uri, "assessment": "ASSESSED", "fault_hours": float(hours)}
 
 
 def count_persistent_tables(con) -> int:
@@ -157,6 +258,23 @@ def count_persistent_tables(con) -> int:
         """
     ).fetchone()
     return int(rows[0])
+
+
+def count_projection_objects(con) -> dict[str, int]:
+    """Row counts per Gate 0 projection table (for inventory tests)."""
+    tables = [
+        "fdd.rdf_equipment",
+        "fdd.binding_subject_map",
+        "fdd.rdf_point_bindings",
+        "fdd.rdf_topology_edges",
+        "fdd.rdf_design_params",
+        "fdd.rdf_validation_status",
+    ]
+    out: dict[str, int] = {}
+    for name in tables:
+        n = con.execute(f"SELECT COUNT(*) FROM {name}").fetchone()
+        out[name] = int(n[0])
+    return out
 
 
 def refresh_shifty_db(model_path: Path, shapes_path: Path, dest: Path) -> Path:
