@@ -65,12 +65,20 @@ def _is_source_root(class_iri: str) -> bool:
     return tok in SOURCE_ROOT_CLASSES
 
 
+def _authoritative_site_tokens(node: GraphNode) -> set[str]:
+    """Site partition ids from RDF / Gate 0 (not equipment labels, URIs, or equipment ids)."""
+    tokens = {node.site_id, *node.site_ids}
+    if node.site_iri:
+        tokens.add(_local_id(node.site_iri))
+    return {t for t in tokens if t}
+
+
 def node_belongs_to_site(node: GraphNode, site_id: str) -> bool:
-    """True when ``site_id`` matches this node's site label or Haystack site aliases."""
+    """True when ``site_id`` matches the node's authoritative site id or Haystack site tags."""
     if not site_id:
         return True
-    node_sites = {node.site_id, *node.site_ids, *node.aliases}
-    return site_id in node_sites
+    wanted = site_id.lower()
+    return wanted in {t.lower() for t in _authoritative_site_tokens(node)}
 
 
 def _emit_registry_site_id(node: GraphNode, requested_site: str) -> str:

@@ -135,6 +135,34 @@ def test_sql_topology_matches_rdf_plant_projection():
     assert sql_trace.candidates[0].equipment_id.startswith("equip:")
 
 
+def test_equipment_export_site_membership_ignores_equipment_aliases():
+    """Equipment label/URI must not match a different site's partition id (Codex on 71a4e333)."""
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "B"),
+        RdfEquipmentRow("B", "urn:other", "id2", "urn:AHU", "normal"),
+    ]
+    graph = topology_graph_from_tables(equipment, [])
+    rows_b = equipment_rows_from_graph(graph, site_id="B")
+    uris_b = {row.equipment_uri for row in rows_b}
+    assert uris_b == {"urn:other"}
+    assert all(row.site_id == "B" for row in rows_b)
+
+
+def test_edge_export_site_membership_ignores_equipment_aliases():
+    """Projected edges must not follow equipment labels that collide with another site id."""
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "B"),
+        RdfEquipmentRow("A", "urn:zone", "zone-a", "brick:Zone", "zone"),
+        RdfEquipmentRow("B", "urn:other", "id2", "urn:AHU", "normal"),
+    ]
+    edges = [
+        RdfTopologyEdgeRow("A", "urn:ahu", "urn:zone", "feeds", "air", "brick_feeds"),
+    ]
+    graph = topology_graph_from_tables(equipment, edges, site_id="A")
+    rows_b = topology_edges_from_graph(graph, site_id="B")
+    assert rows_b == []
+
+
 def test_topology_graph_partitions_by_site_when_uri_reused():
     """Gate 0 keys (site_id, equipment_uri); TopologyGraph keys nodes by URI only."""
     shared_uri = "urn:openfdd:fixture:shared:unit"

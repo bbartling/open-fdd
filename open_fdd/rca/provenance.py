@@ -80,8 +80,11 @@ def validate_equipment_registry(
     for iri, node in graph.nodes.items():
         if not is_registry_equipment(node):
             continue
-        if site_id and node.site_id and node.site_id != site_id and site_id not in node.site_ids:
-            continue
+        if site_id:
+            from open_fdd.rca.topology_sql import node_belongs_to_site
+
+            if not node_belongs_to_site(node, site_id):
+                continue
         matched = [r for r in equipment_rows if r.equipment_uri == iri]
         if not matched:
             issues.append(ProvenanceIssue("EQUIPMENT_NOT_MATERIALIZED", iri))
