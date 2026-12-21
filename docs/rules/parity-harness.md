@@ -28,7 +28,7 @@ assert verdict.ok
 | `generate(seed, equips, days, profile="basic")` | Returns a `Dataset`: `history` (wide engine-input rows), `samples()` (long format `(equipment_id, column, ts_ms, value)`), `weather`, `model` (site, equipment, points with role, scale and unit), `role_map`, `faults` (planted windows), `to_engine_input()`, `content_hash()`. |
 | `reference(dataset)` | Runs the pandas twin of every SQL rule and returns `{rule_id: {equipment_id: {"pandas": hours or None, "status": ...}}}`. Unassessed paths (no run proof, missing evidence) keep `pandas` **None**, never `0.0`. |
 | `reference_from_frames(frames, weather, poll_seconds, ..., history=, utility_interval=, utility_monthly=)` | Same oracle for frames built elsewhere. Metric rules (`AVG-ZONE-TEMP`, `FAN-RUNTIME-HOURS`, `FAULT-ELAPSED-HOURS`, `ZONE-COMFORT-PCT`, `UTIL-INTERVAL`, `UTIL-MONTHLY`) take explicit history/utility lists. **Omitted** (`None`, no dataset to fill from) → `NOT_ASSESSED`. **Explicitly empty** (`[]`) → `NOT_ASSESSED_EMPTY` (not a measured zero). All-null, invalid, and no-overlap keep `pandas` `None` with an explicit `NOT_ASSESSED_*` reason. Valid measured zero remains `PASS`, 0 h. Do not coerce `None` to `[]`. |
-| `Policy.default(profile, stress)` | Tolerance (`abs_tol_h` 1e-6 h; per-sensor sweeps 0.0005 h plus 1e-6 relative), fail-on-zero-compared, fail-on-short-comparison, the shipped known-difference list, and **strict row-identity validation** (`strict=True`). |
+| `Policy.default(profile, stress)` | Tolerance (`abs_tol_h` 1e-6 h; per-sensor sweeps 0.0005 h plus 1e-6 relative), fail-on-zero-compared, fail-on-short-comparison, the shipped known-difference list, and **strict row-identity validation** (`strict=True`). Metric notebooks also compare SI numeric columns with floating bands (see below). |
 | `compare(sql_rows, ref_rows, policy)` | Returns a `Verdict`. Identity follows the rule `output_columns` (equipment-only rules reject extra `series_id`). Catalog skip rows are required. Assessed rules whose pandas twin supplies `active_hours`/`active_samples` reject missing, nonfinite, or negative SQL `active_hours` before subtracting. Assessed full-release rows that declare `covered_hours` require a finite non-negative value (omitted key included, via `row.get`) except UTIL-* (null or omitted coverage is legitimate). Per-sensor rows are checked before role-max aggregation. Hours-only identity fixtures are compatibility, not full catalog output. `NOT_ASSESSED*` metric equipment may omit a SQL row. `fault_hours` and `active_hours` must not exceed `covered_hours` within `abs_tol_h`. Optional `expected_identities` from the binding/fixture is compared before reduction; `timelines=` checks lane identities against the summary. Confirmed lanes reject nonfinite `held_seconds`. `to_dict()` includes row-set diagnostics. |
 | `known_differences(*scopes)` | `{rule: reason}` from `open_fdd/data/parity_known_differences.json`; scope is `all`, `stress_only` or `edge`. |
 | `to_imperial(ds)` / `from_imperial(ds)` | SI to degF, inH2O, CFM and percent (and back, exact within 1e-9). |
@@ -118,12 +118,8 @@ assert conformance_errors(SqliteAdapter(), generate(0, 2, 1), ["FC1"]) == []
 The in-repo adapters (`tests/parity/adapters.py`) run the pack on Python DuckDB (`duckdb-py`, the default) and, for the
 NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duckdb`).
 
-`open_fdd.parity.datafusion_adapter.DataFusionAdapter` runs the same Postgres pack SQL in Apache DataFusion when the
-`datafusion` optional extra is installed. Pack bytes stay unchanged: `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
-registers Python UDFs named `fdd.*` to twin `sql/fdd/postgres/postgres_helpers.sql`, and
-`open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites before planning
-(operator precedence, correlated scalar subqueries, and nested weather ``Exists`` decorrelation via `open_fdd/data/datafusion_weather_asof_equipment.sql`, mirrored under `sql/fdd/df-parity/fragments/` in the repo).
-Full pandas == SQL == DataFusion parity in CI lands in a later #1835 slice; slice A guarantees helper-dependent rules execute and slice B the sixteen shared skip-predicate rules.
+`DataFusionAdapter` runs the same Postgres pack when `open-fdd[datafusion]` is installed. Pack bytes are unchanged;
+`datafusion_helpers` registers `fdd.*` UDFs and `datafusion_sql` applies adapter-only rewrites before planning.
 
 ## Adapter contract for apps that store data in the core tables
 
@@ -145,13 +141,25 @@ The in-repo reference is `TimescaleAdapter` (`tests/parity/adapters.py`, runner 
 `python tests/parity/stress.py --engines duckdb,timescale` runs it against a disposable TimescaleDB
 (`PGURL`, `OPENFDD_TS_TEST_DISPOSABLE=1`).
 
-## DataFusion dialect adapter (future fourth leg)
+## Metric floating-point bands
 
-Issue #1835 adds an in-process DataFusion engine without changing the PostgreSQL pack on disk. Some statements need
-adapter-time shims before `SessionContext.sql` runs them: a `mod` scalar UDF (Postgres `MOD` in `PID-HUNT-1`), wrapping
-correlated `rp.no_run_proof` scalar subqueries with `MAX(...)` (`PID-HUNT-1`, `VAV-4`, `VAV-6`), and a `SHORT-CYCLE`
-`held_s` CASE inversion for DataFusion nullability planning. See `open_fdd.parity.datafusion_dialect` and
-`tests/parity/test_datafusion_dialect.py`. Install with `open-fdd[datafusion]`; CI wiring lands in a later slice.
+Fault rules use `Policy.abs_tol_h` on assessed hours. Metric notebooks compare SI **numeric** columns only:
+
+| Field | Band |
+| --- | --- |
+| Zone °C (`avg_zone_temp`, `min`, `max`) | abs Δ ≤ max(1e-9 °C, 1e-12 × max(abs(a), abs(b))) |
+| `comfort_pct` | ±0.08 pp |
+| `fault_hours` (utility / elapsed) | abs Δ ≤ max(0.09 h, 1e-4 × max(1, abs(a), abs(b))) |
+| `fan_runtime_hours` | legacy notebook relative: abs Δ ≤ 1e-4 × max(1, abs(a), abs(b)) h |
+
+Bands cover FP noise in aggregates, not equipment sets, `NOT_ASSESSED*` vs `PASS`, missing rows, or timestamps.
+`AVG-ZONE-TEMP` DataFusion aggregates are deterministic on generator fixtures (cross-engine |Δ| < 1e-13 °C;
+`tests/parity/test_avg_zone_temp_datafusion_fp.py`). `compare()` still gates the mapped `avg_zone_temp` scalar at 1e-6 h.
+
+## DataFusion dialect adapter
+
+#1835 adds DataFusion with adapter-time shims (`datafusion_dialect`, `tests/parity/test_datafusion_dialect.py`).
+Install with `open-fdd[datafusion]`.
 
 ## How a downstream app uses it
 
