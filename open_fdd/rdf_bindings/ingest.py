@@ -695,8 +695,6 @@ def ingest_from_shifty(
                 {r["role"]: r for r in focus_binding_rows},
             )
             for row in focus_binding_rows:
-                if row["role"] in excluded_roles:
-                    continue
                 ext = row.get("external_ref_id")
                 if ext:
                     _append_subject_map(
@@ -707,6 +705,8 @@ def ingest_from_shifty(
                         point_uri=row.get("point_uri"),
                         synced=synced,
                     )
+                if row["role"] in excluded_roles:
+                    continue
                 tables.point_bindings.append(row)
             contract_missing: list[str] | None = None
             contract_unit_reason: str | None = None
@@ -791,7 +791,6 @@ def _reapply_portable_ddl(con) -> None:
 def _drop_bindings_external_ref_index(con) -> None:
     """DuckDB 2.0.1 indexes on ``fdd.rdf_point_bindings`` use a schema-qualified catalog name."""
     con.execute(f"DROP INDEX IF EXISTS {_BINDINGS_EXTERNAL_REF_IDX_QUAL}")
-    con.execute(f"DROP INDEX IF EXISTS {_BINDINGS_EXTERNAL_REF_IDX}")
 
 
 def _migrate_bindings_unit_evidence_column(con) -> None:
