@@ -196,7 +196,8 @@ def getting_started_notebook() -> nbformat.NotebookNode:
             "Short, source-derived walkthroughs of one fault rule or analytic at a time. "
             "Install open-fdd with the notebook extra, run `nb.dataset`, then compare pandas, DuckDB SQL, and DataFusion."
             f"{stamp_line()}\n\n"
-            "## Pilot examples\n\n"
+            "The [notebook catalog](README.md) lists all **92** fault rules and **22** analytics queries.\n\n"
+            "## Featured examples\n\n"
             f"### Fault detection\n{links}\n\n### Analytics\n{alinks}"
         ),
         new_markdown_cell("## Quick setup\n\n" + install_note()),
@@ -216,7 +217,7 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
         pilot_rows.append(f"| {name} | Analytics | [{rel}]({rel}) | Pilot |")
 
     showcase = (
-        "## Featured engineering examples (pilot)\n\n"
+        "## Featured examples\n\n"
         "| ID | Kind | Notebook | Status |\n|---|---|---|---|\n" + "\n".join(pilot_rows) + "\n\n"
     )
 
@@ -242,11 +243,11 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
     text = (
         "# Open-FDD engineering notebook library\n\n"
         "One notebook per fault rule (92) and per analytics query (22). "
-        "Family-scale parity notebooks (`faults_*.ipynb`) remain during the pilot; new paths below replace them after Codex approval.\n\n"
+        "Legacy family notebooks (`faults_*.ipynb`) remain for parity scoreboards; engineering paths below are the per-rule catalog.\n\n"
         f"{showcase}"
         "## Regenerate\n\n"
-        f"`python scripts/gen_engineering_notebooks.py --pilot --out examples/notebooks --jobs 3` (pilot only). "
-        f"Full catalog: `--all` after approval.\n\n"
+        f"`python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3` "
+        f"(114 notebooks + `getting_started.ipynb`). Pilot-only: `--pilot`.\n\n"
         f"Install: `pip install -e \".[notebook,datafusion]\"` (open-fdd **{pin}**).\n\n"
         "## Canonical inventory (114)\n\n" + "\n".join(sections) + "\n"
         "## Legacy parity notebook map\n\n| Legacy file | Engineering folder |\n|---|---|\n" + leg_rows + "\n"

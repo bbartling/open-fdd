@@ -313,12 +313,54 @@ def zoom(res, equip, data, groups, links, pd_lane, sql_lane_, df_lane_, main, wi
     plt.close(fig)
 
 
+def _metric_plots(res) -> None:
+    """Overview + detail figures for metric/utility rules (no fault lanes)."""
+    import matplotlib.pyplot as plt
+    from open_fdd.notebook.metric_twins import METRIC_PRIMARY_KEY
+
+    pk = METRIC_PRIMARY_KEY[res.rule_id]
+    hrs = res.ev.hours or {}
+    equips = sorted(hrs.keys())
+    if not equips:
+        print("No equipment assessed on this dataset.")
+        return
+    pan_vals, sql_vals = [], []
+    for e in equips:
+        row = hrs[e]
+        pan_vals.append(row[0] if row and row[0] is not None else float("nan"))
+        sql_vals.append(row[1] if row and len(row) > 1 and row[1] is not None else float("nan"))
+    fig, ax = plt.subplots(figsize=(8.0, 3.2))
+    xs = list(range(len(equips)))
+    ax.bar([x - 0.18 for x in xs], pan_vals, width=0.35, label="pandas")
+    ax.bar([x + 0.18 for x in xs], sql_vals, width=0.35, label="SQL")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(equips, rotation=35, ha="right")
+    ax.set_title(f"{res.rule_id} · {pk} by equipment (overview)")
+    ax.legend(loc="upper right")
+    fig.tight_layout()
+    plt.show()
+    plt.close(fig)
+    top = max(equips, key=lambda e: (sql_vals[equips.index(e)] or 0.0, pan_vals[equips.index(e)] or 0.0))
+    i = equips.index(top)
+    fig2, ax2 = plt.subplots(figsize=(6.0, 2.2))
+    ax2.axis("off")
+    ax2.set_title(f"{res.rule_id} · {top} (zoom)")
+    ax2.table(
+        cellText=[[top, f"{pan_vals[i]:.4g}", f"{sql_vals[i]:.4g}"]],
+        colLabels=["equipment", f"pandas {pk}", f"SQL {pk}"],
+        loc="center",
+    )
+    fig2.tight_layout()
+    plt.show()
+    plt.close(fig2)
+
+
 def draw(res, equip: str) -> None:
     """The episode table, the overview of the whole dataset and the zoom on the main episode of one equipment."""
     from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
 
     if res.rule_id in METRIC_RULE_IDS:
-        print("Metric rule: parity is on numeric outputs, not fault lanes — no lane plot.")
+        _metric_plots(res)
         return
     step = res.data.ds.step_seconds
     sl = sql_lane(res, equip)

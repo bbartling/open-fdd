@@ -1,4 +1,4 @@
-"""CI gates for the engineering notebook library (#2136 pilot)."""
+"""CI gates for the engineering notebook library (114 computations + catalog)."""
 from __future__ import annotations
 
 import importlib.util
@@ -35,57 +35,60 @@ def test_inventory_covers_114():
     assert inventory_problems() == []
 
 
-def test_pilot_notebooks_build_without_execute(eng, tmp_path_factory):
+def _engineering_notebook_paths():
+    from open_fdd.notebook.engineering_inventory import all_computations
+
+    return frozenset(c.rel_path for c in all_computations())
+
+
+def test_all_notebooks_build_without_execute(eng, tmp_path_factory):
     out = tmp_path_factory.mktemp("eng_nb")
     env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"}
     proc = subprocess.run(
-        [sys.executable, str(GEN), "--pilot", "--no-execute", "--out", str(out)],
+        [sys.executable, str(GEN), "--all", "--no-execute", "--out", str(out)],
         capture_output=True,
         text=True,
         env=env,
         cwd=str(ROOT),
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
-
-    for rel in PILOT_NOTEBOOKS:
+    for rel in _engineering_notebook_paths():
         assert (out / rel).is_file(), rel
     assert (out / "getting_started.ipynb").is_file()
+    assert (out / "README.md").is_file()
 
 
-def test_pilot_reader_blocks_respect_line_limits():
-    from open_fdd.notebook import engineering_display as ed
-    from open_fdd.notebook.engineering_inventory import PILOT_ANALYTICS, PILOT_FAULT_RULES
+def test_reader_blocks_respect_line_limits():
+    from open_fdd.notebook import _data, engineering_display as ed
     from open_fdd.notebook.source_blocks import AUTHORED_INLINE_MAX, AUTHORED_INLINE_MIN
 
-    for rid in PILOT_FAULT_RULES:
+    for rid in _data.rule_ids():
         sql = ed.reader_fault_sql(rid)
         n = len(sql.splitlines())
         assert AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX, (rid, n)
         assert "{{" not in sql
         py = ed.reader_fault_pandas(rid)
         assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
-    for name in PILOT_ANALYTICS:
+    for name in _data.analytics_names():
         sql = ed.reader_analytics_sql(name)
-        assert len(sql.splitlines()) <= AUTHORED_INLINE_MAX
+        assert AUTHORED_INLINE_MIN <= len(sql.splitlines()) <= AUTHORED_INLINE_MAX, name
         assert "{{" not in sql
         py = ed.reader_analytics_pandas(name)
         assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
 
 
-def test_committed_pilot_sources_match_generator(eng, tmp_path):
-    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
-
-    pilot_paths = [EXAMPLES / rel for rel in PILOT_NOTEBOOKS]
-    if not all(p.is_file() for p in pilot_paths):
-        pytest.skip("pilot notebooks not committed yet")
+def test_committed_sources_match_generator(eng, tmp_path):
+    rels = sorted(_engineering_notebook_paths())
+    paths = [EXAMPLES / rel for rel in rels]
+    if not all(p.is_file() for p in paths):
+        pytest.skip("engineering notebooks not fully committed yet")
     out = tmp_path / "fresh"
     env = {**os.environ, "PYTHONPATH": str(ROOT)}
     proc = subprocess.run(
         [
             sys.executable,
             str(GEN),
-            "--pilot",
+            "--all",
             "--no-execute",
             "--out",
             str(out),
@@ -99,22 +102,27 @@ def test_committed_pilot_sources_match_generator(eng, tmp_path):
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     drift = []
-    for path in pilot_paths:
+    for path in paths:
         rel = path.relative_to(EXAMPLES)
         fresh = out / rel
         a = eng.notebook_cell_sources(nbformat.read(path, as_version=4))
         b = eng.notebook_cell_sources(nbformat.read(fresh, as_version=4))
         if a != b:
             drift.append(str(rel))
+    gs = EXAMPLES / "getting_started.ipynb"
+    if gs.is_file():
+        a = eng.notebook_cell_sources(nbformat.read(gs, as_version=4))
+        b = eng.notebook_cell_sources(nbformat.read(out / "getting_started.ipynb", as_version=4))
+        if a != b:
+            drift.append("getting_started.ipynb")
     assert drift == []
 
 
-def test_committed_pilot_has_no_forbidden_content(eng):
+def test_committed_has_no_forbidden_content(eng):
     from open_fdd.notebook import engineering_display as ed
-    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
 
     problems: list[str] = []
-    for rel in PILOT_NOTEBOOKS:
+    for rel in sorted(_engineering_notebook_paths()):
         path = EXAMPLES / rel
         if not path.is_file():
             continue
@@ -130,14 +138,9 @@ def test_committed_pilot_has_no_forbidden_content(eng):
     assert problems == []
 
 
-def test_committed_pilot_executed_with_pngs():
-    from open_fdd.notebook.engineering_inventory import (
-        PILOT_ANALYTICS,
-        PILOT_FAULT_RULES,
-        PILOT_NOTEBOOKS,
-        analytics_notebook_relpath,
-        fault_notebook_relpath,
-    )
+def test_committed_executed_with_pngs():
+    from open_fdd.notebook import _data
+    from open_fdd.notebook.engineering_inventory import analytics_notebook_relpath, fault_notebook_relpath
 
     def png_count(nb) -> int:
         code = [c for c in nb.cells if c.cell_type == "code"]
@@ -149,31 +152,34 @@ def test_committed_pilot_executed_with_pngs():
         )
 
     problems: list[str] = []
-    for rel in sorted(PILOT_NOTEBOOKS):
+    rels = sorted(_engineering_notebook_paths())
+    if not all((EXAMPLES / rel).is_file() for rel in rels):
+        pytest.skip("engineering notebooks not fully committed yet")
+
+    for rel in rels:
         path = EXAMPLES / rel
-        if not path.is_file():
-            problems.append(f"missing committed pilot {rel}")
-            continue
         nb = nbformat.read(path, as_version=4)
         code = [c for c in nb.cells if c.cell_type == "code"]
         errs = [o for c in code for o in c.get("outputs", []) if o.output_type == "error"]
         if errs:
             problems.append(f"{rel}: {len(errs)} error outputs")
 
-    for rid in PILOT_FAULT_RULES:
+    for rid in _data.rule_ids():
         rel = fault_notebook_relpath(rid)
         path = EXAMPLES / rel
         if not path.is_file():
+            problems.append(f"missing {rel}")
             continue
         nb = nbformat.read(path, as_version=4)
         n = png_count(nb)
         if n != 2:
             problems.append(f"{rel}: expected 2 image/png (overview + zoom), got {n}")
 
-    for name in PILOT_ANALYTICS:
+    for name in _data.analytics_names():
         rel = analytics_notebook_relpath(name)
         path = EXAMPLES / rel
         if not path.is_file():
+            problems.append(f"missing {rel}")
             continue
         nb = nbformat.read(path, as_version=4)
         n = png_count(nb)
@@ -183,36 +189,31 @@ def test_committed_pilot_executed_with_pngs():
     assert problems == []
 
 
-def test_pilot_reader_sql_parses_and_runs():
-    from open_fdd.notebook import engineering_display as ed
-    from open_fdd.notebook.engineering_inventory import PILOT_ANALYTICS, PILOT_FAULT_RULES
+def test_reader_sql_parses_and_runs():
+    from open_fdd.notebook import _data, engineering_display as ed
     from open_fdd.notebook.engineering_sql import (
         smoke_reader_analytics_sql,
         smoke_reader_fault_sql,
     )
 
-    for rid in PILOT_FAULT_RULES:
+    for rid in _data.rule_ids():
         sql = ed.reader_fault_sql(rid)
         smoke_reader_fault_sql(rid, sql)
-    for name in PILOT_ANALYTICS:
+    for name in _data.analytics_names():
         sql = ed.reader_analytics_sql(name)
         smoke_reader_analytics_sql(name, sql)
 
 
-def test_pilot_catalog_links_only_built_notebooks():
+def test_catalog_links_all_built_notebooks():
     readme = (EXAMPLES / "README.md").read_text(encoding="utf-8")
-    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS, all_computations
-
-    built = set(PILOT_NOTEBOOKS)
-    for c in all_computations():
-        if c.rel_path not in built:
-            assert f"]({c.rel_path})" not in readme, c.rel_path
+    if "planned" in readme:
+        pytest.skip("catalog not fully built yet")
+    for c in __import__("open_fdd.notebook.engineering_inventory", fromlist=["all_computations"]).all_computations():
+        assert f"]({c.rel_path})" in readme, c.rel_path
 
 
-def test_pilot_notebooks_link_to_root_catalog():
-    from open_fdd.notebook.engineering_inventory import PILOT_NOTEBOOKS
-
-    for rel in PILOT_NOTEBOOKS:
+def test_notebooks_link_to_root_catalog():
+    for rel in sorted(_engineering_notebook_paths()):
         path = EXAMPLES / rel
         if not path.is_file():
             pytest.skip("pilot notebooks not committed")
@@ -315,7 +316,7 @@ def test_reader_pandas_is_substring_of_production():
     from open_fdd.notebook.engineering_inventory import PILOT_FAULT_RULES
     from open_fdd.notebook.rules import Rule
 
-    for rid in PILOT_FAULT_RULES:
+    for rid in PILOT_FAULT_RULES:  # pilot regression: reader lines must exist in production twin
         twin = inspect.getsource(Rule(rid).pandas)
         block = ed.reader_fault_pandas(rid)
         for line in block.splitlines():

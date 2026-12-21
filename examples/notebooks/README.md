@@ -1,8 +1,8 @@
 # Open-FDD engineering notebook library
 
-One notebook per fault rule (92) and per analytics query (22). Family-scale parity notebooks (`faults_*.ipynb`) remain during the pilot; new paths below replace them after Codex approval.
+One notebook per fault rule (92) and per analytics query (22). Legacy family notebooks (`faults_*.ipynb`) remain for parity scoreboards; engineering paths below are the per-rule catalog.
 
-## Featured engineering examples (pilot)
+## Featured examples
 
 | ID | Kind | Notebook | Status |
 |---|---|---|---|
@@ -15,7 +15,7 @@ One notebook per fault rule (92) and per analytics query (22). Family-scale pari
 
 ## Regenerate
 
-`python scripts/gen_engineering_notebooks.py --pilot --out examples/notebooks --jobs 3` (pilot only). Full catalog: `--all` after approval.
+`python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3` (114 notebooks + `getting_started.ipynb`). Pilot-only: `--pilot`.
 
 Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 
@@ -32,7 +32,7 @@ Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 
 | Computation | Path | Built |
 |---|---|---|
-| `economizer_metrics` | [analytics/economizer_performance/economizer_metrics.ipynb](analytics/economizer_performance/economizer_metrics.ipynb) | ✓ |
+| `economizer_metrics` | `analytics/economizer_performance/economizer_metrics.ipynb` | planned |
 | `economizer_points` | `analytics/economizer_performance/economizer_points.ipynb` | planned |
 | `mech_cooling_oat_bins` | `analytics/economizer_performance/mech_cooling_oat_bins.ipynb` | planned |
 
@@ -48,7 +48,7 @@ Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 | Computation | Path | Built |
 |---|---|---|
 | `diurnal_hourly` | `analytics/equipment_runtime/diurnal_hourly.ipynb` | planned |
-| `motor_weekly_runtime_skipped` | `analytics/equipment_runtime/motor_weekly_runtime_skipped.ipynb` | planned |
+| `motor_weekly_runtime_skipped` | [analytics/equipment_runtime/motor_weekly_runtime_skipped.ipynb](analytics/equipment_runtime/motor_weekly_runtime_skipped.ipynb) | ✓ |
 | `motor_weekly_runtime` | `analytics/equipment_runtime/motor_weekly_runtime.ipynb` | planned |
 | `pid_hunting_proxy` | `analytics/equipment_runtime/pid_hunting_proxy.ipynb` | planned |
 | `reset_scatter` | `analytics/equipment_runtime/reset_scatter.ipynb` | planned |
@@ -69,7 +69,7 @@ Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 
 | Computation | Path | Built |
 |---|---|---|
-| `zone_comfort` | [analytics/zone_comfort/zone_comfort.ipynb](analytics/zone_comfort/zone_comfort.ipynb) | ✓ |
+| `zone_comfort` | `analytics/zone_comfort/zone_comfort.ipynb` | planned |
 | `zone_percentile_band` | `analytics/zone_comfort/zone_percentile_band.ipynb` | planned |
 | `zone_satisfied_fraction` | `analytics/zone_comfort/zone_satisfied_fraction.ipynb` | planned |
 
@@ -109,7 +109,7 @@ Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 
 | Computation | Path | Built |
 |---|---|---|
-| `CHW-1` | [fault_detection/central_plant/CHW-1.ipynb](fault_detection/central_plant/CHW-1.ipynb) | ✓ |
+| `CHW-1` | `fault_detection/central_plant/CHW-1.ipynb` | planned |
 | `CHW-2` | `fault_detection/central_plant/CHW-2.ipynb` | planned |
 | `CHW-3` | `fault_detection/central_plant/CHW-3.ipynb` | planned |
 | `CHW-4` | `fault_detection/central_plant/CHW-4.ipynb` | planned |
@@ -127,7 +127,7 @@ Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 | Computation | Path | Built |
 |---|---|---|
 | `DMP-1` | `fault_detection/economizers/DMP-1.ipynb` | planned |
-| `ECON-1` | [fault_detection/economizers/ECON-1.ipynb](fault_detection/economizers/ECON-1.ipynb) | ✓ |
+| `ECON-1` | `fault_detection/economizers/ECON-1.ipynb` | planned |
 | `ECON-2` | `fault_detection/economizers/ECON-2.ipynb` | planned |
 | `ECON-3` | `fault_detection/economizers/ECON-3.ipynb` | planned |
 | `ECON-4` | `fault_detection/economizers/ECON-4.ipynb` | planned |
@@ -168,7 +168,7 @@ Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 | `SV-FLATLINE` | `fault_detection/sensor_validation/SV-FLATLINE.ipynb` | planned |
 | `SV-RANGE` | `fault_detection/sensor_validation/SV-RANGE.ipynb` | planned |
 | `SV-RATE` | `fault_detection/sensor_validation/SV-RATE.ipynb` | planned |
-| `SV-SPIKE` | [fault_detection/sensor_validation/SV-SPIKE.ipynb](fault_detection/sensor_validation/SV-SPIKE.ipynb) | ✓ |
+| `SV-SPIKE` | `fault_detection/sensor_validation/SV-SPIKE.ipynb` | planned |
 | `SV-STALE` | `fault_detection/sensor_validation/SV-STALE.ipynb` | planned |
 | `XS-CLIP` | `fault_detection/sensor_validation/XS-CLIP.ipynb` | planned |
 | `XS-COPY` | `fault_detection/sensor_validation/XS-COPY.ipynb` | planned |
@@ -191,7 +191,7 @@ Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
 
 | Computation | Path | Built |
 |---|---|---|
-| `VAV-1` | [fault_detection/vav/VAV-1.ipynb](fault_detection/vav/VAV-1.ipynb) | ✓ |
+| `VAV-1` | `fault_detection/vav/VAV-1.ipynb` | planned |
 | `VAV-2` | `fault_detection/vav/VAV-2.ipynb` | planned |
 | `VAV-3` | `fault_detection/vav/VAV-3.ipynb` | planned |
 | `VAV-4` | `fault_detection/vav/VAV-4.ipynb` | planned |

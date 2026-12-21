@@ -120,7 +120,7 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
    PR (fragment library + pilots at 10–20 lines for fault and analytics) → **CODEX APPROVED** → parallel refactor of the
    remaining computations (shrink the manifest as each complies) → regenerate parity notebooks. See
    `openfdd_agent_spec/skills/add-or-tune-fdd-rule.md` and `openfdd_agent_spec/DATA_CONTRACT.md`.
-7. **Parity notebooks (8 parts).** Programmatic regen (`scripts/gen_parity_notebooks.py`); each rule section in a family
+7. **Parity and engineering notebooks.** Family parity notebooks (`scripts/gen_parity_notebooks.py`, eight parts per rule in each family notebook) and the **engineering library** (`scripts/gen_engineering_notebooks.py`: one notebook per fault rule and per analytics query under `examples/notebooks/fault_detection/` and `examples/notebooks/analytics/`). Engineering notebooks show **10–20 lines** of reader-facing SQL and inline pandas (no expanded pack SQL, no `{{>` markers in cells), shared DataFusion via `compare`, three-engine verdict tables, and overview/zoom plots on synthetic `inject` data; `tests/test_engineering_notebooks.py` guards the 114-path inventory. Programmatic regen (`scripts/gen_parity_notebooks.py`); each rule section in a family
    notebook has exactly these eight elements: (1) linked rule heading and scope, (2) fault equation and SI symbol table,
    (3) **authored SQL as stored** (short template with fragment includes) beside the inline pandas equation, (4) DataFusion-prepared SQL
    (standalone engine expansion and named fragment bodies belong in an **expandable appendix**, not inlined into element 3),

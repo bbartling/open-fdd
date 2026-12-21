@@ -52,3 +52,4 @@ jobs:
       - name: Build and execute the notebooks
         run: |
           python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3
+          python -m pytest -q tests/test_engineering_notebooks.py
