@@ -122,6 +122,27 @@ def test_adding_shacl_shape_zero_persistent_ddl_change(tmp_path):
         con.close()
 
 
+def test_flagship_notebook_committed():
+    pytest.importorskip("nbformat")
+    from pathlib import Path
+
+    import nbformat
+
+    path = ROOT / "examples/notebooks/rdf_to_fault_detection.ipynb"
+    assert path.is_file(), "run scripts/build_rdf_education_notebook.py --execute"
+    nb = nbformat.read(path, as_version=4)
+    code_cells = [c for c in nb.cells if c.cell_type == "code"]
+    assert 8 <= len(nb.cells) <= 15
+    assert all(c.get("outputs") for c in code_cells)
+    assert any(
+        o.get("data", {}).get("image/png")
+        for c in code_cells
+        for o in c.get("outputs", [])
+    )
+    md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+    assert "{{>" not in md and "issue #" not in md.lower()
+
+
 def test_three_path_fc1_outputs_match(tmp_path):
     pytest.importorskip("duckdb")
     pytest.importorskip("shifty")

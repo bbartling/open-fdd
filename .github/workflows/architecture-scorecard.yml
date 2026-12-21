@@ -13,7 +13,7 @@ on:
       - "scripts/nf/build_rdf_projection_schema.py"
       - "tests/test_architecture_scorecard.py"
       - "tests/fixtures/gate0_extra_shape_fragment.ttl"
-      - "examples/notebooks/rdf_bindings_fault_flow.ipynb"
+      - "examples/notebooks/rdf_to_fault_detection.ipynb"
       - "docs/architecture-scorecard.md"
       - ".github/workflows/architecture-scorecard.yml"
   workflow_dispatch:
@@ -52,5 +52,5 @@ jobs:
       - name: pytest architecture scorecard suite
         run: python -m pytest tests/test_architecture_scorecard.py -q --tb=short
 
-      - name: Hand-authored notebook committed outputs
-        run: python -m pytest tests/test_notebooks.py::test_committed_notebooks_have_executed_outputs -q
+      - name: Flagship education notebook
+        run: python -m pytest tests/test_architecture_scorecard.py::test_flagship_notebook_committed -q

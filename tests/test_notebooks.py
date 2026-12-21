@@ -736,7 +736,7 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
 
 
 COMMITTED = ROOT / "examples" / "notebooks"
-HAND_AUTHORED_NOTEBOOKS = frozenset({"rdf_bindings_fault_flow.ipynb"})
+HAND_AUTHORED_NOTEBOOKS = frozenset({"rdf_to_fault_detection.ipynb"})
 
 
 def test_committed_notebooks_have_executed_outputs():
