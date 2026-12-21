@@ -115,7 +115,7 @@ def _compare_cell(key: tuple, col: str, er: dict, orow: dict, *, abs_tol: float,
             return f"{key} {col}: engine {ev!r} vs oracle {ov!r}"
         try:
             close = _numeric_close(float(ev), float(ov), abs_tol=abs_tol, rel_tol=rel_tol)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return f"{key} {col}: non-numeric value engine {ev!r} vs oracle {ov!r}"
         if not close:
             return f"{key} {col}: engine {ev!r} vs oracle {ov!r}"

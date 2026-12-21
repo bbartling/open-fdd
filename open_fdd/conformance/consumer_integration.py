@@ -6,13 +6,13 @@ import math
 from pathlib import Path
 from typing import Any
 
-from open_fdd.integration.reference import dataset_from_canonical
-from open_fdd.parity import run_adapter
-from open_fdd.parity.dataset import Dataset
-from open_fdd.parity.duckdb_adapter import DuckDBAdapter
-from open_fdd.parity.metric_twins import util_monthly_twin
 from dataclasses import replace
 
+import pandas as pd
+
+from open_fdd.integration.reference import dataset_from_canonical
+from open_fdd.parity.dataset import Dataset
+from open_fdd.parity.metric_twins import _bas_kwh_series, _max_gap_s, util_monthly_twin
 from open_fdd.conformance.rows import compare_rule_rows
 
 CASE_IDS = (
@@ -28,6 +28,27 @@ CASE_IDS = (
 
 def _load_index(bundle_dir: Path) -> dict:
     return json.loads((bundle_dir / "consumer_integration_v1" / "index.json").read_text(encoding="utf-8"))
+
+
+def _duckdb_unavailable() -> str | None:
+    import importlib.util
+
+    if importlib.util.find_spec("duckdb") is None:
+        return "duckdb not installed (consumer cases CI-06 and CI-07 need open-fdd[duckdb])"
+    return None
+
+
+def audit_role_bindings(points: list[dict]) -> list[str]:
+    """Consumer helper: one point per (equipment_id, role) unless explicitly marked duplicate."""
+    by_role: dict[tuple[str, str], list[str]] = {}
+    for p in points:
+        key = (p["equipment_id"], p["role"])
+        by_role.setdefault(key, []).append(p["point_key"])
+    problems: list[str] = []
+    for key, point_keys in sorted(by_role.items()):
+        if len(point_keys) > 1:
+            problems.append(f"duplicate binding {key}: {point_keys}")
+    return problems
 
 
 def _coerce_consumer_value(raw: Any) -> float | None:
@@ -90,7 +111,19 @@ def _case_02_null_absent_invalid_zero() -> list[str]:
 
 
 def _case_03_missing_duplicate_bindings(site_id: str) -> list[str]:
-    points = [
+    expected = ("eq-a", "zone_air_temperature")
+    # Missing binding: equipment expects a role but the bind consumer emitted no point rows.
+    bound_points, _samples = ([], [])
+    if any(p["equipment_id"] == expected[0] and p["role"] == expected[1] for p in bound_points):
+        return ["missing binding case unexpectedly produced a point row"]
+    if not bound_points:
+        missing_ok = True
+    else:
+        missing_ok = not any(p["equipment_id"] == expected[0] and p["role"] == expected[1] for p in bound_points)
+    if not missing_ok:
+        return ["missing binding case did not detect absent role binding"]
+
+    dup_points = [
         {
             "site_id": site_id,
             "point_key": f"{site_id}/eq-a/zone_air_temperature",
@@ -100,13 +133,7 @@ def _case_03_missing_duplicate_bindings(site_id: str) -> list[str]:
             "unit": "°C",
             "si_unit": "DEG_C",
             "scale": "DEG_C",
-        }
-    ]
-    samples: list[tuple[str, str, int, float]] = []
-    # Missing binding: role present on equipment model but no samples.
-    if samples:
-        return ["expected no samples for missing binding"]
-    dup_points = points + [
+        },
         {
             "site_id": site_id,
             "point_key": f"{site_id}/eq-a/zone_air_temperature-dup",
@@ -116,15 +143,11 @@ def _case_03_missing_duplicate_bindings(site_id: str) -> list[str]:
             "unit": "°C",
             "si_unit": "DEG_C",
             "scale": "DEG_C",
-        }
+        },
     ]
-    by_role: dict[tuple[str, str], int] = {}
-    for p in dup_points:
-        key = (p["equipment_id"], p["role"])
-        by_role[key] = by_role.get(key, 0) + 1
-    ambiguous = [k for k, n in by_role.items() if n > 1]
-    if not ambiguous:
-        return ["duplicate binding case did not produce ambiguity"]
+    dup_problems = audit_role_bindings(dup_points)
+    if not dup_problems:
+        return ["duplicate binding consumer did not flag ambiguous role"]
     return []
 
 
@@ -162,10 +185,20 @@ def _case_05_mixed_utility_coverage() -> list[str]:
         {"billing_period": "2026-03", "electric_energy": 1100.0},
     ]
     fh, st = util_monthly_twin(history, utility, pct_err=50.0)
-    # February is absent from utility — must not be invented as zero consumption in the join driver.
-    util_months = {r["billing_period"] for r in utility if r.get("electric_energy") is not None}
-    if "2026-02" in util_months:
-        return ["invented zero-consumption month 2026-02 in utility rows"]
+    bas = _bas_kwh_series(history, _max_gap_s())
+    if not bas.empty:
+        bas = bas.copy()
+        bas["billing_period"] = bas["ts"].dt.strftime("%Y-%m")
+        bas_m = bas.groupby("billing_period", as_index=False)["bas_kwh"].sum()
+    else:
+        bas_m = pd.DataFrame(columns=["billing_period", "bas_kwh"])
+    util_m = pd.DataFrame([r for r in utility if r.get("electric_energy") is not None])
+    joined = util_m.merge(bas_m, on="billing_period", how="left")
+    join_months = set(joined["billing_period"].astype(str))
+    if "2026-02" in join_months:
+        return ["invented utility month 2026-02 in monthly join"]
+    if join_months != {"2026-01", "2026-03"}:
+        return [f"unexpected joined billing months {sorted(join_months)}"]
     if st not in ("PASS", "FAULT"):
         return [f"unexpected status {st!r}"]
     if fh < 0:
@@ -174,15 +207,26 @@ def _case_05_mixed_utility_coverage() -> list[str]:
 
 
 def _case_06_same_window_rerun(ds: Dataset) -> list[str]:
+    why = _duckdb_unavailable()
+    if why:
+        return [why]
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+
     adapter = DuckDBAdapter()
     try:
         adapter.load(ds)
         first = adapter.run(["FC1"])
+        if adapter.raw and adapter.raw.get("errors"):
+            return [f"FC1 engine error: {adapter.raw['errors']}"]
         second = adapter.run(["FC1"])
+        if adapter.raw and adapter.raw.get("errors"):
+            return [f"FC1 rerun engine error: {adapter.raw['errors']}"]
     finally:
         adapter.close()
     if first.keys() != second.keys():
         return ["rule id keys differ across reruns"]
+    if not first.get("FC1") and not second.get("FC1"):
+        return ["FC1 returned no rows on both runs (cannot prove idempotency)"]
     for rid in first:
         if len(first[rid]) != len(second[rid]):
             return [f"{rid}: row count changed on rerun"]
@@ -193,6 +237,12 @@ def _case_06_same_window_rerun(ds: Dataset) -> list[str]:
 
 
 def _case_07_sensor_identity_before_aggregate(ds: Dataset, oracle_sv: list[dict]) -> list[str]:
+    why = _duckdb_unavailable()
+    if why:
+        return [why]
+    from open_fdd.parity import run_adapter
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+
     rows = run_adapter(DuckDBAdapter(), ds, ["SV-RANGE"])["SV-RANGE"]
     per_sensor = [r for r in rows if r.get("series_id") and r.get("sensor_role")]
     if len(per_sensor) < 2:

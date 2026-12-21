@@ -74,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     require = _split_names(args.require) if args.require else requested
     report = validate_bundle(
         bundle_dir=args.bundle,
+        engines=requested,
         require_engines=require,
         negative_control=args.negative_control,
     )

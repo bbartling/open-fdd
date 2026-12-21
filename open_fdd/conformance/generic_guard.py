@@ -27,12 +27,22 @@ _DATA_GLOBS = (
 )
 
 
+def _iter_guard_paths(bundle_dir: Path, pattern: str) -> list[Path]:
+    if pattern.endswith("/**"):
+        root = bundle_dir / pattern[:-3]
+        if root.is_file():
+            return [root]
+        if root.is_dir():
+            return sorted(p for p in root.rglob("*") if p.is_file())
+        return []
+    path = bundle_dir / pattern
+    return [path] if path.is_file() else []
+
+
 def scan_bundle_tree(bundle_dir: Path) -> list[str]:
     problems: list[str] = []
     for pattern in _DATA_GLOBS:
-        for path in sorted(bundle_dir.glob(pattern)):
-            if not path.is_file():
-                continue
+        for path in _iter_guard_paths(bundle_dir, pattern):
             text = path.read_text(encoding="utf-8").lower()
             for needle in _FORBIDDEN:
                 if needle in text:

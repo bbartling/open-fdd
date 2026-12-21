@@ -73,6 +73,13 @@ def test_bool_fault_hours_not_equal_to_float():
     assert any("fault_hours" in p and "type mismatch" in p for p in probs)
 
 
+def test_huge_numeric_overflow_returns_mismatch():
+    oracle = [{"equipment_id": "E", "fault_hours": 1.0}]
+    engine = [{"equipment_id": "E", "fault_hours": 10**400}]
+    probs = compare_rule_rows(engine, oracle)
+    assert any("fault_hours" in p for p in probs)
+
+
 def test_string_fault_hours_mismatch_not_valueerror():
     oracle = [{"equipment_id": "E", "fault_hours": 1.0}]
     for bad in ("bad", True):

@@ -37,7 +37,10 @@ class ValidationReport:
         if self.skipped_engines:
             parts.append(f"skipped={list(self.skipped_engines)}")
         if self.rule_mismatches:
-            parts.append(f"mismatches={sum(len(v) for v in self.rule_mismatches.values())} engine(s)")
+            parts.append(
+                f"rule_mismatches={sum(len(v) for v in self.rule_mismatches.values())} "
+                f"across {len(self.rule_mismatches)} engine(s)"
+            )
         return "; ".join(parts)
 
 
@@ -66,6 +69,7 @@ def validate_bundle(
     engine_factories: dict[str, EngineFactory] | None = None,
     computations: Sequence[str] | None = None,
     negative_control: bool = False,
+    engines: Iterable[str] | None = None,
     require_engines: Iterable[str] | None = None,
     include_consumer_cases: bool = True,
     run_rdf_checks: bool = True,
@@ -111,7 +115,9 @@ def validate_bundle(
             report.ok = False
 
     factories = engine_factories or default_engine_factories()
-    wanted = set(require_engines) if require_engines else set(factories)
+    requested = list(engines) if engines is not None else list(factories)
+    required = list(require_engines) if require_engines is not None else list(requested)
+    wanted = set(requested)
     for name, factory in factories.items():
         if name not in wanted:
             report.skipped_engines[name] = "not requested"
@@ -130,7 +136,14 @@ def validate_bundle(
 
         mismatches: dict[str, list[str]] = {}
         for rid in rule_ids:
-            probs = compare_rule_rows(rows.get(rid, []), oracle_rules[rid])
+            engine_rows = rows.get(rid, [])
+            if engine_rows is None:
+                mismatches[rid] = [f"{rid}: adapter returned null row list"]
+                continue
+            if not isinstance(engine_rows, list):
+                mismatches[rid] = [f"{rid}: adapter rows must be a list, got {type(engine_rows).__name__}"]
+                continue
+            probs = compare_rule_rows(engine_rows, oracle_rules[rid])
             if probs:
                 mismatches[rid] = probs
         if mismatches:
@@ -140,7 +153,6 @@ def validate_bundle(
         else:
             report.engines[name] = "match"
 
-    required = set(require_engines or ())
     for eng in required:
         if eng not in report.engines or report.engines[eng] != "match":
             report.ok = False

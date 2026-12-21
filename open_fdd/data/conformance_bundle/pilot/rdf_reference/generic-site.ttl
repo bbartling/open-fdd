@@ -8,7 +8,7 @@
 @prefix ofdd: <https://open-fdd.org/ns/5.2#> .
 
 <https://open-fdd.org/conformance/generic-site-alpha/site>
-    a s223:Site ;
+    a s223:PhysicalSpace ;
     rdfs:label "Generic conformance site alpha" ;
     ofdd:sitePartitionKey "conf-generic-site-alpha" .
 
@@ -41,5 +41,6 @@
     a s223:ConnectionPoint ;
     s223:connectsFrom <https://open-fdd.org/conformance/generic-site-alpha/plant/chiller-1> ;
     s223:connectsTo <https://open-fdd.org/conformance/generic-site-alpha/ahu/ahu-1> ;
+    s223:hasMedium s223:Water-ChilledWater ;
     ofdd:normalizedMedium "chw" ;
     ofdd:topologyProvenance "s223_connection" .

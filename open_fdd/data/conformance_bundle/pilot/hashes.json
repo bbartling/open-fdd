@@ -3,7 +3,7 @@
     "consumer_integration_v1/index.json": "fe2d6591f13a30367266e41e57fa8e832d5b1ad40729f23da4ddee77a6e076ed",
     "engineering_oracle_v1/rules.json": "8dbc3d87e182cc38f2645782751f2ed4a2a3a44154d0f448a0584976412253e7",
     "manifest.json": "7660abbc65faaac4fb5a27418a62890450060c901ee3fdae2c18625f0c0b3c34",
-    "rdf_reference/generic-site.ttl": "59963a7798a10328c0151a35d91388fb800ed4b413538a5865a46bbc35efb1e1",
+    "rdf_reference/generic-site.ttl": "1986ee53d2d5106ee18aba05241955852d8d5a373854da7236cf8cbff0a595e6",
     "reference_dataset/canonical.json": "36417248d8c28b2662d6b3f761ff4dd44fedab2b088fe653eb96627efc5a891d"
   }
 }

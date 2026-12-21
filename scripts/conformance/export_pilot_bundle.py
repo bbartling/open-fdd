@@ -22,13 +22,6 @@ SEED, EQUIPS, DAYS, PROFILE = 0, 4, 2, "inject"
 PILOT_RULES = ("FC1", "FC3", "VAV-1", "SV-RANGE", "AVG-ZONE-TEMP", "SV-STALE")
 OPEN_FDD_BASELINE_SHA = "935be5c6be0d6ab06a364cd3c502edb1600c7a8e"
 
-PAYLOAD_FILES = (
-    "manifest.json",
-    "reference_dataset/canonical.json",
-    "engineering_oracle_v1/rules.json",
-    "consumer_integration_v1/index.json",
-    "rdf_reference/generic-site.ttl",
-)
 
 
 def serialize_payload(obj: object) -> bytes:
@@ -60,6 +53,7 @@ def _normalize_rows(rows: list[dict]) -> list[dict]:
 
 def build_bundle() -> dict[str, object]:
     sys.path.insert(0, str(ROOT))
+    from open_fdd.conformance.bundle import HASHED_PAYLOAD_FILES
     from open_fdd.parity import GENERATOR_VERSION, compare, generate, reference, run_adapter, Policy
     from open_fdd.parity.duckdb_adapter import DuckDBAdapter
 
@@ -115,8 +109,10 @@ def build_bundle() -> dict[str, object]:
 
 
 def write_bundle(files: dict[str, object], out: Path) -> dict[str, str]:
+    from open_fdd.conformance.bundle import HASHED_PAYLOAD_FILES
+
     hashes: dict[str, str] = {}
-    for name in PAYLOAD_FILES:
+    for name in HASHED_PAYLOAD_FILES:
         path = out / name
         path.parent.mkdir(parents=True, exist_ok=True)
         if name.endswith(".ttl"):
@@ -130,19 +126,10 @@ def write_bundle(files: dict[str, object], out: Path) -> dict[str, str]:
 
 
 def verify_bundle_integrity(bundle_dir: Path) -> list[str]:
-    hashes_path = bundle_dir / "hashes.json"
-    if not hashes_path.is_file():
-        return ["missing hashes.json"]
-    committed = json.loads(hashes_path.read_text(encoding="utf-8"))["files"]
-    stale: list[str] = []
-    for name, digest in committed.items():
-        path = bundle_dir / name
-        if not path.is_file():
-            stale.append(f"missing {name}")
-            continue
-        if _sha(path.read_bytes()) != digest:
-            stale.append(f"hash mismatch {name}")
-    return stale
+    sys.path.insert(0, str(ROOT))
+    from open_fdd.conformance.bundle import verify_integrity
+
+    return verify_integrity(bundle_dir)
 
 
 def main(argv: list[str] | None = None) -> int:

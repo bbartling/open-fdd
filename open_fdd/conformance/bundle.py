@@ -11,10 +11,12 @@ from open_fdd.parity.dataset import Dataset
 
 BUNDLE_DIR = Path(__file__).resolve().parent.parent / "data" / "conformance_bundle" / "pilot"
 
-PAYLOAD_FILES = (
+HASHED_PAYLOAD_FILES = (
     "manifest.json",
     "reference_dataset/canonical.json",
     "engineering_oracle_v1/rules.json",
+    "consumer_integration_v1/index.json",
+    "rdf_reference/generic-site.ttl",
 )
 
 
@@ -50,6 +52,9 @@ def verify_integrity(bundle_dir: Path | None = None) -> list[str]:
         return ["missing hashes.json"]
     committed = _read_json(hashes_path)["files"]
     stale: list[str] = []
+    for name in HASHED_PAYLOAD_FILES:
+        if name not in committed:
+            stale.append(f"hashes.json missing entry for {name}")
     for name, digest in committed.items():
         path = root / name
         if not path.is_file():
