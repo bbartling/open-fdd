@@ -108,25 +108,41 @@ def merge_subject_map_rows(
     return merged
 
 
+def _rows_for_site(tables: IngestTables, site_id: str) -> dict[str, list[dict[str, Any]]]:
+    return {
+        "fdd.rdf_equipment": [r for r in tables.equipment if r["site_id"] == site_id],
+        "fdd.rdf_point_bindings": [r for r in tables.point_bindings if r["site_id"] == site_id],
+        "fdd.binding_subject_map": [r for r in tables.subject_map if r["site_id"] == site_id],
+        "fdd.rdf_topology_edges": [r for r in tables.topology_edges if r["site_id"] == site_id],
+        "fdd.rdf_design_params": [r for r in tables.design_params if r["site_id"] == site_id],
+        "fdd.rdf_validation_status": [r for r in tables.validation_status if r["site_id"] == site_id],
+    }
+
+
+def _replace_site_rows(
+    con,
+    tables: IngestTables,
+    site_id: str,
+    *,
+    preserve_subject_map: bool,
+) -> None:
+    existing_subjects = _existing_subject_map(con, site_id) if preserve_subject_map else {}
+    _delete_site_rows(con, site_id, include_subject_map=True)
+    rows = _rows_for_site(tables, site_id)
+    subject_rows = rows["fdd.binding_subject_map"]
+    if preserve_subject_map:
+        subject_rows = merge_subject_map_rows(existing_subjects, subject_rows)
+    for table, table_rows in rows.items():
+        if table == "fdd.binding_subject_map":
+            table_rows = subject_rows
+        _insert_rows(con, table, table_rows)
+
+
 def atomic_sync_site(con, tables: IngestTables, site_id: str) -> None:
-    """Replace all ``fdd.rdf_*`` rows for ``site_id`` in one transaction."""
+    """Replace all ``fdd.rdf_*`` rows for ``site_id``; merge resolved subject-map fields on refresh."""
     con.execute("BEGIN TRANSACTION")
     try:
-        existing_subjects = _existing_subject_map(con, site_id)
-        _delete_site_rows(con, site_id, include_subject_map=False)
-        _insert_rows(con, "fdd.rdf_equipment", [r for r in tables.equipment if r["site_id"] == site_id])
-        _insert_rows(con, "fdd.rdf_point_bindings", [r for r in tables.point_bindings if r["site_id"] == site_id])
-        incoming_map = [r for r in tables.subject_map if r["site_id"] == site_id]
-        merged_map = merge_subject_map_rows(existing_subjects, incoming_map)
-        con.execute("DELETE FROM fdd.binding_subject_map WHERE site_id = ?", [site_id])
-        _insert_rows(con, "fdd.binding_subject_map", merged_map)
-        _insert_rows(con, "fdd.rdf_topology_edges", [r for r in tables.topology_edges if r["site_id"] == site_id])
-        _insert_rows(con, "fdd.rdf_design_params", [r for r in tables.design_params if r["site_id"] == site_id])
-        _insert_rows(
-            con,
-            "fdd.rdf_validation_status",
-            [r for r in tables.validation_status if r["site_id"] == site_id],
-        )
+        _replace_site_rows(con, tables, site_id, preserve_subject_map=True)
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")
@@ -134,8 +150,130 @@ def atomic_sync_site(con, tables: IngestTables, site_id: str) -> None:
 
 
 def rollback_site(con, snapshot: IngestTables, site_id: str) -> None:
-    """Restore a prior snapshot for ``site_id`` (atomic replace)."""
-    atomic_sync_site(con, snapshot, site_id)
+    """Restore a saved snapshot for ``site_id`` exactly (no subject-map merge)."""
+    con.execute("BEGIN TRANSACTION")
+    try:
+        _replace_site_rows(con, snapshot, site_id, preserve_subject_map=False)
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
+def fetch_site_tables(con, site_id: str) -> IngestTables:
+    """Read all six site-scoped ``fdd.rdf_*`` relations from ``con`` (tests / probes)."""
+    bundle = IngestTables()
+    bundle.equipment = [
+        dict(zip(_equipment_cols(), r))
+        for r in con.execute(
+            "SELECT site_id, equipment_uri, equipment_id, equipment_class, label, model_hash, synced_at "
+            "FROM fdd.rdf_equipment WHERE site_id = ? ORDER BY equipment_uri",
+            [site_id],
+        ).fetchall()
+    ]
+    bundle.point_bindings = [
+        dict(zip(_binding_cols(), r))
+        for r in con.execute(
+            "SELECT site_id, equipment_uri, computation_id, role, subject_id, is_required, point_uri, "
+            "external_ref_id, binding_scope, source_unit_uri, target_si_unit, si_scale, si_offset, value_count "
+            "FROM fdd.rdf_point_bindings WHERE site_id = ? ORDER BY equipment_uri, computation_id, role, subject_id",
+            [site_id],
+        ).fetchall()
+    ]
+    bundle.subject_map = [
+        dict(zip(_SUBJECT_MAP_COLS, r))
+        for r in con.execute(
+            "SELECT site_id, subject_id, external_ref_id, point_key, point_uri, first_seen_at, bound_at "
+            "FROM fdd.binding_subject_map WHERE site_id = ? ORDER BY subject_id",
+            [site_id],
+        ).fetchall()
+    ]
+    bundle.topology_edges = [
+        dict(zip(_topology_cols(), r))
+        for r in con.execute(
+            "SELECT site_id, upstream_uri, downstream_uri, relation, medium, hop_source "
+            "FROM fdd.rdf_topology_edges WHERE site_id = ? ORDER BY upstream_uri, downstream_uri",
+            [site_id],
+        ).fetchall()
+    ]
+    bundle.design_params = [
+        dict(zip(_design_cols(), r))
+        for r in con.execute(
+            "SELECT site_id, equipment_uri, param_name, value_si, value_text, source_unit_uri, target_si_unit, provenance "
+            "FROM fdd.rdf_design_params WHERE site_id = ? ORDER BY equipment_uri, param_name",
+            [site_id],
+        ).fetchall()
+    ]
+    bundle.validation_status = [
+        dict(zip(_validation_cols(), r))
+        for r in con.execute(
+            "SELECT site_id, equipment_uri, computation_id, subject_id, shape_uri, shape_version, conforms, "
+            "assessment_status, reason_code, missing_roles, diagnostic_detail, model_hash, validated_at "
+            "FROM fdd.rdf_validation_status WHERE site_id = ? ORDER BY equipment_uri, computation_id, subject_id",
+            [site_id],
+        ).fetchall()
+    ]
+    if bundle.equipment:
+        bundle.model_hash = bundle.equipment[0]["model_hash"]
+    return bundle
+
+
+def _equipment_cols():
+    return ("site_id", "equipment_uri", "equipment_id", "equipment_class", "label", "model_hash", "synced_at")
+
+
+def _binding_cols():
+    return (
+        "site_id",
+        "equipment_uri",
+        "computation_id",
+        "role",
+        "subject_id",
+        "is_required",
+        "point_uri",
+        "external_ref_id",
+        "binding_scope",
+        "source_unit_uri",
+        "target_si_unit",
+        "si_scale",
+        "si_offset",
+        "value_count",
+    )
+
+
+def _topology_cols():
+    return ("site_id", "upstream_uri", "downstream_uri", "relation", "medium", "hop_source")
+
+
+def _design_cols():
+    return (
+        "site_id",
+        "equipment_uri",
+        "param_name",
+        "value_si",
+        "value_text",
+        "source_unit_uri",
+        "target_si_unit",
+        "provenance",
+    )
+
+
+def _validation_cols():
+    return (
+        "site_id",
+        "equipment_uri",
+        "computation_id",
+        "subject_id",
+        "shape_uri",
+        "shape_version",
+        "conforms",
+        "assessment_status",
+        "reason_code",
+        "missing_roles",
+        "diagnostic_detail",
+        "model_hash",
+        "validated_at",
+    )
 
 
 def count_site_rows(con, site_id: str) -> dict[str, int]:

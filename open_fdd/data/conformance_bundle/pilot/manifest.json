@@ -1,0 +1,34 @@
+{
+  "bundle_version": 2,
+  "consumer_integration_authority": "consumer_integration_v1",
+  "dataset": {
+    "content_hash": "bd4eec515af3f1c196e9b3595577f47c0c5d85f533adb5b35e9deecab8239a60",
+    "days": 2,
+    "equips": 4,
+    "profile": "inject",
+    "seed": 0
+  },
+  "engineering_oracle_authority": "engineering_oracle_v1",
+  "engineering_oracle_baseline": "duckdb_sql_pack",
+  "executable_without_nf": true,
+  "generator_version": 18,
+  "negative_control": {
+    "equipment_id": "AHU-2",
+    "field": "fault_hours",
+    "note": "Validator must reject this deliberate oracle corruption in tests.",
+    "rule_id": "FC1",
+    "wrong_value": -1.0
+  },
+  "open_fdd_baseline_sha": "935be5c6be0d6ab06a364cd3c502edb1600c7a8e",
+  "pilot_computations": [
+    "FC1",
+    "FC3",
+    "VAV-1",
+    "SV-RANGE",
+    "AVG-ZONE-TEMP",
+    "SV-STALE"
+  ],
+  "rdf_reference": "rdf_reference/generic-site.ttl",
+  "site_id": "conf-generic-site-alpha",
+  "suite": "pilot"
+}

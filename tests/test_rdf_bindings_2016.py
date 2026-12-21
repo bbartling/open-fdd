@@ -389,26 +389,109 @@ def test_subject_map_resync_preserves_point_key_and_bound_at(tmp_path):
         assert seen == first_seen[sid]
 
 
-def test_subject_map_rollback_restores_snapshot_keys(tmp_path):
+def test_rollback_after_forward_merge_clears_resolved_subject_map(tmp_path):
+    """Codex probe: rollback must not re-apply forward subject-map merge."""
     duckdb = pytest.importorskip("duckdb")
     tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
     shy_conn.close()
     site = tables.equipment[0]["site_id"]
-    for row in tables.subject_map:
-        row["point_key"] = f"rollback:{row['external_ref_id']}"
-        row["bound_at"] = tables.synced_at
+    snap = rb_sync.snapshot_tables(tables)
+    assert snap.subject_map
+    assert all(r["point_key"] is None and r["bound_at"] is None for r in snap.subject_map)
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables, site)
+    con.execute(
+        "UPDATE fdd.binding_subject_map SET point_key = 'resolved', bound_at = first_seen_at WHERE site_id = ?",
+        [site],
+    )
+    tables_fwd, _, shy_conn2 = ing.run_pilot_ingest(tmp_path)
+    shy_conn2.close()
+    rb_sync.atomic_sync_site(con, tables_fwd, site)
+    resolved_before = con.execute(
+        "SELECT COUNT(*) FROM fdd.binding_subject_map WHERE site_id = ? AND point_key IS NOT NULL",
+        [site],
+    ).fetchone()[0]
+    assert resolved_before == len(snap.subject_map)
+    rb_sync.rollback_site(con, snap, site)
+    resolved_after = con.execute(
+        "SELECT COUNT(*) FROM fdd.binding_subject_map WHERE site_id = ? AND point_key IS NOT NULL",
+        [site],
+    ).fetchone()[0]
+    assert resolved_after == 0
+    con.close()
+
+
+def test_rollback_restores_snapshot_row_equality_including_nulls(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables.equipment[0]["site_id"]
     snap = rb_sync.snapshot_tables(tables)
     con = duckdb.connect()
     rb_sync.apply_portable_ddl_migrate(con)
     rb_sync.atomic_sync_site(con, tables, site)
-    con.execute("UPDATE fdd.binding_subject_map SET point_key = NULL WHERE site_id = ?", [site])
+    tables_mut, _, shy_conn2 = ing.run_pilot_ingest(tmp_path)
+    shy_conn2.close()
+    tables_mut.model_hash = "mutated-after-forward-sync"
+    for row in tables_mut.equipment:
+        if row["site_id"] == site:
+            row["model_hash"] = tables_mut.model_hash
+    rb_sync.atomic_sync_site(con, tables_mut, site)
     rb_sync.rollback_site(con, snap, site)
-    keys = con.execute(
-        "SELECT point_key FROM fdd.binding_subject_map WHERE site_id = ? AND point_key IS NOT NULL",
-        [site],
-    ).fetchall()
+    restored = rb_sync.fetch_site_tables(con, site)
     con.close()
-    assert len(keys) == len(snap.subject_map)
+
+    def _sorted_rows(rows):
+        return sorted(rows, key=lambda r: json.dumps(r, sort_keys=True, default=str))
+
+    for table, expected in rb_sync._rows_for_site(snap, site).items():
+        assert _sorted_rows(expected) == _sorted_rows(rb_sync._rows_for_site(restored, site)[table])
+
+
+def test_rollback_site_isolation(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site_a = tables.equipment[0]["site_id"]
+    site_b = "urn:ofdd-spike:site-rollback-isolated"
+    tables_b = rb_sync.snapshot_tables(tables)
+    rb_sync.rekey_site(tables_b, site_b)
+    snap_a = rb_sync.snapshot_tables(tables)
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables_b, site_b)
+    tables_mut, _, shy2 = ing.run_pilot_ingest(tmp_path)
+    shy2.close()
+    rb_sync.atomic_sync_site(con, tables_mut, site_a)
+    rb_sync.rollback_site(con, snap_a, site_a)
+    count_b = rb_sync.count_site_rows(con, site_b)["fdd.rdf_equipment"]
+    con.close()
+    assert count_b > 0
+
+
+def test_rollback_failed_transaction_preserves_live_site(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
+    shy_conn.close()
+    site = tables.equipment[0]["site_id"]
+    con = duckdb.connect()
+    rb_sync.apply_portable_ddl_migrate(con)
+    rb_sync.atomic_sync_site(con, tables, site)
+    con.execute(
+        "UPDATE fdd.binding_subject_map SET point_key = 'live-resolved' WHERE site_id = ?",
+        [site],
+    )
+    bad = rb_sync.snapshot_tables(tables)
+    bad.equipment.append(dict(bad.equipment[0]))
+    with pytest.raises(duckdb.ConstraintException):
+        rb_sync.rollback_site(con, bad, site)
+    still = con.execute(
+        "SELECT COUNT(*) FROM fdd.binding_subject_map WHERE site_id = ? AND point_key = 'live-resolved'",
+        [site],
+    ).fetchone()[0]
+    con.close()
+    assert still == len(tables.subject_map)
 
 
 def test_sv_range_twin_sensors_share_role_distinct_subject_pk(tmp_path):

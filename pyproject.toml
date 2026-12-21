@@ -58,6 +58,7 @@ open-fdd-ml = "open_fdd.ml.cli:main"
 open-fdd-scorecard = "open_fdd.scorecard.cli:main"
 open-fdd-ontology-audit = "open_fdd.ontology_audit.cli:main"
 open-fdd-rca = "open_fdd.rca.cli:main"
+open-fdd-conformance = "open_fdd.conformance.cli:main"
 open-fdd-datafusion = "open_fdd.runtime.datafusion.cli:main"
 
 [project.optional-dependencies]
@@ -189,7 +190,7 @@ release = [
 include = ["open_fdd*"]
 
 [tool.setuptools.package-data]
-"open_fdd" = ["data/*.json", "data/*.sql", "data/integration_reference/*"]
+"open_fdd" = ["data/*.json", "data/*.sql", "data/integration_reference/*", "data/conformance_bundle/**/*"]
 "open_fdd.ontology_audit" = ["data/*.json", "data/*.csv", "data/*.ttl", "data/223p/*.ttl", "data/223p/closure/*", "data/shifty_spike/*"]
 "open_fdd.rca" = ["data/*.ttl", "data/*.json"]
 "open_fdd.scorecard" = ["*.sql"]
