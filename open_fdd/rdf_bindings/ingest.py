@@ -771,18 +771,50 @@ def ingest_from_shifty(
     return tables
 
 
-def apply_portable_ddl(con) -> None:
-    sql = PORTABLE_DDL.read_text(encoding="utf-8")
-    con.execute(sql)
-    cols = {
+_BINDINGS_TABLE = "fdd.rdf_point_bindings"
+_BINDINGS_EXTERNAL_REF_IDX = "rdf_point_bindings_external_ref_idx"
+_BINDINGS_EXTERNAL_REF_IDX_QUAL = "fdd.rdf_point_bindings_external_ref_idx"
+
+
+def _binding_table_column_names(con) -> set[str]:
+    return {
         row[1]
-        for row in con.execute('PRAGMA table_info("fdd.rdf_point_bindings")').fetchall()
+        for row in con.execute(f'PRAGMA table_info("{_BINDINGS_TABLE}")').fetchall()
     }
-    if "unit_evidence_valid" not in cols:
+
+
+def _reapply_portable_ddl(con) -> None:
+    """Re-run canonical Gate 0 DDL (indexes, any newer columns)."""
+    con.execute(PORTABLE_DDL.read_text(encoding="utf-8"))
+
+
+def _drop_bindings_external_ref_index(con) -> None:
+    """DuckDB 2.0.1 indexes on ``fdd.rdf_point_bindings`` use a schema-qualified catalog name."""
+    con.execute(f"DROP INDEX IF EXISTS {_BINDINGS_EXTERNAL_REF_IDX_QUAL}")
+    con.execute(f"DROP INDEX IF EXISTS {_BINDINGS_EXTERNAL_REF_IDX}")
+
+
+def _migrate_bindings_unit_evidence_column(con) -> None:
+    """Add ``unit_evidence_valid`` on pre-gate0.2 layouts (index blocks bare ``ALTER TABLE``)."""
+    if "unit_evidence_valid" in _binding_table_column_names(con):
+        return
+    con.execute("BEGIN TRANSACTION")
+    try:
+        _drop_bindings_external_ref_index(con)
         con.execute(
-            "ALTER TABLE fdd.rdf_point_bindings "
-            "ADD COLUMN unit_evidence_valid BOOLEAN NOT NULL DEFAULT TRUE"
+            f"ALTER TABLE {_BINDINGS_TABLE} "
+            "ADD COLUMN unit_evidence_valid BOOLEAN NOT NULL DEFAULT FALSE"
         )
+        _reapply_portable_ddl(con)
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
+def apply_portable_ddl(con) -> None:
+    _reapply_portable_ddl(con)
+    _migrate_bindings_unit_evidence_column(con)
 
 
 def _insert_rows(con, table: str, rows: Iterable[dict[str, Any]]) -> None:

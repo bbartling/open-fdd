@@ -24,6 +24,11 @@ from open_fdd.rdf_bindings.sync import apply_portable_ddl_migrate
 # Idempotent on an existing connection:
 apply_portable_ddl_migrate(con)
 
+Upgrading a database created before `unit_evidence_valid` (gate0.2): migration drops
+`fdd.rdf_point_bindings_external_ref_idx` (DuckDB 2.0.1 catalog name), adds the column
+with default **FALSE** for existing rows (stale unit metadata must not be trusted until
+a full re-ingest), then re-runs `rdf_tables_portable.sql` to restore indexes.
+
 # Or run the SQL file directly:
 #   duckdb ... < open_fdd/rdf_bindings/contract/rdf_tables_portable.sql
 ```

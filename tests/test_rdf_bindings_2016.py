@@ -540,6 +540,113 @@ def test_ddl_migration_idempotent(tmp_path):
     con.close()
 
 
+_BINDINGS_EXTERNAL_REF_IDX = "rdf_point_bindings_external_ref_idx"
+
+
+_LEGACY_BINDINGS_DDL = """
+CREATE SCHEMA IF NOT EXISTS fdd;
+CREATE TABLE IF NOT EXISTS fdd.rdf_point_bindings (
+  site_id          TEXT NOT NULL,
+  equipment_uri    TEXT NOT NULL,
+  computation_id   TEXT NOT NULL,
+  role             TEXT NOT NULL,
+  subject_id       TEXT NOT NULL DEFAULT '',
+  is_required      BOOLEAN NOT NULL,
+  point_uri        TEXT,
+  external_ref_id  TEXT,
+  binding_scope    TEXT NOT NULL,
+  source_unit_uri  TEXT,
+  target_si_unit   TEXT NOT NULL,
+  si_scale         DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+  si_offset        DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+  value_count      INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (site_id, equipment_uri, computation_id, role, subject_id)
+);
+CREATE INDEX IF NOT EXISTS rdf_point_bindings_external_ref_idx
+  ON fdd.rdf_point_bindings (site_id, external_ref_id);
+"""
+
+
+def test_ddl_migration_adds_unit_evidence_valid_and_restores_index(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    con = duckdb.connect()
+    con.execute(_LEGACY_BINDINGS_DDL)
+    con.execute(
+        """
+        INSERT INTO fdd.rdf_point_bindings (
+          site_id, equipment_uri, computation_id, role, subject_id,
+          is_required, point_uri, external_ref_id, binding_scope,
+          source_unit_uri, target_si_unit, si_scale, si_offset, value_count
+        ) VALUES (
+          's', 'e', 'FC1', 'discharge_air_temperature', '',
+          TRUE, 'urn:p', 'ts-1', 'own',
+          'http://qudt.org/vocab/unit/DEG_C', 'DEG_C', 1.0, 0.0, 1
+        )
+        """
+    )
+    rb_sync.apply_portable_ddl_migrate(con)
+    cols = {r[1] for r in con.execute('PRAGMA table_info("fdd.rdf_point_bindings")').fetchall()}
+    assert "unit_evidence_valid" in cols
+    assert (
+        con.execute(
+            "SELECT unit_evidence_valid FROM fdd.rdf_point_bindings WHERE external_ref_id = 'ts-1'"
+        ).fetchone()[0]
+        is False
+    )
+    indexes = {
+        r[0]
+        for r in con.execute(
+            "SELECT index_name FROM duckdb_indexes() "
+            "WHERE table_name = 'rdf_point_bindings'"
+        ).fetchall()
+    }
+    assert _BINDINGS_EXTERNAL_REF_IDX in indexes
+    assert (
+        con.execute(
+            "SELECT point_uri FROM fdd.rdf_point_bindings "
+            "WHERE site_id = 's' AND external_ref_id = 'ts-1'"
+        ).fetchone()[0]
+        == "urn:p"
+    )
+    rb_sync.apply_portable_ddl_migrate(con)
+    con.close()
+
+
+def test_ddl_migration_unit_column_rollback_on_failure(tmp_path, monkeypatch):
+    duckdb = pytest.importorskip("duckdb")
+    con = duckdb.connect()
+    con.execute(_LEGACY_BINDINGS_DDL)
+    con.execute(ing.PORTABLE_DDL.read_text(encoding="utf-8"))
+    real_reapply = ing._reapply_portable_ddl
+    state = {"fail": True}
+
+    def flaky_reapply(connection):
+        if state["fail"]:
+            state["fail"] = False
+            raise duckdb.Error("simulated portable ddl failure")
+        real_reapply(connection)
+
+    monkeypatch.setattr(ing, "_reapply_portable_ddl", flaky_reapply)
+    with pytest.raises(duckdb.Error, match="simulated"):
+        ing._migrate_bindings_unit_evidence_column(con)
+    cols_after_fail = {
+        r[1] for r in con.execute('PRAGMA table_info("fdd.rdf_point_bindings")').fetchall()
+    }
+    assert "unit_evidence_valid" not in cols_after_fail
+    indexes_after_fail = {
+        r[0]
+        for r in con.execute(
+            "SELECT index_name FROM duckdb_indexes() WHERE table_name = 'rdf_point_bindings'"
+        ).fetchall()
+    }
+    assert _BINDINGS_EXTERNAL_REF_IDX in indexes_after_fail
+    ing._migrate_bindings_unit_evidence_column(con)
+    assert "unit_evidence_valid" in {
+        r[1] for r in con.execute('PRAGMA table_info("fdd.rdf_point_bindings")').fetchall()
+    }
+    con.close()
+
+
 def test_failed_atomic_sync_rolls_back(tmp_path):
     duckdb = pytest.importorskip("duckdb")
     tables, _, shy_conn = ing.run_pilot_ingest(tmp_path)
