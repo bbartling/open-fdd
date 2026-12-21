@@ -137,17 +137,27 @@ def reader_economizer_metrics_sql() -> str:
 
 
 def reader_util_monthly_sql() -> str:
+    from open_fdd.parity.metric_twins import _tuning_default
+    from open_fdd.parity.packaged_sql_data import load_json
+
+    zero_tol = float(load_json("runtime_defaults.json")["UTIL_KWH_ZERO_TOL"])
+    pct_err = float(_tuning_default("UTIL-MONTHLY", "util_pct_err"))
+    zt, pe = repr(zero_tol), repr(pct_err)
     return (
-        "-- Prepared `bas_monthly` and `utility_monthly` relations (SI kWh per billing period).\n"
-        "SELECT b.billing_period,\n"
-        "  b.bas_kwh,\n"
-        "  u.util_kwh,\n"
-        "  CASE WHEN u.util_kwh > 0\n"
-        "    THEN 100.0 * abs(b.bas_kwh - u.util_kwh) / u.util_kwh END AS pct_err\n"
-        "FROM bas_monthly b\n"
-        "INNER JOIN utility_monthly u USING (billing_period)\n"
-        "WHERE u.util_kwh IS NOT NULL\n"
-        "ORDER BY b.billing_period\n"
+        "-- Prepared `bas_monthly` and `utility_monthly` (SI kWh); signed consumption bills.\n"
+        "WITH monthly AS (\n"
+        "  SELECT CASE\n"
+        f"      WHEN ABS(u.util_kwh) <= {zt} AND ABS(b.bas_kwh) <= {zt} THEN 0\n"
+        f"      WHEN ABS(u.util_kwh) <= {zt} AND ABS(b.bas_kwh) > {zt} THEN 1\n"
+        f"      WHEN ABS(b.bas_kwh - u.util_kwh) / CASE WHEN ABS(u.util_kwh) >= {zt}\n"
+        f"          THEN ABS(u.util_kwh) ELSE {zt} END * 100.0 > {pe} THEN 1\n"
+        "      ELSE 0 END AS month_fault\n"
+        "  FROM utility_monthly u\n"
+        "  INNER JOIN bas_monthly b ON b.billing_period = u.billing_period\n"
+        "  WHERE b.bas_kwh IS NOT NULL\n"
+        "),\n"
+        "agg AS (SELECT COUNT(*) AS n_month, COALESCE(SUM(month_fault), 0) AS faults FROM monthly)\n"
+        "SELECT CASE WHEN n_month = 0 THEN NULL ELSE faults * 720.0 END AS fault_hours FROM agg\n"
     )
 
 
@@ -275,6 +285,58 @@ INSERT INTO agg VALUES ('z1', 'eq1', 'zone_air_temperature', 10, 8);
 """
 
 
+def _reader_sql_scalar(sql: str, ddl: str) -> float | None:
+    import duckdb
+
+    con = duckdb.connect()
+    try:
+        con.execute(ddl)
+        row = con.execute(sql).fetchone()
+        return None if row is None else row[0]
+    finally:
+        con.close()
+
+
+def assert_util_monthly_reader_sql(sql: str) -> None:
+    """Displayed UTIL-MONTHLY SQL must match the pandas twin on zero, zero/positive, and signed bills."""
+    import pandas as pd
+
+    from open_fdd.notebook.engineering_pandas import _exec_metric_snippet
+    from open_fdd.parity.metric_twins import _tuning_default, util_monthly_twin
+    from open_fdd.parity.packaged_sql_data import load_json
+
+    runtime = load_json("runtime_defaults.json")
+    pct_err = float(_tuning_default("UTIL-MONTHLY", "util_pct_err"))
+    jan = int(pd.Timestamp("2026-01-15", tz="UTC").timestamp() * 1000)
+    scenarios = [
+        ("both_zero", "2026-01", 0.0, 0.0, [{"ts": jan, "electric_energy": 0.0}], [{"billing_period": "2026-01", "electric_energy": 0.0}]),
+        ("zero_bill_positive_bas", "2026-01", 10.0, 0.0, [{"ts": jan, "electric_energy": 10.0}], [{"billing_period": "2026-01", "electric_energy": 0.0}]),
+        ("negative_bill", "2026-01", 5.0, -3.0, [{"ts": jan, "electric_energy": 5.0}], [{"billing_period": "2026-01", "electric_energy": -3.0}]),
+    ]
+    for label, period, bas_kwh, util_kwh, hist, bill in scenarios:
+        ddl = (
+            "CREATE TABLE bas_monthly (billing_period VARCHAR, bas_kwh DOUBLE);\n"
+            "CREATE TABLE utility_monthly (billing_period VARCHAR, util_kwh DOUBLE);\n"
+            f"INSERT INTO bas_monthly VALUES ('{period}', {bas_kwh});\n"
+            f"INSERT INTO utility_monthly VALUES ('{period}', {util_kwh});\n"
+        )
+        sql_hours = _reader_sql_scalar(sql, ddl)
+        pan_hours, _ = util_monthly_twin(hist, bill, pct_err=pct_err)
+        bas_monthly = pd.DataFrame([{"billing_period": period, "bas_kwh": bas_kwh}])
+        util_monthly = pd.DataFrame([{"billing_period": period, "electric_energy": util_kwh}])
+        ns = {
+            "util_monthly": util_monthly,
+            "bas_monthly": bas_monthly,
+            "pct_err": pct_err,
+            "runtime": runtime,
+            "pd": pd,
+        }
+        _exec_metric_snippet("UTIL-MONTHLY", ns)
+        snippet_hours = ns.get("fault_hours")
+        assert sql_hours == pan_hours, f"{label}: SQL {sql_hours!r} vs twin {pan_hours!r}"
+        assert snippet_hours == pan_hours, f"{label}: snippet {snippet_hours!r} vs twin {pan_hours!r}"
+
+
 def duckdb_parse_reader_sql(sql: str) -> None:
     import duckdb
 
@@ -285,6 +347,8 @@ def smoke_reader_fault_sql(rule_id: str, sql: str) -> None:
     import duckdb
 
     duckdb_parse_reader_sql(sql)
+    if rule_id == "UTIL-MONTHLY":
+        assert_util_monthly_reader_sql(sql)
     ddl = FAULT_INPUT_DDL.get(rule_id)
     if not ddl:
         return

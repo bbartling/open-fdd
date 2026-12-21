@@ -217,6 +217,13 @@ def test_reader_pandas_ast_valid():
     validate_all_reader_pandas()
 
 
+def test_util_monthly_reader_sql_matches_visible_pandas():
+    from open_fdd.notebook import engineering_display as ed
+    from open_fdd.notebook.engineering_sql import assert_util_monthly_reader_sql
+
+    assert_util_monthly_reader_sql(ed.reader_fault_sql("UTIL-MONTHLY"))
+
+
 def test_metric_readers_show_production_math():
     from open_fdd.notebook.engineering_pandas import assert_metric_readers_not_wrappers
 
