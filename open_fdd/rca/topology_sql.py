@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from open_fdd.rdf_bindings.subject import derive_equipment_id
 from open_fdd.rdf_bindings.topology import normalize_topology_medium
 from open_fdd.rca.graph import GraphNode, TopologyGraph, UpstreamEdge, _local_id, _norm_token
 from open_fdd.ontology_audit.terms import split_iri
@@ -62,6 +63,20 @@ def _is_source_root(class_iri: str) -> bool:
         return False
     tok = _norm_token(split_iri(class_iri)[1])
     return tok in SOURCE_ROOT_CLASSES
+
+
+def node_belongs_to_site(node: GraphNode, site_id: str) -> bool:
+    """True when ``site_id`` matches this node's site label or Haystack site aliases."""
+    if not site_id:
+        return True
+    node_sites = {node.site_id, *node.site_ids, *node.aliases}
+    return site_id in node_sites
+
+
+def _emit_registry_site_id(node: GraphNode, requested_site: str) -> str:
+    if requested_site and node_belongs_to_site(node, requested_site):
+        return requested_site
+    return node.site_id or requested_site or ""
 
 
 def ambiguous_equipment_uris(
@@ -249,20 +264,23 @@ def load_topology_duckdb(
             return list(con.execute(sql, params).fetchall())
         return list(con.execute(sql).fetchall())
 
-    equipment, edge_rows = _gate0_topology_rows_from_sql(
-        fetchall,
-        equipment_table=equipment_table,
-        edges_table=edges_table,
-        site_id=site_id,
-    )
-    return topology_graph_from_tables(equipment, edge_rows, site_id=site_id)
+    con.execute("BEGIN TRANSACTION")
+    try:
+        equipment, edge_rows = _gate0_topology_rows_from_sql(
+            fetchall,
+            equipment_table=equipment_table,
+            edges_table=edges_table,
+            site_id=site_id,
+        )
+        return topology_graph_from_tables(equipment, edge_rows, site_id=site_id)
+    finally:
+        con.execute("ROLLBACK")
 
 
 def topology_edges_from_graph(
     graph: TopologyGraph,
     site_id: str,
     *,
-    default_medium: str = "air",
     hop_source: str = "s223_connection",
 ) -> list[RdfTopologyEdgeRow]:
     """Project modeled RDF edges into Gate 0 ``fdd.rdf_topology_edges`` rows (fixtures / tests)."""
@@ -300,10 +318,10 @@ def topology_edges_from_graph(
             up = graph.nodes.get(edge.upstream_iri)
             if up is None or up.is_point or edge.inferred:
                 continue
-            medium = default_medium
+            if not node_belongs_to_site(up, site_id) or not node_belongs_to_site(down, site_id):
+                continue
+            medium = normalize_topology_medium(None)
             pred = edge.predicate.lower()
-            if "water" in pred or "chilled" in pred:
-                medium = "chw"
             hop = "brick_feeds" if "brick" in pred else "s223_connection"
             append_edge(
                 edge.upstream_iri,
@@ -357,14 +375,14 @@ def equipment_rows_from_graph(graph: TopologyGraph, site_id: str = "") -> list[R
     for iri, node in sorted(graph.nodes.items()):
         if not is_registry_equipment(node):
             continue
-        sid = node.site_id or site_id
-        if site_id and sid and sid != site_id and site_id not in node.site_ids:
+        if site_id and not node_belongs_to_site(node, site_id):
             continue
+        emit_site = _emit_registry_site_id(node, site_id)
         rows.append(
             RdfEquipmentRow(
-                site_id=sid or site_id,
+                site_id=emit_site,
                 equipment_uri=iri,
-                equipment_id=node.node_id,
+                equipment_id=derive_equipment_id(emit_site, iri),
                 equipment_class=node.equip_types[0] if node.equip_types else "",
                 label=node.label,
             )

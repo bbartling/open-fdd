@@ -26,6 +26,35 @@ def validate_topology_edges(edge_rows: list[RdfTopologyEdgeRow]) -> list[Provena
             issues.append(ProvenanceIssue("MISSING_HOP_SOURCE", f"{row.upstream_uri}->{row.downstream_uri}"))
         if not row.medium:
             issues.append(ProvenanceIssue("MISSING_MEDIUM", f"{row.upstream_uri}->{row.downstream_uri}"))
+        if not row.relation:
+            issues.append(ProvenanceIssue("MISSING_RELATION", f"{row.upstream_uri}->{row.downstream_uri}"))
+    return issues
+
+
+def validate_edge_endpoint_sites(
+    graph: TopologyGraph,
+    edge_rows: list[RdfTopologyEdgeRow],
+    *,
+    site_id: str | None = None,
+) -> list[ProvenanceIssue]:
+    """Edge row site_id must match the RDF graph site membership of both endpoints."""
+    from open_fdd.rca.topology_sql import node_belongs_to_site
+
+    issues: list[ProvenanceIssue] = []
+    for row in edge_rows:
+        if site_id and row.site_id != site_id:
+            continue
+        for uri in (row.upstream_uri, row.downstream_uri):
+            node = graph.nodes.get(uri)
+            if node is None:
+                continue
+            if not node_belongs_to_site(node, row.site_id):
+                issues.append(
+                    ProvenanceIssue(
+                        "ENDPOINT_SITE_MISMATCH",
+                        f"{uri} not in site partition {row.site_id!r}",
+                    )
+                )
     return issues
 
 
@@ -67,8 +96,10 @@ def assert_topology_provenance(
     site_id: str | None = None,
 ) -> None:
     """Raise ValueError when RDF→SQL materialization would lose identity or provenance."""
-    issues = validate_topology_edges(edge_rows) + validate_equipment_registry(
-        graph, equipment_rows, site_id=site_id
+    issues = (
+        validate_topology_edges(edge_rows)
+        + validate_equipment_registry(graph, equipment_rows, site_id=site_id)
+        + validate_edge_endpoint_sites(graph, edge_rows, site_id=site_id)
     )
     if issues:
         text = "; ".join(f"{i.code}: {i.detail}" for i in issues)

@@ -66,6 +66,15 @@ def _link_id(site_id: str, parts: tuple[str, ...]) -> str:
     return digest[:32]
 
 
+def _utc_z_stamp(created_at: datetime | None = None) -> str:
+    value = created_at or datetime.now(tz=UTC)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    else:
+        value = value.astimezone(UTC)
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def fault_link_rows_from_report(
     report: RCAReport,
     graph: TopologyGraph,
@@ -76,7 +85,7 @@ def fault_link_rows_from_report(
     created_at: datetime | None = None,
 ) -> list[RcaFaultLinkRow]:
     """Emit additive link rows; does not mutate or remove underlying fault evidence."""
-    stamp = (created_at or datetime.now(tz=UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = _utc_z_stamp(created_at)
     rows: list[RcaFaultLinkRow] = []
     for trace in report.traces:
         row_site = trace.symptom_site or site_id or ""
@@ -86,9 +95,11 @@ def fault_link_rows_from_report(
             continue
         symptom_node = graph.resolve_node(trace.symptom_equipment, site_id=row_site)
         symptom_uri = symptom_node.iri if symptom_node else trace.symptom_equipment
+        symptom_registry_id = symptom_node.node_id if symptom_node else trace.symptom_equipment
         for rank, cand in enumerate(trace.candidates[:max_candidates_per_trace], 1):
             root_node = graph.resolve_node(cand.equipment_id, site_id=row_site)
             root_uri = cand.equipment_iri or (root_node.iri if root_node else cand.equipment_id)
+            root_registry_id = root_node.node_id if root_node else cand.equipment_id
             lid = _link_id(
                 row_site,
                 (
@@ -106,12 +117,12 @@ def fault_link_rows_from_report(
                     site_id=row_site,
                     link_id=lid,
                     symptom_equipment_uri=symptom_uri,
-                    symptom_equipment_id=trace.symptom_equipment,
+                    symptom_equipment_id=symptom_registry_id,
                     symptom_rule_id=trace.symptom_rule,
                     symptom_window_start=trace.symptom_start,
                     symptom_window_end=trace.symptom_end,
                     root_equipment_uri=root_uri,
-                    root_equipment_id=cand.equipment_id,
+                    root_equipment_id=root_registry_id,
                     root_rule_id=cand.rule_id,
                     candidate_rank=rank,
                     confidence=cand.confidence,
@@ -132,18 +143,32 @@ def link_rows_as_dicts(rows: Sequence[RcaFaultLinkRow]) -> list[dict[str, Any]]:
     return [asdict(r) for r in rows]
 
 
+def _fault_evidence_snapshot(fault: FaultEvidence) -> tuple[Any, ...]:
+    return (
+        fault.site_id,
+        fault.equipment_id,
+        fault.rule_id,
+        fault.status,
+        fault.start,
+        fault.end,
+        fault.p_real,
+        fault.p_false_positive,
+        fault.p_tuning,
+        fault.confidence_label,
+        fault.is_data_quality,
+        fault.reason,
+    )
+
+
 def assert_faults_preserved(before: Sequence[FaultEvidence], after: Sequence[FaultEvidence]) -> None:
     """Guardrail: RCA linking must not drop or rewrite fault episodes."""
-    key = lambda f: (  # noqa: E731
-        f.site_id,
-        f.equipment_id,
-        f.rule_id,
-        f.start,
-        f.end,
-        f.status,
-    )
-    before_set = {key(f) for f in before}
-    after_set = {key(f) for f in after}
-    if not before_set.issubset(after_set):
-        missing = before_set - after_set
-        raise AssertionError(f"RCA must preserve all fault rows; missing keys: {missing!r}")
+    from collections import Counter
+
+    before_counts = Counter(_fault_evidence_snapshot(f) for f in before)
+    after_counts = Counter(_fault_evidence_snapshot(f) for f in after)
+    missing_or_changed = {snap: before_counts[snap] - after_counts.get(snap, 0) for snap in before_counts}
+    missing_or_changed = {k: v for k, v in missing_or_changed.items() if v > 0}
+    if missing_or_changed:
+        raise AssertionError(
+            f"RCA must preserve all fault rows without rewrite; missing or altered episodes: {missing_or_changed!r}"
+        )

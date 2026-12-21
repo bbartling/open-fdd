@@ -30,6 +30,21 @@ FIXTURES = Path(files("open_fdd.rca").joinpath("fixtures"))
 EXAMPLE_PLANT = Path(files("open_fdd.rca").joinpath("data/example_plant.ttl"))
 
 
+def test_s02_sql_edges_respect_site_partitions():
+    result = run_scenario("S02")
+    sites = {row.site_id for row in result["edge_rows"]}
+    assert len(sites) >= 2
+    for row in result["edge_rows"]:
+        site_edges = [r for r in result["edge_rows"] if r.site_id == row.site_id]
+        uris = {row.upstream_uri for row in site_edges} | {row.downstream_uri for row in site_edges}
+        north = "urn:openfdd:fixture:s02:north:"
+        south = "urn:openfdd:fixture:s02:south:"
+        if row.site_id == "site-synthetic-north":
+            assert all(u.startswith(north) for u in uris)
+        if row.site_id == "site-synthetic-south":
+            assert all(u.startswith(south) for u in uris)
+
+
 @pytest.mark.parametrize("scenario_id", ["S00", "S01", "S02", "S03"])
 def test_pilot_scenarios_match_oracle(scenario_id: str):
     result = run_scenario(scenario_id)
@@ -115,7 +130,9 @@ def test_sql_topology_matches_rdf_plant_projection():
     )
     ttl_trace = analyze_rca(ttl_graph, collector, site_id=site, symptom_equip="zone-1").traces[0]
     sql_trace = analyze_rca(sql_graph, collector, site_id=site, symptom_equip="zone-1").traces[0]
-    assert ttl_trace.candidates[0].equipment_id == sql_trace.candidates[0].equipment_id == "ahu-1"
+    assert ttl_trace.candidates[0].equipment_iri == sql_trace.candidates[0].equipment_iri
+    assert ttl_trace.candidates[0].equipment_id == "ahu-1"
+    assert sql_trace.candidates[0].equipment_id.startswith("equip:")
 
 
 def test_topology_graph_partitions_by_site_when_uri_reused():
@@ -206,9 +223,10 @@ def test_sqlite_loader_roundtrip():
     upsert_topology_sqlite(conn, eq_rows, edge_rows)
     graph = load_topology_sqlite(conn, site_id=site)
     conn.close()
+    by_label = {r.label: r.equipment_id for r in eq_rows}
     tr = graph.traverse_upstream("zone-1", site_id=site)
     walked = [h.node.node_id for h in tr.ancestors]
-    assert walked == ["vav-1", "ahu-1", "chiller-1"]
+    assert walked == [by_label["vav-1"], by_label["ahu-1"], by_label["chiller-1"]]
 
 
 def test_fault_links_are_additive():
