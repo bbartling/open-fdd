@@ -1,0 +1,62 @@
+# 5.2.0 architecture scorecard: database complexity budget + independent consumer proofs.
+name: Architecture scorecard
+
+on:
+  pull_request:
+    branches: [master, "release/*"]
+    paths:
+      - "open_fdd/architecture/**"
+      - "open_fdd/data/architecture_scorecard.json"
+      - "open_fdd/rdf_bindings/**"
+      - "open_fdd/data/rdf_projection.sql"
+      - "sql/fdd/**"
+      - "sql/analytics/**"
+      - "scripts/build_rdf_education_notebook.py"
+      - "scripts/check_architecture_scorecard.py"
+      - "scripts/nf/build_rdf_projection_schema.py"
+      - "tests/test_architecture_scorecard.py"
+      - "tests/fixtures/gate0_extra_shape_fragment.ttl"
+      - "examples/notebooks/rdf_to_fault_detection.ipynb"
+      - "docs/architecture-scorecard.md"
+      - ".github/workflows/architecture-scorecard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    name: scorecard and three-path FC1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install test, DuckDB, Shifty, notebook extras
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test,duckdb,ontology-align,notebook,datafusion]" nbformat
+
+      - name: RDF projection mirror --check
+        run: python3 scripts/nf/build_rdf_projection_schema.py --check
+
+      - name: Architecture scorecard --check and --inventory
+        run: |
+          python3 scripts/check_architecture_scorecard.py --check
+          python3 scripts/check_architecture_scorecard.py --inventory
+
+      - name: pytest architecture scorecard suite
+        run: python -m pytest tests/test_architecture_scorecard.py -q --tb=short
+
+      - name: Flagship education notebook
+        run: |
+          python -c "import nbformat"
+          python -m pytest tests/test_architecture_scorecard.py::test_flagship_notebook_committed -q
+          python -m pytest tests/test_architecture_scorecard.py::test_education_notebook_matches_generator_sources -q

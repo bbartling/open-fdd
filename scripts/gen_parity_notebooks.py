@@ -509,6 +509,10 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         rows.append(f"| [{title}]({fname(slug)}) | {len(fam[slug])} | {counts} | {blurb} |")
     rows.append(f"| [Analytics queries]({ANALYTICS_FILE}) | {n_analytics} | each query shows its own verdict | "
                 "The SQL analytics of the charts (box plots, zone band, economizer, run hours, anomaly screen) against their pandas twins. |")
+    rows.append(
+        "| [RDF to fault detection](rdf_to_fault_detection.ipynb) | FC1 | hand-authored | "
+        "223P RDF → SHACL → bindings → measurements → SQL / pandas / DataFusion (5.2.0 flagship; not generated here). |"
+    )
     tot = Counter(verdicts.values()) if verdicts else Counter()
     totals = (f"All {sum(tot.values())} fault rules: " + " · ".join(f"{label(v)} {tot[v]}" for v in VERDICTS if tot[v]) + ".\n\n") if verdicts else ""
     pin = _pypi_pin()
@@ -523,6 +527,9 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "
         "`SQL only`: no pandas twin. `No fault`: both agree and nothing fired on the test data.\n\n"
         "Regenerate (per release): `python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3`. "
+        "RDF flagship (hand-authored; not generated here): "
+        "`pip install -e \".[notebook,ontology-align,datafusion,duckdb]\"` plus `nbformat`, `nbconvert`, and "
+        "`ipykernel`, then `python scripts/build_rdf_education_notebook.py --execute`. "
         "CI runs `tests/test_notebooks.py` on every PR that touches the generator or committed notebooks." + stamp_line() + "\n"
     )
     (out / "README.md").write_text(text, encoding="utf-8")

@@ -736,6 +736,7 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
 
 
 COMMITTED = ROOT / "examples" / "notebooks"
+HAND_AUTHORED_NOTEBOOKS = frozenset({"rdf_to_fault_detection.ipynb"})
 
 
 def test_committed_notebooks_have_executed_outputs():
@@ -791,6 +792,8 @@ def test_committed_notebook_sources_match_generator(gen, tmp_path):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     mismatches = []
     for path in committed:
+        if path.name in HAND_AUTHORED_NOTEBOOKS:
+            continue
         fresh = out / path.name
         assert fresh.is_file(), path.name
         a = gen.notebook_cell_sources(nbformat.read(path, as_version=4))

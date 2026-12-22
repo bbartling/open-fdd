@@ -1,0 +1,11 @@
+
+# Extra consumer shape for zero-DDL addition proof (synthetic, not wired to a rule DDL).
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ofdd-shape: <https://open-fdd.org/shapes/5.2#> .
+
+ofdd-shape:PilotExtraShape a sh:NodeShape ;
+    sh:targetClass <https://project-haystack.org/def/phIoT/4.0.0#equip> ;
+    sh:property [
+        sh:path <https://open-fdd.org/ns/5.2#bindingScope> ;
+        sh:maxCount 1
+    ] .

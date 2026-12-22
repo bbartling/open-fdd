@@ -15,6 +15,7 @@ Install **open-fdd 4.6.2** from a matching checkout (`pip install -e ".[notebook
 | [Schedules, cycling and hunting](faults_operation.ipynb) | 5 | not executed | Unoccupied and always-on runtime, short cycling, control-output hunting. |
 | [Weather, utility and summary metrics](faults_weather_utility_metrics.ipynb) | 8 | not executed | Outdoor temperature checks, BAS vs utility energy, and the zone and fan summary metrics. |
 | [Analytics queries](analytics_sql_vs_pandas.ipynb) | 22 | each query shows its own verdict | The SQL analytics of the charts (box plots, zone band, economizer, run hours, anomaly screen) against their pandas twins. |
+| [RDF to fault detection](rdf_to_fault_detection.ipynb) | FC1 | executed | 223P RDF → SHACL → bindings → measurements → SQL / pandas / DataFusion (5.2.0 flagship). |
 
 `Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. `SQL only`: no pandas twin. `No fault`: both agree and nothing fired on the test data.
 
