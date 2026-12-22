@@ -1,0 +1,43 @@
+{
+  "scenario_id": "S02",
+  "site_id": null,
+  "topology_ttl": "topology.ttl",
+  "description": "Multi-site RDF graph: identical labels must not leak root-cause evidence across sites.",
+  "faults": [
+    {
+      "site_id": "site-synthetic-north",
+      "equipment_id": "AHU-1",
+      "rule_id": "SAT-HIGH",
+      "start": "2026-03-01T10:00:00Z",
+      "end": "2026-03-01T11:00:00Z"
+    },
+    {
+      "site_id": "site-synthetic-north",
+      "equipment_id": "Zone-1",
+      "rule_id": "ZNT-HIGH",
+      "start": "2026-03-01T10:10:00Z",
+      "end": "2026-03-01T11:00:00Z"
+    },
+    {
+      "site_id": "site-synthetic-south",
+      "equipment_id": "AHU-1",
+      "rule_id": "SAT-HIGH",
+      "start": "2026-03-01T10:00:00Z",
+      "end": "2026-03-01T11:00:00Z"
+    },
+    {
+      "site_id": "site-synthetic-south",
+      "equipment_id": "Zone-1",
+      "rule_id": "ZNT-HIGH",
+      "start": "2026-03-01T10:10:00Z",
+      "end": "2026-03-01T11:00:00Z"
+    }
+  ],
+  "oracle": {
+    "trace_count": 2,
+    "distinct_root_iris": [
+      "urn:openfdd:fixture:s02:north:ahu-1",
+      "urn:openfdd:fixture:s02:south:ahu-1"
+    ]
+  }
+}

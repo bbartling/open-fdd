@@ -288,8 +288,13 @@ class TopologyGraph:
     def _filter_iris_by_site(self, iris: list[str], site_id: str | None) -> list[str]:
         if not site_id:
             return list(iris)
-        wanted = site_id.lower()
-        return [iri for iri in iris if wanted in self._site_tokens(self.nodes[iri])]
+        from open_fdd.rca.topology_sql import node_belongs_to_site
+
+        return [
+            iri
+            for iri in iris
+            if iri in self.nodes and node_belongs_to_site(self.nodes[iri], site_id, graph=self)
+        ]
 
     def iris_matching_alias(
         self,

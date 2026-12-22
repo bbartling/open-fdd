@@ -1,0 +1,30 @@
+{
+  "fixture_pack_version": "5.2.0-pilot.1",
+  "scenarios": [
+    {
+      "id": "S00",
+      "title": "Chiller plant feeds AHU feeds VAVs feeds zones",
+      "path": "S00_plant_ahu_vav_zone",
+      "expects_common_cause_root": "ahu-1",
+      "expects_unknown_upstream": false
+    },
+    {
+      "id": "S01",
+      "title": "Disconnected zone cannot join an unrelated AHU chain",
+      "path": "S01_disconnected_zone",
+      "expects_unknown_upstream": true
+    },
+    {
+      "id": "S02",
+      "title": "Multi-site topology and evidence stay isolated",
+      "path": "S02_multi_site_isolation",
+      "expects_isolated_roots": 2
+    },
+    {
+      "id": "S03",
+      "title": "Upstream chiller fault precedes AHU and zone symptoms",
+      "path": "S03_chiller_precedence",
+      "expects_top_root": "chiller-1"
+    }
+  ]
+}

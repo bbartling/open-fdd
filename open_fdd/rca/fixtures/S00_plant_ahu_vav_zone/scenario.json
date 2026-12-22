@@ -1,0 +1,33 @@
+{
+  "scenario_id": "S00",
+  "site_id": "site-synthetic-campus-a",
+  "topology_ttl": "topology.ttl",
+  "description": "Synthetic ASHRAE 223P plant feeds AHU feeds VAVs feeds zones; RDF is authoritative.",
+  "faults": [
+    {
+      "equipment_id": "ahu-1",
+      "rule_id": "SAT-HIGH",
+      "start": "2026-11-24T10:00:00Z",
+      "end": "2026-11-24T12:00:00Z",
+      "p_real": 0.92
+    },
+    {
+      "equipment_id": "zone-1",
+      "rule_id": "ZNT-HIGH",
+      "start": "2026-11-24T10:15:00Z",
+      "end": "2026-11-24T12:00:00Z"
+    },
+    {
+      "equipment_id": "zone-2",
+      "rule_id": "ZNT-HIGH",
+      "start": "2026-11-24T10:20:00Z",
+      "end": "2026-11-24T12:00:00Z"
+    }
+  ],
+  "oracle": {
+    "common_cause_root_equipment": "ahu-1",
+    "common_cause_root_rule": "SAT-HIGH",
+    "downstream_symptom_count": 2,
+    "min_fault_links": 2
+  }
+}

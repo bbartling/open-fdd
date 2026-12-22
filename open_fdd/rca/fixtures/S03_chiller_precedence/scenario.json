@@ -1,0 +1,32 @@
+{
+  "scenario_id": "S03",
+  "site_id": "site-synthetic-campus-b",
+  "topology_ttl": "topology.ttl",
+  "description": "Upstream plant fault that precedes AHU and zone symptoms ranks above concurrent AHU fault.",
+  "faults": [
+    {
+      "equipment_id": "chiller-1",
+      "rule_id": "CHWST-HIGH",
+      "start": "2026-11-24T09:30:00Z",
+      "end": "2026-11-24T12:00:00Z",
+      "p_real": 0.85
+    },
+    {
+      "equipment_id": "ahu-1",
+      "rule_id": "SAT-HIGH",
+      "start": "2026-11-24T11:00:00Z",
+      "end": "2026-11-24T12:00:00Z",
+      "p_real": 0.85
+    },
+    {
+      "equipment_id": "zone-1",
+      "rule_id": "ZNT-HIGH",
+      "start": "2026-11-24T10:00:00Z",
+      "end": "2026-11-24T12:00:00Z"
+    }
+  ],
+  "oracle": {
+    "top_candidate_equipment": "chiller-1",
+    "top_precedence": "before_symptom"
+  }
+}

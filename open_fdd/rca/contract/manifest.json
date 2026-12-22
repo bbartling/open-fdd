@@ -1,0 +1,33 @@
+{
+  "contract_version": "5.2.0-gate0.2",
+  "gate0_issue": 2118,
+  "deliverable_issue": 2032,
+  "gate0_schema": {
+    "module": "open_fdd.rdf_bindings.contract",
+    "file": "gate0_schema.json",
+    "portable_ddl": "rdf_tables_portable.sql"
+  },
+  "aligned_prs": [2138, 2141, 2142],
+  "tables_extension": {
+    "fdd.rca_fault_link": {
+      "description": "Additive graph RCA links from ranked upstream root causes to downstream symptom faults. Never replaces or hides fdd.rule_result rows.",
+      "primary_key": ["site_id", "link_id"],
+      "ddl_file": "rca_fault_link.ddl.sql"
+    }
+  },
+  "report": {
+    "schema_file": "rca_report.schema.json",
+    "report_version": 1,
+    "units": "SI"
+  },
+  "track_b_principles": {
+    "authoritative_topology": "ASHRAE 223P with Brick bridge predicates; packaged as Turtle, materialized to fdd.rdf_* at sync time.",
+    "fault_preservation": "fdd.rca_fault_link is additive only; fdd.rule_result rows and fault episodes are never dropped or rewritten.",
+    "identity": "Gate 0 equipment is keyed by (site_id, equipment_uri); identical URIs across sites are distinct partitions.",
+    "no_json_building_model": "Pilot scenarios ship topology.ttl plus synthetic fault timelines only (scenario.json has no parallel JSON graph).",
+    "site_partition": "Build one TopologyGraph per site_id from Gate 0 tables; reject unscoped loads when the same equipment_uri appears under multiple site_id values.",
+    "medium_normalization": "Use open_fdd.rdf_bindings.topology.normalize_topology_medium; PK uses 'unspecified' instead of SQL NULL.",
+    "subject_id": "fdd.rdf_point_bindings and fdd.rdf_validation_status include subject_id (equipment-level assessments use empty string sentinel per Gate 0).",
+    "unit_evidence_valid": "Consumer paths must honor fdd.rdf_point_bindings.unit_evidence_valid; FALSE rows are not trusted SI unit evidence (upgraded sites re-ingest per Gate 0 contract README)."
+  }
+}
