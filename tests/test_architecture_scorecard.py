@@ -573,31 +573,54 @@ def test_fc1_displayed_pandas_snippet_executes_and_matches_canonical():
     assert sql_fc1_fan_speed_satisfied(speed_percent=87.0, eps_vfd_percent=13.0)
 
 
-@pytest.mark.parametrize("eps_vfd_pct", list(range(51)))
-def test_fc1_displayed_snippet_matches_sql_speed_gate_all_slider_values(eps_vfd_pct: int):
+def test_fc1_displayed_snippet_matches_sql_all_slider_and_speed_percents():
     pytest.importorskip("pandas")
     import pandas as pd
     from open_fdd.architecture.education_fc1 import (
         evaluate_fc1_displayed_fault,
+        fc1_fan_hi_fraction,
         fc1_notebook_tuning_fractions,
+        fc1_pandas_params_from_catalog,
         sql_fc1_fan_speed_satisfied,
     )
     from open_fdd.notebook.render import parameters
+    from open_fdd.rules.cookbook_catalog import fc1
 
     catalog = {k: v["default"] for k, v in parameters("FC1").items()}
-    tuning = {**catalog, "eps_vfd_spd": float(eps_vfd_pct)}
-    err, fan_hi = fc1_notebook_tuning_fractions(tuning)
-    assert fan_hi == pytest.approx(1.0 - eps_vfd_pct / 100.0, abs=1e-9)
 
     def stable(_d: pd.DataFrame) -> pd.Series:
         return pd.Series(True, index=_d.index)
 
-    for speed in (50.0, 87.0, 99.0):
-        fault = evaluate_fc1_displayed_fault(
-            _fc1_prepared_frame(speed), err=err, fan_hi=fan_hi, mode_stable=stable
-        ).iloc[0]
-        sql_gate = sql_fc1_fan_speed_satisfied(speed_percent=speed, eps_vfd_percent=float(eps_vfd_pct))
-        assert bool(fault) == sql_gate
+    for eps_vfd_pct in range(51):
+        tuning = {**catalog, "eps_vfd_spd": float(eps_vfd_pct)}
+        err, fan_hi = fc1_notebook_tuning_fractions(tuning)
+        assert fan_hi == fc1_fan_hi_fraction(tuning)
+        assert fan_hi == (100.0 - eps_vfd_pct) / 100.0
+        p = fc1_pandas_params_from_catalog(tuning)
+        assert p["fan_hi"] == fan_hi
+        threshold = 100 - eps_vfd_pct
+        for neighbor in (threshold - 1, threshold, threshold + 1):
+            if neighbor < 0 or neighbor > 100:
+                continue
+            shown = bool(
+                evaluate_fc1_displayed_fault(
+                    _fc1_prepared_frame(float(neighbor)), err=err, fan_hi=fan_hi, mode_stable=stable
+                ).iloc[0]
+            )
+            sql_gate = sql_fc1_fan_speed_satisfied(
+                speed_percent=float(neighbor), eps_vfd_percent=float(eps_vfd_pct)
+            )
+            canon = bool(fc1(_fc1_prepared_frame(float(neighbor)), p, 300.0).iloc[0])
+            assert shown == sql_gate == canon
+
+        for speed in range(101):
+            shown = bool(
+                evaluate_fc1_displayed_fault(
+                    _fc1_prepared_frame(float(speed)), err=err, fan_hi=fan_hi, mode_stable=stable
+                ).iloc[0]
+            )
+            sql_gate = sql_fc1_fan_speed_satisfied(speed_percent=float(speed), eps_vfd_percent=float(eps_vfd_pct))
+            assert shown == sql_gate
 
 
 def test_fc1_eps_vfd_one_percent_boundary():
@@ -605,7 +628,7 @@ def test_fc1_eps_vfd_one_percent_boundary():
     from open_fdd.architecture.education_fc1 import evaluate_fc1_displayed_fault, fc1_notebook_tuning_fractions
 
     err, fan_hi = fc1_notebook_tuning_fractions({"eps_dsp": 29.8608, "eps_vfd_spd": 1.0})
-    assert fan_hi == pytest.approx(0.99)
+    assert fan_hi == 0.99
 
     def stable(_d):
         import pandas as pd

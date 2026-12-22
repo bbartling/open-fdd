@@ -9,9 +9,14 @@ from open_fdd.notebook.render import _fmt_algo, _placeholder_values
 from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, fan_on_mask, norm_cmd
 
 
+def fc1_fan_hi_fraction(tuning: dict) -> float:
+    """Match SQL ``fan_for_hi >= 100.0 - EPS_VFD_SPD`` without ``1.0 - eps/100`` float noise."""
+    return (100.0 - float(tuning.get("eps_vfd_spd", 13.0))) / 100.0
+
+
 def vfd_err_fraction(tuning: dict) -> float:
-    """``parameters('FC1')['eps_vfd_spd']`` is PERCENT on the catalog wire (0–50)."""
-    return float(tuning.get("eps_vfd_spd", 13.0)) / 100.0
+    """Fraction twin of catalog ``eps_vfd_spd`` percent (0–50)."""
+    return max(0.0, 1.0 - fc1_fan_hi_fraction(tuning))
 
 
 def sql_fc1_fan_speed_satisfied(*, speed_percent: float, eps_vfd_percent: float) -> bool:
@@ -21,12 +26,14 @@ def sql_fc1_fan_speed_satisfied(*, speed_percent: float, eps_vfd_percent: float)
 
 def fc1_notebook_tuning_fractions(tuning: dict) -> tuple[float, float]:
     err = float(tuning["eps_dsp"])
-    return err, 1.0 - vfd_err_fraction(tuning)
+    return err, fc1_fan_hi_fraction(tuning)
 
 
 def fc1_pandas_params_from_catalog(tuning: dict) -> dict:
     """Parameter dict for :func:`open_fdd.rules.cookbook_catalog.fc1` (percent → fraction)."""
     p = dict(tuning)
+    fan_hi = fc1_fan_hi_fraction(tuning)
+    p["fan_hi"] = fan_hi
     p["eps_vfd_spd"] = vfd_err_fraction(tuning)
     return p
 
