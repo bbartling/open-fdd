@@ -64,3 +64,4 @@ def test_bindings_parity_cli_inventory(capsys):
     doc = json.loads(proc.stdout)
     assert doc["ok"] is True
     assert doc["case_count"] == len(CASE_IDS)
+

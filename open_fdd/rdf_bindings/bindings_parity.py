@@ -604,3 +604,4 @@ def inventory_json() -> str:
         "expected": {cid: expected_for_case(cid).__dict__ for cid in CASE_IDS},
     }
     return json.dumps(doc, indent=2, sort_keys=True)
+
