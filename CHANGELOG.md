@@ -6,6 +6,15 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 ## 5.1.3 - 2026-12-22 (app) / open-fdd 4.6.2 (PyPI)
 
 Release line on `release/5.1.3` through `61dc02cf` ([#2128](https://github.com/bbartling/open-fdd/pull/2128) / [#2126](https://github.com/bbartling/open-fdd/issues/2126); merges [#2129](https://github.com/bbartling/open-fdd/pull/2129) through [#2150](https://github.com/bbartling/open-fdd/pull/2150)).
+
+### Version plan (app vs PyPI)
+
+| Line | 5.1.3 closeout ([#2128](https://github.com/bbartling/open-fdd/pull/2128)) |
+| --- | --- |
+| NF app | **`5.1.3`** in `VERSION` and `nf-app/package.json`; owner tag **`v5.1.3`** (nf-app release workflow). |
+| PyPI `open-fdd` | **`4.6.2`** unchanged in `pyproject.toml`; tag **`open-fdd-v4.6.2`** is already published. **No** new wheel version or PyPI publish in this PR. A separate ship needs an unused `project.version` and matching `open-fdd-v*` tag before stamp validation. |
+| Packaged SQL / Python data | Same bytes as `61dc02cf` on `release/5.1.3`; [#2128](https://github.com/bbartling/open-fdd/pull/2128) syncs notebook `.ipynb` stamps/outputs only. |
+
 Host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md);
 obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md](docs/migration/obsolete-deps-inventory-5.1.3.md). Ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
