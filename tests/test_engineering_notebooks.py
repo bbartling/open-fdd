@@ -248,14 +248,11 @@ def test_sv_rate_reader_matches_portable():
     from open_fdd.notebook.engineering_display import reader_fault_pandas
     from open_fdd.rules.sensor_rate_portable import _operating_status_energized_at, _sql_fault_hours
 
-    def reader_fault_hours(ser: pd.Series, gate: pd.Series, p: dict) -> float:
+    def reader_fault_hours(mapped: pd.DataFrame, p: dict) -> float:
         code = reader_fault_pandas("SV-RATE")
         ns: dict = {
             "pd": pd,
-            "mapped": pd.DataFrame(
-                {"discharge_air_temperature": ser, "operating_status": 1.0},
-                index=ser.index,
-            ),
+            "mapped": mapped,
             "p": p,
             "poll": 300.0,
             "_operating_status_energized_at": _operating_status_energized_at,
@@ -267,18 +264,20 @@ def test_sv_rate_reader_matches_portable():
     base_p = {
         "rate_per_h": 3.333333,
         "max_gap_hours": 1.0,
-        "confirm_seconds": 900.0,
+        "confirm_min": 15.0,
         "require_run_proof": 1.0,
     }
+    confirm_s = float(base_p["confirm_min"]) * 60.0
     idx4 = pd.date_range("2024-01-01", periods=4, freq="5min", tz="UTC")
     ser4 = pd.Series([0.0, 5.0, 10.0, 15.0], index=idx4)
     gate4 = _operating_status_energized_at(ser4.index, pd.DataFrame({"operating_status": 1.0}, index=idx4), base_p, max_gap_hours=1.0)
     fh4, cov4 = _sql_fault_hours(
-        ser4, gate=gate4, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=900.0
+        ser4, gate=gate4, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=confirm_s
     )
     assert fh4 == 0.0
     assert abs(cov4 - 0.25) < 1e-9
-    assert abs(reader_fault_hours(ser4, gate4, base_p) - fh4) < 1e-9
+    mapped4 = pd.DataFrame({"discharge_air_temperature": ser4, "operating_status": 1.0}, index=idx4)
+    assert abs(reader_fault_hours(mapped4, base_p) - fh4) < 1e-9
 
     idx5 = pd.date_range("2024-01-01", periods=5, freq="5min", tz="UTC")
     ser5 = pd.Series([0.0, 5.0, 10.0, 15.0, 20.0], index=idx5)
@@ -286,10 +285,11 @@ def test_sv_rate_reader_matches_portable():
         ser5.index, pd.DataFrame({"operating_status": 1.0}, index=idx5), base_p, max_gap_hours=1.0
     )
     fh5, _ = _sql_fault_hours(
-        ser5, gate=gate5, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=900.0
+        ser5, gate=gate5, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=confirm_s
     )
     assert fh5 > 0.0
-    assert abs(reader_fault_hours(ser5, gate5, base_p) - fh5) < 1e-9
+    mapped5 = pd.DataFrame({"discharge_air_temperature": ser5, "operating_status": 1.0}, index=idx5)
+    assert abs(reader_fault_hours(mapped5, base_p) - fh5) < 1e-9
 
     idx_gap = pd.DatetimeIndex(
         [
@@ -302,7 +302,7 @@ def test_sv_rate_reader_matches_portable():
     ser_gap = pd.Series([0.0, 50.0, 0.0, 50.0], index=idx_gap)
     gate_gap = pd.Series(True, index=idx_gap)
     fh_gap, _ = _sql_fault_hours(
-        ser_gap, gate=gate_gap, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=900.0
+        ser_gap, gate=gate_gap, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=confirm_s
     )
     assert fh_gap == 0.0
     gate_series = _operating_status_energized_at(
@@ -311,11 +311,46 @@ def test_sv_rate_reader_matches_portable():
         base_p,
         max_gap_hours=1.0,
     )
-    assert abs(reader_fault_hours(ser_gap, gate_series, base_p) - fh_gap) < 1e-9
+    mapped_gap = pd.DataFrame({"operating_status": 1.0, "discharge_air_temperature": ser_gap}, index=idx_gap)
+    assert abs(reader_fault_hours(mapped_gap, base_p) - fh_gap) < 1e-9
+
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    for _ in range(80):
+        n = int(rng.integers(3, 12))
+        idx = pd.date_range("2024-06-01", periods=n, freq=pd.Timedelta(minutes=int(rng.integers(1, 15))), tz="UTC")
+        vals = rng.uniform(0, 30, size=n)
+        if rng.random() < 0.3 and n > 4:
+            gap_at = int(rng.integers(1, n - 1))
+            tail = idx[gap_at + 1 :] + pd.Timedelta(hours=float(rng.uniform(1.2, 3.0)))
+            idx = idx[: gap_at + 1].append(tail)
+        ser = pd.Series(vals, index=idx)
+        on = rng.random(len(ser)) > 0.2
+        p = {
+            "rate_per_h": float(rng.uniform(1.0, 8.0)),
+            "max_gap_hours": float(rng.uniform(0.5, 2.0)),
+            "confirm_min": float(rng.integers(5, 25)),
+            "require_run_proof": 1.0,
+        }
+        mapped = pd.DataFrame(
+            {"discharge_air_temperature": ser, "operating_status": on.astype(float)},
+            index=ser.index,
+        )
+        gate = _operating_status_energized_at(ser.index, mapped, p, max_gap_hours=p["max_gap_hours"])
+        fh, _ = _sql_fault_hours(
+            ser,
+            gate=gate,
+            rate_per_h=p["rate_per_h"],
+            max_gap_hours=p["max_gap_hours"],
+            confirm_seconds=p["confirm_min"] * 60.0,
+        )
+        assert abs(reader_fault_hours(mapped, p) - fh) < 1e-9
 
     block = reader_fault_pandas("SV-RATE")
-    assert "prev_over" in block
-    assert "rate_k_per_h" in block
+    assert "over.shift" in block
+    assert "confirm_min" in block
+    assert "confirm_seconds" not in block
     assert "_sql_fault_hours" not in block
     assert "_shown_fault_p" not in block
 
@@ -328,7 +363,8 @@ def test_reader_sql_no_repeated_fillers():
         sql = ed.reader_fault_sql(rid)
         assert_reader_sql_no_fillers(sql, rid)
         if rid == "SV-RATE":
-            assert "delta" in sql.lower() or "dt_hours" in sql
+            assert "flagged AS" in sql and "signals AS" in sql
+            assert "delta" in sql.lower() and "dt_hours" in sql.lower()
             assert sql.count("-- SI thresholds from tuning catalog") == 0
     for name in _data.analytics_names():
         assert_reader_sql_no_fillers(ed.reader_analytics_sql(name), name)

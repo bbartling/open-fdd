@@ -75,24 +75,24 @@ def _outer_equipment_select(expanded: str) -> str | None:
 
 def reader_sv_rate_sql() -> str:
     return (
-        "-- SV-RATE: two consecutive |delta|/dt_hours > threshold; confirm when energized at interval end.\n"
-        "-- Prepared `valid` samples with previous_value; SI dt_hours and absolute delta per gap.\n"
+        "-- SV-RATE: two consecutive |delta|/dt > threshold; confirm_seconds; energized sample.\n"
         "WITH rates AS (\n"
-        "  SELECT equipment_id, series_id, epoch_seconds, energized,\n"
-        "    (epoch_seconds - previous_epoch) / 3600.0 AS dt_hours,\n"
-        "    ABS(value - previous_value) AS delta\n"
-        "  FROM valid\n"
+        "  SELECT *, (epoch_seconds - previous_epoch) / 3600.0 AS dt_hours,\n"
+        "    ABS(value - previous_value) AS delta FROM valid\n"
         "),\n"
         "flagged AS (\n"
-        "  SELECT rates.*,\n"
-        "    CAST(CASE WHEN dt_hours > 0 AND delta / dt_hours > 3.333333 THEN 1 ELSE 0 END AS INT) AS over_rate\n"
+        "  SELECT rates.*, CAST(CASE\n"
+        "    WHEN previous_epoch IS NULL OR epoch_seconds - previous_epoch > 1.0 * 3600.0\n"
+        "      OR dt_hours IS NULL OR dt_hours <= 0.0 THEN 0\n"
+        "    WHEN delta / dt_hours > 3.333333 THEN 1 ELSE 0 END AS INT) AS over_rate\n"
         "  FROM rates\n"
-        ")\n"
-        "SELECT flagged.*,\n"
-        "  CAST(CASE WHEN over_rate = 1\n"
+        "),\n"
+        "signals AS (\n"
+        "  SELECT flagged.*, CAST(CASE WHEN over_rate = 1\n"
         "    AND COALESCE(LAG(over_rate) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds), 0) = 1\n"
-        "    AND energized = 1 THEN 1 ELSE 0 END AS INT) AS raw_fault\n"
-        "FROM flagged\n"
+        "    AND energized = 1 THEN 1 ELSE 0 END AS INT) AS raw_fault FROM flagged\n"
+        ")\n"
+        "SELECT epoch_seconds, dt_hours, delta, over_rate, raw_fault FROM signals\n"
     )
 
 
