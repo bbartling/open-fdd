@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -141,7 +142,12 @@ def _release_git_ref() -> str:
 
 
 def _release_ref_label(git_ref: str) -> str:
-    return _REF_LABELS.get(git_ref, git_ref)
+    if git_ref in _REF_LABELS:
+        return _REF_LABELS[git_ref]
+    # PR CI sets OPENFDD_MANIFEST_BASE_REF to the merge-base / PR base commit SHA.
+    if re.fullmatch(r"[0-9a-f]{40}", git_ref.lower()):
+        return RELEASE_REF_LABEL
+    return git_ref
 
 
 def _rule_last_change_sha(rule: str) -> str:
