@@ -134,8 +134,14 @@ def _sv_rate_pandas_lane(res, equip, series_id: str) -> pd.Series | None:
     confirm_s = float(p.get("confirm_min", 10.0)) * 60.0
     gate = _operating_status_energized_at(ser.index, frame, p, max_gap_hours=max_gap)
     rate_thr = _rate_threshold_for_role(role, p)
+    _lo, hi = _observed_epoch_window(res.data.conn, equip)
     return sv_rate_timeline_confirmed(
-        ser, gate=gate, rate_per_h=rate_thr, max_gap_hours=max_gap, confirm_seconds=confirm_s
+        ser,
+        gate=gate,
+        rate_per_h=rate_thr,
+        max_gap_hours=max_gap,
+        confirm_seconds=confirm_s,
+        equipment_observed_end_epoch=hi,
     )
 
 
@@ -223,9 +229,14 @@ def _pandas_sweep_timeline_df(res, equip) -> pd.DataFrame | None:
         max_gap = float(p.get("max_gap_hours", p.get("MAX_GAP_HOURS", 1.0)))
         confirm_s = float(p.get("confirm_min", 10.0)) * 60.0
         gate = _operating_status_energized_at(ser.index, frame, p, max_gap_hours=max_gap)
+        _lo, hi = _observed_epoch_window(res.data.conn, equip)
         return sv_rate_timeline_frame(
-            ser, gate=gate, rate_per_h=_rate_threshold_for_role(role, p),
-            max_gap_hours=max_gap, confirm_seconds=confirm_s,
+            ser,
+            gate=gate,
+            rate_per_h=_rate_threshold_for_role(role, p),
+            max_gap_hours=max_gap,
+            confirm_seconds=confirm_s,
+            equipment_observed_end_epoch=hi,
         )
     if res.rule_id == "SV-STALE":
         from open_fdd.rules.cookbook_catalog import STALE_SENSOR_ROLES, _f

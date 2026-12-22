@@ -271,8 +271,14 @@ def test_sv_rate_reader_matches_portable():
     idx4 = pd.date_range("2024-01-01", periods=4, freq="5min", tz="UTC")
     ser4 = pd.Series([0.0, 5.0, 10.0, 15.0], index=idx4)
     gate4 = _operating_status_energized_at(ser4.index, pd.DataFrame({"operating_status": 1.0}, index=idx4), base_p, max_gap_hours=1.0)
+    end4 = float(idx4.max().timestamp())
     fh4, cov4 = _sql_fault_hours(
-        ser4, gate=gate4, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=confirm_s
+        ser4,
+        gate=gate4,
+        rate_per_h=3.333333,
+        max_gap_hours=1.0,
+        confirm_seconds=confirm_s,
+        equipment_observed_end_epoch=end4,
     )
     assert fh4 == 0.0
     assert abs(cov4 - 0.25) < 1e-9
@@ -281,14 +287,22 @@ def test_sv_rate_reader_matches_portable():
 
     idx5 = pd.date_range("2024-01-01", periods=5, freq="5min", tz="UTC")
     ser5 = pd.Series([0.0, 5.0, 10.0, 15.0, 20.0], index=idx5)
-    gate5 = _operating_status_energized_at(
-        ser5.index, pd.DataFrame({"operating_status": 1.0}, index=idx5), base_p, max_gap_hours=1.0
+    idx5_ext = idx5.append(pd.DatetimeIndex([idx5[-1] + pd.Timedelta(minutes=10)]))
+    mapped5 = pd.DataFrame(
+        {"discharge_air_temperature": ser5.reindex(idx5_ext), "operating_status": 1.0},
+        index=idx5_ext,
     )
+    gate5 = _operating_status_energized_at(ser5.index, mapped5, base_p, max_gap_hours=1.0)
+    equip_end5 = float(mapped5.index.max().timestamp())
     fh5, _ = _sql_fault_hours(
-        ser5, gate=gate5, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=confirm_s
+        ser5,
+        gate=gate5,
+        rate_per_h=3.333333,
+        max_gap_hours=1.0,
+        confirm_seconds=confirm_s,
+        equipment_observed_end_epoch=equip_end5,
     )
     assert fh5 > 0.0
-    mapped5 = pd.DataFrame({"discharge_air_temperature": ser5, "operating_status": 1.0}, index=idx5)
     assert abs(reader_fault_hours(mapped5, base_p) - fh5) < 1e-9
 
     idx_gap = pd.DatetimeIndex(
@@ -338,17 +352,19 @@ def test_sv_rate_reader_matches_portable():
             index=ser.index,
         )
         gate = _operating_status_energized_at(ser.index, mapped, p, max_gap_hours=p["max_gap_hours"])
+        equip_end = float(mapped.index.max().timestamp())
         fh, _ = _sql_fault_hours(
             ser,
             gate=gate,
             rate_per_h=p["rate_per_h"],
             max_gap_hours=p["max_gap_hours"],
             confirm_seconds=p["confirm_min"] * 60.0,
+            equipment_observed_end_epoch=equip_end,
         )
         assert abs(reader_fault_hours(mapped, p) - fh) < 1e-9
 
     block = reader_fault_pandas("SV-RATE")
-    assert "over.shift" in block
+    assert "end = float(mapped.index.max().timestamp())" in block
     assert "confirm_min" in block
     assert "confirm_seconds" not in block
     assert "_sql_fault_hours" not in block
@@ -702,8 +718,13 @@ def test_confirmed_windows_irregular_gap():
     assert eps[1][1] - eps[1][0] == pd.Timedelta(seconds=300)
 
 
-def _synthetic_sv_rate_timelines(minute_offsets: list[int], values: list[float]):
-    """Build minimal inject-like data; return (sql_tl, pan_tl) for the lone DAT series."""
+def _synthetic_sv_rate_oracle(
+    sensor_minutes: list[int],
+    sensor_values: list[float],
+    *,
+    history_minutes: list[int] | None = None,
+):
+    """Minimal DuckDB pack load; return SQL timeline, summary row, pandas timeline and minutes."""
     from datetime import datetime, timedelta, timezone
 
     import pandas as pd
@@ -716,21 +737,27 @@ def _synthetic_sv_rate_timelines(minute_offsets: list[int], values: list[float])
         _operating_status_energized_at,
         _rate_threshold_for_role,
         _series_from_sensor_history,
+        _sql_fault_hours,
         sv_rate_timeline_frame,
     )
 
+    hist_mins = sorted(set(history_minutes or sensor_minutes))
+    val_by_min = dict(zip(sensor_minutes, sensor_values, strict=True))
     ds = generate(seed=1, equips=1, days=1, profile="basic")
     equip = ds.equipment[0]["equipment_id"]
     sid = f"series-{equip}-discharge_air_temperature"
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     tmpl = ds.history[0].copy()
     hist = []
-    for m, v in zip(minute_offsets, values):
+    for m in hist_mins:
         row = dict(tmpl)
         row["equipment_id"] = equip
         row["ts"] = int((base + timedelta(minutes=m)).timestamp() * 1000)
         row["operating_status"] = 1.0
-        row["discharge_air_temperature"] = float(v)
+        if m in val_by_min:
+            row["discharge_air_temperature"] = float(val_by_min[m])
+        else:
+            row["discharge_air_temperature"] = None
         hist.append(row)
     ds.history = hist
     ds.series = [
@@ -747,30 +774,47 @@ def _synthetic_sv_rate_timelines(minute_offsets: list[int], values: list[float])
     tuning: dict = {}
     ad = DuckDBAdapter()
     ad.load(ds)
-    raw = pd.DataFrame(ad.sql(render_sql("SV-RATE", tuning, "timeline_sql")))
+    raw_tl = pd.DataFrame(ad.sql(render_sql("SV-RATE", tuning, "timeline_sql")))
+    raw_sum = pd.DataFrame(ad.sql(render_sql("SV-RATE", tuning, "sql")))
     ad.close()
-    sql_tl = fig._winning_series_timeline_df(raw[raw["equipment_id"] == equip])
+    sql_tl = fig._winning_series_timeline_df(raw_tl[raw_tl["equipment_id"] == equip])
+    sql_row = raw_sum[raw_sum["series_id"] == sid].iloc[0]
 
     sh_rows = [r for r in ds.sensor_history if r["series_id"] == sid]
     ser = _series_from_sensor_history(sh_rows)
-    op = pd.Series(
-        [r.get("operating_status") for r in hist],
-        index=ser.index,
-        dtype="float64",
+    idx = pd.DatetimeIndex(
+        [base + timedelta(minutes=m) for m in hist_mins],
+        tz=timezone.utc,
     )
-    frame = pd.DataFrame({"operating_status": op}, index=ser.index)
+    op = pd.Series(1.0, index=idx)
+    frame = pd.DataFrame({"operating_status": op}, index=idx)
+    equip_end = float(idx.max().timestamp())
     p = {**tuning, "rate_per_h": 3.333333, "max_gap_hours": 1.0, "confirm_min": 10.0}
     max_gap = float(p["max_gap_hours"])
     confirm_s = float(p["confirm_min"]) * 60.0
     gate = _operating_status_energized_at(ser.index, frame, p, max_gap_hours=max_gap)
+    rate_thr = _rate_threshold_for_role("discharge_air_temperature", p)
     pan_tl = sv_rate_timeline_frame(
         ser,
         gate=gate,
-        rate_per_h=_rate_threshold_for_role("discharge_air_temperature", p),
+        rate_per_h=rate_thr,
         max_gap_hours=max_gap,
         confirm_seconds=confirm_s,
+        equipment_observed_end_epoch=equip_end,
     )
-    return sql_tl, pan_tl
+    pan_fh, pan_ch = _sql_fault_hours(
+        ser,
+        gate=gate,
+        rate_per_h=rate_thr,
+        max_gap_hours=max_gap,
+        confirm_seconds=confirm_s,
+        equipment_observed_end_epoch=equip_end,
+    )
+    return sql_tl, sql_row, pan_tl, pan_fh, pan_ch
+
+
+def _minutes(hours_float: float) -> float:
+    return hours_float * 60.0
 
 
 def test_sv_rate_timeline_windows_match_rendered_sql():
@@ -793,7 +837,7 @@ def test_sv_rate_timeline_windows_match_rendered_sql():
         ([0, 5, 10, 15], []),
     ]
     for minutes, want_eps in cases:
-        sql_tl, pan_tl = _synthetic_sv_rate_timelines(minutes, vals)
+        sql_tl, _sql_row, pan_tl, *_rest = _synthetic_sv_rate_oracle(minutes, vals)
         sql_eps = episodes_from_timeline(sql_tl)
         pan_eps = episodes_from_timeline(pan_tl)
         assert sql_eps == want_eps
@@ -807,6 +851,70 @@ def test_sv_rate_timeline_windows_match_rendered_sql():
             assert sql_row.ts_epoch == pytest.approx(pan_row.ts_epoch)
             assert int(sql_row.confirmed) == int(pan_row.confirmed)
             assert sql_row.held_seconds == pytest.approx(pan_row.held_seconds)
+
+
+def test_sv_rate_summary_minutes_match_rendered_sql():
+    """Aggregate fault/covered minutes must match timeline rows and DuckDB summary SQL."""
+    import pandas as pd
+
+    from open_fdd.notebook.figures import episodes_from_timeline
+
+    vals = [10.0, 25.0, 10.0, 25.0]
+    cases: list[dict] = [
+        {
+            "sensor_minutes": [0, 5, 10, 15],
+            "history_minutes": None,
+            "want_eps": [],
+            "want_fault_min": 0.0,
+            "want_covered_min": 15.0,
+        },
+        {
+            "sensor_minutes": [0, 5, 10],
+            "history_minutes": [0, 5, 10, 25],
+            "want_eps": [
+                (
+                    pd.Timestamp("2026-01-01 00:10:00+00:00"),
+                    pd.Timestamp("2026-01-01 00:25:00+00:00"),
+                )
+            ],
+            "want_fault_min": 15.0,
+            "want_covered_min": 25.0,
+        },
+        {
+            "sensor_minutes": [0, 5, 10, 25],
+            "history_minutes": None,
+            "want_eps": [
+                (
+                    pd.Timestamp("2026-01-01 00:10:00+00:00"),
+                    pd.Timestamp("2026-01-01 00:25:00+00:00"),
+                )
+            ],
+            "want_fault_min": 15.0,
+            "want_covered_min": 25.0,
+        },
+        {
+            "sensor_minutes": [0, 10],
+            "history_minutes": [0, 10, 80],
+            "want_eps": [],
+            "want_fault_min": 0.0,
+            "want_covered_min": 10.0,
+        },
+    ]
+    for case in cases:
+        kw = {}
+        if case["history_minutes"] is not None:
+            kw["history_minutes"] = case["history_minutes"]
+        sql_tl, sql_row, pan_tl, pan_fh, pan_ch = _synthetic_sv_rate_oracle(
+            case["sensor_minutes"], vals[: len(case["sensor_minutes"])], **kw
+        )
+        sql_eps = episodes_from_timeline(sql_tl)
+        pan_eps = episodes_from_timeline(pan_tl)
+        assert pan_eps == case["want_eps"]
+        assert sql_eps == case["want_eps"]
+        assert _minutes(pan_fh) == pytest.approx(case["want_fault_min"], abs=1e-6)
+        assert _minutes(pan_ch) == pytest.approx(case["want_covered_min"], abs=1e-6)
+        assert _minutes(float(sql_row["fault_hours"])) == pytest.approx(case["want_fault_min"], abs=1e-6)
+        assert _minutes(float(sql_row["covered_hours"])) == pytest.approx(case["want_covered_min"], abs=1e-6)
 
 
 def test_fcu_aggregate_only_plot_labels_sql_lane():
