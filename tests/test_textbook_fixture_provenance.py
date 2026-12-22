@@ -147,6 +147,39 @@ def test_pinned_fault_tokens_match_release_sha_expansion(rule: str):
     ), f"{rule}: pinned fixture must match git expansion at {sha[:8]}"
 
 
+def test_fixture_metadata_independent_of_manifest_env(monkeypatch):
+    """``OPENFDD_MANIFEST_BASE_REF`` (PR base / push BEFORE) must not move textbook fixture metadata."""
+    import gen_textbook_pilot_fixtures as gen
+
+    expected = _fixture_doc()
+    refs = [
+        expected["release_sha"],
+        "9f2a5ee598c66ea735595bf7ec130071890a8b58",
+        "368b7f29898a4b4802e2bd89ca845582caf59f25",
+    ]
+    meta_keys = ("release_ref", "release_sha", "fault_provenance_sha")
+    for ref in refs:
+        monkeypatch.setenv("OPENFDD_MANIFEST_BASE_REF", ref)
+        gen.clear_release_ref_cache()
+        built = gen.build_doc()
+        for key in meta_keys:
+            assert built.get(key) == expected.get(key), f"{key} drifted under MANIFEST_BASE={ref[:8]}"
+    monkeypatch.delenv("OPENFDD_MANIFEST_BASE_REF", raising=False)
+    gen.clear_release_ref_cache()
+
+
+def test_fixture_check_detects_sql_token_payload_change():
+    import gen_textbook_pilot_fixtures as gen
+
+    have = _fixture_doc()
+    doc = gen.build_doc()
+    assert gen._fixture_payload(have) == gen._fixture_payload(doc)
+    rule = "econ1_stuck_closed.sql"
+    mutated = json.loads(json.dumps(have))
+    mutated["fault"][rule] = [*have["fault"][rule], "SELECT 1"]
+    assert gen._fixture_payload(have) != gen._fixture_payload(mutated)
+
+
 def test_fixture_generator_can_expand_all_pilots_at_release_sha():
     """Reproducibility hook: every pilot rule template exists at ``release_sha``."""
     doc = _fixture_doc()

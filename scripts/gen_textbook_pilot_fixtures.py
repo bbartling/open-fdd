@@ -7,8 +7,8 @@ sibling branches cherry-pick — do not fork).
   python3 scripts/gen_textbook_pilot_fixtures.py
   python3 scripts/gen_textbook_pilot_fixtures.py --check
 
-``release/5.1.3`` (or ``OPENFDD_MANIFEST_BASE_REF`` on PR CI) supplies the commit SHA and the three original
-fault pilots (unchanged expanded SQL). Sibling slices **#2116** / **#2112** load from committed snapshot JSON
+``release/5.1.3`` supplies the commit SHA and the three original fault pilots (unchanged expanded SQL).
+``OPENFDD_MANIFEST_BASE_REF`` is for authored-SQL manifest ratchet only — not this generator. Sibling slices **#2116** / **#2112** load from committed snapshot JSON
 (``tests/fixtures/textbook_pilot_slice_*.json``) — not worker branch tips. Rules on **#2115** render from the
 working tree. Analytics pilots render from the working tree.
 """
@@ -104,13 +104,33 @@ _release_sha_cache: str | None = None
 _release_git_ref_cache: str | None = None
 
 _RELEASE_REF_CANDIDATES = (
-    os.environ.get("OPENFDD_MANIFEST_BASE_REF", "").strip(),
     RELEASE_GIT_REF,
     "release/5.1.3",
+    "origin/release/5.1.3",
     "origin/release/5.1.2",
     "release/5.1.2",
     "HEAD",
 )
+
+
+def _release_ref_candidates() -> tuple[str, ...]:
+    """Stable release baseline; optional pinned ``release_sha`` from the committed fixture (shallow CI)."""
+    extra: list[str] = []
+    if OUT.is_file():
+        try:
+            sha = json.loads(OUT.read_text(encoding="utf-8")).get("release_sha", "").strip()
+            if sha:
+                extra.append(sha)
+        except (json.JSONDecodeError, OSError, TypeError):
+            pass
+    return _RELEASE_REF_CANDIDATES + tuple(extra)
+
+
+def clear_release_ref_cache() -> None:
+    """Tests: reset cached release ref after env or fixture changes."""
+    global _release_git_ref_cache, _release_sha_cache
+    _release_git_ref_cache = None
+    _release_sha_cache = None
 
 _REF_LABELS = {
     "origin/release/5.1.3": "release/5.1.3",
@@ -143,7 +163,9 @@ def _resolve_git_ref(candidates: tuple[str, ...], *, purpose: str) -> str:
 def _release_git_ref() -> str:
     global _release_git_ref_cache
     if _release_git_ref_cache is None:
-        _release_git_ref_cache = _resolve_git_ref(_RELEASE_REF_CANDIDATES, purpose="release baseline")
+        _release_git_ref_cache = _resolve_git_ref(
+            _release_ref_candidates(), purpose="release baseline"
+        )
     return _release_git_ref_cache
 
 
