@@ -366,6 +366,10 @@ def test_reader_sql_no_repeated_fillers():
             assert "flagged AS" in sql and "signals AS" in sql
             assert "delta" in sql.lower() and "dt_hours" in sql.lower()
             assert sql.count("-- SI thresholds from tuning catalog") == 0
+        if rid == "SV-STALE":
+            assert "WITH final AS" in sql
+            assert "FROM intervals" in sql
+            assert "named fragment inlined" not in sql
     for name in _data.analytics_names():
         assert_reader_sql_no_fillers(ed.reader_analytics_sql(name), name)
 

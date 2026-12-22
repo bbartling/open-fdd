@@ -73,6 +73,21 @@ def _outer_equipment_select(expanded: str) -> str | None:
     return tail
 
 
+def reader_sv_stale_sql() -> str:
+    return (
+        "-- SV-STALE: stale when no valid sample for longer than stale_after_hours (0.5 h → 1800 s on inject).\n"
+        "-- Prepared relation `intervals`: gaps between valid samples (epoch_seconds, dt_seconds per series).\n"
+        "WITH final AS (\n"
+        "  SELECT equipment_id, series_id, sensor_role, epoch_seconds AS segment_epoch, 0 AS confirmed,\n"
+        "    CASE WHEN dt_seconds > 1800.0 THEN 1800.0 ELSE dt_seconds END AS held_seconds FROM intervals\n"
+        "  UNION ALL\n"
+        "  SELECT equipment_id, series_id, sensor_role, epoch_seconds + 1800.0, 1,\n"
+        "    dt_seconds - 1800.0 FROM intervals WHERE dt_seconds > 1800.0\n"
+        ")\n"
+        "SELECT equipment_id, series_id, segment_epoch, confirmed, held_seconds FROM final\n"
+    )
+
+
 def reader_sv_rate_sql() -> str:
     return (
         "-- SV-RATE: two consecutive |delta|/dt > threshold; confirm_seconds; energized sample.\n"
@@ -322,6 +337,13 @@ FAULT_INPUT_DDL: dict[str, str] = {
   next_epoch BIGINT, previous_value DOUBLE, previous_epoch BIGINT,
   energized INTEGER, coverage_pct DOUBLE, spike_limit DOUBLE
 );""",
+    "SV-STALE": """CREATE TABLE intervals (
+  equipment_id VARCHAR, series_id VARCHAR, sensor_role VARCHAR,
+  epoch_seconds DOUBLE, dt_seconds DOUBLE
+);
+INSERT INTO intervals VALUES
+  ('eq1', 'series-eq1-zone_air_temperature', 'zone_air_temperature', 0.0, 1200.0),
+  ('eq1', 'series-eq1-zone_air_temperature', 'zone_air_temperature', 1200.0, 4200.0);""",
 }
 
 ECON_TIMED_DDL_ELIGIBLE = """CREATE TABLE timed (

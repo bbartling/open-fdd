@@ -102,6 +102,12 @@ def reader_fault_sql(rule_id: str, poll_seconds: float = 300.0) -> str:
         out = sanitize_shown_source(reader_sv_rate_sql().rstrip("\n") + "\n")
         assert_reader_sql_no_fillers(out, rule_id)
         return out
+    if rule_id == "SV-STALE":
+        from open_fdd.notebook.engineering_sql import reader_sv_stale_sql
+
+        out = sanitize_shown_source(reader_sv_stale_sql().rstrip("\n") + "\n")
+        assert_reader_sql_no_fillers(out, rule_id)
+        return out
     tpl = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
     tpl = re.sub(r"\{\{>\s*[^}]+\}\}", "-- named fragment inlined at compare time", tpl)
     tpl = _fill_fault_placeholders(rule_id, tpl, poll_seconds)
