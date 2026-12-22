@@ -421,9 +421,10 @@ _METRIC_HAND: dict[str, str] = {
         "zt = pd.to_numeric(mapped[zt_role], errors='coerce').dropna()\n"
         "held = zt.index.to_series().shift(-1).sub(zt.index.to_series()).dt.total_seconds()\n"
         "held = held.where((held > 0) & (held <= max_gap_s), 0.0).fillna(0.0)\n"
+        "covered = float(held.sum())\n"
         "band_fault = (zt < zone_t_lo) | (zt > zone_t_hi)\n"
         "seconds_per_hour = 3600.0\n"
-        "fault_hours = float(held.where(band_fault.fillna(False)).sum() / seconds_per_hour)\n"
+        "fault_hours = float(held.where(band_fault.fillna(False)).sum() / seconds_per_hour) if covered > 0 else None\n"
     ),
     "ZONE-COMFORT-PCT": (
         "max_gap_s = float(max_gap_s)\n"
