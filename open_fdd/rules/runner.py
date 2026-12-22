@@ -1001,8 +1001,12 @@ def run_cookbook_rule(
             result.notes = (f"NOT ASSESSED — {metrics['assessment']}: {metrics.get('proven_on_hours', 0) + metrics.get('proven_off_hours', 0):.1f} h "
                             f"of known run proof in a {metrics.get('window_hours', 0):.1f} h window (needs 90% of max(window, 24 h))")
         if rule.id == "SCHED-MOTOR-OFFHRS":
-            covered_h = result.metrics.get("active_hours")
-            if covered_h is not None and float(covered_h) <= 0.0:
+            # Use unrounded eligible holds: active_hours is rounded to 6 dp and sub-ms coverage must not flip to unassessed.
+            if pct_mask_val is not None:
+                covered_raw = hours_true(pct_mask_val.reindex(d.index).fillna(False).astype(bool), poll_seconds)
+            else:
+                covered_raw = 0.0
+            if covered_raw <= 0.0:
                 # #2124: valid inputs on isolated samples are not assessable without a positive forward hold.
                 result.status = "NOT_ASSESSED_NO_COVERED_TIME"
                 result.fault_hours = None

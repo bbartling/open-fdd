@@ -185,6 +185,22 @@ def test_expected_values(duck):
     assert float(duck["mixed_unknown_fraction_tail"]["covered_hours"]) == pytest.approx(125 / 60, abs=0.01)
 
 
+def test_one_millisecond_motor_off_hold_stays_pass_not_unassessed():
+    """active_hours rounds to 0.0 at 6 dp; unrounded covered time must still assess a 1 ms hold."""
+    rows = [
+        {"ts": T0, "occupancy_status": 0.0, "zone_satisfied_fraction": 80.0,
+         "supply_fan_operating_status": 0.0, "supply_fan_command": None},
+        {"ts": T0 + 1, "occupancy_status": 0.0, "zone_satisfied_fraction": 80.0,
+         "supply_fan_operating_status": 0.0, "supply_fan_command": None},
+    ]
+    case = {"equipment_id": "tiny_hold_motor_off", "rows": rows, "sat": 0.5}
+    res = _pandas(case)
+    assert res.status == "PASS"
+    assert res.fault_hours == 0.0
+    assert res.fault_pct == 0.0
+    assert float(res.metrics.get("active_hours") or 0.0) == 0.0
+
+
 def test_unassessed_sql_null_is_not_false_zero(duck):
     """#2124: NULL fault_hours when SUM(held_seconds)=0; measured motor_off zero stays numeric."""
     for name in UNASSESSED_SKIP:
