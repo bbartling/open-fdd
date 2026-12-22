@@ -456,6 +456,19 @@ def test_permanent_tables_in_sql_regression(tmp_path):
     assert "ghost" not in names
 
 
+def test_permanent_tables_ignores_create_table_inside_string_literal(tmp_path):
+    from open_fdd.architecture.ddl_inventory import permanent_tables_in_sql
+
+    sql = tmp_path / "literal.sql"
+    sql.write_text(
+        "SELECT '-- CREATE TABLE fdd.ghost (id INT);';\nCREATE TABLE fdd.real (id INT);\n",
+        encoding="utf-8",
+    )
+    names = permanent_tables_in_sql(sql)
+    assert "fdd.real" in names
+    assert "fdd.ghost" not in names
+
+
 def test_count_create_table_ignores_comments_in_rules(tmp_path):
     from open_fdd.architecture.ddl_inventory import count_create_table_in_tree
 
@@ -476,9 +489,8 @@ def test_mirror_pointer_resolves_to_canonical(tmp_path, monkeypatch):
     wheel = mirror / "openfdd-roles.json"
     wheel.write_text("../../roles/openfdd-roles.json\n", encoding="utf-8")
     assert inv.mirror_file_bytes(wheel, canonical_target=canonical) == inv.lf(canonical.read_bytes())
-    bad = mirror / "openfdd-roles-bad.json"
-    bad.write_text("../../wrong/roles/openfdd-roles.json\n", encoding="utf-8")
-    assert inv.mirror_file_bytes(bad, canonical_target=canonical) == inv.lf(bad.read_bytes())
+    wheel.write_text("../../wrong/roles/openfdd-roles.json\n", encoding="utf-8")
+    assert inv.mirror_file_bytes(wheel, canonical_target=canonical) == inv.lf(wheel.read_bytes())
 
 
 def test_fc1_four_engine_parity_includes_datafusion(tmp_path):
@@ -639,17 +651,19 @@ def test_fc1_displayed_pandas_snippet_executes_and_matches_canonical():
 def test_fc1_displayed_snippet_matches_sql_all_slider_and_speed_percents():
     pytest.importorskip("pandas")
     import pandas as pd
+    pytest.importorskip("duckdb")
     from open_fdd.architecture.education_fc1 import (
         evaluate_fc1_displayed_fault,
         fc1_fan_hi_fraction,
+        fc1_notebook_require_run_proof,
         fc1_notebook_tuning_fractions,
         fc1_pandas_params_from_catalog,
-        sql_fc1_fan_speed_satisfied,
+        fc1_sql_pack_fault_fires,
     )
     from open_fdd.notebook.render import parameters
-    from open_fdd.rules.cookbook_catalog import fc1
 
     catalog = {k: v["default"] for k, v in parameters("FC1").items()}
+    require_run_proof = fc1_notebook_require_run_proof(catalog)
 
     def stable(_d: pd.DataFrame) -> pd.Series:
         return pd.Series(True, index=_d.index)
@@ -667,30 +681,43 @@ def test_fc1_displayed_snippet_matches_sql_all_slider_and_speed_percents():
                 continue
             shown = bool(
                 evaluate_fc1_displayed_fault(
-                    _fc1_prepared_frame(float(neighbor)), err=err, fan_hi=fan_hi, mode_stable=stable
+                    _fc1_prepared_frame(float(neighbor)),
+                    err=err,
+                    fan_hi=fan_hi,
+                    mode_stable=stable,
+                    require_run_proof=require_run_proof,
                 ).iloc[0]
             )
-            sql_gate = sql_fc1_fan_speed_satisfied(
-                speed_percent=float(neighbor), eps_vfd_percent=float(eps_vfd_pct)
-            )
-            canon = bool(fc1(_fc1_prepared_frame(float(neighbor)), p, 300.0).iloc[0])
-            assert shown == sql_gate == canon
+            sql_gate = fc1_sql_pack_fault_fires(speed_percent=float(neighbor), tuning=tuning)
+            assert shown == sql_gate
 
         for speed in range(101):
             shown = bool(
                 evaluate_fc1_displayed_fault(
-                    _fc1_prepared_frame(float(speed)), err=err, fan_hi=fan_hi, mode_stable=stable
+                    _fc1_prepared_frame(float(speed)),
+                    err=err,
+                    fan_hi=fan_hi,
+                    mode_stable=stable,
+                    require_run_proof=require_run_proof,
                 ).iloc[0]
             )
-            sql_gate = sql_fc1_fan_speed_satisfied(speed_percent=float(speed), eps_vfd_percent=float(eps_vfd_pct))
+            sql_gate = fc1_sql_pack_fault_fires(speed_percent=float(speed), tuning=tuning)
             assert shown == sql_gate
 
 
 def test_fc1_eps_vfd_one_percent_boundary():
     pytest.importorskip("pandas")
-    from open_fdd.architecture.education_fc1 import evaluate_fc1_displayed_fault, fc1_notebook_tuning_fractions
+    pytest.importorskip("duckdb")
+    from open_fdd.architecture.education_fc1 import (
+        evaluate_fc1_displayed_fault,
+        fc1_notebook_require_run_proof,
+        fc1_notebook_tuning_fractions,
+        fc1_sql_pack_fault_fires,
+    )
 
-    err, fan_hi = fc1_notebook_tuning_fractions({"eps_dsp": 29.8608, "eps_vfd_spd": 1.0})
+    tuning = {"eps_dsp": 29.8608, "eps_vfd_spd": 1.0, "confirm_min": 10.0}
+    err, fan_hi = fc1_notebook_tuning_fractions(tuning)
+    require_run_proof = fc1_notebook_require_run_proof(tuning)
     assert fan_hi == 0.99
 
     def stable(_d):
@@ -700,11 +727,18 @@ def test_fc1_eps_vfd_one_percent_boundary():
 
     results = [
         bool(
-            evaluate_fc1_displayed_fault(_fc1_prepared_frame(s), err=err, fan_hi=fan_hi, mode_stable=stable).iloc[0]
+            evaluate_fc1_displayed_fault(
+                _fc1_prepared_frame(s),
+                err=err,
+                fan_hi=fan_hi,
+                mode_stable=stable,
+                require_run_proof=require_run_proof,
+            ).iloc[0]
         )
         for s in (50.0, 87.0, 99.0)
     ]
-    assert results == [False, False, True]
+    sql_results = [fc1_sql_pack_fault_fires(speed_percent=s, tuning=tuning) for s in (50.0, 87.0, 99.0)]
+    assert results == sql_results == [False, False, True]
 
 
 def test_fc1_education_markdown_uses_canonical_sources():

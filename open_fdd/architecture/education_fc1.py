@@ -5,7 +5,7 @@ from typing import Callable
 
 import pandas as pd
 
-from open_fdd.notebook.render import _fmt_algo, _placeholder_values
+from open_fdd.notebook.render import _fmt_algo, _placeholder_values, render_sql
 from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, fan_on_mask, norm_cmd
 
 
@@ -22,6 +22,51 @@ def vfd_err_fraction(tuning: dict) -> float:
 def sql_fc1_fan_speed_satisfied(*, speed_percent: float, eps_vfd_percent: float) -> bool:
     """Twin of ``fan_for_hi >= 100.0 - EPS_VFD_SPD`` with SI history columns in percent."""
     return speed_percent >= 100.0 - eps_vfd_percent
+
+
+def fc1_sql_pack_fault_fires(
+    *,
+    speed_percent: float,
+    tuning: dict,
+    poll_seconds: float = 300.0,
+    history_rows: int = 24,
+) -> bool:
+    """Whether shipped FC1 SQL (``render_sql`` + DuckDB pack) records fault_hours for a steady speed window."""
+    from datetime import datetime, timedelta, timezone
+
+    duckdb = __import__("duckdb")
+    from open_fdd.ontology_audit import shape_maps as sm
+
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    start = datetime(2024, 6, 3, 14, 0, tzinfo=timezone.utc)
+    con.execute(
+        """
+        CREATE TABLE history (
+            equipment_id VARCHAR,
+            timestamp_utc TIMESTAMPTZ,
+            discharge_air_static_pressure DOUBLE,
+            discharge_air_static_pressure_setpoint DOUBLE,
+            supply_fan_speed_command DOUBLE,
+            supply_fan_operating_status DOUBLE,
+            operating_status DOUBLE,
+            supply_fan_command DOUBLE
+        )
+        """
+    )
+    for i in range(history_rows):
+        ts = start + timedelta(seconds=poll_seconds * i)
+        con.execute(
+            "INSERT INTO history VALUES (?, ?, 80.0, 323.0, ?, 1.0, 1.0, 1.0)",
+            ["eq", ts, float(speed_percent)],
+        )
+    sql = render_sql("FC1", tuning, poll_seconds=poll_seconds)
+    row = con.execute(sql).fetchone()
+    con.close()
+    if not row:
+        return False
+    fault_hours = float(row[1])
+    return fault_hours > 0.0
 
 
 def fc1_notebook_tuning_fractions(tuning: dict) -> tuple[float, float]:

@@ -80,6 +80,32 @@ def strip_sql_comments(text: str) -> str:
     return "".join(out)
 
 
+def _mask_single_quoted_literals(text: str) -> str:
+    """Replace bodies of single-quoted string literals so ``CREATE TABLE`` inside them is not inventoried."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] != "'":
+            out.append(text[i])
+            i += 1
+            continue
+        out.append("'")
+        i += 1
+        while i < n:
+            if text[i] == "'" and i + 1 < n and text[i + 1] == "'":
+                out.append("''")
+                i += 2
+                continue
+            if text[i] == "'":
+                out.append("'")
+                i += 1
+                break
+            out.append(" ")
+            i += 1
+    return "".join(out)
+
+
 def mirror_file_bytes(path: Path, *, canonical_target: Path | None = None) -> bytes:
     """Bytes used for canonical vs wheel mirror comparison (resolves known git symlink pointers)."""
     raw = path.read_bytes()
@@ -105,7 +131,7 @@ def sha256_path(path: Path) -> str:
 
 
 def permanent_tables_in_sql(path: Path) -> list[str]:
-    text = strip_sql_comments(path.read_text(encoding="utf-8"))
+    text = _mask_single_quoted_literals(strip_sql_comments(path.read_text(encoding="utf-8")))
     out: list[str] = []
     for match in _CREATE_TABLE.finditer(text):
         if match.group("temp"):
