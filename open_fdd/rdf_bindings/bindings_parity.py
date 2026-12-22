@@ -71,9 +71,11 @@ class Fc1ParityOutcome:
 @dataclass(frozen=True)
 class BindingsParityExpected:
     assessment: str
-    fault_hours: float | None | str = "any_finite"  # None, 0.0, or sentinel for >0
+    fault_hours: float | None = None
     reason_substring: str | None = None
     compare_engines: bool = True
+    independent_oracle: bool = False
+    fault_hours_tol: float = 0.05
 
 
 def _catalog_fc1_bindings(equip_local: str) -> list[tuple[str, str, str | None]]:
@@ -138,7 +140,9 @@ def _series_factory(kind: str) -> Mapping[str, Sequence[tuple[datetime, float]]]
 
 def expected_for_case(case_id: str) -> BindingsParityExpected:
     table: dict[str, BindingsParityExpected] = {
-        "BP-01-fc1-fault-assessed": BindingsParityExpected("ASSESSED", "any_finite"),
+        "BP-01-fc1-fault-assessed": BindingsParityExpected(
+            "ASSESSED", independent_oracle=True
+        ),
         "BP-02-fc1-measured-zero-healthy": BindingsParityExpected("ASSESSED", 0.0),
         "BP-03-fc1-missing-required": BindingsParityExpected(
             "NOT_ASSESSED", None, compare_engines=False
@@ -150,7 +154,9 @@ def expected_for_case(case_id: str) -> BindingsParityExpected:
             "NOT_ASSESSED", None, reason_substring="AMBIGUOUS", compare_engines=False
         ),
         "BP-06-fc1-no-eligible-intervals": BindingsParityExpected("NOT_ASSESSED", None),
-        "BP-07-fc1-partial-coverage": BindingsParityExpected("ASSESSED", "any_finite"),
+        "BP-07-fc1-partial-coverage": BindingsParityExpected(
+            "ASSESSED", independent_oracle=True
+        ),
         "BP-08-sv-absent-proof-pilot": BindingsParityExpected(
             "NOT_ASSESSED", None, reason_substring="MISSING_RUN_PROOF", compare_engines=False
         ),
@@ -235,6 +241,69 @@ def _fc1_sql_outcome(
     if hours is None:
         return Fc1ParityOutcome(path, equipment_uri, "NOT_ASSESSED", None, bindings=())
     return Fc1ParityOutcome(path, equipment_uri, "ASSESSED", float(hours), bindings=())
+
+
+def _independent_oracle_fc1_fault_hours(
+    series: Mapping[str, Sequence[tuple[datetime, float]]],
+    bindings: Sequence[tuple[str, str, str | None]],
+    *,
+    equipment_uri: str,
+    load_kwargs: Mapping[str, Any] | None = None,
+) -> float | None:
+    """Pandas FC1 twin on a wide frame built without ``duckdb_load_history_from_bindings``."""
+    import pandas as pd
+
+    from open_fdd.rules.cookbook_catalog import RULES
+    from open_fdd.rules.runner import run_cookbook_rule
+
+    load_kwargs = dict(load_kwargs or {})
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    if any(ext is None for _, role, ext in bindings if role in required):
+        return None
+    role_to_ts = {
+        role: ts_id
+        for equip, role, ts_id in bindings
+        if equip == equipment_uri and ts_id
+    }
+    const = dict(sm.FC1_RUN_PROOF_DEFAULTS)
+    for key in load_kwargs.get("omit_run_proof_defaults", ()):
+        const.pop(key, None)
+    if load_kwargs.get("constants") is not None:
+        const.update(load_kwargs["constants"])
+    timestamps: list[datetime] = sorted(
+        {
+            ts
+            for ts_id in role_to_ts.values()
+            for ts, _ in series.get(ts_id, ())
+        }
+    )
+    if not timestamps:
+        return None
+    rows: list[dict[str, Any]] = []
+    for ts in timestamps:
+        row: dict[str, Any] = {}
+        for role in sm.FC1_HISTORY_ROLES:
+            if role in const:
+                row[role] = const[role]
+            elif role in role_to_ts:
+                ts_id = role_to_ts[role]
+                row[role] = next((float(v) for t, v in series[ts_id] if t == ts), pd.NA)
+            else:
+                row[role] = pd.NA
+        rows.append(row)
+    frame = pd.DataFrame(rows, index=pd.DatetimeIndex(timestamps))
+    cook = next(r for r in RULES if r.id == "FC1")
+    result = run_cookbook_rule(
+        cook,
+        frame,
+        equipment_id=equipment_uri,
+        equipment_kind="ahu",
+        poll_seconds=300.0,
+        require_operational_gates=False,
+        skip_weather_merge=True,
+    )
+    return None if result.fault_hours is None else float(result.fault_hours)
 
 
 def _fc1_pandas_outcome(
@@ -341,20 +410,15 @@ def _fc1_rdf_projection_outcome(
             [site_id, equipment_uri],
         ).fetchone()
         reason = str(status[1]) if status and status[1] else None
-        if assessment.get("assessment") != "ASSESSED":
-            return Fc1ParityOutcome(
-                "rdf_projection",
-                equipment_uri,
-                "NOT_ASSESSED",
-                None,
-                reason_code=reason,
-                bindings=binding_rows,
-            )
+        assess = str(assessment.get("assessment", "NOT_ASSESSED"))
+        fh = assessment.get("fault_hours")
+        if fh is not None:
+            fh = float(fh)
         return Fc1ParityOutcome(
             "rdf_projection",
             equipment_uri,
-            "ASSESSED",
-            assessment.get("fault_hours"),
+            assess,
+            fh,
             reason_code=reason,
             bindings=binding_rows,
         )
@@ -394,18 +458,28 @@ def _shifty_fc1_assessment_row(
     )
 
 
-def _assert_expected(out: Fc1ParityOutcome, expected: BindingsParityExpected) -> None:
+def _assert_expected(
+    out: Fc1ParityOutcome,
+    expected: BindingsParityExpected,
+    *,
+    oracle_fault_hours: float | None = None,
+) -> None:
     out.forbid_healthy_zero_when_unassessed()
     assert out.assessment == expected.assessment, (out.path, out.fault_hours)
-    if expected.fault_hours is None:
+    target = oracle_fault_hours if oracle_fault_hours is not None else expected.fault_hours
+    if expected.reason_substring:
+        assert out.reason_code and expected.reason_substring in out.reason_code, out.reason_code
+    if expected.assessment == "NOT_ASSESSED":
         assert out.fault_hours is None, out
-    elif expected.fault_hours == 0.0:
-        assert out.fault_hours == 0.0, out
-    elif expected.fault_hours == "any_finite":
-        assert out.fault_hours is not None and math.isfinite(float(out.fault_hours)), out
-        assert float(out.fault_hours) > 0.0, out
-    if expected.reason_substring and out.reason_code:
-        assert expected.reason_substring in out.reason_code, out.reason_code
+        return
+    if target is None:
+        assert out.fault_hours is None, out
+        return
+    assert out.fault_hours is not None and math.isfinite(float(out.fault_hours)), out
+    tol = expected.fault_hours_tol
+    assert abs(float(out.fault_hours) - float(target)) <= tol, (
+        f"{out.path}: fault_hours {out.fault_hours} vs expected {target}"
+    )
 
 
 def _assert_engine_agreement(
@@ -475,9 +549,18 @@ def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
     rdf_out = _fc1_rdf_projection_outcome(work, series, equipment_uri=equipment_uri)
     shifty_out = _shifty_fc1_assessment_row(work, series, equipment_uri=equipment_uri)
 
-    _assert_expected(sql_out, expected)
-    _assert_expected(rdf_out, expected)
-    _assert_expected(shifty_out, expected)
+    oracle_h = (
+        _independent_oracle_fc1_fault_hours(
+            series, bindings, equipment_uri=equipment_uri, load_kwargs=load_kwargs
+        )
+        if expected.independent_oracle
+        else None
+    )
+    if expected.independent_oracle:
+        assert oracle_h is not None, "independent oracle could not assess fixture"
+    _assert_expected(sql_out, expected, oracle_fault_hours=oracle_h)
+    _assert_expected(rdf_out, expected, oracle_fault_hours=oracle_h)
+    _assert_expected(shifty_out, expected, oracle_fault_hours=oracle_h)
 
     if bindings and rdf_out.bindings:
         compare_direct_vs_rdf_binding_ext_ids(bindings, rdf_out.bindings, roles=required)
@@ -490,14 +573,17 @@ def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
         )
         assert full_out.fault_hours is not None and sql_out.fault_hours < full_out.fault_hours
 
+    tol = expected.fault_hours_tol
     if expected.compare_engines and expected.assessment == "ASSESSED":
         py_out = _fc1_pandas_outcome(series, bindings, equipment_uri=equipment_uri, path="pandas")
         df_out = _fc1_datafusion_outcome(series, bindings, equipment_uri=equipment_uri, path="datafusion")
-        _assert_expected(py_out, expected)
-        _assert_expected(df_out, expected)
-        _assert_engine_agreement(sql_out.fault_hours, py_out.fault_hours, df_out.fault_hours)
+        _assert_expected(py_out, expected, oracle_fault_hours=oracle_h)
+        _assert_expected(df_out, expected, oracle_fault_hours=oracle_h)
+        _assert_engine_agreement(sql_out.fault_hours, py_out.fault_hours, df_out.fault_hours, tol=tol)
+        if sql_out.fault_hours is not None and shifty_out.fault_hours is not None:
+            assert abs(float(shifty_out.fault_hours) - float(sql_out.fault_hours)) <= tol
         if rdf_out.fault_hours is not None and sql_out.fault_hours is not None:
-            assert abs(float(rdf_out.fault_hours) - float(sql_out.fault_hours)) <= 0.05
+            assert abs(float(rdf_out.fault_hours) - float(sql_out.fault_hours)) <= tol
 
     return {
         "case_id": case_id,
@@ -567,11 +653,12 @@ def run_sv_absent_proof_pilot_case(tmp_dir: Path) -> dict[str, Any]:
     )
     eligible = ing.eligible_bindings_for_rule(tables, "SV-RANGE")
     assert not [r for r in eligible if r["equipment_uri"] == equipment_uri]
+    assert status["assessment_status"] == rc.ASSESSMENT_NOT_ASSESSED
     _assert_expected(
         Fc1ParityOutcome(
             "pilot_ingest",
             equipment_uri,
-            "NOT_ASSESSED",
+            status["assessment_status"],
             None,
             reason_code=status.get("reason_code"),
         ),

@@ -22,6 +22,12 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_fc1_bindings_parity_case(case_id, tmp_path):
     pytest.importorskip("duckdb")
     pytest.importorskip("shifty")
+    if case_id in (
+        "BP-01-fc1-fault-assessed",
+        "BP-02-fc1-measured-zero-healthy",
+        "BP-07-fc1-partial-coverage",
+    ):
+        pytest.importorskip("datafusion")
     summary = run_fc1_bindings_parity_case(case_id, tmp_path)
     assert summary["case_id"] == case_id
 
@@ -29,6 +35,7 @@ def test_fc1_bindings_parity_case(case_id, tmp_path):
 def test_fc3_ambiguous_and_sv_pilot_cases(tmp_path):
     pytest.importorskip("duckdb")
     pytest.importorskip("shifty")
+    pytest.importorskip("datafusion")
     results = run_all_bindings_parity_cases(tmp_path)
     assert results["BP-05-fc3-ambiguous-bindings"]["reason_code"] == "AMBIGUOUS_ROLE_BINDING"
     assert results["BP-08-sv-absent-proof-pilot"]["reason_code"] == "MISSING_RUN_PROOF"
