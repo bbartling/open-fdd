@@ -1,7 +1,32 @@
 """FC1 education notebook copy sourced from canonical rule artifacts."""
 from __future__ import annotations
 
+from typing import Callable
+
+import pandas as pd
+
 from open_fdd.notebook.render import _fmt_algo, _placeholder_values
+from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, fan_on_mask, norm_cmd
+
+
+def vfd_err_fraction(tuning: dict) -> float:
+    """``eps_vfd_spd`` on the SQL wire is percent (13); pandas ``fan_hi`` uses fraction (0.87)."""
+    raw = float(tuning.get("eps_vfd_spd", 13.0))
+    if raw > 1.5:
+        return raw / 100.0
+    return raw
+
+
+def fc1_notebook_tuning_fractions(tuning: dict) -> tuple[float, float]:
+    err = float(tuning["eps_dsp"])
+    return err, 1.0 - vfd_err_fraction(tuning)
+
+
+def fc1_pandas_params_from_catalog(tuning: dict) -> dict:
+    """Parameter dict for :func:`open_fdd.rules.cookbook_catalog.fc1` (percent → fraction)."""
+    p = dict(tuning)
+    p["eps_vfd_spd"] = vfd_err_fraction(tuning)
+    return p
 
 
 def fc1_education_sql_display(*, poll_seconds: float = 300.0) -> str:
@@ -39,8 +64,28 @@ def fc1_pandas_equation_display() -> str:
         "    & (fan > FAN_ON_MIN)\n"
         "    & (speed >= fan_hi)\n"
         ")\n"
-        "fault = raw.fillna(False) & mode_stable"
+        "fault = raw.fillna(False) & mode_stable(d)"
     )
+
+
+def evaluate_fc1_displayed_fault(
+    d: pd.DataFrame,
+    *,
+    err: float,
+    fan_hi: float,
+    mode_stable: Callable[[pd.DataFrame], pd.Series],
+) -> pd.Series:
+    """Run the exact pandas snippet shown in the education notebook."""
+    speed = norm_cmd(d["supply_fan_speed_command"])
+    fan = fan_on_mask(d)
+    raw = (
+        d["discharge_air_static_pressure"].notna()
+        & d["discharge_air_static_pressure_setpoint"].notna()
+        & (d["discharge_air_static_pressure"] < d["discharge_air_static_pressure_setpoint"] - err)
+        & (fan > FAN_ON_MIN)
+        & (speed >= fan_hi)
+    )
+    return raw.fillna(False) & mode_stable(d)
 
 
 def fc1_education_markdown() -> str:

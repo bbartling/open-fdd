@@ -523,6 +523,65 @@ def test_fc1_mode_delay_negative_control(tmp_path):
     fc1_mode_delay_negative_control(bindings, equipment_id=full_iri, stable_hours=float(stable))
 
 
+def test_fc1_displayed_pandas_snippet_executes_and_matches_canonical():
+    pytest.importorskip("pandas")
+    import pandas as pd
+    from open_fdd.architecture.education_fc1 import (
+        evaluate_fc1_displayed_fault,
+        fc1_notebook_tuning_fractions,
+        fc1_pandas_params_from_catalog,
+    )
+    from open_fdd.notebook.render import parameters
+    from open_fdd.rules.cookbook_catalog import fc1
+
+    tuning = {k: v["default"] for k, v in parameters("FC1").items()}
+    err, fan_hi = fc1_notebook_tuning_fractions(tuning)
+    assert fan_hi == pytest.approx(0.87, abs=0.01)
+
+    idx = pd.date_range("2024-06-03", periods=3, freq="5min", tz="UTC")
+    base = {
+        "discharge_air_static_pressure": 80.0,
+        "discharge_air_static_pressure_setpoint": 323.0,
+        "supply_fan_speed_command": 100.0,
+        "supply_fan_operating_status": 1.0,
+        "operating_status": 1.0,
+    }
+
+    def stable(_d: pd.DataFrame) -> pd.Series:
+        return pd.Series(True, index=_d.index)
+
+    def unstable(_d: pd.DataFrame) -> pd.Series:
+        return pd.Series(False, index=_d.index)
+
+    def frame(speed_pct: float) -> pd.DataFrame:
+        row = dict(base)
+        row["supply_fan_speed_command"] = speed_pct
+        return pd.DataFrame([row] * len(idx), index=idx)
+
+    low = evaluate_fc1_displayed_fault(frame(50.0), err=err, fan_hi=fan_hi, mode_stable=stable)
+    assert not low.any()
+
+    hi = evaluate_fc1_displayed_fault(frame(87.0), err=err, fan_hi=fan_hi, mode_stable=stable)
+    assert hi.all()
+
+    blocked = evaluate_fc1_displayed_fault(frame(100.0), err=err, fan_hi=fan_hi, mode_stable=unstable)
+    assert not blocked.any()
+
+    poll = 300.0
+    p = fc1_pandas_params_from_catalog(tuning)
+    p["mode_delay_min"] = tuning.get("mode_delay_min", 15.0)
+    p["poll_seconds"] = poll
+    stable_mask = pd.Series(True, index=frame(100.0).index)
+
+    def mode_stable_all(_d: pd.DataFrame) -> pd.Series:
+        return stable_mask.reindex(_d.index, fill_value=True)
+
+    canon = fc1(frame(100.0), p, poll)
+    assert hi.equals(canon)
+    shown = evaluate_fc1_displayed_fault(frame(100.0), err=err, fan_hi=fan_hi, mode_stable=mode_stable_all)
+    assert shown.equals(canon)
+
+
 def test_fc1_education_markdown_uses_canonical_sources():
     from open_fdd.architecture.education_fc1 import (
         fc1_education_markdown,
@@ -534,7 +593,7 @@ def test_fc1_education_markdown_uses_canonical_sources():
     assert "{{" not in sql and "mode_stable" in sql and "raw_fault" in sql
     assert "29.8608" in sql or "EPS_DSP" not in sql
     py = fc1_pandas_equation_display()
-    assert "mode_stable" in py and "def fc1(" not in py
+    assert "mode_stable(d)" in py and "def fc1(" not in py
     md = fc1_education_markdown()
     assert sql in md and py in md
     assert "{{>" not in md
