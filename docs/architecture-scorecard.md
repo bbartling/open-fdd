@@ -25,7 +25,7 @@ Current permanent relations: four `fdd.*` core tables plus six optional Gate 0 t
 
 SHACL validates RDF at sync; Shifty fills **temporary** shape tables; a versioned adapter upserts the shared projection. `subject_id` keys sensor-grain rows; equipment-level validation uses `subject_id = ''`. `fdd.rdf_validation_status` uses `ELIGIBLE` or `NOT_ASSESSED` with explicit `reason_code` values—no silent passes when bindings fail.
 
-## Twelve CI criteria
+## Thirteen CI criteria
 
 | # | Topic |
 |---|---|
@@ -34,6 +34,7 @@ SHACL validates RDF at sync; Shifty fills **temporary** shape tables; a versione
 | 4–6 | RDF stack optional; SQL-only consumers; minimal PyPI wheel |
 | 7–9 | Historian adapters; SI conversion; binding precedence |
 | 10–12 | Eligibility semantics; no shadow building JSON; atomic install |
+| 13 | Minimal-core repository boundary and NF removal gate ([#2073](https://github.com/bbartling/open-fdd/issues/2073)) |
 
 ```bash
 python3 scripts/check_architecture_scorecard.py --check
@@ -42,4 +43,4 @@ python -m pytest tests/test_architecture_scorecard.py -q
 
 Three-path FC1 demo: `open_fdd/architecture/independent_consumer.py` and
 [`rdf_to_fault_detection.ipynb`](https://github.com/bbartling/open-fdd/tree/release/5.2.0/examples/notebooks/rdf_to_fault_detection.ipynb).
-NF removal stays **blocked** ([integration contract](integration-contract.html); Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118)).
+NF removal stays **blocked** ([minimal core footprint](minimal-core-footprint.html); [integration contract](integration-contract.html); Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118)).

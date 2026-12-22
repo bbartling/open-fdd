@@ -15,6 +15,9 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   [#2119](https://github.com/bbartling/open-fdd/issues/2119) record tested SHAs. No `nf-app/` removal.
 - **Migration shims.** `open_fdd.migration.nf_host` exposes `nf_removal_is_blocked()` and loads the
   host artifact contract from the wheel. Operator checklist: `plans/nf-plugin-compatibility-gate.md`.
+- **Published boundary doc and scorecard criterion 13.** `docs/minimal-core-footprint.html` summarizes
+  core vs NF-host paths; architecture scorecard criterion 13 runs the same checks as
+  `scripts/check_minimal_core_boundary.py`.
 
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 

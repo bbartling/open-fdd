@@ -1,6 +1,7 @@
 """Architecture scorecard evaluation for Open-FDD 5.2.0 (#2118 / #2119)."""
 from __future__ import annotations
 
+import importlib.util
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -186,5 +187,30 @@ def evaluate_scorecard() -> ScorecardReport:
 
     if manifest.get("nf_removal_gate_status") == "blocked" and not nf_removal_is_blocked():
         report.problems.append("scorecard manifest says nf_removal blocked but host contract does not")
+
+    # Criterion 13: minimal-core vs NF-host repository boundary (#2073)
+    boundary_spec = manifest.get("minimal_core_boundary") or {}
+    boundary_rel = boundary_spec.get("manifest_path", "plans/minimal-core-boundary.json")
+    boundary_path = ROOT / boundary_rel
+    check_script = ROOT / boundary_spec.get("check_script", "scripts/check_minimal_core_boundary.py")
+    c13 = False
+    if boundary_path.is_file() and check_script.is_file():
+        boundary = json.loads(boundary_path.read_text(encoding="utf-8"))
+        spec = importlib.util.spec_from_file_location("_check_minimal_core_boundary", check_script)
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            boundary_problems = mod.check(boundary, host)
+            c13 = not boundary_problems
+            if boundary_problems:
+                report.problems.extend(boundary_problems[:6])
+        else:
+            report.problems.append("could not load minimal-core boundary check script")
+    else:
+        report.problems.append("minimal_core_boundary manifest or check script missing")
+    _criterion_ok(report, 13, c13, "minimal-core boundary or NF removal gate failed")
+
+    report.inventory["minimal_core_boundary_manifest"] = boundary_rel
+    report.inventory["nf_removal_gate_status"] = (host.get("nf_removal_compatibility_gate") or {}).get("status")
 
     return report

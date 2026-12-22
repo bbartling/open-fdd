@@ -49,7 +49,7 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2920,   # +3 AHU actuator cmd/fb rules (#2002)
     "rules/pandas-cookbook.md": 2840,  # +3 AHU actuator cmd/fb rules (#2002). Generated reference
 }
-TOTAL_BUDGET = 13700  # +architecture-scorecard.md (5.2.0 #2119); was 13500 after integration-contract
+TOTAL_BUDGET = 14400  # +minimal-core-footprint.md (#2073); was 13700 after architecture-scorecard
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 
