@@ -1,7 +1,7 @@
 ---
 title: Minimal core footprint
 parent: Normal Framework
-nav_order: 2
+nav_order: 1.5
 ---
 
 # Minimal core footprint
