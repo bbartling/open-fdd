@@ -1,0 +1,258 @@
+{
+  "_doc": "Per-analytic RDF consumer metadata for Gate 0 fdd.rdf_* SQL tables (design params, validation, topology). This is not a building model: authoritative equipment, sensors, units, and SHACL bindings are materialized from ASHRAE 223P (+ documented Brick bridges) during RDF/SHACL ingest (#2016).",
+  "version": "1.0.0",
+  "gate0_core_version": 6,
+  "analytics": {
+    "anomaly_series_coverage": {
+      "computation_id": "ANOMALY-SERIES-COVERAGE",
+      "base_sql": "sql/analytics/anomaly_series_coverage.sql",
+      "family": "anomaly",
+      "rdf_tables": ["fdd.rdf_validation_status"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": [],
+      "notes": "Point coverage audit; RDF gates optional role completeness only."
+    },
+    "anomaly_zscore": {
+      "computation_id": "ANOMALY-ZSCORE",
+      "base_sql": "sql/analytics/anomaly_zscore.sql",
+      "family": "anomaly",
+      "rdf_tables": ["fdd.rdf_validation_status", "fdd.rdf_point_bindings"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "bas_vs_web_oat": {
+      "computation_id": "BAS-VS-WEB-OAT",
+      "base_sql": "sql/analytics/bas_vs_web_oat.sql",
+      "family": "weather",
+      "rdf_tables": ["fdd.rdf_point_bindings"],
+      "design_params": [],
+      "capability_gates": [
+        {
+          "when": "weather sidecar unresolved and site BAS OAT unbound",
+          "reason_code": "MISSING_REQUIRED_ROLE"
+        }
+      ],
+      "topology_relations": []
+    },
+    "bas_vs_web_points": {
+      "computation_id": "BAS-VS-WEB-POINTS",
+      "base_sql": "sql/analytics/bas_vs_web_points.sql",
+      "family": "weather",
+      "rdf_tables": ["fdd.rdf_point_bindings"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "box_plot_outliers": {
+      "computation_id": "BOX-PLOT-OUTLIERS",
+      "base_sql": "sql/analytics/box_plot_outliers.sql",
+      "family": "general",
+      "rdf_tables": ["fdd.rdf_validation_status"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "box_plot_stats": {
+      "computation_id": "BOX-PLOT-STATS",
+      "base_sql": "sql/analytics/box_plot_stats.sql",
+      "family": "general",
+      "rdf_tables": ["fdd.rdf_validation_status"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "diurnal_hourly": {
+      "computation_id": "DIURNAL-HOURLY",
+      "base_sql": "sql/analytics/diurnal_hourly.sql",
+      "family": "general",
+      "rdf_tables": ["fdd.rdf_point_bindings"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "economizer_metrics": {
+      "computation_id": "economizer_metrics",
+      "catalog_rule_id": "ECONOMIZER-METRICS",
+      "base_sql": "sql/analytics/economizer_metrics.sql",
+      "family": "economizer",
+      "rdf_tables": [
+        "fdd.rdf_validation_status",
+        "fdd.rdf_design_params",
+        "fdd.rdf_point_bindings"
+      ],
+      "design_params": [
+        { "param_name": "design_supply_airflow", "required": false, "use": "normalization" },
+        { "param_name": "min_oa_fraction", "required": false, "use": "context" },
+        { "param_name": "economizer_type", "required": false, "use": "capability_gate" }
+      ],
+      "capability_gates": [
+        {
+          "when": "enthalpy-only diagnostic requested but economizer_type is dry_bulb_only",
+          "reason_code": "UNSUPPORTED_EQUIPMENT_CLASS"
+        }
+      ],
+      "topology_relations": [],
+      "pilot_sql": "sql/rdf_analytics/pilot/economizer_design_context.sql"
+    },
+    "economizer_points": {
+      "computation_id": "ECONOMIZER-POINTS",
+      "base_sql": "sql/analytics/economizer_points.sql",
+      "family": "economizer",
+      "rdf_tables": ["fdd.rdf_point_bindings", "fdd.rdf_design_params"],
+      "design_params": [
+        { "param_name": "economizer_type", "required": false, "use": "capability_gate" }
+      ],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "mech_cooling_oat_bins": {
+      "computation_id": "MECH-COOLING-OAT-BINS",
+      "base_sql": "sql/analytics/mech_cooling_oat_bins.sql",
+      "family": "mechanical",
+      "rdf_tables": ["fdd.rdf_validation_status", "fdd.rdf_design_params"],
+      "design_params": [
+        { "param_name": "rated_cooling_capacity", "required": false, "use": "normalization" }
+      ],
+      "capability_gates": [],
+      "topology_relations": ["feeds"],
+      "pilot_sql": "sql/rdf_analytics/pilot/mech_cooling_pct_rated.sql"
+    },
+    "meter_daily": {
+      "computation_id": "METER-DAILY",
+      "base_sql": "sql/analytics/meter_daily.sql",
+      "family": "metering",
+      "rdf_tables": ["fdd.rdf_topology_edges", "fdd.rdf_design_params"],
+      "design_params": [
+        { "param_name": "rated_cooling_capacity", "required": false, "use": "context" }
+      ],
+      "capability_gates": [
+        {
+          "when": "equipment rollup requested but meters edge missing",
+          "reason_code": "TOPOLOGY_INCOMPLETE"
+        }
+      ],
+      "topology_relations": ["meters"],
+      "pilot_sql": "sql/rdf_analytics/pilot/meter_equipment_rollup_daily.sql"
+    },
+    "motor_weekly_runtime": {
+      "computation_id": "MOTOR-WEEKLY-RUNTIME",
+      "base_sql": "sql/analytics/motor_weekly_runtime.sql",
+      "family": "runtime",
+      "rdf_tables": ["fdd.rdf_validation_status", "fdd.rdf_design_params"],
+      "design_params": [
+        { "param_name": "motor_rated_power", "required": false, "use": "normalization" },
+        { "param_name": "has_vfd", "required": false, "use": "context" }
+      ],
+      "capability_gates": [],
+      "topology_relations": [],
+      "pilot_sql": "sql/rdf_analytics/pilot/motor_run_hours_per_rated_kw.sql"
+    },
+    "motor_weekly_runtime_skipped": {
+      "computation_id": "MOTOR-WEEKLY-RUNTIME-SKIPPED",
+      "base_sql": "sql/analytics/motor_weekly_runtime_skipped.sql",
+      "family": "runtime",
+      "rdf_tables": ["fdd.rdf_validation_status"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "mv_change_point_daily": {
+      "computation_id": "MV-CHANGE-POINT-DAILY",
+      "base_sql": "sql/analytics/mv_change_point_daily.sql",
+      "family": "mv",
+      "rdf_tables": ["fdd.rdf_design_params", "fdd.rdf_topology_edges"],
+      "design_params": [
+        { "param_name": "rated_cooling_capacity", "required": false, "use": "normalization" }
+      ],
+      "capability_gates": [],
+      "topology_relations": ["meters"]
+    },
+    "pid_hunting_proxy": {
+      "computation_id": "PID-HUNTING-PROXY",
+      "base_sql": "sql/analytics/pid_hunting_proxy.sql",
+      "family": "general",
+      "rdf_tables": ["fdd.rdf_validation_status"],
+      "design_params": [
+        { "param_name": "design_static_pressure", "required": false, "use": "context" }
+      ],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "reset_scatter": {
+      "computation_id": "RESET-SCATTER",
+      "base_sql": "sql/analytics/reset_scatter.sql",
+      "family": "setpoint",
+      "rdf_tables": ["fdd.rdf_point_bindings"],
+      "design_params": [
+        { "param_name": "design_chw_delta_t", "required": false, "use": "context" }
+      ],
+      "capability_gates": [],
+      "topology_relations": ["feeds"]
+    },
+    "role_timeseries": {
+      "computation_id": "ROLE-TIMESERIES",
+      "base_sql": "sql/analytics/role_timeseries.sql",
+      "family": "general",
+      "rdf_tables": ["fdd.rdf_point_bindings"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "sensor_stats": {
+      "computation_id": "SENSOR-STATS",
+      "base_sql": "sql/analytics/sensor_stats.sql",
+      "family": "general",
+      "rdf_tables": ["fdd.rdf_point_bindings", "fdd.rdf_validation_status"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "setpoints_latest": {
+      "computation_id": "SETPOINTS-LATEST",
+      "base_sql": "sql/analytics/setpoints_latest.sql",
+      "family": "setpoint",
+      "rdf_tables": ["fdd.rdf_design_params", "fdd.rdf_point_bindings"],
+      "design_params": [
+        { "param_name": "design_static_pressure", "required": false, "use": "context" },
+        { "param_name": "design_supply_airflow", "required": false, "use": "context" }
+      ],
+      "capability_gates": [],
+      "topology_relations": []
+    },
+    "zone_comfort": {
+      "computation_id": "ZONE-COMFORT",
+      "base_sql": "sql/analytics/zone_comfort.sql",
+      "family": "comfort",
+      "rdf_tables": ["fdd.rdf_topology_edges"],
+      "design_params": [
+        { "param_name": "terminal_min_airflow", "required": false, "use": "context" },
+        { "param_name": "terminal_max_airflow", "required": false, "use": "context" }
+      ],
+      "capability_gates": [],
+      "topology_relations": ["serves", "contains"]
+    },
+    "zone_percentile_band": {
+      "computation_id": "ZONE-PERCENTILE-BAND",
+      "base_sql": "sql/analytics/zone_percentile_band.sql",
+      "family": "comfort",
+      "rdf_tables": ["fdd.rdf_topology_edges"],
+      "design_params": [],
+      "capability_gates": [],
+      "topology_relations": ["serves"]
+    },
+    "zone_satisfied_fraction": {
+      "computation_id": "ZONE-SATISFIED-FRACTION",
+      "base_sql": "sql/analytics/zone_satisfied_fraction.sql",
+      "family": "comfort",
+      "rdf_tables": ["fdd.rdf_topology_edges", "fdd.rdf_design_params"],
+      "design_params": [
+        { "param_name": "rated_heating_capacity", "required": false, "use": "context" },
+        { "param_name": "rated_cooling_capacity", "required": false, "use": "context" }
+      ],
+      "capability_gates": [],
+      "topology_relations": ["serves", "contains"]
+    }
+  }
+}

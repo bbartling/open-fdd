@@ -1,0 +1,68 @@
+{
+  "version": "1.0.0",
+  "namespace": "https://open-fdd.org/ns/5.2#",
+  "params": {
+    "design_supply_airflow": {
+      "target_si_unit": "L-PER-SEC",
+      "quantity_kind": "VolumeFlow",
+      "ofdd_property": "ofdd:designSupplyAirflow"
+    },
+    "design_outdoor_airflow": {
+      "target_si_unit": "L-PER-SEC",
+      "quantity_kind": "VolumeFlow",
+      "ofdd_property": "ofdd:designOutdoorAirflow"
+    },
+    "min_oa_fraction": {
+      "target_si_unit": "NUM",
+      "quantity_kind": "Dimensionless",
+      "ofdd_property": "ofdd:minimumOutdoorAirFraction"
+    },
+    "rated_cooling_capacity": {
+      "target_si_unit": "KiloW",
+      "quantity_kind": "ThermalPower",
+      "ofdd_property": "ofdd:ratedCoolingCapacity"
+    },
+    "rated_heating_capacity": {
+      "target_si_unit": "KiloW",
+      "quantity_kind": "ThermalPower",
+      "ofdd_property": "ofdd:ratedHeatingCapacity"
+    },
+    "motor_rated_power": {
+      "target_si_unit": "KiloW",
+      "quantity_kind": "ElectricalPower",
+      "ofdd_property": "ofdd:ratedElectricalInputPower"
+    },
+    "design_chw_delta_t": {
+      "target_si_unit": "DEG_C",
+      "quantity_kind": "TemperatureDifference",
+      "ofdd_property": "ofdd:designChilledWaterDeltaT"
+    },
+    "design_static_pressure": {
+      "target_si_unit": "PA",
+      "quantity_kind": "Pressure",
+      "ofdd_property": "ofdd:designExternalStaticPressure"
+    },
+    "economizer_type": {
+      "target_si_unit": "TEXT",
+      "quantity_kind": "Enumeration",
+      "ofdd_property": "ofdd:economizerControlType",
+      "value_text": true
+    },
+    "terminal_min_airflow": {
+      "target_si_unit": "L-PER-SEC",
+      "quantity_kind": "VolumeFlow",
+      "ofdd_property": "ofdd:terminalMinimumAirflow"
+    },
+    "terminal_max_airflow": {
+      "target_si_unit": "L-PER-SEC",
+      "quantity_kind": "VolumeFlow",
+      "ofdd_property": "ofdd:terminalMaximumAirflow"
+    },
+    "has_vfd": {
+      "target_si_unit": "BOOL",
+      "quantity_kind": "Boolean",
+      "ofdd_property": "ofdd:hasVariableFrequencyDrive",
+      "value_text": true
+    }
+  }
+}
