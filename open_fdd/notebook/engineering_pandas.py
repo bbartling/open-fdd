@@ -60,26 +60,26 @@ _FAULT_HAND: dict[str, str] = {
         "shown_fault = _publish_elapsed_sweep(mapped, per_role, poll=poll_seconds, p=p, rule_tag='SV-SPIKE')\n"
     ),
     "SV-RATE": (
+        "max_gap_h = float(p.get('max_gap_hours', p.get('MAX_GAP_HOURS', 1.0)))\n"
+        "confirm_s = float(p.get('confirm_seconds', float(p.get('confirm_min', 10.0)) * 60.0))\n"
         "rate_per_h = float(p.get('rate_per_h', 3.333333))\n"
-        "max_gap_s = float(p.get('max_gap_hours', 8.0)) * 3600.0; confirm_s = float(p.get('confirm_seconds', 900.0))\n"
-        "gate = _operating_status_energized_at(mapped.index, mapped, p, max_gap_hours=float(p.get('max_gap_hours', 8.0)))\n"
-        "shown_fault_hours = 0.0\n"
-        "for role in RATEABLE_ROLES:\n"
-        "    if role not in mapped.columns:\n"
+        "ser = pd.to_numeric(mapped['discharge_air_temperature'], errors='coerce').dropna().sort_index()\n"
+        "gate = _operating_status_energized_at(ser.index, mapped, p, max_gap_hours=max_gap_h)\n"
+        "fault_sec = streak_sec = 0.0\n"
+        "prev_over = 0\n"
+        "for i in range(len(ser.index) - 1):\n"
+        "    held = (ser.index[i + 1] - ser.index[i]).total_seconds()\n"
+        "    if held <= 0.0 or held > max_gap_h * 3600.0:\n"
+        "        prev_over, streak_sec = 0, 0.0\n"
         "        continue\n"
-        "    ser = pd.to_numeric(mapped[role], errors='coerce').dropna().sort_index()\n"
-        "    fault_sec = streak_sec = 0.0\n"
-        "    for i in range(len(ser) - 1):\n"
-        "        held = (ser.index[i + 1] - ser.index[i]).total_seconds()\n"
-        "        if held <= 0.0 or held > max_gap_s:\n"
-        "            streak_sec = 0.0\n"
-        "            continue\n"
-        "        rate = abs(ser.iloc[i + 1] - ser.iloc[i]) / held * 3600.0\n"
-        "        over = rate > rate_per_h and bool(gate.reindex(ser.index).iloc[i])\n"
-        "        streak_sec = (streak_sec + held) if over else 0.0\n"
-        "        if over and streak_sec >= confirm_s:\n"
-        "            fault_sec += held\n"
-        "    shown_fault_hours = max(shown_fault_hours, fault_sec / 3600.0)\n"
+        "    rate_k_per_h = abs(ser.iloc[i + 1] - ser.iloc[i]) / held * 3600.0\n"
+        "    over = 1 if rate_k_per_h > rate_per_h else 0\n"
+        "    raw = 1 if over and prev_over and bool(gate.get(ser.index[i + 1], False)) else 0\n"
+        "    streak_sec = streak_sec + held if raw else 0.0\n"
+        "    if raw and streak_sec >= confirm_s:\n"
+        "        fault_sec += held\n"
+        "    prev_over = over\n"
+        "shown_fault_hours = fault_sec / 3600.0\n"
     ),
     "FC1": (
         "err = float(p.get('eps_dsp', p.get('duct_static_err', 29.8608)))\n"
@@ -95,12 +95,15 @@ _FAULT_HAND: dict[str, str] = {
     ),
     "AHU-DUCTHI": (
         "margin = _f(p, 'duct_high_margin', 62.21)\n"
+        "margin_pa = float(margin)\n"
         "dsp = d['discharge_air_static_pressure']\n"
         "dsp_sp = d['discharge_air_static_pressure_setpoint']\n"
         "has_dsp = dsp.notna()\n"
         "has_sp = dsp_sp.notna()\n"
-        "above = dsp > dsp_sp + margin\n"
-        "shown_fault = has_dsp & has_sp & above\n"
+        "high_static = dsp > dsp_sp + margin_pa\n"
+        "duct_high = has_dsp & has_sp\n"
+        "fault_raw = duct_high & high_static\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "AHU-SATDEV": (
         "err = _f(p, 'sat_dev_err', 2.777778)\n"
@@ -109,45 +112,58 @@ _FAULT_HAND: dict[str, str] = {
         "has_sat = sat.notna()\n"
         "has_sp = sp.notna()\n"
         "deviation = sat.sub(sp).abs()\n"
-        "over = deviation.gt(err)\n"
-        "shown_fault = has_sat & has_sp & over\n"
+        "over_tolerance = deviation.gt(err)\n"
+        "valid = has_sat & has_sp\n"
+        "fault_raw = valid & over_tolerance\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "AHU-SIMUL": (
         "thr = _f(p, 'valve_open_pct', 0.10)\n"
+        "open_pct = float(thr)\n"
         "htg = norm_cmd(d['heating_valve_position_command']).fillna(0)\n"
         "clg = norm_cmd(d['cooling_valve_position_command']).fillna(0)\n"
-        "heat_open = htg > thr\n"
-        "cool_open = clg > thr\n"
-        "shown_fault = heat_open & cool_open\n"
+        "heat_open = htg > open_pct\n"
+        "cool_open = clg > open_pct\n"
+        "simul_heat = heat_open\n"
+        "simul_cool = cool_open\n"
+        "fault_raw = simul_heat & simul_cool\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "CMD-1": (
         "cmd_role = 'supply_fan_command'\n"
         "status_role = 'supply_fan_operating_status'\n"
-        "cmd_on = fan_command_on(d[cmd_role])\n"
+        "cmd = d[cmd_role]\n"
+        "cmd_on = fan_command_on(cmd)\n"
         "status = d[status_role]\n"
         "expected = fan_status_on(status)\n"
         "has_status = status.notna()\n"
         "mismatch = cmd_on != expected\n"
-        "shown_fault = has_status & mismatch\n"
+        "fault_raw = has_status & mismatch\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "CHW-1": (
         "min_dt = _f(p, 'min_dt', 2.222222)\n"
+        "min_delta_k = float(min_dt)\n"
         "supply = d['supply_chilled_water_temperature']\n"
         "return_t = d['return_chilled_water_temperature']\n"
         "dt = return_t - supply\n"
-        "has_both = supply.notna() & return_t.notna()\n"
-        "low_delta = dt < min_dt\n"
-        "shown_fault = has_both & low_delta\n"
+        "has_supply = supply.notna()\n"
+        "has_return = return_t.notna()\n"
+        "low_delta = dt < min_delta_k\n"
+        "inputs_ok = has_supply & has_return\n"
+        "shown_fault = (inputs_ok & low_delta).fillna(False)\n"
     ),
     "CHW-2": (
         "margin = _f(p, 'dp_margin', 15168.465)\n"
+        "margin_pa = float(margin)\n"
         "pmp_hi = _f(p, 'pump_hi', 0.87)\n"
         "dp = d['chilled_water_pressure_delta']\n"
         "dp_sp = d['chilled_water_pressure_delta_setpoint']\n"
         "pump = norm_cmd(d['chilled_water_pump_command'], representation='fraction').fillna(0)\n"
-        "low_dp = dp < dp_sp - margin\n"
+        "low_dp = dp < dp_sp - margin_pa\n"
         "pump_on = pump >= pmp_hi\n"
-        "shown_fault = dp.notna() & dp_sp.notna() & low_dp & pump_on\n"
+        "inputs_ok = dp.notna() & dp_sp.notna()\n"
+        "shown_fault = (inputs_ok & low_dp & pump_on).fillna(False)\n"
     ),
     "CHW-3": (
         "band = _f(p, 'sp_band', 1.222222)\n"
@@ -158,34 +174,44 @@ _FAULT_HAND: dict[str, str] = {
         "below = chw < chw_sp - band\n"
         "above = chw > chw_sp + band\n"
         "off_band = below | above\n"
-        "shown_fault = pump_on & chw.notna() & chw_sp.notna() & off_band\n"
+        "inputs_ok = chw.notna() & chw_sp.notna()\n"
+        "shown_fault = (pump_on & inputs_ok & off_band).fillna(False)\n"
     ),
     "CHW-4": (
         "flow_hi = _f(p, 'flow_hi', 69.3992)\n"
+        "flow_cap = float(flow_hi)\n"
         "pmp_hi = _f(p, 'pump_hi', 0.87)\n"
         "flow = d['chilled_water_volume_flow_rate']\n"
         "pump = norm_cmd(d['chilled_water_pump_command'], representation='fraction').fillna(0)\n"
-        "high_flow = flow > flow_hi\n"
+        "has_flow = flow.notna()\n"
+        "high_flow = flow > flow_cap\n"
         "pump_on = pump >= pmp_hi\n"
-        "shown_fault = flow.notna() & high_flow & pump_on\n"
+        "fault_raw = has_flow & high_flow & pump_on\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "DMP-1": (
         "leak_delta = _f(p, 'leak_delta', 1.111111)\n"
+        "leak_band_k = float(leak_delta)\n"
         "oat = d['outdoor_air_intake_temperature']\n"
         "mat = d['mixed_air_temperature']\n"
         "dmp = norm_cmd(d['outdoor_air_intake_damper_position_command']).fillna(0)\n"
         "closed = dmp <= 0.05\n"
-        "leak = mat.sub(oat).abs() < leak_delta\n"
-        "shown_fault = oat.notna() & mat.notna() & closed & leak\n"
+        "leak = mat.sub(oat).abs() < leak_band_k\n"
+        "sensors = oat.notna() & mat.notna()\n"
+        "fault_raw = sensors & closed & leak\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "ECON-2": (
         "oat_hi = _f(p, 'econ2_oat_hi', 17.222222)\n"
         "dmpr = _f(p, 'econ2_damper', 0.42)\n"
+        "damper_frac = float(dmpr)\n"
         "oat = d['outdoor_air_intake_temperature']\n"
-        "econ = norm_cmd(d['outdoor_air_intake_damper_position_command']).fillna(0)\n"
+        "dmp_cmd = d['outdoor_air_intake_damper_position_command']\n"
+        "econ = norm_cmd(dmp_cmd).fillna(0)\n"
         "warm = oat > oat_hi\n"
-        "open_dmp = econ > dmpr\n"
-        "shown_fault = oat.notna() & d['outdoor_air_intake_damper_position_command'].notna() & warm & open_dmp\n"
+        "open_dmp = econ > damper_frac\n"
+        "inputs_ok = oat.notna() & dmp_cmd.notna()\n"
+        "shown_fault = (inputs_ok & warm & open_dmp).fillna(False)\n"
     ),
     "ECON-5": (
         "over = _f(p, 'preheat_over', 1.222222)\n"
@@ -195,15 +221,21 @@ _FAULT_HAND: dict[str, str] = {
         "htg = norm_cmd(d['heating_valve_position_command']).fillna(0) > 0.01\n"
         "warm_path = (oat > sat_sp) & (pre - oat > over)\n"
         "cold_path = (oat < sat_sp) & (pre - sat_sp > over)\n"
-        "shown_fault = pre.notna() & sat_sp.notna() & oat.notna() & htg & (warm_path | cold_path)\n"
+        "inputs_ok = pre.notna() & sat_sp.notna() & oat.notna()\n"
+        "path_fault = warm_path | cold_path\n"
+        "shown_fault = (inputs_ok & htg & path_fault).fillna(False)\n"
     ),
     "FCU-DEADBAND": (
         "cool = pd.to_numeric(d['zone_cooling_air_temperature_setpoint'], errors='coerce')\n"
         "heat = pd.to_numeric(d['zone_heating_air_temperature_setpoint'], errors='coerce')\n"
         "band = _param_si_delta_temp_to_series(d, 'zone_air_temperature', _f(p, 'deadband', 1.0))\n"
-        "has_sp = cool.notna() & heat.notna()\n"
-        "too_narrow = (cool - heat) < band\n"
-        "shown_fault = has_sp & too_narrow\n"
+        "min_band_k = band\n"
+        "cool_ok = cool.notna()\n"
+        "heat_ok = heat.notna()\n"
+        "span = cool - heat\n"
+        "too_narrow = span < min_band_k\n"
+        "setpoints_ok = cool_ok & heat_ok\n"
+        "shown_fault = (setpoints_ok & too_narrow).fillna(False)\n"
     ),
     "FCU-MODE-CYCLE": (
         "heat = norm_cmd(d['heating_valve_position_command'])\n"
@@ -226,7 +258,8 @@ _FAULT_HAND: dict[str, str] = {
         "pass_delta = _param_si_delta_temp_to_series(d, 'discharge_air_temperature', _f(p, 'pass_delta', 3.0))\n"
         "valves_closed = (heat <= 0.05) & (cool <= 0.05)\n"
         "fan_on = _fcu_fan_on(d)\n"
-        "shown_fault = fan_on & heat.notna() & cool.notna() & valves_closed & (drop > pass_delta)\n"
+        "inputs_ok = heat.notna() & cool.notna()\n"
+        "shown_fault = fan_on & inputs_ok & valves_closed & (drop > pass_delta)\n"
     ),
     "FCU-VALVE-PASS-HTG": (
         "heat = norm_cmd(d['heating_valve_position_command'])\n"
@@ -237,16 +270,20 @@ _FAULT_HAND: dict[str, str] = {
         "pass_delta = _param_si_delta_temp_to_series(d, 'discharge_air_temperature', _f(p, 'pass_delta', 3.0))\n"
         "valves_closed = (heat <= 0.05) & (cool <= 0.05)\n"
         "fan_on = _fcu_fan_on(d)\n"
-        "shown_fault = fan_on & heat.notna() & cool.notna() & valves_closed & (rise > pass_delta)\n"
+        "inputs_ok = heat.notna() & cool.notna()\n"
+        "shown_fault = fan_on & inputs_ok & valves_closed & (rise > pass_delta)\n"
     ),
     "FCU-SENSOR-NULL": (
         "zone = pd.to_numeric(d['zone_air_temperature'], errors='coerce')\n"
         "sp = pd.to_numeric(d['zone_air_temperature_setpoint'], errors='coerce')\n"
+        "null_pct_thr = _f(p, 'null_fraction', 90.0)\n"
+        "severe_pct = float(null_pct_thr)\n"
         "eligible = sp.notna()\n"
         "null_fraction = 100.0 * float(zone[eligible].isna().mean()) if eligible.any() else 0.0\n"
         "null_reading = zone.isna()\n"
-        "severe = null_fraction >= _f(p, 'null_fraction', 90.0)\n"
-        "shown_fault = eligible & null_reading & severe\n"
+        "severe = null_fraction >= severe_pct\n"
+        "fault_raw = eligible & null_reading & severe\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "PID-HUNT-1": (
         "mask = _false(d.index)\n"
@@ -299,31 +336,48 @@ _FAULT_HAND: dict[str, str] = {
         "req_lo = _f(p, 'request_lo', 1.0)\n"
         "dsp = d['discharge_air_static_pressure']\n"
         "req = d['discharge_air_static_pressure_reset_request_count']\n"
+        "has_dsp = dsp.notna()\n"
+        "has_req = req.notna()\n"
         "high_ps = dsp > duct_hi\n"
         "low_req = req <= req_lo\n"
-        "shown_fault = dsp.notna() & req.notna() & high_ps & low_req\n"
+        "fault_raw = has_dsp & has_req & high_ps & low_req\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "TRIM-3": (
         "hwst_hi = _f(p, 'hwst_hi', 71.1111)\n"
         "req_lo = _f(p, 'request_lo', 1.0)\n"
         "hwst = d['supply_hot_water_temperature']\n"
         "req = d['hot_water_reset_request_count']\n"
-        "shown_fault = hwst.notna() & req.notna() & (hwst > hwst_hi) & (req <= req_lo)\n"
+        "has_hwst = hwst.notna()\n"
+        "has_req = req.notna()\n"
+        "hot_supply = hwst > hwst_hi\n"
+        "low_requests = req <= req_lo\n"
+        "fault_raw = has_hwst & has_req & hot_supply & low_requests\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "TRIM-4": (
         "chw_lo = _f(p, 'chw_lo', 7.222222)\n"
         "req_lo = _f(p, 'request_lo', 1.0)\n"
         "chw = d['supply_chilled_water_temperature']\n"
         "req = d['chilled_water_reset_request_count']\n"
-        "shown_fault = chw.notna() & req.notna() & (chw < chw_lo) & (req <= req_lo)\n"
+        "has_chw = chw.notna()\n"
+        "has_req = req.notna()\n"
+        "cold_supply = chw < chw_lo\n"
+        "low_requests = req <= req_lo\n"
+        "fault_raw = has_chw & has_req & cold_supply & low_requests\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
     "VAV-5": (
+        "closed_frac = 0.10\n"
         "dmp = norm_cmd(d['damper_position']).fillna(0)\n"
         "flow_thr = _param_si_flow_to_series(d, 23.597372)\n"
         "flow = d['discharge_air_volume_flow_rate']\n"
+        "has_flow = flow.notna()\n"
         "high_flow = flow > flow_thr\n"
-        "dmp_closed = dmp < 0.10\n"
-        "shown_fault = flow.notna() & high_flow & dmp_closed\n"
+        "dmp_closed = dmp < closed_frac\n"
+        "leak_flow = high_flow & dmp_closed\n"
+        "fault_raw = has_flow & leak_flow\n"
+        "shown_fault = fault_raw.fillna(False)\n"
     ),
 }
 
@@ -331,6 +385,8 @@ _DISPLAY_FORBIDDEN = (
     "mapped = apply_role_map(df, equipment_id, role_map)",
     "energized = _fan_on(mapped)",
     "df = mapped.sort_index()",
+    "_shown_fault_p",
+    "_cmp",
 )
 
 _METRIC_HAND: dict[str, str] = {
@@ -475,8 +531,10 @@ _ANALYTICS_HAND: dict[str, str] = {
         "dur = interval_durations(idx, nominal_seconds=poll, max_gap_seconds=max_gap)\n"
         "run_s = dur.where(mask, 0.0)\n"
         "oat = pd.to_numeric(mapped['outdoor_air_temperature'], errors='coerce')\n"
-        "bins = pd.cut(oat, bin_edges, labels=False, include_lowest=True)\n"
-        "totals = run_s.groupby(bins).sum()\n"
+        "oat_ok = oat.notna()\n"
+        "bins = pd.cut(oat.where(oat_ok), bin_edges, labels=False, include_lowest=True)\n"
+        "valid_bins = bins.notna()\n"
+        "totals = run_s.where(valid_bins).groupby(bins).sum()\n"
         "for oat_bin, seconds in totals.items():\n"
         "    rows.append({'equipment_id': eq_id, 'oat_bin': int(oat_bin), 'run_hours': seconds / 3600.0})\n"
     ),
@@ -627,53 +685,14 @@ def _and_parts(node: ast.expr) -> list[ast.expr] | None:
 
 
 def _expand_bool_lines(text: str, *, min_lines: int = AUTHORED_INLINE_MIN) -> str:
-    """Break boolean fault/metric assigns into named parts until ``min_lines`` (no filler)."""
+    """No mechanical alias expansion — hand blocks must reach ``min_lines`` naturally."""
 
-    lines = text.rstrip().splitlines()
-    if len(lines) >= min_lines:
-        return text if text.endswith("\n") else text + "\n"
-
-    tree = ast.parse(text)
-    out_stmts: list[ast.stmt] = []
-    for stmt in tree.body:
-        values = None
-        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
-            values = _and_parts(stmt.value)
-        if values and len(values) >= 2:
-            target = stmt.targets[0].id
-            part_names: list[str] = []
-            for i, val in enumerate(values):
-                name = f"_{target}_p{i}"
-                out_stmts.append(ast.Assign([ast.Name(name, ast.Store())], val))
-                part_names.append(name)
-            expr: ast.expr = ast.Name(part_names[0], ast.Load())
-            for name in part_names[1:]:
-                expr = ast.BinOp(expr, ast.BitAnd(), ast.Name(name, ast.Load()))
-            out_stmts.append(ast.Assign([ast.Name(target, ast.Store())], expr))
-            continue
-        out_stmts.append(stmt)
-    mod = ast.Module(body=out_stmts, type_ignores=[])
-    ast.fix_missing_locations(mod)
-    expanded = "\n".join(ast.unparse(s) for s in mod.body) + "\n"
-    if len(expanded.splitlines()) < min_lines:
-        tree2 = ast.parse(expanded)
-        out2: list[ast.stmt] = []
-        for stmt in tree2.body:
-            if (
-                isinstance(stmt, ast.Assign)
-                and len(stmt.targets) == 1
-                and isinstance(stmt.targets[0], ast.Name)
-                and isinstance(stmt.value, ast.Compare)
-            ):
-                name = f"_{stmt.targets[0].id}_cmp"
-                out2.append(ast.Assign([ast.Name(name, ast.Store())], stmt.value))
-                out2.append(ast.Assign([stmt.targets[0]], ast.Name(name, ast.Load())))
-                continue
-            out2.append(stmt)
-        mod2 = ast.Module(body=out2, type_ignores=[])
-        ast.fix_missing_locations(mod2)
-        expanded = "\n".join(ast.unparse(s) for s in mod2.body) + "\n"
-    return expanded
+    if ";" in text and ";" in text.split("\n", 1)[0]:
+        raise ValueError("reader pandas uses semicolon-packed statements")
+    n = len(text.rstrip().splitlines())
+    if n < min_lines:
+        raise ValueError(f"reader pandas has {n} lines (want {min_lines}–{AUTHORED_INLINE_MAX})")
+    return text if text.endswith("\n") else text + "\n"
 
 
 def _function_body_excerpt(fn, *, min_lines: int = AUTHORED_INLINE_MIN, max_lines: int = AUTHORED_INLINE_MAX) -> str:

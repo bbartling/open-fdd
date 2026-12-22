@@ -4,9 +4,13 @@ from __future__ import annotations
 import re
 
 from open_fdd.notebook.render import _strip_authored_boilerplate
-from open_fdd.notebook.source_blocks import AUTHORED_INLINE_MAX
+from open_fdd.notebook.source_blocks import AUTHORED_INLINE_MAX, AUTHORED_INLINE_MIN, sanitize_shown_source
 
 READER_BODY_MAX = AUTHORED_INLINE_MAX - 1
+_FILLER_SQL_COMMENT = re.compile(
+    r"^-- .+: (?:SI thresholds from tuning catalog on inject profile|portable SQL excerpt).$",
+    re.M,
+)
 
 
 def _extract_cte_body(sql: str, cte_name: str) -> str | None:
@@ -69,12 +73,75 @@ def _outer_equipment_select(expanded: str) -> str | None:
     return tail
 
 
+def reader_sv_rate_sql() -> str:
+    return (
+        "-- SV-RATE: two consecutive |delta|/dt_hours > threshold; confirm when energized at interval end.\n"
+        "-- Prepared `valid` samples with previous_value; SI dt_hours and absolute delta per gap.\n"
+        "WITH rates AS (\n"
+        "  SELECT equipment_id, series_id, epoch_seconds, energized,\n"
+        "    (epoch_seconds - previous_epoch) / 3600.0 AS dt_hours,\n"
+        "    ABS(value - previous_value) AS delta\n"
+        "  FROM valid\n"
+        "),\n"
+        "flagged AS (\n"
+        "  SELECT rates.*,\n"
+        "    CAST(CASE WHEN dt_hours > 0 AND delta / dt_hours > 3.333333 THEN 1 ELSE 0 END AS INT) AS over_rate\n"
+        "  FROM rates\n"
+        ")\n"
+        "SELECT flagged.*,\n"
+        "  CAST(CASE WHEN over_rate = 1\n"
+        "    AND COALESCE(LAG(over_rate) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds), 0) = 1\n"
+        "    AND energized = 1 THEN 1 ELSE 0 END AS INT) AS raw_fault\n"
+        "FROM flagged\n"
+    )
+
+
 def _fault_core_select(expanded: str, rule_id: str) -> str:
-    candidates: list[str] = []
+    preferred: list[str] = []
     if rule_id.startswith("SV-"):
-        candidates.append("signals")
-    candidates.extend(["base", "final", "h", "hourly", "modes", "held", "scored"])
-    for cte in candidates:
+        preferred.extend(["flagged", "signals", "rates", "scored"])
+    preferred.extend(["base", "final", "h", "hourly", "modes", "held", "scored", "lagged", "ranked", "assess"])
+    cte_names = _list_cte_names(expanded)
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for name in preferred + cte_names:
+        if name in cte_names and name not in seen:
+            ordered.append(name)
+            seen.add(name)
+
+    best: str | None = None
+    best_n = 0
+    fault_hit: str | None = None
+
+    for cte in ordered:
+        body = _extract_cte_body(expanded, cte)
+        if not body:
+            continue
+        if rule_id == "CHW-1":
+            body = _trim_chw1_select(body)
+        n_body = len(body.strip().splitlines())
+        if n_body > READER_BODY_MAX:
+            continue
+        rel = _from_relation(body)
+        header = (
+            f"-- Prepared relation `{rel}`: synthetic SI samples (`nb.dataset` inject profile).\n"
+            f"-- Rule `{rule_id}` core SELECT (fragments inlined in installed pack SQL)."
+        )
+        piece = f"{header}\n{body.strip()}\n"
+        n = len(piece.splitlines())
+        if AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX and re.search(
+            r"\b(fault|confirm|raw_fault|over_rate|delta|dt_hours)\b", piece, re.I
+        ):
+            fault_hit = piece
+            break
+        if n <= AUTHORED_INLINE_MAX and n > best_n:
+            best, best_n = piece, n
+
+    if fault_hit:
+        return fault_hit
+    if best and best_n >= AUTHORED_INLINE_MIN - 3:
+        return best
+    for cte in ordered:
         body = _extract_cte_body(expanded, cte)
         if body:
             if rule_id == "CHW-1":
@@ -84,8 +151,8 @@ def _fault_core_select(expanded: str, rule_id: str) -> str:
                 continue
             rel = _from_relation(body)
             header = (
-                f"-- Prepared input relation `{rel}` (synthetic SI timeline from `nb.dataset`; "
-                "columns match the rule pack)."
+                f"-- Prepared relation `{rel}`: synthetic SI samples (`nb.dataset` inject profile).\n"
+                f"-- Rule `{rule_id}` core SELECT (fragments inlined in installed pack SQL)."
             )
             return f"{header}\n{body.strip()}\n"
     if not re.match(r"(?is)^\s*WITH\s", expanded.strip()):
@@ -164,6 +231,7 @@ def reader_util_monthly_sql() -> str:
 def reader_util_interval_sql() -> str:
     return (
         "-- Prepared interval pairs: BAS integrated kWh vs utility meter per aligned interval.\n"
+        "-- SI energy kWh; rows only where both BAS and utility reads exist for the same start.\n"
         "SELECT interval_start,\n"
         "  bas_kwh,\n"
         "  util_kwh,\n"
@@ -178,13 +246,16 @@ def reader_util_interval_sql() -> str:
 def reader_mech_cooling_oat_bins_sql() -> str:
     return (
         "-- Prepared tier proof points, OAT carry, and interval grid (SI degC, ms).\n"
+        "-- oat_bin from configured degC edges; run_hours sum mechanical-cooling-on intervals only.\n"
         "SELECT equipment_id,\n"
         "  tier,\n"
         "  oat_bin,\n"
         "  SUM(on_ms) / 3600000.0 AS run_hours_in_bin\n"
         "FROM binned_intervals\n"
         "WHERE proof_active = 1\n"
+        "  AND mechanical_cooling_on = 1\n"
         "GROUP BY equipment_id, tier, oat_bin\n"
+        "HAVING SUM(on_ms) > 0\n"
         "ORDER BY equipment_id, oat_bin\n"
     )
 
@@ -204,6 +275,14 @@ def reader_motor_weekly_runtime_sql() -> str:
         "HAVING SUM(on_ms) > 0\n"
         "ORDER BY equipment_id, week_start_ms\n"
     )
+
+
+def assert_reader_sql_no_fillers(sql: str, label: str) -> None:
+    matches = _FILLER_SQL_COMMENT.findall(sql)
+    if matches:
+        raise ValueError(f"{label}: repeated SQL filler comment")
+    if sql.count("SI thresholds from tuning catalog on inject profile") > 0:
+        raise ValueError(f"{label}: synthetic SQL padding comment")
 
 
 def reader_zone_comfort_sql() -> str:

@@ -89,22 +89,55 @@ def reader_fault_sql(rule_id: str, poll_seconds: float = 300.0) -> str:
     """Standalone SELECT over a named prepared input relation (DuckDB-parseable)."""
     from open_fdd.notebook.engineering_sql import reader_util_interval_sql, reader_util_monthly_sql
 
+    from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
+
     if rule_id in ("UTIL-MONTHLY", "UTIL-INTERVAL"):
         raw_util = reader_util_monthly_sql() if rule_id == "UTIL-MONTHLY" else reader_util_interval_sql()
         out = sanitize_shown_source(raw_util.rstrip("\n") + "\n")
-        while len(out.splitlines()) < AUTHORED_INLINE_MIN:
-            out = out.rstrip("\n") + f"\n-- {rule_id}: utility energy compare on inject profile.\n"
+        assert_reader_sql_no_fillers(out, rule_id)
         return out
+    if rule_id == "SV-RATE":
+        from open_fdd.notebook.engineering_sql import reader_sv_rate_sql
+
+        out = sanitize_shown_source(reader_sv_rate_sql().rstrip("\n") + "\n")
+        assert_reader_sql_no_fillers(out, rule_id)
+        return out
+    tpl = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
+    tpl = re.sub(r"\{\{>\s*[^}]+\}\}", "-- named fragment inlined at compare time", tpl)
+    tpl = _fill_fault_placeholders(rule_id, tpl, poll_seconds)
+    if "{{" not in tpl:
+        templ = sanitize_shown_source(tpl.rstrip("\n") + "\n")
+        if AUTHORED_INLINE_MIN <= len(templ.splitlines()) <= READER_MAX_LINES:
+            assert_reader_sql_no_fillers(templ, rule_id)
+            try:
+                from open_fdd.notebook.engineering_sql import duckdb_parse_reader_sql
+
+                duckdb_parse_reader_sql(templ)
+                return templ
+            except Exception:
+                pass
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
     expanded = _expand_includes(raw, rule_id)
     expanded = _fill_fault_placeholders(rule_id, expanded, poll_seconds)
     core = _fault_core_select(expanded, rule_id)
     out = sanitize_shown_source(core.rstrip("\n") + "\n")
-    while len(out.splitlines()) < AUTHORED_INLINE_MIN:
-        out = out.rstrip("\n") + f"\n-- {rule_id}: SI thresholds from tuning catalog on inject profile.\n"
     n = len(out.splitlines())
+    if n < AUTHORED_INLINE_MIN:
+        prefix: list[str] = []
+        for ln in _strip_authored_boilerplate(_data.authored_rule_sql(rule_id)).splitlines():
+            if ln.strip().startswith("--"):
+                prefix.append(ln.rstrip())
+            elif ln.strip():
+                break
+        if prefix and not out.lstrip().startswith(prefix[0]):
+            out = sanitize_shown_source("\n".join(prefix) + "\n" + out.rstrip() + "\n")
+            n = len(out.splitlines())
+    if n > READER_MAX_LINES:
+        out = _compress_reader_sql(out, rule_id)
+        n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{rule_id} reader SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
+    assert_reader_sql_no_fillers(out, rule_id)
     return out
 
 
@@ -171,12 +204,13 @@ def reader_analytics_sql(name: str) -> str:
         out = reader_motor_weekly_runtime_sql()
     else:
         out = _reader_analytics_from_template(name)
+    from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
+
     out = sanitize_shown_source(out.rstrip("\n") + "\n")
-    while len(out.splitlines()) < AUTHORED_INLINE_MIN and name != "motor_weekly_runtime":
-        out = out.rstrip("\n") + f"\n-- {name}: portable SQL excerpt (full template at compare time).\n"
     n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{name} reader analytics SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
+    assert_reader_sql_no_fillers(out, name)
     return out
 
 

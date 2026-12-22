@@ -242,6 +242,98 @@ def test_reader_pandas_forbids_display_padding():
             assert forbidden not in text, f"{name} contains padded line {forbidden!r}"
 
 
+def test_sv_rate_reader_matches_portable():
+    import pandas as pd
+
+    from open_fdd.notebook.engineering_display import reader_fault_pandas
+    from open_fdd.rules.sensor_rate_portable import _operating_status_energized_at, _sql_fault_hours
+
+    def reader_fault_hours(ser: pd.Series, gate: pd.Series, p: dict) -> float:
+        code = reader_fault_pandas("SV-RATE")
+        ns: dict = {
+            "pd": pd,
+            "mapped": pd.DataFrame(
+                {"discharge_air_temperature": ser, "operating_status": 1.0},
+                index=ser.index,
+            ),
+            "p": p,
+            "poll": 300.0,
+            "_operating_status_energized_at": _operating_status_energized_at,
+            "shown_fault_hours": None,
+        }
+        exec(compile(code, "SV-RATE-reader", "exec"), ns)  # noqa: S102
+        return float(ns["shown_fault_hours"])
+
+    base_p = {
+        "rate_per_h": 3.333333,
+        "max_gap_hours": 1.0,
+        "confirm_seconds": 900.0,
+        "require_run_proof": 1.0,
+    }
+    idx4 = pd.date_range("2024-01-01", periods=4, freq="5min", tz="UTC")
+    ser4 = pd.Series([0.0, 5.0, 10.0, 15.0], index=idx4)
+    gate4 = _operating_status_energized_at(ser4.index, pd.DataFrame({"operating_status": 1.0}, index=idx4), base_p, max_gap_hours=1.0)
+    fh4, cov4 = _sql_fault_hours(
+        ser4, gate=gate4, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=900.0
+    )
+    assert fh4 == 0.0
+    assert abs(cov4 - 0.25) < 1e-9
+    assert abs(reader_fault_hours(ser4, gate4, base_p) - fh4) < 1e-9
+
+    idx5 = pd.date_range("2024-01-01", periods=5, freq="5min", tz="UTC")
+    ser5 = pd.Series([0.0, 5.0, 10.0, 15.0, 20.0], index=idx5)
+    gate5 = _operating_status_energized_at(
+        ser5.index, pd.DataFrame({"operating_status": 1.0}, index=idx5), base_p, max_gap_hours=1.0
+    )
+    fh5, _ = _sql_fault_hours(
+        ser5, gate=gate5, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=900.0
+    )
+    assert fh5 > 0.0
+    assert abs(reader_fault_hours(ser5, gate5, base_p) - fh5) < 1e-9
+
+    idx_gap = pd.DatetimeIndex(
+        [
+            pd.Timestamp("2024-01-01", tz="UTC"),
+            pd.Timestamp("2024-01-01 00:05", tz="UTC"),
+            pd.Timestamp("2024-01-01 02:05", tz="UTC"),
+            pd.Timestamp("2024-01-01 02:10", tz="UTC"),
+        ]
+    )
+    ser_gap = pd.Series([0.0, 50.0, 0.0, 50.0], index=idx_gap)
+    gate_gap = pd.Series(True, index=idx_gap)
+    fh_gap, _ = _sql_fault_hours(
+        ser_gap, gate=gate_gap, rate_per_h=3.333333, max_gap_hours=1.0, confirm_seconds=900.0
+    )
+    assert fh_gap == 0.0
+    gate_series = _operating_status_energized_at(
+        ser_gap.index,
+        pd.DataFrame({"operating_status": 1.0}, index=idx_gap),
+        base_p,
+        max_gap_hours=1.0,
+    )
+    assert abs(reader_fault_hours(ser_gap, gate_series, base_p) - fh_gap) < 1e-9
+
+    block = reader_fault_pandas("SV-RATE")
+    assert "prev_over" in block
+    assert "rate_k_per_h" in block
+    assert "_sql_fault_hours" not in block
+    assert "_shown_fault_p" not in block
+
+
+def test_reader_sql_no_repeated_fillers():
+    from open_fdd.notebook import _data, engineering_display as ed
+    from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
+
+    for rid in _data.rule_ids():
+        sql = ed.reader_fault_sql(rid)
+        assert_reader_sql_no_fillers(sql, rid)
+        if rid == "SV-RATE":
+            assert "delta" in sql.lower() or "dt_hours" in sql
+            assert sql.count("-- SI thresholds from tuning catalog") == 0
+    for name in _data.analytics_names():
+        assert_reader_sql_no_fillers(ed.reader_analytics_sql(name), name)
+
+
 def test_sv_spike_reader_limit_matches_catalog():
     import numpy as np
     import pandas as pd
