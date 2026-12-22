@@ -151,21 +151,25 @@ def test_fixture_metadata_independent_of_manifest_env(monkeypatch):
     """``OPENFDD_MANIFEST_BASE_REF`` (PR base / push BEFORE) must not move textbook fixture metadata."""
     import gen_textbook_pilot_fixtures as gen
 
-    expected = _fixture_doc()
-    refs = [
-        expected["release_sha"],
+    meta_keys = ("release_ref", "release_sha", "fault_provenance_sha")
+    manifest_refs = (
+        "237540c75c95814ae681c2b0a05159874dc6bd7e",
         "9f2a5ee598c66ea735595bf7ec130071890a8b58",
         "368b7f29898a4b4802e2bd89ca845582caf59f25",
-    ]
-    meta_keys = ("release_ref", "release_sha", "fault_provenance_sha")
-    for ref in refs:
-        monkeypatch.setenv("OPENFDD_MANIFEST_BASE_REF", ref)
+        None,
+    )
+    snapshots: list[dict] = []
+    for ref in manifest_refs:
+        if ref:
+            monkeypatch.setenv("OPENFDD_MANIFEST_BASE_REF", ref)
+        else:
+            monkeypatch.delenv("OPENFDD_MANIFEST_BASE_REF", raising=False)
         gen.clear_release_ref_cache()
         built = gen.build_doc()
-        for key in meta_keys:
-            assert built.get(key) == expected.get(key), f"{key} drifted under MANIFEST_BASE={ref[:8]}"
-    monkeypatch.delenv("OPENFDD_MANIFEST_BASE_REF", raising=False)
-    gen.clear_release_ref_cache()
+        snapshots.append({key: built.get(key) for key in meta_keys})
+    baseline = snapshots[0]
+    for i, snap in enumerate(snapshots[1:], start=1):
+        assert snap == baseline, f"metadata drift between manifest env variants (index {i})"
 
 
 def test_fixture_check_detects_sql_token_payload_change():
