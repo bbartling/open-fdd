@@ -102,13 +102,19 @@ def fault_link_rows_from_report(
             continue
         symptom_node = graph.resolve_node(trace.symptom_equipment, site_id=row_site)
         symptom_uri = symptom_node.iri if symptom_node else trace.symptom_equipment
-        symptom_registry_id = _registry_equipment_id(
-            row_site, symptom_uri, trace.symptom_equipment
+        symptom_registry_id = (
+            _registry_equipment_id(row_site, symptom_uri, trace.symptom_equipment)
+            if symptom_node
+            else trace.symptom_equipment
         )
         for rank, cand in enumerate(trace.candidates[:max_candidates_per_trace], 1):
             root_node = graph.resolve_node(cand.equipment_id, site_id=row_site)
             root_uri = cand.equipment_iri or (root_node.iri if root_node else cand.equipment_id)
-            root_registry_id = _registry_equipment_id(row_site, root_uri, cand.equipment_id)
+            root_registry_id = (
+                _registry_equipment_id(row_site, root_uri, cand.equipment_id)
+                if (cand.equipment_iri or root_node)
+                else cand.equipment_id
+            )
             lid = _link_id(
                 row_site,
                 (

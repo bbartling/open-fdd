@@ -73,6 +73,34 @@ def _authoritative_site_tokens(node: GraphNode) -> set[str]:
     return {t for t in tokens if t}
 
 
+def _inherited_site_partitions(
+    graph: TopologyGraph,
+    node: GraphNode,
+    *,
+    _seen: frozenset[str] | None = None,
+) -> set[str]:
+    """Exact canonical site ids from upstream feeders when the node has no direct site tags."""
+    seen = set(_seen or ())
+    if node.iri in seen:
+        return set()
+    seen.add(node.iri)
+    owner_sets: list[set[str]] = []
+    for edge in graph.upstream_edges.get(node.iri, ()):
+        parent = graph.nodes.get(edge.upstream_iri)
+        if parent is None or parent.iri in seen:
+            continue
+        parent_direct = _authoritative_site_tokens(parent)
+        if parent_direct:
+            owner_sets.append(parent_direct)
+        else:
+            inherited = _inherited_site_partitions(graph, parent, _seen=frozenset(seen))
+            if inherited:
+                owner_sets.append(inherited)
+    if not owner_sets:
+        return set()
+    return set.intersection(*owner_sets)
+
+
 def node_belongs_to_site(
     node: GraphNode,
     site_id: str,
@@ -91,8 +119,8 @@ def node_belongs_to_site(
     if direct:
         return False
     if graph is not None:
-        inherited = graph._site_tokens(node)
-        if inherited and site_id.lower() in inherited:
+        inherited = _inherited_site_partitions(graph, node)
+        if site_id in inherited:
             return True
     return False
 

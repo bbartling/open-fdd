@@ -64,10 +64,24 @@ def test_pilot_scenarios_match_oracle(scenario_id: str):
     if scenario_id == "S01":
         unlinked = next(t for t in report.traces if t.symptom_equipment == "zone-unlinked")
         assert unlinked.unknown_upstream is True
-        assert all(
-            l.root_equipment_id != "ahu-1"
-            for l in result["fault_links"]
-            if l.symptom_equipment_id == "zone-unlinked"
+        assert oracle.get("must_not_link_unlinked_to_ahu")
+        ahu_uri = next(
+            row.equipment_uri
+            for row in result["equipment_rows"]
+            if row.equipment_uri.endswith(":ahu-1")
+        )
+        ahu_registry = next(
+            row.equipment_id for row in result["equipment_rows"] if row.equipment_uri == ahu_uri
+        )
+        unlinked_links = [
+            link
+            for link in result["fault_links"]
+            if link.symptom_equipment_uri.endswith(":zone-unlinked")
+            or link.symptom_equipment_id == "zone-unlinked"
+        ]
+        assert not any(
+            link.root_equipment_uri == ahu_uri or link.root_equipment_id == ahu_registry
+            for link in unlinked_links
         )
 
     if scenario_id == "S02":
@@ -195,6 +209,38 @@ def test_gate0_site_ids_are_case_sensitive():
     )
     assert node_belongs_to_site(node_upper, "a") is False
     assert node_belongs_to_site(node_lower, "a") is True
+
+
+def test_inherited_site_partition_rejects_case_mismatch():
+    ahu = GraphNode(
+        iri="urn:ahu",
+        node_id="ahu-1",
+        label="AHU",
+        site_id="A",
+        site_iri="",
+        site_ids=("A",),
+    )
+    vav = GraphNode(
+        iri="urn:vav",
+        node_id="vav-1",
+        label="VAV",
+        site_id="",
+        site_iri="",
+        site_ids=(),
+        equip_types=("brick:VAV",),
+    )
+    graph = TopologyGraph(
+        nodes={"urn:ahu": ahu, "urn:vav": vav},
+        upstream_edges={
+            "urn:vav": [
+                UpstreamEdge(upstream_iri="urn:ahu", downstream_iri="urn:vav", predicate="brick:feeds")
+            ]
+        },
+    )
+    assert node_belongs_to_site(vav, "A", graph=graph) is True
+    assert node_belongs_to_site(vav, "a", graph=graph) is False
+    assert "urn:vav" in {r.equipment_uri for r in equipment_rows_from_graph(graph, "A")}
+    assert "urn:vav" not in {r.equipment_uri for r in equipment_rows_from_graph(graph, "a")}
 
 
 def test_node_belongs_to_site_inherits_upstream_partition():
