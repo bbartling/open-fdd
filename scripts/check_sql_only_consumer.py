@@ -32,7 +32,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run the minimal open-fdd[oracle] pandas subset only (no DuckDB extra; separate CI job)",
     )
+    ap.add_argument(
+        "--strict-packages",
+        action="store_true",
+        help="require RDF/Shifty packages to be absent (set OPENFDD_SQL_CONSUMER_STRICT_PACKAGES=1)",
+    )
     args = ap.parse_args(argv)
+    if args.strict_packages:
+        import os
+
+        os.environ["OPENFDD_SQL_CONSUMER_STRICT_PACKAGES"] = "1"
 
     if args.minimal_pandas:
         problems = run_minimal_pandas_fc1()

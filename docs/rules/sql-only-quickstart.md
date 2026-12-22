@@ -47,9 +47,9 @@ custom tuning, use the shipped `templates/sql/fdd/render_rule.py` from the same 
 
 ## Verify the inventory
 
-`python3 scripts/check_sql_only_consumer.py --inventory` reports all **92** fault rule ids and **22** analytics ids with row
-counts and fails on silent omissions. A separate job installs only `open-fdd[oracle]` and runs the FC1 pandas reference path
-as a minimal consumer subset (no DuckDB extra).
+`python3 scripts/check_sql_only_consumer.py --check --inventory` reports all **92** fault rule ids and **22** analytics ids
+with row counts and exits nonzero on silent omissions (`--inventory` alone only prints JSON). A separate job installs only
+`open-fdd[oracle]` and runs the FC1 pandas reference path as a minimal consumer subset (no DuckDB extra).
 
 For analytics, packaged SQL under `open_fdd/data/` is byte-identical to `sql/analytics/`; helpers expand `{{> fragment}}`
 includes at render time. None of this requires a graph service or permanent Open-FDD metadata beyond optional core tables

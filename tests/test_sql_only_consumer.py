@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from open_fdd.architecture.sql_only_consumer import (
-    evaluate_sql_only_consumer,
     expected_analytics_ids,
     expected_fdd_rule_ids,
     verify_wheel_pack_inventory,
@@ -28,15 +27,23 @@ def test_expected_inventory_counts():
     assert verify_wheel_pack_inventory() == []
 
 
+def test_analytics_wheel_inventory_covers_leg():
+    from open_fdd.architecture.sql_only_consumer import verify_analytics_leg_covers_wheel_inventory
+
+    assert verify_analytics_leg_covers_wheel_inventory() == []
+
+
 @pytest.mark.timeout(600)
-def test_sql_only_consumer_full_inventory():
-    report = evaluate_sql_only_consumer()
-    inv = report.inventory_dict()
-    assert inv["missing_fdd_rules"] == []
-    assert inv["missing_analytics"] == []
-    assert inv["fdd_rule_count"] == 92
-    assert inv["analytics_count"] == 22
-    assert report.ok, report.problems
+def test_sql_only_consumer_full_inventory_subprocess():
+    """Clean-process check: the Python matrix loads rdflib/shifty before this module runs."""
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "check_sql_only_consumer.py"), "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
 
 
 def test_check_script_inventory_exit_zero():

@@ -6,6 +6,7 @@ Executes distributed artifacts (rules bundle zip + wheel pack/analytics SQL), no
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 FORBIDDEN_PERMANENT_PREFIXES = ("fdd.rdf_",)
 FORBIDDEN_IMPORTS = ("shifty", "pyshacl", "rdflib", "open_fdd.rdf_bindings", "open_fdd.ontology_audit.shape_maps")
+FORBIDDEN_PACKAGES = ("shifty", "pyshacl", "rdflib", "pyoxigraph")
+# Packaged under open_fdd/data/*.sql but not RCx analytics queries.
+_WHEEL_NON_ANALYTICS_SQL = frozenset(
+    {"core", "rdf_projection", "fault_correlation", "datafusion_weather_asof_equipment"}
+)
 
 
 def _wheel_json(name: str) -> dict:
@@ -31,9 +37,30 @@ def expected_fdd_rule_ids() -> list[str]:
 
 
 def expected_analytics_ids() -> list[str]:
-    from open_fdd.parity.analytics_leg import CASES
+    """Artifact-backed inventory: every ``open_fdd/data/<stem>.sql`` analytics mirror (not ``CASES``)."""
+    data = resources.files("open_fdd").joinpath("data")
+    stems: list[str] = []
+    for entry in data.iterdir():
+        if not entry.name.endswith(".sql"):
+            continue
+        stem = entry.name[:-4]
+        if stem in _WHEEL_NON_ANALYTICS_SQL:
+            continue
+        stems.append(stem)
+    return sorted(stems)
 
-    return sorted(CASES)
+
+def verify_analytics_leg_covers_wheel_inventory() -> list[str]:
+    from open_fdd.parity.analytics_leg import CASES, SKIPPED
+
+    wheel = set(expected_analytics_ids())
+    covered = set(CASES) | set(SKIPPED)
+    problems: list[str] = []
+    if wheel - covered:
+        problems.append(f"wheel analytics not in CASES or SKIPPED: {sorted(wheel - covered)}")
+    if covered - wheel:
+        problems.append(f"CASES/SKIPPED name analytics not in wheel: {sorted(covered - wheel)}")
+    return problems
 
 
 def wheel_pack_rule_ids() -> list[str]:
@@ -53,11 +80,19 @@ def analytics_wheel_sql_stems() -> list[str]:
     return out
 
 
-def assert_clean_consumer_environment() -> list[str]:
+def assert_clean_consumer_environment(*, strict_packages: bool | None = None) -> list[str]:
+    import importlib.util
+
+    if strict_packages is None:
+        strict_packages = os.environ.get("OPENFDD_SQL_CONSUMER_STRICT_PACKAGES") == "1"
     problems: list[str] = []
     for mod in FORBIDDEN_IMPORTS:
         if mod in sys.modules:
             problems.append(f"forbidden import already loaded: {mod}")
+    if strict_packages:
+        for pkg in FORBIDDEN_PACKAGES:
+            if importlib.util.find_spec(pkg) is not None:
+                problems.append(f"forbidden package installed: {pkg}")
     return problems
 
 
@@ -273,7 +308,7 @@ def run_wheel_analytics(*, seed: int = 0, equips: int = 4, days: int = 3) -> tup
         engines = qrep.get("engines", {})
         eng = engines.get("duckdb", {})
         if verdict == "match":
-            n = int(eng.get("sql_rows", 0))
+            n = int(eng.get("rows", eng.get("sql_rows", 0)))
             rows.append(ComputationRow("analytics", qid, "ok", n))
         else:
             detail = qrep.get("error") or eng.get("error") or f"verdict={verdict}"
@@ -297,10 +332,24 @@ def run_minimal_pandas_fc1() -> list[str]:
         return ["minimal pandas check refused: duckdb is installed"]
     from open_fdd.parity import generate, reference
 
+    if os.environ.get("OPENFDD_SQL_CONSUMER_STRICT_PACKAGES") == "1":
+        for pkg in FORBIDDEN_PACKAGES:
+            if importlib.util.find_spec(pkg) is not None:
+                return [f"minimal pandas check refused: {pkg} is installed"]
     ds = generate(0, 2, 1, "basic")
     ref = reference(ds, rules=["FC1"])
     if "FC1" not in ref or not ref["FC1"]:
         return ["pandas reference returned no FC1 rows"]
+    problems: list[str] = []
+    for equip_id, item in ref["FC1"].items():
+        status = str(item.get("status", ""))
+        if status.startswith("ERROR"):
+            problems.append(f"FC1 equipment {equip_id}: {status}")
+            continue
+        if item.get("pandas") is None:
+            problems.append(f"FC1 equipment {equip_id}: no numeric pandas result (status={status!r})")
+    if problems:
+        return problems
     pack = _wheel_json("pack-postgres.json")
     fc1_sql = (pack.get("rules") or {}).get("FC1", {}).get("sql", "")
     if not fc1_sql.strip():
@@ -315,6 +364,7 @@ def evaluate_sql_only_consumer(*, include_bundle: bool = True, include_analytics
     report.wheel_pack_rule_count = len(wheel_pack_rule_ids())
     report.problems.extend(assert_clean_consumer_environment())
     report.problems.extend(verify_wheel_pack_inventory())
+    report.problems.extend(verify_analytics_leg_covers_wheel_inventory())
 
     if include_bundle:
         with tempfile.TemporaryDirectory(prefix="ofdd-rules-bundle-") as tmp:

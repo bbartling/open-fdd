@@ -34,16 +34,21 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install oracle + DuckDB test extras only (no RDF/Shifty stack)
+      - name: Install oracle + DuckDB only (no RDF/Shifty stack)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[oracle,duckdb,test]"
+          python -m pip install -e ".[oracle,duckdb]" pytest pytest-timeout
+          python - <<'PY'
+          import importlib.util
+          for pkg in ("shifty", "pyshacl", "rdflib", "pyoxigraph"):
+              assert importlib.util.find_spec(pkg) is None, pkg
+          PY
 
       - name: Verify PyPI data mirrors
         run: python3 scripts/nf/sync_pypi_data.py --check
 
       - name: SQL-only consumer --check and --inventory
-        run: python3 scripts/check_sql_only_consumer.py --check --inventory
+        run: python3 scripts/check_sql_only_consumer.py --strict-packages --check --inventory
 
       - name: pytest sql-only consumer suite
         run: python -m pytest tests/test_sql_only_consumer.py -q --tb=short
@@ -68,5 +73,13 @@ jobs:
           python -m pip uninstall -y duckdb 2>/dev/null || true
           python -c "import importlib.util; assert importlib.util.find_spec('duckdb') is None"
 
+      - name: Assert RDF/Shifty packages are absent
+        run: |
+          python - <<'PY'
+          import importlib.util
+          for pkg in ("shifty", "pyshacl", "rdflib", "pyoxigraph", "duckdb"):
+              assert importlib.util.find_spec(pkg) is None, pkg
+          PY
+
       - name: Minimal pandas consumer --check
-        run: python3 scripts/check_sql_only_consumer.py --minimal-pandas --check --inventory
+        run: python3 scripts/check_sql_only_consumer.py --strict-packages --minimal-pandas --check --inventory
