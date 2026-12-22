@@ -33,6 +33,44 @@ def test_analytics_wheel_inventory_covers_leg():
     assert verify_analytics_leg_covers_wheel_inventory() == []
 
 
+def test_standalone_negative_control_detects_optional_core(tmp_path):
+    import importlib.util
+    import zipfile
+
+    spec = importlib.util.spec_from_file_location("build_rules_bundle", ROOT / "scripts" / "build_rules_bundle.py")
+    bundle = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(bundle)
+    out = tmp_path / "dist"
+    assert bundle.main(["--out", str(out)]) == 0
+    unpacked = tmp_path / "u"
+    unpacked.mkdir()
+    with zipfile.ZipFile(next(out.glob("open-fdd-rules-*.zip"))) as zf:
+        zf.extractall(unpacked)
+    from open_fdd.architecture.sql_only_consumer import verify_standalone_negative_control
+
+    assert verify_standalone_negative_control(unpacked) == []
+
+
+def test_bundle_fc1_quickstart_smoke(tmp_path):
+    import importlib.util
+    import zipfile
+
+    spec = importlib.util.spec_from_file_location("build_rules_bundle", ROOT / "scripts" / "build_rules_bundle.py")
+    bundle = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(bundle)
+    out = tmp_path / "dist"
+    assert bundle.main(["--out", str(out)]) == 0
+    unpacked = tmp_path / "u"
+    unpacked.mkdir()
+    with zipfile.ZipFile(next(out.glob("open-fdd-rules-*.zip"))) as zf:
+        zf.extractall(unpacked)
+    from open_fdd.architecture.sql_only_consumer import run_bundle_fc1_quickstart_smoke
+
+    assert run_bundle_fc1_quickstart_smoke(unpacked) == []
+
+
 @pytest.mark.timeout(600)
 def test_sql_only_consumer_full_inventory_subprocess():
     """Clean-process check: the Python matrix loads rdflib/shifty before this module runs."""

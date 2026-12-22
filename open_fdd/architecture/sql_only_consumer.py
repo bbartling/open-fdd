@@ -19,6 +19,10 @@ from typing import Any, Mapping
 ROOT = Path(__file__).resolve().parents[2]
 
 FORBIDDEN_PERMANENT_PREFIXES = ("fdd.rdf_",)
+# Optional reference-core tables (schema/core.duckdb.sql). Standalone SQL-only consumers must not load them.
+OPTIONAL_CORE_TABLES = frozenset(
+    {"fdd.point", "fdd.rule_result", "fdd.rule_config", "fdd.schema_meta", "fdd.input_sample"}
+)
 FORBIDDEN_IMPORTS = ("shifty", "pyshacl", "rdflib", "open_fdd.rdf_bindings", "open_fdd.ontology_audit.shape_maps")
 FORBIDDEN_PACKAGES = ("shifty", "pyshacl", "rdflib", "pyoxigraph")
 # Packaged under open_fdd/data/*.sql but not RCx analytics queries.
@@ -96,13 +100,34 @@ def assert_clean_consumer_environment(*, strict_packages: bool | None = None) ->
     return problems
 
 
-def assert_no_projection_tables(con, *, label: str) -> list[str]:
-    rows = con.execute(
-        "SELECT table_schema, table_name FROM information_schema.tables "
-        "WHERE table_schema NOT IN ('information_schema', 'pg_catalog', 'main')"
-    ).fetchall()
+def _catalog_tables(con) -> list[tuple[str, str]]:
+    return [
+        (str(schema), str(name))
+        for schema, name in con.execute(
+            "SELECT table_schema, table_name FROM information_schema.tables "
+            "WHERE table_schema NOT IN ('information_schema', 'pg_catalog', 'main')"
+        ).fetchall()
+    ]
+
+
+def assert_standalone_bundle_catalog(con, *, label: str) -> list[str]:
+    """Standalone path: no ``fdd.*`` optional core tables and no RDF projection tables."""
     problems: list[str] = []
-    for schema, name in rows:
+    for schema, name in _catalog_tables(con):
+        qual = f"{schema}.{name}"
+        low = qual.lower()
+        if low in OPTIONAL_CORE_TABLES or schema.lower() == "fdd":
+            problems.append(f"{label}: optional Open-FDD catalog table {qual}")
+        for pref in FORBIDDEN_PERMANENT_PREFIXES:
+            if pref in low or name.lower().startswith("rdf_"):
+                problems.append(f"{label}: forbidden projection table {qual}")
+    return problems
+
+
+def assert_no_projection_tables(con, *, label: str) -> list[str]:
+    """Backward-compatible alias for RDF checks only (prefer ``assert_standalone_bundle_catalog``)."""
+    problems: list[str] = []
+    for schema, name in _catalog_tables(con):
         qual = f"{schema}.{name}".lower()
         for pref in FORBIDDEN_PERMANENT_PREFIXES:
             if pref in qual or name.lower().startswith("rdf_"):
@@ -136,7 +161,20 @@ def build_rules_bundle_unpacked(tmp: Path) -> Path:
     return unpack
 
 
-def _offline_duckdb_from_bundle(unpacked: Path, duckdb: Any):
+def _standalone_duckdb_from_bundle(unpacked: Path, duckdb: Any):
+    """Rules-bundle standalone consumer: helpers + scratch input tables only (no optional core)."""
+    con = duckdb.connect(":memory:")
+    con.execute("SET autoinstall_known_extensions = false")
+    con.execute("SET autoload_known_extensions = false")
+    con.execute("SET TimeZone = 'UTC'")
+    for rel in ("helpers/duckdb.sql", "schema/inputs.sql"):
+        con.execute((unpacked / rel).read_text(encoding="utf-8"))
+    con.execute("SET enable_external_access = false")
+    return con
+
+
+def _duckdb_with_optional_core_bundle(unpacked: Path, duckdb: Any):
+    """Negative-control loader: optional ``fdd.*`` core tables (must fail standalone catalog checks)."""
     con = duckdb.connect(":memory:")
     con.execute("SET autoinstall_known_extensions = false")
     con.execute("SET autoload_known_extensions = false")
@@ -145,6 +183,69 @@ def _offline_duckdb_from_bundle(unpacked: Path, duckdb: Any):
         con.execute((unpacked / rel).read_text(encoding="utf-8"))
     con.execute("SET enable_external_access = false")
     return con
+
+
+def verify_standalone_negative_control(unpacked: Path) -> list[str]:
+    """Loading optional core must be detected before any rule SQL runs."""
+    duckdb = __import__("duckdb")
+    con = _duckdb_with_optional_core_bundle(unpacked, duckdb)
+    problems = assert_standalone_bundle_catalog(con, label="negative_control_with_core")
+    con.close()
+    if not problems:
+        return ["negative control failed: optional core tables not detected after schema/core.duckdb.sql"]
+    return []
+
+
+_FC1_QUICKSTART_INSERT = """
+INSERT INTO history (
+  equipment_id, timestamp_utc, operating_status,
+  supply_fan_operating_status, supply_fan_speed_command,
+  discharge_air_static_pressure, discharge_air_static_pressure_setpoint
+)
+SELECT 'AHU-1', TIMESTAMPTZ '2026-01-01 00:00:00+00' + i * INTERVAL '5 minutes',
+  1, 1, 100, 80, 323
+FROM range(25) AS t(i)
+"""
+
+
+def run_bundle_fc1_quickstart_smoke(unpacked: Path) -> list[str]:
+    """Runnable bundle-root FC1 example (documented quickstart); expects 2.0 fault hours on AHU-1."""
+    duckdb = __import__("duckdb")
+    manifest = json.loads((unpacked / "rules-manifest.json").read_text(encoding="utf-8"))
+    fc1_entry = next((r for r in manifest["rules"] if r["rule_id"] == "FC1"), None)
+    if fc1_entry is None:
+        return ["FC1 missing from bundle manifest"]
+    sql_rel = fc1_entry["dialects"]["duckdb"]["file"]
+    sql_path = unpacked / sql_rel
+    if not sql_path.is_file():
+        return [f"FC1 SQL missing at {sql_rel}"]
+    con = _standalone_duckdb_from_bundle(unpacked, duckdb)
+    problems = assert_standalone_bundle_catalog(con, label="fc1_quickstart_before")
+    if problems:
+        con.close()
+        return problems
+    con.execute(_FC1_QUICKSTART_INSERT)
+    try:
+        rows = con.execute(sql_path.read_text(encoding="utf-8")).fetchall()
+    except Exception as exc:  # noqa: BLE001
+        con.close()
+        return [f"FC1 quickstart SQL failed: {exc}"]
+    problems = assert_standalone_bundle_catalog(con, label="fc1_quickstart_after")
+    con.close()
+    if problems:
+        return problems
+    for row in rows:
+        if str(row[0]) == "AHU-1":
+            fault_hours = row[1]
+            if fault_hours is None:
+                return ["FC1 quickstart: fault_hours is NULL for AHU-1"]
+            if abs(float(fault_hours) - 2.0) > 1e-6:
+                return [f"FC1 quickstart: expected 2.0 fault_hours, got {fault_hours}"]
+            covered = row[2] if len(row) > 2 else None
+            if covered is not None and abs(float(covered) - 2.0) > 1e-6:
+                return [f"FC1 quickstart: expected 2.0 covered_hours, got {covered}"]
+            return []
+    return ["FC1 quickstart: no result row for AHU-1"]
 
 
 def _cell_value(row: dict, col: dict) -> Any:
@@ -246,8 +347,9 @@ def run_bundle_fault_rules(unpacked: Path, *, seed: int = 0, equips: int = 4, da
     from open_fdd.parity import generate
 
     ds = generate(seed, equips, days, "basic")
-    con = _offline_duckdb_from_bundle(unpacked, duckdb)
-    problems = assert_no_projection_tables(con, label="bundle_duckdb")
+    problems = verify_standalone_negative_control(unpacked)
+    con = _standalone_duckdb_from_bundle(unpacked, duckdb)
+    problems.extend(assert_standalone_bundle_catalog(con, label="bundle_inventory_before"))
     _load_parity_inputs(con, manifest, ds)
     loaded = [t for t in manifest["input_tables"] if con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] > 0]
     rows_out: list[ComputationRow] = []
@@ -268,6 +370,7 @@ def run_bundle_fault_rules(unpacked: Path, *, seed: int = 0, equips: int = 4, da
             rows_out.append(ComputationRow("fdd_rule", rid, "ok", len(n)))
         except Exception as exc:  # noqa: BLE001
             errors[rid] = f"{type(exc).__name__}: {exc}"
+    problems.extend(assert_standalone_bundle_catalog(con, label="bundle_inventory_after"))
     con.close()
     for rid, msg in sorted(errors.items()):
         rows_out.append(ComputationRow("fdd_rule", rid, "error", 0, msg))
@@ -375,6 +478,7 @@ def evaluate_sql_only_consumer(*, include_bundle: bool = True, include_analytics
                 report.problems.append(
                     f"bundle rule_count {report.bundle_rule_count} != catalog {len(report.fdd_rule_ids)}"
                 )
+            report.problems.extend(run_bundle_fc1_quickstart_smoke(unpacked))
             bundle_rows, bundle_problems, loaded = run_bundle_fault_rules(unpacked)
             report.computations.extend(bundle_rows)
             report.problems.extend(bundle_problems)
