@@ -1,0 +1,606 @@
+"""Synthetic direct-bindings vs RDF-derived bindings parity (#2119 checkbox 3).
+
+Compares row identity, assessment, and FC1 fault_hours across:
+relational catalog bindings, Shifty shape tables, and persisted ``fdd.rdf_*`` projection.
+"""
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from open_fdd.binding.model import load_catalog
+from open_fdd.binding.turtle import read_turtle
+from open_fdd.ontology_audit import shape_maps as sm
+from open_fdd.rdf_bindings import ingest as ing
+from open_fdd.rdf_bindings import reason_codes as rc
+
+CASE_IDS: tuple[str, ...] = (
+    "BP-01-fc1-fault-assessed",
+    "BP-02-fc1-measured-zero-healthy",
+    "BP-03-fc1-missing-required",
+    "BP-04-fc1-absent-proof",
+    "BP-05-fc3-ambiguous-bindings",
+    "BP-06-fc1-no-eligible-intervals",
+    "BP-07-fc1-partial-coverage",
+    "BP-08-sv-absent-proof-pilot",
+)
+
+
+@dataclass(frozen=True)
+class BindingIdentityRow:
+    site_id: str
+    equipment_uri: str
+    computation_id: str
+    role: str
+    subject_id: str
+    external_ref_id: str | None
+    target_si_unit: str | None
+
+    def key(self) -> tuple[str, str, str, str, str]:
+        return (
+            self.site_id,
+            self.equipment_uri,
+            self.computation_id,
+            self.role,
+            self.subject_id,
+        )
+
+
+@dataclass(frozen=True)
+class Fc1ParityOutcome:
+    path: str
+    equipment_uri: str
+    assessment: str
+    fault_hours: float | None
+    reason_code: str | None = None
+    bindings: tuple[BindingIdentityRow, ...] = ()
+
+    def forbid_healthy_zero_when_unassessed(self) -> None:
+        if self.assessment != "ASSESSED" and self.fault_hours == 0.0:
+            raise AssertionError(
+                f"{self.path}: missing or blocked input must not surface as fault_hours=0 "
+                f"(got assessment={self.assessment!r})"
+            )
+
+
+@dataclass(frozen=True)
+class BindingsParityExpected:
+    assessment: str
+    fault_hours: float | None | str = "any_finite"  # None, 0.0, or sentinel for >0
+    reason_substring: str | None = None
+    compare_engines: bool = True
+
+
+def _catalog_fc1_bindings(equip_local: str) -> list[tuple[str, str, str | None]]:
+    model_path, _ = sm.spike_data_paths()
+    model = read_turtle(model_path)
+    cat = sm.catalog_rule_bindings(model, "FC1")
+    if equip_local not in cat:
+        return []
+    focus = sm.equip_focus_iri(equip_local)
+    return sm.binding_rows_from_map({focus: cat[equip_local]}, by_focus_iri=True)
+
+
+def _direct_fc1_bindings(case_id: str, equip_local: str) -> list[tuple[str, str, str | None]]:
+    """Relational bindings a consumer supplies (not the catalog marker scorer)."""
+    focus = sm.equip_focus_iri(equip_local)
+    if case_id == "BP-03-fc1-missing-required":
+        return [
+            (focus, "discharge_air_static_pressure", None),
+            (focus, "discharge_air_static_pressure_setpoint", "ts-dsp-sp-miss"),
+            (focus, "supply_fan_speed_command", "ts-vfd-miss"),
+        ]
+    return _catalog_fc1_bindings(equip_local)
+
+
+def _fc1_history_load_kwargs(case_id: str) -> dict[str, Any]:
+    if case_id == "BP-04-fc1-absent-proof":
+        return {
+            "omit_run_proof_defaults": (
+                "supply_fan_operating_status",
+                "supply_fan_command",
+                "operating_status",
+            ),
+            "constants": {},
+        }
+    return {}
+
+
+def _series_factory(kind: str) -> Mapping[str, Sequence[tuple[datetime, float]]]:
+    if kind == "fc1_fault":
+        return sm.spike_fc1_point_series(fault=True)
+    if kind == "fc1_healthy_zero":
+        return sm.spike_fc1_point_series(fault=False)
+    if kind == "empty":
+        return {}
+    if kind == "fc1_partial":
+        full = sm.spike_fc1_point_series(fault=True)
+        out: dict[str, list[tuple[datetime, float]]] = {}
+        for ts_id, samples in full.items():
+            out[ts_id] = list(samples[:2])
+        return out
+    if kind == "fc1_fan_off":
+        series = sm.spike_fc1_point_series(fault=True)
+        start = datetime(2024, 6, 3, 14, 0, tzinfo=timezone.utc)
+        fan: list[tuple[datetime, float]] = []
+        for i in range(24):
+            fan.append((start + timedelta(minutes=5 * i), 0.0))
+        series["ts-fan-status-full"] = fan
+        series.setdefault("ts-fan-cmd-full", fan)
+        return series
+    raise KeyError(kind)
+
+
+def expected_for_case(case_id: str) -> BindingsParityExpected:
+    table: dict[str, BindingsParityExpected] = {
+        "BP-01-fc1-fault-assessed": BindingsParityExpected("ASSESSED", "any_finite"),
+        "BP-02-fc1-measured-zero-healthy": BindingsParityExpected("ASSESSED", 0.0),
+        "BP-03-fc1-missing-required": BindingsParityExpected(
+            "NOT_ASSESSED", None, compare_engines=False
+        ),
+        "BP-04-fc1-absent-proof": BindingsParityExpected(
+            "NOT_ASSESSED", None, compare_engines=False
+        ),
+        "BP-05-fc3-ambiguous-bindings": BindingsParityExpected(
+            "NOT_ASSESSED", None, reason_substring="AMBIGUOUS", compare_engines=False
+        ),
+        "BP-06-fc1-no-eligible-intervals": BindingsParityExpected("NOT_ASSESSED", None),
+        "BP-07-fc1-partial-coverage": BindingsParityExpected("ASSESSED", "any_finite"),
+        "BP-08-sv-absent-proof-pilot": BindingsParityExpected(
+            "NOT_ASSESSED", None, reason_substring="MISSING_RUN_PROOF", compare_engines=False
+        ),
+    }
+    return table[case_id]
+
+
+def _binding_rows_from_tuples(
+    tuples: Sequence[tuple[str, str, str | None]],
+    *,
+    site_id: str,
+    computation_id: str,
+) -> tuple[BindingIdentityRow, ...]:
+    rows: list[BindingIdentityRow] = []
+    for equip_uri, role, ext in tuples:
+        rows.append(
+            BindingIdentityRow(
+                site_id=site_id,
+                equipment_uri=equip_uri,
+                computation_id=computation_id,
+                role=role,
+                subject_id="",
+                external_ref_id=ext,
+                target_si_unit=None,
+            )
+        )
+    return tuple(sorted(rows, key=lambda r: r.key()))
+
+
+def _bindings_from_ingest_tables(
+    tables: ing.IngestTables,
+    *,
+    computation_id: str,
+    equipment_uri: str,
+) -> tuple[BindingIdentityRow, ...]:
+    site = tables.equipment[0]["site_id"] if tables.equipment else ing.load_pilot_manifest().default_site_id
+    rows: list[BindingIdentityRow] = []
+    for row in tables.point_bindings:
+        if row["computation_id"] != computation_id or row["equipment_uri"] != equipment_uri:
+            continue
+        rows.append(
+            BindingIdentityRow(
+                site_id=row["site_id"],
+                equipment_uri=row["equipment_uri"],
+                computation_id=row["computation_id"],
+                role=row["role"],
+                subject_id=str(row.get("subject_id") or ""),
+                external_ref_id=row.get("external_ref_id"),
+                target_si_unit=row.get("target_si_unit"),
+            )
+        )
+    return tuple(sorted(rows, key=lambda r: r.key()))
+
+
+def _fc1_sql_outcome(
+    series: Mapping[str, Sequence[tuple[datetime, float]]],
+    bindings: Sequence[tuple[str, str, str | None]],
+    *,
+    equipment_uri: str,
+    path: str,
+    load_kwargs: Mapping[str, Any] | None = None,
+) -> Fc1ParityOutcome:
+    duckdb = __import__("duckdb")
+    load_kwargs = dict(load_kwargs or {})
+    omit = load_kwargs.pop("omit_run_proof_defaults", ())
+    constants = load_kwargs.pop("constants", None)
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    if any(ext is None for _, role, ext in bindings if role in required):
+        return Fc1ParityOutcome(path, equipment_uri, "NOT_ASSESSED", None)
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    sm.duckdb_load_history_from_bindings(
+        con,
+        bindings,
+        series,
+        omit_run_proof_defaults=omit,
+        constants=constants,
+    )
+    hours = sm.duckdb_fc1_fault_hours(con).get(equipment_uri)
+    con.close()
+    if hours is None:
+        return Fc1ParityOutcome(path, equipment_uri, "NOT_ASSESSED", None, bindings=())
+    return Fc1ParityOutcome(path, equipment_uri, "ASSESSED", float(hours), bindings=())
+
+
+def _fc1_pandas_outcome(
+    series: Mapping[str, Sequence[tuple[datetime, float]]],
+    bindings: Sequence[tuple[str, str, str | None]],
+    *,
+    equipment_uri: str,
+    path: str,
+) -> Fc1ParityOutcome:
+    from open_fdd.architecture.independent_consumer import path_b_pandas
+
+    res = path_b_pandas(series, list(bindings), equipment_id=equipment_uri)
+    if res.fault_hours is None:
+        return Fc1ParityOutcome(path, equipment_uri, "NOT_ASSESSED", None)
+    return Fc1ParityOutcome(path, equipment_uri, "ASSESSED", float(res.fault_hours))
+
+
+def _fc1_datafusion_outcome(
+    series: Mapping[str, Sequence[tuple[datetime, float]]],
+    bindings: Sequence[tuple[str, str, str | None]],
+    *,
+    equipment_uri: str,
+    path: str,
+) -> Fc1ParityOutcome:
+    from open_fdd.architecture.independent_consumer import path_d_datafusion
+
+    res = path_d_datafusion(series, list(bindings), equipment_id=equipment_uri)
+    if res.fault_hours is None:
+        return Fc1ParityOutcome(path, equipment_uri, "NOT_ASSESSED", None)
+    return Fc1ParityOutcome(path, equipment_uri, "ASSESSED", float(res.fault_hours))
+
+
+def _case_workdir(tmp_dir: Path, label: str) -> Path:
+    work = tmp_dir / label.replace("/", "_")
+    work.mkdir(parents=True, exist_ok=True)
+    return work
+
+
+def _fc1_rdf_projection_outcome(
+    tmp_dir: Path,
+    series: Mapping[str, Sequence[tuple[datetime, float]]],
+    *,
+    equipment_uri: str,
+    site_id: str = "generic-site-1",
+) -> Fc1ParityOutcome:
+    from open_fdd.architecture.gate0_adapter import apply_persistent_ddl, fc1_from_projection, upsert_gate0_from_shifty
+
+    model_path, shapes_path = sm.spike_data_paths()
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    work = _case_workdir(tmp_dir, "rdf-proj")
+    shy_path = sm.refresh_result_database(model_path, shapes_path, work / "shy-rdf.sqlite")
+    shy_conn = sqlite3.connect(shy_path)
+    duckdb = __import__("duckdb")
+    con = duckdb.connect()
+    try:
+        apply_persistent_ddl(con)
+        upsert_gate0_from_shifty(
+            con,
+            shy_conn=shy_conn,
+            shape_table=sm.RULE_SHAPE_TABLE["FC1"],
+            rule_id="FC1",
+            site_id=site_id,
+            required_roles=required,
+            ts_map=sm.point_timeseries_map(model_path),
+            model_path=model_path,
+            shapes_path=shapes_path,
+            shape_local_name="Fc1Shape",
+        )
+        proj_bindings = con.execute(
+            """
+            SELECT site_id, equipment_uri, computation_id, role, subject_id, external_ref_id, target_si_unit
+            FROM fdd.rdf_point_bindings
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1'
+            ORDER BY role, subject_id
+            """,
+            [site_id, equipment_uri],
+        ).fetchall()
+        binding_rows = tuple(
+            BindingIdentityRow(
+                site_id=str(r[0]),
+                equipment_uri=str(r[1]),
+                computation_id=str(r[2]),
+                role=str(r[3]),
+                subject_id=str(r[4] or ""),
+                external_ref_id=r[5],
+                target_si_unit=r[6],
+            )
+            for r in proj_bindings
+        )
+        assessment = fc1_from_projection(
+            con,
+            site_id=site_id,
+            equipment_uri=equipment_uri,
+            computation_id="FC1",
+            required_roles=required,
+            series=series,
+        )
+        status = con.execute(
+            """
+            SELECT assessment_status, reason_code FROM fdd.rdf_validation_status
+            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1' AND subject_id = ''
+            """,
+            [site_id, equipment_uri],
+        ).fetchone()
+        reason = str(status[1]) if status and status[1] else None
+        if assessment.get("assessment") != "ASSESSED":
+            return Fc1ParityOutcome(
+                "rdf_projection",
+                equipment_uri,
+                "NOT_ASSESSED",
+                None,
+                reason_code=reason,
+                bindings=binding_rows,
+            )
+        return Fc1ParityOutcome(
+            "rdf_projection",
+            equipment_uri,
+            "ASSESSED",
+            assessment.get("fault_hours"),
+            reason_code=reason,
+            bindings=binding_rows,
+        )
+    finally:
+        shy_conn.close()
+        con.close()
+
+
+def _shifty_fc1_assessment_row(
+    tmp_dir: Path,
+    series: Mapping[str, Sequence[tuple[datetime, float]]],
+    *,
+    equipment_uri: str,
+) -> Fc1ParityOutcome:
+    duckdb = __import__("duckdb")
+    model_path, shapes_path = sm.spike_data_paths()
+    work = _case_workdir(tmp_dir, "shifty-assess")
+    db_path = sm.refresh_result_database(model_path, shapes_path, work / "shy.sqlite")
+    ts_map = sm.point_timeseries_map(model_path)
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+    table = sm.RULE_SHAPE_TABLE["FC1"]
+    con = duckdb.connect()
+    sm.duckdb_install_pack_helpers(con)
+    sm.duckdb_attach_sqlite_readonly(con, db_path)
+    rows = sm.duckdb_fc1_shifty_assessment(con, table, required, ts_map, series)
+    con.close()
+    row = next((r for r in rows if r["equipment_id"] == equipment_uri), None)
+    if row is None:
+        return Fc1ParityOutcome("rdf_shifty", equipment_uri, "NOT_ASSESSED", None)
+    fh = row.get("fault_hours")
+    return Fc1ParityOutcome(
+        "rdf_shifty",
+        equipment_uri,
+        str(row["assessment"]),
+        None if fh is None else float(fh),
+    )
+
+
+def _assert_expected(out: Fc1ParityOutcome, expected: BindingsParityExpected) -> None:
+    out.forbid_healthy_zero_when_unassessed()
+    assert out.assessment == expected.assessment, (out.path, out.fault_hours)
+    if expected.fault_hours is None:
+        assert out.fault_hours is None, out
+    elif expected.fault_hours == 0.0:
+        assert out.fault_hours == 0.0, out
+    elif expected.fault_hours == "any_finite":
+        assert out.fault_hours is not None and math.isfinite(float(out.fault_hours)), out
+        assert float(out.fault_hours) > 0.0, out
+    if expected.reason_substring and out.reason_code:
+        assert expected.reason_substring in out.reason_code, out.reason_code
+
+
+def _assert_engine_agreement(
+    sql_h: float | None,
+    pandas_h: float | None,
+    df_h: float | None,
+    *,
+    tol: float = 0.05,
+) -> None:
+    if sql_h is None:
+        assert pandas_h is None and df_h is None
+        return
+    assert pandas_h is not None and df_h is not None
+    assert abs(float(sql_h) - float(pandas_h)) <= tol
+    assert abs(float(sql_h) - float(df_h)) <= tol
+
+
+def compare_direct_vs_rdf_binding_ext_ids(
+    direct: Sequence[tuple[str, str, str | None]],
+    rdf_rows: Sequence[BindingIdentityRow],
+    *,
+    roles: Sequence[str],
+) -> None:
+    """Same historian keys for required roles (subject_id ignored for equipment-level FC1)."""
+    direct_map = {role: ext for _, role, ext in direct if ext}
+    for role in roles:
+        rdf_ext = {r.external_ref_id for r in rdf_rows if r.role == role and r.external_ref_id}
+        if direct_map.get(role):
+            assert direct_map[role] in rdf_ext, (role, direct_map.get(role), rdf_ext)
+
+
+def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
+    """Run one FC1 case; return summary dict for tests and CI logs."""
+    expected = expected_for_case(case_id)
+    equip_by_case = {
+        "BP-01-fc1-fault-assessed": "ahu-fc1-full",
+        "BP-02-fc1-measured-zero-healthy": "ahu-fc1-full",
+        "BP-03-fc1-missing-required": "ahu-fc1-missing",
+        "BP-04-fc1-absent-proof": "ahu-fc1-sensors-only",
+        "BP-06-fc1-no-eligible-intervals": "ahu-fc1-full",
+        "BP-07-fc1-partial-coverage": "ahu-fc1-full",
+    }
+    series_kind = {
+        "BP-01-fc1-fault-assessed": "fc1_fault",
+        "BP-02-fc1-measured-zero-healthy": "fc1_healthy_zero",
+        "BP-03-fc1-missing-required": "fc1_fault",
+        "BP-04-fc1-absent-proof": "fc1_fault",
+        "BP-06-fc1-no-eligible-intervals": "empty",
+        "BP-07-fc1-partial-coverage": "fc1_partial",
+    }
+    equip_local = equip_by_case[case_id]
+    equipment_uri = sm.equip_focus_iri(equip_local)
+    series = _series_factory(series_kind[case_id])
+    bindings = _direct_fc1_bindings(case_id, equip_local)
+    load_kwargs = _fc1_history_load_kwargs(case_id)
+    rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
+    required = list(rule.get("required_roles") or [])
+
+    sql_out = _fc1_sql_outcome(
+        series,
+        bindings,
+        equipment_uri=equipment_uri,
+        path="direct_sql",
+        load_kwargs=load_kwargs,
+    )
+    work = _case_workdir(tmp_dir, case_id)
+    rdf_out = _fc1_rdf_projection_outcome(work, series, equipment_uri=equipment_uri)
+    shifty_out = _shifty_fc1_assessment_row(work, series, equipment_uri=equipment_uri)
+
+    _assert_expected(sql_out, expected)
+    _assert_expected(rdf_out, expected)
+    _assert_expected(shifty_out, expected)
+
+    if bindings and rdf_out.bindings:
+        compare_direct_vs_rdf_binding_ext_ids(bindings, rdf_out.bindings, roles=required)
+
+    if case_id == "BP-07-fc1-partial-coverage" and sql_out.fault_hours is not None:
+        full_series = _series_factory("fc1_fault")
+        full_bindings = _direct_fc1_bindings("BP-01-fc1-fault-assessed", "ahu-fc1-full")
+        full_out = _fc1_sql_outcome(
+            full_series, full_bindings, equipment_uri=equipment_uri, path="direct_sql_full"
+        )
+        assert full_out.fault_hours is not None and sql_out.fault_hours < full_out.fault_hours
+
+    if expected.compare_engines and expected.assessment == "ASSESSED":
+        py_out = _fc1_pandas_outcome(series, bindings, equipment_uri=equipment_uri, path="pandas")
+        df_out = _fc1_datafusion_outcome(series, bindings, equipment_uri=equipment_uri, path="datafusion")
+        _assert_expected(py_out, expected)
+        _assert_expected(df_out, expected)
+        _assert_engine_agreement(sql_out.fault_hours, py_out.fault_hours, df_out.fault_hours)
+        if rdf_out.fault_hours is not None and sql_out.fault_hours is not None:
+            assert abs(float(rdf_out.fault_hours) - float(sql_out.fault_hours)) <= 0.05
+
+    return {
+        "case_id": case_id,
+        "equipment_uri": equipment_uri,
+        "expected_assessment": expected.assessment,
+        "direct_sql_fault_hours": sql_out.fault_hours,
+        "rdf_projection_fault_hours": rdf_out.fault_hours,
+        "rdf_shifty_fault_hours": shifty_out.fault_hours,
+    }
+
+
+def run_fc3_ambiguous_case(tmp_dir: Path) -> dict[str, Any]:
+    """FC3 dup-OAT: catalog may score one point; Shifty blocks ambiguous binding."""
+    case_id = "BP-05-fc3-ambiguous-bindings"
+    expected = expected_for_case(case_id)
+    equip_local = "ahu-fc3-dup-oat"
+    equipment_uri = sm.equip_focus_iri(equip_local)
+    model_path, shapes_path = sm.spike_data_paths()
+    model = read_turtle(model_path)
+    catalog = sm.catalog_rule_bindings(model, "FC3")
+    direct = sm.binding_rows_from_map(
+        {equipment_uri: catalog.get(equip_local, {})}, by_focus_iri=True
+    )
+    duckdb = __import__("duckdb")
+    work = _case_workdir(tmp_dir, case_id)
+    db_path = sm.refresh_result_database(model_path, shapes_path, work / "fc3-shy.sqlite")
+    conn = sqlite3.connect(db_path)
+    table = sm.RULE_SHAPE_TABLE["FC3"]
+    conforms = sm.conforms_by_focus(conn, table).get(equipment_uri, False)
+    conn.close()
+    assert conforms is False
+
+    tables, _, shy_conn = ing.run_pilot_ingest(_case_workdir(tmp_dir, "pilot-ingest"))
+    shy_conn.close()
+    status = next(
+        r
+        for r in tables.validation_status
+        if r["equipment_uri"] == equipment_uri and r["computation_id"] == "FC3"
+    )
+    ingest_bindings = _bindings_from_ingest_tables(tables, computation_id="FC3", equipment_uri=equipment_uri)
+    direct_rows = _binding_rows_from_tuples(
+        direct, site_id=tables.equipment[0]["site_id"], computation_id="FC3"
+    )
+    assert status["assessment_status"] == rc.ASSESSMENT_NOT_ASSESSED
+    assert status["reason_code"] == rc.AMBIGUOUS_ROLE_BINDING
+    _assert_expected(
+        Fc1ParityOutcome("pilot_ingest", equipment_uri, "NOT_ASSESSED", None, reason_code=status["reason_code"]),
+        expected,
+    )
+    if direct_rows and ingest_bindings:
+        assert {r.external_ref_id for r in direct_rows if r.external_ref_id} != {
+            r.external_ref_id for r in ingest_bindings if r.external_ref_id
+        }, "ambiguous ingest must not mirror ambiguous catalog historian pick"
+    return {"case_id": case_id, "reason_code": status["reason_code"], "conforms": status["conforms"]}
+
+
+def run_sv_absent_proof_pilot_case(tmp_dir: Path) -> dict[str, Any]:
+    case_id = "BP-08-sv-absent-proof-pilot"
+    expected = expected_for_case(case_id)
+    equipment_uri = sm.equip_focus_iri("ahu-sv-solo")
+    tables, _, shy_conn = ing.run_pilot_ingest(_case_workdir(tmp_dir, "sv-pilot"))
+    shy_conn.close()
+    status = next(
+        r
+        for r in tables.validation_status
+        if r["equipment_uri"] == equipment_uri and r["computation_id"] == "SV-RANGE"
+    )
+    eligible = ing.eligible_bindings_for_rule(tables, "SV-RANGE")
+    assert not [r for r in eligible if r["equipment_uri"] == equipment_uri]
+    _assert_expected(
+        Fc1ParityOutcome(
+            "pilot_ingest",
+            equipment_uri,
+            "NOT_ASSESSED",
+            None,
+            reason_code=status.get("reason_code"),
+        ),
+        expected,
+    )
+    return {
+        "case_id": case_id,
+        "reason_code": status.get("reason_code"),
+        "eligible_sensor_rows": len(eligible),
+    }
+
+
+def run_all_bindings_parity_cases(tmp_dir: Path) -> dict[str, dict[str, Any]]:
+    """Execute the full synthetic catalog (serial)."""
+    results: dict[str, dict[str, Any]] = {}
+    for case_id in CASE_IDS:
+        if case_id == "BP-05-fc3-ambiguous-bindings":
+            results[case_id] = run_fc3_ambiguous_case(tmp_dir)
+        elif case_id == "BP-08-sv-absent-proof-pilot":
+            results[case_id] = run_sv_absent_proof_pilot_case(tmp_dir)
+        else:
+            results[case_id] = run_fc1_bindings_parity_case(case_id, tmp_dir)
+    return results
+
+
+def inventory_json() -> str:
+    """Machine-readable case list for CI logs."""
+    doc = {
+        "case_ids": list(CASE_IDS),
+        "expected": {cid: expected_for_case(cid).__dict__ for cid in CASE_IDS},
+    }
+    return json.dumps(doc, indent=2, sort_keys=True)
