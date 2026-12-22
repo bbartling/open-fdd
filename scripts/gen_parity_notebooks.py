@@ -527,7 +527,9 @@ def write_index(out: Path, fam, verdicts, n_analytics: int):
         "`Match`: fault hours agree within 1e-6 h. `Known difference`: listed with a reason in `open_fdd/data/parity_known_differences.json`. `Mismatch`: a bug. "
         "`SQL only`: no pandas twin. `No fault`: both agree and nothing fired on the test data.\n\n"
         "Regenerate (per release): `python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3`. "
-        "RDF flagship: `python scripts/build_rdf_education_notebook.py --execute`. "
+        "RDF flagship (hand-authored; not generated here): "
+        "`pip install -e \".[notebook,ontology-align,datafusion,duckdb]\"` plus `nbformat`, `nbconvert`, and "
+        "`ipykernel`, then `python scripts/build_rdf_education_notebook.py --execute`. "
         "CI runs `tests/test_notebooks.py` on every PR that touches the generator or committed notebooks." + stamp_line() + "\n"
     )
     (out / "README.md").write_text(text, encoding="utf-8")

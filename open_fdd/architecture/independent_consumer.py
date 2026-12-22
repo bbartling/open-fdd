@@ -237,13 +237,58 @@ def assert_fc1_engine_parity(
             )
 
 
+def _fc1_pandas_fault_hours_on_bindings(
+    series: Mapping[str, Any],
+    bindings: Sequence[tuple[str, str, str | None]],
+    *,
+    equipment_id: str,
+    params_by_rule: Mapping[str, Mapping[str, float]] | None = None,
+) -> float:
+    import pandas as pd
+
+    from open_fdd.rules.cookbook_catalog import RULES
+    from open_fdd.rules.runner import run_cookbook_rule
+
+    duckdb = __import__("duckdb")
+    con = duckdb.connect()
+    sm.duckdb_load_history_from_bindings(
+        con,
+        bindings,
+        series,
+        constants={"operating_status": 1.0, "supply_fan_command": 1.0},
+        omit_run_proof_defaults=("supply_fan_operating_status",),
+    )
+    frame = con.execute(
+        "SELECT * FROM history WHERE equipment_id = ? ORDER BY timestamp_utc",
+        [equipment_id],
+    ).df()
+    con.close()
+    if frame.empty:
+        raise AssertionError("mode-delay control expected history rows")
+    frame = frame.set_index(pd.to_datetime(frame.pop("timestamp_utc"), utc=True))
+    rule = next(r for r in RULES if r.id == "FC1")
+    result = run_cookbook_rule(
+        rule,
+        frame,
+        equipment_id=equipment_id,
+        equipment_kind="ahu",
+        poll_seconds=300.0,
+        params_by_rule=dict(params_by_rule or {}),
+        require_operational_gates=False,
+        skip_weather_merge=True,
+    )
+    if result.fault_hours is None:
+        raise AssertionError("mode-delay control expected assessable fault_hours")
+    return float(result.fault_hours)
+
+
 def fc1_mode_delay_negative_control(
     bindings: Sequence[tuple[str, str, str | None]],
     *,
     equipment_id: str,
-    stable_hours: float,
+    stable_hours: float | None = None,
 ) -> float:
-    """Return fault_hours with a fan-restart window; must be below ``stable_hours`` (mode_stable gate)."""
+    """On a fan-restart spike, holdoff-enabled hours must be below a zero-delay twin on the same history."""
     restart_series = sm.spike_fc1_fan_restart_series(fault=True)
     extra = list(bindings) + [
         (equipment_id, "supply_fan_operating_status", "ts-fan-status-restart"),
@@ -259,11 +304,51 @@ def fc1_mode_delay_negative_control(
         omit_run_proof_defaults=("supply_fan_operating_status",),
     )
     hours = sm.duckdb_fc1_fault_hours(con).get(equipment_id)
+    frame = con.execute(
+        "SELECT * FROM history WHERE equipment_id = ? ORDER BY timestamp_utc",
+        [equipment_id],
+    ).df()
     con.close()
     if hours is None:
         raise AssertionError("mode-delay negative control expected assessable fault_hours")
-    if hours >= stable_hours:
-        raise AssertionError(f"expected restart holdoff to reduce hours ({hours} vs {stable_hours})")
+    no_delay = _fc1_pandas_fault_hours_on_bindings(
+        restart_series,
+        extra,
+        equipment_id=equipment_id,
+        params_by_rule={"FC1": {"mode_delay_min": 0.0, "startup_delay_min": 0.0}},
+    )
+    if hours >= no_delay:
+        raise AssertionError(
+            f"expected mode-delay holdoff to reduce fault_hours ({hours} vs zero-delay {no_delay})"
+        )
+    # Sample-level: after restart, mode_stable must suppress raw-fault intervals (not only fan-off gating).
+    import pandas as pd
+
+    from open_fdd.architecture.education_fc1 import fc1_notebook_tuning_fractions, fc1_pandas_params_from_catalog
+    from open_fdd.notebook.render import parameters
+    from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, _fc1_mode_stable, fan_on_mask, norm_cmd
+    from open_fdd.rules.mode_delay import resolve_mode_delay_params
+
+    idx = pd.to_datetime(frame.pop("timestamp_utc"), utc=True)
+    frame = frame.set_index(idx)
+    poll = 300.0
+    tuning = {k: v["default"] for k, v in parameters("FC1").items()}
+    err, fan_hi = fc1_notebook_tuning_fractions(tuning)
+    delay_params = resolve_mode_delay_params(
+        {**fc1_pandas_params_from_catalog(tuning), "poll_seconds": poll}
+    )
+    stable = _fc1_mode_stable(frame, delay_params, poll)
+    fan_on = fan_on_mask(frame) > FAN_ON_MIN
+    speed = norm_cmd(frame["supply_fan_speed_command"])
+    raw = (
+        frame["discharge_air_static_pressure"].notna()
+        & frame["discharge_air_static_pressure_setpoint"].notna()
+        & (frame["discharge_air_static_pressure"] < frame["discharge_air_static_pressure_setpoint"] - err)
+        & fan_on
+        & (speed >= fan_hi)
+    ).fillna(False)
+    if not (raw & ~stable).any():
+        raise AssertionError("mode-delay holdoff did not suppress any raw-fault sample")
     return float(hours)
 
 

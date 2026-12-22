@@ -436,6 +436,9 @@ def test_permanent_tables_in_sql_regression(tmp_path):
         CREATE TABLE temperature_history (v DOUBLE);
         CREATE TABLE "extra_table" (v DOUBLE);
         CREATE TABLE fdd.point (id INT);
+        CREATE TABLE fdd . spaced (id INT);
+        CREATE TABLE fdd."extra--table" (id INT);
+        CREATE TABLE fdd.extra AS SELECT 1 AS value;
         CREATE TEMP TABLE scratch_only (id INT);
         CREATE TEMPORARY TABLE IF NOT EXISTS session_rows (id INT);
         """,
@@ -445,9 +448,37 @@ def test_permanent_tables_in_sql_regression(tmp_path):
     assert "temperature_history" in names
     assert "extra_table" in names
     assert "fdd.point" in names
+    assert "fdd.spaced" in names
+    assert "fdd.extra--table" in names
+    assert "fdd.extra" in names
     assert "scratch_only" not in names
     assert "session_rows" not in names
     assert "ghost" not in names
+
+
+def test_count_create_table_ignores_comments_in_rules(tmp_path):
+    from open_fdd.architecture.ddl_inventory import count_create_table_in_tree
+
+    rule = tmp_path / "fake_rule.sql"
+    rule.write_text("-- Do not use CREATE TABLE here\nSELECT 1;\n", encoding="utf-8")
+    assert count_create_table_in_tree(tmp_path, "*.sql") == []
+
+
+def test_mirror_pointer_resolves_to_canonical(tmp_path, monkeypatch):
+    from open_fdd.architecture import ddl_inventory as inv
+
+    monkeypatch.setattr(inv, "ROOT", tmp_path)
+    canonical = tmp_path / "roles" / "openfdd-roles.json"
+    canonical.parent.mkdir(parents=True)
+    canonical.write_text('{"ok": true}', encoding="utf-8")
+    mirror = tmp_path / "open_fdd" / "data"
+    mirror.mkdir(parents=True)
+    wheel = mirror / "openfdd-roles.json"
+    wheel.write_text("../../roles/openfdd-roles.json\n", encoding="utf-8")
+    assert inv.mirror_file_bytes(wheel, canonical_target=canonical) == inv.lf(canonical.read_bytes())
+    bad = mirror / "openfdd-roles-bad.json"
+    bad.write_text("../../wrong/roles/openfdd-roles.json\n", encoding="utf-8")
+    assert inv.mirror_file_bytes(bad, canonical_target=canonical) == inv.lf(bad.read_bytes())
 
 
 def test_fc1_four_engine_parity_includes_datafusion(tmp_path):
@@ -520,7 +551,39 @@ def test_fc1_mode_delay_negative_control(tmp_path):
     series = sm.spike_fc1_point_series(fault=True)
     stable = path_a_standalone_sql(series, bindings, equipment_id=full_iri).fault_hours
     assert stable is not None and stable > 0
-    fc1_mode_delay_negative_control(bindings, equipment_id=full_iri, stable_hours=float(stable))
+    fc1_mode_delay_negative_control(bindings, equipment_id=full_iri)
+
+
+def test_fc1_displayed_snippet_respects_run_proof():
+    pytest.importorskip("pandas")
+    from open_fdd.architecture.education_fc1 import (
+        evaluate_fc1_displayed_fault,
+        fc1_notebook_require_run_proof,
+        fc1_notebook_tuning_fractions,
+    )
+    from open_fdd.notebook.render import parameters
+
+    tuning = {k: v["default"] for k, v in parameters("FC1").items()}
+    err, fan_hi = fc1_notebook_tuning_fractions(tuning)
+    require_run_proof = fc1_notebook_require_run_proof(tuning)
+
+    def stable(_d):
+        import pandas as pd
+
+        return pd.Series(True, index=_d.index)
+
+    on = _fc1_prepared_frame(100.0)
+    off = on.copy()
+    off["operating_status"] = 0.0
+    assert evaluate_fc1_displayed_fault(
+        on, err=err, fan_hi=fan_hi, mode_stable=stable, require_run_proof=require_run_proof
+    ).iloc[0]
+    assert not evaluate_fc1_displayed_fault(
+        off, err=err, fan_hi=fan_hi, mode_stable=stable, require_run_proof=require_run_proof
+    ).iloc[0]
+    assert evaluate_fc1_displayed_fault(
+        off, err=err, fan_hi=fan_hi, mode_stable=stable, require_run_proof=0.0
+    ).iloc[0]
 
 
 def _fc1_prepared_frame(speed_pct: float) -> "pd.DataFrame":
@@ -655,7 +718,7 @@ def test_fc1_education_markdown_uses_canonical_sources():
     assert "{{" not in sql and "mode_stable" in sql and "raw_fault" in sql
     assert "29.8608" in sql or "EPS_DSP" not in sql
     py = fc1_pandas_equation_display()
-    assert "mode_stable(d)" in py and "def fc1(" not in py
+    assert "mode_stable(d)" in py and "run_proof_ok" in py and "def fc1(" not in py
     md = fc1_education_markdown()
     assert sql in md and py in md
     assert "{{>" not in md

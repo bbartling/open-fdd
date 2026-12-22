@@ -61,11 +61,18 @@ def fc1_education_sql_display(*, poll_seconds: float = 300.0) -> str:
     )
 
 
+def fc1_notebook_require_run_proof(tuning: dict | None = None, *, poll_seconds: float = 300.0) -> float:
+    """Shipped ``REQUIRE_RUN_PROOF`` for FC1 (matches :func:`fc1_education_sql_display`)."""
+    values = _placeholder_values("FC1", tuning, poll_seconds)
+    return float(values["REQUIRE_RUN_PROOF"])
+
+
 def fc1_pandas_equation_display() -> str:
     """Core FC1 fault mask (parameter lookup lives in the notebook setup cell)."""
     return (
         "speed = norm_cmd(d['supply_fan_speed_command'])\n"
         "fan = fan_on_mask(d)\n"
+        "run_proof_ok = (require_run_proof < 0.5) | (d['operating_status'].fillna(0) > 0.05)\n"
         "raw = (\n"
         "    d['discharge_air_static_pressure'].notna()\n"
         "    & d['discharge_air_static_pressure_setpoint'].notna()\n"
@@ -73,7 +80,7 @@ def fc1_pandas_equation_display() -> str:
         "    & (fan > FAN_ON_MIN)\n"
         "    & (speed >= fan_hi)\n"
         ")\n"
-        "fault = raw.fillna(False) & mode_stable(d)"
+        "fault = raw.fillna(False) & mode_stable(d) & run_proof_ok"
     )
 
 
@@ -83,12 +90,14 @@ def evaluate_fc1_displayed_fault(
     err: float,
     fan_hi: float,
     mode_stable: Callable[[pd.DataFrame], pd.Series],
+    require_run_proof: float = 1.0,
 ) -> pd.Series:
     """``exec`` the exact pandas snippet string from the education notebook markdown."""
     namespace: dict = {
         "d": d,
         "err": err,
         "fan_hi": fan_hi,
+        "require_run_proof": require_run_proof,
         "mode_stable": mode_stable,
         "norm_cmd": norm_cmd,
         "FAN_ON_MIN": FAN_ON_MIN,

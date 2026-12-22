@@ -15,7 +15,7 @@ _CREATE_TABLE = re.compile(
     TABLE\s+
     (?:IF\s+NOT\s+EXISTS\s+)?
     (?:
-        (?:(?P<schema>\w+)|"(?P<schema_q>[^"]+)")\.
+        (?:(?P<schema>\w+)|"(?P<schema_q>[^"]+)")\s*\.\s*
     )?
     (?:(?P<name>\w+)|"(?P<name_q>[^"]+)")
     (?:\s*\(|\s+AS\s+)
@@ -27,12 +27,57 @@ _KNOWN_POINTER_MIRRORS: dict[str, str] = {
     "open_fdd/data/openfdd-roles.json": "roles/openfdd-roles.json",
 }
 _FORBIDDEN_DDL_IN_RULES = re.compile(r"\bCREATE\s+TABLE\b", re.IGNORECASE)
-_LINE_COMMENT = re.compile(r"--[^\n]*")
-_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 
 def lf(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n")
+
+
+def strip_sql_comments(text: str) -> str:
+    """Remove ``--`` and ``/* */`` comments (quote-aware so ``fdd.\"extra--table\"`` stays intact)."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_single = in_double = False
+    while i < n:
+        ch = text[i]
+        if in_single:
+            out.append(ch)
+            if ch == "'" and i + 1 < n and text[i + 1] == "'":
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == "'":
+                in_single = False
+            i += 1
+            continue
+        if in_double:
+            out.append(ch)
+            if ch == '"':
+                in_double = False
+            i += 1
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            if end < 0:
+                break
+            out.append(" ")
+            i = end + 2
+            continue
+        if text.startswith("--", i):
+            end = text.find("\n", i)
+            out.append("\n")
+            if end < 0:
+                break
+            i = end + 1
+            continue
+        if ch == "'":
+            in_single = True
+        elif ch == '"':
+            in_double = True
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def mirror_file_bytes(path: Path, *, canonical_target: Path | None = None) -> bytes:
@@ -43,24 +88,20 @@ def mirror_file_bytes(path: Path, *, canonical_target: Path | None = None) -> by
     rel = path.relative_to(ROOT).as_posix()
     expected = _KNOWN_POINTER_MIRRORS.get(rel)
     if expected and canonical_target is not None:
-        if canonical_target.resolve() == (ROOT / expected).resolve():
-            try:
-                text = raw.decode("utf-8").strip()
-            except UnicodeDecodeError:
-                return lf(raw)
-            if text == expected or text.endswith(expected):
-                return lf(canonical_target.read_bytes())
+        if canonical_target.resolve() != (ROOT / expected).resolve():
+            return lf(raw)
+        try:
+            text = raw.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            return lf(raw)
+        resolved = (path.parent / text).resolve()
+        if resolved == canonical_target.resolve():
+            return lf(canonical_target.read_bytes())
     return lf(raw)
 
 
 def sha256_path(path: Path) -> str:
     return hashlib.sha256(mirror_file_bytes(path)).hexdigest()
-
-
-def strip_sql_comments(text: str) -> str:
-    """Remove ``--`` and ``/* */`` comments so identifiers inside comments are not counted."""
-    text = _BLOCK_COMMENT.sub(" ", text)
-    return _LINE_COMMENT.sub("\n", text)
 
 
 def permanent_tables_in_sql(path: Path) -> list[str]:
@@ -83,7 +124,8 @@ def count_create_table_in_tree(root: Path, glob: str) -> list[tuple[str, int]]:
     for path in sorted(root.glob(glob)):
         if not path.is_file():
             continue
-        n = len(_FORBIDDEN_DDL_IN_RULES.findall(path.read_text(encoding="utf-8", errors="replace")))
+        body = strip_sql_comments(path.read_text(encoding="utf-8", errors="replace"))
+        n = len(_FORBIDDEN_DDL_IN_RULES.findall(body))
         if n:
             hits.append((str(path.relative_to(ROOT)), n))
     return hits
