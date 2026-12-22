@@ -88,6 +88,12 @@ FAULT_SLICES_2112 = (
 )
 FAULT_PILOT_ALL = FAULT_BASELINE_RELEASE + FAULT_SLICES_2115 + FAULT_SLICES_2116 + FAULT_SLICES_2112
 
+# #2115 pilots pinned on the branch: pytest expands at this SHA (PR CI fetch-depth 1
+# cannot reach the true authoring commit via ``git log``).
+_FAULT_PROVENANCE_PIN: dict[str, str] = {
+    "fault_elapsed_hours.sql": "b2e30c03c38aad39a93a706165d0ac613f4ce13c",
+}
+
 ANALYTICS = (
     "zone_satisfied_fraction.sql",
     "motor_weekly_runtime.sql",
@@ -336,7 +342,7 @@ def build_doc() -> dict:
         fault[rule] = checkout_lines
         at_release = _fault_from_release(rule, sha)
         if sql_normalized_tokens(checkout_lines) != sql_normalized_tokens(at_release):
-            fault_provenance_sha[rule] = _rule_last_change_sha(rule)
+            fault_provenance_sha[rule] = _FAULT_PROVENANCE_PIN.get(rule, _rule_last_change_sha(rule))
     missing = [r for r in FAULT_PILOT_ALL if r not in fault]
     if missing:
         raise SystemExit(f"missing fault pilot keys after merge: {missing}")
