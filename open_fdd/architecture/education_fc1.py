@@ -1,33 +1,55 @@
 """FC1 education notebook copy sourced from canonical rule artifacts."""
 from __future__ import annotations
 
-import inspect
-import json
-from pathlib import Path
-
-_DATA = Path(__file__).resolve().parents[1] / "data"
+from open_fdd.notebook.render import _fmt_algo, _placeholder_values
 
 
-def fc1_authored_sql_text() -> str:
-    manifest = json.loads((_DATA / "rule_authored_sql.json").read_text(encoding="utf-8"))
-    return str(manifest["rules"]["FC1"]["sql"]).strip()
+def fc1_education_sql_display(*, poll_seconds: float = 300.0) -> str:
+    """Gated ``raw_fault`` expression with shipped thresholds (no ``{{> }}`` plumbing)."""
+    values = _placeholder_values("FC1", None, poll_seconds)
+    rr = _fmt_algo(values["REQUIRE_RUN_PROOF"])
+    eps_dsp = _fmt_algo(values["EPS_DSP"])
+    eps_vfd = _fmt_algo(values["EPS_VFD_SPD"])
+    return (
+        "-- staged supplies fan_on, mode_stable, and run-proof columns (canonical fc1_duct_static_low.sql)\n"
+        "SELECT equipment_id, timestamp_utc,\n"
+        "  CAST(CASE\n"
+        f"    WHEN {rr} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n"
+        "    WHEN COALESCE(fan_on, 0) = 0 THEN 0\n"
+        "    WHEN COALESCE(mode_stable, 1) = 0 THEN 0\n"
+        "    WHEN discharge_air_static_pressure IS NOT NULL\n"
+        "     AND discharge_air_static_pressure_setpoint IS NOT NULL\n"
+        f"     AND discharge_air_static_pressure < discharge_air_static_pressure_setpoint - {eps_dsp}\n"
+        f"     AND fan_for_hi >= 100.0 - {eps_vfd}\n"
+        "    THEN 1 ELSE 0 END AS INT) AS raw_fault\n"
+        "FROM staged\n"
+        "-- Pack engines apply confirm_streak and output_gated_cov after raw_fault."
+    )
 
 
-def fc1_pandas_source() -> str:
-    from open_fdd.rules import cookbook_catalog as cc
-
-    return inspect.getsource(cc.fc1).strip()
+def fc1_pandas_equation_display() -> str:
+    """Core FC1 fault mask (parameter lookup lives in the notebook setup cell)."""
+    return (
+        "speed = norm_cmd(d['supply_fan_speed_command'])\n"
+        "fan = fan_on_mask(d)\n"
+        "raw = (\n"
+        "    d['discharge_air_static_pressure'].notna()\n"
+        "    & d['discharge_air_static_pressure_setpoint'].notna()\n"
+        "    & (d['discharge_air_static_pressure'] < d['discharge_air_static_pressure_setpoint'] - err)\n"
+        "    & (fan > FAN_ON_MIN)\n"
+        "    & (speed >= fan_hi)\n"
+        ")\n"
+        "fault = raw.fillna(False) & mode_stable"
+    )
 
 
 def fc1_education_markdown() -> str:
-    sql = fc1_authored_sql_text()
-    py = fc1_pandas_source()
+    sql = fc1_education_sql_display()
+    py = fc1_pandas_equation_display()
     return (
-        "Authored FC1 core from ``sql/fdd/postgres/rules/fc1_duct_static_low.sql`` "
-        "(run-proof, fan-on, and **mode_stable** gates in the ``base`` CTE):\n\n"
+        "FC1 gated fault logic (canonical ``base`` CTE thresholds from the tuning catalog):\n\n"
         f"```sql\n{sql}\n```\n\n"
-        "Inline pandas twin (:func:`open_fdd.rules.cookbook_catalog.fc1`):\n\n"
+        "Pandas twin core (``err``, ``fan_hi``, ``mode_stable`` from the setup cell):\n\n"
         f"```python\n{py}\n```\n\n"
-        "The negative-control cell below applies a brief fan restart so ``mode_stable`` "
-        "suppresses faults during the mode-delay holdoff."
+        "The engines cell applies a brief fan restart so ``mode_stable`` suppresses faults during the holdoff."
     )

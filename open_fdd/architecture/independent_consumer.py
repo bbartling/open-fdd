@@ -1,6 +1,7 @@
 """Generic FC1 independent consumer demo (synthetic historian, #2119)."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import timezone
 from pathlib import Path
@@ -215,15 +216,25 @@ def assert_fc1_engine_parity(
     *,
     tol: float = 0.05,
 ) -> None:
-    """Require independent SQL, pandas, RDF projection, and DataFusion measurements to agree."""
-    if sql_h is None or py_h is None or rd_h is None or df_h is None:
-        raise AssertionError(
-            f"all engines must return fault_hours (SQL={sql_h}, pandas={py_h}, RDF={rd_h}, DataFusion={df_h})"
-        )
-    if abs(sql_h - py_h) > tol or abs(sql_h - rd_h) > tol or abs(sql_h - df_h) > tol:
-        raise AssertionError(
-            f"FC1 fault_hours mismatch: SQL={sql_h}, pandas={py_h}, RDF projection={rd_h}, DataFusion={df_h}"
-        )
+    """Require SQL, pandas, DataFusion, and RDF-binding-path fault_hours to agree (finite values)."""
+    labels = (
+        ("SQL", sql_h),
+        ("pandas", py_h),
+        ("RDF binding path", rd_h),
+        ("DataFusion", df_h),
+    )
+    finite: dict[str, float] = {}
+    for name, val in labels:
+        if val is None or not math.isfinite(float(val)):
+            raise AssertionError(f"{name} must return a finite fault_hours (got {val!r})")
+        finite[name] = float(val)
+    base = finite["SQL"]
+    for name in ("pandas", "RDF binding path", "DataFusion"):
+        other = finite[name]
+        if abs(base - other) > tol:
+            raise AssertionError(
+                f"FC1 fault_hours mismatch: SQL={base}, {name}={other} (Δ {base - other})"
+            )
 
 
 def fc1_mode_delay_negative_control(

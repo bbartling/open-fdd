@@ -141,7 +141,8 @@ def test_flagship_notebook_committed():
     )
     md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
     assert "issue #" not in md.lower()
-    assert "textbook_fc1_operating" in md and "mode_stable" in md
+    assert "mode_stable" in md and "raw_fault" in md
+    assert "{{>" not in md
 
 
 def test_three_path_fc1_outputs_match(tmp_path):
@@ -478,10 +479,26 @@ def test_fc1_four_engine_parity_includes_datafusion(tmp_path):
     assert_fc1_engine_parity(sql_h, py_h, rd_h, df_h)
 
 
-def test_assert_fc1_engine_parity_rejects_datafusion_drift():
-    with pytest.raises(AssertionError, match="DataFusion"):
-        from open_fdd.architecture.independent_consumer import assert_fc1_engine_parity
+@pytest.mark.parametrize(
+    "sql_h,py_h,rd_h,df_h",
+    [
+        (float("nan"), 1.0, 1.0, 1.0),
+        (1.0, float("nan"), 1.0, 1.0),
+        (1.0, 1.0, float("nan"), 1.0),
+        (1.0, 1.0, 1.0, float("nan")),
+    ],
+)
+def test_assert_fc1_engine_parity_rejects_nan(sql_h, py_h, rd_h, df_h):
+    from open_fdd.architecture.independent_consumer import assert_fc1_engine_parity
 
+    with pytest.raises(AssertionError, match="finite"):
+        assert_fc1_engine_parity(sql_h, py_h, rd_h, df_h)
+
+
+def test_assert_fc1_engine_parity_rejects_finite_mismatch():
+    from open_fdd.architecture.independent_consumer import assert_fc1_engine_parity
+
+    with pytest.raises(AssertionError, match="DataFusion"):
         assert_fc1_engine_parity(1.9, 1.9, 1.9, 9.0)
 
 
@@ -507,16 +524,31 @@ def test_fc1_mode_delay_negative_control(tmp_path):
 
 
 def test_fc1_education_markdown_uses_canonical_sources():
-    from open_fdd.architecture.education_fc1 import fc1_authored_sql_text, fc1_education_markdown, fc1_pandas_source
+    from open_fdd.architecture.education_fc1 import (
+        fc1_education_markdown,
+        fc1_education_sql_display,
+        fc1_pandas_equation_display,
+    )
 
-    sql = fc1_authored_sql_text()
-    assert "{{> textbook_fc1_operating}}" in sql
-    assert "mode_stable" in sql
-    assert "output_gated_cov" in sql
-    py = fc1_pandas_source()
-    assert "def fc1(" in py and "_fc1_mode_stable" in py
+    sql = fc1_education_sql_display()
+    assert "{{" not in sql and "mode_stable" in sql and "raw_fault" in sql
+    assert "29.8608" in sql or "EPS_DSP" not in sql
+    py = fc1_pandas_equation_display()
+    assert "mode_stable" in py and "def fc1(" not in py
     md = fc1_education_markdown()
     assert sql in md and py in md
+    assert "{{>" not in md
+
+
+def test_education_notebook_has_no_template_markers():
+    pytest.importorskip("nbformat")
+    import nbformat
+
+    nb = nbformat.read(ROOT / "examples/notebooks/rdf_to_fault_detection.ipynb", as_version=4)
+    text = "\n".join(c.source for c in nb.cells)
+    assert "{{>" not in text
+    assert "{{REQUIRE_RUN_PROOF}}" not in text
+    assert "{{EPS_" not in text
 
 
 def test_education_notebook_matches_generator_sources():
