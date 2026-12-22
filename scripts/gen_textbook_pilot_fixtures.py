@@ -113,17 +113,23 @@ _RELEASE_REF_CANDIDATES = (
 )
 
 
+def _pinned_fixture_release_sha() -> str:
+    if not OUT.is_file():
+        return ""
+    try:
+        return json.loads(OUT.read_text(encoding="utf-8")).get("release_sha", "").strip()
+    except (json.JSONDecodeError, OSError, TypeError):
+        return ""
+
+
 def _release_ref_candidates() -> tuple[str, ...]:
-    """Stable release baseline; optional pinned ``release_sha`` from the committed fixture (shallow CI)."""
-    extra: list[str] = []
-    if OUT.is_file():
-        try:
-            sha = json.loads(OUT.read_text(encoding="utf-8")).get("release_sha", "").strip()
-            if sha:
-                extra.append(sha)
-        except (json.JSONDecodeError, OSError, TypeError):
-            pass
-    return _RELEASE_REF_CANDIDATES + tuple(extra)
+    """Stable release baseline; pinned ``release_sha`` from the fixture before ``HEAD`` (shallow PR CI)."""
+    pinned = _pinned_fixture_release_sha()
+    headless = _RELEASE_REF_CANDIDATES[:-1]  # drop HEAD
+    tail: tuple[str, ...] = ("HEAD",)
+    if pinned:
+        return headless + (pinned,) + tail
+    return _RELEASE_REF_CANDIDATES
 
 
 def clear_release_ref_cache() -> None:
