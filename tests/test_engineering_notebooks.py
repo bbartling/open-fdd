@@ -625,3 +625,36 @@ def test_engineering_analytics_parity_table_cases(monkeypatch):
     res_null = AnalyticResult(analytic, data, sql, pan2, [], df)
     tbl8 = ed.engineering_analytics_parity_table(res_null)
     assert ed.engineering_analytics_parity_verdict(tbl8) == "MISMATCH"
+
+
+def test_plot_lanes_match_sql_on_winning_sensor():
+    """SV-RATE / SV-STALE figures must plot the same winning-sensor timeline as SQL."""
+    from open_fdd.notebook import figures as fig
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule
+
+    data = dataset(equips=4, days=4, seed=7, profile="inject")
+    for rid, equip in (("SV-RATE", "AHU-2"), ("SV-STALE", "AHU-4")):
+        res = rule(rid).compare(data)
+        pl, sl = fig.pandas_lane(res, equip), fig.sql_lane(res, equip)
+        assert pl is not None and sl is not None
+        assert len(pl) == len(sl) > 0
+        assert pl.index.equals(sl.index)
+        assert (pl == sl).all()
+        assert float(pl.sum()) == float(sl.sum())
+
+
+def test_fcu_aggregate_only_plot_labels_sql_lane():
+    from open_fdd.notebook import figures as fig
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule
+
+    data = dataset(equips=4, days=4, seed=7, profile="inject")
+    for rid in ("FCU-DEADBAND", "FCU-MODE-CYCLE", "FCU-SENSOR-NULL"):
+        res = rule(rid).compare(data)
+        assert fig.sql_aggregate_only(res)
+        hrs = res.ev.hours
+        equip = max(hrs, key=lambda e: ((hrs[e][1] or 0), (hrs[e][0] or 0)))
+        assert fig.sql_lane(res, equip) is None
+        pl = fig.pandas_lane(res, equip)
+        assert pl is not None and float(pl.sum()) > 0

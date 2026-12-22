@@ -53,6 +53,49 @@ def _series_from_sensor_history(rows: list[dict]) -> pd.Series:
     return s[~s.index.duplicated(keep="last")].sort_index()
 
 
+def sv_rate_timeline_confirmed(
+    ser: pd.Series,
+    *,
+    gate: pd.Series,
+    rate_per_h: float,
+    max_gap_hours: float,
+    confirm_seconds: float,
+) -> pd.Series:
+    """0/1 confirmed flags at each sensor interval end (same samples as ``timeline_sql``)."""
+    ser = ser.dropna().sort_index()
+    if len(ser) < 2:
+        return pd.Series(dtype=float)
+    idx = ser.index
+    vals = ser.to_numpy(dtype="float64")
+    max_gap_s = float(max_gap_hours) * 3600.0
+    out: list[float] = []
+    out_idx: list = []
+    prev_over = 0
+    streak_sec = 0.0
+    for i in range(len(idx) - 1):
+        held = (idx[i + 1] - idx[i]).total_seconds()
+        if held <= 0.0 or held > max_gap_s:
+            prev_over = 0
+            streak_sec = 0.0
+            out_idx.append(idx[i + 1])
+            out.append(0.0)
+            continue
+        dt_h = held / 3600.0
+        delta = abs(vals[i + 1] - vals[i])
+        over = 1 if dt_h > 0.0 and (delta / dt_h) > rate_per_h else 0
+        energized = bool(gate.get(idx[i + 1], False))
+        raw = 1 if over == 1 and prev_over == 1 and energized else 0
+        if raw:
+            streak_sec += held
+        else:
+            streak_sec = 0.0
+        confirmed = 1.0 if raw and streak_sec >= float(confirm_seconds) else 0.0
+        out_idx.append(idx[i + 1])
+        out.append(confirmed)
+        prev_over = over
+    return pd.Series(out, index=pd.DatetimeIndex(out_idx))
+
+
 def _sql_fault_hours(
     ser: pd.Series,
     *,
