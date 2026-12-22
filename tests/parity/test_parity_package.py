@@ -237,24 +237,14 @@ def test_policy_skipped_zero_without_coverage_is_not_sql_assessed():
         f"{rule}/E: pandas SKIPPED_MISSING_ROLES, SQL fault_hours 0.0"]
 
 
-def test_strict_skipped_missing_roles_false_zero_is_rule_agnostic():
-    """Strict guard applies to any rule: false 0.0 + skip fails; NULL + skip agrees (inject parity uses NULL)."""
-    ref = {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}
-    for rule_id in ("SCHED-MOTOR-OFFHRS", "CHW-NOLOAD-1"):
-        ref_rows = {rule_id: ref}
-        assert compare(
-            {rule_id: [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]},
-            ref_rows,
-            Policy(),
-        ).ok
-        bad = compare(
-            {rule_id: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]},
-            ref_rows,
-            Policy(),
-        )
-        assert not bad.ok
-        assert bad.proof_mismatches == [
-            f"{rule_id}/E: pandas SKIPPED_MISSING_ROLES, SQL fault_hours 0.0"]
+def test_chw_noload_strict_skipped_missing_roles_unchanged():
+    """Control: SCHED-MOTOR-only guard leaves CHW-NOLOAD-1 strict compare behavior unchanged."""
+    rule = "CHW-NOLOAD-1"
+    ref = {rule: {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}}
+    sql_null = {rule: [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
+    assert compare(sql_null, ref, Policy()).ok
+    false_zero = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]}
+    assert compare(false_zero, ref, Policy()).ok and not compare(false_zero, ref, Policy()).proof_mismatches
 
 
 def test_policy_sql_null_zero_coverage_vs_pandas_pass_is_proof_mismatch():

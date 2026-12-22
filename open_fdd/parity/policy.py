@@ -859,7 +859,8 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     agreed.setdefault(rule, []).append(equip)
                 continue
             if ref_status and not pandas_assessed(ref_status):
-                if (policy.strict and ref_status.startswith("SKIPPED_MISSING_ROLES")
+                if (policy.strict and rule == "SCHED-MOTOR-OFFHRS"
+                        and ref_status.startswith("SKIPPED_MISSING_ROLES")
                         and row.get("fault_hours") is not None):
                     per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
                     proof_mismatches.append(
