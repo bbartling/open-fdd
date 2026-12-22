@@ -648,6 +648,60 @@ def test_plot_lanes_match_sql_on_winning_sensor():
         assert float(pl.sum()) == float(sl.sum())
 
 
+def _episode_hours(eps) -> float:
+    from open_fdd.notebook.figures import HOUR
+
+    return sum((b - a) / HOUR for a, b in eps)
+
+
+def test_sv_sweep_episode_windows_use_held_seconds():
+    """Episode shading must sum confirmed held_seconds, not median poll spacing."""
+    import pandas as pd
+
+    from open_fdd.notebook import figures as fig
+    from open_fdd.notebook.data import dataset
+    from open_fdd.notebook.rules import rule
+
+    data = dataset(equips=4, days=7, seed=0, profile="inject")
+    for rid, equip, want_eps, want_h in (
+        ("SV-STALE", "AHU-4", 101, 117.41666666666667),
+        ("SV-RATE", "AHU-2", 55, 39.25),
+    ):
+        res = rule(rid).compare(data)
+        sql_tl = fig._winning_series_timeline_df(fig._timeline_sql_df(res, equip))
+        pan_tl = fig._pandas_sweep_timeline_df(res, equip)
+        se = fig.episodes_from_timeline(sql_tl)
+        pe = fig.episodes_from_timeline(pan_tl)
+        assert len(se) == want_eps
+        assert len(pe) == want_eps
+        assert _episode_hours(se) == pytest.approx(want_h, abs=1e-6)
+        assert _episode_hours(pe) == pytest.approx(want_h, abs=1e-6)
+    stale = rule("SV-STALE").compare(data)
+    sql_tl = fig._winning_series_timeline_df(fig._timeline_sql_df(stale, "AHU-4"))
+    pe = fig.episodes_from_timeline(fig._pandas_sweep_timeline_df(stale, "AHU-4"))
+    first = pe[0]
+    assert first[0] == pd.Timestamp("2026-01-05 00:30:00+00:00")
+    assert first[1] == pd.Timestamp("2026-01-05 01:40:00+00:00")
+
+
+def test_confirmed_windows_irregular_gap():
+    """Irregular held_seconds must drive window ends (not a uniform step)."""
+    import pandas as pd
+
+    from open_fdd.notebook.figures import confirmed_windows
+
+    tl = pd.DataFrame(
+        [
+            {"ts_epoch": 0.0, "confirmed": 1, "held_seconds": 4200.0},
+            {"ts_epoch": 5000.0, "confirmed": 1, "held_seconds": 300.0},
+        ]
+    )
+    eps = confirmed_windows(tl)
+    assert len(eps) == 2
+    assert eps[0][1] - eps[0][0] == pd.Timedelta(seconds=4200)
+    assert eps[1][1] - eps[1][0] == pd.Timedelta(seconds=300)
+
+
 def test_fcu_aggregate_only_plot_labels_sql_lane():
     from open_fdd.notebook import figures as fig
     from open_fdd.notebook.data import dataset

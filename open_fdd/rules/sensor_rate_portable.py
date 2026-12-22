@@ -53,32 +53,31 @@ def _series_from_sensor_history(rows: list[dict]) -> pd.Series:
     return s[~s.index.duplicated(keep="last")].sort_index()
 
 
-def sv_rate_timeline_confirmed(
+def _sv_rate_interval_rows(
     ser: pd.Series,
     *,
     gate: pd.Series,
     rate_per_h: float,
     max_gap_hours: float,
     confirm_seconds: float,
-) -> pd.Series:
-    """0/1 confirmed flags at each sensor interval end (same samples as ``timeline_sql``)."""
+) -> list[tuple[float, int, float]]:
+    """(ts_epoch, confirmed, held_seconds) per sensor interval end."""
     ser = ser.dropna().sort_index()
     if len(ser) < 2:
-        return pd.Series(dtype=float)
+        return []
     idx = ser.index
     vals = ser.to_numpy(dtype="float64")
     max_gap_s = float(max_gap_hours) * 3600.0
-    out: list[float] = []
-    out_idx: list = []
+    rows: list[tuple[float, int, float]] = []
     prev_over = 0
     streak_sec = 0.0
     for i in range(len(idx) - 1):
         held = (idx[i + 1] - idx[i]).total_seconds()
+        ts_epoch = float(idx[i + 1].timestamp())
         if held <= 0.0 or held > max_gap_s:
             prev_over = 0
             streak_sec = 0.0
-            out_idx.append(idx[i + 1])
-            out.append(0.0)
+            rows.append((ts_epoch, 0, held if held > 0 else 0.0))
             continue
         dt_h = held / 3600.0
         delta = abs(vals[i + 1] - vals[i])
@@ -89,11 +88,44 @@ def sv_rate_timeline_confirmed(
             streak_sec += held
         else:
             streak_sec = 0.0
-        confirmed = 1.0 if raw and streak_sec >= float(confirm_seconds) else 0.0
-        out_idx.append(idx[i + 1])
-        out.append(confirmed)
+        confirmed = 1 if raw and streak_sec >= float(confirm_seconds) else 0
+        rows.append((ts_epoch, confirmed, held))
         prev_over = over
-    return pd.Series(out, index=pd.DatetimeIndex(out_idx))
+    return rows
+
+
+def sv_rate_timeline_confirmed(
+    ser: pd.Series,
+    *,
+    gate: pd.Series,
+    rate_per_h: float,
+    max_gap_hours: float,
+    confirm_seconds: float,
+) -> pd.Series:
+    """0/1 confirmed flags at each sensor interval end (same samples as ``timeline_sql``)."""
+    rows = _sv_rate_interval_rows(
+        ser, gate=gate, rate_per_h=rate_per_h, max_gap_hours=max_gap_hours, confirm_seconds=confirm_seconds
+    )
+    if not rows:
+        return pd.Series(dtype=float)
+    out_idx = pd.to_datetime([r[0] for r in rows], unit="s", utc=True)
+    return pd.Series([float(r[1]) for r in rows], index=out_idx)
+
+
+def sv_rate_timeline_frame(
+    ser: pd.Series,
+    *,
+    gate: pd.Series,
+    rate_per_h: float,
+    max_gap_hours: float,
+    confirm_seconds: float,
+) -> pd.DataFrame:
+    rows = _sv_rate_interval_rows(
+        ser, gate=gate, rate_per_h=rate_per_h, max_gap_hours=max_gap_hours, confirm_seconds=confirm_seconds
+    )
+    if not rows:
+        return pd.DataFrame(columns=["ts_epoch", "confirmed", "held_seconds"])
+    return pd.DataFrame(rows, columns=["ts_epoch", "confirmed", "held_seconds"])
 
 
 def _sql_fault_hours(

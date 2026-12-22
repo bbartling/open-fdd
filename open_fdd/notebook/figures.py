@@ -139,25 +139,35 @@ def _sv_rate_pandas_lane(res, equip, series_id: str) -> pd.Series | None:
     )
 
 
-def _stale_timeline_from_epochs(epochs: list[float], threshold_s: float) -> pd.Series:
-    """Mirror ``SV-STALE`` ``timeline_sql`` ``final`` rows (segment_epoch + confirmed)."""
+def _stale_timeline_rows(epochs: list[float], threshold_s: float) -> list[tuple[float, int, float]]:
+    """``timeline_sql`` ``final`` rows: segment start epoch, confirmed, held_seconds."""
     pts = sorted(set(float(e) for e in epochs))
-    idx_list: list[float] = []
-    val_list: list[float] = []
+    rows: list[tuple[float, int, float]] = []
     for t0, t1 in zip(pts, pts[1:]):
         dt = t1 - t0
         if dt <= 0:
             continue
         if dt > threshold_s:
-            idx_list.extend([t0, t0 + threshold_s])
-            val_list.extend([0.0, 1.0])
+            rows.append((t0, 0, threshold_s))
+            rows.append((t0 + threshold_s, 1, dt - threshold_s))
         else:
-            idx_list.append(t0)
-            val_list.append(0.0)
-    if not idx_list:
+            rows.append((t0, 0, dt))
+    return rows
+
+
+def _stale_timeline_from_epochs(epochs: list[float], threshold_s: float) -> pd.Series:
+    rows = _stale_timeline_rows(epochs, threshold_s)
+    if not rows:
         return pd.Series(dtype=float)
-    times = pd.DatetimeIndex(pd.to_datetime(idx_list, unit="s", utc=True))
-    return pd.Series(val_list, index=times)
+    times = pd.DatetimeIndex(pd.to_datetime([r[0] for r in rows], unit="s", utc=True))
+    return pd.Series([float(r[1]) for r in rows], index=times)
+
+
+def _stale_timeline_frame(epochs: list[float], threshold_s: float) -> pd.DataFrame:
+    rows = _stale_timeline_rows(epochs, threshold_s)
+    if not rows:
+        return pd.DataFrame(columns=["ts_epoch", "confirmed", "held_seconds"])
+    return pd.DataFrame(rows, columns=["ts_epoch", "confirmed", "held_seconds"])
 
 
 def _sv_stale_pandas_lane(res, equip, series_id: str) -> pd.Series | None:
@@ -185,6 +195,83 @@ def _sv_stale_pandas_lane(res, equip, series_id: str) -> pd.Series | None:
             epochs.append(ep)
     epochs.append(hi)
     return _stale_timeline_from_epochs(epochs, threshold)
+
+
+def _pandas_sweep_timeline_df(res, equip) -> pd.DataFrame | None:
+    """Winning-sensor timeline with ``ts_epoch``, ``confirmed``, ``held_seconds`` (pandas twin)."""
+    if not res.rule_id.startswith("SV-"):
+        return None
+    tl = _winning_series_timeline_df(_timeline_sql_df(res, equip))
+    if tl is None or len(tl) == 0 or "series_id" not in tl.columns:
+        return None
+    sid = str(tl["series_id"].iloc[0])
+    frame = res.data.frames[equip]
+    p = {**(res.tuning or {})}
+    if res.rule_id == "SV-RATE":
+        from open_fdd.rules.sensor_rate_portable import (
+            _operating_status_energized_at,
+            _rate_threshold_for_role,
+            _series_from_sensor_history,
+            sv_rate_timeline_frame,
+        )
+
+        rows = _sensor_series_rows(frame, sid)
+        if not rows:
+            return None
+        role = rows[0]["sensor_role"]
+        ser = _series_from_sensor_history(rows)
+        max_gap = float(p.get("max_gap_hours", p.get("MAX_GAP_HOURS", 1.0)))
+        confirm_s = float(p.get("confirm_min", 10.0)) * 60.0
+        gate = _operating_status_energized_at(ser.index, frame, p, max_gap_hours=max_gap)
+        return sv_rate_timeline_frame(
+            ser, gate=gate, rate_per_h=_rate_threshold_for_role(role, p),
+            max_gap_hours=max_gap, confirm_seconds=confirm_s,
+        )
+    if res.rule_id == "SV-STALE":
+        from open_fdd.rules.cookbook_catalog import STALE_SENSOR_ROLES, _f
+
+        rows = _sensor_series_rows(frame, sid)
+        if not rows or rows[0]["sensor_role"] not in STALE_SENSOR_ROLES:
+            return None
+        threshold = max(0.0, _f(p, "stale_after_hours", _f(p, "max_silence_hours", 0.5))) * 3600.0
+        declared = frame.attrs.get("sweep_series") or {}
+        role = rows[0]["sensor_role"]
+        lo, hi = _observed_epoch_window(res.data.conn, equip)
+        if role in declared:
+            lo, hi = float(declared[role][0]), float(declared[role][1])
+        epochs = [lo]
+        for row in rows:
+            if row.get("value") is None:
+                continue
+            ep = float(row["ts"]) / 1000.0
+            if lo <= ep <= hi:
+                epochs.append(ep)
+        epochs.append(hi)
+        return _stale_timeline_frame(epochs, threshold)
+    return None
+
+
+def _datafusion_timeline_df(res, equip) -> pd.DataFrame | None:
+    from open_fdd.notebook import datafusion as df_mod
+    from open_fdd.notebook.render import render_sql
+    from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
+
+    if not df_mod.available():
+        return None
+    tl = render_sql(res.rule_id, res.tuning, "timeline_sql")
+    if not tl:
+        return None
+    ad = res.data._load_datafusion()
+    sql = prepare_rule_sql_for_datafusion(tl)
+    try:
+        data = ad._ctx.sql(sql).to_pydict()
+    except Exception:
+        return None
+    if not data:
+        return None
+    df_frame = pd.DataFrame(data)
+    df_frame = df_frame[df_frame["equipment_id"] == equip]
+    return _winning_series_timeline_df(df_frame)
 
 
 def _pandas_sv_sweep_lane(res, equip) -> pd.Series | None:
@@ -226,6 +313,30 @@ def pandas_lane(res, equip):
 
 
 # ---------------------------------------------------------------------------------------------------------------- episodes
+def confirmed_windows(timeline: pd.DataFrame) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Merge adjacent confirmed timeline rows into fault windows (start, end) using each row's ``held_seconds``."""
+    if timeline is None or len(timeline) == 0:
+        return []
+    need = {"ts_epoch", "confirmed", "held_seconds"}
+    if not need.issubset(timeline.columns):
+        return []
+    windows: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    for row in timeline.sort_values("ts_epoch").itertuples():
+        if not (row.confirmed > 0 and row.held_seconds > 0):
+            continue
+        start = pd.to_datetime(row.ts_epoch, unit="s", utc=True)
+        end = start + pd.Timedelta(seconds=float(row.held_seconds))
+        if windows and start <= windows[-1][1]:
+            windows[-1] = (windows[-1][0], max(windows[-1][1], end))
+        else:
+            windows.append((start, end))
+    return windows
+
+
+def episodes_from_timeline(timeline: pd.DataFrame | None) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    return confirmed_windows(timeline) if timeline is not None else []
+
+
 def episodes(lane, step_seconds):
     """[(start, end)] of the 0/1 lane: end is the last fault sample plus one step (so duration = samples x step)."""
     if lane is None or len(lane) == 0:
@@ -533,12 +644,21 @@ def draw(res, equip: str) -> None:
         print("SQL lane missing: " + (_data.pack()["rules"][res.rule_id].get("timeline_reason") or "this rule has no timeline_sql"))
     if pl is None and res.ev.ref is not None:
         print("pandas lane missing: the twin returned no per-sample mask (an aggregate result).")
-    lane_step = step
-    if res.rule_id.startswith("SV-") and pl is not None and len(pl.index) > 1:
-        gaps = pl.index.to_series().diff().dt.total_seconds().dropna()
-        if len(gaps) and gaps.median() > 0:
-            lane_step = float(gaps.median())
-    pe, se, de = episodes(pl, lane_step), episodes(sl, lane_step), episodes(dl, lane_step)
+    sql_tl = _winning_series_timeline_df(_timeline_sql_df(res, equip))
+    pan_tl = _pandas_sweep_timeline_df(res, equip)
+    df_tl = _datafusion_timeline_df(res, equip) if res.datafusion_installed else None
+    if sql_tl is not None and len(sql_tl):
+        se = episodes_from_timeline(sql_tl)
+    else:
+        se = episodes(sl, step) if sl is not None else []
+    if pan_tl is not None and len(pan_tl):
+        pe = episodes_from_timeline(pan_tl)
+    else:
+        pe = episodes(pl, step) if pl is not None else []
+    if df_tl is not None and len(df_tl):
+        de = episodes_from_timeline(df_tl)
+    else:
+        de = episodes(dl, step) if dl is not None else []
     cols, data, have = load_inputs(res, equip)
     main = main_episode(pe, se)
     if main is None:
@@ -549,7 +669,7 @@ def draw(res, equip: str) -> None:
         if len(idx) == 0:
             print("No per-sample fault lane, so no episode table or figure for this rule.")
             return
-        step_td = pd.Timedelta(seconds=float(lane_step))
+        step_td = pd.Timedelta(seconds=float(step))
         main = (idx[0], idx[-1] + step_td)
         print("No fault episodes on this dataset; drawing parity lanes over the full window.")
     episodes_table(equip, pe, se, main, sql_aggregate_only=agg_sql)
