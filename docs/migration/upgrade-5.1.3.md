@@ -21,6 +21,7 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 | **`fault_pct` denominator** | Varies by output fragment (held time vs run-proof `active_hours` vs UTIL metrics); see **Rule output contract** below. |
 | **Strict hour diagnostics** | `compare()` reports **column absent** vs **NULL** for required `active_hours` / `covered_hours` cells (not the same failure mode). |
 | **Fan-off run proof** | [#2149](https://github.com/bbartling/open-fdd/pull/2149) **(shipped):** fan-gated rules return NULL fault metrics and **0** `active_hours` when pandas is `SKIPPED_EQUIPMENT_OFF`; charts must not treat NULL as a measured zero. |
+| **SCHED-MOTOR-OFFHRS coverage** | [#2150](https://github.com/bbartling/open-fdd/pull/2150) **(shipped):** zero summed forward hold → SQL **NULL** `fault_hours` / `fault_pct` with `covered_hours` 0; pandas `NOT_ASSESSED_NO_COVERED_TIME` (omitted hours). Measured motor-off with positive covered time → **`0.0` h PASS**. Strict parity flags non-NULL SQL hours vs pandas `SKIPPED_MISSING_ROLES` on this rule only. |
 
 ## Install steps
 
@@ -39,7 +40,8 @@ Timescale sites: no new schema version in 5.1.3; apply only when `doctor` or the
 | Missing vs empty inputs | [#2124](https://github.com/bbartling/open-fdd/issues/2124) / [#2132](https://github.com/bbartling/open-fdd/pull/2132) **(shipped)** | See **Utility rules** below. Omitted utility tables are not measured-zero PASS. |
 | SQL renderer / tuning | [#2125](https://github.com/bbartling/open-fdd/issues/2125) / [#2130](https://github.com/bbartling/open-fdd/pull/2130) **(shipped)** | Include/comment/literal handling and fragment expansion aligned across renderers; SV-SPIKE tuning bounds validated. Rebuild packs only from shipped releases (do not hand-edit `sql/fdd/generated/*`). |
 | Textbook SQL prose | [#2126](https://github.com/bbartling/open-fdd/issues/2126) | **Numerical equivalence** (fault hours, analytics) is what parity guarantees; expanded SQL **text** may differ from 5.1.x after authoring refactors while hours stay matched. |
-| Engineering notebook pilot | [#2137](https://github.com/bbartling/open-fdd/pull/2137) **(shipped)** | PyPI path: six fault/analytics pilot notebooks under `examples/notebooks/` plus generator `scripts/gen_engineering_notebooks.py`. Full **114** catalog ([#2127](https://github.com/bbartling/open-fdd/issues/2127) / [#2146](https://github.com/bbartling/open-fdd/pull/2146)) may change layout — re-run `check_links` after #2146 lands. |
+| Engineering notebook library | [#2137](https://github.com/bbartling/open-fdd/pull/2137) / [#2146](https://github.com/bbartling/open-fdd/pull/2146) **(shipped)** | **114** computation notebooks under `examples/notebooks/` with category READMEs; generator `scripts/gen_engineering_notebooks.py` and `tests/test_engineering_notebooks.py`. |
+| SCHED-MOTOR zero coverage | [#2150](https://github.com/bbartling/open-fdd/pull/2150) **(shipped)** | Unassessed when hold sum is zero (NULL / omitted hours); distinct from measured **`0.0` h** when motor is off but covered time is positive. |
 | Fan-proof SQL vs pandas | [#2123](https://github.com/bbartling/open-fdd/issues/2123) / [#2149](https://github.com/bbartling/open-fdd/pull/2149) **(shipped)** | `AHU-SATDEV`, `PID-HUNT-1`, `TRIM-1`, and related fan-gated SQL: NULL `fault_hours` / `fault_pct` with **0** `active_hours` when fan proof is off; NF maps NULL to not-assessed. |
 
 ### Rule output contract (consumers and parity)
@@ -72,6 +74,16 @@ Authoritative column lists: `python3 -c "import json; c=json.load(open('sql/fdd/
 Parity compares SQL `active_hours` to pandas `active_hours` / gate samples when the twin supplies a denominator
 (`Policy.active_tol_h`, default 1 h). See `sql/fdd/KNOWN_DIFFERENCES.md` § fault_pct denominators and
 [parity harness](../rules/parity-harness.md).
+
+### `SCHED-MOTOR-OFFHRS` and zero covered time
+
+When occupancy, motor proof, or zone-satisfaction inputs exist but **no interval contributes positive
+forward hold** within the max-gap limit, there is no time base to assess motor-off faults. SQL returns
+**`fault_hours` NULL**, **`fault_pct` NULL**, and **`covered_hours` 0**; pandas uses
+`NOT_ASSESSED_NO_COVERED_TIME` and omits hours. That is **not** a measured **`0.0` h PASS** (which requires
+positive covered time while the motor stays on during unoccupied satisfied periods). Strict release parity
+([#2150](https://github.com/bbartling/open-fdd/pull/2150)) also rejects non-NULL SQL `fault_hours` when pandas
+reports `SKIPPED_MISSING_ROLES` for equipment on this rule only.
 
 ### `FAULT-ELAPSED-HOURS` and zero covered time
 
