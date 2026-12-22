@@ -18,6 +18,40 @@ from open_fdd.binding.turtle import read_turtle
 from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings import ingest as ing
 from open_fdd.rdf_bindings import reason_codes as rc
+from open_fdd.rdf_bindings.subject import derive_subject_id
+
+SPIKE_SITE_ID = "generic-site-1"
+
+# Literal relational tuples — not produced by ``read_turtle`` / catalog marker scoring.
+_INDEPENDENT_FC1_DIRECT: dict[str, list[tuple[str, str, str | None]]] = {
+    "ahu-fc1-full": [
+        (f"{sm.SPIKE_EQUIP_NS}ahu-fc1-full", "discharge_air_static_pressure", "ts-dsp-full"),
+        (
+            f"{sm.SPIKE_EQUIP_NS}ahu-fc1-full",
+            "discharge_air_static_pressure_setpoint",
+            "ts-dsp-sp-full",
+        ),
+        (f"{sm.SPIKE_EQUIP_NS}ahu-fc1-full", "supply_fan_speed_command", "ts-vfd-full"),
+    ],
+    "ahu-fc1-sensors-only": [
+        (f"{sm.SPIKE_EQUIP_NS}ahu-fc1-sensors-only", "discharge_air_static_pressure", "ts-dsp-full"),
+        (
+            f"{sm.SPIKE_EQUIP_NS}ahu-fc1-sensors-only",
+            "discharge_air_static_pressure_setpoint",
+            "ts-dsp-sp-full",
+        ),
+        (f"{sm.SPIKE_EQUIP_NS}ahu-fc1-sensors-only", "supply_fan_speed_command", "ts-vfd-full"),
+    ],
+    "ahu-fc1-missing": [
+        (f"{sm.SPIKE_EQUIP_NS}ahu-fc1-missing", "discharge_air_static_pressure", None),
+        (
+            f"{sm.SPIKE_EQUIP_NS}ahu-fc1-missing",
+            "discharge_air_static_pressure_setpoint",
+            "ts-dsp-sp-miss",
+        ),
+        (f"{sm.SPIKE_EQUIP_NS}ahu-fc1-missing", "supply_fan_speed_command", "ts-vfd-miss"),
+    ],
+}
 
 CASE_IDS: tuple[str, ...] = (
     "BP-01-fc1-fault-assessed",
@@ -89,15 +123,21 @@ def _catalog_fc1_bindings(equip_local: str) -> list[tuple[str, str, str | None]]
 
 
 def _direct_fc1_bindings(case_id: str, equip_local: str) -> list[tuple[str, str, str | None]]:
-    """Relational bindings a consumer supplies (not the catalog marker scorer)."""
-    focus = sm.equip_focus_iri(equip_local)
-    if case_id == "BP-03-fc1-missing-required":
-        return [
-            (focus, "discharge_air_static_pressure", None),
-            (focus, "discharge_air_static_pressure_setpoint", "ts-dsp-sp-miss"),
-            (focus, "supply_fan_speed_command", "ts-vfd-miss"),
-        ]
-    return _catalog_fc1_bindings(equip_local)
+    """Relational bindings specified independently of the Turtle catalog scorer."""
+    del case_id
+    try:
+        return list(_INDEPENDENT_FC1_DIRECT[equip_local])
+    except KeyError as exc:
+        raise KeyError(f"no independent direct FC1 fixture for {equip_local!r}") from exc
+
+
+def _optional_catalog_aligns_with_independent(equip_local: str) -> None:
+    """Guard that spike Turtle still matches the independent direct pilot (optional path)."""
+    if equip_local == "ahu-fc1-missing":
+        return
+    independent = sorted(_INDEPENDENT_FC1_DIRECT[equip_local])
+    catalog = sorted(_catalog_fc1_bindings(equip_local))
+    assert catalog == independent, (equip_local, catalog, independent)
 
 
 def _fc1_history_load_kwargs(case_id: str) -> dict[str, Any]:
@@ -497,18 +537,82 @@ def _assert_engine_agreement(
     assert abs(float(sql_h) - float(df_h)) <= tol
 
 
+def assert_assessed_fc1_projection_bindings(
+    *,
+    site_id: str,
+    equipment_uri: str,
+    direct_bindings: Sequence[tuple[str, str, str | None]],
+    projection_rows: Sequence[BindingIdentityRow],
+    required_roles: Sequence[str],
+    computation_id: str = "FC1",
+) -> None:
+    """Exact required-row identity for assessed FC1 (fails if projection is empty or corrupted)."""
+    direct_map = {
+        role: (equip, ext)
+        for equip, role, ext in direct_bindings
+        if equip == equipment_uri
+    }
+    scoped = [
+        r
+        for r in projection_rows
+        if r.site_id == site_id
+        and r.equipment_uri == equipment_uri
+        and r.computation_id == computation_id
+    ]
+    if not scoped:
+        raise AssertionError(
+            f"assessed FC1 projection has no binding rows for {equipment_uri!r} at site {site_id!r}"
+        )
+    wrong_site = [r for r in projection_rows if r.site_id != site_id]
+    wrong_equip = [
+        r
+        for r in projection_rows
+        if r.site_id == site_id and r.equipment_uri != equipment_uri
+    ]
+    assert not wrong_site, ("wrong-site projection rows", wrong_site)
+    assert not wrong_equip, ("wrong-equipment projection rows", wrong_equip)
+
+    role_counts: dict[str, int] = {}
+    for r in scoped:
+        role_counts[r.role] = role_counts.get(r.role, 0) + 1
+    extra_roles = sorted(set(role_counts) - set(required_roles))
+    assert not extra_roles, ("extra projection roles", extra_roles)
+    dup_roles = sorted(role for role, n in role_counts.items() if n > 1)
+    assert not dup_roles, ("duplicate projection rows per role", dup_roles)
+    missing_roles = sorted(role for role in required_roles if role_counts.get(role, 0) != 1)
+    assert not missing_roles, ("missing or ambiguous required roles", missing_roles, scoped)
+
+    by_role = {r.role: r for r in scoped}
+    for role in required_roles:
+        row = by_role[role]
+        equip, direct_ext = direct_map[role]
+        assert row.equipment_uri == equip, (role, row.equipment_uri, equip)
+        assert row.external_ref_id == direct_ext, (role, row.external_ref_id, direct_ext)
+        expected_unit = ing.target_si_unit(role)
+        assert row.target_si_unit == expected_unit, (role, row.target_si_unit, expected_unit)
+        if direct_ext is not None:
+            expected_subject = derive_subject_id(site_id, direct_ext)
+            assert row.subject_id == expected_subject, (role, row.subject_id, expected_subject)
+        else:
+            assert row.external_ref_id is None, (role, row.external_ref_id)
+
+
 def compare_direct_vs_rdf_binding_ext_ids(
     direct: Sequence[tuple[str, str, str | None]],
     rdf_rows: Sequence[BindingIdentityRow],
     *,
     roles: Sequence[str],
+    site_id: str,
+    equipment_uri: str,
 ) -> None:
-    """Same historian keys for required roles (subject_id ignored for equipment-level FC1)."""
-    direct_map = {role: ext for _, role, ext in direct if ext}
-    for role in roles:
-        rdf_ext = {r.external_ref_id for r in rdf_rows if r.role == role and r.external_ref_id}
-        if direct_map.get(role):
-            assert direct_map[role] in rdf_ext, (role, direct_map.get(role), rdf_ext)
+    """Backward-compatible wrapper — prefer :func:`assert_assessed_fc1_projection_bindings`."""
+    assert_assessed_fc1_projection_bindings(
+        site_id=site_id,
+        equipment_uri=equipment_uri,
+        direct_bindings=direct,
+        projection_rows=rdf_rows,
+        required_roles=roles,
+    )
 
 
 def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
@@ -534,6 +638,7 @@ def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
     equipment_uri = sm.equip_focus_iri(equip_local)
     series = _series_factory(series_kind[case_id])
     bindings = _direct_fc1_bindings(case_id, equip_local)
+    _optional_catalog_aligns_with_independent(equip_local)
     load_kwargs = _fc1_history_load_kwargs(case_id)
     rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
     required = list(rule.get("required_roles") or [])
@@ -546,7 +651,9 @@ def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
         load_kwargs=load_kwargs,
     )
     work = _case_workdir(tmp_dir, case_id)
-    rdf_out = _fc1_rdf_projection_outcome(work, series, equipment_uri=equipment_uri)
+    rdf_out = _fc1_rdf_projection_outcome(
+        work, series, equipment_uri=equipment_uri, site_id=SPIKE_SITE_ID
+    )
     shifty_out = _shifty_fc1_assessment_row(work, series, equipment_uri=equipment_uri)
 
     oracle_h = (
@@ -562,8 +669,14 @@ def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
     _assert_expected(rdf_out, expected, oracle_fault_hours=oracle_h)
     _assert_expected(shifty_out, expected, oracle_fault_hours=oracle_h)
 
-    if bindings and rdf_out.bindings:
-        compare_direct_vs_rdf_binding_ext_ids(bindings, rdf_out.bindings, roles=required)
+    if expected.assessment == "ASSESSED":
+        assert_assessed_fc1_projection_bindings(
+            site_id=SPIKE_SITE_ID,
+            equipment_uri=equipment_uri,
+            direct_bindings=bindings,
+            projection_rows=rdf_out.bindings,
+            required_roles=required,
+        )
 
     if case_id == "BP-07-fc1-partial-coverage" and sql_out.fault_hours is not None:
         full_series = _series_factory("fc1_fault")
@@ -691,4 +804,3 @@ def inventory_json() -> str:
         "expected": {cid: expected_for_case(cid).__dict__ for cid in CASE_IDS},
     }
     return json.dumps(doc, indent=2, sort_keys=True)
-
