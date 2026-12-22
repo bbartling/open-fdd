@@ -114,7 +114,10 @@ def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
             "## Three-engine compare\n\n"
             "`r.compare(data)` runs DuckDB pack SQL, the pandas twin, and DataFusion (when `open-fdd[datafusion]` is installed)."
         ),
-        new_code_cell(f"res = r.compare(data)\n"),
+        new_code_cell(
+            "res = r.compare(data)\n"
+            "assert res.verdict in ('MATCH', 'NO FAULT'), res.verdict\n"
+        ),
         new_markdown_cell("## Three-engine results\n\nVerdict table from `compare` (tolerances match CI parity tests)."),
         new_code_cell("display(res.table())"),
         new_markdown_cell("## Figures\n\nOverview and zoom on the equipment with most fault time (colorblind-friendly engine lanes)."),
@@ -153,11 +156,17 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
         new_code_cell("res = q.compare(data)\n"),
         new_markdown_cell("## Three-engine results\n\nQuantitative parity keyed by equipment or point (tolerances match CI analytics leg)."),
         new_code_cell(
+            "from open_fdd.notebook import datafusion as dfmod\n"
             "from open_fdd.notebook.engineering_display import (\n"
             "    engineering_analytics_parity_table, engineering_analytics_parity_verdict)\n"
             "from open_fdd.notebook import style as st_\n"
+            "assert res.verdict == 'MATCH', res.verdict\n"
+            "if not dfmod.available():\n"
+            "    raise RuntimeError('DataFusion required for three-way notebook parity')\n"
             "tbl = engineering_analytics_parity_table(res)\n"
-            "print('Three-way parity:', engineering_analytics_parity_verdict(tbl))\n"
+            "parity = engineering_analytics_parity_verdict(tbl)\n"
+            "print('Three-way parity:', parity)\n"
+            "assert parity == 'MATCH', parity\n"
             "display(st_.base_style(tbl).map(st_.verdict_css, subset=['verdict']))\n"
         ),
         new_markdown_cell("## Figures"),
@@ -196,7 +205,8 @@ def getting_started_notebook() -> nbformat.NotebookNode:
             "Short, source-derived walkthroughs of one fault rule or analytic at a time. "
             "Install open-fdd with the notebook extra, run `nb.dataset`, then compare pandas, DuckDB SQL, and DataFusion."
             f"{stamp_line()}\n\n"
-            "## Pilot examples\n\n"
+            "The [notebook catalog](README.md) lists all **92** fault rules and **22** analytics queries.\n\n"
+            "## Featured examples\n\n"
             f"### Fault detection\n{links}\n\n### Analytics\n{alinks}"
         ),
         new_markdown_cell("## Quick setup\n\n" + install_note()),
@@ -216,18 +226,16 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
         pilot_rows.append(f"| {name} | Analytics | [{rel}]({rel}) | Pilot |")
 
     showcase = (
-        "## Featured engineering examples (pilot)\n\n"
+        "## Featured examples\n\n"
         "| ID | Kind | Notebook | Status |\n|---|---|---|---|\n" + "\n".join(pilot_rows) + "\n\n"
     )
 
     by_cat: dict[str, list[str]] = {}
     for c in inv.all_computations():
         key = f"{c.kind}/{c.category}"
-        mark = "✓" if c.rel_path in built_paths else "planned"
-        if c.rel_path in built_paths:
-            path_cell = f"[{c.rel_path}]({c.rel_path})"
-        else:
-            path_cell = f"`{c.rel_path}`"
+        built = c.rel_path in built_paths or (out / c.rel_path).is_file()
+        mark = "✓" if built else "planned"
+        path_cell = f"[{c.rel_path}]({c.rel_path})" if built else f"`{c.rel_path}`"
         by_cat.setdefault(key, []).append(f"| `{c.computation_id}` | {path_cell} | {mark} |")
 
     sections = []
@@ -242,11 +250,11 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
     text = (
         "# Open-FDD engineering notebook library\n\n"
         "One notebook per fault rule (92) and per analytics query (22). "
-        "Family-scale parity notebooks (`faults_*.ipynb`) remain during the pilot; new paths below replace them after Codex approval.\n\n"
+        "Legacy family notebooks (`faults_*.ipynb`) remain for parity scoreboards; engineering paths below are the per-rule catalog.\n\n"
         f"{showcase}"
         "## Regenerate\n\n"
-        f"`python scripts/gen_engineering_notebooks.py --pilot --out examples/notebooks --jobs 3` (pilot only). "
-        f"Full catalog: `--all` after approval.\n\n"
+        f"`python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3` "
+        f"(114 notebooks + `getting_started.ipynb`). Pilot-only: `--pilot`.\n\n"
         f"Install: `pip install -e \".[notebook,datafusion]\"` (open-fdd **{pin}**).\n\n"
         "## Canonical inventory (114)\n\n" + "\n".join(sections) + "\n"
         "## Legacy parity notebook map\n\n| Legacy file | Engineering folder |\n|---|---|\n" + leg_rows + "\n"

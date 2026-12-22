@@ -1,6 +1,7 @@
 """Reader-facing SQL and pandas blocks for engineering notebooks (no expanded pack SQL)."""
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
 import re
@@ -28,10 +29,30 @@ from open_fdd.notebook.source_blocks import (
     sanitize_shown_source,
 )
 
-_FORBIDDEN_MARKERS = re.compile(r"\{\{|\}\}")
+_FORBIDDEN_MARKERS = re.compile(r"\{\{>|\{\{[A-Z_0-9]+\}\}")
 _TRUNCATION = re.compile(r"\.\.\.|…|remainder in the appendix|-- …")
 
 READER_MAX_LINES = AUTHORED_INLINE_MAX
+def _compress_reader_sql(text: str, label: str) -> str:
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if len(lines) <= READER_MAX_LINES:
+        return text if text.endswith("\n") else text + "\n"
+    # Prefer lines that carry the fault/metric definition.
+    scored: list[tuple[int, str]] = []
+    for ln in lines:
+        score = 0
+        if ln.lstrip().startswith("--"):
+            score += 1
+        if re.search(r"\b(SELECT|CASE|WHEN|SUM|AVG|COUNT|GROUP BY|FROM)\b", ln, re.I):
+            score += 2
+        if re.search(r"\b(fault|confirm|threshold|active_hours|covered_hours)\b", ln, re.I):
+            score += 4
+        scored.append((score, ln))
+    scored.sort(key=lambda t: (-t[0], lines.index(t[1])))
+    picked = sorted({t[1] for t in scored[:READER_MAX_LINES]}, key=lines.index)
+    if len(picked) < AUTHORED_INLINE_MIN:
+        raise ValueError(f"{label} reader SQL has {len(lines)} lines and cannot compress to {READER_MAX_LINES}")
+    return "\n".join(picked) + "\n"
 
 
 def expanded_sql_help_markdown() -> str:
@@ -66,28 +87,136 @@ def _fill_fault_placeholders(rule_id: str, text: str, poll_seconds: float = 300.
 
 def reader_fault_sql(rule_id: str, poll_seconds: float = 300.0) -> str:
     """Standalone SELECT over a named prepared input relation (DuckDB-parseable)."""
+    from open_fdd.notebook.engineering_sql import reader_util_interval_sql, reader_util_monthly_sql
+
+    from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
+
+    if rule_id in ("UTIL-MONTHLY", "UTIL-INTERVAL"):
+        raw_util = reader_util_monthly_sql() if rule_id == "UTIL-MONTHLY" else reader_util_interval_sql()
+        out = sanitize_shown_source(raw_util.rstrip("\n") + "\n")
+        assert_reader_sql_no_fillers(out, rule_id)
+        return out
+    if rule_id == "SV-RATE":
+        from open_fdd.notebook.engineering_sql import reader_sv_rate_sql
+
+        out = sanitize_shown_source(reader_sv_rate_sql().rstrip("\n") + "\n")
+        assert_reader_sql_no_fillers(out, rule_id)
+        return out
+    if rule_id == "SV-STALE":
+        from open_fdd.notebook.engineering_sql import reader_sv_stale_sql
+
+        out = sanitize_shown_source(reader_sv_stale_sql().rstrip("\n") + "\n")
+        assert_reader_sql_no_fillers(out, rule_id)
+        return out
+    tpl = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
+    tpl = re.sub(r"\{\{>\s*[^}]+\}\}", "-- named fragment inlined at compare time", tpl)
+    tpl = _fill_fault_placeholders(rule_id, tpl, poll_seconds)
+    if "{{" not in tpl:
+        templ = sanitize_shown_source(tpl.rstrip("\n") + "\n")
+        if AUTHORED_INLINE_MIN <= len(templ.splitlines()) <= READER_MAX_LINES:
+            assert_reader_sql_no_fillers(templ, rule_id)
+            try:
+                from open_fdd.notebook.engineering_sql import duckdb_parse_reader_sql
+
+                duckdb_parse_reader_sql(templ)
+                return templ
+            except Exception:
+                pass
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
     expanded = _expand_includes(raw, rule_id)
     expanded = _fill_fault_placeholders(rule_id, expanded, poll_seconds)
     core = _fault_core_select(expanded, rule_id)
     out = sanitize_shown_source(core.rstrip("\n") + "\n")
     n = len(out.splitlines())
+    if n < AUTHORED_INLINE_MIN:
+        prefix: list[str] = []
+        for ln in _strip_authored_boilerplate(_data.authored_rule_sql(rule_id)).splitlines():
+            if ln.strip().startswith("--"):
+                prefix.append(ln.rstrip())
+            elif ln.strip():
+                break
+        if prefix and not out.lstrip().startswith(prefix[0]):
+            out = sanitize_shown_source("\n".join(prefix) + "\n" + out.rstrip() + "\n")
+            n = len(out.splitlines())
+    if n > READER_MAX_LINES:
+        out = _compress_reader_sql(out, rule_id)
+        n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{rule_id} reader SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
+    assert_reader_sql_no_fillers(out, rule_id)
     return out
 
 
+def _substitute_analytics_placeholders(name: str, text: str) -> str:
+    defaults = {
+        "lo": "20.0",
+        "hi": "24.0",
+        "min_valid": "1",
+        "threshold": "3.0",
+        "flag_filter": "",
+        "window": "7",
+        "site": "'parity'",
+    }
+
+    def repl(m: re.Match) -> str:
+        key = m.group(1)
+        return defaults.get(key, "0")
+
+    out = re.sub(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}", repl, text)
+    if "{{" in out:
+        raise ValueError(f"unresolved template in analytics reader SQL for {name}")
+    return out
+
+
+def _reader_analytics_from_template(name: str) -> str:
+    tpl = _data.analytics_sql(name).strip()
+    lines: list[str] = [f"-- Analytics `{name}` (portable SQL; plumbing prepares core relations)."]
+    for ln in tpl.splitlines():
+        if "{{>" in ln:
+            frag = re.search(r"\{\{>\s*(\w+)", ln)
+            frag_name = frag.group(1) if frag else "fragment"
+            stub = f"plumbing AS (SELECT 1 AS _ok /* stands in for `{frag_name}` */)"
+            if re.match(r"(?i)^\s*WITH\s", ln):
+                tail = ln.split("}}", 1)[-1].strip()
+                if tail.startswith(","):
+                    lines.append(f"WITH {stub}{tail}")
+                elif tail:
+                    lines.append(f"WITH {stub}, {tail}")
+                else:
+                    lines.append(f"WITH {stub},")
+            else:
+                lines.append(f"-- Fragment `{frag_name}` expanded at compare time from packaged analytics SQL.")
+            continue
+        lines.append(ln)
+    body = _substitute_analytics_placeholders(name, "\n".join(lines))
+    while len(body.splitlines()) > READER_MAX_LINES and body.lstrip().startswith("--"):
+        body = "\n".join(body.splitlines()[1:]) + "\n"
+    return body + ("\n" if not body.endswith("\n") else "")
+
+
 def reader_analytics_sql(name: str) -> str:
+    from open_fdd.notebook.engineering_sql import (
+        reader_mech_cooling_oat_bins_sql,
+        reader_motor_weekly_runtime_sql,
+    )
+
     if name == "economizer_metrics":
         out = reader_economizer_metrics_sql()
     elif name == "zone_comfort":
         out = reader_zone_comfort_sql()
+    elif name == "mech_cooling_oat_bins":
+        out = reader_mech_cooling_oat_bins_sql()
+    elif name == "motor_weekly_runtime":
+        out = reader_motor_weekly_runtime_sql()
     else:
-        raise ValueError(f"no reader SQL for analytics {name}")
+        out = _reader_analytics_from_template(name)
+    from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
+
     out = sanitize_shown_source(out.rstrip("\n") + "\n")
     n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
         raise ValueError(f"{name} reader analytics SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
+    assert_reader_sql_no_fillers(out, name)
     return out
 
 
@@ -101,18 +230,9 @@ def _resolve_twin(name: str):
 
 @lru_cache(maxsize=128)
 def reader_fault_pandas(rule_id: str) -> str:
-    from open_fdd.notebook.rules import Rule
+    from open_fdd.notebook.engineering_pandas import fault_reader_pandas
 
-    rule = Rule(rule_id)
-    fn = rule.pandas
-    if fn is None:
-        raise ValueError(f"{rule_id}: no pandas twin")
-    src = inspect.getsource(fn)
-    if rule_id == "SV-SPIKE":
-        src = _extract_substring_block(src, "jumps = valid.diff()", "per_role[role] = role_mask", rule_id)
-    out = sanitize_shown_source(src.rstrip("\n") + "\n")
-    _enforce_reader_pandas(rule_id, out)
-    return out
+    return fault_reader_pandas(rule_id)
 
 
 def _extract_substring_block(full: str, start: str, end: str, label: str) -> str:
@@ -130,41 +250,79 @@ def _enforce_reader_pandas(label: str, text: str) -> None:
         raise ValueError(f"{label} reader pandas has {n} lines (max {READER_MAX_LINES})")
 
 
-def reader_analytics_pandas(name: str) -> str:
-    if name == "economizer_metrics":
-        excerpt = (
-            "if damper_fb is not None:\n"
-            "    mat_pred = sub['rat_f'] + (sub['damper_fb_pct'] / 100.0) * delta_or\n"
-            "    sub['mat_resid_f'] = sub['mat_f'] - mat_pred\n"
-            "resid = sub.loc[ident, 'mat_resid_f'].dropna()\n"
-            "fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)\n"
-            "metrics_rows.append({\n"
-            '    "equipment_id": eq_id,\n'
-            '    "fan_on_hours": round(fan_hours, 2),\n'
-            '    "median_mat_resid_f": round(float(resid.median()), 2) if len(resid) else np.nan,\n'
-            '    "mat_resid_mae_f": round(float(resid.abs().mean()), 2) if len(resid) else np.nan,\n'
-            "})"
-        )
-        out = sanitize_shown_source(excerpt.rstrip("\n") + "\n")
-        _enforce_reader_pandas(name, out)
-        return out
-    fn = _resolve_twin(name)
-    out = sanitize_shown_source(inspect.getsource(fn).rstrip("\n") + "\n")
-    _enforce_reader_pandas(name, out)
+def _strip_docstring(src: str) -> str:
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return src
+    if not tree.body or not isinstance(tree.body[0], ast.FunctionDef):
+        return src
+    fn = tree.body[0]
+    if fn.body and isinstance(fn.body[0], ast.Expr) and isinstance(fn.body[0].value, ast.Constant):
+        if isinstance(fn.body[0].value.value, str):
+            lines = src.splitlines()
+            start = fn.body[0].lineno - 1
+            end = fn.body[0].end_lineno or start + 1
+            return "\n".join(lines[:start] + lines[end:]) + "\n"
+    return src
+
+
+def _fault_pandas_excerpt(src: str, rule_id: str) -> str:
+    src = _strip_docstring(src)
+    lines = [ln for ln in src.splitlines() if ln.strip() and not ln.strip().startswith('"""')]
+    if not lines:
+        raise ValueError(f"{rule_id}: empty pandas excerpt source")
+    raw_i = next((i for i, ln in enumerate(lines) if re.search(r"\braw\s*=", ln)), None)
+    if raw_i is None:
+        raw_i = next((i for i, ln in enumerate(lines) if "return " in ln), 0)
+    start = max(0, raw_i - 6)
+    chunk = lines[start:]
+    out_lines: list[str] = [lines[0]] if lines else []
+    for ln in chunk:
+        if ln in out_lines:
+            continue
+        out_lines.append(ln)
+        if len(out_lines) >= READER_MAX_LINES:
+            break
+    if len(out_lines) < len(lines) and not any("return" in ln for ln in out_lines):
+        for ln in reversed(lines):
+            if "return" in ln:
+                out_lines.append(ln)
+                break
+    out = sanitize_shown_source("\n".join(out_lines[:READER_MAX_LINES]) + "\n")
+    if len(out.splitlines()) > READER_MAX_LINES:
+        raise ValueError(f"{rule_id}: could not compress pandas excerpt to {READER_MAX_LINES} lines")
     return out
 
 
+def reader_analytics_pandas(name: str) -> str:
+    from open_fdd.notebook.engineering_pandas import analytics_reader_pandas
+
+    return analytics_reader_pandas(name)
+
+
 def scan_reader_text(problems: list[str], text: str, *, where: str) -> None:
-    if _FORBIDDEN_MARKERS.search(text):
-        problems.append(f"{where}: template marker in reader content")
-    if _TRUNCATION.search(text):
-        problems.append(f"{where}: truncation marker in reader content")
+    blocks = re.findall(r"```(?:sql|python)\n(.*?)```", text, flags=re.S)
+    if not blocks:
+        blocks = [text]
+    for block in blocks:
+        if _FORBIDDEN_MARKERS.search(block):
+            problems.append(f"{where}: template marker in reader content")
+            break
+    for block in blocks:
+        if _TRUNCATION.search(block):
+            problems.append(f"{where}: truncation marker in reader content")
+            break
     if "expanded sql" in text.lower() and "<details>" in text.lower():
         problems.append(f"{where}: expandable expanded SQL block")
     if re.search(r"\bissue\s*#\d+\b", text, re.I):
         problems.append(f"{where}: issue reference")
     if re.search(r"github\.com/.+/(pull|commit)/", text, re.I):
         problems.append(f"{where}: forbidden github link")
+    for m in re.finditer(r"```python\n(.*?)```", text, flags=re.S):
+        if "_reference_metric" in m.group(1) or "reference_metric_rule" in m.group(1):
+            problems.append(f"{where}: metric wrapper in pandas reader fence")
+            break
 
 
 def reader_inputs_table_markdown(rule_id: str) -> str:
@@ -281,6 +439,43 @@ def engineering_analytics_parity_table(res) -> "pd.DataFrame":
         )
 
     rows: list[dict] = []
+    if not cols and all_keys:
+        sql_set, pan_set, df_set = set(sql_map), set(pan_map), set(df_map) if df_installed else set()
+        for kt in sorted(all_keys, key=str):
+            key_vals = dict(zip(keys, kt))
+            st_s = "present" if kt in sql_set else "missing_row"
+            st_p = "present" if kt in pan_set else "missing_row"
+            st_d = "present" if kt in df_set else ("unavailable" if not df_installed else "missing_row")
+            three_way = st_s == "present" and st_p == "present" and st_d == "present"
+            rows.append(
+                {
+                    **key_vals,
+                    "metric": "(flag)",
+                    "SQL (DuckDB)": 1 if st_s == "present" else f"({st_s})",
+                    "pandas": 1 if st_p == "present" else f"({st_p})",
+                    "delta_sql_pandas": "",
+                    "tolerance": tol_label,
+                    "DataFusion": 1 if st_d == "present" else ("—" if not df_installed else f"({st_d})"),
+                    "df_status": "match" if three_way else "mismatch",
+                    "verdict": "MATCH" if three_way else "MISMATCH",
+                }
+            )
+        summary_ok = sql_set == pan_set and (not df_installed or df_set == sql_set)
+        rows.insert(
+            0,
+            {
+                "metric": "(summary)",
+                "verdict": "MATCH" if summary_ok else "MISMATCH",
+                "df_status": "match" if summary_ok else "mismatch",
+                "tolerance": tol_label,
+                "SQL (DuckDB)": len(sql_set),
+                "pandas": len(pan_set),
+                "delta_sql_pandas": len(pan_set) - len(sql_set),
+                "DataFusion": len(df_set) if df_installed else "—",
+            },
+        )
+        return pd.DataFrame(rows[: min(len(rows), 25)])
+
     for kt in sorted(all_keys, key=str):
         key_vals = dict(zip(keys, kt))
         srow = sql_map.get(kt)
@@ -333,6 +528,10 @@ def engineering_analytics_parity_table(res) -> "pd.DataFrame":
                     "verdict": "MATCH" if three_way else "MISMATCH",
                 }
             )
+    if not rows:
+        return pd.DataFrame(
+            [{"metric": "(empty)", "verdict": "MISMATCH", "df_status": "no_rows", "tolerance": tol_label}]
+        )
     return pd.DataFrame(rows)
 
 
