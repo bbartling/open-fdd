@@ -179,6 +179,8 @@ python3 scripts/nf/gen_rule_docs.py --check && python3 scripts/nf/gen_cookbook.p
 python3 scripts/check_links.py && python3 scripts/check_pages.py
 python3 scripts/check_skills_sync.py && python3 scripts/check_agent_spec.py
 python3 scripts/check_authored_sql_lines.py --inventory
+python3 scripts/check_minimal_core_boundary.py --check   # #2073 NF removal gate
+python3 scripts/check_architecture_scorecard.py --check
 # Contract / pilot stack (#2107): also run --check on the six pilot templates
 python3 scripts/check_parity_coverage.py
 ```

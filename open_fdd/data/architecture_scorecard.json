@@ -55,8 +55,15 @@
     {"id": 9, "name": "deterministic_site_scoped_bindings", "enforced_in_ci": true},
     {"id": 10, "name": "honest_eligibility_missing_data_semantics", "enforced_in_ci": true},
     {"id": 11, "name": "no_duplicated_hand_maintained_building_metadata", "enforced_in_ci": true},
-    {"id": 12, "name": "atomic_model_refresh_exact_rollback", "enforced_in_ci": true}
+    {"id": 12, "name": "atomic_model_refresh_exact_rollback", "enforced_in_ci": true},
+    {"id": 13, "name": "minimal_core_repository_boundary", "enforced_in_ci": true}
   ],
+  "minimal_core_boundary": {
+    "manifest_path": "plans/minimal-core-boundary.json",
+    "check_script": "scripts/check_minimal_core_boundary.py",
+    "gate_contract_path": "open_fdd/data/host_artifact_contract.json",
+    "human_plan_path": "plans/nf-core-footprint.md"
+  },
   "hand_authored_notebooks": [
     "examples/notebooks/rdf_to_fault_detection.ipynb"
   ],

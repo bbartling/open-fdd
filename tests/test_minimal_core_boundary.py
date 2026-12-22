@@ -166,3 +166,12 @@ def test_check_minimal_core_boundary_script():
         text=True,
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_architecture_scorecard_criterion_13_matches_boundary_gate():
+    from open_fdd.architecture.scorecard import evaluate_scorecard, load_manifest
+
+    criteria = {c["id"] for c in load_manifest()["criteria"]}
+    assert 13 in criteria
+    report = evaluate_scorecard()
+    assert report.criteria.get(13) is True, report.summary()

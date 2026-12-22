@@ -34,6 +34,7 @@ refuses to overwrite hand-edited files without `--force`.
 
 | Task | Where |
 |---|---|
+| What stays in core vs the NF plugin repo | [Minimal core footprint](minimal-core-footprint.html) |
 | Console-first install, TLS front door, Timescale schema check, timezone, troubleshooting | [Install reference](https://github.com/bbartling/open-fdd/blob/master/docs/install.md) |
 | Upgrade the NF framework itself | NF release notes; [NF Compose guide](https://github.com/bbartling/open-fdd/blob/master/docs/operations/nf/nf-upgrade-compose.md) |
 | Known NF behaviors | [NF gotchas](https://github.com/bbartling/open-fdd/blob/master/docs/operations/nf/nf-gotchas.md) |

@@ -277,3 +277,5 @@ One GitHub issue per stage (S1–S8), **filed under bucket [#1834](https://githu
 | [`open_fdd/migration/nf_host.py`](../open_fdd/migration/nf_host.py) | `nf_removal_is_blocked()` for tooling |
 
 Workflow **`.github/workflows/minimal-core-boundary.yml`** runs on changes to these files. It does **not** remove NF trees; it fails when a transitional path is deleted early.
+
+Published summary for operators and integrators: [`docs/minimal-core-footprint.md`](../docs/minimal-core-footprint.md) (GitHub Pages under Normal Framework). Architecture scorecard **criterion 13** (`open_fdd/data/architecture_scorecard.json`) delegates to the same boundary check.
