@@ -219,7 +219,7 @@ def test_policy_sql_zero_vs_pandas_unassessed_is_a_proof_mismatch():
 
 def test_policy_skipped_zero_without_coverage_is_not_sql_assessed():
     """SCHED-MOTOR-OFFHRS skip encoding: SQL 0 h and covered 0 is not a covered PASS."""
-    sql = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]}
+    sql = {"R": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
     ref = {"R": {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}}
     v = compare(sql, ref, Policy())
     assert v.ok and not v.proof_mismatches

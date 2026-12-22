@@ -25,12 +25,13 @@ N = 37  # three hours at five minutes
 PROOF = ("supply_fan_operating_status", "supply_fan_command")
 
 
-def _case(name, *, occ=0.0, frac=80.0, status=1.0, cmd=None, drop=(), nulls=None, null_frac_until=0, sat=0.5):
+def _case(name, *, occ=0.0, frac=80.0, status=1.0, cmd=None, drop=(), nulls=None, null_frac_until=0, null_frac_from=None, sat=0.5):
     rows = []
     for i in range(N):
         if i in drop:
             continue
-        r = {"ts": T0 + i * STEP, "occupancy_status": occ, "zone_satisfied_fraction": None if i < null_frac_until else frac,
+        frac_unknown = i < null_frac_until or (null_frac_from is not None and i >= null_frac_from)
+        r = {"ts": T0 + i * STEP, "occupancy_status": occ, "zone_satisfied_fraction": None if frac_unknown else frac,
              "supply_fan_operating_status": status, "supply_fan_command": cmd}
         for k in (nulls or ()):
             r[k] = None
@@ -57,7 +58,10 @@ CASES = [
     _case("leading_null_fraction", null_frac_until=18),     # unknown zone fraction for the first 18 samples: not covered time (fault_pct 100)
     _case("gap_breaks_streak", drop=range(10, 20)),         # 50 min with no sample: > MAX_GAP_HOURS? (no: 55 min, held)
     _case("long_gap", drop=range(8, 30)),                   # 115 min: unknown time, not fault, not covered
+    _case("mixed_unknown_fraction_tail", null_frac_from=25),  # assessed head (~2 h), unknown zone fraction tail
 ]
+
+UNASSESSED_SKIP = frozenset({"zero_zones_unknown_fraction", "no_proof_at_all", "unknown_occupancy"})
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +90,8 @@ def duck():
 
     rows = {}
     for sat in sorted({c["sat"] for c in CASES}):   # one rendering per ZONE_SAT_FRACTION value
-        sql = PACK["rules"]["SCHED-MOTOR-OFFHRS"]["sql"] if sat == 0.5 else render_rule.render("SCHED-MOTOR-OFFHRS", 300, overrides={"zone_sat_fraction": sat})
+        overrides = {} if sat == 0.5 else {"zone_sat_fraction": sat}
+        sql = render_rule.render("SCHED-MOTOR-OFFHRS", 300, overrides=overrides)
         cur = con.execute(sql)
         names = [d[0] for d in cur.description]
         mine = {c["equipment_id"] for c in CASES if c["sat"] == sat}
@@ -122,7 +127,10 @@ def test_pandas_matches_duckdb(duck, case):
     res = _pandas(case)
     if res.status == "SKIPPED_MISSING_ROLES":
         # an input has no value anywhere: pandas skips before the rule runs; SQL has nothing assessed
-        assert not row["covered_hours"] and not row["fault_hours"]
+        assert float(row["covered_hours"] or 0.0) == 0.0
+        assert row["fault_hours"] is None
+        assert res.fault_hours is None
+        assert row["fault_pct"] is None
         return
     assert math.isclose(_fault_seconds(res, case), float(row["fault_hours"] or 0.0), abs_tol=1e-9), (
         _fault_seconds(res, case), row)
@@ -150,10 +158,82 @@ def test_expected_values(duck):
         assert h(name, "covered_hours") == pytest.approx(3.0), name
     for name in ("occupied_edge", "frac_edge_inclusive", "command_only_on", "frac_3_of_10_zones_at_0_30", "frac_float_edge_0_28"):
         assert h(name, "fault_hours") == pytest.approx(155 / 60), name
-    for name in ("zero_zones_unknown_fraction", "no_proof_at_all", "unknown_occupancy"):
-        assert h(name, "fault_hours") == 0.0 and h(name, "covered_hours") == 0.0, name
+    for name in UNASSESSED_SKIP:
+        assert duck[name]["fault_hours"] is None, name
+        assert duck[name]["fault_pct"] is None, name
+        assert h(name, "covered_hours") == 0.0, name
+    assert h("motor_off", "fault_hours") == 0.0
+    assert h("fault_all", "fault_hours") == pytest.approx(155 / 60)
     # a 115 minute hole is unknown time: neither fault nor covered
     assert h("long_gap", "covered_hours") < 3.0 - 115 / 60 + 0.1
+    assert float(duck["mixed_unknown_fraction_tail"]["covered_hours"]) == pytest.approx(125 / 60, abs=0.01)
+
+
+def test_unassessed_sql_null_is_not_false_zero(duck):
+    """#2124: NULL fault_hours when SUM(held_seconds)=0; measured motor_off zero stays numeric."""
+    for name in UNASSESSED_SKIP:
+        assert duck[name]["fault_hours"] is None
+    assert duck["motor_off"]["fault_hours"] == 0.0
+    assert duck["status_outranks_command"]["fault_hours"] == 0.0
+
+
+def test_multi_engine_unassessed_and_measured_zero():
+    """DuckDB parity adapter, optional DataFusion, and policy agree with pandas skip semantics."""
+    import dataclasses
+    import importlib.util
+    import sys
+
+    from adapters import DuckDBAdapter
+    from open_fdd.parity import Policy, compare, generate
+    parity_dir = Path(__file__).resolve().parent
+    sys.path.insert(0, str(parity_dir))
+    sys.path.insert(0, str(ROOT / "sql" / "fdd"))
+
+    def _parity_history(case, equipment_id: str):
+        return [
+            {
+                "equipment_id": equipment_id,
+                "ts": r["ts"],
+                "occupancy_status": None if r["occupancy_status"] is None else str(r["occupancy_status"]),
+                "zone_satisfied_fraction": r["zone_satisfied_fraction"],
+                "supply_fan_operating_status": r["supply_fan_operating_status"],
+                "supply_fan_command": r["supply_fan_command"],
+            }
+            for r in case["rows"]
+        ]
+
+    policy = Policy.default("basic", stress=True)
+    engines: list[tuple[str, object]] = [("duckdb", DuckDBAdapter())]
+    if importlib.util.find_spec("datafusion") is not None:
+        from open_fdd.parity.datafusion_adapter import DataFusionAdapter
+
+        engines.append(("datafusion", DataFusionAdapter()))
+
+    for case_id in ("no_proof_at_all", "motor_off"):
+        case = next(c for c in CASES if c["equipment_id"] == case_id)
+        ds = generate(0, 1, 1, "basic")
+        eid = ds.equipment[0]["equipment_id"]
+        ds = dataclasses.replace(ds, history=_parity_history(case, eid), equipment=ds.equipment[:1])
+        res = _pandas(case)
+        pandas_h = None if res.fault_hours is None else float(res.fault_hours)
+        if str(res.status).startswith("SKIPPED"):
+            pandas_h = None
+        subset = {"SCHED-MOTOR-OFFHRS": {eid: {"pandas": pandas_h, "status": res.status}}}
+        for name, adapter in engines:
+            adapter.load(ds)
+            try:
+                sql_rows = adapter.run(["SCHED-MOTOR-OFFHRS"])
+            finally:
+                adapter.close()
+            row = next(r for r in sql_rows["SCHED-MOTOR-OFFHRS"] if r["equipment_id"] == eid)
+            assert row, (name, sql_rows)
+            verdict = compare(sql_rows, subset, policy)
+            assert verdict.ok, (case_id, name, verdict.proof_mismatches)
+            if case_id in UNASSESSED_SKIP:
+                assert row["fault_hours"] is None, (name, row)
+            else:
+                assert row["fault_hours"] == 0.0, (name, row)
+                assert float(row["covered_hours"]) == pytest.approx(3.0, abs=0.01), (name, row)
 
 
 def test_motor_proof_lists_follow_run_proof_json():
