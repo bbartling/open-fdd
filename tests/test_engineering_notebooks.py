@@ -702,6 +702,113 @@ def test_confirmed_windows_irregular_gap():
     assert eps[1][1] - eps[1][0] == pd.Timedelta(seconds=300)
 
 
+def _synthetic_sv_rate_timelines(minute_offsets: list[int], values: list[float]):
+    """Build minimal inject-like data; return (sql_tl, pan_tl) for the lone DAT series."""
+    from datetime import datetime, timedelta, timezone
+
+    import pandas as pd
+
+    from open_fdd.notebook import figures as fig
+    from open_fdd.notebook.render import render_sql
+    from open_fdd.parity.dataset import generate
+    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
+    from open_fdd.rules.sensor_rate_portable import (
+        _operating_status_energized_at,
+        _rate_threshold_for_role,
+        _series_from_sensor_history,
+        sv_rate_timeline_frame,
+    )
+
+    ds = generate(seed=1, equips=1, days=1, profile="basic")
+    equip = ds.equipment[0]["equipment_id"]
+    sid = f"series-{equip}-discharge_air_temperature"
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    tmpl = ds.history[0].copy()
+    hist = []
+    for m, v in zip(minute_offsets, values):
+        row = dict(tmpl)
+        row["equipment_id"] = equip
+        row["ts"] = int((base + timedelta(minutes=m)).timestamp() * 1000)
+        row["operating_status"] = 1.0
+        row["discharge_air_temperature"] = float(v)
+        hist.append(row)
+    ds.history = hist
+    ds.series = [
+        {
+            "equipment_id": equip,
+            "series_id": sid,
+            "role": "discharge_air_temperature",
+            "unit": "DEG_C",
+        }
+    ]
+    ds.__dict__.pop("sensor_history", None)
+    ds.__dict__.pop("_rows_by_equip", None)
+
+    tuning: dict = {}
+    ad = DuckDBAdapter()
+    ad.load(ds)
+    raw = pd.DataFrame(ad.sql(render_sql("SV-RATE", tuning, "timeline_sql")))
+    ad.close()
+    sql_tl = fig._winning_series_timeline_df(raw[raw["equipment_id"] == equip])
+
+    sh_rows = [r for r in ds.sensor_history if r["series_id"] == sid]
+    ser = _series_from_sensor_history(sh_rows)
+    op = pd.Series(
+        [r.get("operating_status") for r in hist],
+        index=ser.index,
+        dtype="float64",
+    )
+    frame = pd.DataFrame({"operating_status": op}, index=ser.index)
+    p = {**tuning, "rate_per_h": 3.333333, "max_gap_hours": 1.0, "confirm_min": 10.0}
+    max_gap = float(p["max_gap_hours"])
+    confirm_s = float(p["confirm_min"]) * 60.0
+    gate = _operating_status_energized_at(ser.index, frame, p, max_gap_hours=max_gap)
+    pan_tl = sv_rate_timeline_frame(
+        ser,
+        gate=gate,
+        rate_per_h=_rate_threshold_for_role("discharge_air_temperature", p),
+        max_gap_hours=max_gap,
+        confirm_seconds=confirm_s,
+    )
+    return sql_tl, pan_tl
+
+
+def test_sv_rate_timeline_windows_match_rendered_sql():
+    """Pandas ``timeline_sql`` twin must use forward holds at each sample (not the next timestamp)."""
+    import pandas as pd
+
+    from open_fdd.notebook.figures import episodes_from_timeline
+
+    vals = [10.0, 25.0, 10.0, 25.0]
+    cases: list[tuple[list[int], list[tuple[pd.Timestamp, pd.Timestamp]]]] = [
+        (
+            [0, 5, 10, 25],
+            [
+                (
+                    pd.Timestamp("2026-01-01 00:10:00+00:00"),
+                    pd.Timestamp("2026-01-01 00:25:00+00:00"),
+                )
+            ],
+        ),
+        ([0, 5, 10, 15], []),
+    ]
+    for minutes, want_eps in cases:
+        sql_tl, pan_tl = _synthetic_sv_rate_timelines(minutes, vals)
+        sql_eps = episodes_from_timeline(sql_tl)
+        pan_eps = episodes_from_timeline(pan_tl)
+        assert sql_eps == want_eps
+        assert pan_eps == want_eps
+        assert len(sql_tl) == len(pan_tl)
+        for sql_row, pan_row in zip(
+            sql_tl.sort_values("ts_epoch").itertuples(),
+            pan_tl.sort_values("ts_epoch").itertuples(),
+            strict=True,
+        ):
+            assert sql_row.ts_epoch == pytest.approx(pan_row.ts_epoch)
+            assert int(sql_row.confirmed) == int(pan_row.confirmed)
+            assert sql_row.held_seconds == pytest.approx(pan_row.held_seconds)
+
+
 def test_fcu_aggregate_only_plot_labels_sql_lane():
     from open_fdd.notebook import figures as fig
     from open_fdd.notebook.data import dataset

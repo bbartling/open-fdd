@@ -61,35 +61,46 @@ def _sv_rate_interval_rows(
     max_gap_hours: float,
     confirm_seconds: float,
 ) -> list[tuple[float, int, float]]:
-    """(ts_epoch, confirmed, held_seconds) per sensor interval end."""
+    """(ts_epoch, confirmed, held_seconds) per sample — rate from the preceding gap, hold forward to the next."""
     ser = ser.dropna().sort_index()
-    if len(ser) < 2:
+    n = len(ser)
+    if n < 2:
         return []
     idx = ser.index
     vals = ser.to_numpy(dtype="float64")
     max_gap_s = float(max_gap_hours) * 3600.0
+    confirm_s = float(confirm_seconds)
+    overs: list[int] = []
+    for j in range(n):
+        if j == 0:
+            overs.append(0)
+            continue
+        back = (idx[j] - idx[j - 1]).total_seconds()
+        if back <= 0.0 or back > max_gap_s:
+            overs.append(0)
+            continue
+        dt_h = back / 3600.0
+        delta = abs(vals[j] - vals[j - 1])
+        overs.append(1 if dt_h > 0.0 and (delta / dt_h) > rate_per_h else 0)
     rows: list[tuple[float, int, float]] = []
     prev_over = 0
     streak_sec = 0.0
-    for i in range(len(idx) - 1):
-        held = (idx[i + 1] - idx[i]).total_seconds()
-        ts_epoch = float(idx[i + 1].timestamp())
-        if held <= 0.0 or held > max_gap_s:
-            prev_over = 0
-            streak_sec = 0.0
-            rows.append((ts_epoch, 0, held if held > 0 else 0.0))
-            continue
-        dt_h = held / 3600.0
-        delta = abs(vals[i + 1] - vals[i])
-        over = 1 if dt_h > 0.0 and (delta / dt_h) > rate_per_h else 0
-        energized = bool(gate.get(idx[i + 1], False))
+    for j in range(n):
+        if j + 1 < n:
+            fwd = (idx[j + 1] - idx[j]).total_seconds()
+        else:
+            fwd = 0.0
+        dt_seconds = fwd if 0.0 < fwd <= max_gap_s else 0.0
+        over = overs[j]
+        energized = bool(gate.get(idx[j], False))
         raw = 1 if over == 1 and prev_over == 1 and energized else 0
-        if raw:
-            streak_sec += held
+        if raw and dt_seconds > 0.0:
+            streak_sec += dt_seconds
         else:
             streak_sec = 0.0
-        confirmed = 1 if raw and streak_sec >= float(confirm_seconds) else 0
-        rows.append((ts_epoch, confirmed, held))
+        confirmed = 1 if raw and streak_sec >= confirm_s and dt_seconds > 0.0 else 0
+        if dt_seconds > 0.0:
+            rows.append((float(idx[j].timestamp()), confirmed, dt_seconds))
         prev_over = over
     return rows
 
@@ -102,7 +113,7 @@ def sv_rate_timeline_confirmed(
     max_gap_hours: float,
     confirm_seconds: float,
 ) -> pd.Series:
-    """0/1 confirmed flags at each sensor interval end (same samples as ``timeline_sql``)."""
+    """0/1 confirmed flags at each sample time with a forward hold (same samples as ``timeline_sql``)."""
     rows = _sv_rate_interval_rows(
         ser, gate=gate, rate_per_h=rate_per_h, max_gap_hours=max_gap_hours, confirm_seconds=confirm_seconds
     )
