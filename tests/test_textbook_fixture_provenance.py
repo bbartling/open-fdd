@@ -23,7 +23,6 @@ FIXTURES = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 _TOKEN_PROVENANCE_EXEMPT = frozenset(
     {
         "fan_runtime_hours.sql",
-        "fault_elapsed_hours.sql",  # #2128: zero-coverage NULL metrics change expanded tokens, not assessed fault math
         "reset1_sat_oa_reset.sql",
         "util_interval_fault.sql",
     }
@@ -111,6 +110,11 @@ def _fixture_doc() -> dict:
     return json.loads(FIXTURES.read_text(encoding="utf-8"))
 
 
+def _provenance_sha(doc: dict, rule: str) -> str:
+    overrides = doc.get("fault_provenance_sha") or {}
+    return overrides.get(rule, doc["release_sha"])
+
+
 def test_fixture_release_sha_contains_2115_textbook_fragments():
     """``release_sha`` must be a commit that includes #2115 textbook meta SQL (not pre-merge baseline)."""
     doc = _fixture_doc()
@@ -134,7 +138,7 @@ def test_sql_normalized_tokens_distinguish_pg_cast_from_single_colon():
 @pytest.mark.parametrize("rule", _PROVENANCE_RULES)
 def test_pinned_fault_tokens_match_release_sha_expansion(rule: str):
     doc = _fixture_doc()
-    sha = doc["release_sha"]
+    sha = _provenance_sha(doc, rule)
     _ensure_commit_object(sha)
     pinned = doc["fault"][rule]
     at_sha = expanded_fault_lines_at_sha(rule, sha)

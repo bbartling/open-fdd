@@ -5484,5 +5484,8 @@
       "GROUP BY b.equipment_id, c.tier, a.alt, b.bin",
       "ORDER BY b.equipment_id, b.bin"
     ]
+  },
+  "fault_provenance_sha": {
+    "fault_elapsed_hours.sql": "a5c4b43a3dc29e3887391e3967233aaeca2ebcc6"
   }
 }
