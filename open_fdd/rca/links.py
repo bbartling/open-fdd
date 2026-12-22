@@ -85,6 +85,24 @@ def _iri_in_partition(graph: TopologyGraph, equipment_iri: str, site_id: str) ->
     return node_belongs_to_site(graph.nodes[equipment_iri], site_id, graph=graph)
 
 
+def _identifier_known_foreign(
+    graph: TopologyGraph,
+    identifier: str,
+    site_id: str,
+) -> bool:
+    """True when ``identifier`` resolves only to equipment outside ``site_id``."""
+    if not identifier:
+        return False
+    if identifier in graph.nodes:
+        return not node_belongs_to_site(graph.nodes[identifier], site_id, graph=graph)
+    alias_iris = graph.iris_matching_alias(identifier, site_id=None)
+    if not alias_iris:
+        return False
+    return not any(
+        node_belongs_to_site(graph.nodes[iri], site_id, graph=graph) for iri in alias_iris
+    )
+
+
 def _registry_equipment_id(site: str, equipment_uri: str, fallback: str) -> str:
     if site and equipment_uri:
         return derive_equipment_id(site, equipment_uri)
@@ -119,6 +137,10 @@ def fault_link_rows_from_report(
         if not row_site:
             continue
         symptom_node = _resolve_for_partition(graph, trace.symptom_equipment, row_site)
+        if symptom_node is None and _identifier_known_foreign(
+            graph, trace.symptom_equipment, row_site
+        ):
+            continue
         symptom_uri = symptom_node.iri if symptom_node else trace.symptom_equipment
         symptom_registry_id = (
             _registry_equipment_id(row_site, symptom_uri, trace.symptom_equipment)
@@ -129,11 +151,9 @@ def fault_link_rows_from_report(
             if not _iri_in_partition(graph, cand.equipment_iri, row_site):
                 continue
             root_node = _resolve_for_partition(graph, cand.equipment_id, row_site)
-            if root_node is None and not cand.equipment_iri:
-                elsewhere = graph.resolve_node(cand.equipment_id, site_id=None)
-                if elsewhere is not None and not node_belongs_to_site(
-                    elsewhere, row_site, graph=graph
-                ):
+            iri_known = bool(cand.equipment_iri) and cand.equipment_iri in graph.nodes
+            if root_node is None and not iri_known:
+                if _identifier_known_foreign(graph, cand.equipment_id, row_site):
                     continue
             root_uri = cand.equipment_iri or (root_node.iri if root_node else cand.equipment_id)
             if cand.equipment_iri and not _iri_in_partition(graph, root_uri, row_site):

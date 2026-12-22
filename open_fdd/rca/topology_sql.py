@@ -73,32 +73,49 @@ def _authoritative_site_tokens(node: GraphNode) -> set[str]:
     return {t for t in tokens if t}
 
 
+def _site_canonical_tokens(node: GraphNode) -> set[str]:
+    tokens = {node.site_id}
+    if node.site_iri:
+        tokens.add(_local_id(node.site_iri))
+    return {t for t in tokens if t}
+
+
+def _site_explicit_alias_tokens(node: GraphNode) -> set[str]:
+    canon = _site_canonical_tokens(node)
+    return {a for a in node.site_ids if a and a not in canon}
+
+
 def _inherited_site_partitions(
     graph: TopologyGraph,
     node: GraphNode,
     *,
     _seen: frozenset[str] | None = None,
-) -> set[str]:
-    """Exact canonical site ids from upstream feeders when the node has no direct site tags."""
+) -> tuple[set[str], set[str]]:
+    """Canonical and explicit alias site tokens inherited from upstream feeders."""
     seen = set(_seen or ())
     if node.iri in seen:
-        return set()
+        return set(), set()
     seen.add(node.iri)
-    owner_sets: list[set[str]] = []
+    owner_canon: list[set[str]] = []
+    owner_alias: list[set[str]] = []
     for edge in graph.upstream_edges.get(node.iri, ()):
         parent = graph.nodes.get(edge.upstream_iri)
         if parent is None or parent.iri in seen:
             continue
-        parent_direct = _authoritative_site_tokens(parent)
-        if parent_direct:
-            owner_sets.append(parent_direct)
+        if _authoritative_site_tokens(parent):
+            owner_canon.append(_site_canonical_tokens(parent))
+            owner_alias.append(_site_explicit_alias_tokens(parent))
         else:
-            inherited = _inherited_site_partitions(graph, parent, _seen=frozenset(seen))
-            if inherited:
-                owner_sets.append(inherited)
-    if not owner_sets:
-        return set()
-    return set.intersection(*owner_sets)
+            canon, aliases = _inherited_site_partitions(graph, parent, _seen=frozenset(seen))
+            if canon:
+                owner_canon.append(canon)
+            if aliases:
+                owner_alias.append(aliases)
+    if not owner_canon:
+        return set(), set()
+    canon = set.intersection(*owner_canon)
+    aliases = set.intersection(*owner_alias) if owner_alias else set()
+    return canon, aliases
 
 
 def node_belongs_to_site(
@@ -119,9 +136,12 @@ def node_belongs_to_site(
     if direct:
         return False
     if graph is not None:
-        inherited = _inherited_site_partitions(graph, node)
-        if site_id in inherited:
+        canon, aliases = _inherited_site_partitions(graph, node)
+        if site_id in canon or site_id in aliases:
             return True
+        for alias in aliases:
+            if alias and site_id.lower() == alias.lower():
+                return True
     return False
 
 

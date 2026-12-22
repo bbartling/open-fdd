@@ -357,6 +357,113 @@ def test_gate0_site_ids_are_case_sensitive():
     assert node_belongs_to_site(node_lower, "a") is True
 
 
+def test_inherited_site_alias_matches_case_insensitive():
+    ahu = GraphNode(
+        iri="urn:ahu",
+        node_id="ahu-1",
+        label="AHU",
+        site_id="A",
+        site_iri="",
+        site_ids=("A", "Campus-West"),
+    )
+    vav = GraphNode(
+        iri="urn:vav",
+        node_id="vav-1",
+        label="VAV",
+        site_id="",
+        site_iri="",
+        site_ids=(),
+        equip_types=("brick:VAV",),
+    )
+    graph = TopologyGraph(
+        nodes={"urn:ahu": ahu, "urn:vav": vav},
+        upstream_edges={
+            "urn:vav": [
+                UpstreamEdge(upstream_iri="urn:ahu", downstream_iri="urn:vav", predicate="brick:feeds")
+            ]
+        },
+    )
+    assert node_belongs_to_site(vav, "campus-west", graph=graph) is True
+    assert node_belongs_to_site(vav, "a", graph=graph) is False
+    assert "urn:vav" in {r.equipment_uri for r in equipment_rows_from_graph(graph, "campus-west")}
+
+
+def test_fault_links_reject_foreign_symptom_uri():
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "first"),
+        RdfEquipmentRow("a", "urn:third", "id3", "urn:AHU", "last"),
+    ]
+    graph = topology_graph_from_tables(equipment, [])
+    report = RCAReport(
+        traces=[
+            CauseTrace(
+                symptom_equipment="urn:ahu",
+                symptom_rule="ZNT-HIGH",
+                symptom_site="a",
+                symptom_start=None,
+                symptom_end=None,
+                upstream_status="traced",
+                unknown_upstream=False,
+                unknown_upstream_at=[],
+                candidates=[
+                    CandidateCause(
+                        equipment_id="id3",
+                        equipment_iri="urn:third",
+                        rule_id="SAT-HIGH",
+                        hop_distance=1,
+                        confidence=0.9,
+                        share=1.0,
+                        cause_chain=("urn:third",),
+                        relations=("feeds",),
+                        downstream_symptoms_explained=1,
+                    )
+                ],
+            )
+        ],
+        common_causes=[],
+        totals={},
+    )
+    assert fault_link_rows_from_report(report, graph, site_id="a") == []
+
+
+def test_fault_links_foreign_alias_with_unknown_iri_skipped():
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "first"),
+        RdfEquipmentRow("a", "urn:third", "id3", "urn:AHU", "last"),
+    ]
+    graph = topology_graph_from_tables(equipment, [])
+    report = RCAReport(
+        traces=[
+            CauseTrace(
+                symptom_equipment="id3",
+                symptom_rule="ZNT-HIGH",
+                symptom_site="a",
+                symptom_start=None,
+                symptom_end=None,
+                upstream_status="traced",
+                unknown_upstream=False,
+                unknown_upstream_at=[],
+                candidates=[
+                    CandidateCause(
+                        equipment_id="id1",
+                        equipment_iri="urn:missing-but-foreign",
+                        rule_id="SAT-HIGH",
+                        hop_distance=1,
+                        confidence=0.9,
+                        share=1.0,
+                        cause_chain=(),
+                        relations=("feeds",),
+                        downstream_symptoms_explained=1,
+                    )
+                ],
+            )
+        ],
+        common_causes=[],
+        totals={},
+    )
+    assert fault_link_rows_from_report(report, graph, site_id="a") == []
+
+
 def test_inherited_site_partition_rejects_case_mismatch():
     ahu = GraphNode(
         iri="urn:ahu",
