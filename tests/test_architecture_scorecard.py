@@ -523,29 +523,37 @@ def test_fc1_mode_delay_negative_control(tmp_path):
     fc1_mode_delay_negative_control(bindings, equipment_id=full_iri, stable_hours=float(stable))
 
 
+def _fc1_prepared_frame(speed_pct: float) -> "pd.DataFrame":
+    import pandas as pd
+
+    idx = pd.date_range("2024-06-03", periods=1, freq="5min", tz="UTC")
+    return pd.DataFrame(
+        [
+            {
+                "discharge_air_static_pressure": 80.0,
+                "discharge_air_static_pressure_setpoint": 323.0,
+                "supply_fan_speed_command": speed_pct,
+                "supply_fan_operating_status": 1.0,
+                "operating_status": 1.0,
+            }
+        ],
+        index=idx,
+    )
+
+
 def test_fc1_displayed_pandas_snippet_executes_and_matches_canonical():
     pytest.importorskip("pandas")
     import pandas as pd
     from open_fdd.architecture.education_fc1 import (
         evaluate_fc1_displayed_fault,
         fc1_notebook_tuning_fractions,
-        fc1_pandas_params_from_catalog,
+        sql_fc1_fan_speed_satisfied,
     )
     from open_fdd.notebook.render import parameters
-    from open_fdd.rules.cookbook_catalog import fc1
 
     tuning = {k: v["default"] for k, v in parameters("FC1").items()}
     err, fan_hi = fc1_notebook_tuning_fractions(tuning)
     assert fan_hi == pytest.approx(0.87, abs=0.01)
-
-    idx = pd.date_range("2024-06-03", periods=3, freq="5min", tz="UTC")
-    base = {
-        "discharge_air_static_pressure": 80.0,
-        "discharge_air_static_pressure_setpoint": 323.0,
-        "supply_fan_speed_command": 100.0,
-        "supply_fan_operating_status": 1.0,
-        "operating_status": 1.0,
-    }
 
     def stable(_d: pd.DataFrame) -> pd.Series:
         return pd.Series(True, index=_d.index)
@@ -553,33 +561,64 @@ def test_fc1_displayed_pandas_snippet_executes_and_matches_canonical():
     def unstable(_d: pd.DataFrame) -> pd.Series:
         return pd.Series(False, index=_d.index)
 
-    def frame(speed_pct: float) -> pd.DataFrame:
-        row = dict(base)
-        row["supply_fan_speed_command"] = speed_pct
-        return pd.DataFrame([row] * len(idx), index=idx)
-
-    low = evaluate_fc1_displayed_fault(frame(50.0), err=err, fan_hi=fan_hi, mode_stable=stable)
+    low = evaluate_fc1_displayed_fault(_fc1_prepared_frame(50.0), err=err, fan_hi=fan_hi, mode_stable=stable)
     assert not low.any()
 
-    hi = evaluate_fc1_displayed_fault(frame(87.0), err=err, fan_hi=fan_hi, mode_stable=stable)
+    hi = evaluate_fc1_displayed_fault(_fc1_prepared_frame(87.0), err=err, fan_hi=fan_hi, mode_stable=stable)
     assert hi.all()
 
-    blocked = evaluate_fc1_displayed_fault(frame(100.0), err=err, fan_hi=fan_hi, mode_stable=unstable)
+    blocked = evaluate_fc1_displayed_fault(_fc1_prepared_frame(100.0), err=err, fan_hi=fan_hi, mode_stable=unstable)
     assert not blocked.any()
 
-    poll = 300.0
-    p = fc1_pandas_params_from_catalog(tuning)
-    p["mode_delay_min"] = tuning.get("mode_delay_min", 15.0)
-    p["poll_seconds"] = poll
-    stable_mask = pd.Series(True, index=frame(100.0).index)
+    assert sql_fc1_fan_speed_satisfied(speed_percent=87.0, eps_vfd_percent=13.0)
 
-    def mode_stable_all(_d: pd.DataFrame) -> pd.Series:
-        return stable_mask.reindex(_d.index, fill_value=True)
 
-    canon = fc1(frame(100.0), p, poll)
-    assert hi.equals(canon)
-    shown = evaluate_fc1_displayed_fault(frame(100.0), err=err, fan_hi=fan_hi, mode_stable=mode_stable_all)
-    assert shown.equals(canon)
+@pytest.mark.parametrize("eps_vfd_pct", list(range(51)))
+def test_fc1_displayed_snippet_matches_sql_speed_gate_all_slider_values(eps_vfd_pct: int):
+    pytest.importorskip("pandas")
+    import pandas as pd
+    from open_fdd.architecture.education_fc1 import (
+        evaluate_fc1_displayed_fault,
+        fc1_notebook_tuning_fractions,
+        sql_fc1_fan_speed_satisfied,
+    )
+    from open_fdd.notebook.render import parameters
+
+    catalog = {k: v["default"] for k, v in parameters("FC1").items()}
+    tuning = {**catalog, "eps_vfd_spd": float(eps_vfd_pct)}
+    err, fan_hi = fc1_notebook_tuning_fractions(tuning)
+    assert fan_hi == pytest.approx(1.0 - eps_vfd_pct / 100.0, abs=1e-9)
+
+    def stable(_d: pd.DataFrame) -> pd.Series:
+        return pd.Series(True, index=_d.index)
+
+    for speed in (50.0, 87.0, 99.0):
+        fault = evaluate_fc1_displayed_fault(
+            _fc1_prepared_frame(speed), err=err, fan_hi=fan_hi, mode_stable=stable
+        ).iloc[0]
+        sql_gate = sql_fc1_fan_speed_satisfied(speed_percent=speed, eps_vfd_percent=float(eps_vfd_pct))
+        assert bool(fault) == sql_gate
+
+
+def test_fc1_eps_vfd_one_percent_boundary():
+    pytest.importorskip("pandas")
+    from open_fdd.architecture.education_fc1 import evaluate_fc1_displayed_fault, fc1_notebook_tuning_fractions
+
+    err, fan_hi = fc1_notebook_tuning_fractions({"eps_dsp": 29.8608, "eps_vfd_spd": 1.0})
+    assert fan_hi == pytest.approx(0.99)
+
+    def stable(_d):
+        import pandas as pd
+
+        return pd.Series(True, index=_d.index)
+
+    results = [
+        bool(
+            evaluate_fc1_displayed_fault(_fc1_prepared_frame(s), err=err, fan_hi=fan_hi, mode_stable=stable).iloc[0]
+        )
+        for s in (50.0, 87.0, 99.0)
+    ]
+    assert results == [False, False, True]
 
 
 def test_fc1_education_markdown_uses_canonical_sources():

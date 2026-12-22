@@ -10,11 +10,13 @@ from open_fdd.rules.cookbook_catalog import FAN_ON_MIN, fan_on_mask, norm_cmd
 
 
 def vfd_err_fraction(tuning: dict) -> float:
-    """``eps_vfd_spd`` on the SQL wire is percent (13); pandas ``fan_hi`` uses fraction (0.87)."""
-    raw = float(tuning.get("eps_vfd_spd", 13.0))
-    if raw > 1.5:
-        return raw / 100.0
-    return raw
+    """``parameters('FC1')['eps_vfd_spd']`` is PERCENT on the catalog wire (0–50)."""
+    return float(tuning.get("eps_vfd_spd", 13.0)) / 100.0
+
+
+def sql_fc1_fan_speed_satisfied(*, speed_percent: float, eps_vfd_percent: float) -> bool:
+    """Twin of ``fan_for_hi >= 100.0 - EPS_VFD_SPD`` with SI history columns in percent."""
+    return speed_percent >= 100.0 - eps_vfd_percent
 
 
 def fc1_notebook_tuning_fractions(tuning: dict) -> tuple[float, float]:
@@ -75,17 +77,21 @@ def evaluate_fc1_displayed_fault(
     fan_hi: float,
     mode_stable: Callable[[pd.DataFrame], pd.Series],
 ) -> pd.Series:
-    """Run the exact pandas snippet shown in the education notebook."""
-    speed = norm_cmd(d["supply_fan_speed_command"])
-    fan = fan_on_mask(d)
-    raw = (
-        d["discharge_air_static_pressure"].notna()
-        & d["discharge_air_static_pressure_setpoint"].notna()
-        & (d["discharge_air_static_pressure"] < d["discharge_air_static_pressure_setpoint"] - err)
-        & (fan > FAN_ON_MIN)
-        & (speed >= fan_hi)
-    )
-    return raw.fillna(False) & mode_stable(d)
+    """``exec`` the exact pandas snippet string from the education notebook markdown."""
+    namespace: dict = {
+        "d": d,
+        "err": err,
+        "fan_hi": fan_hi,
+        "mode_stable": mode_stable,
+        "norm_cmd": norm_cmd,
+        "FAN_ON_MIN": FAN_ON_MIN,
+        "fan_on_mask": fan_on_mask,
+    }
+    exec(fc1_pandas_equation_display(), namespace, namespace)  # noqa: S102
+    fault = namespace["fault"]
+    if not isinstance(fault, pd.Series):
+        raise TypeError("displayed snippet must bind a pandas Series named fault")
+    return fault
 
 
 def fc1_education_markdown() -> str:
