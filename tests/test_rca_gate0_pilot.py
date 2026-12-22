@@ -14,7 +14,7 @@ from open_fdd.rca.graph import load_graph
 from open_fdd.rca.links import assert_faults_preserved, fault_link_rows_from_report
 from open_fdd.rca.pilot import list_scenarios, load_scenario, run_scenario
 from open_fdd.rca.provenance import assert_topology_provenance
-from open_fdd.rca.rank import analyze_rca
+from open_fdd.rca.rank import CandidateCause, CauseTrace, RCAReport, analyze_rca
 from open_fdd.rca.report import report_to_dict
 from open_fdd.rdf_bindings.subject import derive_equipment_id
 from open_fdd.rca.topology_sql import (
@@ -150,6 +150,152 @@ def test_sql_topology_matches_rdf_plant_projection():
     assert ttl_trace.candidates[0].equipment_iri == sql_trace.candidates[0].equipment_iri
     assert ttl_trace.candidates[0].equipment_id == "ahu-1"
     assert sql_trace.candidates[0].equipment_id.startswith("equip:")
+
+
+def test_fault_links_reject_cross_site_resolve_alias():
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "first"),
+        RdfEquipmentRow("a", "urn:third", "id3", "urn:AHU", "last"),
+    ]
+    graph = topology_graph_from_tables(equipment, [])
+    assert graph.resolve_node("id1", site_id="a") is None
+    report = RCAReport(
+        traces=[
+            CauseTrace(
+                symptom_equipment="id3",
+                symptom_rule="ZNT-HIGH",
+                symptom_site="a",
+                symptom_start=None,
+                symptom_end=None,
+                upstream_status="traced",
+                unknown_upstream=False,
+                unknown_upstream_at=[],
+                candidates=[
+                    CandidateCause(
+                        equipment_id="id1",
+                        equipment_iri="",
+                        rule_id="SAT-HIGH",
+                        hop_distance=1,
+                        confidence=0.9,
+                        share=1.0,
+                        cause_chain=("id1", "id3"),
+                        relations=("feeds",),
+                        downstream_symptoms_explained=1,
+                    )
+                ],
+            )
+        ],
+        common_causes=[],
+        totals={},
+    )
+    links = fault_link_rows_from_report(report, graph, site_id="a")
+    assert links == []
+
+
+def test_fault_links_reject_cross_site_candidate_iri():
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "first"),
+        RdfEquipmentRow("a", "urn:third", "id3", "urn:AHU", "last"),
+    ]
+    graph = topology_graph_from_tables(equipment, [])
+    report = RCAReport(
+        traces=[
+            CauseTrace(
+                symptom_equipment="urn:third",
+                symptom_rule="ZNT-HIGH",
+                symptom_site="a",
+                symptom_start=None,
+                symptom_end=None,
+                upstream_status="traced",
+                unknown_upstream=False,
+                unknown_upstream_at=[],
+                candidates=[
+                    CandidateCause(
+                        equipment_id="id1",
+                        equipment_iri="urn:ahu",
+                        rule_id="SAT-HIGH",
+                        hop_distance=1,
+                        confidence=0.9,
+                        share=1.0,
+                        cause_chain=("urn:ahu", "urn:third"),
+                        relations=("feeds",),
+                        downstream_symptoms_explained=1,
+                    )
+                ],
+            )
+        ],
+        common_causes=[],
+        totals={},
+    )
+    links = fault_link_rows_from_report(report, graph, site_id="a")
+    assert links == []
+
+
+def test_fault_links_same_site_partition_positive():
+    equipment = [
+        RdfEquipmentRow("a", "urn:plant", "id3", "urn:AHU", "plant"),
+        RdfEquipmentRow("a", "urn:third", "id3b", "brick:VAV", "vav"),
+    ]
+    edges = [
+        RdfTopologyEdgeRow("a", "urn:plant", "urn:third", "feeds", "air", "brick_feeds"),
+    ]
+    graph = topology_graph_from_tables(equipment, edges, site_id="a")
+    report = RCAReport(
+        traces=[
+            CauseTrace(
+                symptom_equipment="id3b",
+                symptom_rule="ZNT-HIGH",
+                symptom_site="a",
+                symptom_start=None,
+                symptom_end=None,
+                upstream_status="traced",
+                unknown_upstream=False,
+                unknown_upstream_at=[],
+                candidates=[
+                    CandidateCause(
+                        equipment_id="id3",
+                        equipment_iri="urn:plant",
+                        rule_id="SAT-HIGH",
+                        hop_distance=1,
+                        confidence=0.9,
+                        share=1.0,
+                        cause_chain=("urn:plant", "urn:third"),
+                        relations=("feeds",),
+                        downstream_symptoms_explained=1,
+                    )
+                ],
+            )
+        ],
+        common_causes=[],
+        totals={},
+    )
+    links = fault_link_rows_from_report(report, graph, site_id="a")
+    assert len(links) == 1
+    assert links[0].root_equipment_uri == "urn:plant"
+    assert links[0].root_equipment_id == derive_equipment_id("a", "urn:plant")
+
+
+def test_fault_links_keep_unresolved_alias_when_not_in_graph():
+    graph = topology_graph_from_tables([], [])
+    report = RCAReport(
+        traces=[
+            CauseTrace(
+                symptom_equipment="zone-missing",
+                symptom_rule="ZNT-HIGH",
+                symptom_site="a",
+                symptom_start=None,
+                symptom_end=None,
+                upstream_status="unknown_upstream",
+                unknown_upstream=True,
+                unknown_upstream_at=[],
+                candidates=[],
+            )
+        ],
+        common_causes=[],
+        totals={},
+    )
+    links = fault_link_rows_from_report(report, graph, site_id="a")
+    assert links == []
 
 
 def test_equipment_export_partitions_distinct_gate0_site_keys():

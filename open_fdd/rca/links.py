@@ -11,8 +11,9 @@ from typing import Any
 
 from open_fdd.rdf_bindings.subject import derive_equipment_id
 from open_fdd.rca.evidence import FaultEvidence
-from open_fdd.rca.graph import TopologyGraph
+from open_fdd.rca.graph import GraphNode, TopologyGraph
 from open_fdd.rca.rank import RCAReport
+from open_fdd.rca.topology_sql import node_belongs_to_site
 
 LINK_COLUMNS = (
     "site_id",
@@ -67,6 +68,23 @@ def _link_id(site_id: str, parts: tuple[str, ...]) -> str:
     return digest[:32]
 
 
+def _resolve_for_partition(
+    graph: TopologyGraph,
+    identifier: str,
+    site_id: str,
+) -> GraphNode | None:
+    node = graph.resolve_node(identifier, site_id=site_id)
+    if node is None or not node_belongs_to_site(node, site_id, graph=graph):
+        return None
+    return node
+
+
+def _iri_in_partition(graph: TopologyGraph, equipment_iri: str, site_id: str) -> bool:
+    if not equipment_iri or equipment_iri not in graph.nodes:
+        return True
+    return node_belongs_to_site(graph.nodes[equipment_iri], site_id, graph=graph)
+
+
 def _registry_equipment_id(site: str, equipment_uri: str, fallback: str) -> str:
     if site and equipment_uri:
         return derive_equipment_id(site, equipment_uri)
@@ -100,7 +118,7 @@ def fault_link_rows_from_report(
             continue
         if not row_site:
             continue
-        symptom_node = graph.resolve_node(trace.symptom_equipment, site_id=row_site)
+        symptom_node = _resolve_for_partition(graph, trace.symptom_equipment, row_site)
         symptom_uri = symptom_node.iri if symptom_node else trace.symptom_equipment
         symptom_registry_id = (
             _registry_equipment_id(row_site, symptom_uri, trace.symptom_equipment)
@@ -108,8 +126,18 @@ def fault_link_rows_from_report(
             else trace.symptom_equipment
         )
         for rank, cand in enumerate(trace.candidates[:max_candidates_per_trace], 1):
-            root_node = graph.resolve_node(cand.equipment_id, site_id=row_site)
+            if not _iri_in_partition(graph, cand.equipment_iri, row_site):
+                continue
+            root_node = _resolve_for_partition(graph, cand.equipment_id, row_site)
+            if root_node is None and not cand.equipment_iri:
+                elsewhere = graph.resolve_node(cand.equipment_id, site_id=None)
+                if elsewhere is not None and not node_belongs_to_site(
+                    elsewhere, row_site, graph=graph
+                ):
+                    continue
             root_uri = cand.equipment_iri or (root_node.iri if root_node else cand.equipment_id)
+            if cand.equipment_iri and not _iri_in_partition(graph, root_uri, row_site):
+                continue
             root_registry_id = (
                 _registry_equipment_id(row_site, root_uri, cand.equipment_id)
                 if (cand.equipment_iri or root_node)
