@@ -88,6 +88,8 @@ def node_belongs_to_site(
     for alias in node.site_ids:
         if alias and alias != node.site_id and site_id.lower() == alias.lower():
             return True
+    if direct:
+        return False
     if graph is not None:
         inherited = graph._site_tokens(node)
         if inherited and site_id.lower() in inherited:

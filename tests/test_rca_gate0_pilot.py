@@ -138,6 +138,44 @@ def test_sql_topology_matches_rdf_plant_projection():
     assert sql_trace.candidates[0].equipment_id.startswith("equip:")
 
 
+def test_equipment_export_partitions_distinct_gate0_site_keys():
+    """Graph built from SQL rows: export must not merge site_id A and a via inherited tokens."""
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "first"),
+        RdfEquipmentRow("a", "urn:third", "id3", "urn:AHU", "last"),
+    ]
+    graph = topology_graph_from_tables(equipment, [])
+    rows_a_upper = equipment_rows_from_graph(graph, site_id="A")
+    rows_a_lower = equipment_rows_from_graph(graph, site_id="a")
+    assert {r.equipment_uri for r in rows_a_upper} == {"urn:ahu"}
+    assert {r.site_id for r in rows_a_upper} == {"A"}
+    assert {r.equipment_uri for r in rows_a_lower} == {"urn:third"}
+    assert {r.site_id for r in rows_a_lower} == {"a"}
+
+
+def test_edge_export_partitions_distinct_gate0_site_keys():
+    equipment = [
+        RdfEquipmentRow("A", "urn:ahu", "id1", "urn:AHU", "first"),
+        RdfEquipmentRow("A", "urn:zone", "z1", "brick:Zone", "zone"),
+        RdfEquipmentRow("a", "urn:plant", "id3", "urn:AHU", "last"),
+        RdfEquipmentRow("a", "urn:vav", "v1", "brick:VAV", "vav"),
+    ]
+    edges_a = [
+        RdfTopologyEdgeRow("A", "urn:ahu", "urn:zone", "feeds", "air", "brick_feeds"),
+    ]
+    edges_b = [
+        RdfTopologyEdgeRow("a", "urn:plant", "urn:vav", "feeds", "air", "brick_feeds"),
+    ]
+    graph = topology_graph_from_tables(equipment, edges_a + edges_b)
+    upper = topology_edges_from_graph(graph, site_id="A")
+    lower = topology_edges_from_graph(graph, site_id="a")
+    assert {e.upstream_uri for e in upper} <= {"urn:ahu"}
+    assert {e.downstream_uri for e in upper} <= {"urn:zone", "urn:ahu"}
+    assert all(e.site_id == "A" for e in upper)
+    assert {e.upstream_uri for e in lower} <= {"urn:plant"}
+    assert all(e.site_id == "a" for e in lower)
+
+
 def test_gate0_site_ids_are_case_sensitive():
     node_upper = GraphNode(
         iri="urn:x",
