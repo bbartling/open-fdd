@@ -144,8 +144,14 @@ def _release_ref_label(git_ref: str) -> str:
     return _REF_LABELS.get(git_ref, git_ref)
 
 
-def _head_sha() -> str:
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=ROOT).strip()
+def _rule_last_change_sha(rule: str) -> str:
+    """Last commit that touched the rule template (stable across doc-only commits)."""
+    path = f"sql/fdd/postgres/rules/{rule}"
+    return subprocess.check_output(
+        ["git", "log", "-1", "--format=%H", "--", path],
+        text=True,
+        cwd=ROOT,
+    ).strip()
 
 
 def _release_sha() -> str:
@@ -313,7 +319,6 @@ def build_doc() -> dict:
     snap2112 = _load_slice_snapshot(SLICE_2112, FAULT_SLICES_2112)
     fault: dict[str, list[str]] = {}
     fault_provenance_sha: dict[str, str] = {}
-    head_sha = _head_sha()
     for rule in FAULT_BASELINE_RELEASE:
         fault[rule] = _fault_from_release(rule, sha)
     for rule in FAULT_SLICES_2116:
@@ -325,7 +330,7 @@ def build_doc() -> dict:
         fault[rule] = checkout_lines
         at_release = _fault_from_release(rule, sha)
         if sql_normalized_tokens(checkout_lines) != sql_normalized_tokens(at_release):
-            fault_provenance_sha[rule] = head_sha
+            fault_provenance_sha[rule] = _rule_last_change_sha(rule)
     missing = [r for r in FAULT_PILOT_ALL if r not in fault]
     if missing:
         raise SystemExit(f"missing fault pilot keys after merge: {missing}")
