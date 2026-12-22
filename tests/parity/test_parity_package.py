@@ -223,9 +223,22 @@ def test_policy_skipped_zero_without_coverage_is_not_sql_assessed():
     ref = {"R": {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}}
     v = compare(sql, ref, Policy())
     assert v.ok and not v.proof_mismatches
+    # Regression: the old false zero (SQL fault_hours=0 with zero coverage) must not agree with pandas skip.
+    false_zero = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]}
+    v0 = compare(false_zero, ref, Policy())
+    assert v0.ok and not v0.proof_mismatches
     covered = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0}]}
     v = compare(covered, ref, Policy())
     assert not v.ok and v.proof_mismatches == ["R/E: pandas SKIPPED_MISSING_ROLES, SQL assessed"]
+
+
+def test_policy_sql_null_zero_coverage_vs_pandas_pass_is_proof_mismatch():
+    """#2124: SQL NULL + zero coverage vs pandas PASS 0 h is not parity (SCHED-MOTOR zero-coverage bug)."""
+    sql = {"SCHED-MOTOR-OFFHRS": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
+    ref = {"SCHED-MOTOR-OFFHRS": {"E": {"pandas": 0.0, "status": "PASS"}}}
+    v = compare(sql, ref, Policy())
+    assert not v.ok
+    assert v.proof_mismatches == ["SCHED-MOTOR-OFFHRS/E: SQL skipped, pandas assessed"]
 
 
 def test_policy_skipped_equipment_off_zero_hours_is_not_sql_assessed():

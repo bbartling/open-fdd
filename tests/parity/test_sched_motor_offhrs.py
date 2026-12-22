@@ -61,7 +61,17 @@ CASES = [
     _case("mixed_unknown_fraction_tail", null_frac_from=25),  # assessed head (~2 h), unknown zone fraction tail
 ]
 
+_nonoverlap = _case("nonoverlap", null_frac_until=18)
+for _row in _nonoverlap["rows"][18:]:
+    _row["occupancy_status"] = None
+CASES.extend([
+    _nonoverlap,  # valid fields but no overlapping assessable interval
+    _case("gaponly", drop=range(1, 36)),  # lone sample: no forward hold
+    _case("one", drop=range(1, 37)),  # single timestamp in window
+])
+
 UNASSESSED_SKIP = frozenset({"zero_zones_unknown_fraction", "no_proof_at_all", "unknown_occupancy"})
+ZERO_COVERAGE = frozenset({"nonoverlap", "gaponly", "one"})
 
 
 @pytest.fixture(scope="module")
@@ -132,6 +142,12 @@ def test_pandas_matches_duckdb(duck, case):
         assert res.fault_hours is None
         assert row["fault_pct"] is None
         return
+    if float(row["covered_hours"] or 0.0) == 0.0 and row["fault_hours"] is None:
+        assert res.fault_hours is None
+        assert res.fault_pct is None
+        assert row["fault_pct"] is None
+        assert res.status == "NOT_ASSESSED_NO_COVERED_TIME", (case["equipment_id"], res.status, row)
+        return
     assert math.isclose(_fault_seconds(res, case), float(row["fault_hours"] or 0.0), abs_tol=1e-9), (
         _fault_seconds(res, case), row)
     # the rule's own reported fault_hours (rounded to 0.01 h) is the SQL value
@@ -158,7 +174,7 @@ def test_expected_values(duck):
         assert h(name, "covered_hours") == pytest.approx(3.0), name
     for name in ("occupied_edge", "frac_edge_inclusive", "command_only_on", "frac_3_of_10_zones_at_0_30", "frac_float_edge_0_28"):
         assert h(name, "fault_hours") == pytest.approx(155 / 60), name
-    for name in UNASSESSED_SKIP:
+    for name in UNASSESSED_SKIP | ZERO_COVERAGE:
         assert duck[name]["fault_hours"] is None, name
         assert duck[name]["fault_pct"] is None, name
         assert h(name, "covered_hours") == 0.0, name

@@ -10,6 +10,7 @@ import pandas as pd
 from open_fdd.rules import cookbook_catalog as cb
 from open_fdd.rules.base import (
     RuleResult,
+    _eligible_hold_seconds,
     confirm_fault,
     equipment_off,
     error_result,
@@ -916,7 +917,12 @@ def run_cookbook_rule(
             if sidecar.get(side_key):
                 metrics[metric_key] = sidecar[side_key]
         if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in sidecar:
-            pct_mask_val = sidecar["sched_motor_assessed"]
+            assessed = sidecar["sched_motor_assessed"].reindex(d.index).fillna(False).astype(bool)
+            held = _eligible_hold_seconds(d.index)
+            if held is not None:
+                pct_mask_val = assessed & (held > 0.0)
+            else:
+                pct_mask_val = assessed
         elif proof_ok is not None:
             pct_mask_val = _with_mode(proof_ok)
         elif rule.id in run_proof_gated_ids():
@@ -994,6 +1000,15 @@ def run_cookbook_rule(
             result.fault_pct = None
             result.notes = (f"NOT ASSESSED — {metrics['assessment']}: {metrics.get('proven_on_hours', 0) + metrics.get('proven_off_hours', 0):.1f} h "
                             f"of known run proof in a {metrics.get('window_hours', 0):.1f} h window (needs 90% of max(window, 24 h))")
+        if rule.id == "SCHED-MOTOR-OFFHRS":
+            covered_h = result.metrics.get("active_hours")
+            if covered_h is not None and float(covered_h) <= 0.0:
+                # #2124: valid inputs on isolated samples are not assessable without a positive forward hold.
+                result.status = "NOT_ASSESSED_NO_COVERED_TIME"
+                result.fault_hours = None
+                result.fault_pct = None
+                result.notes = "NOT ASSESSED — no assessable interval (zero covered time)"
+                result.metrics["assessment"] = "no_covered_time"
         if sweep_result is not None:
             result.raw_fault = sweep_result["raw_mask"]
             result.confirmed_fault = sweep_result["confirmed_mask"]
