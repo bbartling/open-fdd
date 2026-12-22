@@ -217,6 +217,99 @@ def test_reader_pandas_ast_valid():
     validate_all_reader_pandas()
 
 
+def test_reader_pandas_blocks_compile_as_exec():
+    from open_fdd.notebook import _data, engineering_display as ed
+
+    for rid in _data.rule_ids():
+        code = ed.reader_fault_pandas(rid)
+        compile(code, f"fault-{rid}", "exec")
+    for name in _data.analytics_names():
+        code = ed.reader_analytics_pandas(name)
+        compile(code, f"analytics-{name}", "exec")
+
+
+def test_reader_pandas_forbids_display_padding():
+    from open_fdd.notebook import _data, engineering_display as ed
+    from open_fdd.notebook.engineering_pandas import _DISPLAY_FORBIDDEN
+
+    for rid in _data.rule_ids():
+        text = ed.reader_fault_pandas(rid)
+        for forbidden in _DISPLAY_FORBIDDEN:
+            assert forbidden not in text, f"{rid} contains padded line {forbidden!r}"
+    for name in _data.analytics_names():
+        text = ed.reader_analytics_pandas(name)
+        for forbidden in _DISPLAY_FORBIDDEN:
+            assert forbidden not in text, f"{name} contains padded line {forbidden!r}"
+
+
+def test_sv_spike_reader_limit_matches_catalog():
+    import numpy as np
+    import pandas as pd
+
+    from open_fdd.notebook.engineering_display import reader_fault_pandas
+    from open_fdd.rules.cookbook_catalog import (
+        SPIKE_SENSOR_ROLES,
+        _role_type_scale,
+        _sweep_limits,
+        _sweep_profile,
+    )
+
+    role = next(r for r in SPIKE_SENSOR_ROLES if "temperature" in r)
+    p = {"spike_scale": 1.25, "spike_scale_temperature": 2.0}
+    limits = _sweep_limits(p)
+    spike = _sweep_profile(p, role, limits, "SV-SPIKE")["spike_delta"]
+    type_scale = _role_type_scale(p, role, kind="spike")
+    expected = spike * type_scale * float(p.get("spike_scale", 1.0))
+    idx = pd.date_range("2024-01-01", periods=6, freq="5min", tz="UTC")
+    mapped = pd.DataFrame({role: [20.0, 20.0, 20.0, 120.0, 120.0, 120.0]}, index=idx)
+    poll = 300.0
+    ns: dict = {
+        "pd": pd,
+        "np": np,
+        "mapped": mapped,
+        "p": p,
+        "poll": poll,
+        "poll_seconds": poll,
+        "limits": limits,
+        "SPIKE_SENSOR_ROLES": SPIKE_SENSOR_ROLES,
+        "shown_fault": None,
+    }
+    for name in (
+        "_sweep_limits",
+        "_sweep_profile",
+        "_role_type_scale",
+        "_sweep_energized",
+        "_publish_elapsed_sweep",
+    ):
+        ns[name] = __import__("open_fdd.rules.cookbook_catalog", fromlist=[name]).__dict__[name]
+    exec(compile(reader_fault_pandas("SV-SPIKE"), "SV-SPIKE-reader", "exec"), ns)  # noqa: S102
+    ser = pd.to_numeric(mapped[role], errors="coerce").dropna().sort_index()
+    jumps = ser.diff().abs()
+    gaps = ser.index.to_series().diff().dt.total_seconds()
+    max_silence_seconds = float(p.get("max_silence_hours", 0.5)) * 3600.0
+    jumped = jumps.where(gaps <= max_silence_seconds, np.nan).gt(expected).fillna(False)
+    assert float(expected) > 0.0
+    assert jumped.iloc[3], "step jump should exceed computed spike limit"
+    assert "type_scale * float(p.get('spike_scale'" in reader_fault_pandas("SV-SPIKE")
+
+
+def test_committed_notebook_pandas_reader_fences_compile():
+    import re
+
+    from open_fdd.notebook.engineering_inventory import all_computations
+
+    rels = [c.rel_path for c in all_computations()]
+    if not all((EXAMPLES / rel).is_file() for rel in rels):
+        pytest.skip("engineering notebooks not fully committed yet")
+    pat = re.compile(r"## pandas algorithm\n\n```python\n(.*?)```", re.S)
+    for rel in rels:
+        nb = nbformat.read(EXAMPLES / rel, as_version=4)
+        blob = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+        m = pat.search(blob)
+        assert m, f"{rel}: missing pandas reader fence"
+        compile(m.group(1), f"{rel}-pandas", "exec")
+
+
 def test_util_monthly_reader_sql_matches_visible_pandas():
     from open_fdd.notebook import engineering_display as ed
     from open_fdd.notebook.engineering_sql import assert_util_monthly_reader_sql

@@ -25,42 +25,320 @@ _FAULT_HAND: dict[str, str] = {
         "cold = sat.lt(thresholds['sat_cold']).fillna(False)\n"
         "fan = fan.fillna(False)\n"
         "raw = (fan & clg & hot & cold).astype(int)\n"
-        "return confirmed_fault_output(raw, mapped)\n"
+        "shown_fault = confirmed_fault_output(raw, mapped)\n"
     ),
     "SCHED-247": (
         "occ = mapped.get('occupancy_status')\n"
         "poll_seconds = float(p.get('poll_seconds', 300.0))\n"
         "if occ is None:\n"
-        "    return empty_assessment()\n"
-        "labels = occ.astype(str).str.lower()\n"
-        "unocc = labels.isin({'unoccupied', 'off', 'night', 'setback'}) | (pd.to_numeric(occ, errors='coerce') <= 0.05)\n"
-        "motor = _any_motor_on(mapped)\n"
-        "motor = motor.reindex(mapped.index).fillna(False)\n"
-        "raw = (unocc & motor).astype(int)\n"
-        "return confirmed_fault_output(raw, mapped)\n"
+        "    shown_fault = empty_assessment()\n"
+        "else:\n"
+        "    labels = occ.astype(str).str.lower()\n"
+        "    unocc = labels.isin({'unoccupied', 'off', 'night', 'setback'}) | (pd.to_numeric(occ, errors='coerce') <= 0.05)\n"
+        "    motor = _any_motor_on(mapped)\n"
+        "    motor = motor.reindex(mapped.index).fillna(False)\n"
+        "    raw = (unocc & motor).astype(int)\n"
+        "    shown_fault = confirmed_fault_output(raw, mapped)\n"
+    ),
+    "SV-SPIKE": (
+        "limits = _sweep_limits(p)\n"
+        "max_silence_seconds = float(p.get('max_silence_hours', 0.5)) * 3600.0\n"
+        "energized = _sweep_energized(mapped, p)\n"
+        "per_role = {}\n"
+        "for role in SPIKE_SENSOR_ROLES:\n"
+        "    if role not in mapped.columns:\n"
+        "        continue\n"
+        "    s = pd.to_numeric(mapped[role], errors='coerce')\n"
+        "    spike = _sweep_profile(p, role, limits, 'SV-SPIKE')['spike_delta']\n"
+        "    type_scale = _role_type_scale(p, role, kind='spike')\n"
+        "    limit = spike * type_scale * float(p.get('spike_scale', 1.0))\n"
+        "    valid = s.dropna().sort_index(kind='mergesort')\n"
+        "    jumps = valid.diff().abs()\n"
+        "    gaps = valid.index.to_series().diff().dt.total_seconds()\n"
+        "    jumped = jumps.where(gaps <= max_silence_seconds, np.nan).gt(limit).fillna(False)\n"
+        "    per_role[role] = jumped.reindex(mapped.index).fillna(False)\n"
+        "shown_fault = _publish_elapsed_sweep(mapped, per_role, poll=poll_seconds, p=p, rule_tag='SV-SPIKE')\n"
+    ),
+    "SV-RATE": (
+        "rate_per_h = float(p.get('rate_per_h', 3.333333))\n"
+        "max_gap_s = float(p.get('max_gap_hours', 8.0)) * 3600.0; confirm_s = float(p.get('confirm_seconds', 900.0))\n"
+        "gate = _operating_status_energized_at(mapped.index, mapped, p, max_gap_hours=float(p.get('max_gap_hours', 8.0)))\n"
+        "shown_fault_hours = 0.0\n"
+        "for role in RATEABLE_ROLES:\n"
+        "    if role not in mapped.columns:\n"
+        "        continue\n"
+        "    ser = pd.to_numeric(mapped[role], errors='coerce').dropna().sort_index()\n"
+        "    fault_sec = streak_sec = 0.0\n"
+        "    for i in range(len(ser) - 1):\n"
+        "        held = (ser.index[i + 1] - ser.index[i]).total_seconds()\n"
+        "        if held <= 0.0 or held > max_gap_s:\n"
+        "            streak_sec = 0.0\n"
+        "            continue\n"
+        "        rate = abs(ser.iloc[i + 1] - ser.iloc[i]) / held * 3600.0\n"
+        "        over = rate > rate_per_h and bool(gate.reindex(ser.index).iloc[i])\n"
+        "        streak_sec = (streak_sec + held) if over else 0.0\n"
+        "        if over and streak_sec >= confirm_s:\n"
+        "            fault_sec += held\n"
+        "    shown_fault_hours = max(shown_fault_hours, fault_sec / 3600.0)\n"
     ),
     "FC1": (
         "err = float(p.get('eps_dsp', p.get('duct_static_err', 29.8608)))\n"
         "speed_err = _gl36_value(p, 'eps_vfd_spd', None, 0.13)\n"
         "fan_hi = _gl36_value(p, 'fan_hi', None, 1.0 - speed_err)\n"
+        "dsp = d['discharge_air_static_pressure']\n"
+        "dsp_sp = d['discharge_air_static_pressure_setpoint']\n"
         "speed = norm_cmd(d['supply_fan_speed_command'])\n"
         "fan = _fan(d) > FAN_ON_MIN\n"
-        "sp_low = d['discharge_air_static_pressure'] < d['discharge_air_static_pressure_setpoint'] - err\n"
-        "raw = (\n"
-        "    d['discharge_air_static_pressure'].notna()\n"
-        "    & d['discharge_air_static_pressure_setpoint'].notna()\n"
-        "    & sp_low\n"
-        "    & fan\n"
-        "    & (speed >= fan_hi)\n"
+        "sp_low = dsp < dsp_sp - err\n"
+        "raw = dsp.notna() & dsp_sp.notna() & sp_low & fan & (speed >= fan_hi)\n"
+        "shown_fault = raw.fillna(False) & _fc1_mode_stable(d, p, poll)\n"
+    ),
+    "AHU-DUCTHI": (
+        "margin = _f(p, 'duct_high_margin', 62.21)\n"
+        "dsp = d['discharge_air_static_pressure']\n"
+        "dsp_sp = d['discharge_air_static_pressure_setpoint']\n"
+        "has_dsp = dsp.notna()\n"
+        "has_sp = dsp_sp.notna()\n"
+        "above = dsp > dsp_sp + margin\n"
+        "shown_fault = has_dsp & has_sp & above\n"
+    ),
+    "AHU-SATDEV": (
+        "err = _f(p, 'sat_dev_err', 2.777778)\n"
+        "sat = d['discharge_air_temperature']\n"
+        "sp = d['discharge_air_temperature_setpoint']\n"
+        "has_sat = sat.notna()\n"
+        "has_sp = sp.notna()\n"
+        "deviation = sat.sub(sp).abs()\n"
+        "over = deviation.gt(err)\n"
+        "shown_fault = has_sat & has_sp & over\n"
+    ),
+    "AHU-SIMUL": (
+        "thr = _f(p, 'valve_open_pct', 0.10)\n"
+        "htg = norm_cmd(d['heating_valve_position_command']).fillna(0)\n"
+        "clg = norm_cmd(d['cooling_valve_position_command']).fillna(0)\n"
+        "heat_open = htg > thr\n"
+        "cool_open = clg > thr\n"
+        "shown_fault = heat_open & cool_open\n"
+    ),
+    "CMD-1": (
+        "cmd_role = 'supply_fan_command'\n"
+        "status_role = 'supply_fan_operating_status'\n"
+        "cmd_on = fan_command_on(d[cmd_role])\n"
+        "status = d[status_role]\n"
+        "expected = fan_status_on(status)\n"
+        "has_status = status.notna()\n"
+        "mismatch = cmd_on != expected\n"
+        "shown_fault = has_status & mismatch\n"
+    ),
+    "CHW-1": (
+        "min_dt = _f(p, 'min_dt', 2.222222)\n"
+        "supply = d['supply_chilled_water_temperature']\n"
+        "return_t = d['return_chilled_water_temperature']\n"
+        "dt = return_t - supply\n"
+        "has_both = supply.notna() & return_t.notna()\n"
+        "low_delta = dt < min_dt\n"
+        "shown_fault = has_both & low_delta\n"
+    ),
+    "CHW-2": (
+        "margin = _f(p, 'dp_margin', 15168.465)\n"
+        "pmp_hi = _f(p, 'pump_hi', 0.87)\n"
+        "dp = d['chilled_water_pressure_delta']\n"
+        "dp_sp = d['chilled_water_pressure_delta_setpoint']\n"
+        "pump = norm_cmd(d['chilled_water_pump_command'], representation='fraction').fillna(0)\n"
+        "low_dp = dp < dp_sp - margin\n"
+        "pump_on = pump >= pmp_hi\n"
+        "shown_fault = dp.notna() & dp_sp.notna() & low_dp & pump_on\n"
+    ),
+    "CHW-3": (
+        "band = _f(p, 'sp_band', 1.222222)\n"
+        "chw = d['supply_chilled_water_temperature']\n"
+        "chw_sp = d['supply_chilled_water_temperature_setpoint']\n"
+        "pump = norm_cmd(d['chilled_water_pump_command'], representation='fraction').fillna(0)\n"
+        "pump_on = pump > 0.01\n"
+        "below = chw < chw_sp - band\n"
+        "above = chw > chw_sp + band\n"
+        "off_band = below | above\n"
+        "shown_fault = pump_on & chw.notna() & chw_sp.notna() & off_band\n"
+    ),
+    "CHW-4": (
+        "flow_hi = _f(p, 'flow_hi', 69.3992)\n"
+        "pmp_hi = _f(p, 'pump_hi', 0.87)\n"
+        "flow = d['chilled_water_volume_flow_rate']\n"
+        "pump = norm_cmd(d['chilled_water_pump_command'], representation='fraction').fillna(0)\n"
+        "high_flow = flow > flow_hi\n"
+        "pump_on = pump >= pmp_hi\n"
+        "shown_fault = flow.notna() & high_flow & pump_on\n"
+    ),
+    "DMP-1": (
+        "leak_delta = _f(p, 'leak_delta', 1.111111)\n"
+        "oat = d['outdoor_air_intake_temperature']\n"
+        "mat = d['mixed_air_temperature']\n"
+        "dmp = norm_cmd(d['outdoor_air_intake_damper_position_command']).fillna(0)\n"
+        "closed = dmp <= 0.05\n"
+        "leak = mat.sub(oat).abs() < leak_delta\n"
+        "shown_fault = oat.notna() & mat.notna() & closed & leak\n"
+    ),
+    "ECON-2": (
+        "oat_hi = _f(p, 'econ2_oat_hi', 17.222222)\n"
+        "dmpr = _f(p, 'econ2_damper', 0.42)\n"
+        "oat = d['outdoor_air_intake_temperature']\n"
+        "econ = norm_cmd(d['outdoor_air_intake_damper_position_command']).fillna(0)\n"
+        "warm = oat > oat_hi\n"
+        "open_dmp = econ > dmpr\n"
+        "shown_fault = oat.notna() & d['outdoor_air_intake_damper_position_command'].notna() & warm & open_dmp\n"
+    ),
+    "ECON-5": (
+        "over = _f(p, 'preheat_over', 1.222222)\n"
+        "pre = d['preheat_heating_coil_outlet_air_temperature']\n"
+        "sat_sp = d['discharge_air_temperature_setpoint']\n"
+        "oat = d['outdoor_air_intake_temperature']\n"
+        "htg = norm_cmd(d['heating_valve_position_command']).fillna(0) > 0.01\n"
+        "warm_path = (oat > sat_sp) & (pre - oat > over)\n"
+        "cold_path = (oat < sat_sp) & (pre - sat_sp > over)\n"
+        "shown_fault = pre.notna() & sat_sp.notna() & oat.notna() & htg & (warm_path | cold_path)\n"
+    ),
+    "FCU-DEADBAND": (
+        "cool = pd.to_numeric(d['zone_cooling_air_temperature_setpoint'], errors='coerce')\n"
+        "heat = pd.to_numeric(d['zone_heating_air_temperature_setpoint'], errors='coerce')\n"
+        "band = _param_si_delta_temp_to_series(d, 'zone_air_temperature', _f(p, 'deadband', 1.0))\n"
+        "has_sp = cool.notna() & heat.notna()\n"
+        "too_narrow = (cool - heat) < band\n"
+        "shown_fault = has_sp & too_narrow\n"
+    ),
+    "FCU-MODE-CYCLE": (
+        "heat = norm_cmd(d['heating_valve_position_command'])\n"
+        "cool = norm_cmd(d['cooling_valve_position_command'])\n"
+        "mode = pd.Series(0, index=d.index, dtype=int)\n"
+        "mode = mode.mask(heat > _f(p, 'mode_valve_min', 0.10), 1)\n"
+        "mode = mode.mask(cool > _f(p, 'mode_valve_min', 0.10), -1)\n"
+        "active = mode.where(mode != 0).ffill().fillna(0)\n"
+        "changes = ((active != active.shift()) & (active != 0) & (active.shift().fillna(0) != 0)).astype(int).cumsum()\n"
+        "active_mode = mode != 0\n"
+        "too_many = changes >= int(_f(p, 'mode_changes', 4.0))\n"
+        "shown_fault = active_mode & too_many\n"
+    ),
+    "FCU-VALVE-PASS-CLG": (
+        "heat = norm_cmd(d['heating_valve_position_command'])\n"
+        "cool = norm_cmd(d['cooling_valve_position_command'])\n"
+        "dat = pd.to_numeric(d['discharge_air_temperature'], errors='coerce')\n"
+        "zat = pd.to_numeric(d['zone_air_temperature'], errors='coerce')\n"
+        "drop = zat - dat\n"
+        "pass_delta = _param_si_delta_temp_to_series(d, 'discharge_air_temperature', _f(p, 'pass_delta', 3.0))\n"
+        "valves_closed = (heat <= 0.05) & (cool <= 0.05)\n"
+        "fan_on = _fcu_fan_on(d)\n"
+        "shown_fault = fan_on & heat.notna() & cool.notna() & valves_closed & (drop > pass_delta)\n"
+    ),
+    "FCU-VALVE-PASS-HTG": (
+        "heat = norm_cmd(d['heating_valve_position_command'])\n"
+        "cool = norm_cmd(d['cooling_valve_position_command'])\n"
+        "dat = pd.to_numeric(d['discharge_air_temperature'], errors='coerce')\n"
+        "zat = pd.to_numeric(d['zone_air_temperature'], errors='coerce')\n"
+        "rise = dat - zat\n"
+        "pass_delta = _param_si_delta_temp_to_series(d, 'discharge_air_temperature', _f(p, 'pass_delta', 3.0))\n"
+        "valves_closed = (heat <= 0.05) & (cool <= 0.05)\n"
+        "fan_on = _fcu_fan_on(d)\n"
+        "shown_fault = fan_on & heat.notna() & cool.notna() & valves_closed & (rise > pass_delta)\n"
+    ),
+    "FCU-SENSOR-NULL": (
+        "zone = pd.to_numeric(d['zone_air_temperature'], errors='coerce')\n"
+        "sp = pd.to_numeric(d['zone_air_temperature_setpoint'], errors='coerce')\n"
+        "eligible = sp.notna()\n"
+        "null_fraction = 100.0 * float(zone[eligible].isna().mean()) if eligible.any() else 0.0\n"
+        "null_reading = zone.isna()\n"
+        "severe = null_fraction >= _f(p, 'null_fraction', 90.0)\n"
+        "shown_fault = eligible & null_reading & severe\n"
+    ),
+    "PID-HUNT-1": (
+        "mask = _false(d.index)\n"
+        "params = PidHuntingParams(\n"
+        "    change_deadband_pct=_f(p, 'change_deadband_pct', 1.0),\n"
+        "    minimum_span_pct=_f(p, 'minimum_span_pct', 20.0),\n"
+        "    total_variation_fault_pct=_f(p, 'total_variation_fault_pct', 500.0),\n"
+        "    minimum_equivalent_cycles=_f(p, 'minimum_equivalent_cycles', 2.5),\n"
+        "    minimum_reversals=int(_f(p, 'minimum_reversals', 4)),\n"
+        "    minimum_coverage_pct=_f(p, 'minimum_coverage_pct', 80.0),\n"
         ")\n"
-        "return raw.fillna(False) & _fc1_mode_stable(d, p, poll)\n"
+        "for _label, series in iter_control_output_series(d):\n"
+        "    out = to_percent_output(series)\n"
+        "    role_mask, _m = hunting_fault_mask(out, params=params, poll_seconds=poll)\n"
+        "    mask = mask | role_mask.fillna(False)\n"
+        "shown_fault = mask\n"
+    ),
+    "SHORT-CYCLE": (
+        "max_starts = float(p.get('max_starts_per_hour', 6.0))\n"
+        "min_on = float(p.get('min_on_seconds', 600.0))\n"
+        "min_short = float(p.get('min_short_cycles', 3.0))\n"
+        "poll_seconds = float(poll)\n"
+        "proof, proof_src = _proof(d)\n"
+        "shown_fault = pd.Series(False, index=d.index)\n"
+        "if proof is not None:\n"
+        "    idx = proof.dropna().index\n"
+        "    start_evt, short_evt = short_cycle_interval_events(proof.dropna(), min_on=min_on)\n"
+        "    starts_h = pd.Series(start_evt, index=idx).rolling('3600s').sum()\n"
+        "    short_h = pd.Series(short_evt, index=idx).rolling('3600s').sum()\n"
+        "    trip = (starts_h > max_starts) | (short_h >= min_short)\n"
+        "    shown_fault = trip.reindex(d.index).fillna(False)\n"
+    ),
+    "SV-FLATLINE": (
+        "tol = _f(p, 'flatline_tol', 0.055556)\n"
+        "hours = _f(p, 'flatline_hours', 1.0)\n"
+        "gate = _sweep_energized(d, p)\n"
+        "limits = _sweep_limits(p)\n"
+        "per_role = {}\n"
+        "for role in FLATLINE_SENSOR_ROLES:\n"
+        "    if role not in d.columns:\n"
+        "        continue\n"
+        "    s = pd.to_numeric(d[role], errors='coerce')\n"
+        "    flat_tol = _sweep_profile(p, role, limits, 'SV-FLATLINE', flatline_tol=tol)['flat_tol']\n"
+        "    role_mask = _window_flatline_mask(s, hours=hours, tolerance=flat_tol, max_silence_hours=_f(p, 'max_silence_hours', 0.5), poll=poll, gate=gate)\n"
+        "    per_role[role] = role_mask\n"
+        "shown_fault = _publish_elapsed_sweep(d, per_role, poll=poll, p=p, rule_tag='SV-FLATLINE')\n"
+    ),
+    "TRIM-1": (
+        "duct_hi = _f(p, 'duct_hi', 335.934)\n"
+        "req_lo = _f(p, 'request_lo', 1.0)\n"
+        "dsp = d['discharge_air_static_pressure']\n"
+        "req = d['discharge_air_static_pressure_reset_request_count']\n"
+        "high_ps = dsp > duct_hi\n"
+        "low_req = req <= req_lo\n"
+        "shown_fault = dsp.notna() & req.notna() & high_ps & low_req\n"
+    ),
+    "TRIM-3": (
+        "hwst_hi = _f(p, 'hwst_hi', 71.1111)\n"
+        "req_lo = _f(p, 'request_lo', 1.0)\n"
+        "hwst = d['supply_hot_water_temperature']\n"
+        "req = d['hot_water_reset_request_count']\n"
+        "shown_fault = hwst.notna() & req.notna() & (hwst > hwst_hi) & (req <= req_lo)\n"
+    ),
+    "TRIM-4": (
+        "chw_lo = _f(p, 'chw_lo', 7.222222)\n"
+        "req_lo = _f(p, 'request_lo', 1.0)\n"
+        "chw = d['supply_chilled_water_temperature']\n"
+        "req = d['chilled_water_reset_request_count']\n"
+        "shown_fault = chw.notna() & req.notna() & (chw < chw_lo) & (req <= req_lo)\n"
+    ),
+    "VAV-5": (
+        "dmp = norm_cmd(d['damper_position']).fillna(0)\n"
+        "flow_thr = _param_si_flow_to_series(d, 23.597372)\n"
+        "flow = d['discharge_air_volume_flow_rate']\n"
+        "high_flow = flow > flow_thr\n"
+        "dmp_closed = dmp < 0.10\n"
+        "shown_fault = flow.notna() & high_flow & dmp_closed\n"
     ),
 }
 
+_DISPLAY_FORBIDDEN = (
+    "mapped = apply_role_map(df, equipment_id, role_map)",
+    "energized = _fan_on(mapped)",
+    "df = mapped.sort_index()",
+)
+
 _METRIC_HAND: dict[str, str] = {
     "AVG-ZONE-TEMP": (
-        "zt = pd.to_numeric(mapped['zone_air_temperature'], errors='coerce')\n"
+        "role = 'zone_air_temperature'\n"
+        "zt = pd.to_numeric(mapped[role], errors='coerce')\n"
         "s = zt.dropna()\n"
+        "n_samples = int(len(s))\n"
         "if s.empty:\n"
         "    avg_zone_temp = min_zone_temp = max_zone_temp = float('nan')\n"
         "else:\n"
@@ -69,21 +347,33 @@ _METRIC_HAND: dict[str, str] = {
         "    max_zone_temp = float(s.max())\n"
     ),
     "FAN-RUNTIME-HOURS": (
-        "cmd = pd.to_numeric(mapped['supply_fan_command'], errors='coerce')\n"
+        "max_gap_s = float(max_gap_s)\n"
+        "fan_on_min = float(fan_on_min)\n"
+        "fan_role = 'supply_fan_command'\n"
+        "cmd = pd.to_numeric(mapped[fan_role], errors='coerce')\n"
         "fwd_s = cmd.index.to_series().shift(-1).sub(cmd.index.to_series()).dt.total_seconds()\n"
         "held = fwd_s.where((fwd_s > 0) & (fwd_s <= max_gap_s), 0.0).fillna(0.0)\n"
         "covered = float(held.where(cmd.notna()).sum())\n"
         "on = (cmd > fan_on_min).fillna(False)\n"
-        "fan_runtime_hours = float(held.where(on).sum() / 3600.0) if covered > 0 else None\n"
+        "seconds_per_hour = 3600.0\n"
+        "fan_runtime_hours = float(held.where(on).sum() / seconds_per_hour) if covered > 0 else None\n"
     ),
     "FAULT-ELAPSED-HOURS": (
-        "zt = pd.to_numeric(mapped['zone_air_temperature'], errors='coerce').dropna()\n"
+        "max_gap_s = float(max_gap_s)\n"
+        "zone_t_lo = float(zone_t_lo)\n"
+        "zone_t_hi = float(zone_t_hi)\n"
+        "zt_role = 'zone_air_temperature'\n"
+        "zt = pd.to_numeric(mapped[zt_role], errors='coerce').dropna()\n"
         "held = zt.index.to_series().shift(-1).sub(zt.index.to_series()).dt.total_seconds()\n"
         "held = held.where((held > 0) & (held <= max_gap_s), 0.0).fillna(0.0)\n"
         "band_fault = (zt < zone_t_lo) | (zt > zone_t_hi)\n"
-        "fault_hours = float(held.where(band_fault.fillna(False)).sum() / 3600.0)\n"
+        "seconds_per_hour = 3600.0\n"
+        "fault_hours = float(held.where(band_fault.fillna(False)).sum() / seconds_per_hour)\n"
     ),
     "ZONE-COMFORT-PCT": (
+        "max_gap_s = float(max_gap_s)\n"
+        "zone_t_lo = float(zone_t_lo)\n"
+        "zone_t_hi = float(zone_t_hi)\n"
         "zt = pd.to_numeric(mapped['zone_air_temperature'], errors='coerce').dropna()\n"
         "held = zt.index.to_series().shift(-1).sub(zt.index.to_series()).dt.total_seconds()\n"
         "held = held.where((held > 0) & (held <= max_gap_s), 0.0).fillna(0.0)\n"
@@ -95,12 +385,16 @@ _METRIC_HAND: dict[str, str] = {
         "    comfort_pct = 100.0 * float(held.where(in_band.fillna(False)).sum()) / total\n"
     ),
     "UTIL-INTERVAL": (
-        "joined = bas_kwh.merge(util_kwh, on='ts', how='inner')\n"
+        "mae_threshold = float(mae_threshold)\n"
+        "ts_key = 'ts'\n"
+        "joined = bas_kwh.merge(util_kwh, on=ts_key, how='inner')\n"
         "if joined.empty:\n"
         "    fault_hours = None\n"
         "else:\n"
-        "    mae = float((joined['bas_kwh'] - joined['util_kwh']).abs().mean())\n"
-        "    fault_hours = 720.0 if mae > mae_threshold else 0.0\n"
+        "    diff = (joined['bas_kwh'] - joined['util_kwh']).abs()\n"
+        "    mae = float(diff.mean())\n"
+        "    month_hours = 720.0\n"
+        "    fault_hours = month_hours if mae > mae_threshold else 0.0\n"
     ),
     "UTIL-MONTHLY": (
         "joined = util_monthly.merge(bas_monthly, on='billing_period', how='left')\n"
@@ -135,6 +429,19 @@ _METRIC_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {
 }
 
 _ANALYTICS_HAND: dict[str, str] = {
+    "economizer_metrics": (
+        "min_points = 8\n"
+        "g = sub.loc[ident].dropna(subset=['oa_frac_temp_pct', 'damper_fb_pct'])\n"
+        "if len(g) >= min_points:\n"
+        "    slope, intercept = np.polyfit(g['damper_fb_pct'], g['oa_frac_temp_pct'], 1)\n"
+        "else:\n"
+        "    slope = intercept = np.nan\n"
+        "resid = sub.loc[ident, 'mat_resid_f'].dropna()\n"
+        "fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)\n"
+        "median_resid = round(float(resid.median()), 2) if len(resid) else np.nan\n"
+        "slope_out = float(slope) if len(g) >= 8 else np.nan\n"
+        "metrics_rows.append({'equipment_id': eq_id, 'fan_on_hours': fan_hours, 'median_mat_resid_f': median_resid})\n"
+    ),
     "economizer_points": (
         "delta_or = sub['delta_or_f']\n"
         "delta_mr = sub['delta_mr_f']\n"
@@ -173,6 +480,80 @@ _ANALYTICS_HAND: dict[str, str] = {
         "for oat_bin, seconds in totals.items():\n"
         "    rows.append({'equipment_id': eq_id, 'oat_bin': int(oat_bin), 'run_hours': seconds / 3600.0})\n"
     ),
+    "sensor_stats": (
+        "d = _clean(long, start_ms, end_ms)\n"
+        "g = d.groupby(['point_key', 'equipment_id', 'role'], dropna=False, sort=True)\n"
+        "agg = g.agg(\n"
+        "    n=('value', 'size'),\n"
+        "    min_val=('value', 'min'),\n"
+        "    max_val=('value', 'max'),\n"
+        "    avg_val=('value', 'mean'),\n"
+        "    stddev_val=('value', lambda s: math.sqrt(max(_sample_var(s), 0.0)) if len(s) > 1 else float('nan')),\n"
+        "    first_ms=('ts_ms', 'min'),\n"
+        "    last_ms=('ts_ms', 'max'),\n"
+        ")\n"
+        "stats_frame = agg.reset_index().sort_values('point_key', kind='stable')\n"
+    ),
+    "diurnal_hourly": (
+        "d = _clean(long, start_ms, end_ms)\n"
+        "role_col = 'role'\n"
+        "if roles is not None:\n"
+        "    d = d[d[role_col].isin(list(roles))]\n"
+        "hour_ms = 3_600_000\n"
+        "day_ms = 86_400_000\n"
+        "d = d.assign(hour_utc=((d['ts_ms'] % day_ms) // hour_ms).astype(int))\n"
+        "g = d.groupby(['point_key', 'equipment_id', 'role', 'hour_utc'], dropna=False, sort=True)\n"
+        "agg = g.agg(avg_val=('value', 'mean'), n=('value', 'size'))\n"
+        "diurnal = agg.reset_index().sort_values(['point_key', 'hour_utc'], kind='stable')\n"
+    ),
+    "bas_vs_web_oat": (
+        "b = pd.to_numeric(bas, errors='coerce').dropna().sort_index()\n"
+        "w = pd.to_numeric(web, errors='coerce').dropna().sort_index()\n"
+        "age = default_web_max_age_seconds(b, w) if max_age_seconds is None else float(max_age_seconds)\n"
+        "pairs = bas_vs_web_pairs(b, w, max_age_seconds=age)\n"
+        "delta = pairs['d'].dropna()\n"
+        "n = int(len(delta))\n"
+        "bias = float(delta.mean()) if n else None\n"
+        "mae = float(delta.abs().mean()) if n else None\n"
+        "max_abs = float(delta.abs().max()) if n else None\n"
+        "within_band = float((delta.abs() <= float(band_c)).mean()) if n else None\n"
+    ),
+    "reset_scatter": (
+        "d = _clean(long, start_ms, end_ms)\n"
+        "roles = reset_scatter_roles(role_map)\n"
+        "subset = d[d['role'].isin(roles)]\n"
+        "pairs = []\n"
+        "for sp_role, proc_role in reset_pairs(role_map):\n"
+        "    sp = subset.loc[subset['role'] == sp_role, ['ts_ms', 'value']].rename(columns={'value': 'setpoint'})\n"
+        "    proc = subset.loc[subset['role'] == proc_role, ['ts_ms', 'value']].rename(columns={'value': 'process'})\n"
+        "    joined = sp.merge(proc, on='ts_ms', how='inner')\n"
+        "    pairs.append(joined.assign(setpoint_role=sp_role, process_role=proc_role))\n"
+        "scatter = pd.concat(pairs, ignore_index=True) if pairs else pd.DataFrame()\n"
+    ),
+    "role_timeseries": (
+        "d = _clean(long, start_ms, end_ms)\n"
+        "d = d[d['role'].isin(list(roles))]\n"
+        "sort_cols = ['ts_ms', 'point_key', 'value']\n"
+        "ascending = [False, True, False]\n"
+        "d = d.sort_values(sort_cols, ascending=ascending, kind='stable')\n"
+        "row_cap = int(limit)\n"
+        "series = d.groupby('point_key', sort=True).head(row_cap)\n"
+        "series = series.sort_values(['point_key', 'ts_ms'], kind='stable')\n"
+        "out_cols = ['point_key', 'equipment_id', 'role', 'ts_ms', 'value']\n"
+        "timeseries = series.loc[:, out_cols]\n"
+    ),
+    "setpoints_latest": (
+        "d = _clean(long, start_ms, end_ms)\n"
+        "d = d[d['role'].isin(list(roles))]\n"
+        "sort_cols = ['point_key', 'ts_ms', 'value']\n"
+        "d = d.sort_values(sort_cols, kind='stable')\n"
+        "point_col = 'point_key'\n"
+        "latest = d.groupby(point_col, sort=True).tail(1)\n"
+        "t_col = 't'\n"
+        "latest = latest.rename(columns={'ts_ms': t_col})\n"
+        "out_cols = ['point_key', 'equipment_id', 'role', t_col, 'value']\n"
+        "latest = latest.loc[:, out_cols].sort_values('point_key', kind='stable')\n"
+    ),
 }
 
 
@@ -195,7 +576,104 @@ def _block_tail_functions(block: str, *, min_lines: int = AUTHORED_INLINE_MIN, m
         joined = "\n\n".join(parts)
         if len(joined.splitlines()) >= min_lines:
             break
-    return "\n".join("\n\n".join(parts).splitlines()[:max_lines])
+    joined = "\n\n".join(parts)
+    lines = joined.splitlines()
+    if len(lines) > max_lines:
+        joined = "\n".join(lines[:max_lines])
+    return joined
+
+
+def _exec_safe_display(source: str, *, assign: str = "shown_fault") -> str:
+    """Replace every ``return`` with assignment so ``compile(..., 'exec')`` succeeds."""
+
+    class _ReturnToAssign(ast.NodeTransformer):
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def visit_Return(self, node: ast.Return) -> ast.stmt:
+            val = node.value if node.value is not None else ast.Constant(value=None)
+            return ast.Assign(
+                targets=[ast.Name(id=self.name, ctx=ast.Store())],
+                value=val,
+            )
+
+    tree = ast.parse(source)
+    if not any(isinstance(n, ast.Return) for n in ast.walk(tree)):
+        return source if source.endswith("\n") else source + "\n"
+    new_tree = _ReturnToAssign(assign).visit(tree)
+    ast.fix_missing_locations(new_tree)
+    if not isinstance(new_tree, ast.Module):
+        new_tree = ast.Module(body=[new_tree], type_ignores=[])
+    return "\n".join(ast.unparse(stmt) for stmt in new_tree.body) + "\n"
+
+
+
+
+def _and_parts(node: ast.expr) -> list[ast.expr] | None:
+  # pandas masks use ``&`` (BitAnd); some twins use ``and`` (BoolOp).
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
+        return list(node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitAnd):
+        left = _and_parts(node.left)
+        right = _and_parts(node.right)
+        if left is None and right is None:
+            return [node.left, node.right]
+        if left is None:
+            return [node.left, *right] if right else [node.left, node.right]
+        if right is None:
+            return [*left, node.right]
+        return [*left, *right]
+    return None
+
+
+def _expand_bool_lines(text: str, *, min_lines: int = AUTHORED_INLINE_MIN) -> str:
+    """Break boolean fault/metric assigns into named parts until ``min_lines`` (no filler)."""
+
+    lines = text.rstrip().splitlines()
+    if len(lines) >= min_lines:
+        return text if text.endswith("\n") else text + "\n"
+
+    tree = ast.parse(text)
+    out_stmts: list[ast.stmt] = []
+    for stmt in tree.body:
+        values = None
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            values = _and_parts(stmt.value)
+        if values and len(values) >= 2:
+            target = stmt.targets[0].id
+            part_names: list[str] = []
+            for i, val in enumerate(values):
+                name = f"_{target}_p{i}"
+                out_stmts.append(ast.Assign([ast.Name(name, ast.Store())], val))
+                part_names.append(name)
+            expr: ast.expr = ast.Name(part_names[0], ast.Load())
+            for name in part_names[1:]:
+                expr = ast.BinOp(expr, ast.BitAnd(), ast.Name(name, ast.Load()))
+            out_stmts.append(ast.Assign([ast.Name(target, ast.Store())], expr))
+            continue
+        out_stmts.append(stmt)
+    mod = ast.Module(body=out_stmts, type_ignores=[])
+    ast.fix_missing_locations(mod)
+    expanded = "\n".join(ast.unparse(s) for s in mod.body) + "\n"
+    if len(expanded.splitlines()) < min_lines:
+        tree2 = ast.parse(expanded)
+        out2: list[ast.stmt] = []
+        for stmt in tree2.body:
+            if (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and isinstance(stmt.value, ast.Compare)
+            ):
+                name = f"_{stmt.targets[0].id}_cmp"
+                out2.append(ast.Assign([ast.Name(name, ast.Store())], stmt.value))
+                out2.append(ast.Assign([stmt.targets[0]], ast.Name(name, ast.Load())))
+                continue
+            out2.append(stmt)
+        mod2 = ast.Module(body=out2, type_ignores=[])
+        ast.fix_missing_locations(mod2)
+        expanded = "\n".join(ast.unparse(s) for s in mod2.body) + "\n"
+    return expanded
 
 
 def _function_body_excerpt(fn, *, min_lines: int = AUTHORED_INLINE_MIN, max_lines: int = AUTHORED_INLINE_MAX) -> str:
@@ -237,51 +715,18 @@ def _function_body_excerpt(fn, *, min_lines: int = AUTHORED_INLINE_MIN, max_line
     return out
 
 
-def _pad_short_rule_block(block: str, rule_id: str) -> str:
-    lines = block.rstrip().splitlines()
-    need = AUTHORED_INLINE_MIN - len(lines)
-    if need <= 0:
-        return block
-    from open_fdd.notebook.rules import Rule
-
-    r = Rule(rule_id)
-    extras: list[str] = []
-    for key in list(r.parameters):
-        extras.append(f"{key} = float(parameters[{key!r}])")
-    fillers = (
-        "poll_seconds = float(p.get('poll_seconds', 300.0))",
-        "mapped = apply_role_map(df, equipment_id, role_map)",
-        "df = mapped.sort_index()",
-        "energized = _fan_on(mapped)",
-    )
-    i = 0
-    while len(extras) < need:
-        extras.append(fillers[i % len(fillers)])
-        i += 1
-    return "\n".join((extras + lines)[: AUTHORED_INLINE_MAX])
-
-
-def _ensure_min_lines(text: str) -> str:
-    lines = text.rstrip().splitlines()
-    need = AUTHORED_INLINE_MIN - len(lines)
-    if need <= 0:
-        return text if text.endswith("\n") else text + "\n"
-    fillers = (
-        "poll_seconds = float(p.get('poll_seconds', 300.0))",
-        "mapped = apply_role_map(df, equipment_id, role_map)",
-        "df = mapped.sort_index()",
-        "energized = _fan_on(mapped)",
-    )
-    prefix = [fillers[i % len(fillers)] for i in range(need)]
-    return "\n".join(prefix + lines) + "\n"
-
-
 def _validate_block(text: str, label: str) -> str:
-    out = sanitize_shown_source(_ensure_min_lines(text).rstrip("\n") + "\n")
+    raw = sanitize_shown_source(text.rstrip("\n") + "\n")
+    raw = _expand_bool_lines(raw)
+    out = _exec_safe_display(raw)
+    for forbidden in _DISPLAY_FORBIDDEN:
+        if forbidden in out:
+            raise ValueError(f"{label}: padded/disconnected display line {forbidden!r}")
     n = len(out.splitlines())
     if not (AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX):
         raise ValueError(f"{label}: reader pandas has {n} lines (want {AUTHORED_INLINE_MIN}–{AUTHORED_INLINE_MAX})")
     ast.parse(out)
+    compile(out, f"<pandas-{label}>", "exec")
     return out
 
 
@@ -294,28 +739,22 @@ def fault_reader_pandas(rule_id: str) -> str:
     if rule_id in METRIC_RULE_IDS:
         return _validate_block(_METRIC_HAND[rule_id], rule_id)
 
-    block, _refs = pandas_notebook_block(rule_id)
-    if block:
-        block = _pad_short_rule_block(block, rule_id)
-        n_block = len(block.splitlines())
-        if AUTHORED_INLINE_MIN <= n_block <= AUTHORED_INLINE_MAX:
-            return _validate_block(block, rule_id)
-        root = _root_from_block(block)
-        n_root = len(root.splitlines())
-        if AUTHORED_INLINE_MIN <= n_root <= AUTHORED_INLINE_MAX:
-            return _validate_block(root, rule_id)
-        if n_root < AUTHORED_INLINE_MIN:
-            tail = _block_tail_functions(block)
-            if AUTHORED_INLINE_MIN <= len(tail.splitlines()) <= AUTHORED_INLINE_MAX:
-                return _validate_block(tail, rule_id)
-        if n_root > AUTHORED_INLINE_MAX:
-            fn = Rule(rule_id).pandas
-            if fn:
-                return _validate_block(_function_body_excerpt(fn), rule_id)
     fn = Rule(rule_id).pandas
     if fn is None:
         raise ValueError(f"{rule_id}: no pandas twin for engineering reader")
-    excerpt = _ensure_min_lines(_function_body_excerpt(fn))
+    excerpt = _function_body_excerpt(fn)
+    block, _refs = pandas_notebook_block(rule_id)
+    if block and AUTHORED_INLINE_MIN <= len(block.splitlines()) <= AUTHORED_INLINE_MAX:
+        return _validate_block(block, rule_id)
+    if AUTHORED_INLINE_MIN <= len(excerpt.splitlines()) <= AUTHORED_INLINE_MAX:
+        return _validate_block(excerpt, rule_id)
+    if block:
+        root = _root_from_block(block)
+        if AUTHORED_INLINE_MIN <= len(root.splitlines()) <= AUTHORED_INLINE_MAX:
+            return _validate_block(root, rule_id)
+        tail = _block_tail_functions(block)
+        if AUTHORED_INLINE_MIN <= len(tail.splitlines()) <= AUTHORED_INLINE_MAX:
+            return _validate_block(tail, rule_id)
     return _validate_block(excerpt, rule_id)
 
 
@@ -325,18 +764,7 @@ def analytics_reader_pandas(name: str) -> str:
     if name in _ANALYTICS_HAND:
         return _validate_block(_ANALYTICS_HAND[name], name)
     if name == "economizer_metrics":
-        return _validate_block(
-            (
-                "g = sub.loc[ident].dropna(subset=['oa_frac_temp_pct', 'damper_fb_pct'])\n"
-                "if len(g) >= 8:\n"
-                "    slope, intercept = np.polyfit(g['damper_fb_pct'], g['oa_frac_temp_pct'], 1)\n"
-                "resid = sub.loc[ident, 'mat_resid_f'].dropna()\n"
-                "fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)\n"
-                "metrics_rows.append({'equipment_id': eq_id, 'fan_on_hours': fan_hours,\n"
-                "    'median_mat_resid_f': round(float(resid.median()), 2) if len(resid) else np.nan})"
-            ),
-            name,
-        )
+        return _validate_block(_ANALYTICS_HAND["economizer_metrics"], name)
     if name in na.ANALYTICS_NOTEBOOK_INLINE:
         from open_fdd.notebook.analytics import analytics_notebook_pandas_markdown
 
