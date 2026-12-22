@@ -32,7 +32,7 @@ obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md
 - **AVG-ZONE-TEMP FP bands ([#2145](https://github.com/bbartling/open-fdd/pull/2145)).** Shipped: documented abs/rel tolerances for legitimate DataFusion float variation on zone °C metrics only; identity and row membership stay exact.
 - **Textbook SQL changelog accuracy ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Parity guarantees **numerical equivalence** (fault hours, analytics); expanded pack **text** may differ from pre–textbook-rollout renders while pilots stay pinned in `tests/test_textbook_sql_pilots.py` (see corrected 5.1.2 note below).
 - **SV-RANGE / SV-SPIKE / SV-RATE hosts.** Tuning keys `range_scale_*` and `spike_scale_*` scale rendered bands; SV-RATE stays one row per sensor (`equipment_id`, `series_id`, `sensor_role`). See migration doc.
-- **DuckDB loads or fails.** Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms only; no engine substitution. PyPI `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows without distribution metadata.
+- **DuckDB loads or fails.** Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms only; no engine substitution. PyPI notebooks need `duckdb>=2.0.1` via the `notebook` extra.
 
 ### Out of scope for 5.1.3
 

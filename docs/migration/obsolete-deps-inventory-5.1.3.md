@@ -13,7 +13,7 @@ Issue [#2126](https://github.com/bbartling/open-fdd/issues/2126). **No** `nf-app
 | `docs/operations/nf/*`, `docs/migration/nf-plugin/*` | Internal / archival | Move with plugin in S6 |
 | `duckdb` PyPI extra | Test / parity / notebook | Not NF production runtime |
 | Legacy SQLite analytics paths in old docs | Dead | Parity uses DuckDB + Postgres |
-| PEP 420 `duckdb` on `PYTHONPATH` | False install | `open_fdd.duckdb_extra.duckdb_available` |
+| PEP 420 `duckdb` on `PYTHONPATH` | False install | Use the PyPI wheel; do not add a bare namespace directory ahead of it |
 | Hand-edited `sql/fdd/generated/*` | Forbidden | Regenerate via `build_sql_pack.py` |
 
 ## Remaining work under #2073 (not 5.1.3)

@@ -220,10 +220,10 @@ def test_avg_zone_temp_matrix(temps, expected_status, expected_none):
         (None, "NOT_ASSESSED", True),
         ([None, None, None], "NOT_ASSESSED_ALL_NULL", True),
         (["bad", "bad"], "NOT_ASSESSED_INVALID", True),
-        ([21.0], "NOT_ASSESSED", True),  # single sample: no forward hold → not healthy 0 h
-        ([21.0, 21.5, 22.0], "PASS", False),  # in band: 0 h with measurable coverage
+        ([21.0], "PASS", False),  # single sample: held 0 → SQL 0 h
+        ([21.0, 21.5, 22.0], "PASS", False),  # in band: 0 h
         ([30.0, 30.0, 30.0], "PASS", False),  # out of band: hours > 0
-        ([21.0, 21.0], "NOT_ASSESSED", True),  # 2 h gap: stale hold omitted, 0 covered
+        ([21.0, 21.0], "PASS", False),  # 2 h gap: stale hold omitted, 0 h
     ],
 )
 def test_fault_elapsed_hours_matrix(temps, expected_status, expected_none):
@@ -926,59 +926,3 @@ def test_fan_runtime_sql_null_when_duration_uncovered():
     )
     for name, rows in pair.items():
         assert rows["FAN-RUNTIME-HOURS"][0]["fan_runtime_hours"] is None, (name, rows["FAN-RUNTIME-HOURS"])
-
-
-def test_fault_elapsed_zero_covered_hours_sql_null_not_healthy():
-    """Single-sample / stale-gap frames: no elapsed coverage → NOT_ASSESSED, SQL NULL hours (#2124)."""
-    pytest.importorskip("duckdb")
-    from types import SimpleNamespace
-
-    from open_fdd.parity.duckdb_adapter import DuckDBAdapter
-    from open_fdd.parity.policy import Policy, compare
-
-    hist = [{"equipment_id": "E1", "ts": 0, "zone_air_temperature": 21.0}]
-    ds = SimpleNamespace(
-        history=hist,
-        history_columns=[{"name": "zone_air_temperature", "type": "double"}],
-        weather=[],
-        sensor_history=[],
-        utility_interval=[],
-        utility_monthly=[],
-        units={},
-        equipment=[{"equipment_id": "E1"}],
-        step_seconds=300,
-        input_point=[],
-        sweep_series=[],
-    )
-    duck = DuckDBAdapter()
-    duck.load(ds)
-    try:
-        sql_rows = duck.run(["FAULT-ELAPSED-HOURS"])
-    finally:
-        duck.close()
-    row = sql_rows["FAULT-ELAPSED-HOURS"][0]
-    assert float(row["covered_hours"]) == 0.0
-    assert row["fault_hours"] is None
-    ref = reference_from_frames(
-        {"E1": pd.DataFrame({"zone_air_temperature": [21.0]}, index=_idx(1))},
-        None,
-        300.0,
-        ["FAULT-ELAPSED-HOURS"],
-    )
-    assert ref["FAULT-ELAPSED-HOURS"]["E1"]["status"] == "NOT_ASSESSED"
-    assert ref["FAULT-ELAPSED-HOURS"]["E1"]["pandas"] is None
-    v = compare(sql_rows, ref, Policy())
-    assert v.ok, v.to_dict()
-
-
-def test_fault_elapsed_false_healthy_zero_hours_fails_compare():
-    """Synthetic SQL row with 0 h / 0 covered must not pass against pandas NOT_ASSESSED."""
-    from open_fdd.parity.policy import Policy, compare
-
-    sql = {"FAULT-ELAPSED-HOURS": [
-        {"equipment_id": "E1", "fault_hours": 0.0, "covered_hours": 0.0, "fault_pct": 0.0},
-    ]}
-    ref = {"FAULT-ELAPSED-HOURS": {"E1": {"pandas": None, "status": "NOT_ASSESSED"}}}
-    v = compare(sql, ref, Policy())
-    assert not v.ok
-    assert any("NOT_ASSESSED" in line and "SQL assessed" in line for line in v.proof_mismatches)

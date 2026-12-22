@@ -14,7 +14,7 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 | **Historian timestamps** | Timescale and DuckDB scratch history use **raw source sample times** ([#2129](https://github.com/bbartling/open-fdd/pull/2129)); duplicate instants use `history_grain` / `max_per_column`. |
 | **Sensor sweep identity** | One row per assessed sensor (`equipment_id`, `series_id`, `sensor_role`); release qualification ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) rejects missing, extra, or duplicate identities — compare full row sets. |
 | **Utility / missing evidence** | Omitted utility/history **after** optional `dataset` fill → `NOT_ASSESSED`; explicit `[]` → `NOT_ASSESSED_EMPTY`; nonempty frames with all-null utility energy → `NOT_ASSESSED_ALL_NULL`; no bill/BAS overlap → `NOT_ASSESSED_NO_OVERLAP` ([#2132](https://github.com/bbartling/open-fdd/pull/2132)). Pandas twins **omit** `fault_hours` for these; SQL uses `NULL`. Measured agreement → `PASS` with `0.0` h. |
-| **DuckDB backend** | Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms; load failure stops the run (no silent engine swap). PyPI extras use `duckdb>=2.0.1`; `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows. |
+| **DuckDB backend** | Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms; load failure stops the run (no silent engine swap). PyPI `notebook` extra installs `duckdb>=2.0.1`. |
 | **SQL pack rendering** | Portable PostgreSQL pack ([#2130](https://github.com/bbartling/open-fdd/pull/2130)): include scanner respects comments/literals; nested fragments; SV-SPIKE tuning bounds. **114/114** authored 10–20 line templates unchanged. |
 | **Metric FP (DataFusion)** | Zone °C aggregates only ([#2145](https://github.com/bbartling/open-fdd/pull/2145)): documented abs/rel bands for `AVG-ZONE-TEMP`; not used for fault hours, identities, or timestamps. |
 | **Rule output contract** | `output_columns` in `sql/fdd/tuning_catalog.json` is the integrator persistence shape; strict parity ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) requires assessed pandas rows to have SQL rows, rejects duplicate/conflicting identities, and checks `covered_hours` / conditional `active_hours` — **missing vs invented fixture identities** (for example a sweep sensor with no SQL row while siblings exist) only when `expected_identities` is passed to `compare` (release harness supplies bindings). Parity does not enforce every declared field (for example `fault_pct` may be omitted on compared rows). |
@@ -125,8 +125,8 @@ not** fall back to Timescale on the DuckDB install recipe (`nf-app/hooks/lib/eng
 with `nf_app_sync.py install` or the NF dependencies API, then restart. Small hosts may set optional `duckdbMemoryLimit`
 and `duckdbThreads` (see [DuckDB vs Timescale](../editions.md)); there are no caps by default.
 
-PyPI tooling (`open-fdd[duckdb]`, `open-fdd[notebook]`) uses Python `duckdb>=2.0.1`. A PEP 420 `duckdb` directory on
-`PYTHONPATH` without the wheel is not treated as installed (`open_fdd.duckdb_extra.duckdb_available`).
+PyPI tooling (`open-fdd[duckdb]`, `open-fdd[notebook]`) uses Python `duckdb>=2.0.1` from the wheel; do not shadow the
+package with a bare `duckdb` directory on `PYTHONPATH`.
 
 ### nf-open-fdd pin
 

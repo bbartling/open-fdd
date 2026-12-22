@@ -18,11 +18,8 @@
 Everything loads from package data (``open_fdd/data``); no checkout is needed. The generated notebooks
 (``scripts/gen_parity_notebooks.py``) use only this API. Needs the ``notebook`` extra (pandas, DuckDB, matplotlib, IPython).
 """
-from open_fdd.duckdb_extra import duckdb_available
-
 try:
-    if not duckdb_available():
-        raise ImportError("duckdb.connect is missing (namespace shadow or incomplete install)")
+    import duckdb  # noqa: F401
     import matplotlib  # noqa: F401
     import numpy  # noqa: F401
     import pandas  # noqa: F401

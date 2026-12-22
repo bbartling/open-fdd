@@ -1,6 +1,6 @@
 {
-  "release_ref": "release/5.1.3",
-  "release_sha": "61dc02cf5a8d856595a9b56f21e4198e6e3adf22",
+  "release_ref": "release/5.1.2",
+  "release_sha": "819787d96999c9c03c3e1746ead13b9db271f39e",
   "fault": {
     "econ1_stuck_closed.sql": [
       "WITH rp AS (",
@@ -4388,21 +4388,21 @@
       "      ELSE dt_seconds",
       "    END AS held_seconds",
       "  FROM ordered",
-      "),",
-      "agg AS (",
-      "  SELECT equipment_id,",
-      "    SUM(CASE WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN 1 ELSE 0 END) AS fault_samples,",
-      "    SUM(CASE WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN held_seconds ELSE 0.0 END) AS fault_sec,",
-      "    SUM(held_seconds) AS cov_sec",
-      "  FROM held",
-      "  GROUP BY equipment_id",
       ")",
-      "SELECT equipment_id,",
-      "  CASE WHEN cov_sec <= 0.0 THEN NULL ELSE fault_samples END AS fault_samples,",
-      "  CASE WHEN cov_sec <= 0.0 THEN NULL ELSE fault_sec / 3600.0 END AS fault_hours,",
-      "  cov_sec / 3600.0 AS covered_hours,",
-      "  CASE WHEN cov_sec <= 0.0 THEN NULL ELSE 100.0 * fault_sec / NULLIF(cov_sec, 0.0) END AS fault_pct",
-      "FROM agg;"
+      "SELECT",
+      "  equipment_id,",
+      "  SUM(CASE WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN 1 ELSE 0 END) AS fault_samples,",
+      "  SUM(CASE",
+      "    WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN held_seconds",
+      "    ELSE 0.0",
+      "  END) / 3600.0 AS fault_hours,",
+      "  SUM(held_seconds) / 3600.0 AS covered_hours,",
+      "  100.0 * SUM(CASE",
+      "    WHEN zone_air_temperature < {{ZONE_T_LO}} OR zone_air_temperature > {{ZONE_T_HI}} THEN held_seconds",
+      "    ELSE 0.0",
+      "  END) / NULLIF(SUM(held_seconds), 0.0) AS fault_pct",
+      "FROM held",
+      "GROUP BY equipment_id;"
     ],
     "pid_hunt_1.sql": [
       "WITH rp AS (",
@@ -5487,8 +5487,5 @@
       "GROUP BY b.equipment_id, c.tier, a.alt, b.bin",
       "ORDER BY b.equipment_id, b.bin"
     ]
-  },
-  "fault_provenance_sha": {
-    "fault_elapsed_hours.sql": "b2e30c03c38aad39a93a706165d0ac613f4ce13c"
   }
 }

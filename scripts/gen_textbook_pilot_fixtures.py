@@ -7,8 +7,8 @@ sibling branches cherry-pick — do not fork).
   python3 scripts/gen_textbook_pilot_fixtures.py
   python3 scripts/gen_textbook_pilot_fixtures.py --check
 
-``release/5.1.3`` supplies the commit SHA and the three original fault pilots (unchanged expanded SQL).
-``OPENFDD_MANIFEST_BASE_REF`` is for authored-SQL manifest ratchet only — not this generator. Sibling slices **#2116** / **#2112** load from committed snapshot JSON
+``release/5.1.2`` (or ``OPENFDD_MANIFEST_BASE_REF`` on PR CI) supplies the commit SHA and the three original
+fault pilots (unchanged expanded SQL). Sibling slices **#2116** / **#2112** load from committed snapshot JSON
 (``tests/fixtures/textbook_pilot_slice_*.json``) — not worker branch tips. Rules on **#2115** render from the
 working tree. Analytics pilots render from the working tree.
 """
@@ -18,21 +18,18 @@ import argparse
 import json
 import math
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "sql" / "fdd"))
 sys.path.insert(0, str(ROOT / "sql" / "analytics"))
-from textbook_fixture_expand import sql_normalized_tokens  # noqa: E402
 import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
 
-RELEASE_GIT_REF = "origin/release/5.1.3"
-RELEASE_REF_LABEL = "release/5.1.3"
+RELEASE_GIT_REF = "origin/release/5.1.2"
+RELEASE_REF_LABEL = "release/5.1.2"
 OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 SLICE_2116 = ROOT / "tests" / "fixtures" / "textbook_pilot_slice_2116.json"
 SLICE_2112 = ROOT / "tests" / "fixtures" / "textbook_pilot_slice_2112.json"
@@ -88,12 +85,6 @@ FAULT_SLICES_2112 = (
 )
 FAULT_PILOT_ALL = FAULT_BASELINE_RELEASE + FAULT_SLICES_2115 + FAULT_SLICES_2116 + FAULT_SLICES_2112
 
-# #2115 pilots pinned on the branch: pytest expands at this SHA (PR CI fetch-depth 1
-# cannot reach the true authoring commit via ``git log``).
-_FAULT_PROVENANCE_PIN: dict[str, str] = {
-    "fault_elapsed_hours.sql": "b2e30c03c38aad39a93a706165d0ac613f4ce13c",
-}
-
 ANALYTICS = (
     "zone_satisfied_fraction.sql",
     "motor_weekly_runtime.sql",
@@ -104,46 +95,11 @@ _release_sha_cache: str | None = None
 _release_git_ref_cache: str | None = None
 
 _RELEASE_REF_CANDIDATES = (
+    os.environ.get("OPENFDD_MANIFEST_BASE_REF", "").strip(),
     RELEASE_GIT_REF,
-    "release/5.1.3",
-    "origin/release/5.1.3",
-    "origin/release/5.1.2",
     "release/5.1.2",
     "HEAD",
 )
-
-
-def _pinned_fixture_release_sha() -> str:
-    if not OUT.is_file():
-        return ""
-    try:
-        return json.loads(OUT.read_text(encoding="utf-8")).get("release_sha", "").strip()
-    except (json.JSONDecodeError, OSError, TypeError):
-        return ""
-
-
-def _release_ref_candidates() -> tuple[str, ...]:
-    """Stable release baseline; pinned ``release_sha`` from the fixture before ``HEAD`` (shallow PR CI)."""
-    pinned = _pinned_fixture_release_sha()
-    headless = _RELEASE_REF_CANDIDATES[:-1]  # drop HEAD
-    tail: tuple[str, ...] = ("HEAD",)
-    if pinned:
-        return headless + (pinned,) + tail
-    return _RELEASE_REF_CANDIDATES
-
-
-def clear_release_ref_cache() -> None:
-    """Tests: reset cached release ref after env or fixture changes."""
-    global _release_git_ref_cache, _release_sha_cache
-    _release_git_ref_cache = None
-    _release_sha_cache = None
-
-_REF_LABELS = {
-    "origin/release/5.1.3": "release/5.1.3",
-    "release/5.1.3": "release/5.1.3",
-    "origin/release/5.1.2": "release/5.1.2",
-    "release/5.1.2": "release/5.1.2",
-}
 
 
 def _git_ref_exists(ref: str) -> bool:
@@ -169,29 +125,8 @@ def _resolve_git_ref(candidates: tuple[str, ...], *, purpose: str) -> str:
 def _release_git_ref() -> str:
     global _release_git_ref_cache
     if _release_git_ref_cache is None:
-        _release_git_ref_cache = _resolve_git_ref(
-            _release_ref_candidates(), purpose="release baseline"
-        )
+        _release_git_ref_cache = _resolve_git_ref(_RELEASE_REF_CANDIDATES, purpose="release baseline")
     return _release_git_ref_cache
-
-
-def _release_ref_label(git_ref: str) -> str:
-    if git_ref in _REF_LABELS:
-        return _REF_LABELS[git_ref]
-    # PR CI sets OPENFDD_MANIFEST_BASE_REF to the merge-base / PR base commit SHA.
-    if re.fullmatch(r"[0-9a-f]{40}", git_ref.lower()):
-        return RELEASE_REF_LABEL
-    return git_ref
-
-
-def _rule_last_change_sha(rule: str) -> str:
-    """Last commit that touched the rule template (stable across doc-only commits)."""
-    path = f"sql/fdd/postgres/rules/{rule}"
-    return subprocess.check_output(
-        ["git", "log", "-1", "--format=%H", "--", path],
-        text=True,
-        cwd=ROOT,
-    ).strip()
 
 
 def _release_sha() -> str:
@@ -353,12 +288,10 @@ def _fixture_payload(doc: dict) -> dict:
 
 
 def build_doc() -> dict:
-    git_ref = _release_git_ref()
     sha = _release_sha()
     snap2116 = _load_slice_snapshot(SLICE_2116, FAULT_SLICES_2116)
     snap2112 = _load_slice_snapshot(SLICE_2112, FAULT_SLICES_2112)
     fault: dict[str, list[str]] = {}
-    fault_provenance_sha: dict[str, str] = {}
     for rule in FAULT_BASELINE_RELEASE:
         fault[rule] = _fault_from_release(rule, sha)
     for rule in FAULT_SLICES_2116:
@@ -366,11 +299,7 @@ def build_doc() -> dict:
     for rule in FAULT_SLICES_2112:
         fault[rule] = snap2112[rule]
     for rule in FAULT_SLICES_2115:
-        checkout_lines = _fault_from_checkout(rule)
-        fault[rule] = checkout_lines
-        at_release = _fault_from_release(rule, sha)
-        if sql_normalized_tokens(checkout_lines) != sql_normalized_tokens(at_release):
-            fault_provenance_sha[rule] = _FAULT_PROVENANCE_PIN.get(rule, _rule_last_change_sha(rule))
+        fault[rule] = _fault_from_checkout(rule)
     missing = [r for r in FAULT_PILOT_ALL if r not in fault]
     if missing:
         raise SystemExit(f"missing fault pilot keys after merge: {missing}")
@@ -378,15 +307,12 @@ def build_doc() -> dict:
     for name in ANALYTICS:
         raw = (ROOT / "sql" / "analytics" / name).read_text(encoding="utf-8")
         analytics[name] = _analytics_lines(name, raw, sha)
-    doc: dict = {
-        "release_ref": _release_ref_label(git_ref),
+    return {
+        "release_ref": RELEASE_REF_LABEL,
         "release_sha": sha,
         "fault": fault,
         "analytics": analytics,
     }
-    if fault_provenance_sha:
-        doc["fault_provenance_sha"] = fault_provenance_sha
-    return doc
 
 
 def main() -> None:
@@ -402,11 +328,7 @@ def main() -> None:
         if not OUT.is_file():
             raise SystemExit(f"{OUT.relative_to(ROOT)} missing (run generator without --check)")
         have = json.loads(OUT.read_text(encoding="utf-8"))
-        stale = _fixture_payload(have) != _fixture_payload(doc)
-        for key in ("release_ref", "release_sha", "fault_provenance_sha"):
-            if have.get(key) != doc.get(key):
-                stale = True
-        if stale:
+        if _fixture_payload(have) != _fixture_payload(doc):
             raise SystemExit(
                 f"{OUT.relative_to(ROOT)} is stale (run python3 scripts/gen_textbook_pilot_fixtures.py)"
             )

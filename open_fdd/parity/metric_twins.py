@@ -137,9 +137,6 @@ def fault_elapsed_hours_twin(df: pd.DataFrame, *, zone_t_lo: float, zone_t_hi: f
     zt, held, status = _zone_temp_held(df)
     if zt is None or held is None:
         return None, status or "NOT_ASSESSED"
-    total = float(held.sum())
-    if total <= 0:
-        return None, "NOT_ASSESSED"
     out = (zt < zone_t_lo) | (zt > zone_t_hi)
     fault_h = float(held.where(out.fillna(False)).sum() / 3600.0)
     return fault_h, "PASS"
