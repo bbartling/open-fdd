@@ -23,6 +23,7 @@ FIXTURES = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 _TOKEN_PROVENANCE_EXEMPT = frozenset(
     {
         "fan_runtime_hours.sql",
+        "fault_elapsed_hours.sql",  # #2128: zero-coverage NULL metrics change expanded tokens, not assessed fault math
         "reset1_sat_oa_reset.sql",
         "util_interval_fault.sql",
     }

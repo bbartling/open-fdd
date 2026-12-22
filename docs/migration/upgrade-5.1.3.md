@@ -13,11 +13,11 @@ build excludes `docs/migration/`). The published [Integration contract](../integ
 | **Host migration** | Same `doctor` → `install` → verify flow as 5.1.2; see install steps and table below. |
 | **Historian timestamps** | Timescale and DuckDB scratch history use **raw source sample times** ([#2129](https://github.com/bbartling/open-fdd/pull/2129)); duplicate instants use `history_grain` / `max_per_column`. |
 | **Sensor sweep identity** | One row per assessed sensor (`equipment_id`, `series_id`, `sensor_role`); release qualification ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) rejects missing, extra, or duplicate identities — compare full row sets. |
-| **Utility / missing evidence** | Omitted sidecars (no `dataset` fill) → `NOT_ASSESSED`; explicit `[]` on utility or history → `NOT_ASSESSED_EMPTY`; measured agreement → `PASS` with `0.0` h ([#2132](https://github.com/bbartling/open-fdd/pull/2132)). Pandas twins **omit** `fault_hours` when unassessed; SQL uses `NULL`. |
+| **Utility / missing evidence** | Unassessed only when utility/history stay omitted **after** optional `dataset` fill in `reference_from_frames`; explicit `[]` → `NOT_ASSESSED_EMPTY`; measured agreement → `PASS` with `0.0` h ([#2132](https://github.com/bbartling/open-fdd/pull/2132)). Pandas twins **omit** `fault_hours` when unassessed; SQL uses `NULL`. |
 | **DuckDB backend** | Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms; load failure stops the run (no silent engine swap). PyPI extras use `duckdb>=2.0.1`; `duckdb_wheel_installed()` / `duckdb_available()` ignore PEP 420 namespace shadows. |
 | **SQL pack rendering** | Portable PostgreSQL pack ([#2130](https://github.com/bbartling/open-fdd/pull/2130)): include scanner respects comments/literals; nested fragments; SV-SPIKE tuning bounds. **114/114** authored 10–20 line templates unchanged. |
 | **Metric FP (DataFusion)** | Zone °C aggregates only ([#2145](https://github.com/bbartling/open-fdd/pull/2145)): documented abs/rel bands for `AVG-ZONE-TEMP`; not used for fault hours, identities, or timestamps. |
-| **Rule output contract** | Each catalog rule’s `output_columns` in `sql/fdd/tuning_catalog.json` is the integrator shape; strict parity ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) enforces identities and declared columns before aggregation. |
+| **Rule output contract** | `output_columns` in `sql/fdd/tuning_catalog.json` is the integrator persistence shape; strict parity ([#2131](https://github.com/bbartling/open-fdd/pull/2131)) enforces row identities, duplicate/conflict checks, and `covered_hours` / conditional `active_hours` — not every declared field (for example `fault_pct` may be omitted on compared rows). |
 | **`fault_pct` denominator** | Varies by output fragment (held time vs run-proof `active_hours` vs UTIL metrics); see **Rule output contract** below. |
 | **Strict hour diagnostics** | `compare()` reports **column absent** vs **NULL** for required `active_hours` / `covered_hours` cells (not the same failure mode). |
 | **Fan-off run proof** | [#2149](https://github.com/bbartling/open-fdd/pull/2149) **(shipped):** fan-gated rules return NULL fault metrics and **0** `active_hours` when pandas is `SKIPPED_EQUIPMENT_OFF`; charts must not treat NULL as a measured zero. |
@@ -64,9 +64,10 @@ Authoritative column lists: `python3 -c "import json; c=json.load(open('sql/fdd/
 | --- | --- | --- |
 | `output_simple` / `output_simple_rp_fan` | Sum of forward **held** seconds in the window (`covered_hours`) | Many FC/ECON rules without separate run-proof denominator |
 | `output_gated` / `output_gated_cov` | Sum of **held** seconds while **run proof is active** (`active_hours`) | FC1, FC4, VAV-4, PID-HUNT-1, … |
-| Sensor sweeps | Per-series `covered_hours` (elapsed silence caps apply) | SV-RANGE, SV-SPIKE, SV-FLATLINE, SV-STALE, SV-RATE |
-| UTIL-* | Fixed 720 h proxy per fault month/interval when assessed | UTIL-INTERVAL, UTIL-MONTHLY |
-| Zone elapsed metrics | Held zone-temperature seconds (`covered_hours`) | FAULT-ELAPSED-HOURS, ZONE-COMFORT-PCT |
+| Sensor sweeps | Per-series `covered_hours` (elapsed silence caps); **no `fault_pct` column** in catalog output | SV-RANGE, SV-SPIKE, SV-FLATLINE, SV-STALE, SV-RATE |
+| UTIL-* | When assessed, **720 h** `fault_hours` is a month/interval proxy; SQL **`fault_pct` is often NULL** (not a time denominator) | UTIL-INTERVAL, UTIL-MONTHLY |
+| Zone comfort metric | **`comfort_pct`** (not `fault_pct`); held-time evidence in `covered_hours` | ZONE-COMFORT-PCT |
+| Zone elapsed metrics | Held zone-temperature seconds (`covered_hours`) | FAULT-ELAPSED-HOURS |
 
 Parity compares SQL `active_hours` to pandas `active_hours` / gate samples when the twin supplies a denominator
 (`Policy.active_tol_h`, default 1 h). See `sql/fdd/KNOWN_DIFFERENCES.md` § fault_pct denominators and

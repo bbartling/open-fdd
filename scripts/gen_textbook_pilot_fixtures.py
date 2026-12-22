@@ -7,7 +7,7 @@ sibling branches cherry-pick — do not fork).
   python3 scripts/gen_textbook_pilot_fixtures.py
   python3 scripts/gen_textbook_pilot_fixtures.py --check
 
-``release/5.1.2`` (or ``OPENFDD_MANIFEST_BASE_REF`` on PR CI) supplies the commit SHA and the three original
+``release/5.1.3`` (or ``OPENFDD_MANIFEST_BASE_REF`` on PR CI) supplies the commit SHA and the three original
 fault pilots (unchanged expanded SQL). Sibling slices **#2116** / **#2112** load from committed snapshot JSON
 (``tests/fixtures/textbook_pilot_slice_*.json``) — not worker branch tips. Rules on **#2115** render from the
 working tree. Analytics pilots render from the working tree.
@@ -28,8 +28,8 @@ sys.path.insert(0, str(ROOT / "sql" / "analytics"))
 import render_analytics  # noqa: E402
 import render_rule  # noqa: E402
 
-RELEASE_GIT_REF = "origin/release/5.1.2"
-RELEASE_REF_LABEL = "release/5.1.2"
+RELEASE_GIT_REF = "origin/release/5.1.3"
+RELEASE_REF_LABEL = "release/5.1.3"
 OUT = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 SLICE_2116 = ROOT / "tests" / "fixtures" / "textbook_pilot_slice_2116.json"
 SLICE_2112 = ROOT / "tests" / "fixtures" / "textbook_pilot_slice_2112.json"
@@ -97,6 +97,8 @@ _release_git_ref_cache: str | None = None
 _RELEASE_REF_CANDIDATES = (
     os.environ.get("OPENFDD_MANIFEST_BASE_REF", "").strip(),
     RELEASE_GIT_REF,
+    "release/5.1.3",
+    "origin/release/5.1.2",
     "release/5.1.2",
     "HEAD",
 )
