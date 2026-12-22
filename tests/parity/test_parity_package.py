@@ -218,18 +218,23 @@ def test_policy_sql_zero_vs_pandas_unassessed_is_a_proof_mismatch():
 
 
 def test_policy_skipped_zero_without_coverage_is_not_sql_assessed():
-    """SCHED-MOTOR-OFFHRS skip encoding: SQL 0 h and covered 0 is not a covered PASS."""
-    sql = {"R": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
-    ref = {"R": {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}}
-    v = compare(sql, ref, Policy())
+    """SCHED-MOTOR-OFFHRS skip encoding: SQL NULL hours + zero coverage agrees with pandas skip; false 0.0 does not."""
+    rule = "SCHED-MOTOR-OFFHRS"
+    ref = {rule: {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}}
+    sql_null = {rule: [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
+    v = compare(sql_null, ref, Policy())
     assert v.ok and not v.proof_mismatches
-    # Regression: the old false zero (SQL fault_hours=0 with zero coverage) must not agree with pandas skip.
-    false_zero = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]}
+    false_zero = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]}
     v0 = compare(false_zero, ref, Policy())
-    assert v0.ok and not v0.proof_mismatches
-    covered = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0}]}
-    v = compare(covered, ref, Policy())
-    assert not v.ok and v.proof_mismatches == ["R/E: pandas SKIPPED_MISSING_ROLES, SQL assessed"]
+    assert not v0.ok
+    assert v0.proof_mismatches == [f"{rule}/E: pandas SKIPPED_MISSING_ROLES, SQL fault_hours 0.0"]
+    measured = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 3.0}]}
+    ref_pass = {rule: {"E": {"pandas": 0.0, "status": "PASS"}}}
+    assert compare(measured, ref_pass, Policy()).ok
+    covered_skip = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0}]}
+    v_skip = compare(covered_skip, ref, Policy())
+    assert not v_skip.ok and v_skip.proof_mismatches == [
+        f"{rule}/E: pandas SKIPPED_MISSING_ROLES, SQL fault_hours 0.0"]
 
 
 def test_policy_sql_null_zero_coverage_vs_pandas_pass_is_proof_mismatch():
