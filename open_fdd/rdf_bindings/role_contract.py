@@ -7,7 +7,9 @@ Fault rules keep flat ``required_roles`` from the SQL catalog. Analytics stems m
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -15,6 +17,32 @@ from open_fdd.rdf_bindings import reason_codes as rc
 from open_fdd.rdf_bindings.units import binding_row_unit_valid
 
 _GATE0_SCHEMA = Path(__file__).resolve().parent / "contract" / "gate0_schema.json"
+
+
+# Derived by the host, never a point: run proof and the zone roll-up.
+DERIVED_ROLES = frozenset({"operating_status", "zone_satisfied_fraction"})
+
+
+@lru_cache(maxsize=None)
+def rule_input_roles(rule_id: str) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """``(required, optional, proof)`` point roles of a fault rule.
+
+    Required roles come from the catalog. Optional ones are the other contract roles its shipped SQL reads, so the list
+    cannot fall behind the SQL. ``proof`` holds the remaining run-proof roles, for a rule that reads ``operating_status``:
+    any one of them can prove the equipment runs, so two points on one of them make only that role unusable.
+    """
+    from open_fdd.binding.model import load_catalog
+    from open_fdd.parity.packaged_sql_data import load_json
+
+    catalog = load_catalog()
+    rule = next(r for r in catalog["rules"] if r["id"] == rule_id)
+    sql = re.sub(r"--[^\n]*|'[^']*'", " ", load_json("pack-postgres.json")["rules"][rule_id]["sql"])
+    words = set(re.findall(r"[a-z_][a-z0-9_]*", sql))
+    required = tuple(dict.fromkeys(rule["required_roles"]))
+    optional = (words & set(load_json("role_scales.json")["roles"])) - set(required) - DERIVED_ROLES
+    own = catalog["operating_status"]["own"] if "operating_status" in words else {"status": [], "command": []}
+    proof = {*own["status"], *own["command"]} - set(required) - optional
+    return required, tuple(sorted(optional)), tuple(sorted(proof))
 
 
 @dataclass(frozen=True)

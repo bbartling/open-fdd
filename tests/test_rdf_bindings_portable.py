@@ -16,6 +16,7 @@ from rdflib import RDFS, Graph, Literal, URIRef  # noqa: E402
 from open_fdd.rdf_bindings import ingest as ing  # noqa: E402
 from open_fdd.rdf_bindings import reason_codes as rc  # noqa: E402
 from open_fdd.rdf_bindings import sync, units  # noqa: E402
+from open_fdd.rdf_bindings.catalog_shapes import catalog_manifest  # noqa: E402
 from open_fdd.rdf_bindings.dialect import execute, insert_rows, transaction  # noqa: E402
 from open_fdd.rdf_bindings.history_sql import history_insert_sql  # noqa: E402
 from open_fdd.rdf_bindings.rdf_model import model_content_hash  # noqa: E402
@@ -152,7 +153,7 @@ def test_series_claimed_by_two_sensors_is_ambiguous(tmp_path, con):
 
 def test_every_contract_unit_is_convertible_and_matches_qudt():
     contract = json.loads((ROOT / "sql/fdd/input_contract.json").read_text(encoding="utf-8"))
-    needed = {str(meta["scale"]) for meta in contract["roles"].values()} - units._DIMENSIONLESS_SI_TARGETS
+    needed = {str(meta["scale"]) for meta in contract["roles"].values()} - set(units._DIMENSIONLESS)
     assert needed <= set(units._CONVERSIONS)
 
     qudt = Graph().parse(ROOT / "open_fdd/ontology_audit/data/223p/closure/qudt-3.4.0-shacl-all.ttl", format="turtle")
@@ -359,3 +360,99 @@ def test_sensor_rules_get_one_series_per_eligible_sensor(tmp_path, con):
 def test_sample_relation_must_be_a_plain_name(samples):
     with pytest.raises(ValueError):
         history_insert_sql("FC3", samples=samples)
+
+
+@pytest.mark.parametrize(
+    ("role", "unit", "valid", "scale"),
+    [
+        ("supply_fan_operating_status", None, True, 1.0),
+        ("supply_fan_operating_status", "UNITLESS", True, 1.0),
+        ("supply_fan_command", "PERCENT", True, 0.01),
+        ("supply_fan_operating_status", "DEG_F", False, 1.0),
+        ("supply_fan_operating_status", "NOT_A_REAL_UNIT", False, 1.0),
+        ("chilled_water_reset_request_count", "NUM", True, 1.0),
+        ("chilled_water_reset_request_count", "PERCENT", False, 1.0),
+        ("discharge_air_temperature", None, False, 1.0),
+    ],
+)
+def test_on_off_and_count_roles_reject_a_physical_unit(role, unit, valid, scale):
+    declared = {"urn:p": frozenset({units.UNIT + unit})} if unit else {}
+    evidence = units.resolve_unit_for_role("urn:p", role, target_si_unit=ing.target_si_unit(role), unit_by_point=declared)
+    assert (evidence.valid, evidence.si_scale) == (valid, scale)
+
+
+SENSOR_MODEL = """
+@prefix ph: <https://project-haystack.org/def/ph/4.0.0#> . @prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix ref: <https://brickschema.org/schema/Brick/ref#> . @prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix unit: <http://qudt.org/vocab/unit/> . @prefix local: <urn:ofdd-spike:> .
+local:ahu a phIoT:equip ; ph:hasTag phIoT:equip, phIoT:ahu .
+local:sat a phIoT:point ; phIoT:equipRef local:ahu ; local:ofddRole "discharge_air_temperature" ; qudt:hasUnit unit:DEG_F ;
+  ref:hasExternalReference [ ref:hasTimeseriesId "sat" ] .
+local:mat a phIoT:point ; phIoT:equipRef local:ahu ; local:ofddRole "mixed_air_temperature" ; qudt:hasUnit unit:DEG_C ;
+  ref:hasExternalReference [ ref:hasTimeseriesId "silent" ] .
+local:fan a phIoT:point ; phIoT:equipRef local:ahu ; local:ofddRole "supply_fan_operating_status" ;
+  ref:hasExternalReference [ ref:hasTimeseriesId "fan" ] .
+"""
+
+
+def sensor_site(tmp_path, con, turtle: str = SENSOR_MODEL) -> ing.IngestTables:
+    """One AHU through the generated shapes: discharge air at 392 degF, a silent mixed-air sensor, and a running fan."""
+    model = tmp_path / "sensors.ttl"
+    model.write_text(turtle, encoding="utf-8")
+    manifest = catalog_manifest([model], tmp_path, site_id="s")
+    shifty_db = sqlite3.connect(ing.refresh_shifty_database(model, manifest.shape_files, tmp_path / "sensors.sqlite"))
+    tables = ing.ingest_from_shifty(shifty_db, manifest=manifest, model_path=model)
+    shifty_db.close()
+    sync.apply_portable_ddl_migrate(con)
+    sync.atomic_sync_site(con, tables, "s")
+    if type(con).__module__.startswith("psycopg"):
+        con.execute(PACK["helpers_sql"])
+    else:
+        con.execute(PACK["duckdb_helpers_sql"])
+    load_samples(con, [("s", "sat", 392.0), ("s", "sat", 390.0), ("s", "fan", 1.0)])
+    con.execute(INPUTS_DDL.read_text(encoding="utf-8"))
+    return tables
+
+
+def test_sensor_rule_gets_its_run_proof_and_one_row_per_instant(tmp_path, con):
+    """200 degC is out of range for the whole 2 h. Without run proof the rule could only say 'not assessed'."""
+    tables = sensor_site(tmp_path, con)
+    con.execute(history_insert_sql("SV-RANGE", samples="historian_samples"))
+    assert con.execute("SELECT COUNT(*), MIN(operating_status) FROM history").fetchone() == (25, 1.0)
+    count, low, high = con.execute("SELECT COUNT(*), MIN(value), MAX(value) FROM sensor_history").fetchone()
+    assert (count, low, high) == (25, pytest.approx(200.0), pytest.approx(200.0))  # the duplicate 390 degF samples lose
+    [row] = con.execute(PACK["rules"]["SV-RANGE"]["sql"].rstrip().rstrip(";")).fetchall()
+    names = [d[0] for d in con.execute(PACK["rules"]["SV-RANGE"]["sql"].rstrip().rstrip(";")).description]
+    result = dict(zip(names, row))
+    assert (result["equipment_id"], result["series_id"]) == (equipment_id(tables, "ahu"), "sat")
+    assert float(result["fault_hours"]) == pytest.approx(2.0)
+
+
+def test_silent_sensor_is_stale_once_the_window_is_declared(tmp_path, con):
+    sensor_site(tmp_path, con)
+    window = (START, START + timedelta(hours=2))
+    con.execute(history_insert_sql("SV-STALE", samples="historian_samples", window=window))
+    rows = con.execute(PACK["rules"]["SV-STALE"]["sql"].rstrip().rstrip(";"))
+    names = [d[0] for d in rows.description]
+    hours = {r["series_id"]: float(r["fault_hours"]) for r in (dict(zip(names, row)) for row in rows.fetchall())}
+    assert set(hours) == {"sat", "silent"}
+    assert hours["sat"] == 0.0
+    assert hours["silent"] > 1.0
+    with pytest.raises(ValueError):
+        history_insert_sql("SV-STALE", samples="historian_samples", window=(START, START))
+
+
+def test_unusable_optional_point_is_named_and_a_doubled_proof_does_not_block(tmp_path, con):
+    extra = """
+local:pump1 a phIoT:point ; phIoT:equipRef local:ahu ; local:ofddRole "pump_operating_status" ; ref:hasExternalReference [ ref:hasTimeseriesId "p1" ] .
+local:pump2 a phIoT:point ; phIoT:equipRef local:ahu ; local:ofddRole "pump_operating_status" ; ref:hasExternalReference [ ref:hasTimeseriesId "p2" ] .
+local:cmd a phIoT:point ; phIoT:equipRef local:ahu ; local:ofddRole "supply_fan_command" ; qudt:hasUnit unit:DEG_F ;
+  ref:hasExternalReference [ ref:hasTimeseriesId "cmd" ] .
+"""
+    tables = sensor_site(tmp_path, con, SENSOR_MODEL + extra)
+    [row] = status(tables, "FILTER-LOAD", "ahu")
+    assert row["conforms"]
+    assert "not used, unit missing or invalid: supply_fan_command" in row["diagnostic_detail"]
+    bound = {r["role"]: r["external_ref_id"] for r in tables.point_bindings if r["computation_id"] == "SV-RANGE" and not r["subject_id"]}
+    assert bound["pump_operating_status"] is None and bound["supply_fan_operating_status"] == "fan"
+

@@ -387,6 +387,12 @@ def _credit_leading_causes(scored: list[tuple[CandidateCause, FaultEvidence | No
     return out
 
 
+def _rank_key(cand: CandidateCause) -> tuple:
+    """Confidence first. On a tie (scores stop at 1.0) a leading cause goes above what it feeds, the earliest one on top."""
+    upstream_first = -cand.hop_distance if "leading_cause" in cand.score_breakdown else 0
+    return (-cand.confidence, cand.inferred, upstream_first, cand.hop_distance, cand.equipment_id, cand.rule_id)
+
+
 def analyze_rca(
     graph: TopologyGraph,
     collector: EvidenceCollector,
@@ -459,7 +465,7 @@ def analyze_rca(
                     scored.append((cand, None))
 
         raw_candidates = _credit_leading_causes(scored)
-        raw_candidates.sort(key=lambda c: (-c.confidence, c.inferred, c.hop_distance, c.equipment_id, c.rule_id))
+        raw_candidates.sort(key=_rank_key)
         top_cands = raw_candidates[: max(1, top)]
         total_conf = sum(c.confidence for c in top_cands)
         normalized: list[CandidateCause] = []

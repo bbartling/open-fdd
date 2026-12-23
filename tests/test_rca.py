@@ -2175,3 +2175,28 @@ def test_a_later_simultaneous_or_doubtful_pump_fault_does_not_outrank_the_ahu(pu
     report, _, _ = _plant_with_zones(**pump)
     [group] = report.common_causes
     assert group.root_equipment == "ahu"
+
+
+def test_earlier_upstream_fault_leads_even_when_every_score_is_saturated():
+    """Chiller -> pump -> AHU -> 4 boxes, each fault certain and 10 min after the one above: scores all reach 1.0."""
+    ttl = (
+        "@prefix brick: <https://brickschema.org/schema/Brick#> . @prefix : <urn:x:> . "
+        ":chiller a brick:Chiller ; brick:feeds :pump . :pump a brick:Chilled_Water_Pump ; brick:feeds :ahu . "
+        ":ahu a brick:AHU ; brick:feeds :vav0, :vav1, :vav2, :vav3 . "
+        + " ".join(f":vav{i} a brick:VAV ." for i in range(4))
+    )
+    noon = parse_utc("2026-07-01T12:00:00Z")
+    chain = [("chiller", "CHW-1"), ("pump", "CHW-2"), ("ahu", "FC13-SAT-HIGH"), *((f"vav{i}", "ZONE-TEMP-SP") for i in range(4))]
+    faults = [
+        FaultEvidence(f"urn:x:{name}", rule, start=noon + timedelta(minutes=10 * min(n, 3)), end=noon + timedelta(hours=3), p_real=0.99)
+        for n, (name, rule) in enumerate(chain)
+    ]
+    deviations = [
+        PointDeviation(f"urn:x:{name}", "discharge_air_temperature", value_si=18.0, setpoint_si=13.0, unit="degC", timestamp=noon + timedelta(minutes=40))
+        for name in ("chiller", "pump", "ahu")
+    ]
+    report = analyze_rca(load_graph(ttl), InMemoryEvidenceCollector(faults=faults, point_deviations=deviations))
+    trace = next(t for t in report.traces if t.symptom_equipment == "urn:x:vav0")
+    assert trace.candidates[-1].confidence == 1.0
+    assert [c.equipment_id for c in trace.candidates] == ["chiller", "pump", "ahu"]
+    assert [g.root_equipment for g in report.common_causes] == ["chiller"]

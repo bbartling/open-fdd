@@ -6,6 +6,7 @@ import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -40,6 +41,7 @@ class ComputationPilot:
     sensor_scope_local_ids: tuple[str, ...] = ()
     equipment_tags: tuple[str, ...] = ("ahu",)  # sensor-grain only: Haystack markers of the equipment to cover
     any_sensor_role: bool = False  # sensor-grain only: True when one bound sensor of any role is enough
+    context_roles: tuple[str, ...] = ()  # sensor-grain only: equipment points the rule also reads (run proof, setpoints)
 
 
 @dataclass
@@ -113,41 +115,16 @@ def merge_turtle(paths: Sequence[Path], dest: Path) -> Path:
     return dest
 
 
-def _load_si_units() -> dict[str, str]:
-    contract = Path(__file__).resolve().parents[2] / "sql" / "fdd" / "input_contract.json"
-    if contract.is_file():
-        data = json.loads(contract.read_text(encoding="utf-8"))
-        roles_meta = data.get("roles") or {}
-        return {
-            role: str(meta["scale"])
-            for role, meta in roles_meta.items()
-            if isinstance(meta, dict) and meta.get("scale")
-        }
-    from open_fdd.point_roles import load_vocabulary
-
-    doc = load_vocabulary()
-    units = doc.get("units") or {}
-    out: dict[str, str] = {}
-    for entry in doc.get("roles") or []:
-        if not isinstance(entry, dict):
-            continue
-        role = entry.get("role")
-        uid = entry.get("unit")
-        if role and isinstance(uid, str) and uid in units:
-            wire = units[uid].get("wire")
-            if wire:
-                out[str(role)] = str(wire)
-    return out
-
-
-_SI_UNITS: dict[str, str] | None = None
-
-
 def target_si_unit(role: str) -> str:
-    global _SI_UNITS
-    if _SI_UNITS is None:
-        _SI_UNITS = _load_si_units()
-    return _SI_UNITS.get(role, "NUM")
+    """The contract unit of a role, from the packaged copy of ``input_contract.json`` (same in a checkout and a wheel)."""
+    return _role_scales()[role]
+
+
+@lru_cache(maxsize=1)
+def _role_scales() -> dict[str, str]:
+    from open_fdd.parity.packaged_sql_data import load_json
+
+    return {role: str(scale) for role, scale in load_json("role_scales.json")["roles"].items()}
 
 
 def required_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
@@ -166,10 +143,8 @@ def required_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
 def optional_roles_for_computation(comp: ComputationPilot) -> tuple[str, ...]:
     if comp.catalog_analytics:
         return ()
-    from open_fdd.binding.model import load_catalog
-
-    rule = next(r for r in load_catalog()["rules"] if r["id"] == comp.catalog_rule_id)
-    return tuple(rule.get("optional_roles") or [])
+    _, optional, proof = rc_contract.rule_input_roles(comp.catalog_rule_id)
+    return (*optional, *proof)
 
 
 def refresh_shifty_database(
@@ -344,7 +319,9 @@ def _ingest_sensor_grain_computation(
         if comp.any_sensor_role and len(missing) < len(found):
             missing = []
 
-        def status(subject_id: str, reason: str | None, missing_roles: Sequence[str] = ()) -> None:
+        def status(
+            subject_id: str, reason: str | None, missing_roles: Sequence[str] = (), detail: str | None = None
+        ) -> None:
             tables.validation_status.append(
                 _validation_row(
                     site_id,
@@ -357,12 +334,14 @@ def _ingest_sensor_grain_computation(
                     conforms=reason is None,
                     reason_code=reason,
                     missing_roles=json.dumps(sorted(missing_roles)),
+                    detail=detail,
                 )
             )
 
         if missing or shared:
             reason = rc.MISSING_REQUIRED_ROLE if missing else rc.AMBIGUOUS_EXTERNAL_REF
-            status(EQUIPMENT_SUBJECT_SENTINEL, reason, missing)
+            detail = f"series claimed by more than one point: {', '.join(sorted(shared))}" if shared else None
+            status(EQUIPMENT_SUBJECT_SENTINEL, reason, missing, detail)
         for role, points in found.items():
             tgt = target_si_unit(role)
             for point_uri, ext in points:
@@ -385,6 +364,19 @@ def _ingest_sensor_grain_computation(
                     status(subject_id, rc.MISSING_RUN_PROOF)
                 else:
                     status(subject_id, None if unit_ev.valid else unit_ev.reason_code)
+        for role in comp.context_roles:
+            points = [(point, ext) for point, ext in points_by_role.get((focus, role), []) if ext]
+            if not points:
+                continue
+            point_uri, ext = points[0] if len(points) == 1 else (None, None)  # two candidates: bind neither
+            unit_ev = resolve_unit_for_role(
+                point_uri, role, target_si_unit=target_si_unit(role), unit_by_point=unit_by_point
+            )
+            tables.point_bindings.append(
+                _binding_row(
+                    site_id, focus, comp, role, EQUIPMENT_SUBJECT_SENTINEL, point_uri, ext, False, unit_ev, value_count=len(points)
+                )
+            )
 
 
 def _binding_row(
@@ -673,7 +665,15 @@ def ingest_from_shifty(
                     conforms=conforms_final,
                     reason_code=reason_final,
                     missing_roles=json.dumps(missing_report),
-                    detail=f"no historian series: {', '.join(sorted(no_series))}" if no_series else None,
+                    detail="; ".join(
+                        f"{what}: {', '.join(sorted(roles))}"
+                        for what, roles in (
+                            ("no historian series", no_series),
+                            ("not used, unit missing or invalid", set(role_unit_reasons)),
+                        )
+                        if roles
+                    )
+                    or None,
                 )
             )
     tables.equipment = collect_equipment_rows(

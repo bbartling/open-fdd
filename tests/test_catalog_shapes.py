@@ -12,6 +12,7 @@ from rdflib import Graph, Literal, URIRef  # noqa: E402
 
 from open_fdd.binding.model import load_catalog  # noqa: E402
 from open_fdd.rdf_bindings import catalog_shapes as shapes  # noqa: E402
+from open_fdd.rdf_bindings.role_contract import DERIVED_ROLES, rule_input_roles  # noqa: E402
 
 SH = "http://www.w3.org/ns/shacl#"
 
@@ -32,11 +33,20 @@ def test_every_rule_has_one_shape_with_its_catalog_roles():
             name = str(graph.value(slot, URIRef(SH + "name")))
             assert name not in slots, (rule["id"], name)
             slots[name] = int(graph.value(slot, URIRef(SH + "qualifiedMinCount")))
-            assert graph.value(slot, URIRef(SH + "qualifiedMaxCount")) == Literal(1)
-        required = set(rule["required_roles"])
-        assert slots == {
-            role: int(role in required) for role in required | set(rule["optional_roles"]) - {"operating_status"}
-        }, rule["id"]
+            slots[name] = (slots[name], graph.value(slot, URIRef(SH + "qualifiedMaxCount")))
+        required, optional, proof = rule_input_roles(rule["id"])
+        assert set(required) == set(rule["required_roles"])
+        assert set(rule["optional_roles"]) - DERIVED_ROLES <= {*required, *optional, *proof}, rule["id"]
+        one = Literal(1)
+        assert slots == {**dict.fromkeys(required, (1, one)), **dict.fromkeys(optional, (0, one)), **dict.fromkeys(proof, (0, None))}
+
+
+def test_inputs_follow_the_shipped_sql_not_only_the_catalog():
+    """These were missed when the list came from the catalog: weather fallback, chiller signals, and VAV-6 run proof."""
+    assert "weather_service_air_temperature" in rule_input_roles("ECON-1")[1]
+    assert "chiller_electric_current" in rule_input_roles("SCHED-247")[1]
+    assert "supply_fan_operating_status" in rule_input_roles("VAV-6")[2]
+    assert rule_input_roles("SV-STALE") == ((), (), ())
 
 
 @pytest.mark.parametrize("profile", ["basic", "edge"])

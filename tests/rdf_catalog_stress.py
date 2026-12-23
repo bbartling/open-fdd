@@ -2,6 +2,7 @@
 
 The repo's synthetic buildings become a Turtle model whose points report in mixed units. The bindings path sees only that
 model and raw native samples; the direct path sees the original SI history. Both run the shipped SQL on PostgreSQL.
+Weather and utility meters are not equipment points, so both paths take them from the dataset.
 
 The ``inject`` profile plants readings exactly on a threshold (AHU-SATDEV, 2.777778 degC). Going through degF and back moves
 those by one rounding step, so a few of them can land on the other side. With SI sensors the two paths are identical.
@@ -108,20 +109,18 @@ def _proof_role(rows: list[dict]) -> str | None:
     return next((r for r in [*own["status"], *own["command"]] if any(_present(row.get(r)) for row in rows)), None)
 
 
-def direct_history(ds, rule: dict) -> tuple[list[str], list[tuple]]:
-    """The dataset's own SI rows, with run proof resolved from the rule's bound roles as a host would."""
-    declared = {*rule["required_roles"], *rule["optional_roles"]}
+def direct_history(ds) -> tuple[list[str], list[tuple]]:
+    """The dataset's own SI rows, with run proof resolved from the equipment's own proof roles as a host would."""
     roles = [c for c in ds.history[0] if c not in {"equipment_id", "ts"} | DERIVED]
     by_equipment: dict[str, list[dict]] = {}
     for row in _one_row_per_time(ds.history):
         by_equipment.setdefault(row["equipment_id"], []).append(row)
     out = []
     for equipment, rows in by_equipment.items():
-        proof = _proof_role([{k: v for k, v in row.items() if k in declared} for row in rows])
+        proof = _proof_role(rows)
         for row in rows:
-            if any(_present(row[r]) for r in declared if r in row and r not in DERIVED):
-                values = [float(row[r]) if _present(row[r]) else None for r in roles]
-                out.append((equipment, _utc(row["ts"]), *values, row[proof] if proof and _present(row[proof]) else None))
+            values = [float(row[r]) if _present(row[r]) else None for r in roles]
+            out.append((equipment, _utc(row["ts"]), *values, row[proof] if proof and _present(row[proof]) else None))
     return ["equipment_id", "timestamp_utc", *roles, RUN_PROOF_COLUMN], out
 
 
@@ -204,13 +203,13 @@ def compare_paths(
     eligible = {(r["computation_id"], r["equipment_uri"]) for r in tables.validation_status if r["conforms"]}
     label = {r["equipment_uri"]: r["label"] for r in tables.equipment}
     catalog = load_catalog()
+    columns, rows = direct_history(ds)
     report: dict[str, Any] = {"rules": 0, "rows": 0, "faulted_rows": 0, "samples": len(samples), "differences": []}
     for rule in catalog["rules"]:
         rule_id = rule["id"]
         if only and rule_id not in only:
             continue
         sweep = catalog["sensor_sweep_roles"].get(rule_id)
-        columns, rows = direct_history(ds, rule)
         assessed = {label[uri] for comp, uri in eligible if comp == rule_id}
         _load(con, "history", columns, [r for r in rows if r[0] in assessed])
         if sweep:
@@ -229,15 +228,10 @@ def compare_paths(
         expected = _verdicts(con, rule_id, {})
         timed("rules_direct", start)
 
-        if sweep:
-            con.execute("TRUNCATE sensor_history")
-        else:
-            con.execute("TRUNCATE history")
+        con.execute("TRUNCATE history, sensor_history")  # the bindings path gets nothing from the direct one
         start = time.perf_counter()
         con.execute(history_insert_sql(rule_id, samples="historian_samples"))
         timed("load_from_bindings", start)
-        if sweep:
-            con.execute("UPDATE history h SET equipment_id = e.equipment_id FROM fdd.rdf_equipment e WHERE e.label = h.equipment_id")
         start = time.perf_counter()
         actual = _verdicts(con, rule_id, names)
         timed("rules_bindings", start)

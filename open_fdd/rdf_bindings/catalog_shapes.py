@@ -1,12 +1,14 @@
 """SHACL consumer shapes for all 92 fault rules, generated from the rule catalog (#2016).
 
-``fdd-catalog.json`` already says which equipment a rule applies to and which roles it needs, so the shapes are derived
-from it and never written by hand::
+The catalog says which equipment a rule applies to and which roles it needs, and the shipped SQL says what else it reads,
+so the shapes are derived and never written by hand::
 
     python -m open_fdd.rdf_bindings.catalog_shapes > shapes.ttl
 
 * Equipment rules get one shape on the equipment: a required role binds exactly one point, an optional role at most one.
-* Sensor rules (``SV-*``) get one shape on the point, so every sensor is assessed on its own.
+  Extra run-proof roles have no maximum: two pumps on one role leave that role unbound and the rule still runs.
+* Sensor rules (``SV-*``) get one shape on the point, so every sensor is assessed on its own. The run proof and setpoints
+  they read from the equipment are bound next to it.
 
 A conforming shape means the inputs are bound without guessing. The rule still decides at run time whether there was
 enough data and run proof to assess the equipment.
@@ -18,7 +20,7 @@ from typing import Any, Sequence
 
 from open_fdd.binding.model import load_catalog
 from open_fdd.rdf_bindings.ingest import ComputationPilot, PilotManifest
-from open_fdd.run_proof import RUN_PROOF_COLUMN
+from open_fdd.rdf_bindings.role_contract import rule_input_roles
 
 SHAPE_NS = "https://open-fdd.org/shapes/5.2#"
 SHAPE_PACK_VERSION = "5.2.0-catalog.1"
@@ -44,18 +46,11 @@ def equipment_tags(rule: dict[str, Any], kinds: dict[str, list[str]]) -> tuple[s
     return tuple(dict.fromkeys(tags)) or ("equip",)
 
 
-def input_roles(rule: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """``(required, optional)`` point roles. ``operating_status`` is derived from the proof roles, not a point."""
-    required = tuple(dict.fromkeys(rule["required_roles"]))
-    skip = {*required, RUN_PROOF_COLUMN}
-    return required, tuple(dict.fromkeys(role for role in rule["optional_roles"] if role not in skip))
-
-
-def _role_slot(role: str, minimum: int) -> str:
+def _role_slot(role: str, minimum: int, maximum: int | None = 1) -> str:
     return (
         f'    sh:property [ sh:name "{role}" ; sh:path [ sh:inversePath phIoT:equipRef ] ;\n'
         f'        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "{role}" ] ] ;\n'
-        f"        sh:qualifiedMinCount {minimum} ; sh:qualifiedMaxCount 1 ]"
+        f"        sh:qualifiedMinCount {minimum}" + (f" ; sh:qualifiedMaxCount {maximum} ]" if maximum else " ]")
     )
 
 
@@ -84,8 +79,9 @@ def catalog_shapes_ttl(catalog: dict[str, Any] | None = None) -> str:
             properties = ['    sh:property [ sh:name "role" ; sh:path local:ofddRole ; sh:minCount 1 ; sh:maxCount 1 ]']
         else:
             select = f"SELECT DISTINCT ?this WHERE {{ {applies.replace('?equip', '?this')} }}"
-            required, optional = input_roles(rule)
+            required, optional, proof = rule_input_roles(rule["id"])
             properties = [_role_slot(role, 1) for role in required] + [_role_slot(role, 0) for role in optional]
+            properties += [_role_slot(role, 0, None) for role in proof]
         blocks.append(_shape(rule, select, properties))
     return "\n".join(blocks)
 
@@ -104,6 +100,7 @@ def catalog_computations(catalog: dict[str, Any] | None = None) -> list[Computat
             sensor_roles=tuple(sweeps.get(rule["id"], ())),
             equipment_tags=equipment_tags(rule, catalog["equipment_kinds"]),
             any_sensor_role=True,
+            context_roles=sum(rule_input_roles(rule["id"]), ()) if rule["id"] in sweeps else (),
         )
         for rule in catalog["rules"]
     ]
