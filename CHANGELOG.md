@@ -3,7 +3,18 @@
 Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
-## 5.2.0 - Unreleased
+## 5.2.0 - 2026-12-23 (rules) / open-fdd 4.7.0 (PyPI)
+
+Core is vendor neutral: portable SQL rules you can run in your own database, with an optional RDF path to bind a building model.
+
+### Upgrade
+
+1. **SQL consumers:** take the new rules zip or `pack-postgres.json`. Tables, helpers, inputs, roles and tuning keys are the same as
+   5.1.3. Twenty rules have faster SQL with the same results, so their `rule_hash` changes. No fault-hour change is expected.
+2. **Python:** `open-fdd` 4.7.0. `open_fdd.parity.datafusion_sql.decorrelate_nested_weather_exists` and its SQL file are gone.
+3. **Normal Framework:** install the plugin from [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd/releases).
+   Core no longer attaches the app zips to its releases.
+4. **RDF bindings (pilot in 5.2.0 previews):** re-sync each site. Units on on/off and count points are now checked, and `model_hash` changes.
 
 ### Standalone SQL and optional RDF bindings ([#2119](https://github.com/bbartling/open-fdd/issues/2119), [#2016](https://github.com/bbartling/open-fdd/issues/2016))
 
@@ -43,8 +54,8 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ### PyPI package version
 
-- `open-fdd` is `4.7.0.dev0` on this line. 5.1.3 changed `open_fdd/` but kept `4.6.2`, which PyPI already serves with the
-  5.1.2 tree. `scripts/check_package_version.py` now fails a PR that changes the package under a released version.
+- `open-fdd` is 4.7.0. 5.1.3 changed `open_fdd/` but kept `4.6.2`, which PyPI already serves with the 5.1.2 tree.
+  `scripts/check_package_version.py` now fails a PR that changes the package under a released version.
 
 ### Continuous integration ([#2073](https://github.com/bbartling/open-fdd/issues/2073))
 

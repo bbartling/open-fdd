@@ -195,7 +195,7 @@ def default_stamp() -> str:
     from open_fdd.version import app_version, package_version
 
     app = app_version()
-    return f"open-fdd {package_version()}" + (f" · NF app {app}" if app else "")
+    return f"open-fdd {package_version()}" + (f" · rules {app}" if app else "")
 
 
 def _meta():

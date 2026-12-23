@@ -18,7 +18,7 @@ One notebook per fault rule (92) and per analytics query (22). The old family fi
 
 `python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3` (114 notebooks + `getting_started.ipynb`). Pilot-only: `--pilot`.
 
-Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.7.0.dev0**).
+Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.7.0**).
 
 ## Canonical inventory (114)
 

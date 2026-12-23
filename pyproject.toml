@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-fdd"
-version = "4.7.0.dev0"
-description = "Open-FDD Python tools: pandas reference FDD rules (SI), Normal Framework data access for AI agents, reports and ECM workbooks."
+version = "4.7.0"
+description = "Vendor-neutral HVAC fault detection: portable SQL rules with pandas twins (SI units), optional RDF/SHACL bindings, analytics and reports."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [

@@ -7,8 +7,10 @@ permalink: /
 
 # Open-FDD
 
-Open-FDD is a fault-detection and retro-commissioning app for the [Normal Framework](https://docs.normal.dev/) (NF). It reads NF's
-modeled equipment, points and history, runs SQL fault rules in SI units, and writes results as ordinary NF points.
+Open-FDD is open-source fault detection for HVAC: portable SQL fault rules and analytics in SI units, each with a pandas twin.
+It is vendor neutral. Bring your own database, map your points to roles, and run the SQL on PostgreSQL, TimescaleDB, DuckDB or
+DataFusion. Start with the [SQL-only quickstart](rules/sql-only-quickstart.html). To run it as an app with a UI, use the
+[Normal Framework](normal-framework.html) plugin.
 
 | Section | What is in it |
 |---|---|

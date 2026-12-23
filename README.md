@@ -11,10 +11,11 @@ pandas twin of every rule. CI checks that the two give the same results.
 </p>
 
 - **Rules:** air handlers, VAVs, plant, boilers, heat pumps, meters and sensors, in plain SQL. The same SQL runs on
-  DuckDB, PostgreSQL and TimescaleDB.
+  DuckDB, PostgreSQL, TimescaleDB and DataFusion.
 - **SI only:** the math is in SI units. Imperial data is converted before the rules run.
 - **No site-specific code:** inputs are bound by role (ASHRAE 223P names, Haystack tags).
-- **Building operators** run it as the [Open-FDD plugin for Normal Framework](https://github.com/normalframework/nf-open-fdd).
+- **Vendor neutral:** use the SQL in your own application or warehouse. No platform or permanent tables required. RDF is optional.
+- **Want a ready-made UI?** Run the [Open-FDD plugin for Normal Framework](https://github.com/normalframework/nf-open-fdd).
 
 ## Where to look
 
@@ -22,8 +23,11 @@ pandas twin of every rule. CI checks that the two give the same results.
 |---|---|
 | Rules | [SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html) · [pandas cookbook](https://bbartling.github.io/open-fdd/rules/pandas-cookbook.html) · [`sql/fdd/`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/README.md) |
 | SQL == pandas | [Parity notebooks](https://github.com/bbartling/open-fdd/tree/master/examples/notebooks) (committed per release; executed in CI) · [parity report](https://bbartling.github.io/open-fdd/rules/parity.html) · [how it is tested](https://github.com/bbartling/open-fdd/blob/master/docs/testing-parity.md) |
+| Your own database | [SQL-only quickstart](https://bbartling.github.io/open-fdd/rules/sql-only-quickstart.html): PostgreSQL or DuckDB, no platform needed |
+| Python package | [PyPI tools and examples](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) |
+| NF plugin | [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd) · [install guide](https://bbartling.github.io/open-fdd/install.html) |
 
-### Engineering notebook pilots (5.1.3)
+### Example notebooks
 
 | Computation | Kind | Notebook |
 |---|---|---|
@@ -33,8 +37,6 @@ pandas twin of every rule. CI checks that the two give the same results.
 | CHW-1 | Fault | [chilled-water no-load](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/central_plant/CHW-1.ipynb) |
 | economizer_metrics | Analytics | [free-cooling fit](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/economizer_performance/economizer_metrics.ipynb) |
 | zone_comfort | Analytics | [comfort band share](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/zone_comfort/zone_comfort.ipynb) |
-| Python package | [PyPI tools and examples](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) |
-| NF plugin | [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd) · [install guide](https://bbartling.github.io/open-fdd/install.html) |
 
 ## Quick start
 
