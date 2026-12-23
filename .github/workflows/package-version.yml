@@ -1,0 +1,27 @@
+# open_fdd/ may not change under a version that is already on PyPI (two different trees with one version number).
+name: Package version
+
+on:
+  pull_request:
+    branches: [master, "release/*"]
+    paths:
+      - "open_fdd/**"
+      - "pyproject.toml"
+      - "scripts/check_package_version.py"
+      - "tests/test_check_package_version.py"
+      - ".github/workflows/package-version.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-version:
+    name: package version matches its release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check_package_version.py --fetch
