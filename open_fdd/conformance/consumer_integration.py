@@ -185,7 +185,9 @@ def _case_05_mixed_utility_coverage() -> list[str]:
         {"billing_period": "2026-03", "electric_energy": 1100.0},
     ]
     fh, st = util_monthly_twin(history, utility, pct_err=50.0)
-    bas = _bas_kwh_series(history, _max_gap_s())
+    bas, bas_status = _bas_kwh_series(history, _max_gap_s())
+    if bas_status:
+        return [f"valid meter samples reported as {bas_status}"]
     if not bas.empty:
         bas = bas.copy()
         bas["billing_period"] = bas["ts"].dt.strftime("%Y-%m")
