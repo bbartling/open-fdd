@@ -28,6 +28,10 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 - **Unused SQL fragment removed.** `textbook_trim1_fan_tail` lost its only user in 5.1.3. Rendered rule SQL is
   byte-identical, and a test keeps new unused fragments out.
 
+- **Sensor rules scale on PostgreSQL.** SV-FLATLINE, SV-RANGE, SV-SPIKE and SV-RATE compared every sample with every other
+  one of the same equipment, because the planner expected almost no rows from one filter. An equivalent filter
+  (`stream_kind <> 0`) fixes the estimate. Results are the same and time now grows with the data, not its square. These four
+  are the only rules whose SQL text differs from 5.1.3.
 - **Root cause ([#2032](https://github.com/bbartling/open-fdd/issues/2032)).** When an upstream fault started before the fault
   on nearer equipment it feeds, the upstream one now leads the chain (a pump that failed before the AHU, for every zone below).
   Later, simultaneous, inferred or likely-false faults earn no such credit, and every fault stays in the list.

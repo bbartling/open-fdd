@@ -60,7 +60,7 @@ proof_asof AS (
     CASE WHEN proof_epoch IS NOT NULL AND proof_epoch > epoch_seconds - {{MAX_GAP_HOURS}} * 3600.0
       THEN proof_energized ELSE NULL END AS energized
   FROM proof_carried
-  WHERE stream_kind = 1
+  WHERE stream_kind <> 0  -- same as = 1 here, but PostgreSQL then expects many rows and hash-joins them
 ),
 -- The sweep mask is computed once per (role, unit) pair: the per-row helper was the sweep's main cost. The
 -- MAX(CASE ...) / GROUP BY (portable, no BOOL_OR) keeps the planner from pushing the helper back down to every sensor_history row.
