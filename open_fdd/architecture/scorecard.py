@@ -88,7 +88,16 @@ def evaluate_scorecard() -> ScorecardReport:
         and len(rdf_tables) <= budgets["optional_rdf_projection_permanent_tables_max"]
         and len(core_tables) + len(rdf_tables) <= budgets["full_reference_permanent_tables_max"]
     )
-    _criterion_ok(report, 1, c1, "permanent DDL inventory or budget cap failed")
+    extensions = {name.lower(): entry["ddl"] for name, entry in manifest["optional_extensions"].items()}
+    report.inventory["optional_extension_tables"] = sorted(extensions)
+    shipped = {
+        table
+        for path in sorted((ROOT / "open_fdd").rglob("*.sql"))
+        for table in permanent_tables_in_sql(path)
+        if table.startswith("fdd.")
+    }
+    unlisted = sorted(shipped - set(core_tables) - set(rdf_tables) - set(extensions))
+    _criterion_ok(report, 1, c1 and not unlisted, f"permanent DDL inventory or budget cap failed; not in the manifest: {unlisted}")
 
     # Criterion 2: no per-rule DDL
     rule_ddl = count_create_table_in_tree(ROOT / "sql/fdd/postgres/rules", "*.sql")

@@ -97,12 +97,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.12"
           cache: pip
       - name: Known vulnerabilities in the installed extras
         # Accepted, with the reason. Remove the entry when a fixed release exists.
-        # GHSA-rr9w-vmjp-9cg9: Pillow (through matplotlib) crashes in ImageMath division on a crafted TIFF. No fixed
-        #   release yet; open_fdd never imports Pillow or opens images.
+        # GHSA-rr9w-vmjp-9cg9: Pillow crashes in ImageMath division on a crafted TIFF; no fixed release yet. Pillow comes
+        #   with matplotlib and also reads the pictures a user puts in a report (open_fdd/reporting), but nothing here or
+        #   in those libraries calls ImageMath.
         run: |
-          python -m pip install -e ".[notebook,datafusion,postgres,reporting,ontology-align]" pip-audit
+          python -m pip install -e ".[ecm-web,reporting,analytics,nf,rdf,notebook,datafusion,postgres,anomaly,ml,ml-copod,ontology-align]" pip-audit
           pip-audit --skip-editable --ignore-vuln GHSA-rr9w-vmjp-9cg9

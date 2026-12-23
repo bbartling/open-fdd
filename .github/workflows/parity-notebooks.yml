@@ -55,3 +55,11 @@ jobs:
           python scripts/gen_parity_notebooks.py --out "$RUNNER_TEMP/family-notebooks" --jobs 3
           python scripts/gen_engineering_notebooks.py --catalog-only --out examples/notebooks
           python -m pytest -q tests/test_engineering_notebooks.py
+
+      - name: Execute all 114 engineering notebooks
+        run: python scripts/gen_engineering_notebooks.py --all --out "$RUNNER_TEMP/engineering-notebooks" --jobs 3
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engineering-notebooks
+          path: ${{ runner.temp }}/engineering-notebooks

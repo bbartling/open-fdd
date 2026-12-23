@@ -20,6 +20,7 @@ CI enforces a **database complexity budget** for Open-FDD 5.2.0: one portable SQ
 |---|---|---|
 | Reference core | 4 | `sql/fdd/schema/core.sql` |
 | RDF projection (Gate 0) | 6 | `open_fdd/rdf_bindings/contract/rdf_tables_portable.sql` |
+| Optional extension, outside the ten | 1 | `open_fdd/rca/contract/rca_fault_link.ddl.sql`, only for a host that stores root-cause links |
 
 Current permanent relations: four `fdd.*` core tables plus six optional Gate 0 tables (`fdd.rdf_*` and `fdd.binding_subject_map`). Wheel and NF mirrors copy the same portable DDL bytes. New computations or shapes must not add permanent DDL. Scratch tables (`input_contract.json`), Shifty `_shifty_result_*` intermediates, and host views (`fdd.input_sample`) are inventoried separately.
 

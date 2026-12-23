@@ -931,3 +931,12 @@ def test_fcu_aggregate_only_plot_labels_sql_lane():
         assert fig.sql_lane(res, equip) is None
         pl = fig.pandas_lane(res, equip)
         assert pl is not None and float(pl.sum()) > 0
+
+
+def test_removing_issue_numbers_leaves_whole_sentences():
+    from open_fdd.notebook.source_blocks import sanitize_shown_source
+
+    assert sanitize_shown_source("per sample (#1916; the SQL twin)") == "per sample (the SQL twin)"
+    for rel in _engineering_notebook_paths():
+        text = "\n".join(cell.source for cell in nbformat.read(EXAMPLES / rel, as_version=4).cells)
+        assert "(; " not in text and "(, " not in text, rel

@@ -558,7 +558,7 @@ def economizer_interpretation_markdown(res) -> str:
     eq = top["equipment_id"]
     hrs = float(top["fan_on_hours"])
     med = top.get("median_mat_resid_f")
-    med_s = f"{float(med):.2f} °F mixing residual (median)" if pd_notna(med) else "mixing residual not computed (no damper feedback)"
+    med_s = f"{float(med):.2f} °C mixing residual (median)" if pd_notna(med) else "mixing residual not computed (no damper feedback)"
     return (
         f"**Interpretation.** On inject data, **{eq}** accumulates **{hrs:.1f} h** supply-fan-on time; "
         f"{med_s}. SQL, pandas, and DataFusion should agree on `fan_on_hours` and residual aggregates (verdict table). "

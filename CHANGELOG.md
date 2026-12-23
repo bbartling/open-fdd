@@ -13,25 +13,29 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   DuckDB-only statements before and could not run on PostgreSQL.
 - **From bindings to rule inputs.** `open_fdd.rdf_bindings.history_sql` renders the SQL that joins the bindings to your
   historian. It applies the stored unit conversion, which nothing did before: a degF point was marked eligible and reached
-  the rule unconverted. Run proof comes only from a bound point and is never assumed.
-- **SHACL shapes for all 92 fault rules**, generated from the rule catalog (`open_fdd.rdf_bindings.catalog_shapes`), so there
+  the rule unconverted. Run proof comes only from a bound point and is never assumed. Sensor rules also get the run proof and
+  setpoints they read, and with a window SV-STALE reports a bound sensor that sent nothing.
+- **SHACL shapes for all 92 fault rules**, generated from the rule catalog and the shipped SQL (`open_fdd.rdf_bindings.catalog_shapes`), so there
   is no second list of rule inputs to maintain. CI runs every rule through RDF, SHACL and the shared tables on PostgreSQL with
   mixed units and compares every result with the same data loaded directly. Not covered yet: weather points shared by a site,
   run proof taken from the equipment that feeds a box (both stay unassessed), and shapes for the 22 analytics.
 - **One notebook per computation.** The nine large family notebooks (13 MB) are now short pages that link to the 114
   individual ones ([#2136](https://github.com/bbartling/open-fdd/issues/2136)). CI still builds and executes the family versions.
 - **Unit coverage.** Every SI unit in the input contract converts from the common QUDT units (airflow, power, energy, current
-  and humidity were always `UNIT_MISSING_OR_INVALID` before), using the factors in `unit_factors.json`.
+  and humidity were always `UNIT_MISSING_OR_INVALID` before), using the factors in `unit_factors.json`. On/off and count
+  points reject a physical or unknown unit; before, any unit passed.
 - **Model defects are reported.** A required point with no historian series was `ELIGIBLE`; it is now `NOT_ASSESSED`. A
   missing sensor left no row; it now has one. Two sensors claiming one series broke the site sync; they are now
   `AMBIGUOUS_EXTERNAL_REF`. `model_hash` now covers the model that was ingested, so an edited model changes it.
 - **Unused SQL fragment removed.** `textbook_trim1_fan_tail` lost its only user in 5.1.3. Rendered rule SQL is
   byte-identical, and a test keeps new unused fragments out.
 
-- **Sensor rules scale on PostgreSQL.** SV-FLATLINE, SV-RANGE, SV-SPIKE and SV-RATE compared every sample with every other
-  one of the same equipment, because the planner expected almost no rows from one filter. An equivalent filter
-  (`stream_kind <> 0`) fixes the estimate. Results are the same and time now grows with the data, not its square. These four
-  are the only rules whose SQL text differs from 5.1.3.
+- **Slow checks fixed; results unchanged.** Twenty rules have new SQL text since 5.1.3, with identical results.
+  - Sixteen rules decide whether weather can stand in for a missing outdoor sensor. They tested every weather row against
+    every history row; they now read both once in time order. On DuckDB a week of data for four units took about two minutes
+    and now takes about one second. DataFusion runs the new form without a rewrite.
+  - SV-FLATLINE, SV-RANGE, SV-SPIKE and SV-RATE gave PostgreSQL a row estimate near zero, so it compared every sample with
+    every other one. An equivalent filter (`stream_kind <> 0`) fixes the estimate.
 - **Root cause ([#2032](https://github.com/bbartling/open-fdd/issues/2032)).** When an upstream fault started before the fault
   on nearer equipment it feeds, the upstream one now leads the chain (a pump that failed before the AHU, for every zone below).
   Later, simultaneous, inferred or likely-false faults earn no such credit, and every fault stays in the list.

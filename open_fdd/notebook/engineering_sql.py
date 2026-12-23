@@ -198,7 +198,7 @@ def reader_economizer_metrics_sql() -> str:
     sep = f"ABS(oat - return_air_temperature) >= {dt!r}"
     return (
         "-- Prepared relation `timed` (SI °C), same scored math as sql/analytics/economizer_metrics.sql.\n"
-        "-- Residuals are °C; pandas labels them `*_f` because temperature deltas scale to °F (×1.8), not points.\n"
+        "-- Residuals are °C. The pandas columns keep their old `*_f` names.\n"
         "WITH scored AS (\n"
         "  SELECT equipment_id, fan_on,\n"
         f"    CASE WHEN fan_on = 1 AND dt_ms > 0 AND dt_ms <= {gap_ms} THEN dt_ms ELSE 0 END AS on_ms,\n"

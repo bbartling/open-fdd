@@ -64,6 +64,8 @@ jobs:
         with:
           node-version: "22"
       - run: cd nf-app && npm ci
+      # until nf-app/ leaves core: the unit tests of the code this job runs, and of the SQL text it shares with Python
+      - run: node --test nf-app/tests/engines.test.mjs nf-app/tests/duckdb-engine.test.mjs nf-app/tests/role-limits.test.mjs nf-app/timescale/test/raw-timestamp-load.test.mjs
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"

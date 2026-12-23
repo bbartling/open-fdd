@@ -784,3 +784,17 @@ def test_education_notebook_matches_generator_sources():
     generated = mod.build_notebook()
     committed = nbformat.read(ROOT / "examples/notebooks/rdf_to_fault_detection.ipynb", as_version=4)
     assert [c.source for c in generated.cells] == [c.source for c in committed.cells]
+
+
+def test_every_shipped_permanent_table_is_listed(monkeypatch):
+    """The optional root-cause table was shipped without being in the inventory."""
+    from open_fdd.architecture import scorecard
+
+    report = scorecard.evaluate_scorecard()
+    assert report.criteria[1]
+    assert report.inventory["optional_extension_tables"] == ["fdd.rca_fault_link"]
+    manifest = scorecard.load_manifest()
+    monkeypatch.setattr(scorecard, "load_manifest", lambda: {**manifest, "optional_extensions": {}})
+    report = scorecard.evaluate_scorecard()
+    assert not report.criteria[1]
+    assert any("fdd.rca_fault_link" in problem for problem in report.problems)

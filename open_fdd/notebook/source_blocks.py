@@ -14,6 +14,7 @@ from open_fdd.notebook.render import _strip_authored_boilerplate
 
 _INCLUDE = re.compile(r"\{\{>\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _ISSUE_REF = re.compile(r"\(#\d+\)")
+_ISSUE_LEAD = re.compile(r"\(#\d+[;,:]\s*")
 _HASH_ISSUE = re.compile(r"(?<!\w)#(\d{3,})\b")
 _SYNTH_LINE = re.compile(r"^\s*--.*Synth-\d+", re.M)
 _TEST_NOTE = re.compile(r"^\s*#.*\bSynth-\d+.*$", re.M)
@@ -30,6 +31,7 @@ def sanitize_shown_source(text: str) -> str:
     if not text:
         return text
     out = _ISSUE_REF.sub("", text)
+    out = _ISSUE_LEAD.sub("(", out)
     out = _HASH_ISSUE.sub("", out)
     out = _ISSUE_COMMA.sub("(", out)
     out = _ISSUE_ARCHIVED.sub("archived", out)

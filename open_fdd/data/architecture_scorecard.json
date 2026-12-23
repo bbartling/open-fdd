@@ -31,6 +31,12 @@
     "fdd.rdf_topology_edges",
     "fdd.rdf_validation_status"
   ],
+  "optional_extensions": {
+    "fdd.rca_fault_link": {
+      "ddl": "open_fdd/rca/contract/rca_fault_link.ddl.sql",
+      "why": "Root-cause links next to fdd.rule_result. Created only by a host that stores them; no rule, analytic or binding needs it, so it is outside the ten-table reference."
+    }
+  },
   "transient_inventories": {
     "scratch_relations": {
       "source": "sql/fdd/input_contract.json",

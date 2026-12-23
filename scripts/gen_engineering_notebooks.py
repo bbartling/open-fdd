@@ -194,6 +194,29 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
     return new_notebook(cells=cells, metadata=_meta())
 
 
+IRREGULAR_SAMPLING_NOTE = """## Why sample times matter
+
+Building data is rarely on an even grid. Many points report only when the value changes, and gaps happen. Every rule
+therefore counts **time**, not samples: a reading holds until the next one, and a gap longer than one hour counts for
+nothing.
+
+Below, a fault flag has five samples. Counting samples as if they were five minutes apart gives the wrong duration. So does
+assuming the fault lasted through the long gap."""
+IRREGULAR_SAMPLING_CODE = """import pandas as pd
+
+times = pd.to_datetime(['10:00', '10:05', '10:20', '12:00', '12:05'], format='%H:%M')
+fault = pd.Series([1, 1, 1, 1, 0], index=times)
+
+minutes_to_next = fault.index.to_series().diff().shift(-1).dt.total_seconds() / 60
+held = minutes_to_next.where(minutes_to_next <= 60, 0)  # a gap over one hour is unknown, not faulted
+
+pd.Series({
+    'samples x 5 min': fault.sum() * 5,
+    'through the gap': (fault * minutes_to_next).sum(),
+    'held time (what the rules use)': (fault * held).sum(),
+}, name='fault minutes')"""
+
+
 def getting_started_notebook() -> nbformat.NotebookNode:
     from open_fdd.notebook import engineering_inventory as ei
 
@@ -211,6 +234,8 @@ def getting_started_notebook() -> nbformat.NotebookNode:
         ),
         new_markdown_cell("## Quick setup\n\n" + install_note()),
         new_code_cell(install_cell() + "\nfrom open_fdd import notebook as nb\nprint('ready:', len(nb.rule_ids()), 'fault rules,', len(nb.analytics_names()), 'analytics')"),
+        new_markdown_cell(IRREGULAR_SAMPLING_NOTE),
+        new_code_cell(IRREGULAR_SAMPLING_CODE),
     ]
     return new_notebook(cells=cells, metadata=_meta())
 
