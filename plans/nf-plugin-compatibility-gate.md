@@ -1,6 +1,10 @@
 # NF plugin compatibility gate (#2073 / #2119)
 
-Non-destructive pilot for **5.2.0**. Core **must not** delete NF application runtime code (`nf-app/`, hooks, Timescale install SQL, `shared/`, deploy tooling, or related CI) until this gate closes with evidence on **both** [#2073](https://github.com/bbartling/open-fdd/issues/2073) and [#2119](https://github.com/bbartling/open-fdd/issues/2119).
+Non-destructive pilot for **5.2.0**. Core **must not** delete NF application runtime code (`nf-app/`, hooks, Timescale install SQL, `shared/`, or deploy tooling) until this gate closes with evidence on **both** [#2073](https://github.com/bbartling/open-fdd/issues/2073) and [#2119](https://github.com/bbartling/open-fdd/issues/2119).
+
+## CI (moved)
+
+The owner moved the plugin-only workflows out of core on 2026-12-23: `nf-app-ci.yml`, `nf-app-release.yml`, `caddy-routes.yml` and the ZAP job. The plugin repo already runs all four, at core pin 5.1.3. `core-checks.yml` keeps what core needs: generated artifacts and TimescaleDB parity.
 
 ## Blocking rule
 

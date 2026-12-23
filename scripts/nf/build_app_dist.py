@@ -13,7 +13,7 @@ root is not an app. This script turns a manifest into the tree NF expects, from 
     python scripts/nf/build_app_dist.py --check                                    # build both in a temp dir and verify (CI, pytest)
 
 Publish a tree as the root of its own git repository (or a branch of a mirror) for method A, or hand the zip to IT.
-CI attaches the zips to each GitHub release (.github/workflows/nf-app-release.yml).
+The plugin repository (normalframework/nf-open-fdd) attaches the zips to its GitHub releases.
 """
 from __future__ import annotations
 

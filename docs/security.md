@@ -32,5 +32,5 @@ export escapes cells that spreadsheets may interpret as formulas.
 Use GitHub's private vulnerability reporting, not a public issue. See
 [SECURITY.md](https://github.com/bbartling/open-fdd/blob/master/SECURITY.md).
 
-CI runs dependency audit, secret scanning, and an OWASP ZAP baseline against the local mock NF server. See
+CI runs Python and npm dependency audits and secret scanning. The OWASP ZAP baseline of the Normal Framework UI runs in the plugin repository. See
 the repository workflow at .github/workflows/security.yml.

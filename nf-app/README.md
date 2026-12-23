@@ -32,7 +32,7 @@ What it uses from NF and why: [NF_FEATURES.md](../docs/migration/nf-plugin/NF_FE
 | `rules/` | `pack-postgres.json` (built from `sql/fdd`), role overrides, NF class list | build scripts |
 | `rcx-parity.json` | Where every chart of the old central UI lives now (CI-enforced) | `tests/parity.test.mjs` |
 | `dev/mock-nf.mjs` | Mock NF + synthetic two-site building for local development | developers |
-| `tests/` | `node --test nf-app/tests/*.test.mjs` | CI (`nf-app-ci.yml`) |
+| `tests/` | `node --test nf-app/tests/*.test.mjs` | CI of `normalframework/nf-open-fdd` |
 
 ## Shared code
 

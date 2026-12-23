@@ -248,10 +248,10 @@ Before the release PR to `master`, freeze that head, dispatch `.github/workflows
 status checks `Gitleaks`, `npm audit (nf-app)`, `pandas == SQL parity / pandas oracle vs SQL pack` and
 `pandas == SQL parity / pandas == SQL == SPARQL-client`, and lists no bypass actors. `release/*` is not in that ruleset.
 
-The owner pushes the app tag `vX.Y.Z`. That tag runs `.github/workflows/nf-app-release.yml`, which builds the NF
-install zips with `scripts/nf/build_app_dist.py` and writes the release notes from the CHANGELOG section for that
-version plus the zip checksums (`scripts/release_notes.py`; the tag fails without a section). Open that section with the
-upgrade steps and any fault-hour change. PyPI publishes only from an `open-fdd-vX.Y.Z` tag
+The owner pushes the tag `vX.Y.Z`. That tag runs `.github/workflows/rules-bundle.yml`, which attaches the rules zip and
+writes the release notes from the CHANGELOG section for that version plus the zip checksum (`scripts/release_notes.py`;
+the tag fails without a section). Open that section with the upgrade steps and any fault-hour change. The NF install zips
+are released from [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd/releases). PyPI publishes only from an `open-fdd-vX.Y.Z` tag
 (`.github/workflows/publish-open-fdd.yml`). The Python package version in `pyproject.toml` is its own line.
 
 ## Access model (SSH is optional)
@@ -265,4 +265,5 @@ hand-off for the site's IT (the release zip from `scripts/nf/build_app_dist.py`,
 
 ## Security and reporting
 
-See [SECURITY.md](SECURITY.md). CI runs ZAP against the mock NF, `npm audit` and gitleaks.
+See [SECURITY.md](SECURITY.md). CI runs `pip-audit`, `npm audit` and gitleaks. The ZAP scan of the UI runs in the
+plugin repo.

@@ -42,6 +42,14 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 - `open-fdd` is `4.7.0.dev0` on this line. 5.1.3 changed `open_fdd/` but kept `4.6.2`, which PyPI already serves with the
   5.1.2 tree. `scripts/check_package_version.py` now fails a PR that changes the package under a released version.
 
+### Continuous integration ([#2073](https://github.com/bbartling/open-fdd/issues/2073))
+
+- **Normal Framework plugin checks moved out of core.** The plugin's UI, hook, install-zip, front-door and ZAP checks run in
+  [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd), which also releases the install zips. Core
+  keeps `core-checks.yml`: generated artifacts, and pandas == SQL on TimescaleDB.
+- **`pip-audit`** now checks the Python packages for known vulnerabilities on every PR.
+- The rules zip release writes the release notes.
+
 ### Architecture (#2073 pilot)
 
 - **Minimal-core boundary (non-destructive).** `plans/minimal-core-boundary.json` and
