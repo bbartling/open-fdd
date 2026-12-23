@@ -202,7 +202,10 @@ def check(boundary: dict, contract: dict) -> list[str]:
         host = boundary.get("nf_host_transitional") or {}
         problems.extend(_missing(host.get("required_directories") or [], kind="nf_host directory"))
         problems.extend(_missing(host.get("required_files") or [], kind="nf_host file"))
-        problems.extend(_missing(host.get("required_workflows") or [], kind="nf_host workflow"))
+
+    for rel in (boundary.get("nf_host_transitional") or {}).get("workflows_moved_to_plugin") or []:
+        if (ROOT / rel).exists():
+            problems.append(f"{rel} belongs to normalframework/nf-open-fdd, not core")
 
     contract_path = (boundary.get("nf_host_transitional") or {}).get("removal_gate_contract_path")
     if contract_path and not (ROOT / contract_path).is_file():

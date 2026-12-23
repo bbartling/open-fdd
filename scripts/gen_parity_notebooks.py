@@ -62,49 +62,23 @@ def install_cell() -> str:
 # ----------------------------------------------------------------------------------------------------------------------
 # families: rule id -> notebook. EXACT wins over PREFIX; a rule that matches neither stops the generator.
 # ----------------------------------------------------------------------------------------------------------------------
-FAMILIES = {   # slug: (title, one-line description for the index)
-    "sensor-validation": ("Sensor validation", "Range, flatline, spike, rate, stale data, copied and clipped signals, mixing envelope, missing zone sensor."),
-    "ahu-air-side": ("AHU air side", "ASHRAE Guideline 36 fault conditions FC1 to FC15, supply air, duct static, coils, valves, filters and reset advisories."),
-    "ahu-economizer": ("AHU economizer and outdoor air", "Economizer, outdoor-air fraction, damper leakage and mechanical cooling in cool weather."),
-    "vav": ("VAV terminal units", "Zone comfort, night setback, reheat, damper, airflow and parent-AHU checks of VAV boxes."),
-    "fcu": ("Fan coil units", "Coil delivery, passing valves, damper feedback, CO2 ventilation, deadband and mode cycling of fan coils."),
-    "central-plant": ("Central plant", "Chilled water, condenser water and cooling tower, hot water and trim-and-respond advisories, heat pump."),
-    "operation": ("Schedules, cycling and hunting", "Unoccupied and always-on runtime, short cycling, control-output hunting."),
-    "weather-utility-metrics": ("Weather, utility and summary metrics", "Outdoor temperature checks, BAS vs utility energy, and the zone and fan summary metrics."),
-}
-EXACT = {
-    "FCU-SENSOR-NULL": "sensor-validation",
-    "CMD-1": "ahu-air-side", "COIL-PERF": "ahu-air-side", "FILTER-LOAD": "ahu-air-side", "VLV-1": "ahu-air-side", "RESET-1": "ahu-air-side", "TRIM-1": "ahu-air-side",
-    "OA-1": "ahu-economizer", "DMP-1": "ahu-economizer", "MECH-OAT-1": "ahu-economizer",
-    "TRIM-3": "central-plant", "TRIM-4": "central-plant", "HP-1": "central-plant",
-    "SHORT-CYCLE": "operation", "PID-HUNT-1": "operation",
-    "WX-1": "weather-utility-metrics", "OAT-METEO": "weather-utility-metrics",
-    "AVG-ZONE-TEMP": "weather-utility-metrics", "FAN-RUNTIME-HOURS": "weather-utility-metrics", "FAULT-ELAPSED-HOURS": "weather-utility-metrics",
-    "ZONE-COMFORT-PCT": "weather-utility-metrics",
-}
-PREFIX = [   # (regex on the rule id, family); the first match wins
-    (r"SV-", "sensor-validation"), (r"XS-", "sensor-validation"),
-    (r"FCU-", "fcu"), (r"FC\d", "ahu-air-side"), (r"AHU-", "ahu-air-side"),
-    (r"ECON-", "ahu-economizer"), (r"VAV-", "vav"), (r"ZONE-(CO2|RH|TEMP)", "vav"),
-    (r"CHW-", "central-plant"), (r"CW-", "central-plant"), (r"HW-", "central-plant"),
-    (r"SCHED-", "operation"), (r"UTIL-", "weather-utility-metrics"),
-]
+from open_fdd.notebook.families import EXACT, FAMILIES, PREFIX, family_of  # noqa: E402
 
 
-def family_of(rid: str) -> str:
-    if rid in EXACT:
-        return EXACT[rid]
-    for pat, fam in PREFIX:
-        if re.match(pat, rid):
-            return fam
-    raise SystemExit(f"rule {rid!r} is in no notebook family: add it to EXACT or PREFIX in scripts/gen_parity_notebooks.py "
-                     "and describe it in open_fdd/notebook/rule_math_*.py")
+def _family_of_or_exit(rid: str) -> str:
+    try:
+        return family_of(rid)
+    except KeyError:
+        raise SystemExit(
+            f"rule {rid!r} is in no notebook family: add it to EXACT or PREFIX in open_fdd/notebook/families.py "
+            "and describe it in open_fdd/notebook/rule_math_*.py"
+        ) from None
 
 
 def family_rules(pack_ids) -> dict[str, list[str]]:
     fam: dict[str, list[str]] = {slug: [] for slug in FAMILIES}
     for rid in sorted(pack_ids):
-        fam[family_of(rid)].append(rid)
+        fam[_family_of_or_exit(rid)].append(rid)
     assert sorted(r for v in fam.values() for r in v) == sorted(pack_ids), "every pack rule must be in exactly one family"
     empty = [s for s, v in fam.items() if not v]
     if empty:
@@ -221,7 +195,7 @@ def default_stamp() -> str:
     from open_fdd.version import app_version, package_version
 
     app = app_version()
-    return f"open-fdd {package_version()}" + (f" · NF app {app}" if app else "")
+    return f"open-fdd {package_version()}" + (f" · rules {app}" if app else "")
 
 
 def _meta():

@@ -21,7 +21,7 @@ Canonical **shared database schema** for RDF-derived bindings on the `release/5.
 from open_fdd.rdf_bindings.ingest import apply_portable_ddl, load_gate0_schema, PORTABLE_DDL, GATE0_SCHEMA
 from open_fdd.rdf_bindings.sync import apply_portable_ddl_migrate
 
-# Idempotent on an existing connection:
+# Idempotent on an existing DuckDB or psycopg connection:
 apply_portable_ddl_migrate(con)
 
 # Or run the SQL file directly:
@@ -95,6 +95,18 @@ LEFT JOIN fdd.binding_subject_map m
   ON m.site_id = b.site_id AND m.external_ref_id = b.external_ref_id
 WHERE b.site_id = ? AND b.equipment_uri = ?
 ```
+
+**Bindings to rule inputs:** do not hand-write this join. `open_fdd.rdf_bindings.history_sql` renders one plain `INSERT` that
+fills `history` (or `sensor_history` for one-row-per-sensor rules) and runs unchanged on PostgreSQL and DuckDB:
+
+```bash
+python -m open_fdd.rdf_bindings.history_sql FC3 --samples my_schema.samples
+```
+
+You supply `my_schema.samples(site_id, external_ref_id, timestamp_utc, value)` in native units, usually a view over your
+historian. The rendered SQL uses only conforming bindings, applies `si_scale` / `si_offset` exactly once, keys rows by the
+site-unique `equipment_id`, and leaves `operating_status` NULL when no run proof is bound, so the rule reports
+`no_run_proof` instead of a healthy zero. Once rendered, no Python or graph library is needed to run it.
 
 **Topology traversal (Brick `feeds` bridge):**
 

@@ -56,7 +56,7 @@
    "nf-app/timescale/install.sql",
    "nf-app/timescale/adapter_nf.sql"
   ],
-  "required_workflows": [
+  "workflows_moved_to_plugin": [
    ".github/workflows/nf-app-ci.yml",
    ".github/workflows/nf-app-release.yml",
    ".github/workflows/caddy-routes.yml"

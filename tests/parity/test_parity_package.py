@@ -174,7 +174,7 @@ def test_policy_zero_compared_fails():
     assert v.compared == 0 and not v.ok
     v = compare({"R": [{"equipment_id": "E", "fault_hours": None}]},
                 {"R": {"E": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"}}}, Policy())
-    assert v.compared == 0 and not v.ok
+    assert v.compared == 1 and v.matched == 1 and v.ok
     # pandas assessed E but SQL has NULL hours: no longer a silent skip (#1890)
     v = compare({"R": [{"equipment_id": "E", "fault_hours": None}]}, _ref(1.0), Policy())
     assert not v.ok and v.proof_mismatches == ["R/E: pandas FAULT, SQL fault_hours NULL"]
@@ -192,6 +192,9 @@ def test_policy_short_comparison_fails_unless_relaxed():
     ref = {**_ref(1.0), "S": {"E": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"}}}
     assert not compare(_sql(1.0), ref, Policy()).ok
     assert compare(_sql(1.0), ref, Policy(require_all_twins=False)).ok
+    null_row = {"R": [{"equipment_id": "E", "fault_hours": 1.0}],
+                "S": [{"equipment_id": "E", "fault_hours": None}]}
+    assert compare(null_row, ref, Policy()).ok
 
 
 def test_policy_sql_dropped_equipment_is_a_proof_mismatch():
@@ -209,6 +212,88 @@ def test_policy_sql_dropped_equipment_is_a_proof_mismatch():
     assert not v.ok and v.proof_mismatches == ["SV-RANGE/E2: pandas PASS, SQL returned no row"]
 
 
+def test_policy_sql_zero_vs_pandas_unassessed_is_a_proof_mismatch():
+    v = compare(_sql(0.0), {"R": {"E": {"pandas": None, "status": "NOT_ASSESSED_EMPTY"}}}, Policy())
+    assert not v.ok and v.proof_mismatches == ["R/E: pandas NOT_ASSESSED_EMPTY, SQL assessed"]
+
+
+def test_policy_skipped_zero_without_coverage_is_not_sql_assessed():
+    """SCHED-MOTOR-OFFHRS skip encoding: SQL NULL hours + zero coverage agrees with pandas skip; false 0.0 does not."""
+    rule = "SCHED-MOTOR-OFFHRS"
+    ref = {rule: {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}}
+    sql_null = {rule: [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
+    v = compare(sql_null, ref, Policy())
+    assert v.ok and not v.proof_mismatches
+    false_zero = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]}
+    v0 = compare(false_zero, ref, Policy())
+    assert not v0.ok
+    assert v0.proof_mismatches == [f"{rule}/E: pandas SKIPPED_MISSING_ROLES, SQL fault_hours 0.0"]
+    measured = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 3.0}]}
+    ref_pass = {rule: {"E": {"pandas": 0.0, "status": "PASS"}}}
+    assert compare(measured, ref_pass, Policy()).ok
+    covered_skip = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0}]}
+    v_skip = compare(covered_skip, ref, Policy())
+    assert not v_skip.ok and v_skip.proof_mismatches == [
+        f"{rule}/E: pandas SKIPPED_MISSING_ROLES, SQL fault_hours 0.0"]
+
+
+def test_chw_noload_strict_skipped_missing_roles_unchanged():
+    """Control: SCHED-MOTOR-only guard leaves CHW-NOLOAD-1 strict compare behavior unchanged."""
+    rule = "CHW-NOLOAD-1"
+    ref = {rule: {"E": {"pandas": None, "status": "SKIPPED_MISSING_ROLES"}}}
+    sql_null = {rule: [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
+    assert compare(sql_null, ref, Policy()).ok
+    false_zero = {rule: [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 0.0}]}
+    assert compare(false_zero, ref, Policy()).ok and not compare(false_zero, ref, Policy()).proof_mismatches
+
+
+def test_policy_sql_null_zero_coverage_vs_pandas_pass_is_proof_mismatch():
+    """#2124: SQL NULL + zero coverage vs pandas PASS 0 h is not parity (SCHED-MOTOR zero-coverage bug)."""
+    sql = {"SCHED-MOTOR-OFFHRS": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 0.0}]}
+    ref = {"SCHED-MOTOR-OFFHRS": {"E": {"pandas": 0.0, "status": "PASS"}}}
+    v = compare(sql, ref, Policy())
+    assert not v.ok
+    assert v.proof_mismatches == ["SCHED-MOTOR-OFFHRS/E: SQL skipped, pandas assessed"]
+
+
+def test_policy_skipped_equipment_off_zero_hours_is_not_sql_assessed():
+    sql = {"R": [{"equipment_id": "E", "fault_hours": 0.0, "covered_hours": 5.0, "active_hours": 0.0}]}
+    ref = {"R": {"E": {"pandas": None, "status": "SKIPPED_EQUIPMENT_OFF"}}}
+    v = compare(sql, ref, Policy())
+    assert not v.ok and v.proof_mismatches
+    sql_active = {"R": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 5.0, "active_hours": 3.0}]}
+    v2 = compare(sql_active, ref, Policy())
+    assert not v2.ok and any("active_hours" in m for m in v2.proof_mismatches)
+    sql_ok = {"R": [{"equipment_id": "E", "fault_hours": None, "covered_hours": 5.0, "active_hours": 0.0}]}
+    assert compare(sql_ok, ref, Policy()).ok
+    for bad in (
+        {"fault_hours": None, "covered_hours": 5.0, "active_hours": 0.0, "assessment": "assessed"},
+        {"fault_hours": None, "covered_hours": 5.0, "active_hours": 0.0, "fault_pct": 0.0},
+        {"fault_hours": None, "covered_hours": 5.0, "active_hours": -1.0},
+    ):
+        v3 = compare({"R": [{"equipment_id": "E", **bad}]}, ref, Policy())
+        assert not v3.ok and v3.proof_mismatches
+
+
+def test_policy_empty_status_compares_hours_only():
+    """Synthetic refs without status (pin tests) still compare fault hours."""
+    ref = {"R": {"E": {"pandas": 1.0}}}
+    v = compare({"R": [{"equipment_id": "E", "fault_hours": 1.0}]}, ref, Policy())
+    assert v.ok and not v.proof_mismatches
+
+
+def test_policy_pandas_error_is_not_sql_null_agreement():
+    """ERROR is a failed reference. SQL NULL hours must not count the rule as matched."""
+    sql = {"R": [{"equipment_id": "E", "fault_hours": None}]}
+    ref = {"R": {"E": {"pandas": None, "status": "ERROR ValueError: invalid"}}}
+    v = compare(sql, ref, Policy())
+    assert not v.ok
+    assert v.proof_mismatches == ["R/E: pandas ERROR ValueError: invalid, SQL fault_hours NULL"]
+    missing = compare({"R": []}, ref, Policy())
+    assert not missing.ok
+    assert missing.proof_mismatches == ["R/E: pandas ERROR ValueError: invalid, SQL returned no row"]
+
+
 def test_policy_sql_null_hours_for_assessed_equipment_is_a_proof_mismatch():
     ref = {"R": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": 0.0, "status": "PASS"}}}
     sql = {"R": [{"equipment_id": "E1", "fault_hours": 1.0}, {"equipment_id": "E2", "fault_hours": None}]}
@@ -217,6 +302,8 @@ def test_policy_sql_null_hours_for_assessed_equipment_is_a_proof_mismatch():
 
 
 def test_policy_missing_sql_row_stays_skipped_when_pandas_did_not_assess():
+    """Unknown rule ids have no catalog skip-row contract: absence may agree. Catalog rules
+    (FC1) require the physical NULL-hours row; see ``tests/test_parity_strict_compare.py``."""
     ref = {"R": {"E1": {"pandas": 1.0, "status": "FAULT"}, "E2": {"pandas": None, "status": "NOT_ASSESSED_NO_DATA"},
                  "E3": {"pandas": None, "status": "SKIPPED_NO_RUN_PROOF"}}}
     v = compare({"R": [{"equipment_id": "E1", "fault_hours": 1.0}]}, ref, Policy())

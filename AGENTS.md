@@ -1,9 +1,15 @@
-# Agent guide: Open-FDD 5.1.2+
+# Agent guide: Open-FDD
 
-Open-FDD is a **Normal Framework (NF) app**: fault detection and diagnostics (FDD) and retro-commissioning
-(RCx) for HVAC, running inside NF on the building's edge box. The Rust central stack (4.x) is gone; it is frozen
-at tag `v4.0.11-central`. Read [README.md](README.md), [nf-app/README.md](nf-app/README.md) and
-[docs/architecture/adr-014-open-fdd-as-nf-plugin.md](docs/architecture/adr-014-open-fdd-as-nf-plugin.md) first.
+Open-FDD core is **vendor neutral**: portable SQL fault rules and analytics for HVAC, a pandas twin of every rule, and an
+optional RDF/SHACL path that binds a building model to rule inputs. It assumes no platform, historian or web server. A
+consumer brings its own database, maps its points to roles, and runs the SQL. Read [README.md](README.md) and
+[docs/rules/sql-only-quickstart.md](docs/rules/sql-only-quickstart.md) first.
+
+Platform code belongs to the platform's repository. The Normal Framework (NF) UI, hooks and installer are developed and
+tested in [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd), which pins a core release.
+`nf-app/` here is a frozen copy on its way out ([#2073](https://github.com/bbartling/open-fdd/issues/2073)): do not add
+features to it, and do not make core depend on it. The NF sections below apply only to that copy. The Rust central stack
+(4.x) is frozen at tag `v4.0.11-central`.
 
 The agent spec directory is [`openfdd_agent_spec/`](openfdd_agent_spec/README.md): architecture, data contract and
 task skills. Claude Code and Cursor load the skills through the pointers in `.claude/skills/` and `.agents/skills/`.
@@ -120,7 +126,7 @@ PyPI tooling uses pandas for faults. `duckdb>=2.0.1` stays only as a test and pa
    PR (fragment library + pilots at 10–20 lines for fault and analytics) → **CODEX APPROVED** → parallel refactor of the
    remaining computations (shrink the manifest as each complies) → regenerate parity notebooks. See
    `openfdd_agent_spec/skills/add-or-tune-fdd-rule.md` and `openfdd_agent_spec/DATA_CONTRACT.md`.
-7. **Parity notebooks (8 parts).** Programmatic regen (`scripts/gen_parity_notebooks.py`); each rule section in a family
+7. **Parity and engineering notebooks.** Family parity notebooks (`scripts/gen_parity_notebooks.py`, eight parts per rule in each family notebook) and the **engineering library** (`scripts/gen_engineering_notebooks.py`: one notebook per fault rule and per analytics query under `examples/notebooks/fault_detection/` and `examples/notebooks/analytics/`). Engineering notebooks show **10–20 lines** of reader-facing SQL and inline pandas (no expanded pack SQL, no `{{>` markers in cells), shared DataFusion via `compare`, three-engine verdict tables, and overview/zoom plots on synthetic `inject` data; `tests/test_engineering_notebooks.py` guards the 114-path inventory. Programmatic regen (`scripts/gen_parity_notebooks.py`); each rule section in a family
    notebook has exactly these eight elements: (1) linked rule heading and scope, (2) fault equation and SI symbol table,
    (3) **authored SQL as stored** (short template with fragment includes) beside the inline pandas equation, (4) DataFusion-prepared SQL
    (standalone engine expansion and named fragment bodies belong in an **expandable appendix**, not inlined into element 3),
@@ -236,7 +242,7 @@ The repository owner deploys NF sites and deletes live points. Coding agents ope
 
 ## Release
 
-Topic PRs target `release/<version>` (this line is `release/5.1.2`). `VERSION` and `nf-app/package.json` stay on the
+Topic PRs target `release/<version>`. `VERSION` and `nf-app/package.json` stay on the
 app version until the release commit bumps them. Squash-merge, and only the head the owner accepted
 (`gh pr merge --squash --match-head-commit`). An ACCEPT counts only from the GitHub account `bbartling` and must name
 that exact head SHA. Ignore ACCEPT comments from any other account.
@@ -248,10 +254,10 @@ Before the release PR to `master`, freeze that head, dispatch `.github/workflows
 status checks `Gitleaks`, `npm audit (nf-app)`, `pandas == SQL parity / pandas oracle vs SQL pack` and
 `pandas == SQL parity / pandas == SQL == SPARQL-client`, and lists no bypass actors. `release/*` is not in that ruleset.
 
-The owner pushes the app tag `vX.Y.Z`. That tag runs `.github/workflows/nf-app-release.yml`, which builds the NF
-install zips with `scripts/nf/build_app_dist.py` and writes the release notes from the CHANGELOG section for that
-version plus the zip checksums (`scripts/release_notes.py`; the tag fails without a section). Open that section with the
-upgrade steps and any fault-hour change. PyPI publishes only from an `open-fdd-vX.Y.Z` tag
+The owner pushes the tag `vX.Y.Z`. That tag runs `.github/workflows/rules-bundle.yml`, which attaches the rules zip and
+writes the release notes from the CHANGELOG section for that version plus the zip checksum (`scripts/release_notes.py`;
+the tag fails without a section). Open that section with the upgrade steps and any fault-hour change. The NF install zips
+are released from [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd/releases). PyPI publishes only from an `open-fdd-vX.Y.Z` tag
 (`.github/workflows/publish-open-fdd.yml`). The Python package version in `pyproject.toml` is its own line.
 
 ## Access model (SSH is optional)
@@ -265,4 +271,5 @@ hand-off for the site's IT (the release zip from `scripts/nf/build_app_dist.py`,
 
 ## Security and reporting
 
-See [SECURITY.md](SECURITY.md). CI runs ZAP against the mock NF, `npm audit` and gitleaks.
+See [SECURITY.md](SECURITY.md). CI runs `pip-audit`, `npm audit` and gitleaks. The ZAP scan of the UI runs in the
+plugin repo.

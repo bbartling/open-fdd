@@ -318,6 +318,40 @@ test("fdd status: metric rules publish their first declared metric column, zero 
   assert.deepEqual(r.dataFor("FAN-RUNTIME-HOURS").map((d) => d.values[0].real), [0], "not total_hours, and 0 is fine");
 });
 
+test("same-window FAN rerun replaces assessed metric with a not-assessed result row", async () => {
+  const ts = require("../hooks/lib/timescale.js");
+  const stored = [];
+  let fanRows = [{ equipment_id: "AHU-1", fan_runtime_hours: 24, total_hours: 24 }];
+  const engine = async () => ({
+    async load() {},
+    async close() {},
+    async query(id) {
+      if (id === "CMD-1") return [{ equipment_id: "AHU-1", fault_pct: 0, fault_hours: 0, covered_hours: 24 }];
+      return fanRows;
+    },
+    resultRow: (a) => ts.toResultRow({
+      ...a, windowStart: a.windowStart, windowEnd: a.windowEnd, metric: a.ruleId === "FAN-RUNTIME-HOURS",
+    }),
+    async writeResults(rows) { stored.push(rows.map((r) => ({ ...r, metrics: { ...r.metrics } }))); return rows.length; },
+  });
+  const http1 = fakeHttp();
+  await hook.runFdd({ sdk: { http: http1, logEvent() {} }, pack: statusPack, createEngine: engine, now: NOW });
+  const first = stored.at(-1).find((r) => r.rule_id === "FAN-RUNTIME-HOURS");
+  assert.equal(first.status, "METRIC");
+  assert.equal(first.metrics.fan_runtime_hours, 24);
+  fanRows = [{ equipment_id: "AHU-1", fan_runtime_hours: null, total_hours: 0 }];
+  const http2 = fakeHttp();
+  await hook.runFdd({ sdk: { http: http2, logEvent() {} }, pack: statusPack, createEngine: engine, now: NOW });
+  const second = stored.at(-1).find((r) => r.rule_id === "FAN-RUNTIME-HOURS");
+  const model = http2.writes.points.find((p) => p.layer === "model" && p.attrs.ruleRef === "FAN-RUNTIME-HOURS");
+  assert.equal(model.attrs.fddStatus, "not-assessed");
+  assert.equal(second.status, "METRIC");
+  assert.equal(second.metrics.fan_runtime_hours, undefined);
+  assert.equal(second.fault_hours, null);
+  assert.equal(second.window_start, first.window_start);
+  assert.equal(second.window_end, first.window_end);
+});
+
 test("fdd status: query error marks the existing point stale, still writes the rest, then the hook throws", async () => {
   const existing = [resultRec("CMD-1")];
   const http = fakeHttp([], {}, { model: [...MODEL, ...existing] });

@@ -11,6 +11,9 @@ on:
       - "nf-app/rules/**"
       - "examples/notebooks/**"
       - "scripts/gen_parity_notebooks.py"
+      - "scripts/gen_engineering_notebooks.py"
+      - "open_fdd/notebook/engineering_*.py"
+      - "open_fdd/notebook/families.py"
       - "tests/parity/**"
       - ".github/workflows/parity-notebooks.yml"
   workflow_dispatch:
@@ -44,8 +47,21 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[notebook,datafusion]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
+          python -m pip install -e ".[notebook,datafusion,ontology-align]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0 "pytest>=9.2.0"
 
       - name: Build and execute the notebooks
         run: |
-          python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3
+          # family notebooks are an execution check only; the committed library is one notebook per computation
+          python scripts/gen_parity_notebooks.py --out "$RUNNER_TEMP/family-notebooks" --jobs 3
+          python scripts/gen_engineering_notebooks.py --catalog-only --out examples/notebooks
+          python -m pytest -q tests/test_engineering_notebooks.py
+
+      - name: Execute all 114 engineering notebooks
+        run: |
+          python scripts/gen_engineering_notebooks.py --all --out "$RUNNER_TEMP/engineering-notebooks" --jobs 3
+          python -m nbconvert --to notebook --execute --output-dir "$RUNNER_TEMP/engineering-notebooks" examples/notebooks/rdf_to_fault_detection.ipynb
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engineering-notebooks
+          path: ${{ runner.temp }}/engineering-notebooks

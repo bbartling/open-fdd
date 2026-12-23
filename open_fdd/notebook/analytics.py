@@ -520,7 +520,19 @@ def _draw(res: AnalyticResult):
     spec, sql, pan = PLOTS[res.name], res.sql, res.pandas
     kind = spec["kind"]
     if kind == "table":
-        return None
+        frame = pan if pan is not None and not pan.empty else sql
+        if frame is None or frame.empty:
+            return None
+        fig, ax = plt.subplots(figsize=(10.0, min(3.2 + 0.35 * min(len(frame), 10), 8.0)))
+        ax.axis("off")
+        show = frame.head(12)
+        ax.table(
+            cellText=show.astype(str).values.tolist(),
+            colLabels=list(show.columns),
+            loc="center",
+        )
+        ax.set_title(res.name)
+        return fig
     fig, ax = plt.subplots(figsize=(10, 3.6))
     if kind == "bar":
         if "by" in spec:

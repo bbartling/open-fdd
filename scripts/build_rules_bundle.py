@@ -57,7 +57,8 @@ VERSION_FILE = ROOT / "VERSION"
 DIST = ROOT / "dist"
 # What sql/fdd/render_rule.py reads, shipped at the same relative paths under templates/.
 # The loader (render_rule.py) names its own rule-source glob and extra files, so the zip cannot drift from it.
-TEMPLATE_FILES = ["sql/fdd/render_rule.py", "sql/fdd/hold_asof_fragments.py", *render_rule.LOADER_FILES, "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
+TEMPLATE_FILES = ["sql/fdd/render_rule.py", "sql/fdd/hold_asof_fragments.py", "open_fdd/rules/sql_include_scan.py",
+                  *render_rule.LOADER_FILES, "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
                   "sql/fdd/role_map.json", "open_fdd/rules/sensor_sweep_catalog.py", "open_fdd/analytics/zone_band.py",
                   "open_fdd/data/sensor_sweep_roles.json", "open_fdd/data/sensor_sweep_limits.json",
                   "open_fdd/data/sv_flatline_control_map.json"]

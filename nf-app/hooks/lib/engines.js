@@ -208,6 +208,18 @@ async function createTimescale(pack, opts = {}) {
       throw new Error(`openfdd schema upgrade not applied (${e.message}); run timescale/core.sql then timescale/install.sql as the installer role`);
     }
   } catch (e) { if (owned) await client.end(); throw e; }
+  /** Exact pg_temp.history timestamps: ::text for UPDATE joins, epoch ms for hook callbacks (#2122). */
+  async function historyStampRows(equipId) {
+    const res = await client.query(
+      `SELECT DISTINCT timestamp_utc::text AS ts_key, timestamp_utc
+       FROM pg_temp.history WHERE equipment_id = $1 ORDER BY timestamp_utc`,
+      [equipId],
+    );
+    return res.rows.map((r) => ({
+      tsKey: r.ts_key,
+      ms: r.timestamp_utc instanceof Date ? r.timestamp_utc.getTime() : Date.parse(String(r.ts_key)),
+    }));
+  }
   return {
     kind: "timescale",
     client,
@@ -222,14 +234,14 @@ async function createTimescale(pack, opts = {}) {
      * after load(). Only called when no occupancy_status point is bound. Returns the number of rows updated.
      */
     async occupancy(equipId, at) {
-      const res = await client.query("SELECT DISTINCT timestamp_utc FROM pg_temp.history WHERE equipment_id = $1", [equipId]);
-      if (!res.rows.length) return 0;
-      const ts = res.rows.map((r) => new Date(r.timestamp_utc));
+      const stamps = await historyStampRows(equipId);
+      if (!stamps.length) return 0;
       const upd = await client.query(
         `UPDATE pg_temp.history h SET occupancy_status = v.occ
-         FROM unnest($2::timestamptz[], $3::float8[]) AS v(ts, occ)
-         WHERE h.equipment_id = $1 AND h.timestamp_utc = v.ts`,
-        [equipId, ts.map((d) => d.toISOString()), ts.map((d) => (at(d.getTime()) ? 1 : 0))]);
+         FROM unnest($2::text[], $3::float8[]) AS v(ts_key, occ)
+         WHERE h.equipment_id = $1 AND h.timestamp_utc::text = v.ts_key`,
+        [equipId, stamps.map((s) => s.tsKey), stamps.map((s) => (at(s.ms) ? 1 : 0))],
+      );
       return upd.rowCount;
     },
     /**
@@ -237,14 +249,14 @@ async function createTimescale(pack, opts = {}) {
      * Only called for equipment that has a rule asking for it. NULL stays NULL. Returns the number of rows updated.
      */
     async zoneFraction(equipId, at) {
-      const res = await client.query("SELECT DISTINCT timestamp_utc FROM pg_temp.history WHERE equipment_id = $1", [equipId]);
-      const rows = res.rows.map((r) => new Date(r.timestamp_utc)).map((d) => [d.toISOString(), at(d.getTime())]).filter(([, v]) => v != null);
-      if (!rows.length) return 0;
+      const stamps = (await historyStampRows(equipId)).map((s) => ({ ...s, frac: at(s.ms) })).filter((s) => s.frac != null);
+      if (!stamps.length) return 0;
       const upd = await client.query(
         `UPDATE pg_temp.history h SET zone_satisfied_fraction = v.f
-         FROM unnest($2::timestamptz[], $3::float8[]) AS v(ts, f)
-         WHERE h.equipment_id = $1 AND h.timestamp_utc = v.ts`,
-        [equipId, rows.map((r) => r[0]), rows.map((r) => r[1])]);
+         FROM unnest($2::text[], $3::float8[]) AS v(ts_key, f)
+         WHERE h.equipment_id = $1 AND h.timestamp_utc::text = v.ts_key`,
+        [equipId, stamps.map((s) => s.tsKey), stamps.map((s) => s.frac)],
+      );
       return upd.rowCount;
     },
     /**

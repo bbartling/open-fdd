@@ -69,6 +69,10 @@ python3 scripts/nf/export_integration_reference.py --check   # CI
 Version 5.2.0 extends this seed with the [architecture scorecard](architecture-scorecard.html), Gate 0 RDF projection DDL,
 and a three-path FC1 independent-consumer proof; full 114-computation SHACL goldens land in follow-on slices.
 
+5.1.3 remediation (raw historian timestamps, row identities, missing-vs-empty assessment, strict parity) is documented
+in [upgrade-5.1.3.md](https://github.com/bbartling/open-fdd/blob/master/docs/migration/upgrade-5.1.3.md) and forward-ported
+through ledger [#2119](https://github.com/bbartling/open-fdd/issues/2119) into Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
+
 ## Related docs
 
 - Architecture scorecard and DDL budget: [Architecture scorecard](architecture-scorecard.html)

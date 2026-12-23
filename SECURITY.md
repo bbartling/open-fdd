@@ -29,5 +29,5 @@ door (`deploy/nf-caddy`) keeps the console and writes behind a login; its plain-
 lab only (HTTPS is the production profile), and the dashboard's read-only routes are open by design unless you lock
 them (see its README). The pages are self-hosted except for one runtime script: on the portal (Normal Online) path the
 login loads `clerk-js`, at a pinned exact version, from the Clerk host in the portal's publishable key, so the page CSP
-allows `https:` scripts rather than only `'self'`. CI runs ZAP against the mock NF, `npm audit` and
-gitleaks; see the [security docs](docs/security.md). Never commit NF passwords, API keys, tokens, certificates or BAS credentials.
+allows `https:` scripts rather than only `'self'`. CI runs `pip-audit`, `npm audit` and gitleaks, and the
+plugin repo runs ZAP against the mock NF; see the [security docs](docs/security.md). Never commit NF passwords, API keys, tokens, certificates or BAS credentials.

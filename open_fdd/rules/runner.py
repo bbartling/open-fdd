@@ -10,6 +10,7 @@ import pandas as pd
 from open_fdd.rules import cookbook_catalog as cb
 from open_fdd.rules.base import (
     RuleResult,
+    _eligible_hold_seconds,
     confirm_fault,
     equipment_off,
     error_result,
@@ -915,6 +916,26 @@ def run_cookbook_rule(
         ):
             if sidecar.get(side_key):
                 metrics[metric_key] = sidecar[side_key]
+        if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in sidecar:
+            assessed = sidecar["sched_motor_assessed"].reindex(d.index).fillna(False).astype(bool)
+            held = _eligible_hold_seconds(d.index)
+            if held is not None:
+                pct_mask_val = assessed & (held > 0.0)
+            else:
+                pct_mask_val = assessed
+        elif proof_ok is not None:
+            pct_mask_val = _with_mode(proof_ok)
+        elif rule.id in run_proof_gated_ids():
+            # Disabled equipment run-proof: every mode-valid sample (SQL still fans out fan_on proof_active).
+            pct_mask_val = _with_mode(pd.Series(True, index=d.index))
+        else:
+            pct_mask_val = None
+        if pct_mask_val is not None and rule.id in cb.FAN_STATE_RULES:
+            # #2124: fan-state SQL ``proof_active`` always intersects fan_on, even when require_run_proof=0.
+            pct_mask_val = pct_mask_val & cb.fan_on_mask(d)
+        elif pct_mask_val is not None and rule.id == "TRIM-1":
+            # TRIM-1 SQL proof_active: proven-off fan_on=0 never counts; unknown fan keeps run-proof fallback in base.
+            pct_mask_val = pct_mask_val & (cb.fan_on_tri_state(d) != 0)
         result = finalize_result(
             rule.id,
             equipment_id,
@@ -928,11 +949,7 @@ def run_cookbook_rule(
             plot_series=_plot_series_for_rule(rule, d),
             active_mask=active if use_active else None,
             params_fingerprint=fp,
-            # #1723 (#1631 design call 1): the fault_pct denominator of a run-proof gated rule is its proven-on time,
-            # every sample when the gate is off, exactly the SQL active_hours (proof_active).
-            pct_mask=(sidecar["sched_motor_assessed"] if rule.id == "SCHED-MOTOR-OFFHRS" and "sched_motor_assessed" in sidecar
-                      else _with_mode(proof_ok) if proof_ok is not None
-                      else _with_mode(pd.Series(True, index=d.index)) if rule.id in run_proof_gated_ids() else None),
+            pct_mask=pct_mask_val,
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"} else None)
@@ -983,6 +1000,19 @@ def run_cookbook_rule(
             result.fault_pct = None
             result.notes = (f"NOT ASSESSED — {metrics['assessment']}: {metrics.get('proven_on_hours', 0) + metrics.get('proven_off_hours', 0):.1f} h "
                             f"of known run proof in a {metrics.get('window_hours', 0):.1f} h window (needs 90% of max(window, 24 h))")
+        if rule.id == "SCHED-MOTOR-OFFHRS":
+            # Use unrounded eligible holds: active_hours is rounded to 6 dp and sub-ms coverage must not flip to unassessed.
+            if pct_mask_val is not None:
+                covered_raw = hours_true(pct_mask_val.reindex(d.index).fillna(False).astype(bool), poll_seconds)
+            else:
+                covered_raw = 0.0
+            if covered_raw <= 0.0:
+                # #2124: valid inputs on isolated samples are not assessable without a positive forward hold.
+                result.status = "NOT_ASSESSED_NO_COVERED_TIME"
+                result.fault_hours = None
+                result.fault_pct = None
+                result.notes = "NOT ASSESSED — no assessable interval (zero covered time)"
+                result.metrics["assessment"] = "no_covered_time"
         if sweep_result is not None:
             result.raw_fault = sweep_result["raw_mask"]
             result.confirmed_fault = sweep_result["confirmed_mask"]

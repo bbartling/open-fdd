@@ -28,7 +28,7 @@ Before touching a live box read `nf-gotchas.md` (this folder). Related runbooks 
 
 ## Release bundles, prune, host health
 
-Each `vX.Y.Z` tag runs `.github/workflows/nf-app-release.yml`. It builds `open-fdd-<version>-duckdb.zip` and
+Install zips are released from [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd/releases). Its release workflow builds `open-fdd-<version>-duckdb.zip` and
 `open-fdd-<version>-timescale.zip` (the same app, `open-fdd`, with the matching backend defaults) with `scripts/nf/build_app_dist.py` from the same manifest `nf_app_sync.py` pushes.
 Check a tree locally with `python3 scripts/nf/build_app_dist.py --check`.
 

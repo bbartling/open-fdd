@@ -5,8 +5,10 @@ import copy
 from typing import Any
 
 from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
-from open_fdd.rdf_bindings.ingest import IngestTables, apply_portable_ddl, _insert_rows, SYNC_ENGINE  # noqa: F401
+from open_fdd.rdf_bindings.dialect import execute, insert_rows, transaction
+from open_fdd.rdf_bindings.ingest import IngestTables, apply_portable_ddl, SYNC_ENGINE  # noqa: F401
 from open_fdd.rdf_bindings.subject import derive_equipment_id, derive_subject_id
+
 _RDF_SITE_TABLES = (
     "fdd.rdf_validation_status",
     "fdd.rdf_point_bindings",
@@ -65,18 +67,14 @@ _SUBJECT_MAP_COLS = (
 )
 
 
-def _delete_site_rows(con, site_id: str, *, include_subject_map: bool = True) -> None:
-    tables = (
-        _RDF_SITE_TABLES
-        if include_subject_map
-        else tuple(t for t in _RDF_SITE_TABLES if t != "fdd.binding_subject_map")
-    )
-    for table in tables:
-        con.execute(f"DELETE FROM {table} WHERE site_id = ?", [site_id])
+def _delete_site_rows(con, site_id: str) -> None:
+    for table in _RDF_SITE_TABLES:
+        execute(con, f"DELETE FROM {table} WHERE site_id = ?", [site_id])
 
 
 def _existing_subject_map(con, site_id: str) -> dict[str, dict[str, Any]]:
-    rows = con.execute(
+    rows = execute(
+        con,
         "SELECT site_id, subject_id, external_ref_id, point_key, point_uri, first_seen_at, bound_at "
         "FROM fdd.binding_subject_map WHERE site_id = ?",
         [site_id],
@@ -127,7 +125,7 @@ def _replace_site_rows(
     preserve_subject_map: bool,
 ) -> None:
     existing_subjects = _existing_subject_map(con, site_id) if preserve_subject_map else {}
-    _delete_site_rows(con, site_id, include_subject_map=True)
+    _delete_site_rows(con, site_id)
     rows = _rows_for_site(tables, site_id)
     subject_rows = rows["fdd.binding_subject_map"]
     if preserve_subject_map:
@@ -135,29 +133,19 @@ def _replace_site_rows(
     for table, table_rows in rows.items():
         if table == "fdd.binding_subject_map":
             table_rows = subject_rows
-        _insert_rows(con, table, table_rows)
+        insert_rows(con, table, table_rows)
 
 
 def atomic_sync_site(con, tables: IngestTables, site_id: str) -> None:
     """Replace all ``fdd.rdf_*`` rows for ``site_id``; merge resolved subject-map fields on refresh."""
-    con.execute("BEGIN TRANSACTION")
-    try:
+    with transaction(con, lock_key=f"fdd.rdf:{site_id}"):
         _replace_site_rows(con, tables, site_id, preserve_subject_map=True)
-        con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
 
 
 def rollback_site(con, snapshot: IngestTables, site_id: str) -> None:
     """Restore a saved snapshot for ``site_id`` exactly (no subject-map merge)."""
-    con.execute("BEGIN TRANSACTION")
-    try:
+    with transaction(con, lock_key=f"fdd.rdf:{site_id}"):
         _replace_site_rows(con, snapshot, site_id, preserve_subject_map=False)
-        con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
 
 
 def fetch_site_tables(con, site_id: str) -> IngestTables:
@@ -165,7 +153,8 @@ def fetch_site_tables(con, site_id: str) -> IngestTables:
     bundle = IngestTables()
     bundle.equipment = [
         dict(zip(_equipment_cols(), r))
-        for r in con.execute(
+        for r in execute(
+            con,
             "SELECT site_id, equipment_uri, equipment_id, equipment_class, label, model_hash, synced_at "
             "FROM fdd.rdf_equipment WHERE site_id = ? ORDER BY equipment_uri",
             [site_id],
@@ -173,7 +162,8 @@ def fetch_site_tables(con, site_id: str) -> IngestTables:
     ]
     bundle.point_bindings = [
         dict(zip(_binding_cols(), r))
-        for r in con.execute(
+        for r in execute(
+            con,
             "SELECT site_id, equipment_uri, computation_id, role, subject_id, is_required, point_uri, "
             "external_ref_id, binding_scope, source_unit_uri, target_si_unit, si_scale, si_offset, value_count, "
             "unit_evidence_valid "
@@ -183,7 +173,8 @@ def fetch_site_tables(con, site_id: str) -> IngestTables:
     ]
     bundle.subject_map = [
         dict(zip(_SUBJECT_MAP_COLS, r))
-        for r in con.execute(
+        for r in execute(
+            con,
             "SELECT site_id, subject_id, external_ref_id, point_key, point_uri, first_seen_at, bound_at "
             "FROM fdd.binding_subject_map WHERE site_id = ? ORDER BY subject_id",
             [site_id],
@@ -191,7 +182,8 @@ def fetch_site_tables(con, site_id: str) -> IngestTables:
     ]
     bundle.topology_edges = [
         dict(zip(_topology_cols(), r))
-        for r in con.execute(
+        for r in execute(
+            con,
             "SELECT site_id, upstream_uri, downstream_uri, relation, medium, hop_source "
             "FROM fdd.rdf_topology_edges WHERE site_id = ? ORDER BY upstream_uri, downstream_uri",
             [site_id],
@@ -199,7 +191,8 @@ def fetch_site_tables(con, site_id: str) -> IngestTables:
     ]
     bundle.design_params = [
         dict(zip(_design_cols(), r))
-        for r in con.execute(
+        for r in execute(
+            con,
             "SELECT site_id, equipment_uri, param_name, value_si, value_text, source_unit_uri, target_si_unit, provenance "
             "FROM fdd.rdf_design_params WHERE site_id = ? ORDER BY equipment_uri, param_name",
             [site_id],
@@ -207,7 +200,8 @@ def fetch_site_tables(con, site_id: str) -> IngestTables:
     ]
     bundle.validation_status = [
         dict(zip(_validation_cols(), r))
-        for r in con.execute(
+        for r in execute(
+            con,
             "SELECT site_id, equipment_uri, computation_id, subject_id, shape_uri, shape_version, conforms, "
             "assessment_status, reason_code, missing_roles, diagnostic_detail, model_hash, validated_at "
             "FROM fdd.rdf_validation_status WHERE site_id = ? ORDER BY equipment_uri, computation_id, subject_id",
@@ -282,7 +276,7 @@ def count_site_rows(con, site_id: str) -> dict[str, int]:
     out: dict[str, int] = {}
     for table in _RDF_SITE_TABLES:
         out[table] = int(
-            con.execute(f"SELECT COUNT(*) FROM {table} WHERE site_id = ?", [site_id]).fetchone()[0]
+            execute(con, f"SELECT COUNT(*) FROM {table} WHERE site_id = ?", [site_id]).fetchone()[0]
         )
     return out
 

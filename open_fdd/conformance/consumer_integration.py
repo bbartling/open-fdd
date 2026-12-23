@@ -176,16 +176,19 @@ def _case_04_irregular_timestamps(ds: Dataset, site_id: str) -> list[str]:
 
 
 def _case_05_mixed_utility_coverage() -> list[str]:
+    """Bills for January and March 2026, meter data for January and February 2026."""
     history = [
-        {"equipment_id": "MTR-1", "ts": 1735689600000, "electric_energy": 10.0},
-        {"equipment_id": "MTR-1", "ts": 1738368000000, "electric_energy": 12.0},
+        {"equipment_id": "MTR-1", "ts": 1767225600000, "electric_energy": 10.0},
+        {"equipment_id": "MTR-1", "ts": 1769904000000, "electric_energy": 12.0},
     ]
     utility = [
         {"billing_period": "2026-01", "electric_energy": 1000.0},
         {"billing_period": "2026-03", "electric_energy": 1100.0},
     ]
     fh, st = util_monthly_twin(history, utility, pct_err=50.0)
-    bas = _bas_kwh_series(history, _max_gap_s())
+    bas, bas_status = _bas_kwh_series(history, _max_gap_s())
+    if bas_status:
+        return [f"valid meter samples reported as {bas_status}"]
     if not bas.empty:
         bas = bas.copy()
         bas["billing_period"] = bas["ts"].dt.strftime("%Y-%m")
@@ -199,10 +202,9 @@ def _case_05_mixed_utility_coverage() -> list[str]:
         return ["invented utility month 2026-02 in monthly join"]
     if join_months != {"2026-01", "2026-03"}:
         return [f"unexpected joined billing months {sorted(join_months)}"]
-    if st not in ("PASS", "FAULT"):
-        return [f"unexpected status {st!r}"]
-    if fh < 0:
-        return [f"negative fault hours {fh}"]
+    # January is the only month with both a bill (1000 kWh) and meter data (10 kWh): one faulted 720 h month.
+    if (fh, st) != (720.0, "FAULT"):
+        return [f"expected the January mismatch to count, got {fh!r} h with status {st!r}"]
     return []
 
 

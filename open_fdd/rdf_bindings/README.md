@@ -19,6 +19,9 @@ Gate 0 shared contract ([#2118](https://github.com/bbartling/open-fdd/issues/211
 | `fixture.py` | `publish_pilot_to_duckdb`, `gate0_contract_version()`, `gate0_contract_files()` |
 | `pilot/manifest.json` | Shape-pack registry for six pilot computations |
 | `ingest.py` | `RDF → pyshifty → fdd.rdf_*` sync-time ingest |
+| `catalog_shapes.py` | SHACL shapes for all 92 fault rules, generated from the rule catalog |
+| `history_sql.py` | Renders the SQL from bindings + your historian to the rule input tables |
+| `dialect.py` | DuckDB / PostgreSQL driver differences |
 | `sync.py` | Atomic per-site replace, rollback snapshot, validators |
 
 Shifty SQLite remains an offline intermediate; runtime fault SQL never reads RDF or SQLite directly.

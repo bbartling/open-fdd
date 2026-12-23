@@ -50,7 +50,7 @@ reach to a git host.
 | A | **Git URL** (console **+Create**, or `POST /api/v1/apps`) | A repository whose root is the app: `python3 scripts/nf/build_app_dist.py --out build/dist` writes it (`app.json`, `hooks-update/`, `hooks/`, `static/`, `package.json`); push that folder to its own repo. NF needs outbound access to the git host and npm. | Not tested on NF |
 | B | **`nf_app_sync.py`** (NF app API) | Any PC with Python 3 and HTTPS reach to the console, plus a console login. Remote access is whatever the site already has. | Tested, both backends |
 | C | **Single hook** (NF MCP `deploy_hook` / `manage_app write_file`) | The weather hook plus `hooks/lib/paging.js` and `hooks/lib/settings.js` (the `fdd` hook needs the whole tree). | Not tested on NF |
-| D | **Release zip** | The `open-fdd-<version>-duckdb.zip` or `open-fdd-<version>-timescale.zip` attached to each release (same tree as A; both install the app `open-fdd`), checksums in `SHA256SUMS`. IT unpacks it into an internal git repo and uses A, so the NF host needs no internet. | Zip built by CI; install not tested |
+| D | **Release zip** | The `open-fdd-<version>-duckdb.zip` or `open-fdd-<version>-timescale.zip` attached to each [plugin release](https://github.com/normalframework/nf-open-fdd/releases) (same tree as A; both install the app `open-fdd`), checksums in `SHA256SUMS`. IT unpacks it into an internal git repo and uses A, so the NF host needs no internet. | Zip built by CI; install not tested |
 
 Repository subfolders do not work for A: NF reads `app.json` from the repository root and its docs name no subfolder or branch
 field, so a clone of this repo (whose app lives in `nf-app/`) is not an app. For the IT department: send the zip, the

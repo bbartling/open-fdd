@@ -179,15 +179,15 @@ nf-app/app.json
 
 | Workflow | Depends on |
 |---|---|
-| `nf-app-ci.yml` | Entire `nf-app/`, most `scripts/nf/* --check`, `sync_shared.py` |
-| `nf-app-release.yml` | `build_app_dist.py`, tags `vX.Y.Z` app zips on **core** repo |
+| `nf-app-ci.yml` (**removed 2026-12-23**; core parts are in `core-checks.yml`) | Entire `nf-app/`, most `scripts/nf/* --check`, `sync_shared.py` |
+| `nf-app-release.yml` (**removed 2026-12-23**; release notes moved to `rules-bundle.yml`) | `build_app_dist.py`, tags `vX.Y.Z` app zips on **core** repo |
 | `security.yml` | `mock-nf.mjs`, `npm audit` on `nf-app` |
 | `parity.yml`, `parity-stress.yml`, `python-matrix.yml` | `nf-app` npm + engines |
 | `rdf-parity.yml` | `nf-app/hooks/sparql.js` |
 | `docs-pages.yml` | `gen_rule_docs.py`, `gen_cookbook.py`, **`nf-app/rules/**`** as input trigger |
 | `roles.yml` | `nf-app/rules/nf_classes.json` |
 | `ontology-223p.yml` | `nf-app` npm + `gen_roles_223p.py` |
-| `caddy-routes.yml` | `deploy/nf-caddy/test_routes.py` |
+| `caddy-routes.yml` (**removed 2026-12-23**) | `deploy/nf-caddy/test_routes.py` |
 
 nf-open-fdd already runs its own `nf-app-ci.yml` and release workflow; **duplicate release tags on core** should end when zips publish only from the plugin repo.
 

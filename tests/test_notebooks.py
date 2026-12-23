@@ -736,71 +736,26 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
 
 
 COMMITTED = ROOT / "examples" / "notebooks"
-HAND_AUTHORED_NOTEBOOKS = frozenset({"rdf_to_fault_detection.ipynb"})
 
 
-def test_committed_notebooks_have_executed_outputs():
-    """Committed notebooks must ship execution results and plot PNGs, not empty cells (#2071)."""
-    paths = sorted(COMMITTED.glob("*.ipynb"))
-    if not paths:
-        pytest.skip("examples/notebooks has no committed .ipynb yet")
-    problems = []
-    for path in paths:
-        nb = nbformat.read(path, as_version=4)
-        code_cells = [c for c in nb.cells if c.cell_type == "code" and not c.source.lstrip().startswith("%pip")]
-        if not code_cells:
-            problems.append(f"{path.name}: no code cells")
-            continue
-        empty = [i for i, c in enumerate(code_cells) if not c.get("outputs")]
-        if empty:
-            problems.append(f"{path.name}: {len(empty)} code cell(s) with no outputs")
-        all_png = any(o.get("data", {}).get("image/png") for c in code_cells for o in c.get("outputs", []))
-        if not all_png:
-            problems.append(f"{path.name}: no image/png in any code cell output")
-        plot_cells = [c for c in code_cells if ".plot()" in c.source]
-        for c in plot_cells:
-            outs = c.get("outputs", [])
-            has_png = any(o.get("data", {}).get("image/png") for o in outs)
-            streams = "".join(o.get("text", "") for o in outs if o.output_type == "stream")
-            if not has_png and "No per-sample fault lane" not in streams and "No rows on this dataset" not in streams and "SQL output (first" not in streams:
-                problems.append(f"{path.name}: plot cell missing image/png and no lane/table fallback text")
-        errs = [o for c in nb.cells if c.cell_type == "code" for o in c.get("outputs", []) if o.output_type == "error"]
-        if errs:
-            problems.append(f"{path.name}: {len(errs)} error output(s)")
-        md = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
-        if re.search(r"\bissue\s*#\d+\b", md, re.I):
-            problems.append(f"{path.name}: issue reference in markdown")
-    assert problems == [], "\n".join(problems[:20])
+def test_family_files_are_navigation_pages(tmp_path):
+    """The nine old family files link to the individual notebooks and are exactly what the generator writes (#2136)."""
+    from open_fdd.notebook.engineering_inventory import all_computations, legacy_family_notebook_paths
 
+    spec = importlib.util.spec_from_file_location("gen_engineering_notebooks", ROOT / "scripts" / "gen_engineering_notebooks.py")
+    engineering = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(engineering)
+    engineering.write_family_navigation(tmp_path)
 
-def test_committed_notebook_sources_match_generator(gen, tmp_path):
-    """Regenerating with --no-execute must match the committed markdown/code sources (#2071 drift check)."""
-    committed = sorted(COMMITTED.glob("*.ipynb"))
-    if not committed:
-        pytest.skip("examples/notebooks has no committed .ipynb yet")
-    out = tmp_path / "fresh"
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH", "")) if p)}
-    stamp = gen.default_stamp()
-    proc = subprocess.run(
-        [sys.executable, str(GEN_PATH), "--no-execute", "--out", str(out), "--stamp", stamp],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        env=env,
-        cwd=str(ROOT),
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    mismatches = []
-    for path in committed:
-        if path.name in HAND_AUTHORED_NOTEBOOKS:
-            continue
-        fresh = out / path.name
-        assert fresh.is_file(), path.name
-        a = gen.notebook_cell_sources(nbformat.read(path, as_version=4))
-        b = gen.notebook_cell_sources(nbformat.read(fresh, as_version=4))
-        if a != b:
-            mismatches.append(path.name)
-    assert mismatches == [], f"drift in: {', '.join(mismatches)}"
+    linked: set[str] = set()
+    for name in legacy_family_notebook_paths():
+        committed = nbformat.read(COMMITTED / name, as_version=4)
+        assert committed == nbformat.read(tmp_path / name, as_version=4), f"stale {name}: run gen_engineering_notebooks.py --catalog-only"
+        [cell] = committed.cells
+        links = set(re.findall(r"\]\(([^)]+\.ipynb)\)", cell.source))
+        assert all((COMMITTED / link).is_file() for link in links), name
+        linked |= links
+    assert linked == {c.rel_path for c in all_computations()}
 
 
 def test_notebooks_have_cross_family_nav(built):
@@ -1060,6 +1015,60 @@ def test_zone_comfort_pct_total_is_mean_not_sum():
     assert "239" not in html
 
 
+def test_notebook_datafusion_denominator_failure_is_structural():
+    """DataFusion hours can agree while coverage is invalid; that is still a notebook mismatch."""
+    from open_fdd.notebook.data import classify_compare_status, datafusion_compare_note
+    from open_fdd.parity import Policy, compare
+
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8.0, "active_hours": 8.0}]}
+    ref = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT", "active_samples": 96, "active_hours": 8.0}}}
+    short = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 0.5, "active_hours": 8.0}]}
+    dv = compare(short, ref, Policy())
+    assert not dv.ok and dv.active_hours_mismatches
+    assert not dv.row_set_mismatches and not dv.proof_mismatches
+    note = datafusion_compare_note(dv)
+    assert note and "covered_hours" in note
+    status, classified = classify_compare_status(dv, "FC1", Policy())
+    assert status == "MISMATCH" and classified and "covered_hours" in classified
+    assert compare(sql, ref, Policy()).ok
+
+
+def test_notebook_classify_does_not_match_on_row_set_failure():
+    """Dropped same-role series is MISMATCH with diagnostics; Result.ok is False."""
+    from open_fdd.notebook.data import Data, Evaluation, classify_compare_status
+    from open_fdd.notebook.rules import Result, Rule
+    from open_fdd.parity import Policy, compare, generate
+    from open_fdd.parity.policy import expected_identities_from_bindings
+
+    sat_a = {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
+             "fault_hours": 1.0, "covered_hours": 8.0}
+    bindings = [
+        {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature"},
+        {"equipment_id": "AHU-1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature"},
+    ]
+    expected = {"SV-RANGE": expected_identities_from_bindings(bindings, "SV-RANGE")}
+    ref = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
+                                  "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}}}}
+    v = compare({"SV-RANGE": [sat_a]}, ref, Policy(), expected_identities=expected)
+    assert not v.ok and v.missing_rows
+    status, note = classify_compare_status(v, "SV-RANGE", Policy())
+    assert status == "MISMATCH" and note and "sat-b" in note
+    ev = Evaluation("SV-RANGE", [sat_a], ref["SV-RANGE"], note, status,
+                    row_set_mismatches=list(v.row_set_mismatches))
+    res = Result(Rule("SV-RANGE"), Data(generate(0, 1, 1, "basic")), ev, None)
+    assert res.ok is False and res.verdict == "MISMATCH" and res.ev.row_set_mismatches
+
+
+def test_datafusion_fault_hours_agree_rejects_omitted_equipment():
+    from open_fdd.notebook.datafusion import fault_hours_agree
+
+    sql = [{"equipment_id": "AHU-1", "fault_hours": 1.0},
+           {"equipment_id": "AHU-4", "fault_hours": None}]
+    df_rows = [{"equipment_id": "AHU-1", "fault_hours": 1.0}]
+    ok, note = fault_hours_agree(sql, df_rows)
+    assert ok is False and note and "AHU-4" in note
+
+
 def test_metric_summary_with_missing_equipment():
     from open_fdd.notebook.metric_twins import build_metric_detail
     from open_fdd.notebook.data import Evaluation
@@ -1196,34 +1205,6 @@ def test_analytics_economizer_pandas_inline_not_duplicated(built):
     code = "\n".join(c.source for c in nb.cells if c.cell_type == "code")
     assert "json.dumps" not in code
     assert code.count('show_pandas_twin_appendix("economizer_') == 0
-
-
-def test_committed_weather_metrics_notebook_outputs():
-    path = COMMITTED / "faults_weather_utility_metrics.ipynb"
-    if not path.is_file():
-        pytest.skip("committed weather notebook missing")
-    nb = nbformat.read(path, as_version=4)
-    metric_ids = (
-        "AVG-ZONE-TEMP",
-        "FAN-RUNTIME-HOURS",
-        "FAULT-ELAPSED-HOURS",
-        "ZONE-COMFORT-PCT",
-        "UTIL-INTERVAL",
-        "UTIL-MONTHLY",
-    )
-    for rid in metric_ids:
-        idx = next(i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith(f"### {rid}"))
-        run = next(c for c in nb.cells[idx + 1 :] if c.cell_type == "code" and f'nb.rule("{rid}")' in c.source)
-        html = "".join(
-            o.get("data", {}).get("text/html", "") if isinstance(o.get("data", {}).get("text/html"), str) else ""
-            for o in run.get("outputs", [])
-        )
-        assert html, rid
-        assert "fault time, all equipment" not in html, rid
-        assert "metric <code>" in html, rid
-        assert "Field" in html, rid
-        if rid == "ZONE-COMFORT-PCT":
-            assert "mean of" in html
 
 
 def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):

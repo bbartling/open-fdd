@@ -26,9 +26,11 @@ assert verdict.ok
 | Call | What it does |
 |---|---|
 | `generate(seed, equips, days, profile="basic")` | Returns a `Dataset`: `history` (wide engine-input rows), `samples()` (long format `(equipment_id, column, ts_ms, value)`), `weather`, `model` (site, equipment, points with role, scale and unit), `role_map`, `faults` (planted windows), `to_engine_input()`, `content_hash()`. |
-| `reference(dataset)` | Runs the pandas twin of every SQL rule and returns `{rule_id: {equipment_id: {"pandas": hours, "status": ...}}}`. |
-| `Policy.default(profile, stress)` | Tolerance (`abs_tol_h` 1e-6 h; per-sensor sweeps 0.0005 h plus 1e-6 relative), fail-on-zero-compared, fail-on-short-comparison, and the shipped known-difference list for the chosen scopes. |
-| `compare(sql_rows, ref_rows, policy)` | Returns a `Verdict` (`ok`, `compared`, `matched`, `known_divergent`, `unexpected_rules`, `summary()`). |
+| `reference(dataset)` | Runs the pandas twin of every SQL rule and returns `{rule_id: {equipment_id: {"pandas": hours or None, "status": ...}}}`. Unassessed paths (no run proof, missing evidence) keep `pandas` **None**, never `0.0`. |
+| Fan-gated rules (`SKIPPED_EQUIPMENT_OFF`) | SQL must return **NULL** `fault_hours` / `fault_pct`, **0** `active_hours`, and nonzero `covered_hours` may remain. `compare` rejects finite SQL fault hours or nonzero `active_hours` when pandas skipped for a known-off fan. Disabling `require_run_proof` does not override measured fan-off proof. NF/Timescale consumers map NULL hours to `not-assessed` / `INCONCLUSIVE`. |
+| `reference_from_frames(frames, weather, poll_seconds, ..., history=, utility_interval=, utility_monthly=)` | Same oracle for frames built elsewhere. Metric rules (`AVG-ZONE-TEMP`, `FAN-RUNTIME-HOURS`, `FAULT-ELAPSED-HOURS`, `ZONE-COMFORT-PCT`, `UTIL-INTERVAL`, `UTIL-MONTHLY`) take explicit history/utility lists. **Omitted** (`None`, no dataset to fill from) → `NOT_ASSESSED`. **Explicitly empty** (`[]`) → `NOT_ASSESSED_EMPTY` (not a measured zero). All-null, invalid, and no-overlap keep `pandas` `None` with an explicit `NOT_ASSESSED_*` reason. Valid measured zero remains `PASS`, 0 h. Do not coerce `None` to `[]`. **UTIL-MONTHLY** compares finite **signed** monthly kWh on utility bills (import, zero, or net export) to BAS monthly sums. Percent deviation uses `|utility|` with an absolute floor `UTIL_KWH_ZERO_TOL` (0.001 kWh in `runtime_defaults.json`) so overlapping zero bills are assessed (`PASS` when both sides are within that band, `FAULT` when BAS exceeds it) instead of `NOT_ASSESSED_NO_OVERLAP`. Nonfinite utility or BAS samples are dropped before aggregation (matching `_bas_kwh_series`; a bad `electric_energy` on a row does not fall back to `electric_power`). Other overlapping months still count. |
+| `Policy.default(profile, stress)` | Tolerance (`abs_tol_h` 1e-6 h; per-sensor sweeps 0.0005 h plus 1e-6 relative), fail-on-zero-compared, fail-on-short-comparison, the shipped known-difference list, and **strict row-identity validation** (`strict=True`). Metric notebooks also compare SI numeric columns with floating bands (see below). |
+| `compare(sql_rows, ref_rows, policy)` | Returns a `Verdict`. Identity follows the rule `output_columns` in `sql/fdd/tuning_catalog.json` (equipment-only rules reject extra `series_id`). Catalog skip rows are required. Assessed rules whose pandas twin supplies `active_hours`/`active_samples` reject a missing `active_hours` key (**column absent**), a present **NULL** cell, nonfinite values, or negative SQL `active_hours` before subtracting. Assessed full-release rows that declare `covered_hours` must include the column with a finite non-negative value except UTIL-* (null or omitted coverage is legitimate). Per-sensor rows are checked before role-max aggregation. Hours-only identity fixtures are compatibility, not full catalog output. `NOT_ASSESSED*` metric equipment may omit a SQL row; SQL `0.0` fault hours against pandas `NOT_ASSESSED*` is a proof mismatch (not a healthy zero). Fan-gated `SKIPPED_EQUIPMENT_OFF` is covered in the row above. `fault_hours` and `active_hours` must not exceed `covered_hours` within `abs_tol_h`. Optional `expected_identities` from the binding/fixture is compared before reduction; `timelines=` checks lane identities against the summary. Confirmed lanes reject nonfinite `held_seconds`. `to_dict()` includes row-set diagnostics. |
 | `known_differences(*scopes)` | `{rule: reason}` from `open_fdd/data/parity_known_differences.json`; scope is `all`, `stress_only` or `edge`. |
 | `to_imperial(ds)` / `from_imperial(ds)` | SI to degF, inH2O, CFM and percent (and back, exact within 1e-9). |
 | `published_hashes()` | The content hashes shipped with this version. |
@@ -68,13 +70,13 @@ Each tier fails on unexpected disagreement under the pinned known-difference pol
 | Tier | Data | When | Workflow / job |
 | --- | --- | --- | --- |
 | PR | unit-level parity tests (Node DuckDB, Parquet through DuckDB) | every PR | `parity.yml` / `pandas oracle vs SQL pack` (required on `master`) |
-| PR | 2x3 `basic` and `edge`, three-way (`stress.py --sparql`); SPARQL pytest on 2×1 `basic` only | PRs into `master`, or `release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` (required on `master`) |
+| PR | 2x3 `basic`/`edge` with `--sparql`, 4x3 `inject` (SQL only; SPARQL pytest 2×1 `basic`) | PRs into `master`/`release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` |
 | Large | SPARQL pytest slow tier (`test_sparql_parity_slow.py`, 11 cases; `OPENFDD_SPARQL_PARITY_SLOW=1`) | `parity-stress.yml`, 4×3 basic seed 0 (beside `test_inject_profile.py`) | `parity-stress.yml` |
 | PR | 2x3, standalone PostgreSQL | same as SPARQL-client | `parity.yml` / `standalone PostgreSQL parity (no Timescale)` |
-| Large | 4x3 and 8x7, `basic` and `edge`, three-way (Parquet too) and standalone PostgreSQL | nightly on `master` and the newest-updated `release/*` branch on origin; every pull request into `master`; before each release (`workflow_dispatch`) | `parity-stress.yml` |
+| Large | 4x3 and 8x7, `basic`/`edge`/`inject` (inject: SQL three-way, no `--sparql`); standalone PostgreSQL | nightly on `master` and newest `release/*` on origin; PRs into `master`; pre-release dispatch | `parity-stress.yml` |
 | Speed | per-rule time at 16x28 and 32x28 on Python DuckDB, Parquet and PostgreSQL (`tests/parity/bench.py`); regression diff vs last weekly artifact | weekly; on demand | `sql-bench.yml` (report, not a gate) |
 
-Before a release, run `gh workflow run parity-stress.yml -f ref=<branch>` and link the green run.
+Before release, run `gh workflow run parity-stress.yml -f ref=<branch>` and link the green run.
 
 ### Each device scores from its own first row
 
@@ -117,12 +119,8 @@ assert conformance_errors(SqliteAdapter(), generate(0, 2, 1), ["FC1"]) == []
 The in-repo adapters (`tests/parity/adapters.py`) run the pack on Python DuckDB (`duckdb-py`, the default) and, for the
 NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duckdb`).
 
-`open_fdd.parity.datafusion_adapter.DataFusionAdapter` runs the same Postgres pack SQL in Apache DataFusion when the
-`datafusion` optional extra is installed. Pack bytes stay unchanged: `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
-registers Python UDFs named `fdd.*` to twin `sql/fdd/postgres/postgres_helpers.sql`, and
-`open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites before planning
-(operator precedence, correlated scalar subqueries, and nested weather ``Exists`` decorrelation via `open_fdd/data/datafusion_weather_asof_equipment.sql`, mirrored under `sql/fdd/df-parity/fragments/` in the repo).
-Full pandas == SQL == DataFusion parity in CI lands in a later #1835 slice; slice A guarantees helper-dependent rules execute and slice B the sixteen shared skip-predicate rules.
+`DataFusionAdapter` runs the same Postgres pack when `open-fdd[datafusion]` is installed. Pack bytes are unchanged;
+`datafusion_helpers` registers `fdd.*` UDFs and `datafusion_sql` applies adapter-only rewrites before planning.
 
 ## Adapter contract for apps that store data in the core tables
 
@@ -143,6 +141,21 @@ the same dataset and the same pinned verdict:
 The in-repo reference is `TimescaleAdapter` (`tests/parity/adapters.py`, runner `nf-app/timescale/test/parity_run.mjs`);
 `python tests/parity/stress.py --engines duckdb,timescale` runs it against a disposable TimescaleDB
 (`PGURL`, `OPENFDD_TS_TEST_DISPOSABLE=1`).
+
+## Metric floating-point bands
+
+Fault rules use `Policy.abs_tol_h` on assessed hours. Metric notebooks compare SI **numeric** columns only:
+
+| Field | Band |
+| --- | --- |
+| Zone °C (`avg_zone_temp`, `min`, `max`) | abs Δ ≤ max(1e-9 °C, 1e-12 × max(abs(a), abs(b))) |
+| `comfort_pct` | ±0.08 pp |
+| `fault_hours` (utility / elapsed) | abs Δ ≤ max(0.09 h, 1e-4 × max(1, abs(a), abs(b))) |
+| `fan_runtime_hours` | legacy notebook relative: abs Δ ≤ 1e-4 × max(1, abs(a), abs(b)) h |
+
+Bands cover FP noise in aggregates, not equipment sets, `NOT_ASSESSED*` vs `PASS`, missing rows, or timestamps.
+`AVG-ZONE-TEMP` DataFusion aggregates are deterministic on generator fixtures (cross-engine |Δ| < 1e-13 °C;
+`tests/parity/test_avg_zone_temp_datafusion_fp.py`). `compare()` still gates the mapped `avg_zone_temp` scalar at 1e-6 h.
 
 ## DataFusion dialect adapter and production runtime (#1835)
 

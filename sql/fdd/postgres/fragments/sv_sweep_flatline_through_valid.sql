@@ -97,7 +97,7 @@ proof_asof AS (
     CASE WHEN proof_epoch IS NOT NULL AND proof_epoch > epoch_seconds - {{MAX_GAP_HOURS}} * 3600.0
       THEN asof_dmp_range ELSE NULL END AS dmp_range
   FROM proof_carried
-  WHERE stream_kind = 1
+  WHERE stream_kind <> 0  -- same as = 1 here, but PostgreSQL then expects many rows and hash-joins them
 ),
 sweep_mask AS (
   SELECT sensor_role, unit, MAX(CASE WHEN fdd.sweep_assessable_sql_role(sensor_role, unit) THEN 1 ELSE 0 END) = 1 AS assessable

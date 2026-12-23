@@ -22,6 +22,7 @@ FIXTURES = ROOT / "tests" / "fixtures" / "textbook_pilot_expanded_lines.json"
 # ``release_sha`` without changing fault math (parity + line-pinned tests cover those).
 _TOKEN_PROVENANCE_EXEMPT = frozenset(
     {
+        "fan_runtime_hours.sql",
         "reset1_sat_oa_reset.sql",
         "util_interval_fault.sql",
     }

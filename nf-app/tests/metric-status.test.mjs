@@ -27,6 +27,16 @@ test("toResultRow: a metric row is METRIC with no reason and keeps its numbers i
   assert.deepEqual(r.metrics, { comfort_pct: 87.5 });
 });
 
+test("toResultRow: a not-assessed metric stays METRIC with no numeric metrics (same-window replace)", () => {
+  const r = ts.toResultRow({
+    ...base, ruleId: "FAN-RUNTIME-HOURS", metric: true,
+    row: { equipment_id: "e1", fan_runtime_hours: null, total_hours: 0 },
+  });
+  assert.equal(r.status, "METRIC");
+  assert.equal(r.fault_hours, null);
+  assert.equal(r.metrics.fan_runtime_hours, undefined);
+});
+
 test("toResultRow: a fault rule with no fault_hours is still INCONCLUSIVE, and a fault rule still scores", () => {
   const inc = ts.toResultRow({ ...base, ruleId: "FC1", row: { equipment_id: "e1" } });
   assert.equal(inc.status, "INCONCLUSIVE");

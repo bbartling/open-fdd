@@ -87,48 +87,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  zap-baseline:
-    name: ZAP baseline (mock NF server)
-    # Thin release topic PRs skip ZAP (#1893); master PRs, push to master and schedule still run it.
-    if: github.event_name != 'pull_request' || github.base_ref == 'master'
+  pip-audit:
+    name: pip-audit (Python packages)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-python@v7
         with:
-          node-version: "22"
-
-      - name: Start the mock NF server
+          python-version: "3.12"
+          cache: pip
+      - name: Known vulnerabilities in the installed extras
+        # Accepted, with the reason. Remove the entry when a fixed release exists.
+        # GHSA-rr9w-vmjp-9cg9: Pillow crashes in ImageMath division on a crafted TIFF; no fixed release yet. Pillow comes
+        #   with matplotlib and also reads the pictures a user puts in a report (open_fdd/reporting), but nothing here or
+        #   in those libraries calls ImageMath.
         run: |
-          node nf-app/dev/mock-nf.mjs 8765 > mock-nf.log 2>&1 &
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8765/api/v1/apps/static/open-fdd/ >/dev/null && exit 0
-            sleep 1
-          done
-          cat mock-nf.log
-          exit 1
-
-      # The action runs ZAP in Docker with host networking, so 127.0.0.1 reaches the mock.
-      - name: ZAP baseline scan
-        uses: zaproxy/action-baseline@v0.15.0
-        with:
-          target: "http://127.0.0.1:8765/api/v1/apps/static/open-fdd/"
-          cmd_options: "-a"
-          # Accepted-by-design alerts, each with its reason (anything new still fails).
-          rules_file_name: ".zap/rules.tsv"
-          allow_issue_writing: false
-          fail_action: true
-
-      - name: Keep ZAP report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: zap-baseline-report
-          path: |
-            report_html.html
-            report_json.json
-            report_md.md
-          if-no-files-found: ignore
+          python -m pip install -e ".[ecm-web,reporting,analytics,nf,rdf,notebook,datafusion,postgres,anomaly,ml,ml-copod,ontology-align]" pip-audit
+          pip-audit --skip-editable --ignore-vuln GHSA-rr9w-vmjp-9cg9

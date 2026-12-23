@@ -13,6 +13,7 @@ on:
       - "tests/**"
       - "examples/notebooks/**"
       - "scripts/gen_parity_notebooks.py"
+      - "scripts/gen_engineering_notebooks.py"
       - "pyproject.toml"
       - ".github/workflows/python-matrix.yml"
   pull_request:
@@ -21,6 +22,7 @@ on:
       - "tests/**"
       - "examples/notebooks/**"
       - "scripts/gen_parity_notebooks.py"
+      - "scripts/gen_engineering_notebooks.py"
       - "pyproject.toml"
       - ".github/workflows/python-matrix.yml"
   workflow_dispatch:

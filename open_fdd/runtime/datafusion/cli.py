@@ -8,7 +8,7 @@ from pathlib import Path
 
 from open_fdd.parity import Policy, compare, generate, reference
 from open_fdd.runtime.datafusion.benchmark import run_benchmark, write_report
-from open_fdd.runtime.datafusion.contract import PILOT_RULE_IDS, RUNTIME_CONTRACT_VERSION
+from open_fdd.runtime.datafusion.contract import RUNTIME_CONTRACT_VERSION
 from open_fdd.runtime.datafusion.engine import DataFusionFddRuntime
 from open_fdd.runtime.datafusion.determinism import DEFAULT_REPEAT_RULE_IDS, repeated_run_report
 from open_fdd.runtime.datafusion.workloads import DEFAULT_BENCH_WORKLOADS, WORKLOADS
@@ -52,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="Run rules on a synthetic parity dataset")
     run.add_argument("--size", type=_parse_size, default=_parse_size("2x3@basic"))
     run.add_argument("--seed", type=int, default=0)
-    run.add_argument("--rules", help=f"Comma-separated rule ids (default pilot: {','.join(PILOT_RULE_IDS)})")
+    run.add_argument("--rules", help="Comma-separated rule ids (default: all 92)")
     run.add_argument("--compare-pandas", action="store_true", help="Compare against the pandas oracle")
     run.add_argument("--json", action="store_true")
 
@@ -113,13 +113,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "run":
         equips, days, profile = args.size
-        rule_text = args.rules or ",".join(PILOT_RULE_IDS)
-        rule_ids = [r.strip() for r in rule_text.split(",") if r.strip()]
         ds = generate(args.seed, equips, days, profile)
+        rule_ids = [r.strip() for r in args.rules.split(",") if r.strip()] if args.rules else None
         rt = DataFusionFddRuntime()
         try:
             rt.load_dataset(ds)
             rows = rt.run_fdd(rule_ids)
+            rule_ids = list(rows)
         finally:
             rt.close()
         errs = rt.stats.get("errors") or {}
@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{k}: {v}", file=sys.stderr)
             return 1
         if args.compare_pandas:
-            ref = reference(ds)
+            ref = reference(ds, rules=rule_ids)
             shaped = {rid: rows.get(rid, []) for rid in rule_ids}
             verdict = compare(shaped, ref, Policy.default(profile))
             if args.json:
