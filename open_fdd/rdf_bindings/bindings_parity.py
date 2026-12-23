@@ -53,6 +53,30 @@ _INDEPENDENT_FC1_DIRECT: dict[str, list[tuple[str, str, str | None]]] = {
     ],
 }
 
+# Other spike Shifty FC1 shape rows persisted alongside the pilot equipment.
+_SPIKE_FC1_EXTRA_ROLE_REFS: dict[str, list[tuple[str, str | None]]] = {
+    "ahu-collision-east": [
+        ("discharge_air_static_pressure", "ts-dsp-collision-east"),
+        ("discharge_air_static_pressure_setpoint", None),
+        ("supply_fan_speed_command", None),
+    ],
+    "ahu-collision-west": [
+        ("discharge_air_static_pressure", "ts-dsp-collision-west"),
+        ("discharge_air_static_pressure_setpoint", None),
+        ("supply_fan_speed_command", None),
+    ],
+    "ahu-fc3-dup-oat": [
+        ("discharge_air_static_pressure", None),
+        ("discharge_air_static_pressure_setpoint", None),
+        ("supply_fan_speed_command", None),
+    ],
+    "ahu-fc3-full": [
+        ("discharge_air_static_pressure", None),
+        ("discharge_air_static_pressure_setpoint", None),
+        ("supply_fan_speed_command", None),
+    ],
+}
+
 CASE_IDS: tuple[str, ...] = (
     "BP-01-fc1-fault-assessed",
     "BP-02-fc1-measured-zero-healthy",
@@ -93,6 +117,7 @@ class Fc1ParityOutcome:
     fault_hours: float | None
     reason_code: str | None = None
     bindings: tuple[BindingIdentityRow, ...] = ()
+    site_fc1_inventory: tuple[BindingIdentityRow, ...] = ()
 
     def forbid_healthy_zero_when_unassessed(self) -> None:
         if self.assessment != "ASSESSED" and self.fault_hours == 0.0:
@@ -202,6 +227,92 @@ def expected_for_case(case_id: str) -> BindingsParityExpected:
         ),
     }
     return table[case_id]
+
+
+def _binding_row_from_role_ref(
+    site_id: str,
+    equipment_uri: str,
+    role: str,
+    external_ref_id: str | None,
+    *,
+    computation_id: str = "FC1",
+) -> BindingIdentityRow:
+    return BindingIdentityRow(
+        site_id=site_id,
+        equipment_uri=equipment_uri,
+        computation_id=computation_id,
+        role=role,
+        subject_id=derive_subject_id(site_id, external_ref_id) if external_ref_id else "",
+        external_ref_id=external_ref_id,
+        target_si_unit=ing.target_si_unit(role),
+    )
+
+
+def _spike_fc1_role_refs_by_equip_local() -> dict[str, list[tuple[str, str | None]]]:
+    out: dict[str, list[tuple[str, str | None]]] = {}
+    for local, tuples in _INDEPENDENT_FC1_DIRECT.items():
+        out[local] = [(role, ext) for _equip, role, ext in tuples]
+    for local, role_refs in _SPIKE_FC1_EXTRA_ROLE_REFS.items():
+        out[local] = list(role_refs)
+    return out
+
+
+def expected_spike_fc1_site_inventory(site_id: str) -> tuple[BindingIdentityRow, ...]:
+    """Allowlisted FC1 bindings for the spike Turtle fixture after a full Shifty upsert."""
+    rows: list[BindingIdentityRow] = []
+    by_local = _spike_fc1_role_refs_by_equip_local()
+    for local in sorted(by_local):
+        equip = sm.equip_focus_iri(local)
+        for role, ext in by_local[local]:
+            rows.append(_binding_row_from_role_ref(site_id, equip, role, ext))
+    return tuple(sorted(rows, key=lambda r: (r.equipment_uri, r.role, r.subject_id)))
+
+
+def _binding_rows_from_sql(
+    rows: Sequence[Sequence[Any]],
+) -> tuple[BindingIdentityRow, ...]:
+    return tuple(
+        BindingIdentityRow(
+            site_id=str(r[0]),
+            equipment_uri=str(r[1]),
+            computation_id=str(r[2]),
+            role=str(r[3]),
+            subject_id=str(r[4] or ""),
+            external_ref_id=r[5],
+            target_si_unit=r[6],
+        )
+        for r in rows
+    )
+
+
+def assert_spike_fc1_site_binding_inventory(
+    *,
+    site_id: str,
+    persisted: Sequence[BindingIdentityRow],
+    allowed: Sequence[BindingIdentityRow] | None = None,
+) -> None:
+    """Reject foreign-site or unexpected equipment rows in the persisted FC1 inventory."""
+    allowed = allowed if allowed is not None else expected_spike_fc1_site_inventory(site_id)
+
+    def sig(row: BindingIdentityRow) -> tuple[Any, ...]:
+        return (
+            row.site_id,
+            row.equipment_uri,
+            row.computation_id,
+            row.role,
+            row.subject_id,
+            row.external_ref_id,
+            row.target_si_unit,
+        )
+
+    foreign_site = [r for r in persisted if r.site_id != site_id]
+    assert not foreign_site, ("unexpected foreign-site FC1 rows", foreign_site)
+    actual = {sig(r): r for r in persisted}
+    allow = {sig(r): r for r in allowed}
+    extra = sorted(set(actual) - set(allow))
+    assert not extra, ("unexpected persisted FC1 binding rows", extra)
+    missing = sorted(set(allow) - set(actual))
+    assert not missing, ("missing expected fixture FC1 binding rows", missing)
 
 
 def _binding_rows_from_tuples(
@@ -413,26 +524,22 @@ def _fc1_rdf_projection_outcome(
             shapes_path=shapes_path,
             shape_local_name="Fc1Shape",
         )
-        proj_bindings = con.execute(
-            """
+        select_bindings = """
             SELECT site_id, equipment_uri, computation_id, role, subject_id, external_ref_id, target_si_unit
             FROM fdd.rdf_point_bindings
-            WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1'
-            ORDER BY role, subject_id
-            """,
+        """
+        proj_bindings = con.execute(
+            f"{select_bindings} WHERE site_id = ? AND equipment_uri = ? AND computation_id = 'FC1'"
+            " ORDER BY role, subject_id",
             [site_id, equipment_uri],
         ).fetchall()
-        binding_rows = tuple(
-            BindingIdentityRow(
-                site_id=str(r[0]),
-                equipment_uri=str(r[1]),
-                computation_id=str(r[2]),
-                role=str(r[3]),
-                subject_id=str(r[4] or ""),
-                external_ref_id=r[5],
-                target_si_unit=r[6],
-            )
-            for r in proj_bindings
+        binding_rows = _binding_rows_from_sql(proj_bindings)
+        site_inventory = _binding_rows_from_sql(
+            con.execute(
+                f"{select_bindings} WHERE site_id = ? AND computation_id = 'FC1'"
+                " ORDER BY equipment_uri, role, subject_id",
+                [site_id],
+            ).fetchall()
         )
         assessment = fc1_from_projection(
             con,
@@ -461,6 +568,7 @@ def _fc1_rdf_projection_outcome(
             fh,
             reason_code=reason,
             bindings=binding_rows,
+            site_fc1_inventory=site_inventory,
         )
     finally:
         shy_conn.close()
@@ -545,8 +653,14 @@ def assert_assessed_fc1_projection_bindings(
     projection_rows: Sequence[BindingIdentityRow],
     required_roles: Sequence[str],
     computation_id: str = "FC1",
+    full_site_fc1_inventory: Sequence[BindingIdentityRow] | None = None,
 ) -> None:
     """Exact required-row identity for assessed FC1 (fails if projection is empty or corrupted)."""
+    if full_site_fc1_inventory is not None:
+        assert_spike_fc1_site_binding_inventory(
+            site_id=site_id,
+            persisted=full_site_fc1_inventory,
+        )
     direct_map = {
         role: (equip, ext)
         for equip, role, ext in direct_bindings
@@ -563,14 +677,6 @@ def assert_assessed_fc1_projection_bindings(
         raise AssertionError(
             f"assessed FC1 projection has no binding rows for {equipment_uri!r} at site {site_id!r}"
         )
-    wrong_site = [r for r in projection_rows if r.site_id != site_id]
-    wrong_equip = [
-        r
-        for r in projection_rows
-        if r.site_id == site_id and r.equipment_uri != equipment_uri
-    ]
-    assert not wrong_site, ("wrong-site projection rows", wrong_site)
-    assert not wrong_equip, ("wrong-equipment projection rows", wrong_equip)
 
     role_counts: dict[str, int] = {}
     for r in scoped:
@@ -676,6 +782,7 @@ def run_fc1_bindings_parity_case(case_id: str, tmp_dir: Path) -> dict[str, Any]:
             direct_bindings=bindings,
             projection_rows=rdf_out.bindings,
             required_roles=required,
+            full_site_fc1_inventory=rdf_out.site_fc1_inventory,
         )
 
     if case_id == "BP-07-fc1-partial-coverage" and sql_out.fault_hours is not None:

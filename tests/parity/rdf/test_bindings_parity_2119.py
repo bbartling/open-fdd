@@ -71,16 +71,16 @@ def test_direct_fc1_bindings_without_read_turtle(monkeypatch):
     def forbid(*_args, **_kwargs):
         raise AssertionError("read_turtle must not run for independent direct bindings")
 
-    monkeypatch.setattr("open_fdd.binding.turtle.read_turtle", forbid)
+    monkeypatch.setattr("open_fdd.rdf_bindings.bindings_parity.read_turtle", forbid)
     rows = _direct_fc1_bindings("BP-01-fc1-fault-assessed", "ahu-fc1-full")
     assert len(rows) == 3
     assert all(ext for _eq, _role, ext in rows)
 
 
-def test_assessed_fc1_rejects_corrupted_projection_bindings(tmp_path):
-    pytest.importorskip("duckdb")
-    pytest.importorskip("shifty")
+def _bp01_projection_fixture(tmp_path):
     from open_fdd.ontology_audit import shape_maps as sm
+
+    from open_fdd.rdf_bindings.bindings_parity import _case_workdir, _fc1_rdf_projection_outcome
 
     equip_local = "ahu-fc1-full"
     equipment_uri = sm.equip_focus_iri(equip_local)
@@ -88,29 +88,89 @@ def test_assessed_fc1_rejects_corrupted_projection_bindings(tmp_path):
     rule = next(r for r in load_catalog()["rules"] if r["id"] == "FC1")
     required = list(rule.get("required_roles") or [])
     series = sm.spike_fc1_point_series(fault=True)
-    summary = run_fc1_bindings_parity_case("BP-01-fc1-fault-assessed", tmp_path)
-    assert summary["direct_sql_fault_hours"] is not None
-
-    from open_fdd.rdf_bindings.bindings_parity import _case_workdir, _fc1_rdf_projection_outcome
-
     work = _case_workdir(tmp_path, "corrupt-proj")
     rdf_out = _fc1_rdf_projection_outcome(
         work, series, equipment_uri=equipment_uri, site_id=SPIKE_SITE_ID
     )
-    corrupted = tuple(
-        replace(row, target_si_unit="invalid") if row.role == "discharge_air_static_pressure"
-        else replace(row, subject_id="other") if row.role == "supply_fan_speed_command"
-        else row
-        for row in rdf_out.bindings
-    )
-    with pytest.raises(AssertionError, match=r"invalid|other|wrong-site|missing|duplicate|extra"):
+    return bindings, equipment_uri, required, rdf_out
+
+
+def _assert_projection_identity_rejected(
+    *,
+    bindings,
+    equipment_uri: str,
+    required,
+    target_rows: tuple,
+    site_inventory: tuple,
+    match: str,
+) -> None:
+    with pytest.raises(AssertionError, match=match):
         assert_assessed_fc1_projection_bindings(
             site_id=SPIKE_SITE_ID,
             equipment_uri=equipment_uri,
             direct_bindings=bindings,
-            projection_rows=corrupted,
+            projection_rows=target_rows,
             required_roles=required,
+            full_site_fc1_inventory=site_inventory,
         )
+
+
+@pytest.mark.parametrize(
+    ("role", "field", "bad_value", "match"),
+    [
+        ("discharge_air_static_pressure", "target_si_unit", "invalid", r"invalid"),
+        ("supply_fan_speed_command", "subject_id", "other", r"other"),
+    ],
+)
+def test_assessed_fc1_rejects_corrupted_projection_bindings(
+    tmp_path, role, field, bad_value, match
+):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("shifty")
+    bindings, equipment_uri, required, rdf_out = _bp01_projection_fixture(tmp_path)
+
+    def corrupt(row: BindingIdentityRow) -> BindingIdentityRow:
+        if row.role != role:
+            return row
+        return replace(row, **{field: bad_value})
+
+    target_rows = tuple(corrupt(r) for r in rdf_out.bindings)
+    site_inventory = tuple(
+        corrupt(r) if r.equipment_uri == equipment_uri else r for r in rdf_out.site_fc1_inventory
+    )
+    _assert_projection_identity_rejected(
+        bindings=bindings,
+        equipment_uri=equipment_uri,
+        required=required,
+        target_rows=target_rows,
+        site_inventory=site_inventory,
+        match=match,
+    )
+
+
+def test_assessed_fc1_rejects_foreign_site_inventory_row(tmp_path):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("shifty")
+    bindings, equipment_uri, required, rdf_out = _bp01_projection_fixture(tmp_path)
+    site_inventory = rdf_out.site_fc1_inventory + (
+        BindingIdentityRow(
+            site_id="foreign-site",
+            equipment_uri=equipment_uri,
+            computation_id="FC1",
+            role="discharge_air_static_pressure",
+            subject_id="subj:evil",
+            external_ref_id="ts-dsp-full",
+            target_si_unit="PA",
+        ),
+    )
+    _assert_projection_identity_rejected(
+        bindings=bindings,
+        equipment_uri=equipment_uri,
+        required=required,
+        target_rows=rdf_out.bindings,
+        site_inventory=site_inventory,
+        match=r"foreign-site",
+    )
 
 
 def test_bindings_parity_cli_inventory(capsys):
