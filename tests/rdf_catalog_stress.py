@@ -3,6 +3,9 @@
 The repo's synthetic buildings become a Turtle model whose points report in mixed units. The bindings path sees only that
 model and raw native samples; the direct path sees the original SI history. Both run the shipped SQL on PostgreSQL.
 
+The ``inject`` profile plants readings exactly on a threshold (AHU-SATDEV, 2.777778 degC). Going through degF and back moves
+those by one rounding step, so a few of them can land on the other side. With SI sensors the two paths are identical.
+
     POSTGRES_TEST_URL=... OPENFDD_PG_TEST_DISPOSABLE=1 python tests/rdf_catalog_stress.py --equips 8 --days 7 --profile edge
 """
 from __future__ import annotations
