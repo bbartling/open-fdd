@@ -19,7 +19,8 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 - **Model defects are reported.** A required point with no historian series was `ELIGIBLE`; it is now `NOT_ASSESSED`. A
   missing sensor left no row; it now has one. Two sensors claiming one series broke the site sync; they are now
   `AMBIGUOUS_EXTERNAL_REF`. `model_hash` now covers the model that was ingested, so an edited model changes it.
-- **Six unused SQL fragments removed.** Rendered rule SQL is byte-identical. A test keeps unused fragments out.
+- **Unused SQL fragment removed.** `textbook_trim1_fan_tail` lost its only user in 5.1.3. Rendered rule SQL is
+  byte-identical, and a test keeps new unused fragments out.
 
 ### PyPI package version
 

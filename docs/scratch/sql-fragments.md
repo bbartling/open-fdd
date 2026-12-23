@@ -20,6 +20,7 @@ Every shipped rule under `sql/fdd/postgres/rules/` is a **short algorithm**: fau
 | `output_simple` / `output_simple_rp_fan` / `output_gated` / `output_gated_cov` / `output_simple_cov` | Standard equipment-level result rows |
 | `wx_oa_asof` / `wx_same_source_*` / `wx_econ_dew_points` | Weather as-of and economizer dew point helpers |
 | `effective_oa` | Estimated outdoor-air fraction helper |
+| `fc4_operating_state` | GL36 operating-state classification (FC4 family) |
 | `mode_hold_asof` / `zone_temp_hold_asof` / `zone_occ_hold_asof` | As-of holds for mode, zone temperature and occupancy |
 | `require_occupied_off` / `require_occupied_off_hold` / `portable_unoccupied` | Occupancy and unoccupied schedule helpers |
 
