@@ -47,7 +47,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[notebook,datafusion]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0 "pytest>=9.2.0"
+          python -m pip install -e ".[notebook,datafusion,ontology-align]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0 "pytest>=9.2.0"
 
       - name: Build and execute the notebooks
         run: |
@@ -57,7 +57,9 @@ jobs:
           python -m pytest -q tests/test_engineering_notebooks.py
 
       - name: Execute all 114 engineering notebooks
-        run: python scripts/gen_engineering_notebooks.py --all --out "$RUNNER_TEMP/engineering-notebooks" --jobs 3
+        run: |
+          python scripts/gen_engineering_notebooks.py --all --out "$RUNNER_TEMP/engineering-notebooks" --jobs 3
+          python -m nbconvert --to notebook --execute --output-dir "$RUNNER_TEMP/engineering-notebooks" examples/notebooks/rdf_to_fault_detection.ipynb
 
       - uses: actions/upload-artifact@v7
         with:
