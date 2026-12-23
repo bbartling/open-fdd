@@ -41,13 +41,17 @@ def check(boundary: dict, files: list[str], workflows: dict[str, str]) -> list[s
     return problems
 
 
+def repository_problems() -> list[str]:
+    boundary = json.loads(BOUNDARY.read_text(encoding="utf-8"))
+    workflows = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / ".github/workflows").glob("*.yml")}
+    return check(boundary, tracked_files(), workflows)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="exit 1 on a problem (the default behaviour)")
     parser.parse_args(argv)
-    boundary = json.loads(BOUNDARY.read_text(encoding="utf-8"))
-    workflows = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / ".github/workflows").glob("*.yml")}
-    problems = check(boundary, tracked_files(), workflows)
+    problems = repository_problems()
     for line in problems:
         print(line, file=sys.stderr)
     if not problems:

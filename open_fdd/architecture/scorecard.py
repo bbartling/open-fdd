@@ -195,6 +195,7 @@ def evaluate_scorecard() -> ScorecardReport:
     boundary_spec = importlib.util.spec_from_file_location("_core_boundary", ROOT / manifest["core_boundary_check"])
     boundary_check = importlib.util.module_from_spec(boundary_spec)
     boundary_spec.loader.exec_module(boundary_check)
-    _criterion_ok(report, 13, boundary_check.main([]) == 0, "core boundary check failed")
+    boundary_problems = boundary_check.repository_problems()
+    _criterion_ok(report, 13, not boundary_problems, "; ".join(boundary_problems[:6]))
 
     return report
