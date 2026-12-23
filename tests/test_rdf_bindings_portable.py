@@ -18,6 +18,7 @@ from open_fdd.rdf_bindings import reason_codes as rc  # noqa: E402
 from open_fdd.rdf_bindings import sync, units  # noqa: E402
 from open_fdd.rdf_bindings.dialect import execute, insert_rows, transaction  # noqa: E402
 from open_fdd.rdf_bindings.history_sql import history_insert_sql  # noqa: E402
+from open_fdd.rdf_bindings.rdf_model import model_content_hash  # noqa: E402
 
 from pg_disposable import database  # noqa: E402
 
@@ -90,6 +91,19 @@ def test_model_hash_follows_the_ingested_model(tmp_path):
     renamed = ingest(tmp_path, lambda g: g.set((local("chiller-chw1-full"), RDFS.label, Literal("renamed"))))
     assert renamed.model_hash != base.model_hash
     assert {r["equipment_id"] for r in renamed.equipment} == {r["equipment_id"] for r in base.equipment}
+
+
+def test_model_hash_ignores_layout_but_not_blank_node_content(tmp_path):
+    turtle = '@prefix : <urn:t:> . :a :ref [ :id "1" ] . :b :ref [ :id "2" ; :in [ :id "3" ] ] .'
+    same = '@prefix : <urn:t:> . :b :ref [ :in [ :id "3" ] ; :id "2" ] . :a :ref [ :id "1" ] .'
+    swapped = '@prefix : <urn:t:> . :a :ref [ :id "2" ] . :b :ref [ :id "1" ; :in [ :id "3" ] ] .'
+    deeper = turtle.replace('"3"', '"4"')
+
+    def digest(text):
+        return model_content_hash(Graph().parse(data=text, format="turtle"), [])
+
+    assert digest(turtle) == digest(same)
+    assert len({digest(turtle), digest(swapped), digest(deeper)}) == 3
 
 
 def test_required_point_without_a_series_is_not_assessed(tmp_path):

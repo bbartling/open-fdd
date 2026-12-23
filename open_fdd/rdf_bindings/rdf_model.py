@@ -26,11 +26,40 @@ def load_graph(model: Path | Any):
     return model if isinstance(model, Graph) else Graph().parse(model, format="turtle")
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _graph_digest(graph: Any) -> str:
+    """Digest of the triples that ignores blank-node ids and order.
+
+    Blank nodes are named by what they connect to, refined until no more of them can be told apart. That is close to
+    linear on building models, where rdflib's exact canonicalization is quadratic in the number of points.
+    """
+    from rdflib import BNode
+
+    triples = list(graph)
+    names = {node: "" for triple in triples for node in triple if isinstance(node, BNode)}
+
+    def name(node: Any) -> str:
+        return f"_:{names[node]}" if node in names else node.n3()
+
+    groups = 0
+    while names and groups < len(set(names.values())):
+        groups = len(set(names.values()))
+        edges: dict[Any, list[str]] = {node: [] for node in names}
+        for s, p, o in triples:
+            if s in names:
+                edges[s].append(f"> {p.n3()} {name(o)}")
+            if o in names:
+                edges[o].append(f"< {p.n3()} {name(s)}")
+        names = {node: _digest("\n".join([names[node], *sorted(lines)])) for node, lines in edges.items()}
+    return _digest("\n".join(sorted(f"{name(s)} {p.n3()} {name(o)}" for s, p, o in triples)))
+
+
 def model_content_hash(model: Path | Any, shape_paths: Sequence[Path]) -> str:
     """Digest of the triples being ingested plus the shape files (stable across blank-node ids and file layout)."""
-    from rdflib.compare import to_isomorphic
-
-    h = hashlib.sha256(str(to_isomorphic(load_graph(model)).graph_digest()).encode())
+    h = hashlib.sha256(_graph_digest(load_graph(model)).encode())
     for path in sorted(shape_paths, key=lambda p: p.name):
         h.update(path.name.encode())
         h.update(path.read_bytes().replace(b"\r\n", b"\n"))
