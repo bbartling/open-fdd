@@ -119,7 +119,7 @@ def test_schema_tables_exist_in_duckdb(unpacked):
 def test_every_rule_runs_offline_on_duckdb_and_matches_the_pinned_parity(unpacked, manifest):
     pytest.importorskip("pandas")
     from adapters import _cell_value, _sanitize_rows
-    from open_fdd.parity import Policy, compare, generate, reference
+    from open_fdd.parity import Policy, compare, expected_identities_from_dataset, generate, reference
     from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
     from stress import BASELINE
 
@@ -150,7 +150,8 @@ def test_every_rule_runs_offline_on_duckdb_and_matches_the_pinned_parity(unpacke
 
     pinned = next(d for d in json.loads(BASELINE.read_text(encoding="utf-8"))["datasets"]
                   if (d["equips"], d["days"], d["profile"]) == (4, 3, "basic"))
-    verdict = compare(results, reference(ds), Policy.default("basic", stress=True))
+    verdict = compare(results, reference(ds), Policy.default("basic", stress=True),
+                     expected_identities=expected_identities_from_dataset(ds))
     assert {k: verdict.to_dict()[k] for k in pinned["verdict"]} == pinned["verdict"], verdict.summary()
     assert verdict.ok
 

@@ -142,6 +142,7 @@ def test_sweeps_honour_the_gate_in_sql_and_pandas(ds):
     ref = reference(ds, rules=sweeps)
     for rule in sweeps:
         assert ref[rule]["AHU-4"]["status"] == "SKIPPED_NO_RUN_PROOF"
+        assert ref[rule]["AHU-4"]["pandas"] is None, rule
         rows = [r for r in on[rule] if r["equipment_id"] == "AHU-4"]
         assert rows and all(r["fault_hours"] is None and r["covered_hours"] == 0 for r in rows), rule
         rows_off = [r for r in off[rule] if r["equipment_id"] == "AHU-4"]

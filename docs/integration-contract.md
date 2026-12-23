@@ -69,6 +69,10 @@ python3 scripts/nf/export_integration_reference.py --check   # CI
 Version 5.2.0 will extend this seed with consumer SHACL, Turtle site models, and full 114-computation goldens; the
 5.1.2 bundle stays generic and small on purpose.
 
+5.1.3 remediation (raw historian timestamps, row identities, missing-vs-empty assessment, strict parity) is documented
+in [upgrade-5.1.3.md](https://github.com/bbartling/open-fdd/blob/master/docs/migration/upgrade-5.1.3.md) and forward-ported
+through ledger [#2119](https://github.com/bbartling/open-fdd/issues/2119) into Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
+
 ## Related docs
 
 - Units and roles: [Data model](modeling.html)

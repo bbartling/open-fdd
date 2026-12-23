@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from open_fdd.integration.reference import BUNDLE_DIR, bind_layer, golden_rules, load_reference_dataset, manifest
-from open_fdd.parity import Policy, compare, generate, reference
+from open_fdd.parity import Policy, compare, expected_identities_from_dataset, generate, reference
 
 pytest.importorskip("pandas")
 
@@ -129,7 +129,8 @@ def test_reference_bundle_duckdb_py_matches_golden():
     rule_ids = manifest()["golden_rules"]
     ref = golden_rules()
     rows = run_adapter(DuckDBAdapter(), ds, rule_ids)
-    verdict = compare(rows, ref, Policy.default(stress=False, require_all_twins=False))
+    verdict = compare(rows, ref, Policy.default(stress=False, require_all_twins=False),
+                     expected_identities=expected_identities_from_dataset(ds))
     assert verdict.ok, verdict.summary()
 
 
@@ -142,7 +143,8 @@ def test_reference_bundle_datafusion_matches_golden():
     rule_ids = manifest()["golden_rules"]
     ref = golden_rules()
     rows = run_adapter(DataFusionAdapter(), ds, rule_ids)
-    verdict = compare(rows, ref, Policy.default(stress=False, require_all_twins=False))
+    verdict = compare(rows, ref, Policy.default(stress=False, require_all_twins=False),
+                     expected_identities=expected_identities_from_dataset(ds))
     assert verdict.ok, verdict.summary()
 
 

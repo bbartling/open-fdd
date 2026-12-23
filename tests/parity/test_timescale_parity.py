@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from adapters import NodeEngineAdapter, TimescaleAdapter, timescale_configured
-from open_fdd.parity import Policy, compare, from_imperial, generate, reference, to_imperial
+from open_fdd.parity import Policy, compare, expected_identities_from_dataset, from_imperial, generate, reference, to_imperial
 from stress import BASELINE, engines_disagree
 
 # The installed schema version, read from the hook so the test follows schema bumps.
@@ -50,7 +50,8 @@ def test_baseline_verdict_on_pglite(ds):
         rows = adapter.run()
     finally:
         adapter.close()
-    verdict = compare(rows, reference(ds), Policy.default(ARGS["profile"], stress=True))
+    verdict = compare(rows, reference(ds), Policy.default(ARGS["profile"], stress=True),
+                     expected_identities=expected_identities_from_dataset(ds))
     assert summary(verdict) == PINNED["verdict"], verdict.summary()
     assert verdict.ok
 
@@ -133,7 +134,8 @@ def test_timescale_through_the_core_tables_reproduces_the_verdict(ds):
     assert raw["index_ok"] is True, f"the loader query can use NF's (point_id, time) index: {raw.get('index_plan')}"
     bad = engines_disagree({"duckdb": pg_rows, "timescale": ts_rows}, "timescale", ref_engine="duckdb")
     assert bad == [], bad
-    verdict = compare(ts_rows, reference(ds), Policy.default(ARGS["profile"], stress=True))
+    verdict = compare(ts_rows, reference(ds), Policy.default(ARGS["profile"], stress=True),
+                     expected_identities=expected_identities_from_dataset(ds))
     assert summary(verdict) == PINNED["verdict"], verdict.summary()
 
 
@@ -170,5 +172,7 @@ def test_timescale_native_unit_ingestion_conversion_reproduces_the_si_dataset(ds
     # #1758: the verdict is on the inputs the engine saw. The imperial round trip moves a value by ~1e-15, which flips a
     # sample sitting exactly on a threshold (AHU-SATDEV: sat - sat_sp = 5 degF = SAT_DEV_ERR) in pandas and SQL alike;
     # conversion accuracy itself is history_mismatches above, and the SI test pins the verdict on the original dataset.
-    verdict = compare(ts_rows, reference(adapter.loaded_dataset(ds)), Policy.default(ARGS["profile"], stress=True))
+    loaded = adapter.loaded_dataset(ds)
+    verdict = compare(ts_rows, reference(loaded), Policy.default(ARGS["profile"], stress=True),
+                     expected_identities=expected_identities_from_dataset(loaded))
     assert summary(verdict) == PINNED["verdict"], verdict.summary()

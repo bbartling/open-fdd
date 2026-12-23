@@ -22,15 +22,34 @@ function dedupSensorSelectSql(columns, { source = "sensor_history", quote = quot
   );
 }
 
-/** Replace session ``history`` (and ``sensor_history`` when present) with deduped rows. */
-async function replaceHistoryDedup(conn, packColumns, { run, hasSensor = false }) {
+/** Swap temp ``history`` (and optionally ``sensor_history``) for deduped rows. DuckDB accepts CREATE OR REPLACE; Postgres does not. */
+async function replaceHistoryDedup(conn, packColumns, { run, hasSensor = false, postgres = false }) {
   const histSpec = packColumns.history || [];
-  if (!histSpec.length) return;
-  await run(`CREATE OR REPLACE TEMP TABLE history AS ${dedupSelectSql(histSpec)}`);
+  if (histSpec.length) {
+    const sql = dedupSelectSql(histSpec);
+    if (postgres) {
+      await run("DROP TABLE IF EXISTS pg_temp.history__dedup");
+      await run(`CREATE TEMP TABLE history__dedup ON COMMIT PRESERVE ROWS AS ${sql}`);
+      await run("DELETE FROM pg_temp.history");
+      await run("INSERT INTO pg_temp.history SELECT * FROM pg_temp.history__dedup");
+      await run("DROP TABLE IF EXISTS pg_temp.history__dedup");
+    } else {
+      await run(`CREATE OR REPLACE TEMP TABLE history AS ${sql}`);
+    }
+  }
   if (!hasSensor) return;
   const sensorSpec = packColumns.sensor_history || [];
   if (!sensorSpec.length) return;
-  await run(`CREATE OR REPLACE TEMP TABLE sensor_history AS ${dedupSensorSelectSql(sensorSpec)}`);
+  const sql = dedupSensorSelectSql(sensorSpec);
+  if (postgres) {
+    await run("DROP TABLE IF EXISTS pg_temp.sensor_history__dedup");
+    await run(`CREATE TEMP TABLE sensor_history__dedup ON COMMIT PRESERVE ROWS AS ${sql}`);
+    await run("DELETE FROM pg_temp.sensor_history");
+    await run("INSERT INTO pg_temp.sensor_history SELECT * FROM pg_temp.sensor_history__dedup");
+    await run("DROP TABLE IF EXISTS pg_temp.sensor_history__dedup");
+  } else {
+    await run(`CREATE OR REPLACE TEMP TABLE sensor_history AS ${sql}`);
+  }
 }
 
 module.exports = { dedupSelectSql, dedupSensorSelectSql, replaceHistoryDedup, quoteId };

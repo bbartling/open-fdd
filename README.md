@@ -22,6 +22,17 @@ pandas twin of every rule. CI checks that the two give the same results.
 |---|---|
 | Rules | [SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html) · [pandas cookbook](https://bbartling.github.io/open-fdd/rules/pandas-cookbook.html) · [`sql/fdd/`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/README.md) |
 | SQL == pandas | [Parity notebooks](https://github.com/bbartling/open-fdd/tree/master/examples/notebooks) (committed per release; executed in CI) · [parity report](https://bbartling.github.io/open-fdd/rules/parity.html) · [how it is tested](https://github.com/bbartling/open-fdd/blob/master/docs/testing-parity.md) |
+
+### Engineering notebook pilots (5.1.3)
+
+| Computation | Kind | Notebook |
+|---|---|---|
+| ECON-1 | Fault | [economizer stuck closed](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/economizers/ECON-1.ipynb) |
+| VAV-1 | Fault | [zone comfort band](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/vav/VAV-1.ipynb) |
+| SV-SPIKE | Fault | [sensor spike](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/sensor_validation/SV-SPIKE.ipynb) |
+| CHW-1 | Fault | [chilled-water no-load](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/central_plant/CHW-1.ipynb) |
+| economizer_metrics | Analytics | [free-cooling fit](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/economizer_performance/economizer_metrics.ipynb) |
+| zone_comfort | Analytics | [comfort band share](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/zone_comfort/zone_comfort.ipynb) |
 | Python package | [PyPI tools and examples](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) |
 | NF plugin | [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd) · [install guide](https://bbartling.github.io/open-fdd/install.html) |
 

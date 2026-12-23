@@ -19,7 +19,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
-from open_fdd.parity.history_dedup import apply_history_dedup_sql, dedup_select_sql, dedup_sensor_select_sql
+from open_fdd.parity.history_dedup import (
+    apply_history_dedup_sql,
+    dedup_select_sql,
+    dedup_sensor_select_sql,
+    parity_prepared_history,
+)
 
 PACK_PG_PATH = Path(__file__).resolve().parents[1] / "data" / "pack-postgres.json"
 
@@ -60,6 +65,12 @@ def _cell_value(row: dict, col: dict) -> Any:
     if col["type"] == "text":
         return str(raw)
     val = float(raw)
+    if col["name"] == "electric_energy":
+        # NaN stays non-NULL so util_bas_raw rejects it; ±inf must not survive to MAX dedup.
+        if math.isnan(val):
+            return val
+        if not math.isfinite(val):
+            return None
     return None if math.isnan(val) else val
 
 
@@ -104,9 +115,7 @@ class DuckDBAdapter:
 
         t0 = time.time()
         cols = _table_columns(self._pack, dataset)
-        from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
-
-        history = apply_zone_satisfied_fraction_to_history(dataset.history)
+        history = parity_prepared_history(dataset.history)
         input_map = {
             "history": history,
             "weather": dataset.weather,

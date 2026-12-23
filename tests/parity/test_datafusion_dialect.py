@@ -56,6 +56,26 @@ def test_rewrite_is_idempotent(pack_rules: dict[str, str]) -> None:
         assert once == twice
 
 
+def test_rewrite_infinity_bounds_to_is_finite_f64_udf() -> None:
+    sql = (
+        "CAST(electric_energy AS DOUBLE PRECISION) > '-Infinity'\n"
+        "    AND CAST(electric_energy AS DOUBLE PRECISION) < 'Infinity'"
+    )
+    out = rewrite_rule_sql_for_datafusion(sql)
+    assert "is_finite_f64(CAST(electric_energy AS DOUBLE PRECISION))" in out
+    assert "'-Infinity'" not in out
+
+
+def test_rewrite_postgres_to_char_yyyy_mm_to_datafusion_strftime() -> None:
+    pack = json.loads(PACK_PATH.read_text(encoding="utf-8"))
+    raw = pack["rules"]["UTIL-MONTHLY"]["sql"]
+    assert "to_char(" in raw and "'YYYY-MM'" in raw
+    out = rewrite_rule_sql_for_datafusion(raw)
+    assert "'YYYY-MM'" not in out
+    assert "to_char(" in out and "'%Y-%m'" in out
+    assert rewrite_rule_sql_for_datafusion(out) == out
+
+
 def test_mod_float64_arrays_fmod_semantics() -> None:
     pa = pytest.importorskip("pyarrow")
     cases = [

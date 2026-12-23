@@ -6,11 +6,53 @@ production DuckDB path (``max`` per role in ``viewHistory``).
 """
 from __future__ import annotations
 
+import math
 from typing import Callable, Sequence
 
 
 def quote_id(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
+
+
+def _utility_scalar_finite(raw: object) -> bool | None:
+    if raw is None:
+        return None
+    try:
+        return math.isfinite(float(raw))
+    except (TypeError, ValueError):
+        return False
+
+
+def parity_prepared_history(history: list[dict]) -> list[dict]:
+    """Zone fractions then energy-first utility sanitization before MAX dedup (#2124)."""
+    from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
+
+    return history_strip_invalid_utility_fields(apply_zone_satisfied_fraction_to_history(history))
+
+
+def history_strip_invalid_utility_fields(rows: list[dict]) -> list[dict]:
+    """Clear bad utility cells on history rows; keep zone and other roles.
+
+    Energy-first, matching ``metric_twins._bas_kwh_series``: present nonfinite
+    ``electric_energy`` clears both utility columns (no power fallback). Nonfinite
+    ``electric_power`` is cleared only when energy is absent. Used before DataFusion
+    dedup so ``MAX(-inf)`` does not clamp (#2124) without removing whole rows.
+    """
+    if not rows:
+        return rows
+    out: list[dict] = []
+    for row in rows:
+        r = dict(row)
+        e_raw, p_raw = r.get("electric_energy"), r.get("electric_power")
+        e_ok = _utility_scalar_finite(e_raw)
+        p_ok = _utility_scalar_finite(p_raw)
+        if e_raw is not None and not e_ok:
+            r["electric_energy"] = None
+            r["electric_power"] = None
+        elif e_raw is None and p_raw is not None and not p_ok:
+            r["electric_power"] = None
+        out.append(r)
+    return out
 
 
 def dedup_select_sql(

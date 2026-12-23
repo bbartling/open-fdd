@@ -362,9 +362,11 @@ async function syncPoints(client, { siteId = "", equipId, rows }) {
  *   roleToUuid  {role: pointUuid}   roles must be history columns of pack.contract
  *   unitsByUuid {pointUuid: nfUnit} only reported back (the conversion lives in fdd.point)
  *   fractionRoles [role]  roles divided by 100 (siPlan().scaled)        -> the reported unit is "fraction"
- *   booleanRoles  [role]  roles whose bucket average must lie in [0, 1], else NULL (rejected): siPlan().bool
+ *   booleanRoles  [role]  roles whose stored value must lie in [0, 1], else NULL (rejected): siPlan().bool
  * The scale decisions (fraction / boolean / unitless-skipped) are made ONLY by siPlan; this function applies the boolean
  * clamp and does not look at role names or units to guess one. Roles siPlan skipped are not passed in.
+ * Timestamps are the source sample times (no time_bucket). Duplicate (point_key, ts) rows collapse with MAX(value); after
+ * the wide pivot, duplicate (equipment_id, timestamp_utc) rows collapse again (sql/fdd/input_contract.json history_grain).
  * sensorSeries is the validated sweep binding list with a canonical SI unit per UUID.
  * Returns counts of wide history rows and long sensor rows, plus wide roles and SI units.
  */
@@ -377,16 +379,18 @@ async function loadHistory(client, { pack, equipId, siteId = "", roleToUuid, uni
   const roles = Object.entries(roleToUuid || {}).filter(([r]) => histCols.has(r) && r !== "equipment_id" && r !== "timestamp_utc");
   await createTempTables(client, pack);
   const bools = new Set(booleanRoles);
+  const { replaceHistoryDedup } = require("./history-dedup");
 
-  const params = [step, iso(from), iso(to), [...new Set(roles.map(([, u]) => u))], equipId, String(siteId ?? "")];
+  const pointKeys = [...new Set(roles.map(([, u]) => u))];
+  const params = [iso(from), iso(to), pointKeys, equipId, String(siteId ?? "")];
   const exprs = roles.map(([role, uuid]) => {
     params.push(uuid);
     const u = `$${params.length}`;
     if (histCols.get(role).type === "text") {
-      return `max(value) FILTER (WHERE point_key = ${u})::text AS ${quoteId(role)}`;
+      return `max(s.value) FILTER (WHERE s.point_key = ${u})::text AS ${quoteId(role)}`;
     }
-    const v = `avg(value) FILTER (WHERE point_key = ${u})`;
-    // boolean roles: an on-fraction in [0, 1] (clamped for float noise); anything else is rejected (NULL), see siPlan
+    const v = `max(s.value) FILTER (WHERE s.point_key = ${u})`;
+    // boolean roles: value in [0, 1] (clamped for float noise); anything else is rejected (NULL), see siPlan
     return bools.has(role) ? `(CASE WHEN ${v} BETWEEN -1e-9 AND 1 + 1e-9 THEN least(1, greatest(0, ${v})) END) AS ${quoteId(role)}` : `${v} AS ${quoteId(role)}`;
   });
   let rows = 0;
@@ -395,12 +399,16 @@ async function loadHistory(client, { pack, equipId, siteId = "", roleToUuid, uni
     const res = await client.query(
       `INSERT INTO pg_temp.history (equipment_id, timestamp_utc, ${names.join(", ")})
        SELECT * FROM (
-         SELECT $5::text AS equipment_id,
-                time_bucket(make_interval(secs => $1::double precision), ts, timestamptz '1970-01-01 00:00:00+00') AS timestamp_utc,
+         SELECT $4::text AS equipment_id,
+                s.ts AS timestamp_utc,
                 ${exprs.join(",\n                ")}
-         FROM fdd.input_sample
-         WHERE site_id = $6::text AND point_key = ANY($4::text[]) AND ts >= $2::timestamptz AND ts < $3::timestamptz
-         GROUP BY 2
+         FROM (
+           SELECT point_key, ts, max(value) AS value
+           FROM fdd.input_sample
+           WHERE site_id = $5::text AND point_key = ANY($3::text[]) AND ts >= $1::timestamptz AND ts < $2::timestamptz
+           GROUP BY point_key, ts
+         ) s
+         GROUP BY s.ts
        ) t
        WHERE ${names.map((n) => `t.${n} IS NOT NULL`).join(" OR ")}
        ORDER BY timestamp_utc`,
@@ -416,21 +424,24 @@ async function loadHistory(client, { pack, equipId, siteId = "", roleToUuid, uni
     const res = await client.query(
       `INSERT INTO pg_temp.sensor_history (equipment_id, series_id, sensor_role, unit, timestamp_utc, value)
        WITH samples AS (
-         SELECT point_key,
-                time_bucket(make_interval(secs => $1::double precision), ts, timestamptz '1970-01-01 00:00:00+00') AS bucket,
-                avg(value) AS value
+         SELECT point_key, ts, max(value) AS value
          FROM fdd.input_sample
-         WHERE site_id = $7::text AND point_key = ANY($4::text[]) AND ts >= $2::timestamptz AND ts < $3::timestamptz
-         GROUP BY 1, 2
+         WHERE site_id = $6::text AND point_key = ANY($3::text[]) AND ts >= $1::timestamptz AND ts < $2::timestamptz
+         GROUP BY point_key, ts
        )
-       SELECT $5::text, b.uuid, b.role, b.unit, s.bucket, s.value
+       SELECT $4::text, b.uuid, b.role, b.unit, s.ts, s.value
        FROM samples s
-       JOIN jsonb_to_recordset($6::jsonb) AS b(uuid text, role text, unit text) ON b.uuid = s.point_key
+       JOIN jsonb_to_recordset($5::jsonb) AS b(uuid text, role text, unit text) ON b.uuid = s.point_key
        WHERE s.value IS NOT NULL`,
-      [step, iso(from), iso(to), [...new Set(bindings.map(({ uuid }) => uuid))], equipId, JSON.stringify(bindings), String(siteId ?? "")],
+      [iso(from), iso(to), [...new Set(bindings.map(({ uuid }) => uuid))], equipId, JSON.stringify(bindings), String(siteId ?? "")],
     );
     sensorRows = res.rowCount;
   }
+  await replaceHistoryDedup(client, pack.contract, {
+    run: (sql) => client.query(sql),
+    hasSensor: Boolean(sensorRows),
+    postgres: true,
+  });
   // #1673: every bound sweep series is expected over the requested window [from, to), so SV-STALE assesses a series
   // that has no stored sample at all (missing data), not only the series that happen to have rows.
   if (sensorSeries.length && pack.contract.sweep_series) {
