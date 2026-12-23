@@ -8,7 +8,7 @@ Accepted (5.1.1)
 
 Several AHUs often bind the same physical outdoor-air temperature point. OAT-METEO compared BAS OAT to web weather once per equipment row in wide `history`, so site rollups summed the same sensor fault multiple times (#1949).
 
-NF may return the same point uuid more than once when several equipment bind it (`equipRef` differs per row). The shared pager merges those rows (`shared/paging.js`) and `toPoint()` exposes `equipRefs` so `equipPool()` can bind the outdoor-air role on every sharing AHU.
+NF may return the same point uuid more than once when several equipment bind it (`equipRef` differs per row). The shared pager merges those rows (in the plugin) and `toPoint()` exposes `equipRefs` so `equipPool()` can bind the outdoor-air role on every sharing AHU.
 
 On **2026-12-10** we briefly scoped #1949 as **aggregator-only**: keep the rule per equipment and dedupe site totals in the plugin summary (`summary.fault_hours_deduped`) using `(rule_id, subject_point_id)`. That works in parity harnesses that load every equipment into one session, but the NF **plugin loads scratch `history` one equipment at a time**. Counting `shared_point` from `history` then stays 0 on Timescale and depends on processing order on DuckDB Parquet. The compare streak must still run once per physical point when peer history is absent, so attribution and `shared_point` must come from site-wide **`input_point`**, not from whichever equipment rows happen to be in `history`.
 

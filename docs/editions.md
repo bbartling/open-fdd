@@ -1,37 +1,35 @@
 ---
 title: DuckDB vs Timescale
 nav_order: 2
-has_children: true
 ---
 
 # DuckDB vs Timescale
 
-Open-FDD is one NF app, [`nf-app/`](https://github.com/bbartling/open-fdd/tree/master/nf-app), app id `open-fdd`, with two storage backends. Both read the same Haystack model in NF ([data model](modeling.html)) and have the same tabs; a few panels need Timescale (last table row). Pick the backend from the deployment.
+The same SQL pack runs on every supported engine and gives the same answers. Pick the engine that fits where your data is.
 
-| | **DuckDB** | **Timescale** |
-|---|---|---|
-| Recommended for | One building: an edge box, a Raspberry Pi, or another embedded host | Several sites, a campus, or a portfolio |
-| Host | An ordinary edge device or VM. A 1 GB Raspberry Pi 3 works with the optional caps `duckdbMemoryLimit` `96MB` and `duckdbThreads` `1` (no caps by default) | 2 GB or more; 4 GB is comfortable |
-| History | Parquet on disk (default retention 90 days), refilled from NF's history, which keeps about 7 days. Node `@duckdb/node-api` 2.0.1-r.1 | NF's TimescaleDB connector: long-range history and results stay in the database |
-| Hook dependencies | `@duckdb/node-api`, `oxigraph` | `pg`, `oxigraph` |
-| Only on this backend | | Persisted rule tuning and sweep limits, long-range history, the occupancy calendar editor and the occupied zone temperature range slider (both save to the database) |
-
-The Timescale zip defaults `engine` to `timescale`. `engine: auto` picks Timescale only when the `timescale` option is set. Otherwise DuckDB. Naming `sqlite`, `pglite` or a DuckDB package that does not load fails the run.
+| | **DuckDB** | **PostgreSQL / TimescaleDB** | **DataFusion** |
+|---|---|---|---|
+| Recommended for | One building, an edge box, a notebook | Several sites, a campus, or a portfolio | A Python service that already uses Arrow |
+| Runs | Inside your process, no server | In your database | Inside your Python process |
+| History | Tables or Parquet files | Your own sample table behind the view `fdd.input_sample` | Arrow tables |
+| Results | Yours to store | `fdd.rule_result` | Yours to store |
 
 ## Choose DuckDB when
 
-- the host is a Raspberry Pi 3 or any box with about 1 GB of RAM;
-- one building and NF's week of history, plus what Parquet has gathered since, is enough.
+- there is no database server, or the host has little memory;
+- history is already in Parquet or CSV.
 
-## Choose Timescale when
+DuckDB runs without a memory or thread cap unless you set one. Set `memory_limit` and `threads` on a box with about 1 GB.
 
-- you need history longer than NF's week, or one database for many sites. Enable NF's TimescaleDB northbound connector and set the `timescale` option. The rules then run inside the database, and a size cap (default 100 GB, oldest chunks dropped first) bounds the disk. Setup: [`nf-app/timescale/README.md`](https://github.com/bbartling/open-fdd/blob/master/nf-app/timescale/README.md);
-- the host has at least 2 GB. Do not put the Timescale backend on a Pi.
+## Choose PostgreSQL or TimescaleDB when
 
-## Rules of thumb
+- you keep long history, or many sites in one database;
+- other tools read the results. `sql/fdd/schema/core.sql` creates the shared tables. It holds no storage policy, so making
+  `fdd.rule_result` a hypertable on `window_end` is your choice.
 
-- Build, test and run installer commands from a PC, never on a small box ([install](normal-framework.html#install)).
-- Install `open-fdd` once per NF. Retired app ids (`open-fdd-duckdb`, `open-fdd-lite`) upgrade in steps (`doctor`, `install --remove-old`, verify, `remove-old --yes`); see [upgrading](https://github.com/bbartling/open-fdd/blob/master/docs/install.md#upgrading-from-the-duckdb-install-open-fdd-duckdb).
-- Two weather writers fight over the same labels (`oa_dry_bulb_web`, ...), so never run another weather app next to this one.
+Plain PostgreSQL is enough. TimescaleDB adds partitioning and retention.
 
-Charts and CSV export are in [Charts and export](charts.html). Screens are in the [UI guide](ui-guide.html).
+## Parity
+
+Continuous integration runs all 92 fault rules and 22 analytics on DuckDB, Parquet, PostgreSQL, TimescaleDB and DataFusion, and
+compares each with the pandas reference. See [parity and testing](rules/parity-harness.html).

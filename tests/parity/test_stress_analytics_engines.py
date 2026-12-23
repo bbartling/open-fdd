@@ -5,7 +5,7 @@ from open_fdd.parity.analytics_leg import analytics_engines_from_stress_cli
 
 
 def test_stress_cli_includes_datafusion_in_analytics():
-    assert analytics_engines_from_stress_cli(["duckdb-py", "datafusion"]) == ["duckdb", "datafusion"]
+    assert analytics_engines_from_stress_cli(["duckdb", "datafusion"]) == ["duckdb", "datafusion"]
 
 
 def test_stress_cli_datafusion_only():

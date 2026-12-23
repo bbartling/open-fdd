@@ -1,5 +1,5 @@
 {
-  "_doc": "#1641 COIL-PERF cases, shared by nf-app/tests/coil-perf.test.mjs (PGlite, SQLite) and tests/test_coil_perf.py (pandas). Each case: 4 h at 5 min (49 samples) of constant values (SQL role names, SI); `expect` = fault hours with the 15 min confirmation (the held time of the first two samples of a streak is not fault time: 46 x 5 min = 3.833 h), or an assessment.",
+  "_doc": "#1641 COIL-PERF cases, used by tests/test_coil_perf.py (pandas). Each case: 4 h at 5 min (49 samples) of constant values (SQL role names, SI); `expect` = fault hours with the 15 min confirmation (the held time of the first two samples of a streak is not fault time: 46 x 5 min = 3.833 h), or an assessment.",
   "cases": [
     {"id": "heating_no_rise_ahu", "row": {"operating_status": 1, "supply_fan_operating_status": 1, "heating_valve_position_command": 90.0, "cooling_valve_position_command": 0.0, "mixed_air_temperature": 15.0, "discharge_air_temperature": 16.0}, "expect": 3.833333},
     {"id": "heating_good_rise", "row": {"operating_status": 1, "supply_fan_operating_status": 1, "heating_valve_position_command": 90.0, "cooling_valve_position_command": 0.0, "mixed_air_temperature": 15.0, "discharge_air_temperature": 25.0}, "expect": 0.0},

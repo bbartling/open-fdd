@@ -1,6 +1,6 @@
 """Deterministic SI parity datasets: ``generate(seed, equips, days, profile)``.
 
-The ``basic`` profile is a faithful port of ``nf-app/tests/fixtures/synthetic_dataset.js`` (the data the in-repo parity
+The ``basic`` profile is frozen by content hash in ``tests/parity/test_frozen_datasets.py`` (the data the in-repo parity
 suite has always used); ``tests/parity/test_generator_equivalence.py`` runs both generators and asserts the rows are
 identical. The ``inject`` profile is ``basic`` plus short windows that make the rules ``basic`` never trips fire (``_apply_inject``;
 4 units, 2 days at least). The ``edge`` profile is ``basic`` plus input-handling stress: null runs, a long gap, timestamp jitter,
@@ -37,7 +37,7 @@ EDGE_FEATURES = ("nulls", "planted", "gap", "jitter", "duplicates", "out_of_orde
 SITE_ID = "site-1"
 STEP_SECONDS = 300
 
-# Healthy duct-static trim loop (#1989); keep in sync with ``nf-app/tests/fixtures/synthetic_dataset.js``.
+# Healthy duct-static trim loop (#1989).
 _DUCT_SP_NOM = 323.452          # nominal setpoint (Pa), below TRIM-1 ``duct_hi`` default
 _DUCT_SP_TRIM_PER_REQ = 6.221   # setpoint decrease per reset-request count unit (Pa)
 _DUCT_HI_DEFAULT = 335.934      # TRIM-1 tuning default ``duct_hi`` (Pa)
@@ -516,7 +516,7 @@ class Dataset:
         return points, samples
 
     def to_engine_input(self) -> dict:
-        """The ``input`` object of ``nf-app/hooks/lib/engines.js`` ``load()`` (same keys as synthetic_dataset.js)."""
+        """Every input relation of the SQL pack, keyed for a loader."""
         return {"historyColumns": self.history_columns, "history": self.history, "weather": self.weather,
                 "authorizedSeries": self.authorized_series, "sensorHistory": self.sensor_history,
                 "equipment": self.equipment, "utilityMonthly": self.utility_monthly,

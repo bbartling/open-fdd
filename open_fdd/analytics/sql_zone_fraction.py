@@ -33,7 +33,6 @@ def min_valid_zones(n_zones: int | None, min_valid_share: float = DEFAULT_MIN_VA
     """Fewest valid zones that may decide a time step: ``ceil(share * n_zones)``, at least 1 (1e-9 guards float error).
 
     ``n_zones`` is the number of zones the scope serves (not the number with samples); ``None`` or 0 gives 1.
-    Mirrored by ``minValidZones`` in ``nf-app/hooks/lib/sql-analytics.js``.
     """
     share = _finite("min_valid_share", min_valid_share)
     if share < 0 or share > 1:

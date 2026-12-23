@@ -1,9 +1,7 @@
-# #2073: minimal-core boundary and NF removal gate (non-destructive; blocks early nf-app deletion).
+# Core stays vendor neutral (#2073): no platform code, no JavaScript, no Node step in a workflow.
 name: Minimal core boundary
 
 on:
-  # No path filter: a PR that deletes only nf-app/timescale/install.sql or a hook script
-  # must still run the boundary gate while nf_removal_compatibility_gate is blocked.
   pull_request:
   push:
     branches:
@@ -24,11 +22,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: NF removal gate and path inventory
-        run: |
-          python3 scripts/check_minimal_core_boundary.py --check
-          python3 scripts/check_minimal_core_boundary.py --inventory
-      - name: Pytest
-        run: |
-          python -m pip install -e ".[test]"
+      - run: python3 scripts/check_minimal_core_boundary.py --check
+      - run: |
+          python -m pip install pytest
           python -m pytest tests/test_minimal_core_boundary.py -q

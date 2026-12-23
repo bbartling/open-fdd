@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Generate the copies and the catalog of the shared Open-FDD core schema.
+"""Generate the packaged copy and the catalog of the shared Open-FDD core schema.
 
 The one source is sql/fdd/schema/core.sql (tables fdd.point, fdd.rule_result, fdd.rule_config, fdd.schema_meta). This script
 
-  * copies it byte for byte to nf-app/timescale/core.sql (installed by the NF app) and open_fdd/data/core.sql
-    (shipped in the wheel, so a downstream test compares its vendored copy against the installed package), and
+  * copies it byte for byte to open_fdd/data/core.sql (shipped in the wheel, so a downstream test compares its vendored copy
+    against the installed package), and
   * writes sql/fdd/schema/core.catalog.json: the normalized catalog (columns, types, defaults, constraints, indexes)
-    that Postgres reports after executing the file, plus its sha256. CI checks that sha256 against core.sql.
-    Regenerating the live catalog needs a Postgres-compatible engine; the app does not ship PGlite.
+    that PostgreSQL reports after executing the file, plus its sha256. ``--check`` compares the sha256; the PostgreSQL CI job
+    compares the catalog itself (tests/test_core_schema.py).
 
-    python scripts/nf/build_core_schema.py           # write
+    python scripts/nf/build_core_schema.py           # write; a changed core.sql needs POSTGRES_TEST_URL (a disposable server)
     python scripts/nf/build_core_schema.py --check   # exit 1 when a copy or the catalog is stale (CI)
 """
 from __future__ import annotations
@@ -17,16 +17,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import shutil
-import subprocess
+import os
+import secrets
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "sql/fdd/schema/core.sql"
-COPIES = [ROOT / "nf-app/timescale/core.sql", ROOT / "open_fdd/data/core.sql"]
+COPIES = [ROOT / "open_fdd/data/core.sql"]
 CATALOG = ROOT / "sql/fdd/schema/core.catalog.json"
-HELPER = ROOT / "scripts/nf/core_catalog.mjs"
+TABLES = ("fdd.point", "fdd.rule_config", "fdd.rule_result", "fdd.schema_meta")
 
 
 def lf(data: bytes) -> bytes:
@@ -42,29 +42,58 @@ def sha256_of(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def pglite_available() -> bool:
-    """True only when a developer has PGlite installed. The NF app does not depend on it."""
-    return (ROOT / "nf-app/node_modules/@electric-sql/pglite").is_dir()
+_CATALOG_QUERIES = {
+    "columns": """
+        SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS not_null,
+               pg_get_expr(d.adbin, d.adrelid) AS "default", nullif(a.attidentity::text, '') AS identity
+        FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+        WHERE a.attrelid = %s::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum""",
+    "constraints": """
+        SELECT conname AS name, contype::text AS type, pg_get_constraintdef(oid, true) AS definition
+        FROM pg_constraint WHERE conrelid = %s::regclass AND contype <> 'n' ORDER BY contype, conname""",
+    "indexes": """
+        SELECT c.relname AS name, x.indisunique AS "unique", x.indisprimary AS "primary", am.amname AS method,
+               array_to_string(ARRAY(SELECT pg_get_indexdef(x.indexrelid, k + 1, true)
+                                            || CASE WHEN (x.indoption[k] & 1) = 1 THEN ' DESC' ELSE '' END
+                                     FROM generate_series(0, x.indnkeyatts - 1) k ORDER BY k), ', ') AS columns,
+               pg_get_expr(x.indpred, x.indrelid) AS predicate
+        FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid JOIN pg_am am ON am.oid = c.relam
+        WHERE x.indrelid = %s::regclass ORDER BY c.relname""",
+}
 
 
-def pg_catalog(sql_path: Path) -> dict:
-    """Normalized catalog Postgres (PGlite) reports after executing sql_path. Regenerate path only."""
-    node = shutil.which("node")
-    if not node or not pglite_available():
-        raise RuntimeError("regenerating the catalog needs node and @electric-sql/pglite installed locally; "
-                           "CI checks core.catalog.json by the sha256 of core.sql")
-    proc = subprocess.run([node, str(HELPER), str(sql_path)], capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
-    if proc.returncode != 0:
-        raise RuntimeError(f"core_catalog.mjs failed:\n{proc.stdout}\n{proc.stderr}")
-    return json.loads(proc.stdout)
+def pg_catalog(conn) -> dict:
+    """The normalized catalog PostgreSQL reports after executing core.sql twice on an empty database."""
+    from psycopg.rows import dict_row
+
+    for _ in range(2):   # idempotent: the second run must not fail
+        conn.execute(source_bytes().decode("utf-8"))
+    with conn.cursor(row_factory=dict_row) as cur:
+        return {
+            table: {part: cur.execute(query, (table,)).fetchall() for part, query in _CATALOG_QUERIES.items()}
+            for table in TABLES
+        }
 
 
-def render_catalog() -> str:
+def catalog_from_server(url: str) -> dict:
+    import psycopg
+
+    name = f"openfdd_core_catalog_{secrets.token_hex(6)}"
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{name}"')
+        try:
+            with psycopg.connect(url, dbname=name, autocommit=True) as conn:
+                return pg_catalog(conn)
+        finally:
+            admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+
+
+def render_catalog(url: str) -> str:
     doc = {
         "_doc": "Generated by scripts/nf/build_core_schema.py: the catalog Postgres reports after executing "
                 "sql/fdd/schema/core.sql. Downstream applications compare their database to this, table by table.",
         "core_sql_sha256": sha256_of(source_bytes()),
-        "tables": {k: v for k, v in pg_catalog(SOURCE).items() if k.startswith("fdd.")},
+        "tables": catalog_from_server(url),
     }
     return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
 
@@ -74,33 +103,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="do not write; exit 1 if a copy or the catalog is stale")
     args = ap.parse_args(argv)
     data = source_bytes()
-    stale = []
-    for dst in COPIES:
-        if dst.is_file() and lf(dst.read_bytes()) == data:
-            continue
-        stale.append(dst.relative_to(ROOT).as_posix())
-        if not args.check:
-            dst.write_bytes(data)
-            print(f"wrote {dst.relative_to(ROOT).as_posix()}")
-    if args.check or not pglite_available():
-        stored = json.loads(lf(CATALOG.read_bytes())) if CATALOG.is_file() else {}
-        if stored.get("core_sql_sha256") != sha256_of(data) or set(stored.get("tables") or {}) != {"fdd.point", "fdd.rule_config", "fdd.rule_result", "fdd.schema_meta"}:
-            stale.append(CATALOG.relative_to(ROOT).as_posix())
-        elif pglite_available():
-            catalog = render_catalog().encode("utf-8")
-            if lf(CATALOG.read_bytes()) != catalog:
-                stale.append(CATALOG.relative_to(ROOT).as_posix())
-    else:
-        catalog = render_catalog().encode("utf-8")
-        if not CATALOG.is_file() or lf(CATALOG.read_bytes()) != catalog:
-            stale.append(CATALOG.relative_to(ROOT).as_posix())
-            CATALOG.write_bytes(catalog)
-            print(f"wrote {CATALOG.relative_to(ROOT).as_posix()}")
+    stale = [dst for dst in COPIES if not dst.is_file() or lf(dst.read_bytes()) != data]
+    stored = json.loads(CATALOG.read_text(encoding="utf-8")) if CATALOG.is_file() else {}
+    if stored.get("core_sql_sha256") != sha256_of(data):
+        stale.append(CATALOG)
+    names = ", ".join(path.relative_to(ROOT).as_posix() for path in stale)
     if args.check:
         if stale:
-            print("stale core schema files (run: python scripts/nf/build_core_schema.py): " + ", ".join(stale), file=sys.stderr)
+            print(f"stale core schema files (run: python scripts/nf/build_core_schema.py): {names}", file=sys.stderr)
             return 1
-        print("core schema copies and catalog are up to date")
+        print("core schema copy and catalog are up to date")
+        return 0
+    if CATALOG in stale:
+        url = os.environ.get("POSTGRES_TEST_URL")
+        if not url:
+            ap.error("core.sql changed: set POSTGRES_TEST_URL to a disposable PostgreSQL server to regenerate the catalog")
+        CATALOG.write_text(render_catalog(url), encoding="utf-8")
+    for dst in COPIES:
+        dst.write_bytes(data)
+    print(f"wrote {names}" if stale else "nothing to do")
     return 0
 
 

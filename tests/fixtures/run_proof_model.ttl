@@ -1,0 +1,397 @@
+@prefix ph: <https://project-haystack.org/def/ph/4.0.0#> .
+@prefix phScience: <https://project-haystack.org/def/phScience/4.0.0#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix phIct: <https://project-haystack.org/def/phIct/4.0.0#> .
+@prefix ref: <https://brickschema.org/schema/Brick/ref#> .
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix local: <urn:test:> .
+
+local:22222222-0000-4000-8000-000000000001
+    a phIoT:site ;
+    rdfs:label "s1" ;
+    ph:hasTag phIoT:site .
+
+local:22222222-0000-4000-8000-000000000002
+    a phIoT:site ;
+    rdfs:label "s2" ;
+    ph:hasTag phIoT:site .
+
+local:22222222-0000-4000-8000-000000000003
+    a phIoT:equip ;
+    rdfs:label "AHU-1" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000006
+    a phIoT:equip ;
+    rdfs:label "AHU-2" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000008
+    a phIoT:equip ;
+    rdfs:label "AHU-3" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000010
+    a phIoT:equip ;
+    rdfs:label "VAV-1" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:airRef local:22222222-0000-4000-8000-000000000003 .
+
+local:22222222-0000-4000-8000-000000000012
+    a phIoT:equip ;
+    rdfs:label "VAV-2" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:airRef local:22222222-0000-4000-8000-000000000006 .
+
+local:22222222-0000-4000-8000-000000000014
+    a phIoT:equip ;
+    rdfs:label "VAV-3" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000016
+    a phIoT:equip ;
+    rdfs:label "VAV-4" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:airRef local:22222222-0000-4000-8000-000000000008 .
+
+local:22222222-0000-4000-8000-000000000018
+    a phIoT:equip ;
+    rdfs:label "CHWP-1" ;
+    ph:hasTag phIoT:equip, local:pump ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000020
+    a phIoT:equip ;
+    rdfs:label "CHW-LOOP-A" ;
+    ph:hasTag phIoT:equip, local:chilledWater ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:chilledWaterRef local:22222222-0000-4000-8000-000000000018 .
+
+local:22222222-0000-4000-8000-000000000022
+    a phIoT:equip ;
+    rdfs:label "CHWP-B" ;
+    ph:hasTag phIoT:equip, local:pump ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    brick:feeds local:22222222-0000-4000-8000-000000000024 .
+
+local:22222222-0000-4000-8000-000000000024
+    a phIoT:equip ;
+    rdfs:label "CHW-LOOP-B" ;
+    ph:hasTag phIoT:equip, local:chilledWater ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000026
+    a phIoT:equip ;
+    rdfs:label "CHW-LOOP-C" ;
+    ph:hasTag phIoT:equip, local:chilledWater ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    brick:isFedBy local:22222222-0000-4000-8000-000000000018 .
+
+local:22222222-0000-4000-8000-000000000028
+    a phIoT:equip ;
+    rdfs:label "CHW-LOOP-D" ;
+    ph:hasTag phIoT:equip, local:chilledWater ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000030
+    a phIoT:equip ;
+    rdfs:label "HW-LOOP" ;
+    ph:hasTag phIoT:equip, local:hotWater ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:hotWaterRef local:22222222-0000-4000-8000-000000000032 .
+
+local:22222222-0000-4000-8000-000000000032
+    a phIoT:equip ;
+    rdfs:label "HWP-1" ;
+    ph:hasTag phIoT:equip, local:pump ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 .
+
+local:22222222-0000-4000-8000-000000000034
+    a phIoT:equip ;
+    rdfs:label "VAV-9" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000002 ;
+    phIoT:airRef local:AHU-1 .
+
+local:22222222-0000-4000-8000-000000000004
+    a phIoT:point ;
+    rdfs:label "AHU-1 fan status" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phIoT:fan, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000003 ;
+    ph:kind "Bool" ;
+    local:nfClass "discharge-run-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000004" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000004> ] .
+
+local:22222222-0000-4000-8000-000000000005
+    a phIoT:point ;
+    rdfs:label "AHU-1 fan cmd" ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:discharge, phIoT:fan, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000003 ;
+    ph:unit "%" ;
+    ph:kind "Number" ;
+    local:nfClass "discharge-run-cmd" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000005" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000005> ] .
+
+local:22222222-0000-4000-8000-000000000007
+    a phIoT:point ;
+    rdfs:label "AHU-2 fan cmd" ;
+    ph:hasTag phIoT:point, phIoT:cmd, phIoT:discharge, phIoT:fan, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000006 ;
+    ph:unit "%" ;
+    ph:kind "Number" ;
+    local:nfClass "discharge-run-cmd" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000007" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000007> ] .
+
+local:22222222-0000-4000-8000-000000000009
+    a phIoT:point ;
+    rdfs:label "AHU-3 supply temp" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000008 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000009" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000009> ] .
+
+local:22222222-0000-4000-8000-000000000011
+    a phIoT:point ;
+    rdfs:label "VAV-1 zone temp" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:zone, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000010 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    local:nfClass "zone-air-temp-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000011" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000011> ] .
+
+local:22222222-0000-4000-8000-000000000013
+    a phIoT:point ;
+    rdfs:label "VAV-2 zone temp" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:zone, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000012 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    local:nfClass "zone-air-temp-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000013" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000013> ] .
+
+local:22222222-0000-4000-8000-000000000015
+    a phIoT:point ;
+    rdfs:label "VAV-3 zone temp" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:zone, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000014 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    local:nfClass "zone-air-temp-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000015" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000015> ] .
+
+local:22222222-0000-4000-8000-000000000017
+    a phIoT:point ;
+    rdfs:label "VAV-4 zone temp" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:zone, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000016 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    local:nfClass "zone-air-temp-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000017" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000017> ] .
+
+local:22222222-0000-4000-8000-000000000019
+    a phIoT:point ;
+    rdfs:label "CHWP-1 status" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:chilled, phScience:water, local:pump, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000018 ;
+    ph:kind "Bool" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000019" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000019> ] .
+
+local:22222222-0000-4000-8000-000000000021
+    a phIoT:point ;
+    rdfs:label "A supply" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:chilled, phScience:water, local:leaving, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000020 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000021" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000021> ] .
+
+local:22222222-0000-4000-8000-000000000023
+    a phIoT:point ;
+    rdfs:label "CHWP-B status" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:chilled, phScience:water, local:pump, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000022 ;
+    ph:kind "Bool" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000023" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000023> ] .
+
+local:22222222-0000-4000-8000-000000000025
+    a phIoT:point ;
+    rdfs:label "B supply" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:chilled, phScience:water, local:leaving, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000024 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000025" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000025> ] .
+
+local:22222222-0000-4000-8000-000000000027
+    a phIoT:point ;
+    rdfs:label "C supply" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:chilled, phScience:water, local:leaving, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000026 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000027" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000027> ] .
+
+local:22222222-0000-4000-8000-000000000029
+    a phIoT:point ;
+    rdfs:label "D supply" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:chilled, phScience:water, local:leaving, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000028 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000029" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000029> ] .
+
+local:22222222-0000-4000-8000-000000000031
+    a phIoT:point ;
+    rdfs:label "HW supply" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:hot, phScience:water, local:leaving, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000030 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000031" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000031> ] .
+
+local:22222222-0000-4000-8000-000000000033
+    a phIoT:point ;
+    rdfs:label "HWP-1 status" ;
+    ph:hasTag phIoT:point, phIoT:sensor, local:pump, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000032 ;
+    ph:kind "Bool" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000033" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000033> ] .
+
+local:22222222-0000-4000-8000-000000000035
+    a phIoT:point ;
+    rdfs:label "VAV-9 zone temp" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:zone, phScience:air, phScience:temp, phIoT:his ;
+    phIoT:siteRef local:22222222-0000-4000-8000-000000000002 ;
+    phIoT:equipRef local:22222222-0000-4000-8000-000000000034 ;
+    ph:unit "degC" ;
+    ph:kind "Number" ;
+    local:nfClass "zone-air-temp-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "22222222-0000-4000-8000-000000000035" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=22222222-0000-4000-8000-000000000035> ] .
+
+local:store_nf
+    a ref:Database ;
+    rdfs:label "Normal Framework point history" ;
+    schema:description "Time series read with GET /api/v1/point/data?uuids=<ref:hasTimeseriesId>" ;
+    schema:url <http://nf.example.test> .
+
+local:nfClass
+    a rdf:Property ;
+    rdfs:label "nfClass" ;
+    rdfs:comment "NF ontology class of the point" .
+
+local:chilledWater
+    a ph:marker ;
+    rdfs:label "chilledWater" ;
+    rdfs:comment "site-specific tag (not in the Haystack libs)" .
+
+local:hotWater
+    a ph:marker ;
+    rdfs:label "hotWater" ;
+    rdfs:comment "site-specific tag (not in the Haystack libs)" .
+
+local:leaving
+    a ph:marker ;
+    rdfs:label "leaving" ;
+    rdfs:comment "site-specific tag (not in the Haystack libs)" .
+
+local:pump
+    a ph:marker ;
+    rdfs:label "pump" ;
+    rdfs:comment "site-specific tag (not in the Haystack libs)" .

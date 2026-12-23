@@ -1,5 +1,5 @@
-"""#1631: pandas FC4 counts operating-state entries over proven samples only (twin of fc4_os_hunting.sql and
-nf-app/tests/fc4-proof-sequence.test.mjs): a valve that flaps only across unproven samples is not hunting."""
+"""#1631: pandas FC4 counts operating-state entries over proven samples only (twin of
+fc4_os_hunting.sql): a valve that flaps only across unproven samples is not hunting."""
 
 import pandas as pd
 

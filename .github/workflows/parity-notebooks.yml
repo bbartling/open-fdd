@@ -8,7 +8,6 @@ on:
     paths:
       - "sql/**"
       - "open_fdd/**"
-      - "nf-app/rules/**"
       - "examples/notebooks/**"
       - "scripts/gen_parity_notebooks.py"
       - "scripts/gen_engineering_notebooks.py"
@@ -34,10 +33,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
 
       - uses: actions/setup-python@v7
         with:

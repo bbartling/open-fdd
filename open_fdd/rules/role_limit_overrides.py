@@ -14,7 +14,7 @@ which apply to that one point only (two points of one role stay independent) and
 field saved at the equipment scope wins over the same field saved at the site scope.
 The merged document is validated with ``validate_role_limits`` before anything is saved, and
 ``render_rule.render(rule_id, role_limits=effective_role_limits(...))`` gives the SQL a scheduled run uses. The NF
-hook twin is ``nf-app/hooks/lib/role-limits.js`` (same merge, same conversions, same fragment rendering).
+hook twin is ``role-limits.js in the Normal Framework plugin`` (same merge, same conversions, same fragment rendering).
 
 Display units are an editor concern: :func:`to_si` / :func:`from_si` convert degF (absolute temperature, temperature
 difference and rate are separate conversions), inH2O, cfm and gpm, with the factors of ``open_fdd/data/unit_factors.json``.

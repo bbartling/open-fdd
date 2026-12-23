@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when AGENTS.md or openfdd_agent_spec/ names a missing path, command or rule id.
 
-Also requires the spec to quote the live roles version, UI API contract version, SQL rule
+Also requires the spec to quote the live roles version, SQL rule
 count and DuckDB floor, which are read from the repo rather than hard-coded here.
 """
 from __future__ import annotations
@@ -16,11 +16,11 @@ SPEC_GLOBS = ("AGENTS.md", "openfdd_agent_spec/**/*.md")
 FENCE = re.compile(r"^(```|~~~)(.*)$")
 TICK = re.compile(r"`([^`\n]+)`")
 RULE_ID = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")
-CMD = re.compile(r"\b(?:python3|node|pytest)\s+([^\n;&|]+)")
+CMD = re.compile(r"\b(?:python3|pytest)\s+([^\n;&|]+)")
 ROOT_PREFIXES = (
-    "nf-app/", "sql/", "scripts/", "docs/", "open_fdd/", "openfdd_agent_spec/",
-    "tools/", "deploy/", "roles/", "contract/", "openapi/", "tests/", ".github/",
-    ".agents/", ".claude/", "shared/", "static/", "hooks/",
+    "sql/", "scripts/", "docs/", "open_fdd/", "openfdd_agent_spec/",
+    "tools/", "roles/", "tests/", ".github/",
+    ".agents/", ".claude/",
 )
 FORBIDDEN = (
     "cerl", "usace", "mody", "iroc", "slipstream", "blackstone", "kangasys", "phrc", "simplesense",
@@ -71,10 +71,9 @@ def _is_repo_path(token: str) -> bool:
 
 
 def _resolve(root: Path, token: str) -> bool:
-    bases = (root, root / "nf-app")
     if any(c in token for c in "*?["):
-        return any(any(base.glob(token)) for base in bases)
-    return any((base / token).exists() for base in bases)
+        return any(root.glob(token))
+    return (root / token).exists()
 
 
 def _path_tokens(text: str) -> list[str]:
@@ -107,14 +106,14 @@ def path_errors(text: str, root: Path) -> list[str]:
 def _quoted_in_code(root: Path, token: str) -> bool:
     needle_dq = f'"{token}"'
     needle_sq = f"'{token}'"
-    for folder in ("nf-app", "sql", "open_fdd", "shared", "scripts"):
+    for folder in ("sql", "open_fdd", "scripts"):
         base = root / folder
         if not base.exists():
             continue
         for path in base.rglob("*"):
-            if path.suffix not in {".js", ".mjs", ".py", ".sql", ".json", ".yaml", ".yml"}:
+            if path.suffix not in {".py", ".sql", ".json", ".yaml", ".yml"}:
                 continue
-            if "node_modules" in path.parts or path.name.startswith("pack-"):
+            if path.name.startswith("pack-"):
                 continue
             try:
                 blob = path.read_text(encoding="utf-8")
@@ -147,15 +146,10 @@ def fact_errors(root: Path, text: str) -> list[str]:
     errors = []
     roles = _load_json(root, "roles/openfdd-roles.json")
     catalog = _load_json(root, "sql/fdd/generated/fdd-catalog.json")
-    pkg = _load_json(root, "nf-app/package.json")
-    openapi = (root / "openapi/open-fdd-ui-api.yaml").read_text(encoding="utf-8")
-    version_match = re.search(r"(?m)^  version:\s*(\S+)\s*$", openapi)
-    contract_version = version_match.group(1) if version_match else ""
     duck_py = "duckdb>=2.0.1"
     pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
     if duck_py not in pyproject:
         errors.append(f"pyproject.toml no longer contains {duck_py}; update the spec and this check together")
-    duck_npm = (pkg.get("dependencies") or {}).get("@duckdb/node-api") or (pkg.get("optionalDependencies") or {}).get("@duckdb/node-api", "")
     agents = (root / "AGENTS.md").read_text(encoding="utf-8")
     contract = (root / "openfdd_agent_spec/DATA_CONTRACT.md").read_text(encoding="utf-8")
     architecture = (root / "openfdd_agent_spec/ARCHITECTURE.md").read_text(encoding="utf-8")
@@ -165,15 +159,14 @@ def fact_errors(root: Path, text: str) -> list[str]:
             f"{n} SQL rules",
             roles["version"],
             "duckdb>=2.0.1",
-            duck_npm,
             "parity-stress.yml",
             "bbartling",
-            "do not map or poll every point",
-            "do not write a controller station",
+            "never poll every point",
+            "Never write BACnet",
+            "Vendor neutrality",
         ),
         "DATA_CONTRACT.md": (
             roles["version"],
-            contract_version,
             "DEG_C",
             "active_hours",
             "covered_hours",
@@ -186,13 +179,10 @@ def fact_errors(root: Path, text: str) -> list[str]:
         "ARCHITECTURE.md": (
             "METRIC",
             "active_hours",
-            "ECharts",
-            "sqlite",
-            "pglite",
-            "duckdb",
-            "timescale",
+            "DuckDB",
+            "TimescaleDB",
+            "DataFusion",
             "sql/analytics",
-            "Node 22",
         ),
     }
     blobs = {"AGENTS.md": agents, "DATA_CONTRACT.md": contract, "ARCHITECTURE.md": architecture}

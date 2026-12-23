@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy the role catalog data the PyPI package ships into ``open_fdd/data/``.
 
-The package must not import from ``nf-app/`` (a wheel has no checkout), so the files it needs are
+A wheel has no checkout, so the files it needs are
 copied here from their single source of truth:
 
     sql/fdd/generated/fdd-catalog.json  ->  open_fdd/data/fdd-catalog.json   (role -> NF classes/markers, rules)

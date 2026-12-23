@@ -1,20 +1,17 @@
 """Architecture scorecard evaluation for Open-FDD 5.2.0 (#2118 / #2119)."""
 from __future__ import annotations
 
-import importlib.util
 import json
+import tomllib
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from open_fdd.architecture.ddl_inventory import (
     ROOT,
     count_create_table_in_tree,
-    load_scorecard_manifest,
     mirror_bytes_match,
     permanent_tables_in_sql,
     sha256_path,
 )
-from open_fdd.migration.nf_host import load_host_artifact_contract, nf_removal_is_blocked
 
 MANIFEST_PATH = ROOT / "open_fdd" / "data" / "architecture_scorecard.json"
 
@@ -146,16 +143,16 @@ def evaluate_scorecard() -> ScorecardReport:
     c5 = contract.is_file() and budgets["standalone_sql_permanent_openfdd_tables"] == 0
     _criterion_ok(report, 5, c5, "standalone SQL budget must stay at 0 permanent Open-FDD tables")
 
-    # Criterion 6: minimal PyPI boundary (nf-app not in wheel)
-    host = load_host_artifact_contract()
-    pypi_block = host.get("hosts", {}).get("pypi", {}).get("must_not_bundle", [])
-    c6 = "nf-app/" in pypi_block and "shared/" in pypi_block
-    _criterion_ok(report, 6, c6, "host_artifact_contract pypi must_not_bundle incomplete")
+    # Criterion 6: the wheel ships the Python package only
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    packages = pyproject["tool"]["setuptools"]["packages"]["find"]["include"]
+    _criterion_ok(report, 6, packages == ["open_fdd*"], f"the wheel must ship open_fdd only, not {packages}")
 
-    # Criterion 7: historian adapters documented as views
-    adapter = ROOT / "nf-app/timescale/adapter_nf.sql"
-    c7 = adapter.is_file() and "fdd.input_sample" in adapter.read_text(encoding="utf-8")
-    _criterion_ok(report, 7, c7, "missing fdd.input_sample adapter view")
+    # Criterion 7: an existing historian plugs in through one view
+    host = json.loads(contract.read_text(encoding="utf-8")) if contract.is_file() else {}
+    storage = host.get("storage_host_boundary", {})
+    c7 = any("fdd.input_sample" in item for item in storage.get("host_brings", []))
+    _criterion_ok(report, 7, c7, "host_artifact_contract does not name the fdd.input_sample view")
 
     # Criterion 8: exactly-once SI in core schema
     core_text = core_path.read_text(encoding="utf-8")
@@ -189,37 +186,15 @@ def evaluate_scorecard() -> ScorecardReport:
     c11 = any("hand-maintained" in str(x).lower() for x in forbidden)
     _criterion_ok(report, 11, c11, "building_model_authority guard missing")
 
-    # Criterion 12: atomic install / rollback documented
-    tsb = host.get("timescale_host_boundary", {}).get("atomic_refresh_and_migration", {})
-    c12 = bool(tsb.get("install_transaction")) and bool(tsb.get("rollback_on_failure"))
-    _criterion_ok(report, 12, c12, "timescale_host_boundary missing atomic refresh contract")
+    # Criterion 12: atomic, repeatable install
+    install = storage.get("install", {})
+    c12 = all(install.get(key) for key in ("idempotent", "atomic", "refuses"))
+    _criterion_ok(report, 12, c12, "host_artifact_contract storage install terms incomplete")
 
-    if manifest.get("nf_removal_gate_status") == "blocked" and not nf_removal_is_blocked():
-        report.problems.append("scorecard manifest says nf_removal blocked but host contract does not")
-
-    # Criterion 13: minimal-core vs NF-host repository boundary (#2073)
-    boundary_spec = manifest.get("minimal_core_boundary") or {}
-    boundary_rel = boundary_spec.get("manifest_path", "plans/minimal-core-boundary.json")
-    boundary_path = ROOT / boundary_rel
-    check_script = ROOT / boundary_spec.get("check_script", "scripts/check_minimal_core_boundary.py")
-    c13 = False
-    if boundary_path.is_file() and check_script.is_file():
-        boundary = json.loads(boundary_path.read_text(encoding="utf-8"))
-        spec = importlib.util.spec_from_file_location("_check_minimal_core_boundary", check_script)
-        if spec and spec.loader:
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            boundary_problems = mod.check(boundary, host)
-            c13 = not boundary_problems
-            if boundary_problems:
-                report.problems.extend(boundary_problems[:6])
-        else:
-            report.problems.append("could not load minimal-core boundary check script")
-    else:
-        report.problems.append("minimal_core_boundary manifest or check script missing")
-    _criterion_ok(report, 13, c13, "minimal-core boundary or NF removal gate failed")
-
-    report.inventory["minimal_core_boundary_manifest"] = boundary_rel
-    report.inventory["nf_removal_gate_status"] = (host.get("nf_removal_compatibility_gate") or {}).get("status")
+    # Criterion 13: no platform code in core (#2073)
+    boundary_spec = importlib.util.spec_from_file_location("_core_boundary", ROOT / manifest["core_boundary_check"])
+    boundary_check = importlib.util.module_from_spec(boundary_spec)
+    boundary_spec.loader.exec_module(boundary_check)
+    _criterion_ok(report, 13, boundary_check.main([]) == 0, "core boundary check failed")
 
     return report

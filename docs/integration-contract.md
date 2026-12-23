@@ -76,7 +76,6 @@ through ledger [#2119](https://github.com/bbartling/open-fdd/issues/2119) into G
 ## Related docs
 
 - Architecture scorecard and DDL budget: [Architecture scorecard](architecture-scorecard.html)
-- Core vs NF-host layout and removal gate: [Minimal core footprint](minimal-core-footprint.html)
 - Units and roles: [Data model](modeling.html)
 - Standalone SQL setup: [Borrowing SQL](rules/borrowing-sql.html)
 - Parity API and adapters: [Parity harness](rules/parity-harness.html)

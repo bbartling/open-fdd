@@ -14,7 +14,7 @@ pip install "open-fdd[nf]"
 
 The [PyPI agent tools](pypi-agent-tools.html) page lists every extra and the commands below.
 
-The Python package version is separate from the NF app version. Use `open-fdd-version --pretty` to inspect the
+The Python package version is separate from the rules version. Use `open-fdd-version --pretty` to inspect the
 available version information.
 
 ## Read NF data
@@ -29,8 +29,8 @@ open-fdd-nf rules --days 7
 open-fdd-nf sparql examples/sparql_data/ahu_points.rq --days 7   # SPARQL -> trend data -> pandas rules
 ```
 
-The tools read NF and do not write to it. The portal key is read-only. See the
-[API reference](fdd-data-access.html) for the underlying routes.
+The tools read NF and do not write to it. The portal key is read-only. The routes are documented in the
+[plugin repository](https://github.com/normalframework/nf-open-fdd/tree/main/docs).
 
 ## Python API
 

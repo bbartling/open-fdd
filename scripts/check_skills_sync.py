@@ -65,12 +65,9 @@ def check(root: Path, write: bool = False) -> list[str]:
     for source in (root / "openfdd_agent_spec/skills").glob("*.md"):
         if f"openfdd_agent_spec/skills/{source.name}" not in readme:
             errors.append(f"README missing canonical skill link: {source.name}")
-    # PyPI's badge reads its version from the index, not the separately versioned NF app.
+    # PyPI's badge reads its version from the index, not from the rules version.
     if "https://img.shields.io/pypi/v/open-fdd?" not in readme:
         errors.append("README needs the live PyPI version badge")
-    app_version = json.loads((root / "nf-app/package.json").read_text(encoding="utf-8"))["version"]
-    if app_version != (root / "VERSION").read_text(encoding="utf-8").strip():
-        errors.append("NF package version differs from VERSION")
     return errors
 
 

@@ -6,7 +6,7 @@ nav_order: 7
 
 # Writing SQL rules
 
-PostgreSQL is the production FDD source. The SQLite pack is generated from it for smaller NF hosts. Keep every rule
+PostgreSQL is the source dialect. Every engine runs the same generated pack. Keep every rule
 site-neutral and use SI values at the rule boundary.
 
 ## Where inputs and results live
@@ -26,7 +26,7 @@ role. `weather` contains as-of weather data. `equipment` contains model and oper
 those tables and its tuned parameters, then returns one row per equipment with its `equipment_id` and declared output
 columns. Sensor sweeps use the long-form sensor relation and return one row per assessed sensor series.
 
-Rules must not read NF tables directly, perform unit conversion, or infer scales from values. Missing, unknown, or
+Rules must not read host tables directly, perform unit conversion, or infer scales from values. Missing, unknown, or
 unusable input remains unknown. Do not convert it to a healthy zero. Keep operational gates and coverage
 requirements explicit in the SQL.
 
@@ -71,7 +71,7 @@ On the Timescale backend, each rule view on the **FDD** tab embeds inline **Tune
 ## Verification
 
 ```bash
-node --test nf-app/tests/engines.test.mjs nf-app/tests/sv-sweeps.test.mjs
+python -m pytest tests/parity -q
 python -m pytest tests/parity -q
 python scripts/nf/build_rule_catalog.py --check
 python scripts/nf/build_sql_pack.py --check

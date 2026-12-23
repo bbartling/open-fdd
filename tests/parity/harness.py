@@ -1,10 +1,8 @@
 """pandas == SQL parity harness (SI only): thin repo-side glue over ``open_fdd.parity``.
 
-Dataset:  ``open_fdd.parity.generate`` (a bit-exact port of nf-app/tests/fixtures/synthetic_dataset.js; see
-          test_generator_equivalence.py).
-SQL side: ``adapters.DuckDBAdapter`` (``duckdb-py``, the default) runs the pack (sql/fdd/generated/pack-postgres.json)
-          on Python DuckDB, so core parity needs no Node. ``engines="duckdb"`` runs the NF plugin's Node DuckDB
-          (``NodeEngineAdapter`` through ``sql_run.mjs``) instead. Timescale is another SQL engine when configured.
+Dataset:  ``open_fdd.parity.generate``.
+SQL side: ``adapters.DuckDBAdapter`` (``duckdb``, the default) runs the pack (sql/fdd/generated/pack-postgres.json).
+          PostgreSQL, TimescaleDB and DataFusion are the other SQL engines when configured.
 pandas:   ``open_fdd.parity.pandas_ref`` runs ``open_fdd.rules``; ``open_fdd.parity.compare`` applies the policy.
 Nothing here converts units: every value is SI. ``data`` dicts returned by ``run_sql`` carry the ``Dataset`` as
 ``data["dataset"]``.
@@ -45,8 +43,8 @@ HS_TO_SQL = {v: k for k, v in SQL_TO_HS.items()}
 ABS_TOL_H = Policy().abs_tol_h
 
 
-DEFAULT_ENGINE = "duckdb-py"
-DUCKDB_ENGINES = ("duckdb-py", "duckdb", "duckdb-parquet")  # engines that run the pack with rule_sql overrides
+DEFAULT_ENGINE = "duckdb"
+DUCKDB_ENGINES = ("duckdb", "duckdb-parquet")  # engines that run the pack with rule_sql overrides
 
 
 def _json_default(v):

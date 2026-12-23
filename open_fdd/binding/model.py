@@ -29,7 +29,7 @@ KIND_STAMP = {
 # ---------------------------------------------------------------------------- data files
 @lru_cache(maxsize=1)
 def load_catalog() -> dict:
-    """``fdd-catalog.json`` shipped in the package (copy of ``nf-app/static/fdd-catalog.json``)."""
+    """``fdd-catalog.json`` shipped in the package."""
     return json.loads((DATA_DIR / "fdd-catalog.json").read_text(encoding="utf-8"))
 
 
@@ -302,7 +302,7 @@ class RolePlan:
 
 
 def si_plan_for(role: str, p: Point, catalog: Mapping | None = None) -> RolePlan:
-    """Port of ``siPlan`` in ``nf-app/hooks/fdd.js`` for one bound role."""
+    """SI scale and offset for one bound role."""
     unit = p.unit or ""
     probe = to_si(1, unit)
     scale = role_scales().get(role) or (load_catalog()["roles"].get(role) or {}).get("scale")

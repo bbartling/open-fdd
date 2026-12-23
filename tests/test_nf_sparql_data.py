@@ -149,18 +149,12 @@ def test_bucket_parsing():
 def test_fetch_local_runs_the_query_here_like_the_hook(tmp_path):
     """Local path: Turtle (from the rdf hook or given), the query with rdflib, history through point_data."""
     import json
-    import shutil
-    import subprocess
     from pathlib import Path
 
     pytest.importorskip("rdflib")
-    if shutil.which("node") is None:
-        pytest.skip("node builds the fixture Turtle")
     root = Path(__file__).resolve().parents[1]
     fixture = root / "tools" / "rdf-check" / "fixtures" / "model.json"
-    ttl = tmp_path / "m.ttl"
-    subprocess.run(["node", str(root / "tools" / "rdf-check" / "gen_ttl.js"), str(fixture), str(ttl)], check=True,
-                   capture_output=True)
+    ttl = fixture.with_suffix(".ttl")
     recs = json.loads(fixture.read_text(encoding="utf-8"))["records"]
     discharge_air_temperature = "11111111-0000-4000-8000-000000000004"
 

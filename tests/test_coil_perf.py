@@ -1,4 +1,4 @@
-"""#1641 COIL-PERF in pandas: the same cases as nf-app/tests/coil-perf.test.mjs (PGlite, SQLite) give the same answer."""
+"""#1641 COIL-PERF in pandas against hand-worked cases a host can reuse for its own engine."""
 
 import json
 from pathlib import Path

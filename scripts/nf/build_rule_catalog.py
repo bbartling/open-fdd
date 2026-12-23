@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the Open-FDD rule catalog (sql/fdd/generated/fdd-catalog.json, copied to nf-app/static/fdd-catalog.json).
+"""Build the Open-FDD rule catalog (sql/fdd/generated/fdd-catalog.json).
 
-Core tools read the sql/fdd/generated copy; the NF app ships the byte-identical nf-app copy.
+Core tools and hosts read this file; sync_pypi_data.py puts a copy in the wheel.
 
 Inputs (all in git, no NF needed):
   sql/fdd/registry.yaml            rules: id, required/optional roles, equipment kinds, parameters
@@ -11,7 +11,7 @@ Inputs (all in git, no NF needed):
   sql/fdd/input_contract.json     role scales and typed scratch relations
 
 For every role it records the NF classes that fill it and a Haystack marker set used when a
-point has no class. The app (static/fdd.js) and the FDD hook match points with exactly this file.
+point has no class.
 
     python3 scripts/nf/build_rule_catalog.py           # write the catalog
     python3 scripts/nf/build_rule_catalog.py --check   # exit 1 if it is out of date (CI)
@@ -29,7 +29,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "sql/fdd/generated/fdd-catalog.json"
 #: Byte-identical copies shipped by the NF app (the plugin reads its own tree).
-COPIES = (ROOT / "nf-app/static/fdd-catalog.json",)
 sys.path.insert(0, str(ROOT / "scripts/nf"))
 from input_contract import load_source  # noqa: E402
 
@@ -133,19 +132,15 @@ def main() -> int:
     args = ap.parse_args()
     text = json.dumps(build(), indent=1, ensure_ascii=False) + "\n"
     if args.check:
-        stale = [p for p in (OUT, *COPIES) if (p.read_text(encoding="utf-8") if p.exists() else "") != text]
-        for p in stale:
-            print(f"{p.relative_to(ROOT)} is out of date: run python3 scripts/nf/build_rule_catalog.py", file=sys.stderr)
-        if stale:
+        if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
+            print(f"{OUT.relative_to(ROOT)} is out of date: run python3 scripts/nf/build_rule_catalog.py", file=sys.stderr)
             return 1
         print("fdd-catalog.json is up to date")
         return 0
-    for p in (OUT, *COPIES):
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8", newline="\n")
+    OUT.write_text(text, encoding="utf-8", newline="\n")
     data = json.loads(text)
     print(f"wrote {OUT.relative_to(ROOT)}: {len(data['roles'])} roles, {len(data['rules'])} rules, "
-          f"{sum(1 for r in data['roles'].values() if r['classes'])} roles with NF classes")
+          f"{sum(1 for r in data['roles'].values() if r['classes'])} roles with platform classes")
     return 0
 
 

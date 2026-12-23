@@ -29,7 +29,7 @@ sys.modules.setdefault("_sql_include_scan", _sql_include_scan)
 _sis_spec.loader.exec_module(_sql_include_scan)
 
 # The occupied zone temperature range (5.0.22): validated by the same module the pandas runner and the analytics use
-# (open_fdd/analytics/zone_band.py; JS twin shared/zone-band.js). Loaded by path for the same reason as above.
+# (open_fdd/analytics/zone_band.py). Loaded by path for the same reason as above.
 _zspec = importlib.util.spec_from_file_location("_zone_band", REPO_ROOT / "open_fdd" / "analytics" / "zone_band.py")
 zone_band_lib = importlib.util.module_from_spec(_zspec)
 sys.modules.setdefault("_zone_band", zone_band_lib)
@@ -443,9 +443,9 @@ def _sweep_fragments(rule, role_limits, sql_by_name, names):
     return frag
 
 # Sweep rules with persisted role-limit overrides (#1589) are re-rendered at run time from a template: the SQL with every
-# per-role limit fragment left as a sentinel, plus the numbers those fragments reference. fill_template() below and the
-# NF hook (nf-app/hooks/lib/role-limits.js) fill it the same way; with the shipped limits the result is byte-identical
-# to render() (scripts/nf/build_sql_pack.py checks it, nf-app/tests/role-limits.test.mjs checks the JS twin).
+# per-role limit fragment left as a sentinel, plus the numbers those fragments reference. fill_template() below and
+# a host's own renderer fill it the same way; with the shipped limits the result is byte-identical
+# to render() (scripts/nf/build_sql_pack.py checks it).
 FRAGMENT_KEYS = {'SV-RANGE': ('SV_RANGE_LOW', 'SV_RANGE_HIGH'), 'SV-SPIKE': ('SV_SPIKE_LIMIT',),
                  'SV-FLATLINE': ('SV_FLATLINE_TOL',), 'SV-RATE': ('SV_RATE_THRESHOLD',)}
 _PLACEHOLDER = re.compile(r'\{\{([A-Z_0-9]+)\}\}')
@@ -566,8 +566,8 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
         for key in ('eps_mat','eps_oat','eps_rat','eps_sat','eps_ccet','eps_cclt','eps_hcet','eps_hclt'):
             if key not in overrides:
                 values[key.upper()] = chosen['mix_tol']
-    # supply_tol is the legacy SAT master: it sets EPS_SAT only when eps_sat itself was not saved (#1725), as the JS twin
-    # (shared/rule-tuning.js) and the pandas runner do. A saved eps_sat always wins.
+    # supply_tol is the legacy SAT master: it sets EPS_SAT only when eps_sat itself was not saved (#1725), as the
+    # pandas runner does. A saved eps_sat always wins.
     if 'supply_tol' in overrides and 'eps_sat' not in overrides:
         values['EPS_SAT'] = chosen['supply_tol']
     values['MODE_DELAY_MIN'] = max(values.get('MODE_DELAY_MIN',0), values.get('STARTUP_DELAY_MIN',0))

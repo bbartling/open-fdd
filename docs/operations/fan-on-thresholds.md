@@ -30,8 +30,6 @@ contract (0/1); the code also accepts a 0-1 fraction. `supply_fan_speed_command`
 | `open_fdd/analytics/motor_runtime.py` (`ON_THRESHOLD`) | 0.05 | boolean, 0-1 fraction or PERCENT | pandas twin of the motor run hours |
 | `open_fdd/rules/cookbook_catalog.py` `SCHED-MOTOR-OFFHRS` | status `> 0.05`, else command `> 0.5`, except `supply_fan_command` (`> 0.05`, `FAN_ON_MIN`); the pump and tower fan commands keep `> 0.5` | boolean | ranked run proof of rule 85 |
 | `open_fdd/rules/cookbook_catalog.py` `CHW-3` (`pump > 0.01`) | 0.01 | 0-1 fraction | pandas pump-on gate of the supply band rule |
-| `nf-app/static/rcx.js` (`rcxAhuOnBuckets`), `rcx-overview.js` (`ON`) | `> 0.05` after `frac` (a value above 1 is divided by 100) | boolean, 0-1 fraction or PERCENT | AHU run buckets for the box plots and the weekly run chart |
-| `nf-app/static/rcx-presets.js` (VAV box fan filter) | `> 0.5` after `frac` | boolean, 0-1 fraction or PERCENT | the browser-side fan-running filter of one VAV chart |
 
 ## Inconsistencies still open
 

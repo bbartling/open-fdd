@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
-import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -49,7 +47,7 @@ def _base_ds(op_status: float):
 def _run_all_engines(ds, rule_ids):
     out = {}
     engines: list[tuple[str, type]] = [
-        ("duckdb-py", PkgDuckDBAdapter),
+        ("duckdb", PkgDuckDBAdapter),
         ("duckdb-test", DuckDBAdapter),
     ]
     if importlib.util.find_spec("datafusion") is not None:
@@ -67,7 +65,7 @@ def _run_all_engines(ds, rule_ids):
 
 
 def _consumer_status(row: dict) -> str:
-    """Independent mirror of nf-app/hooks/lib/timescale.js toResultRow fault status."""
+    """How a consumer that stores results reads a row."""
     fh = row.get("fault_hours")
     if fh is None:
         return "INCONCLUSIVE"
@@ -132,7 +130,7 @@ def _sql_rows_for_rule(ds, rule_id: str, require_run_proof: int | None):
         }
     out = {}
     for name, cls in (
-        ("duckdb-py", PkgDuckDBAdapter),
+        ("duckdb", PkgDuckDBAdapter),
         ("duckdb-test", DuckDBAdapter),
     ):
         ad = cls()
@@ -327,31 +325,6 @@ def test_strict_compare_rejects_legacy_false_healthy_sql_row(rule_id):
     }
     v = compare(legacy, ref, Policy.default("basic", stress=True))
     assert not v.ok and v.proof_mismatches
-
-
-def test_nf_result_value_consumer_round_trip():
-    import shutil
-
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node required")
-    proc = subprocess.run(
-        [node, "-e", r"""
-const hook = require('./nf-app/hooks/fdd.js');
-const pack = { output_columns: ['equipment_id', 'fault_hours', 'fault_pct', 'covered_hours', 'active_hours'] };
-const off = hook.resultValue(pack, { fault_hours: null, fault_pct: null, covered_hours: 24, active_hours: 0 });
-const bad = hook.resultValue(pack, { fault_hours: 0, fault_pct: 0, covered_hours: 24, active_hours: 24 });
-console.log(JSON.stringify({ off: off.status, bad: bad.status }));
-"""],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    data = json.loads(proc.stdout.strip().splitlines()[-1])
-    assert data["off"] == "not-assessed"
-    assert data["bad"] == "ok"
 
 
 _CONTRADICTORY_OFF_FIELDS = (

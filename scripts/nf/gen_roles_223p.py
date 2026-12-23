@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate the 223P role file, the input-name list and the NF role binding.
+"""Generate the 223P role file and the input-name list.
 
 The vocabulary is ``roles/openfdd-roles.json`` (1.1.0-draft.1). 223P is the core:
 each role is a pattern (property class, medium, aspect, quantity kind, connection
 point) in ``sql/fdd/roles-223p.ttl``, which ``owl:imports`` 223P. Haystack is an
-overlay on the same role (NF class, markers, unit symbol) in the binding JSON.
+overlay on the same role and stays in the vocabulary file.
 
 ``input_names_223p.json`` is the role names read back from that Turtle.
 
@@ -14,7 +14,6 @@ overlay on the same role (NF class, markers, unit symbol) in the binding JSON.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -42,11 +41,6 @@ S223_FIELDS = (
     ("aspects", "ofdd:aspect"),
     ("applies_to", "ofdd:appliesTo"),
 )
-
-VENDORS = (
-    ROOT / "nf-app" / "static" / "roles",
-)
-
 
 def _curie(term: str) -> str:
     # g36: is a vocabulary extension token (not a 223P IRI and not a Haystack tag).
@@ -144,90 +138,12 @@ def render_names(vocab: dict, ttl: str) -> str:
     return json.dumps(payload, indent=2) + "\n"
 
 
-def _binding_row(role: dict) -> dict:
-    hay = role.get("haystack") or {}
-    unit = role.get("unit")
-    return {
-        "iri": f"urn:openfdd:role#{role['role']}",
-        "name": role["role"],
-        "required": bool(role.get("rule_input")),
-        "unit": unit.split(":", 1)[-1] if unit else None,
-        "si": hay.get("unit"),
-        "value_type": role.get("value_type"),
-        "writable": role.get("writable") or "never",
-        "nf": {
-            "classes": list(hay.get("classes") or []),
-            "markers": list(hay.get("markers") or []),
-            "alt_markers": list(hay.get("alt_markers") or []),
-            "custom_markers": list(hay.get("custom_markers") or []),
-            "optional": list(hay.get("optional") or []),
-            "forbid": list(hay.get("forbid") or []),
-            "equip_markers": list(hay.get("equip_markers") or []),
-            "equip_forbid": list(hay.get("equip_forbid") or []),
-            "binding_scope": hay.get("binding_scope") or "own",
-        },
-    }
-
-
-def render_binding(vocab: dict) -> str:
-    payload = {
-        "vocabulary": vocab["vocabulary"],
-        "version": vocab["version"],
-        "source": "roles/openfdd-roles.json",
-        "note": "223P patterns are in roles-223p.ttl. This file is the Haystack overlay: NF class, markers, SI unit, required.",
-        "equip_marker_implies": (vocab.get("haystack") or {}).get("equip_marker_implies") or {},
-        "roles": [_binding_row(role) for role in vocab["roles"]],
-    }
-    return json.dumps(payload, indent=2) + "\n"
-
-
-def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def _box_vocab(vocab_text: str) -> str:
-    """The box copy drops ``$schema``. That relative file is not in the app."""
-    return "".join(line for line in vocab_text.splitlines(keepends=True) if '"$schema"' not in line)
-
-
-def vendor_files(vocab_text: str, ttl: str, binding: str) -> dict[str, str]:
-    shipped = _box_vocab(vocab_text)
-    digest = "\n".join([
-        f"{_sha256(shipped)}  openfdd-roles.json",
-        f"{_sha256(binding)}  role-binding.json",
-        f"{_sha256(ttl)}  roles-223p.ttl",
-        "",
-    ])
-    return {
-        "openfdd-roles.json": shipped,
-        "role-binding.json": binding,
-        "roles-223p.ttl": ttl,
-        "roles.sha256": digest,
-    }
-
-
-def build() -> dict[str, str]:
-    vocab_text = VOCAB.read_text(encoding="utf-8")
-    vocab = json.loads(vocab_text)
+def outputs() -> dict[Path, str]:
+    vocab = json.loads(VOCAB.read_text(encoding="utf-8"))
     if vocab.get("version") != "1.1.0-draft.1":
         raise ValueError(f"expected roles vocabulary 1.1.0-draft.1, got {vocab.get('version')}")
     ttl = render_ttl(vocab)
-    binding = render_binding(vocab)
-    return {
-        "ttl": ttl,
-        "names": render_names(vocab, ttl),
-        "binding": binding,
-        "vendor": vendor_files(vocab_text, ttl, binding),
-        "vocab_text": vocab_text,
-    }
-
-
-def outputs(built: dict[str, str]) -> dict[Path, str]:
-    files = {TTL: built["ttl"], NAMES: built["names"]}
-    for directory in VENDORS:
-        for name, text in built["vendor"].items():
-            files[directory / name] = text
-    return files
+    return {TTL: ttl, NAMES: render_names(vocab, ttl)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -235,12 +151,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="exit 1 when a generated file differs")
     args = parser.parse_args(argv)
     try:
-        built = build()
+        files = outputs()
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"gen_roles_223p: {exc}", file=sys.stderr)
         return 1
     stale = []
-    for path, text in outputs(built).items():
+    for path, text in files.items():
         payload = text.encode("utf-8")
         current = path.read_bytes() if path.is_file() else None
         if current != payload:
@@ -253,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         for path in stale:
             print(f"  {path.relative_to(ROOT)}", file=sys.stderr)
         return 1
-    print(f"gen_roles_223p: {len(json.loads(built['names'])['names'])} roles")
+    print(f"gen_roles_223p: {len(json.loads(files[NAMES])['names'])} roles")
     return 0
 
 

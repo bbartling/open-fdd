@@ -138,8 +138,8 @@ divergent fork in this repo long-term.
 
 NF plugin footprint shrink and `nf-app/` removal stay on [#2073](https://github.com/bbartling/open-fdd/issues/2073)
 (milestone **5.2.0**, stages S1–S8). This release keeps the full `nf-app/` tree in core; see
-[plans/nf-core-footprint.md](../../plans/nf-core-footprint.md) and
-[obsolete-deps-inventory-5.1.3.md](obsolete-deps-inventory-5.1.3.md) (read-only; remaining work tracked under #2073).
+[plans/nf-core-footprint.md](https://github.com/bbartling/open-fdd/blob/v5.1.3/plans/nf-core-footprint.md) and
+[https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/obsolete-deps-inventory-5.1.3.md](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/obsolete-deps-inventory-5.1.3.md) (read-only; remaining work tracked under #2073).
 
 ## PyPI `open-fdd`
 

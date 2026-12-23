@@ -68,23 +68,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # tests/ includes the pandas == SQL parity suite, which runs the SQL pack through nf-app's Node engines.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
-      - name: Install package, test deps and nf-app engines
+      - name: Install package, and test dependencies
         run: |
           # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
           bash scripts/ci/apt_lxml_build_deps.sh
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,dev,notebook,datafusion]" nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
-          cd nf-app && npm ci
 
       - name: Tests
         run: |
@@ -95,4 +89,4 @@ jobs:
           fi
 
       - name: Smoke import
-        run: python -c "import open_fdd, open_fdd.nf, open_fdd.rules"
+        run: python -c "import open_fdd, open_fdd.rules, open_fdd.parity"

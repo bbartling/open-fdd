@@ -1,5 +1,5 @@
 title: Open-FDD
-description: Open-source HVAC fault detection and retro-commissioning, shipped as a Normal Framework app.
+description: Vendor-neutral HVAC fault detection: portable SQL rules, pandas twins and optional RDF bindings.
 theme: just-the-docs
 
 url: https://bbartling.github.io
@@ -55,8 +55,6 @@ exclude:
   - migration/*.md
   - architecture/**/*.md
   - architecture/*.md
-  - install.md
-  - security.md
   - python-tools.md
   - development.md
   - plot-spec.md

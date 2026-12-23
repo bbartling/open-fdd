@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Per-rule SQL benchmark: run the shipped SQL pack at several data sizes on several engines.
 
-    python tests/parity/bench.py                                   # duckdb-py and duckdb-parquet, 3 sizes
-    python tests/parity/bench.py --engines duckdb-py,postgres --sizes 4x7,16x7,16x30 --out bench.json --md bench.md
+    python tests/parity/bench.py                                   # duckdb and duckdb-parquet, 3 sizes
+    python tests/parity/bench.py --engines duckdb,postgres --sizes 4x7,16x7,16x30 --out bench.json --md bench.md
 
 The output has one row per rule and engine: the time at each size, the result rows, and the growth from the smallest
 to the largest size compared with the data growth. A rule whose time grows much faster than its data (``scaling``
@@ -29,10 +29,10 @@ sys.path.insert(0, str(HERE))
 from adapters import ADAPTERS  # noqa: E402
 from open_fdd.parity import generate  # noqa: E402
 
-DEFAULT_ENGINES = "duckdb-py,duckdb-parquet"
+DEFAULT_ENGINES = "duckdb,duckdb-parquet"
 DEFAULT_SIZES = "4x7,16x7,16x28"
 WEEKLY_SIZES = "16x28,32x28"
-TIMED_ENGINES = ("duckdb-py", "duckdb-parquet", "postgres")
+TIMED_ENGINES = ("duckdb", "duckdb-parquet", "postgres")
 SCALING_FLAG = 1.5
 REGRESSION_TIME_RATIO = 1.15
 REGRESSION_SCALING_DELTA = 0.15

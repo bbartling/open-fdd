@@ -34,7 +34,7 @@ from open_fdd.parity.policy import (  # noqa: E402
     timeline_parity_failures,
 )
 
-SQL_ENGINES = ("duckdb", "duckdb-py", "postgres", "timescale", "datafusion")
+SQL_ENGINES = ("duckdb", "duckdb", "postgres", "timescale", "datafusion")
 ENGINE_PAIRS = [(a, b) for a in SQL_ENGINES for b in SQL_ENGINES if a != b]
 
 REF = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT"}}}
@@ -607,11 +607,11 @@ def test_harness_compare_only_filters_unexpected_sql_rules():
     ds = generate(0, 2, 1, "basic")
     sql_fc1 = [{"equipment_id": "AHU-1", "fault_hours": 0.0},
                {"equipment_id": "AHU-2", "fault_hours": 0.0}]
-    data = {"dataset": ds, "results": {"duckdb-py": {
+    data = {"dataset": ds, "results": {"duckdb": {
         "FC1": sql_fc1,
         "NOPE": [{"equipment_id": "AHU-1", "fault_hours": 0.0}],
     }}}
-    unfiltered = compare({"FC1": sql_fc1, "NOPE": data["results"]["duckdb-py"]["NOPE"]},
+    unfiltered = compare({"FC1": sql_fc1, "NOPE": data["results"]["duckdb"]["NOPE"]},
                          {"FC1": {"AHU-1": {"pandas": 0.0, "status": "PASS"},
                                   "AHU-2": {"pandas": 0.0, "status": "PASS"}}}, Policy())
     assert not unfiltered.ok and unfiltered.invented_rows

@@ -17,7 +17,7 @@ def _numeric(series: pd.Series) -> pd.Series:
     return pd.to_numeric(series, errors="coerce")
 
 
-#: the zone band upper limit (80 F, shared/zone-band.js); a larger value is a degF typo
+#: the zone band upper limit (80 F); a larger value is a degF typo
 COMFORT_MAX_C = 26.666667
 
 

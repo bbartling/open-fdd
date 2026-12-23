@@ -1,15 +1,14 @@
 """The SI parity suite: pandas oracle == SQL pack, and both SQL engines agree.
 
-Run:  python -m pytest tests/parity -q      (needs node + `npm ci` in nf-app, and pandas/numpy/pyyaml)
+Run:  python -m pytest tests/parity -q      (needs the oracle, duckdb and datafusion extras)
 
-Everything is SI. The dataset is nf-app/tests/fixtures/synthetic_dataset.js (deterministic; AHU-1 mostly healthy,
-AHU-2 "sick" with injected fault windows), run through Node DuckDB by tests/parity/sql_run.mjs.
+Everything is SI. The dataset is open_fdd.parity.generate, profile basic (deterministic; AHU-1 mostly healthy,
+AHU-2 "sick" with injected fault windows), run through DuckDB.
 """
 from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 
 import pytest
 

@@ -38,8 +38,7 @@ jobs:
               - "sql/fdd/**"
               - "open_fdd/parity/**"
               - "tests/parity/**"
-              - "nf-app/timescale/**"
-              - ".github/workflows/parity.yml"
+                      - ".github/workflows/parity.yml"
               - ".github/workflows/security.yml"
 
       - id: scope
@@ -60,20 +59,6 @@ jobs:
     uses: ./.github/workflows/parity.yml
     with:
       run_heavy_legs: ${{ needs.parity-scope.outputs.run_heavy_legs == 'true' }}
-
-  npm-audit:
-    name: npm audit (nf-app)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-      - name: npm audit
-        working-directory: nf-app
-        run: npm audit --audit-level=high
 
   secret-scan:
     name: Gitleaks

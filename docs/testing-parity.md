@@ -10,10 +10,9 @@ nav_order: 8
 
 | What | Where |
 |---|---|
-| Runtime engines | Server-side Node DuckDB (`@duckdb/node-api` `2.0.1-r.1`) and Timescale. No other runtime engine and no fallback. |
-| Three-way check | `pandas == SQL == SPARQL-client` in `parity.yml`. Known differences stay in `open_fdd/data/parity_known_differences.json`. |
-| Third SQL engine (test) | `three-engine-parity.yml` (#1835): **92/92** FDD SQL rows on **duckdb-py** + **datafusion** (`OPENFDD_THREE_ENGINE_STRICT=1`) and **22/22** analytics; pandas oracle **92/92** on the same datasets. `open-fdd[datafusion]` (`datafusion==55.0.0`). `three_engine_stress_check.py` rejects hollow stress JSON. |
-| SPARQL pytest tier | PR: `tests/parity/test_sparql_parity.py` on 2×1 `basic` (`pytest-timeout`). `test_sparql_parity_slow.py` (11 cases) is not collected unless `OPENFDD_SPARQL_PARITY_SLOW=1` (`tests/parity/conftest.py`); `parity.yml` also ignores it in the main pytest job. `parity-stress.yml` enables the env var and asserts 11 collected. |
+| Runtime engines | DuckDB, PostgreSQL, TimescaleDB and DataFusion, all from Python in this repository. A host may use any client. |
+| Parity check | `parity.yml`: pandas == SQL on DuckDB and PostgreSQL. Known differences stay in `open_fdd/data/parity_known_differences.json`. |
+| Third SQL engine (test) | `three-engine-parity.yml` (#1835): **92/92** FDD SQL rows on **duckdb** + **datafusion** (`OPENFDD_THREE_ENGINE_STRICT=1`) and **22/22** analytics; pandas oracle **92/92** on the same datasets. `open-fdd[datafusion]` (`datafusion==55.0.0`). `three_engine_stress_check.py` rejects hollow stress JSON. |
 | PR tier | `parity.yml`: 2 equipment × 3 days, `basic` and `edge`. Standalone PostgreSQL image `postgres:17.12`. |
 | Nightly and pre-release | `parity-stress.yml`: cron `41 7 * * *` on `master` and the newest-updated `release/*` branch on origin, and `workflow_dispatch` with input `ref`. 4×3 seeds 0–4 and 8×7 seed 0, profiles `basic`, `edge`, and `inject`. |
 | Analytics at scale | `stress.py --analytics` (`open_fdd/parity/analytics_leg.py`), in `parity-stress.yml` for seed 0 and the PostgreSQL job: every `sql/analytics/*.sql` query on the stress dataset on DuckDB, DataFusion (seed 0 three-way job) and PostgreSQL, SQL == pandas twin within the unit-test tolerance, with a verdict and wall time per query (slowest five in the job summary). A coverage test fails when a query is neither in the leg nor listed with a reason. The PR tier runs a 2×1 DuckDB smoke plus DataFusion in `three-engine-parity.yml`. |
@@ -23,18 +22,16 @@ nav_order: 8
 | Timescale | `core-checks.yml` job `pandas == SQL on TimescaleDB`: image `timescale/timescaledb:2.32.1-pg17`, 8 equipment × 7 days. |
 | Notebooks | [One notebook per rule family and one for the analytics](https://github.com/bbartling/open-fdd/tree/master/examples/notebooks): each rule has its equation, authored SQL and pandas algorithm in markdown cells, then a plot of both results on the same data. Regenerated per release with `scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3`; `parity-notebooks.yml` executes them on push. Each notebook installs `open-fdd[notebook]` and uses only `open_fdd.notebook`. `tests/test_notebooks.py` checks drift, forbidden links, compiles every code cell, and runs one tiny notebook. |
 | Tutorial only | `duckdb-tutorial.yml` runs when the tutorial, the parity package or `pack-postgres.json` changes. It is not the rule-pack stress run. |
-| Who calls the PR tier | `security.yml` calls `parity.yml` on every pull request, on push to `master`, weekly, and on `workflow_dispatch`. Topic PRs into `release/*` always run the DuckDB oracle job; PostgreSQL and SPARQL-client run only when the diff touches `sql/fdd/**`, `open_fdd/parity/**`, `tests/parity/**`, or `nf-app/timescale/**`. |
+| Who calls the PR tier | `security.yml` calls `parity.yml` on every pull request, on push to `master`, weekly, and on `workflow_dispatch`. Topic PRs into `release/*` always run the DuckDB oracle job; PostgreSQL runs only when the diff touches `sql/fdd/**`, `open_fdd/parity/**` or `tests/parity/**`. |
 | Normal Framework plugin | UI, hook, install-zip, front-door and ZAP checks run in [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd). |
 | Stress dispatch proof | `gh workflow run parity-stress.yml --ref <branch> -f ref=release/5.1.1` (the `--ref` must contain the updated workflow file). Confirm job names include `release/5.1.1` and that **three-way**, **standalone PostgreSQL**, and **RDF parity** check out that ref (`actions/checkout` with `ref: ${{ matrix.ref }}` / `inputs.ref`). |
 
 | Library | Pin in the repo | Used for |
 |---|---|---|
-| `@duckdb/node-api` | `2.0.1-r.1` | Server-side Node DuckDB. Not a WASM build. |
-| `pg` | `8.23.1` | Node client for the Timescale build |
 | Timescale image | `timescale/timescaledb:2.32.1-pg17` | The Timescale CI job |
 | `pandas` | `>=3.1.1` (`oracle` extra) | Reference rules |
 | `duckdb` (Python) | `>=2.0.0` (`duckdb` extra) | Python test extra. The browser tutorial pins `duckdb==2.0.0`. |
-| `datafusion` (Python) | `55.0.0` (`datafusion` extra) | Third-engine parity harness only; not a shipped NF runtime. |
+| `datafusion` (Python) | `55.0.0` (`datafusion` extra) | Parity harness and the in-process runtime. |
 
 ## RDF
 
@@ -42,10 +39,10 @@ nav_order: 8
 |---|---|
 | OntoEnv closure and Shifty | `ontology-223p.yml` on push to `master` and `release/**`, on every pull request, and on `workflow_dispatch`. The closure is vendored (`223p.ttl` sha256 `08f80bd6…`, the file at `https://open223.info/223p.ttl`, plus QUDT 3.4.0, SHACL, SKOS and VAEM). The job does not download it. OntoEnv 0.6.4 resolves `owl:imports` offline. Shifty 0.7.0 `minimum_severity` `Violation` is the verdict. The same job runs the #2016 shape-map spike tests (`tests/test_shifty_shape_maps.py`) against the experimental `ResultDatabase`. |
 | Query parity | `rdf-parity.yml` on pull requests into `master`, on `workflow_dispatch`, and as a job of `parity-stress.yml` (nightly covers the release head). |
-| Fixtures | `example_building.ttl`, the same graph plus a point with no `siteRef`, and `sql/fdd/roles-223p.ttl`. Queries are the panel set in `nf-app/static/sparql.js` plus role count, unit and `g36:ChilledWaterValve` binding queries. |
-| Engines | rdflib evaluates those queries. Node uses `nf-app/static/sparql.js` through the vendored Oxigraph build, the same load and `store.query` path as `nf-app/hooks/sparql.js`. Sorted bindings, IRIs, and literal datatypes must match. A plain literal and `xsd:string` count as one term. |
-| SHACL | Shifty's conforms flag and focus node on a small labeled/unlabeled fixture are the reference. The hook and the panel do not run SHACL. The test then checks that `nf-app` `roles-223p.ttl` matches `sql/fdd/roles-223p.ttl` byte for byte, and that its `role-binding.json` matches the generated binding. |
-| App answers | The hook and the local Python helper `open_fdd.sparql_eval` use Oxigraph 0.5.13. rdflib in this job is the parity engine for the fixture queries, not the answer the app returns. |
+| Fixtures | `example_building.ttl`, the same graph plus a point with no `siteRef`, and `sql/fdd/roles-223p.ttl` |
+| Engines | rdflib and Oxigraph must return the same rows (`tests/test_rdf_parity.py`). Known engine differences are pinned in `tests/test_sparql_engines.py` |
+| SHACL | Shifty's conforms flag and focus node on a small labeled/unlabeled fixture are the reference |
+| Answers | `open_fdd.sparql_eval` uses Oxigraph 0.5.13. rdflib parses |
 
 | Library | Pin |
 |---|---|

@@ -51,29 +51,15 @@ assert verdict.ok
 `generate(..., edge_features=[...])` turns on `nulls`, `planted`, `gap`, `jitter`, `duplicates` or `out_of_order`.
 `reference(ds)` sorts by time and drops duplicate timestamps (a no-op on `basic`); `ingest="as_is"` keeps them.
 
-## Third leg: the SPARQL data client
-
-The `pandas == SQL == SPARQL-client` job (`tests/parity/sparql_leg.py`) runs the shipped `sparql-data` hook over a
-synthetic NF, fetches with `open_fdd.nf.sparql_data`, and runs the oracle's pandas rules on the client's frames. It requires:
-
-- the client's frames to equal the oracle's frames;
-- the client's results to equal the oracle's (status, fault hours, and the samples that pass the gate);
-- the same verdict against the SQL pack, under the same pinned known differences.
-
-Sweep membership and units come from fetched metadata (`sensor` markers). `test_sparql_motor_gate.py` pins that a
-fault while the fan is OFF never counts in any leg.
-
 ## CI tiers
 
 Each tier fails on unexpected disagreement under the pinned known-difference policy, a skipped leg, or an error.
 
 | Tier | Data | When | Workflow / job |
 | --- | --- | --- | --- |
-| PR | unit-level parity tests (Node DuckDB, Parquet through DuckDB) | every PR | `parity.yml` / `pandas oracle vs SQL pack` (required on `master`) |
-| PR | 2x3 `basic`/`edge` with `--sparql`, 4x3 `inject` (SQL only; SPARQL pytest 2×1 `basic`) | PRs into `master`/`release/*` when parity paths change | `parity.yml` / `pandas == SQL == SPARQL-client` |
-| Large | SPARQL pytest slow tier (`test_sparql_parity_slow.py`, 11 cases; `OPENFDD_SPARQL_PARITY_SLOW=1`) | `parity-stress.yml`, 4×3 basic seed 0 (beside `test_inject_profile.py`) | `parity-stress.yml` |
-| PR | 2x3, standalone PostgreSQL | same as SPARQL-client | `parity.yml` / `standalone PostgreSQL parity (no Timescale)` |
-| Large | 4x3 and 8x7, `basic`/`edge`/`inject` (inject: SQL three-way, no `--sparql`); standalone PostgreSQL | nightly on `master` and newest `release/*` on origin; PRs into `master`; pre-release dispatch | `parity-stress.yml` |
+| PR | unit-level parity tests (DuckDB, Parquet, DataFusion) | every PR | `parity.yml` / `pandas oracle vs SQL pack` (required on `master`) |
+| PR | 2x3, standalone PostgreSQL | PRs into `master`/`release/*` when parity paths change | `parity.yml` / `standalone PostgreSQL parity (no Timescale)` |
+| Large | 4x3 and 8x7, `basic`/`edge`/`inject`; standalone PostgreSQL | nightly on `master` and newest `release/*` on origin; PRs into `master`; pre-release dispatch | `parity-stress.yml` |
 | Speed | per-rule time at 16x28 and 32x28 on Python DuckDB, Parquet and PostgreSQL (`tests/parity/bench.py`); regression diff vs last weekly artifact | weekly; on demand | `sql-bench.yml` (report, not a gate) |
 
 Before release, run `gh workflow run parity-stress.yml -f ref=<branch>` and link the green run.
@@ -116,8 +102,7 @@ class SqliteAdapter:
 assert conformance_errors(SqliteAdapter(), generate(0, 2, 1), ["FC1"]) == []
 ```
 
-The in-repo adapters (`tests/parity/adapters.py`) run the pack on Python DuckDB (`duckdb-py`, the default) and, for the
-NF plugin's runtime, on Node DuckDB through `nf-app/hooks/lib/engines.js` (`duckdb`).
+The in-repo adapters (`tests/parity/adapters.py`) run the pack on DuckDB (the default), Parquet, PostgreSQL and TimescaleDB.
 
 `DataFusionAdapter` runs the same Postgres pack when `open-fdd[datafusion]` is installed. Pack bytes are unchanged;
 `datafusion_helpers` registers `fdd.*` UDFs and `datafusion_sql` applies adapter-only rewrites before planning.
@@ -132,13 +117,13 @@ the same dataset and the same pinned verdict:
 2. `points, samples = ds.to_core_rows()` gives `fdd.point` rows and long `(site_id, point_key, ts_ms, value)` samples in SI.
    `to_imperial(ds).to_core_rows()` gives the same in native units (`unit` per point, `si_unit` the SI unit):
    seed those to prove a read-time conversion (`si_scale` / `si_offset`). `to_imperial(ds)` converts with the one canonical table (`open_fdd/data/unit_factors.json`: 249.0889 Pa per inH2O,
-   0.4719474 L/s per CFM, the NF ingest values), so an ingest that uses NF's table returns the SI dataset exactly.
+   0.4719474 L/s per CFM), so an ingest that uses the same factors returns the SI dataset exactly.
 3. Load through your real ingest path, build the `history` scratch table from `fdd.point` + `fdd.input_sample`, run the pack,
    write `fdd.rule_result` through your product code and read the rows BACK from it as the adapter's result.
 4. Assert: the loaded `history` equals `ds.history` cell for cell (1e-9 relative); the verdict equals
-   `tests/parity/baseline.json` (`compared=77 matched=61 known-divergent=16 unexpected=0` for 8 equipment x 7 days, 64/13 for 4 x 3; see the file); a second run writes zero new rows (the upsert key is the primary key).
+   `tests/parity/baseline.json`; a second run writes zero new rows (the upsert key is the primary key).
 
-The in-repo reference is `TimescaleAdapter` (`tests/parity/adapters.py`, runner `nf-app/timescale/test/parity_run.mjs`);
+The in-repo reference is `TimescaleAdapter` (`tests/parity/adapters.py`);
 `python tests/parity/stress.py --engines duckdb,timescale` runs it against a disposable TimescaleDB
 (`PGURL`, `OPENFDD_TS_TEST_DISPOSABLE=1`).
 

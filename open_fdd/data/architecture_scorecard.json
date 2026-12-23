@@ -44,10 +44,9 @@
     },
     "shifty_intermediate_prefixes": ["_shifty_result_"],
     "host_adapter_views": [
-      "openfdd.nf_samples",
       "fdd.input_sample"
     ],
-    "duckdb_runtime": "zero permanent Open-FDD tables; Parquet history via nf-app/hooks/lib/duckdb-parquet.js"
+    "duckdb_runtime": "zero permanent Open-FDD tables; history can be Parquet files read through views"
   },
   "criteria": [
     {"id": 1, "name": "permanent_and_temporary_schema_inventory", "enforced_in_ci": true},
@@ -64,15 +63,9 @@
     {"id": 12, "name": "atomic_model_refresh_exact_rollback", "enforced_in_ci": true},
     {"id": 13, "name": "minimal_core_repository_boundary", "enforced_in_ci": true}
   ],
-  "minimal_core_boundary": {
-    "manifest_path": "plans/minimal-core-boundary.json",
-    "check_script": "scripts/check_minimal_core_boundary.py",
-    "gate_contract_path": "open_fdd/data/host_artifact_contract.json",
-    "human_plan_path": "plans/nf-core-footprint.md"
-  },
+  "core_boundary_check": "scripts/check_minimal_core_boundary.py",
   "hand_authored_notebooks": [
     "examples/notebooks/rdf_to_fault_detection.ipynb"
   ],
-  "gate_0_contract_issue": "https://github.com/bbartling/open-fdd/issues/2118",
-  "nf_removal_gate_status": "blocked"
+  "gate_0_contract_issue": "https://github.com/bbartling/open-fdd/issues/2118"
 }

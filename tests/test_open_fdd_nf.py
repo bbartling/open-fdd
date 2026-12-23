@@ -1,21 +1,14 @@
-"""open_fdd.nf against the real mock NF server (nf-app/dev/mock-nf.mjs) and a small fake NF.
+"""open_fdd.nf, the optional read-only client, against a small fake server: paging, retries, auth, parsing and binding.
 
-The mock serves two sites in degF / inH2O / cfm / % and some unitless points; the fake NF is a
-local HTTP server used to exercise paging, retries and both auth schemes.
-Run:  python -m pytest tests/test_open_fdd_nf.py -q   (needs node on PATH for the mock tests)
+The client is tested against the platform's own mock in normalframework/nf-open-fdd.
 """
 from __future__ import annotations
 
 import csv
 import io
 import json
-import os
 import shutil
-import socket
-import subprocess
 import threading
-import time
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,9 +21,7 @@ from open_fdd.nf import NFClient, NFError  # noqa: E402
 from open_fdd.nf import cli as nfcli  # noqa: E402
 from open_fdd.nf.client import parse_nf_ts, sample_value, to_iso_z  # noqa: E402
 from open_fdd.nf.export import csv_frames, parse_column, read_csv_export, read_turtle  # noqa: E402
-from open_fdd.nf.model import (bind_equipment, equipment_frames, load_catalog, load_model,  # noqa: E402
-                               role_scales, si_plan_for, Point)
-from open_fdd.nf.rules import run_rules  # noqa: E402
+from open_fdd.nf.model import (bind_equipment, load_catalog)
 from open_fdd.nf.units import to_si  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -221,52 +212,6 @@ def test_point_data_batches_and_chunks(fake):
     assert "window=900s" in reqs[0] and "method=MAX" in reqs[0]
 
 
-# ---------------------------------------------------------------------------- mock NF
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-@pytest.fixture(scope="module")
-def mock_url():
-    if not NODE:
-        pytest.skip("node is required for the mock NF")
-    port = _free_port()
-    env = {**os.environ, "MOCK_NOW": FROZEN_NOW.strftime("%Y-%m-%dT%H:%M:%SZ")}
-    proc = subprocess.Popen([NODE, str(ROOT / "nf-app" / "dev" / "mock-nf.mjs"), str(port)],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT, env=env)
-    url = f"http://127.0.0.1:{port}"
-    try:
-        for _ in range(100):
-            try:
-                urllib.request.urlopen(url + "/api/v1/platform/info", timeout=1).read()
-                break
-            except Exception:
-                time.sleep(0.1)
-        else:
-            raise RuntimeError("mock NF did not start")
-        yield url
-    finally:
-        proc.terminate()
-        proc.wait(timeout=10)
-
-
-@pytest.fixture(scope="module")
-def client(mock_url):
-    return NFClient(mock_url)
-
-
-@pytest.fixture(scope="module")
-def model(client):
-    return load_model(client)
-
-
-@pytest.fixture(scope="module")
-def window():
-    return FROZEN_NOW - timedelta(days=2), FROZEN_NOW
-
-
 @pytest.fixture(autouse=True)
 def _pin_default_range_clock(monkeypatch):
     """CLI --days and default_range() also end at FROZEN_NOW, not wall-clock now."""
@@ -275,110 +220,6 @@ def _pin_default_range_clock(monkeypatch):
         "open_fdd.nf.model.default_range",
         lambda days, now=None: _default_range(days, now=now or FROZEN_NOW),
     )
-
-
-def test_client_info_and_sites(client):
-    assert client.platform_info()["version"] == "mock-3.10"
-    assert {s["id"] for s in client.sites()} == {"site-north", "site-south"}
-
-
-def test_load_model(model):
-    assert {s["name"] for s in model.sites} == {"site-north", "site-south"}
-    assert len(model.equips) == 16 and not model.devices
-    north = [p for p in model.points if p.site_ref == "site-north"]
-    south = [p for p in model.points if p.site_ref == "site-south"]
-    assert north and south and not (set(p.uuid for p in north) & set(p.uuid for p in south))
-    assert all(p.tags for p in model.points)
-
-
-def test_binding_is_site_scoped_and_weather_only_for_web_roles(model):
-    by = {(b.site, b.equip): b for b in bind_equipment(model)}
-    ahu1, rtu = by[("site-north", "AHU-1")], by[("site-south", "RTU-S1")]
-    w1, w2 = ahu1.best()["weather_service_air_temperature"], rtu.best()["weather_service_air_temperature"]
-    assert w1.site_ref == "site-north" and w2.site_ref == "site-south" and w1.uuid != w2.uuid
-    for b in by.values():
-        for role, pts in b.roles.items():
-            for p in pts:
-                assert p.has("weather") == (role.startswith("weather_service_") or role.startswith("web_"))
-                assert p.site_ref == b.site
-    # class match outranks a marker-only match
-    cat = load_catalog()
-    cls_pt = Point("1", "x", "x", ["point", "fan", "run", "cmd"], "", "Number", "", "", "", "", "run-cmd", None)
-    mk_pt = Point("2", "y", "y", ["point", "fan", "run", "cmd"], "", "Number", "", "", "", "", "", None)
-    from open_fdd.nf.model import bind_roles
-    assert bind_roles(["supply_fan_command"], [mk_pt, cls_pt], cat)["supply_fan_command"][0].uuid == "1"
-
-
-def test_equipment_frames_si_conversion(client, model, window):
-    frames = equipment_frames(client, model, *window, equip="AHU-1", site="site-north")
-    assert list(frames) == [("site-north", "AHU-1")]
-    df = frames[("site-north", "AHU-1")]
-    assert isinstance(df.index, pd.DatetimeIndex) and str(df.index.tz) == "UTC"
-    assert df.attrs["equipment_type"] == "AHU" and df.attrs["site_id"] == "site-north"
-    b = df.attrs["bindings"]["discharge_air_temperature"]
-    raw = client.point_data([b["uuid"]], *window)[b["uuid"]]
-    assert b["source_unit"] == "°F" and b["unit"] == "°C"
-    raw_s = pd.Series({t: v for t, v in raw}, name="raw")
-    joined = pd.concat([raw_s, df["discharge_air_temperature"].rename("si")], axis=1).dropna()
-    assert len(joined) > 100
-    assert ((joined["raw"] - 32) * 5 / 9 - joined["si"]).abs().max() < 1e-9
-    assert 0 < df["discharge_air_static_pressure"].mean() < 500  # inH2O -> Pa (1.2 inH2O is about 300 Pa)
-    assert df.attrs["role_units"]["discharge_air_static_pressure"] == "Pa"
-    # damper command is PERCENT 0-100 (a percent source is not divided)
-    assert df["outdoor_air_intake_damper_position_command"].between(0, 100).all() and df["outdoor_air_intake_damper_position_command"].max() > 10
-    assert df.attrs["bindings"]["outdoor_air_intake_damper_position_command"]["source_unit"] == "%"
-    # 0/1 status stays 0..1
-    assert df["supply_fan_operating_status"].between(0, 1).all()
-
-
-def test_flow_cfm_to_litres_per_second(client, model, window):
-    df = equipment_frames(client, model, *window, equip="VAV-1")[("site-north", "VAV-1")]
-    b = df.attrs["bindings"]["discharge_air_volume_flow_rate"]
-    raw = pd.Series(dict(client.point_data([b["uuid"]], *window)[b["uuid"]]), name="raw")
-    both = pd.concat([raw, df["discharge_air_volume_flow_rate"].rename("si")], axis=1).dropna()
-    assert b["source_unit"] == "cfm" and b["unit"] == "L/s"
-    assert (both["raw"] * 0.4719474 - both["si"]).abs().max() < 1e-6
-
-
-def test_unitless_boolean_command_stays_zero_one(client, model, window):
-    df_all = equipment_frames(client, model, *window, equip="CT-1")
-    # A start/stop command is boolean. With no unit the value must already be 0/1, so the column is kept.
-    assert df_all and "cooling_tower_fan_command" in next(iter(df_all.values())).columns
-    pt = Point("u", "n", "n", ["point"], "", "Number", "", "", "", "", "", None)
-    plan = si_plan_for("cooling_tower_fan_command", pt)
-    assert plan.convert is not None and plan.convert(1) == 1 and plan.convert(99) is None
-    assert role_scales()["cooling_tower_fan_command"] == "boolean"
-    # a Bool point of the same role is fine, a temperature role with the wrong unit is not
-    assert si_plan_for("cooling_tower_fan_command", Point("u", "n", "n", ["point"], "", "Bool", "", "", "", "", "", None)).convert
-    assert si_plan_for("discharge_air_temperature", Point("u", "n", "n", ["point"], "kPa", "Number", "", "", "", "", "", None)).convert is None
-    assert si_plan_for("discharge_air_temperature", Point("u", "n", "n", ["point"], "", "Number", "", "", "", "", "", None)).convert is None
-
-
-def test_equipment_frames_site_scoping(client, model, window):
-    north = equipment_frames(client, model, *window, site="site-north")
-    south = equipment_frames(client, model, *window, site="site-south")
-    assert {k[0] for k in north} == {"site-north"} and {k[0] for k in south} == {"site-south"}
-    assert ("site-south", "RTU-S1") in south and ("site-south", "RTU-S1") not in north
-    wx_n = north[("site-north", "AHU-1")].attrs["bindings"]["weather_service_air_temperature"]["uuid"]
-    wx_s = south[("site-south", "RTU-S1")].attrs["bindings"]["weather_service_air_temperature"]["uuid"]
-    assert wx_n != wx_s
-    assert south[("site-south", "RTU-S1")].attrs["bindings"]["weather_service_air_temperature"]["source_unit"] == "°F"
-
-
-def test_run_rules_finds_the_seeded_faults(client, model, window):
-    frames = equipment_frames(client, model, *window, equip="AHU-1")
-    table = run_rules(frames)
-    assert not table.empty
-    assert list(table.columns)[:7] == ["site", "equip", "rule", "status", "fault_hours", "fault_pct", "coverage"]
-    assert set(table["status"]) <= {"ok", "fault", "not-assessed", "error"}
-    assert (table["status"] == "fault").any()
-    assert (table["status"] == "error").sum() == 0
-    faults = table[table["status"] == "fault"]
-    assert (faults["fault_hours"] > 0).all() and faults["coverage"].between(0, 1).all()
-    na = table[table["status"] == "not-assessed"]
-    assert na["fault_hours"].isna().all() and na["fault_pct"].isna().all()
-    only = run_rules(frames, rules=["FC1"])
-    assert list(only["rule"]) == ["FC1"]
 
 
 # ---------------------------------------------------------------------------- CSV export reader
@@ -421,19 +262,6 @@ def test_read_csv_export_and_frames(tmp_path):
     assert any("mystery" in k for k in out.attrs["skipped"])
     mapped = csv_frames(f, column_roles={"AHU-9 mystery sensor [V]": "air_handling_unit_discharge_air_temperature"})
     assert "discharge_air_temperature" in mapped[("csv", "AHU-9")].columns
-
-
-def test_pull_csv_round_trips_through_the_reader(client, model, window, tmp_path):
-    frames = equipment_frames(client, model, *window, equip="AHU-1")
-    out = tmp_path / "pull.csv"
-    assert nfcli.main(["pull", "--url", client.base_url, "--equip", "AHU-1", "--days", "2", "--out", str(out)]) == 0
-    back = csv_frames(out)
-    orig = frames[("site-north", "AHU-1")]
-    got = back[("csv", "AHU-1")]
-    assert {"discharge_air_temperature", "supply_fan_command", "outdoor_air_intake_damper_position_command"} <= set(got.columns)
-    assert got["outdoor_air_intake_damper_position_command"].max() == pytest.approx(
-        orig["outdoor_air_intake_damper_position_command"].max(), abs=0.5)
-    assert abs(got["discharge_air_temperature"].mean() - orig["discharge_air_temperature"].mean()) < 0.5
 
 
 TTL = """@prefix ph: <https://project-haystack.org/def/ph/> .
@@ -505,20 +333,6 @@ def test_turtle_haystack4_hot_water_plant_binds_like_a_boiler():
 
 
 # ---------------------------------------------------------------------------- reporting + ECM hooks
-def test_report_source_and_bindings(client, model, window, tmp_path):
-    from open_fdd.reporting.report_template import HISTORY_SOURCES, NfSource
-
-    assert {"nf", "nf_csv", "device_folder"} <= set(HISTORY_SOURCES) and "openfdd_api" not in HISTORY_SOURCES
-    h = NfSource(equip="AHU-1", site="site-north", client=client, start=window[0], end=window[1]).load()
-    assert h.equipment_id == "AHU-1" and "discharge_air_temperature" in h.frame.columns
-    from open_fdd.ecm_engineering.haystack_bindings import adapt_nf_model
-
-    res = adapt_nf_model(model, site="site-north")
-    assert res.ok and any(a["equipment_id"] == "AHU-1" for a in res.assets)
-    ahu = next(a for a in res.assets if a["equipment_id"] == "AHU-1")
-    assert any(p["canonical_role"] == "discharge_air_temperature" and p["fdd_ready"] for p in ahu["points"])
-
-
 def test_version_axes_are_separate():
     from open_fdd import __version__
     from open_fdd.version import app_version, manifest, package_version
@@ -536,58 +350,6 @@ def run_cli(capsys, *argv):
     return code, cap.out, cap.err
 
 
-def test_cli_info(capsys, mock_url):
-    code, out, _ = run_cli(capsys, "info", "--url", mock_url)
-    assert code == 0 and json.loads(out)["platform"]["version"] == "mock-3.10"
-
-
-def test_cli_model_table_and_json(capsys, mock_url):
-    code, out, _ = run_cli(capsys, "model", "--url", mock_url, "--site", "site-south")
-    assert code == 0 and "RTU-S1" in out and "AHU-1" not in out
-    code, out, _ = run_cli(capsys, "model", "--url", mock_url, "--equip", "AHU-1", "--json")
-    rows = json.loads(out)
-    assert rows[0]["equip"] == "AHU-1" and rows[0]["roles"]["discharge_air_temperature"]["column"] == "discharge_air_temperature"
-
-
-def test_cli_pull_csv_and_env_file(capsys, mock_url, tmp_path):
-    envf = tmp_path / "nf.env"
-    envf.write_text(f"NF_URL={mock_url}\n", encoding="utf-8")
-    out = tmp_path / "ahu.csv"
-    code, so, _ = run_cli(capsys, "pull", "--env", str(envf), "--equip", "AHU-1", "--days", "1", "--out", str(out))
-    assert code == 0 and "SI units" in so
-    raw = out.read_bytes()
-    assert raw.startswith(b"\xef\xbb\xbf")
-    df = pd.read_csv(out, encoding="utf-8-sig", index_col=0)
-    assert df.shape[0] > 200 and any("[°C]" in c for c in df.columns)
-
-
-def test_cli_pull_parquet_needs_pyarrow(capsys, mock_url, tmp_path):
-    out = tmp_path / "a.parquet"
-    code, _, err = run_cli(capsys, "pull", "--url", mock_url, "--equip", "AHU-1", "--days", "1", "--out", str(out))
-    try:
-        import pyarrow  # noqa: F401
-        assert code == 0 and out.is_file()
-    except ImportError:
-        assert code == 2 and "pyarrow" in err
-
-
-def test_cli_rules_json_and_table(capsys, mock_url):
-    code, out, _ = run_cli(capsys, "rules", "--url", mock_url, "--equip", "AHU-1", "--days", "2", "--json")
-    rows = json.loads(out)
-    assert code == 0 and rows and all(r["status"] in ("fault", "error") for r in rows)
-    code, out, _ = run_cli(capsys, "rules", "--url", mock_url, "--equip", "AHU-1", "--days", "2", "--rules", "FC1", "--all")
-    assert code == 0 and "FC1" in out and "rule results" in out
-
-
-def test_cli_report(capsys, mock_url, tmp_path):
-    out = tmp_path / "rep"
-    code, so, _ = run_cli(capsys, "report", "--url", mock_url, "--equip", "AHU-1", "--days", "2", "--out", str(out))
-    assert code == 0
-    assert (out / "rules.csv").is_file()
-    md = (out / "summary.md").read_text(encoding="utf-8")
-    assert "Faults" in md and "not-assessed" in md
-
-
 def test_cli_error_paths(capsys, monkeypatch):
     monkeypatch.setattr("time.sleep", lambda s: None)
     for k in ("NF_URL", "NFURL", "NF_LAN_URL", "NF_ENV_FILE"):
@@ -596,20 +358,6 @@ def test_cli_error_paths(capsys, monkeypatch):
     assert code == 2 and "NF_URL" in err
     code, _, err = run_cli(capsys, "info", "--url", "http://127.0.0.1:1")
     assert code == 2 and "error" in err
-
-
-def test_reporting_cli_from_nf_and_csv(mock_url, tmp_path, capsys):
-    from open_fdd.reporting.cli import main
-
-    out = tmp_path / "r"
-    assert main(["--nf", "--url", mock_url, "--equip", "AHU-1", "--days", "2", "--no-charts", "--out", str(out)]) == 0
-    assert list(out.glob("*Engineering_Findings.json"))
-    f = tmp_path / "e.csv"
-    f.write_bytes(app_style_csv(40).encode("utf-8"))
-    out2 = tmp_path / "r2"
-    assert main(["--csv", str(f), "--no-charts", "--out", str(out2)]) == 0
-    assert list(out2.glob("*Engineering_Findings.json"))
-    capsys.readouterr()
 
 
 # ---------------------------------------------------------------------------- analytics hook (5.0.3)
@@ -641,15 +389,6 @@ WEEKLY = {"ok": True, "tool": "analyze_ahu_weekly_runtime", "days": 28, "rows": 
      "in_schedule_hours": 50.0, "after_hours": 0.0, "partial_week": False, "mean_oat_on_c": 13.1, "schedule_source": "schedule"},
     {"siteRef": "site-b", "equipRef": "AHU-1", "equipUuid": "u-b", "week": "2026-W42", "run_hours": 50.0, "schedule_hours": 50,
      "in_schedule_hours": 50.0, "after_hours": 0.0, "partial_week": False, "mean_oat_on_c": 17.0, "schedule_source": "default"}]}
-
-
-def test_analytics_tool_names_match_the_hook():
-    from open_fdd.nf.analytics import SHORT, TOOLS
-
-    js = (ROOT / "nf-app" / "hooks" / "analytics.js").read_text(encoding="utf-8")
-    block = js[js.index("const TOOLS = {"):].split("};", 1)[0]
-    assert set(TOOLS) == {n.strip() for n in block.split("{", 1)[1].replace("\n", " ").split(",") if n.strip()}
-    assert set(SHORT.values()) == set(TOOLS)
 
 
 def test_tool_args_carry_only_what_was_given():

@@ -5,27 +5,30 @@ nav_order: 17
 
 # Development
 
-Develop and test on a workstation. The NF mock serves the app locally:
-
 ```bash
-node nf-app/dev/mock-nf.mjs
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[oracle,test,rdf,duckdb,datafusion,notebook,postgres]"
+python -m pytest tests -q
 ```
 
-Open the app through the mock's local app route. It uses deterministic synthetic model and history data and performs
-no field-device writes.
+Core is Python and SQL. It needs no Node, no platform and no live site: every test runs on synthetic data.
 
-## Check generated FDD files
+## Database tests
+
+They run only against a disposable server you name. Each test creates its own database and drops it.
+
+```bash
+export POSTGRES_TEST_URL=postgres://postgres:example@localhost:5432/postgres OPENFDD_PG_TEST_DISPOSABLE=1
+export PGURL=postgres://postgres:example@localhost:5433/postgres OPENFDD_TS_TEST_DISPOSABLE=1   # TimescaleDB
+```
+
+## Check generated files
 
 ```bash
 python3 scripts/nf/build_rule_catalog.py --check
 python3 scripts/nf/build_sql_pack.py --check
 python3 scripts/nf/gen_rule_docs.py --check
-python3 scripts/nf/gen_cookbook.py --check
+python3 scripts/check_links.py
 ```
 
-Run the Node tests with `node --test` against the test files in nf-app/tests. Run the pandas/SQL parity
-suite with `python -m pytest tests/parity -q`. Use the
-[SQL rules guide](sql-rules.html) and [parity](rules/parity.html) for rule-specific workflows.
-
-The repository also contains the NF app, NF installer, Timescale schema, RDF checker, and Python package. Start with
-AGENTS.md and openfdd_agent_spec/README.md for contributor rules and architecture.
+`scripts/check_minimal_core_boundary.py` fails when platform code or JavaScript is added to core.

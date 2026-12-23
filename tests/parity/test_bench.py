@@ -28,10 +28,10 @@ def _report():
     def eng(r1, r2, errors=None):
         return {"load_ms": 1.0, "rule_ms": {"A": r1, "B": r2}, "rows": {"A": 1, "B": 1}, "errors": errors or {}}
     return {
-        "generated": "t", "machine": "m", "profile": "basic", "seed": 0, "repeat": 1, "engines": ["duckdb-py"],
+        "generated": "t", "machine": "m", "profile": "basic", "seed": 0, "repeat": 1, "engines": ["duckdb"],
         "sizes": [
-            {"label": "1x1", "history_rows": 100, "engines": {"duckdb-py": eng(1.0, 10.0)}},
-            {"label": "4x1", "history_rows": 400, "engines": {"duckdb-py": eng(16.0, 20.0, {"duckdb-py B": "boom"})}},
+            {"label": "1x1", "history_rows": 100, "engines": {"duckdb": eng(1.0, 10.0)}},
+            {"label": "4x1", "history_rows": 400, "engines": {"duckdb": eng(16.0, 20.0, {"duckdb B": "boom"})}},
         ],
     }
 
@@ -39,13 +39,13 @@ def _report():
 def test_regression_warns_on_slower_time_and_worse_scaling():
     base = _report()
     cur = _report()
-    cur["sizes"][0]["engines"]["duckdb-py"]["rule_ms"]["A"] = 1.0
-    cur["sizes"][1]["engines"]["duckdb-py"]["rule_ms"]["A"] = 40.0
+    cur["sizes"][0]["engines"]["duckdb"]["rule_ms"]["A"] = 1.0
+    cur["sizes"][1]["engines"]["duckdb"]["rule_ms"]["A"] = 40.0
     cur["rules"] = bench.summarize(cur)
     warns = bench.regression_warnings(base, cur, time_ratio=1.5, scaling_delta=0.1)
     kinds = {w["kind"] for w in warns}
     assert "scaling" in kinds
-    cur["sizes"][1]["engines"]["duckdb-py"]["rule_ms"]["B"] = 30.0
+    cur["sizes"][1]["engines"]["duckdb"]["rule_ms"]["B"] = 30.0
     warns = bench.regression_warnings(base, cur, time_ratio=1.15, scaling_delta=10.0)
     time_b = [w for w in warns if w["kind"] == "time" and w["rule"] == "B"]
     assert time_b and time_b[0]["size"] == "4x1"

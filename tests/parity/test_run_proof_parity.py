@@ -12,7 +12,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "sql" / "fdd"))
 
 import render_rule  # noqa: E402
-from adapters import NodeEngineAdapter  # noqa: E402
+from adapters import DuckDBAdapter  # noqa: E402
 from open_fdd.parity import Policy, generate, known_differences, reference  # noqa: E402
 from open_fdd.parity.policy import sql_rows_by_equipment  # noqa: E402
 from open_fdd.run_proof import run_proof_gated_ids  # noqa: E402
@@ -32,7 +32,7 @@ def ds():
 
 def _sql(ds, rules, **overrides):
     rule_sql = {r: render_rule.render(r, ds.step_seconds, overrides) for r in rules} if overrides else None
-    ad = NodeEngineAdapter("duckdb")
+    ad = DuckDBAdapter()
     ad.load(ds)
     try:
         return ad.run(list(rules), rule_sql=rule_sql)

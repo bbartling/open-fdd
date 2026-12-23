@@ -1,4 +1,4 @@
-"""DataFusion ``fdd.*`` UDFs match DuckDB macros on the edge inputs from nf-app/tests/duckdb-engine.test.mjs."""
+"""DataFusion ``fdd.*`` UDFs match DuckDB macros on the edge inputs."""
 from __future__ import annotations
 
 import json

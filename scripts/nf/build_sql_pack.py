@@ -4,7 +4,6 @@
 Writes the pack to sql/fdd/generated (core tools read it there) and a byte-identical copy the NF app ships:
 
   sql/fdd/generated/pack-postgres.json   rendered Postgres SQL (Node DuckDB and Timescale)
-  nf-app/rules/pack-postgres.json   the NF app's copy
 
 Both files have the shape
 
@@ -50,7 +49,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SQL_DIR = ROOT / "sql" / "fdd"
 OUT_DIR = SQL_DIR / "generated"
 #: Byte-identical copies shipped by the NF app (the plugin reads its own tree).
-COPY_DIRS = (ROOT / "nf-app" / "rules",)
 POLL_SECONDS = 300
 #: Exact rule IDs that must produce a chart timeline, and why each other rule has none (5.1.1).
 TIMELINE_PIN = SQL_DIR / "timeline_pin.json"
@@ -60,7 +58,7 @@ import render_rule  # noqa: E402
 from render_rule import render  # noqa: E402  (shared renderer, not copied)
 from input_contract import load_contract  # noqa: E402
 
-# fdd.* helpers implemented in JS (nf-app/hooks/lib/engines.js) for sqlite: name -> arity.
+# fdd.* helpers a SQLite host has to register: name -> arity.
 HELPER_FUNCTIONS = {
     "fdd_try_double": 1,
     "fdd_norm_unit": 1,
@@ -488,7 +486,7 @@ def role_limit_templates(pg_rules):
 def rule_tuning_templates(catalog, pg_rules):
     """Rule-level parameter templates for all rules (5.0.17; Timescale engine).
     Keeps numeric {{PLACEHOLDER}} tokens unexpanded (and role-limit fragments as __OFDD_SV_*__ sentinels
-    on sweep rules) so shared/rule-tuning.js can re-render any rule from persisted fdd.rule_config overrides.
+    on sweep rules) so a host can re-render any rule from persisted fdd.rule_config overrides.
     Verifies byte-identical reproduction of pack SQL and timeline_sql under default parameters."""
     runtime_defaults = json.loads((SQL_DIR / "runtime_defaults.json").read_text(encoding="utf-8"))
     sweep_roles = json.loads(render_rule.SWEEP_ROLE_SOURCE.read_text(encoding="utf-8"))
@@ -729,8 +727,6 @@ def build():
                "fault_correlation_sql": correlation_sql,
                "role_limit_templates": role_limit_templates(pg_rules),
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}
-    sqlite_pack = {**head, "dialect": "sqlite", "helpers_sql": "", "helper_functions": sorted(HELPER_FUNCTIONS),
-                 "contract": contract, "rules": sqlite_rules, "skipped": skipped, "notes": notes}
     problems += check_timeline_pin(pg_rules)
     if problems:
         raise BuildError(f"build_sql_pack: {len(problems)} rule(s) failed the SQL check:"
@@ -755,16 +751,14 @@ def main():
     stale = []
     for name, obj in packs.items():
         text = dump(obj)
-        for folder in (OUT_DIR, *COPY_DIRS):
-            path = folder / name
-            if args.check:
-                current = path.read_bytes().decode("utf-8").replace("\r\n", "\n") if path.exists() else None
-                if current != text:
-                    stale.append(str(path.relative_to(ROOT)))
-            else:
-                folder.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(text.encode("utf-8"))
-                print(f"wrote {path.relative_to(ROOT)} ({len(text) // 1024} KB, {len(obj['rules'])} rules)")
+        path = OUT_DIR / name
+        if args.check:
+            current = path.read_bytes().decode("utf-8").replace("\r\n", "\n") if path.exists() else None
+            if current != text:
+                stale.append(str(path.relative_to(ROOT)))
+        else:
+            path.write_bytes(text.encode("utf-8"))
+            print(f"wrote {path.relative_to(ROOT)} ({len(text) // 1024} KB, {len(obj['rules'])} rules)")
     for nm, pk in packs.items():
         n = sum(1 for r in pk["rules"].values() if r["timeline_sql"])
         print(f"{nm}: timeline_sql on {n} of {len(pk['rules'])} rules")
