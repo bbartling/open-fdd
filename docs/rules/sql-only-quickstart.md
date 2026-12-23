@@ -52,6 +52,29 @@ FROM range(25) AS t(i);
 
 For equipment `AHU-1` you should see **2.0** fault hours over **2.0** covered hours. CI runs the same INSERT and SQL through `scripts/check_sql_only_consumer.py` on every pull request.
 
+## Standalone PostgreSQL quick start (bundle root)
+
+The same rule file runs on PostgreSQL 14+ (and TimescaleDB). The helper file adds functions in an `fdd` schema; the input tables are temporary, so nothing permanent is created. Run everything in one `psql` session:
+
+```sql
+SET TimeZone = 'UTC';
+\i helpers/postgres.sql
+\i schema/inputs.sql
+
+INSERT INTO history (
+  equipment_id, timestamp_utc, operating_status,
+  supply_fan_operating_status, supply_fan_speed_command,
+  discharge_air_static_pressure, discharge_air_static_pressure_setpoint
+)
+SELECT 'AHU-1', TIMESTAMPTZ '2026-01-01 00:00:00+00' + i * INTERVAL '5 minutes',
+  1, 1, 100, 80, 323
+FROM generate_series(0, 24) AS t(i);
+
+\i rules/postgres/FC1.sql
+```
+
+The answer is the same **2.0** of **2.0** hours. To run on your own data, replace the `INSERT` with one that selects SI values from your historian. CI runs this and all **92** rule files on an empty PostgreSQL database.
+
 The full synthetic inventory job loads parity `history`, `weather`, `sensor_history`, and `utility_*` rows the same way (helpers + `schema/inputs.sql` only) and executes all **92** rule SQL files from the manifest, with checks that no `fdd.*` optional core or projection tables appear before or after.
 
 ## Verify the full inventory

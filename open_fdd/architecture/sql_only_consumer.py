@@ -207,6 +207,8 @@ SELECT 'AHU-1', TIMESTAMPTZ '2026-01-01 00:00:00+00' + i * INTERVAL '5 minutes',
   1, 1, 100, 80, 323
 FROM range(25) AS t(i)
 """
+# The one line that differs on PostgreSQL: ``range`` is DuckDB's, ``generate_series`` is inclusive.
+_FC1_QUICKSTART_INSERT_POSTGRES = _FC1_QUICKSTART_INSERT.replace("range(25) AS t(i)", "generate_series(0, 24) AS t(i)")
 
 
 def run_bundle_fc1_quickstart_smoke(unpacked: Path) -> list[str]:
@@ -295,8 +297,9 @@ def _load_parity_inputs(con, manifest: dict, ds) -> None:
         if not rows:
             continue
         names = ", ".join(f'"{c["name"]}"' for c in spec)
-        marks = ", ".join("?" * len(spec))
-        con.executemany(
+        postgres = type(con).__module__.startswith("psycopg")
+        marks = ", ".join(["%s" if postgres else "?"] * len(spec))
+        (con.cursor() if postgres else con).executemany(
             f"INSERT INTO {table} ({names}) VALUES ({marks})",
             [tuple(_cell_value(row, c) for c in spec) for row in rows],
         )
@@ -395,6 +398,42 @@ def run_bundle_fault_rules(unpacked: Path, *, seed: int = 0, equips: int = 4, da
     if missing:
         problems.append(f"bundle silent omission: {missing}")
     return rows_out, problems, loaded
+
+
+def run_bundle_on_postgres(unpacked: Path, con: Any, *, seed: int = 0, equips: int = 4, days: int = 3) -> tuple[dict[str, int], list[str]]:
+    """The same consumer path on an empty PostgreSQL 14+ database: helper functions, temporary inputs, shipped rule files.
+
+    ``con`` is an autocommit psycopg connection. Returns rows per rule and the problems found; any permanent table is one.
+    """
+    from open_fdd.parity import generate
+
+    manifest = json.loads((unpacked / "rules-manifest.json").read_text(encoding="utf-8"))
+    sql = {r["rule_id"]: (unpacked / r["dialects"]["postgresql"]["file"]).read_text(encoding="utf-8") for r in manifest["rules"]}
+    con.execute("SET TimeZone = 'UTC'")
+    for rel in ("helpers/postgres.sql", "schema/inputs.sql"):
+        con.execute((unpacked / rel).read_text(encoding="utf-8"))
+
+    problems: list[str] = []
+    con.execute(_FC1_QUICKSTART_INSERT_POSTGRES)
+    quickstart = [tuple(row[:3]) for row in con.execute(sql["FC1"]).fetchall()]
+    if quickstart != [("AHU-1", 2.0, 2.0)]:
+        problems.append(f"FC1 quickstart: expected AHU-1 with 2.0 of 2.0 hours, got {quickstart}")
+    con.execute("TRUNCATE history")
+
+    ds = generate(seed, equips, days, "basic")
+    _load_parity_inputs(con, manifest, ds)
+    rows: dict[str, int] = {}
+    for rule_id, text in sorted(sql.items()):
+        try:
+            rows[rule_id] = len(con.execute(text).fetchall())
+        except Exception as exc:  # noqa: BLE001 - reported per rule
+            problems.append(f"bundle rule {rule_id}: {type(exc).__name__}: {exc}")
+    permanent = con.execute(
+        "SELECT schemaname || '.' || tablename FROM pg_tables "
+        "WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_temp%'"
+    ).fetchall()
+    problems.extend(f"permanent table created: {name}" for (name,) in permanent)
+    return rows, problems
 
 
 def verify_wheel_pack_inventory() -> list[str]:
