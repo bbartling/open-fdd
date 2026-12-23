@@ -5,6 +5,27 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 
 ## 5.2.0 - Unreleased
 
+### Standalone SQL and optional RDF bindings ([#2119](https://github.com/bbartling/open-fdd/issues/2119), [#2016](https://github.com/bbartling/open-fdd/issues/2016))
+
+- **5.1.3 merged in.** 5.2.0 now carries every 5.1.3 rule and parity fix.
+- **PostgreSQL is tested, not only documented.** The release rules zip runs all 92 rules on an empty PostgreSQL database with
+  no permanent tables, and the RDF bindings sync, upgrade and roll back on PostgreSQL as well as DuckDB. The sync used
+  DuckDB-only statements before and could not run on PostgreSQL.
+- **From bindings to rule inputs.** `open_fdd.rdf_bindings.history_sql` renders the SQL that joins the bindings to your
+  historian. It applies the stored unit conversion, which nothing did before: a degF point was marked eligible and reached
+  the rule unconverted. Run proof comes only from a bound point and is never assumed.
+- **Unit coverage.** Every SI unit in the input contract converts from the common QUDT units (airflow, power, energy, current
+  and humidity were always `UNIT_MISSING_OR_INVALID` before), using the factors in `unit_factors.json`.
+- **Model defects are reported.** A required point with no historian series was `ELIGIBLE`; it is now `NOT_ASSESSED`. A
+  missing sensor left no row; it now has one. Two sensors claiming one series broke the site sync; they are now
+  `AMBIGUOUS_EXTERNAL_REF`. `model_hash` now covers the model that was ingested, so an edited model changes it.
+- **Six unused SQL fragments removed.** Rendered rule SQL is byte-identical. A test keeps unused fragments out.
+
+### PyPI package version
+
+- `open-fdd` is `4.7.0.dev0` on this line. 5.1.3 changed `open_fdd/` but kept `4.6.2`, which PyPI already serves with the
+  5.1.2 tree. `scripts/check_package_version.py` now fails a PR that changes the package under a released version.
+
 ### Architecture (#2073 pilot)
 
 - **Minimal-core boundary (non-destructive).** `plans/minimal-core-boundary.json` and

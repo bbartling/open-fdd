@@ -8,10 +8,14 @@ on:
       - "open_fdd/architecture/sql_only_consumer.py"
       - "open_fdd/data/**"
       - "sql/fdd/**"
+      - "open_fdd/rdf_bindings/**"
+      - "tests/test_rdf_bindings_portable.py"
       - "sql/analytics/**"
       - "scripts/build_rules_bundle.py"
       - "scripts/check_sql_only_consumer.py"
       - "tests/test_sql_only_consumer.py"
+      - "tests/test_sql_only_postgres.py"
+      - "tests/pg_disposable.py"
       - "docs/rules/sql-only-quickstart.md"
       - ".github/workflows/sql-only-consumer.yml"
   workflow_dispatch:
@@ -83,3 +87,42 @@ jobs:
 
       - name: Minimal pandas consumer --check
         run: python3 scripts/check_sql_only_consumer.py --strict-packages --minimal-pandas --check --inventory
+
+  postgres:
+    name: rules zip and RDF bindings on plain PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_PASSWORD: example
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      OPENFDD_PG_TEST_DISPOSABLE: "1"
+      POSTGRES_TEST_URL: postgres://postgres:example@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: SQL-only consumer (no RDF stack, no DuckDB)
+        run: |
+          set -o pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[oracle,postgres]" pytest
+          python -m pytest tests/test_sql_only_postgres.py -q -rs | tee "$RUNNER_TEMP/sql.log"
+          grep -Eq "^1 passed" "$RUNNER_TEMP/sql.log"
+
+      - name: RDF bindings to rule inputs (DuckDB and PostgreSQL; fail on skip)
+        run: |
+          set -o pipefail
+          python -m pip install -e ".[oracle,duckdb,postgres,ontology-align]" pytz
+          python -m pytest tests/test_rdf_bindings_portable.py -q -rs | tee "$RUNNER_TEMP/rdf.log"
+          if grep -Eq "[0-9]+ skipped" "$RUNNER_TEMP/rdf.log"; then echo "skipped tests: failing the lane"; exit 1; fi

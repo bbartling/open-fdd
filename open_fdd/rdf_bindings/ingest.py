@@ -1,19 +1,19 @@
 """RDF -> pyshifty -> portable ``fdd.rdf_*`` ingest (#2016 / #2118 Gate 0)."""
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 from open_fdd.ontology_audit import shape_maps as sm
 from open_fdd.rdf_bindings import reason_codes as rc
 from open_fdd.rdf_bindings.constants import EQUIPMENT_SUBJECT_SENTINEL
-from open_fdd.rdf_bindings.rdf_model import collect_equipment_rows
+from open_fdd.rdf_bindings.dialect import insert_rows, table_columns, transaction
+from open_fdd.rdf_bindings.rdf_model import collect_equipment_rows, load_graph, model_content_hash
 from open_fdd.rdf_bindings.subject import derive_subject_id
 from open_fdd.rdf_bindings.topology import normalize_topology_medium
 from open_fdd.rdf_bindings import role_contract as rc_contract
@@ -110,14 +110,6 @@ def merge_turtle(paths: Sequence[Path], dest: Path) -> Path:
     return dest
 
 
-def closure_model_hash(model_paths: Sequence[Path], shape_paths: Sequence[Path]) -> str:
-    h = hashlib.sha256()
-    for path in sorted([*model_paths, *shape_paths], key=lambda p: str(p)):
-        h.update(path.name.encode())
-        h.update(path.read_bytes())
-    return h.hexdigest()
-
-
 def _load_si_units() -> dict[str, str]:
     contract = Path(__file__).resolve().parents[2] / "sql" / "fdd" / "input_contract.json"
     if contract.is_file():
@@ -195,13 +187,12 @@ def refresh_shifty_database(
     return db_path
 
 
-def _equipment_label_map(model_path: Path) -> dict[str, str]:
-    from rdflib import Graph, URIRef
+def _equipment_label_map(model: Path | Any) -> dict[str, str]:
+    from rdflib import URIRef
     from rdflib.namespace import RDFS
 
-    g = Graph().parse(model_path, format="turtle")
     out: dict[str, str] = {}
-    for subj, label in g.subject_objects(RDFS.label):
+    for subj, label in load_graph(model).subject_objects(RDFS.label):
         if isinstance(subj, URIRef):
             out[sm.normalize_iri(str(subj))] = str(label)
     return out
@@ -228,10 +219,10 @@ def _raw_shape_bindings(
     return out
 
 
-def _extract_topology(model_path: Path, site_id: str, model_hash: str) -> list[dict[str, Any]]:
-    from rdflib import Graph, URIRef
+def _extract_topology(model: Path | Any, site_id: str) -> list[dict[str, Any]]:
+    from rdflib import URIRef
 
-    brick_feeds = Graph().parse(model_path, format="turtle")
+    brick_feeds = load_graph(model)
     BRICK = "https://brickschema.org/schema/Brick#"
     feeds = f"{BRICK}feeds"
     rows: list[dict[str, Any]] = []
@@ -279,57 +270,39 @@ def _append_subject_map(
     )
 
 
-def _role_points_on_equipment(model_path: Path, equipment_uri: str, role: str) -> list[tuple[str, str]]:
-    """Return (point_uri, external_ref_id) pairs for ``role`` on one equipment focus."""
-    from rdflib import Graph, Literal, URIRef
+def _sensor_points(model: Path | Any) -> dict[tuple[str, str], list[tuple[str, str | None]]]:
+    """``(equipment IRI, role)`` -> sorted ``(point IRI, historian series id or None)`` pairs."""
+    from rdflib import Literal, URIRef
 
-    OFDD_ROLE = URIRef("urn:ofdd-spike:ofddRole")  # NF export overlay on generic pilot graphs
+    role_pred = URIRef("urn:ofdd-spike:ofddRole")  # NF export overlay on generic pilot graphs
+    equip_ref = URIRef("https://project-haystack.org/def/phIoT/4.0.0#equipRef")
     ref = "https://brickschema.org/schema/Brick/ref#"
-    g = Graph().parse(model_path, format="turtle")
-    equip = URIRef(equipment_uri)
-    out: list[tuple[str, str]] = []
-    seen: set[tuple[str, str]] = set()
-    for point in g.subjects(None, None):
-        if not isinstance(point, URIRef):
+    g = load_graph(model)
+    out: dict[tuple[str, str], set[tuple[str, str | None]]] = {}
+    for point, role in g.subject_objects(role_pred):
+        equip = g.value(point, equip_ref)
+        if not isinstance(point, URIRef) or not isinstance(equip, URIRef):
             continue
-        equip_ref = g.value(point, URIRef("https://project-haystack.org/def/phIoT/4.0.0#equipRef"))
-        if equip_ref != equip:
-            continue
-        role_lit = g.value(point, OFDD_ROLE)
-        if role_lit is None or str(role_lit) != role:
-            continue
-        piri = sm.normalize_iri(str(point))
-        for ref_node in g.objects(point, URIRef(f"{ref}hasExternalReference")):
-            for tid in g.objects(ref_node, URIRef(f"{ref}hasTimeseriesId")):
-                if isinstance(tid, Literal):
-                    key = (piri, str(tid))
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    out.append(key)
-    return out
+        series = {
+            str(tid)
+            for ref_node in g.objects(point, URIRef(f"{ref}hasExternalReference"))
+            for tid in g.objects(ref_node, URIRef(f"{ref}hasTimeseriesId"))
+            if isinstance(tid, Literal)
+        }
+        key = (sm.normalize_iri(str(equip)), str(role))
+        out.setdefault(key, set()).update((sm.normalize_iri(str(point)), tid) for tid in series or {None})
+    return {key: sorted(points, key=lambda p: (p[0], p[1] or "")) for key, points in out.items()}
 
 
-def _ahu_equipment_iris(model_path: Path) -> list[str]:
-    from rdflib import Graph, URIRef
+def _ahu_equipment_iris(model: Path | Any) -> list[str]:
+    from rdflib import URIRef
 
     ph = "https://project-haystack.org/def/ph/4.0.0#"
     phiot = "https://project-haystack.org/def/phIoT/4.0.0#"
-    g = Graph().parse(model_path, format="turtle")
-    tags = {URIRef(f"{phiot}equip"), URIRef(f"{phiot}ahu")}
-    out: list[str] = []
-    seen: set[str] = set()
-    for equip in g.subjects(None, None):
-        if not isinstance(equip, URIRef):
-            continue
-        etags = {o for o in g.objects(equip, URIRef(f"{ph}hasTag")) if isinstance(o, URIRef)}
-        if tags <= etags:
-            iri = sm.normalize_iri(str(equip))
-            if iri in seen:
-                continue
-            seen.add(iri)
-            out.append(iri)
-    return out
+    g = load_graph(model)
+    has_tag = URIRef(f"{ph}hasTag")
+    ahus = set(g.subjects(has_tag, URIRef(f"{phiot}ahu"))) & set(g.subjects(has_tag, URIRef(f"{phiot}equip")))
+    return sorted(sm.normalize_iri(str(equip)) for equip in ahus if isinstance(equip, URIRef))
 
 
 def _ingest_sensor_grain_computation(
@@ -338,135 +311,35 @@ def _ingest_sensor_grain_computation(
     *,
     conn: sqlite3.Connection,
     site_id: str,
-    model_path: Path,
-    ts_map: Mapping[str, str],
-    unit_by_point: Mapping[str, str],
-    labels: Mapping[str, str],
+    graph: Any,
+    unit_by_point: Mapping[str, frozenset[str]],
     model_hash: str,
     synced: datetime,
     equipment_focuses: set[str],
     shape_version: str,
 ) -> None:
-    conforms_by_point: dict[str, bool] = {}
-    if comp.shape_table:
-        conforms_by_point = sm.conforms_by_focus(conn, comp.shape_table)
-    if not comp.sensor_scope_local_ids:
-        return
-    allowed = {sm.equip_focus_iri(lid) for lid in comp.sensor_scope_local_ids}
-    for focus in _ahu_equipment_iris(model_path):
-        if focus not in allowed:
+    """One binding and one validation row per sensor; one equipment-level row when sensors cannot be told apart.
+
+    A role with no usable sensor, or a historian series claimed by two points, is reported as NOT_ASSESSED.
+    It is never dropped silently and never resolved by picking a row.
+    """
+    conforms_by_point = sm.conforms_by_focus(conn, comp.shape_table) if comp.shape_table else {}
+    scope = {sm.equip_focus_iri(lid) for lid in comp.sensor_scope_local_ids}
+    points_by_role = _sensor_points(graph)
+    for focus in _ahu_equipment_iris(graph):
+        if scope and focus not in scope:
             continue
         equipment_focuses.add(focus)
-        for role in comp.sensor_roles:
-            points = _role_points_on_equipment(model_path, focus, role)
-            if not points:
-                continue
-            if len(points) > 1 and comp.computation_id == "SV-RANGE":
-                # Repeated sensor slots: one binding + validation row per subject (#2118 §4.4).
-                for point_uri, ext in points:
-                    subject_id = derive_subject_id(site_id, ext)
-                    tgt = target_si_unit(role)
-                    unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
-                    shape_ok = conforms_by_point.get(point_uri, False)
-                    eligible = shape_ok and unit_ev.valid
-                    reason = None
-                    if not shape_ok:
-                        reason = rc.MISSING_RUN_PROOF
-                    elif not unit_ev.valid:
-                        reason = unit_ev.reason_code
-                    tables.point_bindings.append(
-                        _binding_row(
-                            site_id,
-                            focus,
-                            comp,
-                            role,
-                            subject_id,
-                            point_uri,
-                            ext,
-                            True,
-                            unit_ev,
-                            value_count=1,
-                        )
-                    )
-                    _append_subject_map(
-                        tables,
-                        site_id=site_id,
-                        subject_id=subject_id,
-                        external_ref_id=ext,
-                        point_uri=point_uri,
-                        synced=synced,
-                    )
-                    tables.validation_status.append(
-                        _validation_row(
-                            site_id,
-                            focus,
-                            comp,
-                            subject_id,
-                            model_hash,
-                            synced,
-                            shape_version,
-                            conforms=eligible,
-                            reason_code=reason,
-                            missing_roles="[]",
-                        )
-                    )
-                continue
-            if len(points) == 1:
-                point_uri, ext = points[0]
-                subject_id = derive_subject_id(site_id, ext)
-            elif not points:
-                subject_id = EQUIPMENT_SUBJECT_SENTINEL
-                point_uri, ext = None, None
-            else:
-                tables.validation_status.append(
-                    _validation_row(
-                        site_id,
-                        focus,
-                        comp,
-                        EQUIPMENT_SUBJECT_SENTINEL,
-                        model_hash,
-                        synced,
-                        shape_version,
-                        conforms=False,
-                        reason_code=rc.AMBIGUOUS_ROLE_BINDING,
-                        missing_roles="[]",
-                    )
-                )
-                continue
-            tgt = target_si_unit(role)
-            unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
-            shape_ok = False
-            if comp.shape_table and point_uri:
-                norm = sm.normalize_iri(point_uri)
-                shape_ok = conforms_by_point.get(norm, False) or conforms_by_point.get(point_uri, False)
-            eligible = shape_ok and unit_ev.valid
-            reason = None
-            if not shape_ok:
-                reason = rc.MISSING_RUN_PROOF
-            elif not unit_ev.valid:
-                reason = unit_ev.reason_code
-            tables.point_bindings.append(
-                _binding_row(
-                    site_id,
-                    focus,
-                    comp,
-                    role,
-                    subject_id,
-                    point_uri,
-                    ext,
-                    True,
-                    unit_ev,
-                    value_count=len(points),
-                )
-            )
-            _append_subject_map(
-                tables,
-                site_id=site_id,
-                subject_id=subject_id,
-                external_ref_id=ext or "",
-                point_uri=point_uri,
-                synced=synced,
-            )
+        found = {role: points_by_role.get((focus, role), []) for role in comp.sensor_roles}
+        claims: dict[str, set[tuple[str, str]]] = {}
+        for role, points in found.items():
+            for point_uri, ext in points:
+                if ext:
+                    claims.setdefault(ext, set()).add((role, point_uri))
+        shared = {ext for ext, owners in claims.items() if len(owners) > 1}
+        missing = [role for role, points in found.items() if not any(ext for _, ext in points)]
+
+        def status(subject_id: str, reason: str | None, missing_roles: Sequence[str] = ()) -> None:
             tables.validation_status.append(
                 _validation_row(
                     site_id,
@@ -476,11 +349,37 @@ def _ingest_sensor_grain_computation(
                     model_hash,
                     synced,
                     shape_version,
-                    conforms=eligible,
-                    reason_code=reason if not eligible else None,
-                    missing_roles="[]" if points else json.dumps([role]),
+                    conforms=reason is None,
+                    reason_code=reason,
+                    missing_roles=json.dumps(sorted(missing_roles)),
                 )
             )
+
+        if missing or shared:
+            reason = rc.MISSING_REQUIRED_ROLE if missing else rc.AMBIGUOUS_EXTERNAL_REF
+            status(EQUIPMENT_SUBJECT_SENTINEL, reason, missing)
+        for role, points in found.items():
+            tgt = target_si_unit(role)
+            for point_uri, ext in points:
+                if not ext or ext in shared:
+                    continue
+                subject_id = derive_subject_id(site_id, ext)
+                unit_ev = resolve_unit_for_role(point_uri, role, target_si_unit=tgt, unit_by_point=unit_by_point)
+                tables.point_bindings.append(
+                    _binding_row(site_id, focus, comp, role, subject_id, point_uri, ext, True, unit_ev, value_count=1)
+                )
+                _append_subject_map(
+                    tables,
+                    site_id=site_id,
+                    subject_id=subject_id,
+                    external_ref_id=ext,
+                    point_uri=point_uri,
+                    synced=synced,
+                )
+                if not conforms_by_point.get(point_uri, False):
+                    status(subject_id, rc.MISSING_RUN_PROOF)
+                else:
+                    status(subject_id, None if unit_ev.valid else unit_ev.reason_code)
 
 
 def _binding_row(
@@ -527,6 +426,7 @@ def _validation_row(
     conforms: bool,
     reason_code: str | None,
     missing_roles: str,
+    detail: str | None = None,
 ) -> dict[str, Any]:
     assessment = rc.ASSESSMENT_ELIGIBLE if conforms else rc.ASSESSMENT_NOT_ASSESSED
     return {
@@ -540,7 +440,7 @@ def _validation_row(
         "assessment_status": assessment,
         "reason_code": reason_code,
         "missing_roles": missing_roles,
-        "diagnostic_detail": f"sync_engine={SYNC_ENGINE}",
+        "diagnostic_detail": f"sync_engine={SYNC_ENGINE}" + (f"; {detail}" if detail else ""),
         "model_hash": model_hash,
         "validated_at": synced,
     }
@@ -584,13 +484,14 @@ def ingest_from_shifty(
     """Populate Gate 0 table rows from a Shifty SQLite ``ResultDatabase`` connection."""
     site = site_id or manifest.default_site_id
     ts_map = ts_map or sm.point_timeseries_map(model_path)
-    model_hash = closure_model_hash(manifest.model_files, manifest.shape_files)
+    graph = load_graph(model_path)
+    model_hash = model_content_hash(graph, manifest.shape_files)
     synced = datetime.now(timezone.utc)
-    labels = _equipment_label_map(model_path)
-    unit_by_point = point_unit_map(model_path)
+    labels = _equipment_label_map(graph)
+    unit_by_point = point_unit_map(graph)
 
     tables = IngestTables(model_hash=model_hash, synced_at=synced)
-    tables.topology_edges = _extract_topology(model_path, site, model_hash)
+    tables.topology_edges = _extract_topology(graph, site)
 
     equipment_focuses: set[str] = set()
     for comp in manifest.computations:
@@ -600,10 +501,8 @@ def ingest_from_shifty(
                 comp,
                 conn=conn,
                 site_id=site,
-                model_path=model_path,
-                ts_map=ts_map,
+                graph=graph,
                 unit_by_point=unit_by_point,
-                labels=labels,
                 model_hash=model_hash,
                 synced=synced,
                 equipment_focuses=equipment_focuses,
@@ -651,14 +550,17 @@ def ingest_from_shifty(
             conforms = conforms_map.get(focus_iri, False)
             miss_fields = miss_by_focus.get(focus_iri, set())
             role_points: dict[str, str | None] = {}
+            no_series: set[str] = set()
             role_unit_ok: dict[str, bool] = {}
             role_unit_reasons: dict[str, str | None] = {}
             unit_reason: str | None = None
             focus_binding_rows: list[dict[str, Any]] = []
             for role in slot_roles:
                 point_uri = (raw_points.get(focus_iri) or {}).get(role)
-                role_points[role] = point_uri
                 ext = sm._timeseries_for_point(point_uri, ts_map)
+                if point_uri and not ext:
+                    no_series.add(role)
+                role_points[role] = point_uri if ext else None
                 value_count = ambig_counts.get((focus_iri, role), 0)
                 if value_count == 0 and point_uri:
                     value_count = 1
@@ -729,10 +631,11 @@ def ingest_from_shifty(
                 miss_fields & shape_miss_required,
                 contract_missing=contract_missing,
             )
+            unlinked = sorted(no_series & set(flat_required))
             missing_report = (
                 list(contract_missing)
                 if contract_missing is not None
-                else sorted(miss_fields & shape_miss_required)
+                else sorted((miss_fields & shape_miss_required) | set(unlinked))
             )
             if not conforms:
                 conforms_final = False
@@ -740,6 +643,9 @@ def ingest_from_shifty(
             elif contract_missing:
                 conforms_final = False
                 reason_final = contract_unit_reason or unit_reason or reason_code
+            elif unlinked:
+                conforms_final = False
+                reason_final = rc.MISSING_REQUIRED_ROLE
             elif unit_reason:
                 conforms_final = False
                 reason_final = unit_reason
@@ -758,10 +664,11 @@ def ingest_from_shifty(
                     conforms=conforms_final,
                     reason_code=reason_final,
                     missing_roles=json.dumps(missing_report),
+                    detail=f"no historian series: {', '.join(sorted(no_series))}" if no_series else None,
                 )
             )
     tables.equipment = collect_equipment_rows(
-        model_path,
+        graph,
         site_id=site,
         focus_iris=equipment_focuses,
         labels=labels,
@@ -776,13 +683,6 @@ _BINDINGS_EXTERNAL_REF_IDX = "rdf_point_bindings_external_ref_idx"
 _BINDINGS_EXTERNAL_REF_IDX_QUAL = "fdd.rdf_point_bindings_external_ref_idx"
 
 
-def _binding_table_column_names(con) -> set[str]:
-    return {
-        row[1]
-        for row in con.execute(f'PRAGMA table_info("{_BINDINGS_TABLE}")').fetchall()
-    }
-
-
 def _reapply_portable_ddl(con) -> None:
     """Re-run canonical Gate 0 DDL (indexes, any newer columns)."""
     con.execute(PORTABLE_DDL.read_text(encoding="utf-8"))
@@ -795,50 +695,32 @@ def _drop_bindings_external_ref_index(con) -> None:
 
 def _migrate_bindings_unit_evidence_column(con) -> None:
     """Add ``unit_evidence_valid`` on pre-gate0.2 layouts (index blocks bare ``ALTER TABLE``)."""
-    if "unit_evidence_valid" in _binding_table_column_names(con):
+    if "unit_evidence_valid" in table_columns(con, _BINDINGS_TABLE):
         return
-    con.execute("BEGIN TRANSACTION")
-    try:
+    with transaction(con):
         _drop_bindings_external_ref_index(con)
         con.execute(
             f"ALTER TABLE {_BINDINGS_TABLE} "
             "ADD COLUMN unit_evidence_valid BOOLEAN NOT NULL DEFAULT FALSE"
         )
         _reapply_portable_ddl(con)
-        con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
 
 
 def apply_portable_ddl(con) -> None:
+    """Create or upgrade the six shared relations on DuckDB or PostgreSQL. Safe to repeat."""
     _reapply_portable_ddl(con)
     _migrate_bindings_unit_evidence_column(con)
-
-
-def _insert_rows(con, table: str, rows: Iterable[dict[str, Any]]) -> None:
-    rows = list(rows)
-    if not rows:
-        return
-    cols = list(rows[0].keys())
-    placeholders = ", ".join("?" for _ in cols)
-    col_sql = ", ".join(cols)
-    for row in rows:
-        con.execute(
-            f"INSERT INTO {table} ({col_sql}) VALUES ({placeholders})",
-            [row[c] for c in cols],
-        )
 
 
 def write_tables_to_duckdb(con, tables: IngestTables) -> None:
     """Append rows (non-atomic). Prefer :func:`open_fdd.rdf_bindings.sync.atomic_sync_site`."""
     apply_portable_ddl(con)
-    _insert_rows(con, "fdd.rdf_equipment", tables.equipment)
-    _insert_rows(con, "fdd.rdf_point_bindings", tables.point_bindings)
-    _insert_rows(con, "fdd.binding_subject_map", tables.subject_map)
-    _insert_rows(con, "fdd.rdf_topology_edges", tables.topology_edges)
-    _insert_rows(con, "fdd.rdf_design_params", tables.design_params)
-    _insert_rows(con, "fdd.rdf_validation_status", tables.validation_status)
+    insert_rows(con, "fdd.rdf_equipment", tables.equipment)
+    insert_rows(con, "fdd.rdf_point_bindings", tables.point_bindings)
+    insert_rows(con, "fdd.binding_subject_map", tables.subject_map)
+    insert_rows(con, "fdd.rdf_topology_edges", tables.topology_edges)
+    insert_rows(con, "fdd.rdf_design_params", tables.design_params)
+    insert_rows(con, "fdd.rdf_validation_status", tables.validation_status)
 
 
 def run_pilot_ingest(tmp_dir: Path) -> tuple[IngestTables, Path, sqlite3.Connection]:
