@@ -38,7 +38,7 @@ jobs:
               - "sql/fdd/**"
               - "open_fdd/parity/**"
               - "tests/parity/**"
-                      - ".github/workflows/parity.yml"
+              - ".github/workflows/parity.yml"
               - ".github/workflows/security.yml"
 
       - id: scope

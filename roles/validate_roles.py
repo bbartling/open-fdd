@@ -387,7 +387,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAIL: {args.roles.name} schema, {len(errs)} problems")
         return 1
     nf = None
-    if args.nf_classes is not None:
+    if args.nf_classes is not None and not args.nf_classes.exists():
+        errs.append(f"nf classes: {args.nf_classes} is missing")
+    elif args.nf_classes is not None:
         raw = json.loads(args.nf_classes.read_text(encoding="utf-8"))
         items = raw["classes"] if isinstance(raw, dict) else raw
         nf = {c["name"] if isinstance(c, dict) else c for c in items}
