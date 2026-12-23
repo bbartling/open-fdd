@@ -39,6 +39,196 @@ def test_expand_includes_rejects_unclosed_marker():
         render_rule._expand_includes("WITH x AS (SELECT 1),\n{{> elapsed_hold", "probe.sql")
 
 
+def test_expand_includes_ignores_markers_in_comments_and_literals(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 9 AS x\n", encoding="utf-8")
+    probe = (
+        "-- doc only: {{> should_not_expand}}\n"
+        "SELECT 1,\n"
+        "'-- not a comment: {{> fake}}',\n"
+        "/* block {{> also_fake}} */\n"
+        "{{> inner}}\n"
+    )
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert out.strip().endswith("SELECT 9 AS x")
+    assert "-- doc only: {{> should_not_expand}}" in out
+    assert "'-- not a comment: {{> fake}}'" in out
+    assert "/* block {{> also_fake}} */" in out
+
+
+def test_expand_includes_rejects_malformed_active_marker():
+    with pytest.raises(ValueError, match="malformed include"):
+        render_rule._expand_includes("SELECT {{> bad{name}}", "probe.sql")
+
+
+def test_expand_includes_rejects_circular_chain(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "a.sql").write_text("{{> b}}\n", encoding="utf-8")
+    (tmp_path / "b.sql").write_text("{{> a}}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="circular include"):
+        render_rule._expand_includes("{{> a}}", "probe.sql")
+
+
+def test_packaged_notebook_expander_matches_load_rule_source():
+    """PyPI notebook fragment JSON + the shared scanner == sql/fdd/render_rule.load_rule_source."""
+    from open_fdd.notebook import render
+
+    for name in ("fcu_damper_pos.sql", "econ7_ok_not_economizing.sql", "fc4_os_hunting.sql"):
+        standalone = render_rule.load_rule_source(name)
+        cats = __import__("json").loads((render_rule.ROOT / "tuning_catalog.json").read_text())["rules"]
+        rule = next(r for r in cats if r["sql_file"] == name)
+        raw = (render_rule.RULES_DIR / name).read_text(encoding="utf-8")
+        packaged = render._expand_includes(raw, rule["rule_id"])
+        assert packaged == standalone, name
+
+
+def test_sql_include_scan_ignores_nested_comment_e_string_and_dollar_quote():
+    from open_fdd.rules import sql_include_scan as scan
+
+    assert list(scan.structural_include_markers("/* /* */ {{> x}} */ SELECT 1")) == []
+    assert list(scan.structural_include_markers("SELECT E'it\\'s {{> x}}'")) == []
+    assert list(scan.structural_include_markers("SELECT $$ {{> x}} $$")) == []
+    err = scan.leftover_structural_include_error("SELECT {{> bad{name}}", "probe.sql")
+    assert err and "malformed include" in err
+
+
+def test_sql_include_scan_e_string_continuation_across_newline(tmp_path, monkeypatch):
+    from open_fdd.notebook import render
+    from open_fdd.rules import sql_include_scan as scan
+
+    inside = "SELECT E'a'\n'it\\'s {{> ghost}}'\n"
+    assert list(scan.structural_include_markers(inside)) == []
+    probe = "SELECT E'a'\n'it\\'s', {{> inner}}\n"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42 AS x\n", encoding="utf-8")
+    expected_body = "SELECT 42 AS x\n"
+    standalone = render_rule._expand_includes(
+        "SELECT E'a'\n'it\\'s', {{> inner}}\n", "probe.sql"
+    )
+    assert expected_body in standalone
+    assert "{{> inner}}" not in standalone
+    fragments = {"inner": expected_body}
+    packaged = render._expand_includes("SELECT E'a'\n'it\\'s', {{> inner}}\n", "RULE", fragments=fragments)
+    assert packaged == standalone
+
+
+def test_sql_include_scan_line_comment_ends_at_carriage_return(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    sql = "-- ghost\r{{> inner}}\n"
+    markers = list(scan.structural_include_markers(sql))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 7\n", encoding="utf-8")
+    out = render_rule._expand_includes(sql, "probe.sql")
+    assert out == "-- ghost\rSELECT 7\n"
+
+
+def test_sql_include_scan_positional_dollar_params_not_dollar_quotes(tmp_path, monkeypatch):
+    from open_fdd.notebook import render as nb_render
+    from open_fdd.rules import sql_include_scan as scan
+
+    probe = "SELECT $1, {{> inner}}, $2\n"
+    expected = "SELECT $1, SELECT 91, $2\n"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 91\n", encoding="utf-8")
+    assert render_rule._expand_includes(probe, "probe.sql") == expected
+    frags = {"inner": "SELECT 91\n"}
+    assert nb_render._expand_includes(probe, "PROBE-RULE", fragments=frags) == expected
+    assert list(scan.structural_include_markers("SELECT $$ plain $$, $tag$ x $tag$, $1")) == []
+
+
+def test_sql_include_scan_identifier_foo_double_dollar_a_before_active_include(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    probe = "SELECT foo$$a$, {{> inner}} FROM t\n"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 55\n", encoding="utf-8")
+    assert "SELECT 55" in render_rule._expand_includes(probe, "probe.sql")
+
+
+def test_sql_include_scan_unicode_dollar_tag_hides_include_in_literal(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    tag = "$a\u0301$"
+    hidden = tag + "'{{> ghost}}'" + tag
+    active = tag + "'" + tag
+    assert list(scan.structural_include_markers("SELECT " + hidden + "\n")) == []
+    sql = "SELECT " + active + ", {{> inner}}\n"
+    markers = list(scan.structural_include_markers(sql))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 88\n", encoding="utf-8")
+    out = render_rule._expand_includes(sql, "probe.sql")
+    assert "SELECT 88" in out
+
+
+def test_sql_include_scan_e_string_continuation_past_line_comment(tmp_path, monkeypatch):
+    from open_fdd.rules import sql_include_scan as scan
+
+    probe = "SELECT E'a' -- continuation\n'it\\'s', {{> inner}}\n"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42 AS x\n", encoding="utf-8")
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert "SELECT 42 AS x" in out
+    assert "{{> inner}}" not in out
+
+
+def test_sql_include_scan_does_not_treat_dollar_inside_identifier_as_literal(tmp_path, monkeypatch):
+    """``foo$tag$`` is an identifier; ``{{> inner}}`` after it must still expand."""
+    from open_fdd.rules import sql_include_scan as scan
+
+    probe = "SELECT foo$tag$, {{> inner}} FROM t"
+    markers = list(scan.structural_include_markers(probe))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42\n", encoding="utf-8")
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert "SELECT 42" in out
+    assert list(scan.structural_include_markers("SELECT $body$ {{> ghost}} $body$")) == []
+    lit = "SELECT $body$ {{> ghost}} $body$, {{> inner}}"
+    markers = list(scan.structural_include_markers(lit))
+    assert len(markers) == 1 and scan.include_name(markers[0].group()) == "inner"
+    (tmp_path / "inner.sql").write_text("SELECT 99\n", encoding="utf-8")
+    assert "SELECT 99" in render_rule._expand_includes(lit, "probe.sql")
+
+
+def test_real_marker_after_each_ignored_context_both_renderers(tmp_path, monkeypatch):
+    from open_fdd.notebook import render
+
+    monkeypatch.setattr(render_rule, "FRAGMENTS_DIR", tmp_path)
+    (tmp_path / "inner.sql").write_text("SELECT 42 AS x\n", encoding="utf-8")
+    probe = (
+        "/* /* */ {{> ghost}} */ "
+        "SELECT E'it\\'s {{> ghost}}', "
+        "SELECT $$ {{> ghost}} $$, "
+        "{{> inner}}"
+    )
+    out = render_rule._expand_includes(probe, "probe.sql")
+    assert "SELECT 42 AS x" in out
+    assert "SELECT 0" not in out  # decoy fragment must not expand from comment or literals
+    fragments = {"inner": "SELECT 42 AS x\n", "ghost": "SELECT 0\n"}
+    packaged = render._expand_includes(probe, "RULE", fragments=fragments)
+    assert "SELECT 42 AS x" in packaged
+    assert "SELECT 0" not in packaged
+
+
+def test_openfdd_package_stays_importable_after_include_tests():
+    """Regression: an earlier parity stub left a non-package open_fdd in sys.modules."""
+    import open_fdd
+
+    assert getattr(open_fdd, "__path__", None)
+    from open_fdd import notebook  # noqa: F401
+
+
 def test_elapsed_hold_include_expands_to_canonical_cte():
     text = render_rule.load_rule_source("ahu_ducthi.sql")
     assert "{{>" not in text

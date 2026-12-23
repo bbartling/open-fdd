@@ -19,6 +19,50 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
   core vs NF-host paths; architecture scorecard criterion 13 runs the same checks as
   `scripts/check_minimal_core_boundary.py`.
 
+## 5.1.3 - 2026-12-22 (app) / open-fdd 4.6.2 (PyPI)
+
+Release line on `release/5.1.3` through `61dc02cf` ([#2128](https://github.com/bbartling/open-fdd/pull/2128) / [#2126](https://github.com/bbartling/open-fdd/issues/2126); merges [#2129](https://github.com/bbartling/open-fdd/pull/2129) through [#2150](https://github.com/bbartling/open-fdd/pull/2150)).
+
+### Version plan (app vs PyPI)
+
+| Line | 5.1.3 closeout ([#2128](https://github.com/bbartling/open-fdd/pull/2128)) |
+| --- | --- |
+| NF app | **`5.1.3`** in `VERSION` and `nf-app/package.json`; owner tag **`v5.1.3`** (nf-app release workflow). |
+| PyPI `open-fdd` | **`4.6.2`** unchanged in `pyproject.toml`; tag **`open-fdd-v4.6.2`** is already published. **No** new wheel version or PyPI publish in this PR. A separate ship needs an unused `project.version` and matching `open-fdd-v*` tag before stamp validation. |
+| Packaged SQL / Python data | Same bytes as `61dc02cf` on `release/5.1.3`; [#2128](https://github.com/bbartling/open-fdd/pull/2128) syncs notebook `.ipynb` stamps/outputs only. |
+
+Host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md);
+obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md](docs/migration/obsolete-deps-inventory-5.1.3.md). Ledger
+[#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
+
+### Upgrade
+
+1. `doctor nf-app/app.json`, `install nf-app/app.json`, verify `fdd` hook + Overview (same flow as 5.1.2; manifest required on `doctor`).
+2. **Timescale:** after [#2129](https://github.com/bbartling/open-fdd/pull/2129), fault hours may shift versus 5.1.2 on sites with irregular sampling, jitter, COV histories, or async timestamps (raw source times replace `time_bucket` averages). Edge and inject parity profiles are 92/92 on the Timescale path in CI.
+3. **Qualification:** compare full SQL row sets (equipment + per-sensor identity); missing or invented rows fail release tests ([#2123](https://github.com/bbartling/open-fdd/issues/2123) / [#2131](https://github.com/bbartling/open-fdd/pull/2131)).
+4. **Missing-input semantics** ([#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2132](https://github.com/bbartling/open-fdd/pull/2132)): utility/history sidecars are unassessed only when they stay omitted **after** optional `dataset` fallback in `reference_from_frames`; filled sidecars can produce assessed PASS/FAULT with measured hours. Omitted with no fill → not healthy zero — see migration doc.
+
+### Behavior changes
+
+- **Timescale raw timestamps ([#2122](https://github.com/bbartling/open-fdd/issues/2122), [#2129](https://github.com/bbartling/open-fdd/pull/2129)).** Shipped: `loadHistory` / `sensor_history` emit source sample times; DuckDB and Timescale scratch `history` / `sensor_history` cells align. Duplicate instant policy is explicit (`history_grain` / `max_per_column`); nf-open-fdd pin must follow.
+- **Strict parity comparator ([#2123](https://github.com/bbartling/open-fdd/issues/2123), [#2131](https://github.com/bbartling/open-fdd/pull/2131)).** Shipped: release qualification uses `Policy.strict` (default) so `compare` rejects missing, invented, duplicate, or conflicting SQL row **identities** (extra equipment or sensor rows fail before hour comparison); `Verdict.to_dict()` carries `invented_rows`, `missing_rows`, and related diagnostics. Parity does not require every catalog `output_columns` field on every compared row — see migration doc.
+- **Missing / unassessed metrics ([#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2132](https://github.com/bbartling/open-fdd/pull/2132)).** Shipped: unassessed paths omit `fault_hours` in pandas twins (SQL `NULL`). `reference_from_frames` fills omitted sidecars from `dataset` when provided; utility status depends on history + utility together (`[]` on either sidecar → `NOT_ASSESSED_EMPTY` when the other is present). **`FAULT-ELAPSED-HOURS`** with zero forward hold is `NOT_ASSESSED` / SQL NULL (not a measured zero). See migration doc (output columns, `fault_pct` denominators, strict hour diagnostics).
+- **Integrator docs ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Migration guide documents mandatory `output_columns`, per-class `fault_pct` denominators, and `compare()` diagnostics (**column absent** vs **NULL** for `active_hours`).
+- **Engineering notebook library ([#2137](https://github.com/bbartling/open-fdd/pull/2137), [#2146](https://github.com/bbartling/open-fdd/pull/2146), [#2127](https://github.com/bbartling/open-fdd/issues/2127)).** Shipped: `scripts/gen_engineering_notebooks.py`, **114** executed computation notebooks under `examples/notebooks/`, catalog READMEs, and `tests/test_engineering_notebooks.py`.
+- **SCHED-MOTOR-OFFHRS unassessed vs measured zero ([#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2150](https://github.com/bbartling/open-fdd/pull/2150)).** Shipped: when forward hold sums to zero, SQL returns **NULL** `fault_hours` / `fault_pct` (`covered_hours` 0); pandas reports `NOT_ASSESSED_NO_COVERED_TIME` with omitted hours. Measured motor-off intervals still report **`0.0` h** with positive covered time. Strict `compare` rejects non-NULL SQL `fault_hours` against pandas `SKIPPED_MISSING_ROLES` for **this rule only** (scoped guard; not a global CHW-NOLOAD change). Notebook outputs for this rule were refreshed on release ([#2150](https://github.com/bbartling/open-fdd/pull/2150)); no second full-library regen in [#2128](https://github.com/bbartling/open-fdd/pull/2128).
+- **SQL renderer audit ([#2125](https://github.com/bbartling/open-fdd/issues/2125), [#2130](https://github.com/bbartling/open-fdd/pull/2130)).** Shipped: shared include scanner (comments/literals), nested includes, SV-SPIKE tuning bounds; **114/114** authored templates unchanged; shipped pack SQL equivalent on live rules.
+- **UTIL-MONTHLY mixed-month parity ([#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2144](https://github.com/bbartling/open-fdd/pull/2144)).** Shipped: directed synthetic coverage when one month has BAS overlap and another does not.
+- **UTIL-MONTHLY zero and net-export bills ([#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2147](https://github.com/bbartling/open-fdd/pull/2147)).** Shipped: consumption-only months assess overlapping zero or negative utility kWh (percent deviation with absolute floor) instead of `NOT_ASSESSED_NO_OVERLAP`; nonfinite BAS is filtered before SQL aggregation.
+- **Fan-off assessment contract ([#2123](https://github.com/bbartling/open-fdd/issues/2123), [#2124](https://github.com/bbartling/open-fdd/issues/2124), [#2149](https://github.com/bbartling/open-fdd/pull/2149)).** Shipped: when supply fan proof is off, SQL returns NULL `fault_hours` / `fault_pct` and **0** `active_hours` for fan-gated rules (`AHU-SATDEV`, `PID-HUNT-1`, `TRIM-1`, …); strict `compare` rejects finite SQL hours or nonzero `active_hours` against pandas `SKIPPED_EQUIPMENT_OFF`. NF consumers map NULL to not-assessed.
+- **AVG-ZONE-TEMP FP bands ([#2145](https://github.com/bbartling/open-fdd/pull/2145)).** Shipped: documented abs/rel tolerances for legitimate DataFusion float variation on zone °C metrics only; identity and row membership stay exact.
+- **Textbook SQL changelog accuracy ([#2126](https://github.com/bbartling/open-fdd/issues/2126)).** Parity guarantees **numerical equivalence** (fault hours, analytics); expanded pack **text** may differ from pre–textbook-rollout renders while pilots stay pinned in `tests/test_textbook_sql_pilots.py` (see corrected 5.1.2 note below).
+- **SV-RANGE / SV-SPIKE / SV-RATE hosts.** Tuning keys `range_scale_*` and `spike_scale_*` scale rendered bands; SV-RATE stays one row per sensor (`equipment_id`, `series_id`, `sensor_role`). See migration doc.
+- **DuckDB loads or fails.** Node `@duckdb/node-api` 2.0.1-r.1 on supported platforms only; no engine substitution. PyPI notebooks need `duckdb>=2.0.1` via the `notebook` extra.
+
+### Out of scope for 5.1.3
+
+- **`nf-app/` removal ([#2073](https://github.com/bbartling/open-fdd/issues/2073))** stays milestone **5.2.0** (nf-open-fdd pin/sync; audit-only through 5.1.2).
+
 ## 5.1.2 - 2026-12-20 (app) / open-fdd 4.6.2 (PyPI)
 
 ### Upgrade
@@ -83,8 +127,10 @@ with owner verification on the release branch; **#2071** / **#2074** remain open
 
 - **Textbook SQL (#2075).** All **114** computations (92 FDD rules + 22 analytics) use **10–20** authored template lines;
   shared plumbing lives in `sql/fdd/postgres/fragments/` (and analytics paths). `sql/authored_sql_manifest.json` records
-  **114/114** compliant. Expanded pack SQL is byte-identical to pre-refactor renders (`tests/test_textbook_sql_pilots.py`).
-  Rollout: [#2107](https://github.com/bbartling/open-fdd/pull/2107) contract through [#2116](https://github.com/bbartling/open-fdd/pull/2116) and HW-OAT-1 follow-up [#2120](https://github.com/bbartling/open-fdd/pull/2120).
+  **114/114** compliant. **Numerical equivalence:** pandas == SQL parity on fault hours and analytics was unchanged by the
+  refactor; expanded SQL **text** after includes and templates can differ from pre-rollout renders while hours match.
+  Pilot expanded lines are pinned in `tests/test_textbook_sql_pilots.py` (not a claim that every rule’s expanded text is
+  byte-identical to pre–#2075 SQL). Rollout: [#2107](https://github.com/bbartling/open-fdd/pull/2107) through [#2116](https://github.com/bbartling/open-fdd/pull/2116) and [#2120](https://github.com/bbartling/open-fdd/pull/2120).
 - **Parity notebooks on `examples/notebooks/` (#2071, [#2094](https://github.com/bbartling/open-fdd/pull/2094)).** Generator
   `scripts/gen_parity_notebooks.py`; drift and forbidden-link gates in `tests/test_notebooks.py`. Stamp is package + NF app
   version only (no build date). Primary SQL cells use authored templates, not one-line placeholders; extras

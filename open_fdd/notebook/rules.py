@@ -59,8 +59,14 @@ def _fmt_metric_field(key: str, val) -> str:
 
 
 def _metric_tolerance_label(key: str) -> str:
-    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL, METRIC_FIELD_UNITS
+    from open_fdd.notebook.metric_twins import METRIC_ABS_TOL, METRIC_FIELD_UNITS, METRIC_FP_TOL
 
+    fp = METRIC_FP_TOL.get(key)
+    if fp is not None:
+        rel, abs_tol = fp
+        if key.endswith("_temp"):
+            return f"max({abs_tol:g} °C, {rel:g}·max(|a|,|b|))"
+        return f"max({abs_tol:g}, {rel:g}·max(|a|,|b|))"
     tol = METRIC_ABS_TOL.get(key)
     if tol is None:
         return ""
@@ -93,6 +99,13 @@ def _metric_field_delta(key: str, a, b) -> str:
     else:
         sign = "+" if d >= 0 else "−"
         body = f"{sign}{abs(d):.4g}"
+    from open_fdd.notebook.metric_twins import METRIC_FP_TOL, _finite_float, metric_fp_close
+
+    fp = METRIC_FP_TOL.get(key)
+    if fp is not None:
+        fa, fb = _finite_float(a), _finite_float(b)
+        if fa is not None and fb is not None and metric_fp_close(fa, fb, rel=fp[0], abs_tol=fp[1]):
+            return f"{body} (within tol)"
     tol = METRIC_ABS_TOL.get(key)
     if tol is not None and abs(d) <= tol:
         return f"{body} (within tol)"

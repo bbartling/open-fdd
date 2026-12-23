@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stress / report mode of the SI parity suite: a thin CLI over open_fdd.parity.
 
-    python tests/parity/stress.py --equips 20 --days 14 [--profile basic|edge] [--seed N] [--no-pandas]
+    python tests/parity/stress.py --equips 20 --days 14 [--profile basic|edge|inject] [--seed N] [--no-pandas]
                                   [--engines pglite,sqlite[,duckdb][,postgres][,timescale]] [--out report.json] [--analytics]
 
 generate (open_fdd.parity, alternating healthy / fault-injected equipment, 5-minute grid) -> SQL adapters (PGlite,
@@ -17,6 +17,7 @@ wall times in the report (``analytics``) and the job summary. ``--analytics-only
 
 ``--engines ...,timescale`` defaults to ``ingest="si"`` (loads the exact same SI fixture through ``fdd.point`` /
 ``fdd.input_sample`` / ``fdd.rule_result`` with identity conversion so it must agree with PGlite row-for-row).
+``inject`` with ``--sparql`` is not a CI gate yet: the SPARQL-client oracle still diverges on some sensor sweeps.
 """
 from __future__ import annotations
 
@@ -34,12 +35,12 @@ sys.path.insert(0, str(HERE))
 
 import harness as h  # noqa: E402
 from adapters import ADAPTERS  # noqa: E402
-from open_fdd.parity import Policy, compare, generate, known_differences, reference  # noqa: E402
+from open_fdd.parity import Policy, compare, expected_identities_from_dataset, generate, known_differences, reference  # noqa: E402
 from open_fdd.parity.analytics_leg import analytics_engines_from_stress_cli  # noqa: E402
 from open_fdd.parity.pandas_ref import twin_rule_ids  # noqa: E402
 from open_fdd.parity.three_engine_coverage import fault_rule_ids  # noqa: E402
 from open_fdd.parity.three_engine_gate import gate_summary_lines, missing_rule_ids  # noqa: E402
-from open_fdd.parity.policy import sql_rows_by_equipment  # noqa: E402
+from open_fdd.parity.policy import native_timescale_pandas_ok, sql_rows_by_equipment  # noqa: E402
 
 
 BASELINE = HERE / "baseline.json"
@@ -67,7 +68,7 @@ def baseline_applies(args) -> dict | None:
 def _index_rows(rows: list[dict], engine: str, rule: str, bad: list[str]) -> dict[str, dict]:
     indexed: dict[str, dict] = {}
     for row in rows:
-        key = h.sql_result_key(row)
+        key = h.sql_result_key(row, rule)
         if key in indexed:
             bad.append(f"{rule}.{key}: duplicate key in {engine}")
         else:
@@ -122,7 +123,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--equips", type=int, default=4)
     ap.add_argument("--days", type=int, default=3)
-    ap.add_argument("--profile", default="basic", choices=("basic", "edge"))
+    ap.add_argument("--profile", default="basic", choices=("basic", "edge", "inject"))
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--engines", default="duckdb-py")
     ap.add_argument("--no-pandas", action="store_true", help="SQL engines only (fast; for large --equips/--days)")
@@ -268,7 +269,8 @@ def main() -> int:
     if not args.no_pandas:
         t1 = time.time()
         ref = reference(ds)
-        v = compare(results[ref_sql_engine], ref, policy)
+        expected_ids = expected_identities_from_dataset(ds)
+        v = compare(results[ref_sql_engine], ref, policy, expected_identities=expected_ids)
         twins, no_twin = twin_rule_ids()
         rep["pandas_s"] = round(time.time() - t1, 2)
         listed_all = set(known_differences("all"))
@@ -303,16 +305,15 @@ def main() -> int:
         for kind in engine_list:
             if kind == ref_sql_engine:
                 continue
-            ve = compare(results[kind], ref, policy)
+            ve = compare(results[kind], ref, policy, expected_identities=expected_ids)
             ved = ve.to_dict()
             verdict_by_engine[kind] = ved
             if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
-                tie_rules = {t.split(":")[0].split(".")[0] for t in rep["timescale"]["threshold_ties_vs_si_dataset"]}
-                ved["pin_violations_threshold_ties"] = [p for p in ve.pin_violations if p.split(":")[0] in tie_rules]
-                untied = [p for p in ve.pin_violations if p.split(":")[0] not in tie_rules]
-                same_verdict = all(ved[k] == v.to_dict()[k] for k in ("compared", "matched", "known_divergent", "unexpected",
-                                                                         "unexpected_rules"))
-                ok = ok and same_verdict and not untied
+                gate_ok, gate = native_timescale_pandas_ok(
+                    v, ve, rep["timescale"]["threshold_ties_vs_si_dataset"])
+                ved["pin_violations_threshold_ties"] = gate["pin_violations_threshold_ties"]
+                ved["structural_failures"] = gate["structural_failures"]
+                ok = ok and gate_ok
             else:
                 same_verdict = all(ved[k] == v.to_dict()[k] for k in ("compared", "matched", "known_divergent", "unexpected",
                                                                          "unexpected_rules"))
@@ -345,7 +346,7 @@ def main() -> int:
             for kind in engine_list:  # the SPARQL client against every SQL engine of this run, like the oracle
                 if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
                     continue  # native-unit ingest has its own threshold-tie accounting above
-                vs = compare(results[kind], sref, policy)
+                vs = compare(results[kind], sref, policy, expected_identities=expected_ids)
                 vsd = vs.to_dict()
                 same = all(vsd[k] == verdict_by_engine[kind][k] for k in keys)
                 by_engine[kind] = {**vsd, "same_verdict_as_oracle": same}

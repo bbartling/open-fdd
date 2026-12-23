@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from adapters import DuckDBAdapter, NodeEngineAdapter, PostgresAdapter, postgres_configured
-from open_fdd.parity import Policy, compare, generate, reference
+from open_fdd.parity import Policy, compare, expected_identities_from_dataset, generate, reference
 from stress import BASELINE, engines_disagree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,7 +61,8 @@ def test_duckdb_4x3_basic_parity_matches_pglite_and_pandas(ds_basic_4x3, pglite_
     assert duck.stats["errors"] == {}
     bad = engines_disagree({"duckdb": pglite_basic_4x3, "duckdb-py": duck_rows}, "duckdb-py", ref_engine="duckdb")
     assert bad == [], bad
-    verdict = compare(duck_rows, reference(ds_basic_4x3), Policy.default("basic", stress=True))
+    verdict = compare(duck_rows, reference(ds_basic_4x3), Policy.default("basic", stress=True),
+                     expected_identities=expected_identities_from_dataset(ds_basic_4x3))
     assert {k: verdict.to_dict()[k] for k in PINNED_4X3["verdict"]} == PINNED_4X3["verdict"], verdict.summary()
     assert verdict.ok
 
@@ -77,7 +78,8 @@ def test_duckdb_4x3_edge_parity_matches_pglite_and_pandas(ds_edge_4x3, pglite_ed
     assert duck.stats["errors"] == {}
     bad = engines_disagree({"duckdb": pglite_edge_4x3, "duckdb-py": duck_rows}, "duckdb-py", ref_engine="duckdb")
     assert bad == [], bad
-    verdict = compare(duck_rows, reference(ds_edge_4x3), Policy.default("edge", stress=True, dataset="edge/0/4/3"))
+    verdict = compare(duck_rows, reference(ds_edge_4x3), Policy.default("edge", stress=True, dataset="edge/0/4/3"),
+                     expected_identities=expected_identities_from_dataset(ds_edge_4x3))
     assert verdict.ok, verdict.summary()
 
 
@@ -114,6 +116,7 @@ def test_postgres_4x3_basic_and_edge_parity(ds_basic_4x3, ds_edge_4x3, pglite_ba
             rows,
             reference(ds),
             Policy.default(profile, stress=True, dataset=f"{profile}/0/4/3"),
+            expected_identities=expected_identities_from_dataset(ds),
         )
         assert verdict.ok, f"{profile}: {verdict.summary()}"
         if profile == "basic":
@@ -321,13 +324,16 @@ def test_negative_parity_gates_fail_loudly(pglite_basic_4x3):
     mutated = copy.deepcopy(pglite_basic_4x3)
     assessed(mutated["FC1"])["fault_hours"] = float(assessed(mutated["FC1"])["fault_hours"]) + 5.0
     assert engines_disagree({"duckdb": pglite_basic_4x3, "bad": mutated}, "bad")
-    v_bad = compare(mutated, ref, policy)
+    expected_ids = expected_identities_from_dataset(ds)
+    v_bad = compare(mutated, ref, policy, expected_identities=expected_ids)
     assert not v_bad.ok and "FC1" in v_bad.unexpected_rules
 
-    # 2. Missing sensor row fails engines_disagree
+    # 2. Missing sensor row fails engines_disagree and the strict identity gate
     dropped = copy.deepcopy(pglite_basic_4x3)
     dropped["SV-RANGE"] = dropped["SV-RANGE"][1:]
     assert engines_disagree({"duckdb": pglite_basic_4x3, "bad": dropped}, "bad")
+    v_drop = compare(dropped, ref, policy, expected_identities=expected_ids)
+    assert not v_drop.ok and v_drop.missing_rows
 
     # 3. Nonfinite value fails engines_disagree
     nan_rows = copy.deepcopy(pglite_basic_4x3)

@@ -13,6 +13,7 @@ import pytest
 
 from adapters import DuckDBAdapter
 from open_fdd.parity import generate
+from open_fdd.parity.policy import timeline_parity_failures
 
 TOL_H = 1e-6   # both sides sum the same held_seconds, so only float noise is allowed
 
@@ -34,22 +35,10 @@ def _gaps(profile: str, equips: int, days: int) -> tuple[list[str], int]:
             cur = adapter._conn.execute(tl)
             cols = [d[0] for d in cur.description]
             assert {"equipment_id", "ts_epoch", "confirmed", "held_seconds"} <= set(cols), (rid, cols)
-            lane: dict[tuple, float] = {}
-            for row in cur.fetchall():
-                r = dict(zip(cols, row))
-                key = (r["equipment_id"], r.get("series_id"))
-                lane.setdefault(key, 0.0)
-                if r["confirmed"]:
-                    lane[key] += float(r["held_seconds"]) / 3600.0
-            reported = {(r["equipment_id"], r.get("series_id")): r.get("fault_hours") for r in results[rid]}
-            for key in set(lane) | set(reported):
-                hours = reported.get(key)
-                if hours is None:   # no coverage: the rule reports no number, the lane must show no fault
-                    hours = 0.0
-                got = lane.get(key, 0.0)
-                compared += 1
-                if abs(got - float(hours)) > TOL_H:
-                    bad.append(f"{rid} {key}: timeline {got:.4f} h vs fault_hours {float(hours):.4f} h")
+            rows = [dict(zip(cols, row)) for row in cur.fetchall()]
+            compared += max(1, len({(r["equipment_id"], r.get("series_id")) for r in rows} |
+                                   {(r["equipment_id"], r.get("series_id")) for r in results[rid]}))
+            bad.extend(timeline_parity_failures(rid, rows, results[rid], abs_tol_h=TOL_H))
         return bad, compared
     finally:
         adapter.close()
