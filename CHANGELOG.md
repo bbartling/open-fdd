@@ -28,6 +28,11 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 - **Unused SQL fragment removed.** `textbook_trim1_fan_tail` lost its only user in 5.1.3. Rendered rule SQL is
   byte-identical, and a test keeps new unused fragments out.
 
+- **Root cause ([#2032](https://github.com/bbartling/open-fdd/issues/2032)).** When an upstream fault started before the fault
+  on nearer equipment it feeds, the upstream one now leads the chain (a pump that failed before the AHU, for every zone below).
+  Later, simultaneous, inferred or likely-false faults earn no such credit, and every fault stays in the list.
+- **`open-fdd-datafusion run`** runs all 92 rules by default, and `--compare-pandas` compares exactly the rules it ran.
+
 ### PyPI package version
 
 - `open-fdd` is `4.7.0.dev0` on this line. 5.1.3 changed `open_fdd/` but kept `4.6.2`, which PyPI already serves with the

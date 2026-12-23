@@ -10,7 +10,7 @@ import pytest
 
 rdflib = pytest.importorskip("rdflib")
 
-from datetime import UTC
+from datetime import UTC, timedelta
 
 from open_fdd.rca import (
     DataFrameEvidenceCollector,
@@ -2132,3 +2132,46 @@ def test_markdown_trace_names_site_and_window():
     md = report_to_markdown(report)
     assert "site=Example Building" in md
     assert "window=2026-11-24T10:00:00Z..2026-11-24T12:00:00Z" in md
+
+
+def _plant_with_zones(pump_start_min: int, **pump) -> tuple:
+    """CHW pump -> AHU -> 15 boxes -> 15 warm zones, plus one warm zone nothing feeds (#2032)."""
+    ttl = [
+        "@prefix brick: <https://brickschema.org/schema/Brick#> . @prefix : <urn:x:> .",
+        ":pump a brick:Chilled_Water_Pump ; brick:feeds :ahu .",
+        ":ahu a brick:AHU ; brick:feeds " + ", ".join(f":vav{i}" for i in range(15)) + " .",
+        *(f":vav{i} a brick:VAV ; brick:feeds :zone{i} . :zone{i} a brick:HVAC_Zone ." for i in range(15)),
+        ":lonely a brick:HVAC_Zone .",
+    ]
+    noon = parse_utc("2026-07-01T12:00:00Z")
+    end = noon + timedelta(hours=3)
+    faults = [
+        FaultEvidence("urn:x:pump", "CHW-1", start=noon + timedelta(minutes=pump_start_min), end=end, **pump),
+        FaultEvidence("urn:x:ahu", "FC13-SAT-HIGH", start=noon, end=end),
+        *(FaultEvidence(f"urn:x:zone{i}", "ZONE-TEMP-SP", start=noon + timedelta(minutes=5), end=end) for i in range(15)),
+        FaultEvidence("urn:x:lonely", "ZONE-TEMP-SP", start=noon, end=end),
+    ]
+    collector = InMemoryEvidenceCollector(faults=faults)
+    return analyze_rca(load_graph("\n".join(ttl)), collector), collector, faults
+
+
+def test_earlier_pump_fault_is_the_root_of_the_whole_chain():
+    report, collector, faults = _plant_with_zones(-15)
+    [group] = report.common_causes
+    assert (group.root_equipment, group.root_rule, group.downstream_symptom_count) == ("pump", "CHW-1", 15)
+    trace = next(t for t in report.traces if t.symptom_equipment == "urn:x:zone0")
+    assert [c.equipment_id for c in trace.candidates] == ["pump", "ahu"]
+    assert trace.candidates[0].cause_chain == ("pump", "ahu", "vav0", "zone0")
+    assert "started before FC13-SAT-HIGH on ahu, which it feeds" in trace.candidates[0].reasons
+    lonely = next(t for t in report.traces if t.symptom_equipment == "urn:x:lonely")
+    assert lonely.candidates == [] and lonely.unknown_upstream
+    assert list(collector.all_faults()) == faults
+
+
+@pytest.mark.parametrize(
+    "pump", [{"pump_start_min": 15}, {"pump_start_min": 0}, {"pump_start_min": -15, "confidence_label": "likely_false_positive"}]
+)
+def test_a_later_simultaneous_or_doubtful_pump_fault_does_not_outrank_the_ahu(pump):
+    report, _, _ = _plant_with_zones(**pump)
+    [group] = report.common_causes
+    assert group.root_equipment == "ahu"

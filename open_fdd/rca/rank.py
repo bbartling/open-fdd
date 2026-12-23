@@ -8,7 +8,7 @@ positives are down-weighted instead of masking real upstream causes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any
 
@@ -346,6 +346,47 @@ def _score_candidate(
     )
 
 
+def _credit_leading_causes(scored: list[tuple[CandidateCause, FaultEvidence | None]]) -> list[CandidateCause]:
+    """Rank an upstream fault above a nearer one that it feeds, when it started first and was still active.
+
+    The nearer fault is then itself a symptom. A pump that failed before the AHU it feeds outranks the AHU for every zone
+    below. Inferred links and likely false positives earn no credit, and every fault stays in the list.
+    """
+    out: list[CandidateCause] = []
+    done: list[tuple[CandidateCause, FaultEvidence | None]] = []
+    for cand, fault in sorted(scored, key=lambda item: item[0].hop_distance):
+        trusted = (
+            fault is not None
+            and fault.start is not None
+            and not cand.inferred
+            and fault.confidence_label != "likely_false_positive"
+            and (fault.p_real is None or fault.p_real >= 0.5)
+        )
+        led = [
+            near
+            for near, near_fault in done
+            if trusted
+            and 0 < near.hop_distance < cand.hop_distance
+            and near.equipment_id in cand.cause_chain
+            and near_fault is not None
+            and near_fault.start is not None
+            and fault.start < near_fault.start
+            and (fault.end is None or fault.end >= near_fault.start)
+        ]
+        best = max(led, key=lambda near: near.confidence, default=None)
+        if best is not None and best.confidence >= cand.confidence:
+            lifted = round(min(1.0, best.confidence + 0.01), 3)
+            cand = replace(
+                cand,
+                confidence=lifted,
+                reasons=(*cand.reasons, f"started before {best.rule_id} on {best.equipment_id}, which it feeds"),
+                score_breakdown={**cand.score_breakdown, "leading_cause": round(lifted - cand.confidence, 3)},
+            )
+        done.append((cand, fault))
+        out.append(cand)
+    return out
+
+
 def analyze_rca(
     graph: TopologyGraph,
     collector: EvidenceCollector,
@@ -395,7 +436,7 @@ def analyze_rca(
         if include_self and tr.target is not None:
             hops_to_check.append(UpstreamHop(node=tr.target, hop=0, path=(tr.target.node_id,), relations=()))
 
-        raw_candidates: list[CandidateCause] = []
+        scored: list[tuple[CandidateCause, FaultEvidence | None]] = []
         for hop in hops_to_check:
             ev = _collect_for_node(collector, graph, hop.node, sym, tolerance, requested_site=site_id)
             down_n = len(downstream_by_ancestor.get(hop.node.iri, ())) if hop.hop > 0 else 1
@@ -409,43 +450,22 @@ def analyze_rca(
                 if f.confidence_label == "likely_false_positive":
                     fp_downweighted += 1
                 cand = _score_candidate(sym, hop, f, ev.data_quality_flags, ev.point_deviations, down_n)
-                raw_candidates.append(cand)
+                scored.append((cand, f))
 
             if not node_faults and ev.point_deviations and hop.hop > 0:
                 has_dev = any((d.resolved_deviation_si or 0.0) != 0.0 for d in ev.point_deviations)
                 if has_dev:
                     cand = _score_candidate(sym, hop, None, ev.data_quality_flags, ev.point_deviations, down_n)
-                    raw_candidates.append(cand)
+                    scored.append((cand, None))
 
+        raw_candidates = _credit_leading_causes(scored)
         raw_candidates.sort(key=lambda c: (-c.confidence, c.inferred, c.hop_distance, c.equipment_id, c.rule_id))
         top_cands = raw_candidates[: max(1, top)]
         total_conf = sum(c.confidence for c in top_cands)
         normalized: list[CandidateCause] = []
         for c in top_cands:
             share = round(c.confidence / total_conf, 3) if total_conf > 0 else 0.0
-            normalized.append(
-                CandidateCause(
-                    equipment_id=c.equipment_id,
-                    equipment_iri=c.equipment_iri,
-                    rule_id=c.rule_id,
-                    hop_distance=c.hop_distance,
-                    confidence=c.confidence,
-                    share=share,
-                    cause_chain=c.cause_chain,
-                    relations=c.relations,
-                    downstream_symptoms_explained=c.downstream_symptoms_explained,
-                    p_real=c.p_real,
-                    p_false_positive=c.p_false_positive,
-                    confidence_label=c.confidence_label,
-                    precedence=c.precedence,
-                    data_quality_caveats=c.data_quality_caveats,
-                    reasons=c.reasons,
-                    score_breakdown=c.score_breakdown,
-                    inferred=c.inferred,
-                    topology_source=c.topology_source,
-                    edge_confidences=c.edge_confidences,
-                )
-            )
+            normalized.append(replace(c, share=share))
 
         notes: list[str] = []
         if tr.upstream_status == "unknown_upstream":
