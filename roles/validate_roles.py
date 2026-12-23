@@ -20,7 +20,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULT_ROLES = HERE / "openfdd-roles.json"
 DEFAULT_SCHEMA = HERE / "openfdd-roles.schema.json"
-DEFAULT_NF_CLASSES = HERE.parent / "nf-app" / "rules" / "nf_classes.json"
 
 SNAKE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 FUNCTION = ("sensor", "sp", "cmd")
@@ -376,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("roles", nargs="?", type=Path, default=DEFAULT_ROLES)
     ap.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
     ap.add_argument("--nf-classes", type=Path, default=None,
-                    help="NF class catalog (default: nf-app/rules/nf_classes.json when that file exists)")
+                    help="a platform class catalog; every class in the roles file must be in it")
     ap.add_argument("--ontology-dir", type=Path)
     args = ap.parse_args(argv)
     doc = json.loads(args.roles.read_text(encoding="utf-8"))
@@ -387,14 +386,13 @@ def main(argv: list[str] | None = None) -> int:
             print(e, file=sys.stderr)
         print(f"FAIL: {args.roles.name} schema, {len(errs)} problems")
         return 1
-    nf_path = args.nf_classes if args.nf_classes is not None else DEFAULT_NF_CLASSES
     nf = None
-    if nf_path.exists():
-        raw = json.loads(nf_path.read_text(encoding="utf-8"))
+    if args.nf_classes is not None and not args.nf_classes.exists():
+        errs.append(f"nf classes: {args.nf_classes} is missing")
+    elif args.nf_classes is not None:
+        raw = json.loads(args.nf_classes.read_text(encoding="utf-8"))
         items = raw["classes"] if isinstance(raw, dict) else raw
         nf = {c["name"] if isinstance(c, dict) else c for c in items}
-    elif args.nf_classes is not None:
-        errs.append(f"nf classes: {nf_path} is missing")
     errs += check(doc, nf)
     if args.ontology_dir:
         errs += check_ontologies(doc, args.ontology_dir)

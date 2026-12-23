@@ -11,11 +11,11 @@ def _passing_stress_report() -> dict:
     names = analytics_query_names()
     status = {rid: "matched" for rid in twins}
     return {
-        "engines": ["duckdb-py", "datafusion"],
-        "rules_executed_by_engine": {"duckdb-py": FAULT_RULE_COUNT, "datafusion": FAULT_RULE_COUNT},
+        "engines": ["duckdb", "datafusion"],
+        "rules_executed_by_engine": {"duckdb": FAULT_RULE_COUNT, "datafusion": FAULT_RULE_COUNT},
         "rules_compared": FAULT_RULE_COUNT,
-        "missing_rules_by_engine": {"duckdb-py": [], "datafusion": []},
-        "sql_cross_engine_mismatches": {"duckdb-py_vs_datafusion": []},
+        "missing_rules_by_engine": {"duckdb": [], "datafusion": []},
+        "sql_cross_engine_mismatches": {"duckdb_vs_datafusion": []},
         "verdict": {
             "compared": FAULT_RULE_COUNT,
             "matched": FAULT_RULE_COUNT,
@@ -139,7 +139,7 @@ def test_validate_rejects_missing_duckdb_datafusion_cross_entry():
     rep = _passing_stress_report()
     rep["sql_cross_engine_mismatches"] = {}
     errs = validate_stress_report(rep, label="empty-cross.json")
-    assert any("duckdb-py_vs_datafusion" in e for e in errs)
+    assert any("duckdb_vs_datafusion" in e for e in errs)
 
 
 def test_validate_rejects_hollow_analytics_skipped_with_inflated_counts():
@@ -166,7 +166,7 @@ def test_validate_rejects_empty_missing_rules_by_engine_map():
 
 def test_validate_rejects_dict_instead_of_list_cross_mismatches():
     rep = _passing_stress_report()
-    rep["sql_cross_engine_mismatches"] = {"duckdb-py_vs_datafusion": {}}
+    rep["sql_cross_engine_mismatches"] = {"duckdb_vs_datafusion": {}}
     assert any("must be a list" in e for e in validate_stress_report(rep))
 
 
@@ -182,7 +182,7 @@ def test_three_engine_stress_check_cli_rejects_bogus_reports(tmp_path):
     cases = [
         ({**base, "sql_errors": {"SV-RATE": "engine failed"}}, "sql_errors"),
         ({**base, "missing_rules_by_engine": {}}, "missing_rules_by_engine"),
-        ({**base, "sql_cross_engine_mismatches": {"duckdb-py_vs_datafusion": {}}}, "duckdb-py_vs_datafusion"),
+        ({**base, "sql_cross_engine_mismatches": {"duckdb_vs_datafusion": {}}}, "duckdb_vs_datafusion"),
     ]
     for rep, needle in cases:
         path = tmp_path / f"bad-{needle}.json"
@@ -211,5 +211,5 @@ def test_stress_gate_fails_on_sql_cross_engine_divergence():
 
     ref = {"R1": [{"equipment_id": "e1", "fault_hours": 1.0}]}
     other = {"R1": [{"equipment_id": "e1", "fault_hours": 2.0}]}
-    bad = engines_disagree({"duckdb-py": ref, "datafusion": other}, "datafusion", ref_engine="duckdb-py")
+    bad = engines_disagree({"duckdb": ref, "datafusion": other}, "datafusion", ref_engine="duckdb")
     assert bad

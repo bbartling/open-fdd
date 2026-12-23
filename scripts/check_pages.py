@@ -33,7 +33,7 @@ GH = "https://github.com/bbartling/open-fdd"
 SECTIONS = [
     "Data model",
     "DuckDB vs Timescale",
-    "Normal Framework",
+    "Integrations",
     "PyPI agent tools",
     "CMMS / work-order triage",
     "Rules",
@@ -49,19 +49,19 @@ BUDGETS = {
     "rules/sql-cookbook.md": 2920,   # +3 AHU actuator cmd/fb rules (#2002)
     "rules/pandas-cookbook.md": 2840,  # +3 AHU actuator cmd/fb rules (#2002). Generated reference
 }
-TOTAL_BUDGET = 14600  # +minimal-core-footprint.md (#2073), +sql-only-quickstart.md (#2119); was 14400 on release/5.2.0
+TOTAL_BUDGET = 14600
 
 COOKBOOKS = ("rules/sql-cookbook.md", "rules/pandas-cookbook.md")
 
 # Removed or moved URLs keep a stub so old links resolve. Target is a site path (with optional #fragment) or an absolute URL.
 REDIRECTS = {
     "lite.html": "editions.html",
-    "install.html": "normal-framework.html#install",
-    "security.html": "normal-framework.html#security",
+    "install.html": "normal-framework.html",
+    "security.html": "normal-framework.html",
     "architecture.html": "legacy.html",
     "units.html": "modeling.html#units-are-si-first",
     "rdf-sparql.html": "modeling.html#rdf-and-sparql",
-    "export.html": "charts.html#export",
+    "export.html": "normal-framework.html",
     "pandas-rules.html": "rules/parity.html#change-a-rule",
     "fdd-rules.html": "rules/",
     "python-tools.html": f"{GH}/blob/master/docs/python-tools.md",
@@ -71,18 +71,23 @@ REDIRECTS = {
     "operations/nf/index.html": "normal-framework.html",
     "operations/nf/lite-vs-full.html": "editions.html",
     "operations/nf/haystack-tagging.html": "modeling.html",
-    "operations/nf/front-door-caddy.html": "normal-framework.html#security",
-    "operations/nf/nf-upgrade-compose.html": "normal-framework.html#upgrade-pin-and-remove",
-    "operations/nf/bacnet-validate.html": "normal-framework.html#verify",
-    "operations/nf/migrate-5.0.10.html": "normal-framework.html#upgrade-pin-and-remove",
-    "operations/nf/migrate-5.0.11.html": "normal-framework.html#install",
+    "operations/nf/front-door-caddy.html": "normal-framework.html",
+    "operations/nf/nf-upgrade-compose.html": "normal-framework.html",
+    "operations/nf/bacnet-validate.html": "normal-framework.html",
+    "operations/nf/migrate-5.0.10.html": "normal-framework.html",
+    "operations/nf/migrate-5.0.11.html": "normal-framework.html",
     "operations/nf/nf-gotchas.html": "normal-framework.html",
-    "operations/nf/PORT_NOTES.html": "normal-framework.html#security",
+    "operations/nf/PORT_NOTES.html": "normal-framework.html",
     "migration/nf-plugin/PLAN.html": "legacy.html",
     "migration/nf-plugin/STATUS.html": "legacy.html",
     "migration/nf-plugin/NF_FEATURES.html": "legacy.html",
     "migration/nf-plugin/ARCHIVE_MAP.html": "legacy.html",
     "architecture/adr-014-open-fdd-as-nf-plugin.html": "legacy.html",
+    "ui-guide.html": "normal-framework.html",
+    "charts.html": "normal-framework.html",
+    "fdd-data-access.html": "normal-framework.html",
+    "upgrade-5x.html": f"{GH}/releases",
+    "minimal-core-footprint.html": "integration-contract.html",
 }
 
 STUB = ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={url}">'

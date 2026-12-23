@@ -94,7 +94,7 @@ def occupied_mask(index: pd.DatetimeIndex, schedule: OccupancySchedule) -> pd.Se
     except Exception:
         local = index
     # A day whose end <= start runs past midnight INTO THE NEXT DAY (Mon 22:00-06:00 = Mon 22:00 .. Tue 06:00), the
-    # same as nf-app/static/occupancy.js calendarSchedule (#1636): the hook's synthesized occupancy_status and this mask agree.
+    # a host that synthesizes occupancy_status from the calendar must agree with this mask (#1636)
     windows = []
     for d in DAYS:
         day = schedule.days.get(d, DaySchedule(occupied=False))
@@ -123,7 +123,7 @@ def default_hook_schedule() -> dict[str, Any]:
     """The hook's fallback occupancy when a site has no saved calendar and no NF schedule.
 
     Monday–Friday 07:00–17:00 and Saturday/Sunday 09:00–13:00 in America/Chicago (58 h/week). Twin of
-    ``nf-app/static/schedule.js`` ``defaultSchedule`` and the Overview calendar default (``OccupancySchedule()``).
+    the default schedule and the Overview calendar default (``OccupancySchedule()``).
     """
     return OccupancySchedule().to_dict()
 

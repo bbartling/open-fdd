@@ -120,7 +120,7 @@ quantity of the SQL helpers (declared `Pa`).
 
 ## Units: SI only
 
-Every input and every tuning value is SI: temperature degC, temperature differences delta-degC (no offset), pressure Pa (duct static included), flow L/s, power kW, energy kWh. Command and position roles are fractions 0-1, statuses are 0/1 and humidity is %RH 0-100 (next section). The rules never convert units and never guess a scale. Convert at ingest (the NF hook runs `nf-app/static/units.js toSI` on every history value) and convert back to the user's display system only in the UI. Sensor-sweep rules (SV-*) assess a series only when its declared unit is the SI unit of its quantity (degC, %, Pa); otherwise the series is masked, not converted. Thresholds were converted from the earlier imperial defaults without re-tuning (65 F = 18.333 degC, 10 delta-F = 5.556 delta-degC, 0.25 in.w.c. = 62.21 Pa, 1 cfm = 0.471947 L/s). Setpoints are inputs in the same SI units.
+Every input and every tuning value is SI: temperature degC, temperature differences delta-degC (no offset), pressure Pa (duct static included), flow L/s, power kW, energy kWh. Command and position roles are percent 0-100, statuses are 0/1 and humidity is %RH 0-100 (next section). The rules never convert units and never guess a scale. Convert at ingest (`open_fdd/data/unit_factors.json` has the factors) and convert back to the user's display system only in the UI. Sensor-sweep rules (SV-*) assess a series only when its declared unit is the SI unit of its quantity (degC, %, Pa); otherwise the series is masked, not converted. Thresholds were converted from the earlier imperial defaults without re-tuning (65 F = 18.333 degC, 10 delta-F = 5.556 delta-degC, 0.25 in.w.c. = 62.21 Pa, 1 cfm = 0.471947 L/s). Setpoints are inputs in the same SI units.
 
 Weather must be selected for the same site and aligned to the input grid with an explicit maximum age. Do not use unlimited forward filling. Utility inputs require a meter/aggregation mapping; summing all equipment meters can double-count master/submeters. Distinguish interval kWh from cumulative meter totals and from average kW. Exact utility joins require aligned intervals.
 
@@ -163,7 +163,7 @@ The `history` columns are bare `DOUBLE PRECISION`. Every column has one declared
 
 The role scales live in `input_contract.json`; `role_scales.json` is a generated compatibility view, and `input_contract.sql` is generated from the same declarations. `scripts/nf/build_rule_catalog.py` copies each scale into `sql/fdd/generated/fdd-catalog.json` as `roles.<role>.scale`.
 
-**Ingest rule** (`siPlan` in `nf-app/hooks/fdd.js`; `hooks/lib/timescale.js` applies exactly its decisions). Decided per role from the point's declared unit and kind:
+**Ingest rule** (`open_fdd/binding/`). Decided per role from the point's declared unit and kind:
 
 - `PERCENT`: unit `%`/`percent` -> as is. Unit `ratio`/`fraction`/`0-1` -> multiply by 100. **No unit (or an unrelated unit) -> the role is skipped and logged once per point, never guessed**; a rule that requires it is not assessed.
 - `boolean`: kind Bool, or a unitless 0/1, stays 0/1. A `%` unit is divided by 100 first. A known non-percent quantity unit (for example °C) is skipped. The value must then lie in [0, 1].

@@ -1,4 +1,4 @@
-# Parity stress, large tiers: SI pandas == SQL == SPARQL client on 4x3 (4 equipment, 3 days) and 8x7 (8 equipment,
+# Parity stress, large tiers: SI pandas == SQL on 4x3 (4 equipment, 3 days) and 8x7 (8 equipment,
 # 7 days) synthetic datasets, basic and edge profiles, plus standalone PostgreSQL at the same sizes. Runs nightly on
 # master and the newest-updated origin release/* branch head, on pull requests into master (release PR evidence), and by
 # Profiles: basic, edge, and inject (inject needs at least 4 equipment and 2 days in stress.py).
@@ -102,19 +102,15 @@ jobs:
         run: |
           slug=$(printf '%s' "$REF" | tr '/' '-' | tr -c 'A-Za-z0-9._-' '_')
           echo "slug=$slug" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
-      - name: Install oracle (pandas), rdflib, DuckDB, DataFusion and nf-app dependencies
+      - name: Install oracle (pandas), rdflib, DuckDB and DataFusion
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,duckdb,datafusion]"
-          cd nf-app && npm ci
-      - name: SI pandas == SQL (Node DuckDB) == SPARQL client
+      - name: SI pandas == SQL (DuckDB, Parquet, DataFusion)
         env:
           MATRIX_REF: ${{ matrix.ref }}
           SIZE: ${{ matrix.size }}
@@ -125,24 +121,12 @@ jobs:
           set -o pipefail
           echo "Reproduce: ref=$MATRIX_REF profile=$PROFILE seed=$SEED size=$SIZE"
           # $ANALYTICS (seed 0 only): every sql/analytics query on DuckDB, SQL == pandas, with per-query times in the job summary
-          SPARQL=""
-          if [ "$PROFILE" != "inject" ]; then SPARQL="--sparql"; fi
-          python tests/parity/stress.py --engines duckdb,duckdb-parquet,datafusion --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" $SPARQL $ANALYTICS --out "$RUNNER_TEMP/stress.json"
+          python tests/parity/stress.py --engines duckdb,duckdb-parquet,datafusion --equips "${SIZE%x*}" --days "${SIZE#*x}" --profile "$PROFILE" --seed "$SEED" $ANALYTICS --out "$RUNNER_TEMP/stress.json"
       - name: Inject profile, every silent rule fires and pandas == SQL (once per run)
         if: matrix.size == '4x3' && matrix.profile == 'basic' && matrix.seed == 0
         env:
           OPENFDD_PARITY_SLOW: "1"
         run: python -m pytest tests/parity/test_inject_profile.py -q
-      - name: SPARQL parity pytest, slow tier (edge, Timescale, run proof; once per run)
-        if: matrix.size == '4x3' && matrix.profile == 'basic' && matrix.seed == 0
-        env:
-          OPENFDD_SPARQL_PARITY_SLOW: "1"
-        run: |
-          set -o pipefail
-          python -m pytest tests/parity/test_sparql_parity_slow.py --collect-only -q 2>&1 | tee "$RUNNER_TEMP/sparql-slow-collect.log"
-          grep -q "11 tests collected" "$RUNNER_TEMP/sparql-slow-collect.log" || { echo "expected 11 slow SPARQL parity tests"; exit 1; }
-          python -m pytest tests/parity/test_sparql_parity_slow.py -q -rs 2>&1 | tee "$RUNNER_TEMP/sparql-slow.log"
-          if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/sparql-slow.log"; then echo "SPARQL slow parity tests skipped: failing the lane"; exit 1; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -180,19 +164,15 @@ jobs:
         run: |
           slug=$(printf '%s' "$REF" | tr '/' '-' | tr -c 'A-Za-z0-9._-' '_')
           echo "slug=$slug" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
-      - name: Install oracle (pandas), DuckDB, Postgres driver and nf-app dependencies
+      - name: Install oracle (pandas), DuckDB and the Postgres driver
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,test,rdf,duckdb,postgres]"
-          cd nf-app && npm ci
-      - name: SI pandas == SQL (Node DuckDB, PostgreSQL)
+      - name: SI pandas == SQL (DuckDB, PostgreSQL)
         env:
           OPENFDD_PG_TEST_DISPOSABLE: "1"
           POSTGRES_TEST_URL: postgres://postgres:example@localhost:5432/postgres

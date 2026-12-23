@@ -18,7 +18,7 @@ def test_fcu_valve_pass_clg_matches_sql_on_edge_stress(key: str, tmp_path: Path)
     data = h.run_sql(equips=int(equips), days=int(days), profile=profile, seed=int(seed), out=out)
     pol = Policy.default(profile, stress=True, dataset=key)
     ref = reference(data["dataset"])
-    rep = compare(data["results"]["duckdb-py"], ref, pol,
+    rep = compare(data["results"]["duckdb"], ref, pol,
                   expected_identities=expected_identities_from_dataset(data["dataset"]))
     rule = "FCU-VALVE-PASS-CLG"
     assert rule not in rep.unexpected_rules

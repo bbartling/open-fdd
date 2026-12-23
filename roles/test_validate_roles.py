@@ -34,12 +34,7 @@ class RealFile(unittest.TestCase):
     def test_passes(self):
         errs: list[str] = []
         v.check_schema(DOC, v.DEFAULT_SCHEMA, errs)
-        nf = None
-        if v.DEFAULT_NF_CLASSES.exists():
-            raw = json.loads(v.DEFAULT_NF_CLASSES.read_text(encoding="utf-8"))
-            items = raw["classes"] if isinstance(raw, dict) else raw
-            nf = {c["name"] if isinstance(c, dict) else c for c in items}
-        errs += v.check(DOC, nf)
+        errs += v.check(DOC)
         self.assertEqual(errs, [])
 
     def test_every_name_is_derived(self):

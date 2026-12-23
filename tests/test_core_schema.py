@@ -1,7 +1,7 @@
 """The shared core schema (sql/fdd/schema/core.sql) has one source and cannot drift."""
 import json
+import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,8 +15,10 @@ import build_core_schema as core  # noqa: E402
 from input_contract import input_sample_signature, load_source  # noqa: E402
 
 CORE_TABLES = ("fdd.point", "fdd.rule_config", "fdd.rule_result", "fdd.schema_meta")
-needs_node = pytest.mark.skipif(shutil.which("node") is None or not core.pglite_available(),
-                                reason="regenerating the live catalog needs @electric-sql/pglite; CI checks the sha256 pin")
+needs_postgres = pytest.mark.skipif(
+    not os.environ.get("POSTGRES_TEST_URL") or os.environ.get("OPENFDD_PG_TEST_DISPOSABLE") != "1",
+    reason="needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1",
+)
 
 
 def norm(path: Path) -> bytes:
@@ -30,13 +32,10 @@ def test_copies_are_byte_identical_to_the_source():
         assert norm(copy) == source, f"{copy.relative_to(ROOT)} differs from sql/fdd/schema/core.sql"
 
 
-def test_core_has_no_policy_and_install_files_define_no_core_table():
+def test_core_has_no_storage_policy():
     text = core.SOURCE.read_text(encoding="utf-8")
     assert "create_hypertable" not in text.lower()
     assert "fdd.sample" not in text and "input_sample" not in re.sub(r"--.*", "", text)
-    for name in ("install.sql", "adapter_nf.sql"):
-        body = re.sub(r"--.*", "", (ROOT / "nf-app/timescale" / name).read_text(encoding="utf-8"))
-        assert not re.search(r"create\s+table\s+(if\s+not\s+exists\s+)?fdd\.", body, re.I), f"{name} must not create fdd tables"
 
 
 def test_wheel_ships_the_core():
@@ -51,17 +50,13 @@ def test_tuning_storage_is_only_a_pointer():
     assert not re.search(r"^\s*(create|alter|drop)\b", text, re.I | re.M)
 
 
-@needs_node
+@needs_postgres
 def test_catalog_equals_what_postgres_reports():
     stored = json.loads(core.CATALOG.read_text(encoding="utf-8"))
-    assert stored["core_sql_sha256"] == core.sha256_of(core.source_bytes())
-    live = core.pg_catalog(core.SOURCE)
     assert set(stored["tables"]) == set(CORE_TABLES)
-    assert {k: v for k, v in live.items() if k.startswith("fdd.")} == stored["tables"]
-    assert live["_relations"] == ["point", "rule_config", "rule_result", "schema_meta"]
+    assert core.catalog_from_server(os.environ["POSTGRES_TEST_URL"]) == stored["tables"]
 
 
-@needs_node
 def test_catalog_pins_the_keys_downstream_relies_on():
     tables = json.loads(core.CATALOG.read_text(encoding="utf-8"))["tables"]
     primary = {t: next(c["definition"] for c in v["constraints"] if c["type"] == "p") for t, v in tables.items()}
@@ -84,8 +79,6 @@ def test_core_sql_does_not_seed_core_version_four():
 
 
 def test_build_script_check_passes():
-    if shutil.which("node") is None:
-        pytest.skip("node is required")
     result = subprocess.run([sys.executable, str(ROOT / "scripts/nf/build_core_schema.py"), "--check"], cwd=ROOT,
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr or result.stdout

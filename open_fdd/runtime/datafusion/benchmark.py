@@ -52,19 +52,19 @@ def _run_duckdb(ds) -> EngineTiming:
     errs = ad.stats.get("errors") or {}
     mem = (ad.raw.get("memory") or {}).get("duckdb_rss_peak_mb")
     ad.close()
-    return EngineTiming("duckdb-py", round(load_ms, 1), round(rules_ms, 1), 92, len(errs), mem)
+    return EngineTiming("duckdb", round(load_ms, 1), round(rules_ms, 1), 92, len(errs), mem)
 
 
 _ENGINE_RUNNERS = {
     "datafusion": _run_datafusion,
-    "duckdb-py": _run_duckdb,
+    "duckdb": _run_duckdb,
 }
 
 
 def run_workload(
     workload: Workload,
     *,
-    engines: Sequence[str] = ("datafusion", "duckdb-py"),
+    engines: Sequence[str] = ("datafusion", "duckdb"),
     seed: int = 0,
 ) -> dict[str, Any]:
     ds = generate(seed, workload.equips, workload.days, workload.profile)
@@ -88,7 +88,7 @@ def run_workload(
 def run_benchmark(
     workload_ids: Sequence[str],
     *,
-    engines: Sequence[str] = ("datafusion", "duckdb-py"),
+    engines: Sequence[str] = ("datafusion", "duckdb"),
     seed: int = 0,
 ) -> dict[str, Any]:
     reports = []

@@ -12,7 +12,7 @@ from open_fdd.parity.three_engine_coverage import (
     fault_rule_ids,
 )
 
-_REQUIRED_RULE_ENGINES = frozenset({"duckdb-py", "datafusion"})
+_REQUIRED_RULE_ENGINES = frozenset({"duckdb", "datafusion"})
 _REQUIRED_ANALYTICS_ENGINES = ("duckdb", "datafusion")
 _VERDICT_KEYS = frozenset(
     {"compared", "matched", "known_divergent", "unexpected", "unexpected_rules", "ok", "row_set_mismatches"}
@@ -27,7 +27,6 @@ def missing_rule_ids(engine_results: Mapping[str, Any], expected: list[str] | No
 
 def coverage_from_stress_report(rep: dict) -> CoverageCounts:
     """Measured N/M from a ``stress.py`` JSON report (pandas + analytics + SQL engines)."""
-    expected = fault_rule_ids()
     executed_map = rep.get("rules_executed_by_engine") or {}
     engine_list = list(rep.get("engines") or [])
     if not engine_list or not executed_map:
@@ -57,7 +56,7 @@ def coverage_from_stress_report(rep: dict) -> CoverageCounts:
     analytics_executed = sum(1 for n in names if n in aq and aq[n].get("verdict") != "skipped")
     analytics_parity = int((analytics.get("counts") or {}).get("match", 0))
     mism = rep.get("sql_cross_engine_mismatches") or {}
-    cross_entry = mism.get("duckdb-py_vs_datafusion")
+    cross_entry = mism.get("duckdb_vs_datafusion")
     sql_ok = isinstance(cross_entry, list) and len(cross_entry) == 0
     rules_sql_cross = FAULT_RULE_COUNT if sql_ok and rules_executed == FAULT_RULE_COUNT else 0
     return CoverageCounts(
@@ -81,7 +80,7 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
     catalog = set(fault_rule_ids())
     engines = set(rep.get("engines") or [])
     if not _REQUIRED_RULE_ENGINES <= engines:
-        errs.append(f"{label}: FDD engines missing (have {sorted(engines)}, need duckdb-py+datafusion)")
+        errs.append(f"{label}: FDD engines missing (have {sorted(engines)}, need duckdb+datafusion)")
     rex = rep.get("rules_executed_by_engine") or {}
     if not rex:
         errs.append(f"{label}: rules_executed_by_engine missing (analytics-only reports are rejected)")
@@ -105,14 +104,14 @@ def validate_stress_report(rep: dict, *, label: str = "report") -> list[str]:
     cross_map = rep.get("sql_cross_engine_mismatches")
     if not isinstance(cross_map, dict):
         errs.append(f"{label}: sql_cross_engine_mismatches absent")
-    elif "duckdb-py_vs_datafusion" not in cross_map:
-        errs.append(f"{label}: duckdb-py_vs_datafusion comparison entry missing")
+    elif "duckdb_vs_datafusion" not in cross_map:
+        errs.append(f"{label}: duckdb_vs_datafusion comparison entry missing")
     else:
-        cross_lines = cross_map["duckdb-py_vs_datafusion"]
+        cross_lines = cross_map["duckdb_vs_datafusion"]
         if not isinstance(cross_lines, list):
-            errs.append(f"{label}: duckdb-py_vs_datafusion must be a list of mismatch lines")
+            errs.append(f"{label}: duckdb_vs_datafusion must be a list of mismatch lines")
         elif cross_lines:
-            errs.append(f"{label}: sql cross-engine mismatches duckdb-py_vs_datafusion: {cross_lines[:3]}")
+            errs.append(f"{label}: sql cross-engine mismatches duckdb_vs_datafusion: {cross_lines[:3]}")
     verdict = rep.get("verdict")
     if not isinstance(verdict, dict) or not verdict:
         errs.append(f"{label}: pandas verdict block missing or empty")

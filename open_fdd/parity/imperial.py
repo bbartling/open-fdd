@@ -4,8 +4,8 @@
 command/position roles). A downstream app can push that through its own ingest (which converts to SI) and expect
 results identical to the SI run. ``from_imperial`` is the inverse (SI -> imperial -> SI is exact within 1e-9).
 
-One conversion table: the factors come from ``open_fdd/data/unit_factors.json`` (the NF ingest values, also behind
-``open_fdd.units.convert``, ``open_fdd.nf.units`` and ``nf-app/static/units.js``), so a store that converts with NF's table
+One conversion table: the factors come from ``open_fdd/data/unit_factors.json`` (also behind
+``open_fdd.units.convert``), so a store that converts with the same table
 returns the SI dataset exactly.
 
 Only roles with a known conversion change: ``DEG_C``, ``PA`` and ``L-PER-SEC``.

@@ -1,7 +1,7 @@
 """#1781 SHORT-CYCLE: boiler / compressor short cycling from proven run status, duty-aware.
 
-Every case runs on the pandas twin and on the SQL pack (Node DuckDB through sql_run.mjs, Python DuckDB, and standalone
-PostgreSQL when POSTGRES_TEST_URL + OPENFDD_PG_TEST_DISPOSABLE=1 are set) and must give the same answer. Expected fault
+Every case runs on the pandas twin and on the SQL pack (DuckDB, and standalone PostgreSQL
+ when POSTGRES_TEST_URL + OPENFDD_PG_TEST_DISPOSABLE=1 are set) and must give the same answer. Expected fault
 hours are derived by hand in the case comments (1 min samples unless noted; a sample holds until the next one).
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from adapters import DuckDBAdapter, NodeEngineAdapter, PostgresAdapter, postgres_configured
+from adapters import DuckDBAdapter, PostgresAdapter, postgres_configured
 from open_fdd.parity import generate
 from open_fdd.parity.pandas_ref import equip_frame, pandas_rule_result
 
@@ -78,14 +78,6 @@ def _dataset(cases: dict) -> object:
 
 def _engines(ds, rule_sql: dict | None = None) -> dict[str, dict[str, dict]]:
     out = {}
-    kinds = ["duckdb"]
-    for kind in kinds:
-        ad = NodeEngineAdapter(kind)
-        ad.load(ds)
-        try:
-            out[kind] = {r["equipment_id"]: r for r in ad.run([RID], rule_sql=rule_sql)[RID]}
-        finally:
-            ad.close()
     pytest.importorskip("duckdb")
     adapters = [DuckDBAdapter()] + ([PostgresAdapter()] if postgres_configured() else [])
     for ad in adapters:

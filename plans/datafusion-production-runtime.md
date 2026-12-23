@@ -24,7 +24,7 @@ Contract version `1.0.0-draft.1` on `release/5.2.0`. Parity adapters stay in `op
 | Command | Purpose |
 |---|---|
 | `prove` | 92/92 pack statements plan+execute on empty schema |
-| `bench --workloads W1,W2,…` | Wall time vs `duckdb-py` on synthetic workloads |
+| `bench --workloads W1,W2,…` | Wall time vs `duckdb` on synthetic workloads |
 | `run --size 2x3@basic --rules …` | Pilot run; optional `--compare-pandas` |
 
 ## Benchmark workloads (W1–W7)

@@ -1,7 +1,7 @@
 """Run proof (#1608): is the equipment a rule judges proven running?
 
 One contract, ``sql/fdd/run_proof.json`` (shipped inside ``fdd-catalog.json`` as ``operating_status``), read by every engine:
-the NF hook (``nf-app/static/run-proof.js`` is this module's twin), the SQL packs (history column ``operating_status``) and the
+the NF hook (its own twin of this module), the SQL packs (history column ``operating_status``) and the
 pandas rules (column ``run-proof``). Nothing here reads a point name; everything comes from the model.
 
 Resolution, in order (first hit wins):

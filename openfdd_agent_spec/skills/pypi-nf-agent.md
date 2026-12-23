@@ -24,7 +24,7 @@ Full guide: `docs/python-tools.md`. The package is 4.x; the NF app is 5.x (`open
 8. Never print or paste secrets, `docker logs` or env dumps (NF logs the backup SAS URL in plain text).
 
 9. **Read-only analytics.** The `analytics` hook runs `sql/analytics/*.sql` (in-process SQLite,
-   `nf-app/hooks/lib/sql-analytics.js`). Pandas twins live in `open_fdd/analytics/sql_*.py`. CLI:
+   in the plugin). Pandas twins live in `open_fdd/analytics/sql_*.py`. CLI:
    `open-fdd-nf analyze weekly-runtime | cooling | economizer | fault-timeline | roles | explain-view`
    `[--site --equip --rule --days --view --json]`. Use those tools instead of re-deriving run hours, cooling bins,
    economizer residuals or fault timelines from raw history. They cannot write. Every row has `siteRef`, `equipRef` and

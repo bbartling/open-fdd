@@ -35,7 +35,7 @@ bacpypes3 BACnet RDF.
 
 - **UDP 47808 must be free** on the scanning PC. Who-Is answers are broadcast to 47808, so a client on another
   port sees nothing. Close BACnet explorers and discovery tools, and Niagara stations, or scan from another host.
-  See [BACnet validation](../../docs/operations/nf/bacnet-validate.md).
+  See [BACnet validation](https://github.com/normalframework/nf-open-fdd/blob/main/docs/operations/nf/bacnet-validate.md).
 - Install bacpypes3 with the RDF fixes (JoelBender/BACpypes3 pull request 181, merged; and ideally 183 for
   Any/AnyAtomic/DateTime values). `--check-fix` tells you which you have. The script unwraps AnyAtomic itself, so it
   still runs on a release without 183.
@@ -43,4 +43,4 @@ bacpypes3 BACnet RDF.
   manual operator override; others are automatic or supervisory); finding the writer needs inference or the
   vendor's tools.
 - Everything the scan reports comes from the network. To model the points in NF use the NF scan and the
-  [Haystack tagging guide](../../docs/operations/nf/haystack-tagging.md); the scan is for documentation and audit.
+  [Haystack tagging guide](https://github.com/normalframework/nf-open-fdd/blob/main/docs/operations/nf/haystack-tagging.md); the scan is for documentation and audit.

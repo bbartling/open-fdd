@@ -69,21 +69,20 @@ Do not land incremental per-family refactors that bypass the shared contract.
 2. Sensor sweeps (`SV-RANGE`, `SV-SPIKE`, `SV-FLATLINE`, `SV-STALE`, `SV-RATE`) return one row per sensor.
    `SV-STALE` is missing data only. A stuck but polled value is `SV-FLATLINE`.
 3. Saved site and equipment tuning must keep applying. Renaming or retiring a rule id needs a tested migration of
-   saved overrides (`nf-app/static/rule-tuning.js` migrates parameter keys, not rule ids).
+   saved overrides (`legacy_parameters` in `sql/fdd/tuning_catalog.json` covers parameter keys, not rule ids).
 4. Rebuild (generated files, never hand-edit):
    `python3 scripts/nf/build_rule_catalog.py` then `python3 scripts/nf/build_sql_pack.py` then
    `python3 scripts/nf/gen_rule_docs.py`. After authored edits run `python3 scripts/nf/sync_pypi_data.py` so
    `open_fdd/data/rule_authored_sql.json` matches notebooks. DuckDB helpers, when the SQL needs them, stay in
    `sql/fdd/duckdb/duckdb_helpers.sql` (`duckdb>=2.0.1`).
-5. **Three-engine parity:** `node --test nf-app/tests/engines.test.mjs` (DuckDB runs the Postgres pack);
-   `python -m pytest tests/parity -q` (pandas vs Node DuckDB and Timescale when configured); with
+5. **Engine parity:** `python -m pytest tests/parity -q` (pandas vs DuckDB, and PostgreSQL and TimescaleDB when configured); with
    `pip install -e ".[datafusion]"`, DataFusion runs the same pack via `open_fdd.parity.datafusion_adapter`
    (`prepare_rule_sql_for_datafusion` for adapter-only rewrites). Fix mismatches at the root—do not add rows to
    `open_fdd/data/parity_known_differences.json` for new work (grandfathered rows only).
 6. **Nine-dialect portability:** `python3 scripts/check_sql_portability.py` (CI `sql-portability.yml`) transpiles
    every rule from Postgres to DuckDB, SQLite, Spark, Databricks, Snowflake, BigQuery, Trino, ClickHouse and SQL
-   Server. A rule that needs a fork for one target is rewritten in portable SQL both NF engines run.
-7. Full check: `node --test nf-app/tests/*.test.mjs`, then `python3 scripts/nf/build_rule_catalog.py --check`,
+   Server. A rule that needs a fork for one target is rewritten in portable SQL every engine runs.
+7. Full check: `python3 scripts/nf/build_rule_catalog.py --check`,
    `python3 scripts/nf/build_sql_pack.py --check`, `python3 scripts/nf/gen_rule_docs.py --check`, and
    `python3 scripts/check_authored_sql_lines.py --check --inventory`.
 
@@ -95,5 +94,5 @@ After rule changes that affect algorithm text, regen notebooks with `python3 scr
 `compare()`; verdict; plot or analytics table;
 within a notebook that already has title, install, contents and scoreboard).
 
-Do not add name, suffix or key-syntax matching to find points. Binding is NF class, else Haystack markers, onto a
+Do not add name, suffix or key-syntax matching to find points. Binding is the model's class, else Haystack markers, onto a
 223P role (`DATA_CONTRACT.md`). Do not edit `sql/fdd` while another change to it is in flight.

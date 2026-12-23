@@ -20,7 +20,6 @@ on:
       - "tests/fixtures/gate0_extra_shape_fragment.ttl"
       - "examples/notebooks/rdf_to_fault_detection.ipynb"
       - "docs/architecture-scorecard.md"
-      - "docs/minimal-core-footprint.md"
       - "plans/minimal-core-boundary.json"
       - "scripts/check_minimal_core_boundary.py"
       - "open_fdd/data/host_artifact_contract.json"

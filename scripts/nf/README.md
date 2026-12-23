@@ -1,24 +1,14 @@
-# scripts/nf — build and deploy tooling for the NF app
+# scripts/nf: core build tooling
 
-| Script | What |
+Generators for the files under `sql/fdd/generated/`, `open_fdd/data/` and `docs/rules/`. The folder name is historical; nothing
+here is specific to one platform. Each script has `--check`, which CI runs.
+
+| Script | Output |
 |---|---|
-| `build_rule_catalog.py` | `sql/fdd` registry + role map + the `roles/openfdd-roles.json` bindings + `sql/fdd/equipment_kinds.json` → `sql/fdd/generated/fdd-catalog.json`, copied to `nf-app/static/` (`--check` in CI) |
-| `build_sql_pack.py` | Render the SQL rules (SI) → `sql/fdd/generated/pack-postgres.json`, copied to `nf-app/rules/` (`--check` in CI) |
-| `gen_rule_docs.py` | Catalog → `docs/rules/index.md` (`--check` in the docs build). `gen_cookbook.py` writes the cookbooks and parity page; both read units from `docs_units.py` |
-| `measure_engines.mjs` | Memory/time of the FDD engines: `node scripts/nf/measure_engines.mjs sqlite 1 7` |
-| `hooks/nf_app_sync.py` | Deploy an app manifest to an NF console: `status`, `push`, `run`, `diff`, `pull` |
-| `tools/` | Read-only, tag-driven checks of a live NF: `nf_portal_sensors.py` (LAN vs portal), `nf_sensor_history.py`, `nf_bacnet_validate.py` (bacpypes3, run on a PC); see [`tools/README.md`](tools/README.md) |
-
-Deploy (env file outside git — see [`../../.env.example`](../../.env.example)):
-
-```bash
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env push nf-app/app.json   # one app: DuckDB or Timescale backend
-python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env python3 scripts/nf/hooks/nf_app_sync.py --env ~/.secrets/nf_site_console.env run  nf-app/app.json --hook fdd
-```
-
-`push` records the installed revision twice — `static/version.json` (shown in the app header as
-"v5.0.0 · <commit>") and the NF app setting `version` (shown in the NF console, and by `status`) —
-stamps js/css URLs with a content hash (NF caches app js/css for 1 hour, json/html for 5 minutes), checks that the
-manifest id equals NF's slug of the app name, and restarts the app runtimes. `--hook ID` limits
-push/run to selected hooks; `--skip-hooks` pushes files only. Agents can also deploy through the
-NF MCP connector (`manage_app`, `deploy_hook`) — see [docs/install.md](../../docs/install.md).
+| `build_rule_catalog.py` | `sql/fdd/generated/fdd-catalog.json` |
+| `build_sql_pack.py` | `sql/fdd/generated/pack-postgres.json` |
+| `build_input_contract.py` | scratch-table DDL and role scales |
+| `build_core_schema.py` | `sql/fdd/schema/core.catalog.json`, `open_fdd/data/core.sql` |
+| `gen_roles_223p.py` | `sql/fdd/roles-223p.ttl`, `sql/fdd/input_names_223p.json` |
+| `sync_pypi_data.py` | the wheel's copies in `open_fdd/data/` |
+| `gen_rule_docs.py`, `gen_cookbook.py` | `docs/rules/` |

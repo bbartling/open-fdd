@@ -1,4 +1,4 @@
-"""Occupied zone temperature range (5.0.22): the Python twin of ``shared/zone-band.js``.
+"""Occupied zone temperature range (5.0.22).
 
 One low / high pair, stored in degC with the site's weekly occupancy calendar (``zone_band`` in the OCC-CALENDAR
 document), read by the zone comfort analytics (``sql/analytics/zone_comfort.sql`` ``{lo}`` / ``{hi}``) and by the zone

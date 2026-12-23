@@ -45,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=",".join(DEFAULT_BENCH_WORKLOADS),
         help=f"Comma-separated workload ids ({', '.join(sorted(WORKLOADS))})",
     )
-    bench.add_argument("--engines", default="datafusion,duckdb-py", help="Engines to time")
+    bench.add_argument("--engines", default="datafusion,duckdb", help="Engines to time")
     bench.add_argument("--seed", type=int, default=0)
     bench.add_argument("--out", type=Path, help="Write JSON report path")
 

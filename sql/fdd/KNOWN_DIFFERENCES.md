@@ -69,11 +69,10 @@ The preparation host's installed `open-fdd` distribution is 4.4.1 (62 diagnostic
 
 ## Other caveats
 
-- The pack is executed by PGlite (real Postgres) and a translated SQLite in nf-app/tests/engines.test.mjs; a PostgreSQL server was not used.
 - The six analytic/utility cases use authored numerical expectations; they are not diagnostic `open_fdd.rules.run_rule` twins.
 - Three aggregate-only FCU rules do not implement configurable confirmation. The tests keep their confirmation at zero and the UI must label/disable unsupported controls.
 - Utility fault-hours retain a fixed 720-hour proxy. This is not measured fault duration, including in the interval-MAE rule.
-- The focused SV fixtures cover per-role isolation, long and trailing silence (SV-STALE only), de-energized silence, expected series with no sample (`nf-app/tests/sv-stale-gap.test.mjs`), irregular 7-minute sampling and spike role attribution on both SQL engines. They are synthetic screening proofs, not field-data accuracy or every boundary value. The separate Timescale suite provides additional dialect/runtime qualification.
+- The focused SV fixtures cover per-role isolation, long and trailing silence (SV-STALE only), de-energized silence, expected series with no sample, irregular 7-minute sampling and spike role attribution on both SQL engines. They are synthetic screening proofs, not field-data accuracy or every boundary value. The separate Timescale suite provides additional dialect/runtime qualification.
 - Sensor-sweep tolerance metadata may span different physical quantities. Temperature display conversions are a convenience, not permission to apply Celsius offsets to humidity or pressure tolerances. Resolve per-role quantities explicitly for a warehouse UI.
 
 ## fault_pct denominators (#1631, #1723)
@@ -87,7 +86,7 @@ Basic 4x3 and 8x7 and edge 4x3: 0 pairs.
 
 ## Run proof from an analog command with no unit (#1631)
 
-The NF hooks' run-proof resolver (`nf-app/static/run-proof.js`) skips an equipment's numeric **analog** command (speed,
+The NF hooks' run-proof resolver (in a host) skips an equipment's numeric **analog** command (speed,
 VFD, position, ...) with no percent or 0-1 fraction unit as a proof candidate, because its 0-100 or 0-1 scale cannot be
 told apart against the 0-1 proof threshold; the next candidate (another own command, then a feeder) wins. Start/stop
 (run / enable) commands stay usable as 0/1 even with no unit or `kind`. pandas frames are SI without point units, so

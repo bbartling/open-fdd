@@ -1,10 +1,7 @@
-"""Run-proof resolution and gate (#1608): the pure resolver on an NF model and on the RDF export (same answers, same as the
-JS twin nf-app/static/run-proof.js), and the pandas gate: no proof -> SKIPPED no_run_proof, proof -> off samples do not count."""
+"""Run-proof resolution and gate (#1608): the pure resolver on an NF model and on the RDF export (same answers), and the pandas gate: no proof -> SKIPPED no_run_proof, proof -> off samples do not count."""
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pandas as pd
@@ -65,19 +62,10 @@ def test_resolution_on_an_nf_model():
     assert _resolve_all(nodes_from_model(_model())) == EXPECTED
 
 
-def _graph():
+def _graph(name="run_proof_model"):
+    """The Turtle export of ``<name>.json``."""
     rdflib = pytest.importorskip("rdflib")
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node is required")
-    out = ROOT / "tests" / "fixtures" / "_run_proof.ttl"
-    try:
-        subprocess.run([node, str(ROOT / "tools/rdf-check/gen_ttl.js"), str(FIXTURE), str(out)], check=True, capture_output=True)
-        g = rdflib.Graph()
-        g.parse(str(out), format="turtle")
-    finally:
-        out.unlink(missing_ok=True)
-    return g
+    return rdflib.Graph().parse(str(FIXTURE.with_name(f"{name}.ttl")), format="turtle")
 
 
 def test_resolution_on_the_rdf_export_gives_the_same_answers():
@@ -346,21 +334,11 @@ other:unit a phIoT:equip ; rdfs:label "unit" ; phIoT:siteRef local:s1 .
 
 
 def test_a_ref_matching_one_id_and_another_dis_binds_nothing_in_both_resolvers():
-    rdflib = pytest.importorskip("rdflib")
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node is required")
     fx = ROOT / "tests" / "fixtures" / "run_proof_collision.json"
     recs = json.loads(fx.read_text(encoding="utf-8"))["records"]
     of = lambda t: [r for r in recs if r["pointType"] == t]  # noqa: E731
     model_nodes = nodes_from_model(Model(of("SITE"), of("EQUIPMENT"), [], [to_point(r) for r in of("POINT")]))
-    out = ROOT / "tests" / "fixtures" / "_run_proof_collision.ttl"
-    try:
-        subprocess.run([node, str(ROOT / "tools/rdf-check/gen_ttl.js"), str(fx), str(out)], check=True, capture_output=True)
-        g = rdflib.Graph()
-        g.parse(str(out), format="turtle")
-    finally:
-        out.unlink(missing_ok=True)
+    g = _graph("run_proof_collision")
     for nodes in (model_nodes, nodes_from_graph(g)):
         got = {k.split("/", 1)[1]: v for k, v in _resolve_all(nodes).items()}   # the RDF site key is its label
         assert got["VAV-1"] is None, got          # ambiguous: binds nothing even though both candidates have proof

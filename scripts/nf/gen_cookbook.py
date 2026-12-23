@@ -127,7 +127,6 @@ GROUPS = [
 ]
 
 UNIT_LABEL = {
-    "frac": "fraction (0-1)",
     "degC": "°C", "degC_delta": "Δ°C", "degC_delta_per_h": "Δ°C/h", "pct": "%", "frac": "fraction (0-1)",
     "min": "min", "sec": "s", "h": "h", "L_per_s": "L/s", "Pa": "Pa", "kWh": "kWh", "ppm": "ppm",
     "bool": "0/1", "count": "count", "x": "× (scale)", "unit": "signal units", "%": "%",
@@ -519,7 +518,7 @@ construction; `to_imperial` / `from_imperial` in the [harness](parity-harness.ht
 
 **Fraction parameters.** `frac` rule parameters travel as PERCENT on the wire and the runner divides by 100 (`CookbookParam.__post_init__`), so tests pass 50.0 while SQL gets 0.5.
 
-**Rule 85.** SCHED-MOTOR-OFFHRS uses `zone_satisfied_fraction` derived from each equipment's `zone_air_temperature` (the hook band and `zone_satisfied_fraction_pandas`, same as production). The NF pre-pass is also covered in `nf-app/tests/zone-fraction.test.mjs`.
+**Rule 85.** SCHED-MOTOR-OFFHRS uses `zone_satisfied_fraction` derived from each equipment's `zone_air_temperature` (`zone_satisfied_fraction_pandas`).
 
 **Third leg: the SPARQL client.** The CI job
 `pandas == SQL == SPARQL-client` serves the synthetic data as a synthetic NF and fetches it through the shipped `sparql-data` hook

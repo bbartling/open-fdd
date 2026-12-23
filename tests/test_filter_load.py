@@ -1,6 +1,6 @@
 """#1783 FILTER-LOAD: pandas, DuckDB and (when configured) PostgreSQL give the answers of tests/fixtures/filter_load_cases.json.
 
-DuckDB runs the same cases in nf-app/tests/filter-load.test.mjs. pandas and DuckDB must also agree on the
+pandas and DuckDB must also agree on the
 per-timestamp confirmed mask.
 """
 from __future__ import annotations

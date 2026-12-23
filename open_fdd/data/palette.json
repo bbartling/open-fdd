@@ -1,5 +1,5 @@
 {
-  "_doc": "Series palettes and fixed status colours. Source for nf-app/static/theme.js and any downstream renderer. A series colour is palette[color_key % palette.length]; status is never encoded by line colour.",
+  "_doc": "Series palettes and fixed status colours. Source for any renderer. A series colour is palette[color_key % palette.length]; status is never encoded by line colour.",
   "version": 1,
   "series": {
     "light": [

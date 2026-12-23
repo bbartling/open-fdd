@@ -1,6 +1,5 @@
 """#1631 on DuckDB: proof is the latest proof row at or before a sensor sample (held at most MAX_GAP_HOURS); absent or
-older proof is unknown and cannot create a fault. PGlite and SQLite run the same scenarios in
-nf-app/tests/sweep-proof-asof.test.mjs. The pandas reference shares one index for proof and sensor values, so it is
+older proof is unknown and cannot create a fault. The pandas reference shares one index for proof and sensor values, so it is
 the aligned special case of this rule (proof at the same timestamp)."""
 from __future__ import annotations
 

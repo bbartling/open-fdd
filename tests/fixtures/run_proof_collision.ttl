@@ -1,0 +1,80 @@
+@prefix ph: <https://project-haystack.org/def/ph/4.0.0#> .
+@prefix phScience: <https://project-haystack.org/def/phScience/4.0.0#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix phIct: <https://project-haystack.org/def/phIct/4.0.0#> .
+@prefix ref: <https://brickschema.org/schema/Brick/ref#> .
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix schema: <https://schema.org/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix local: <urn:test:> .
+
+local:c0000000-0000-4000-8000-000000000001
+    a phIoT:site ;
+    rdfs:label "Site" ;
+    ph:hasTag phIoT:site .
+
+local:c0000000-0000-4000-8000-000000000002
+    a phIoT:equip ;
+    rdfs:label "A" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:c0000000-0000-4000-8000-000000000001 .
+
+local:c0000000-0000-4000-8000-000000000003
+    a phIoT:equip ;
+    rdfs:label "B" ;
+    ph:hasTag phIoT:equip, phIoT:ahu ;
+    phIoT:siteRef local:c0000000-0000-4000-8000-000000000001 .
+
+local:c0000000-0000-4000-8000-000000000004
+    a phIoT:equip ;
+    rdfs:label "VAV-1" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:c0000000-0000-4000-8000-000000000001 ;
+    phIoT:airRef local:X .
+
+local:c0000000-0000-4000-8000-000000000005
+    a phIoT:equip ;
+    rdfs:label "VAV-2" ;
+    ph:hasTag phIoT:equip, phIoT:vav ;
+    phIoT:siteRef local:c0000000-0000-4000-8000-000000000001 ;
+    phIoT:airRef local:c0000000-0000-4000-8000-000000000003 .
+
+local:c0000000-0000-4000-8000-000000000006
+    a phIoT:point ;
+    rdfs:label "X fan status" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phIoT:fan, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:c0000000-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:c0000000-0000-4000-8000-000000000002 ;
+    ph:kind "Bool" ;
+    local:nfClass "discharge-run-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "c0000000-0000-4000-8000-000000000006" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=c0000000-0000-4000-8000-000000000006> ] .
+
+local:c0000000-0000-4000-8000-000000000007
+    a phIoT:point ;
+    rdfs:label "B fan status" ;
+    ph:hasTag phIoT:point, phIoT:sensor, phIoT:discharge, phIoT:fan, phIoT:run, phIoT:his ;
+    phIoT:siteRef local:c0000000-0000-4000-8000-000000000001 ;
+    phIoT:equipRef local:c0000000-0000-4000-8000-000000000003 ;
+    ph:kind "Bool" ;
+    local:nfClass "discharge-run-sensor" ;
+    ref:hasExternalReference [ a ref:TimeseriesReference ;
+            rdfs:label "NF history" ;
+            ref:hasTimeseriesId "c0000000-0000-4000-8000-000000000007" ;
+            ref:storedAt local:store_nf ;
+            schema:url <http://nf.example.test/api/v1/point/data?uuids=c0000000-0000-4000-8000-000000000007> ] .
+
+local:store_nf
+    a ref:Database ;
+    rdfs:label "Normal Framework point history" ;
+    schema:description "Time series read with GET /api/v1/point/data?uuids=<ref:hasTimeseriesId>" ;
+    schema:url <http://nf.example.test> .
+
+local:nfClass
+    a rdf:Property ;
+    rdfs:label "nfClass" ;
+    rdfs:comment "NF ontology class of the point" .

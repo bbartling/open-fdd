@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Check the parity coverage manifest ``tests/parity/coverage.json`` against the repo.
 
-One row per FDD rule id (``nf-app/static/fdd-catalog.json``) and one per ``sql/analytics/*.sql`` file. The check fails on:
+One row per FDD rule id (``open_fdd/data/fdd-catalog.json``) and one per ``sql/analytics/*.sql`` file. The check fails on:
 
 * a missing or extra row;
 * a null pandas twin without an exemption reason, or an exemption on a row that has a twin;
 * a named test file that does not exist;
 * ``postgres_lane`` true while the file is not in the standalone PostgreSQL pytest line of ``.github/workflows/parity.yml``
   (and the reverse: a file in that line that no row names is fine, a row claiming the lane without it is not);
-* a ``node_leg`` that is not a ``sql_grid`` kind of ``nf-app/hooks/analytics.js`` or ``renderer-parity``;
 * ``known_difference`` ids that do not match ``open_fdd/data/parity_known_differences.json`` in both directions;
 * the ``NO_TWIN`` set in ``tests/parity/test_parity.py`` differing from the manifest exemptions;
 * when pandas is installed, a named pandas twin that does not import.
@@ -27,18 +26,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "tests/parity/coverage.json"
 ENGINES = {"sqlite", "duckdb", "postgres", "timescale", "datafusion"}
-ROW_KEYS = {"pandas", "exempt", "test", "engines", "postgres_lane", "node_leg", "known_difference"}
+ROW_KEYS = {"pandas", "exempt", "test", "engines", "postgres_lane", "known_difference"}
 
 
 def _read(root: Path, rel: str) -> str:
     return (root / rel).read_text(encoding="utf-8")
-
-
-def sql_grid_kinds(root: Path) -> set[str]:
-    m = re.search(r"\[((?:'[a-z]+',?\s*)+)\]\.includes\(kind\)", _read(root, "nf-app/hooks/analytics.js"))
-    if not m:
-        raise SystemExit("check_parity_coverage: cannot find the sql_grid kinds in nf-app/hooks/analytics.js")
-    return set(re.findall(r"'([a-z]+)'", m.group(1)))
 
 
 def postgres_lane_files(root: Path) -> set[str]:
@@ -78,9 +70,8 @@ def _twin_importable(spec: str) -> str | None:
 
 def check(manifest: dict, root: Path = ROOT) -> list[str]:
     errs: list[str] = []
-    catalog = {r["id"] for r in json.loads(_read(root, "nf-app/static/fdd-catalog.json"))["rules"]}
+    catalog = {r["id"] for r in json.loads(_read(root, "open_fdd/data/fdd-catalog.json"))["rules"]}
     analytics = {p.stem for p in (root / "sql" / "analytics").glob("*.sql")}
-    kinds = sql_grid_kinds(root)
     lane = postgres_lane_files(root)
     known = {d["rule"] for d in json.loads(_read(root, "open_fdd/data/parity_known_differences.json"))["differences"]}
 
@@ -127,9 +118,6 @@ def check(manifest: dict, root: Path = ROOT) -> list[str]:
                     errs.append(f"{where}: postgres_lane true but {pg_file} is not in the postgres pytest line of parity.yml")
             elif "postgres" in row["engines"]:
                 errs.append(f"{where}: postgres in engines but postgres_lane is false")
-            node = row["node_leg"]
-            if node is not None and node != "renderer-parity" and node not in kinds:
-                errs.append(f"{where}: node_leg {node!r} is not a sql_grid kind ({sorted(kinds)}) or renderer-parity")
             kd = row["known_difference"]
             if kd is not None:
                 claimed_known.add(kd)
@@ -148,10 +136,8 @@ def check(manifest: dict, root: Path = ROOT) -> list[str]:
 def counts(manifest: dict) -> str:
     r, a = manifest["rules"], manifest["analytics"]
     return (f"rules {len(r)} (pandas twin {sum(1 for v in r.values() if v['pandas'])}, "
-            f"sparql_client {sum(1 for v in r.values() if v['sparql_client'])}, "
             f"known differences {sum(1 for v in r.values() if v['known_difference'])}); "
-            f"analytics {len(a)} (postgres lane {sum(1 for v in a.values() if v['postgres_lane'])}, "
-            f"node leg {sum(1 for v in a.values() if v['node_leg'])})")
+            f"analytics {len(a)} (postgres lane {sum(1 for v in a.values() if v['postgres_lane'])})")
 
 
 def main(argv: list[str] | None = None) -> int:

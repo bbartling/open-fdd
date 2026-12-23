@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -343,9 +342,8 @@ def test_shacl_without_shifty_does_not_fall_back(monkeypatch):
 
 # ---- the real JS exporter -------------------------------------------------------------------------------------
 
-def test_example_graph_matches_the_js_exporter_and_the_neutral_fixture(tmp_path):
+def test_example_graph_matches_the_neutral_fixture(tmp_path):
     from rdflib import URIRef
-    from rdflib.compare import isomorphic
 
     model = json.loads(MODEL_JSON.read_text(encoding="utf-8"))
     g = _example_graph()
@@ -358,14 +356,6 @@ def test_example_graph_matches_the_js_exporter_and_the_neutral_fixture(tmp_path)
         if "equipRef" in rec["attrs"]:
             eq = URIRef("urn:test:" + equips[rec["attrs"]["equipRef"]])
             assert (subject, URIRef(canonical_iri("https://project-haystack.org/def/phIoT/equipRef")), eq) in g
-    node = shutil.which("node")
-    gen = ROOT / "tools" / "rdf-check" / "gen_ttl.js"
-    if node is None or not gen.is_file():
-        pytest.skip("node or tools/rdf-check not available: drift check skipped")
-    out = tmp_path / "regen.ttl"
-    subprocess.run([node, str(gen), str(MODEL_JSON), str(out)], check=True, capture_output=True, timeout=120)
-    assert isomorphic(rdflib.Graph().parse(str(out), format="turtle"), g), \
-        "open_fdd/ontology_audit/data/example_building.ttl is stale: regenerate it with tools/rdf-check/gen_ttl.js"
 
 
 # ---- CLI ------------------------------------------------------------------------------------------------------

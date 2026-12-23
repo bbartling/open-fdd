@@ -1,4 +1,4 @@
-"""Pure-Python twins of ``sql/fdd/postgres/postgres_helpers.sql`` (same semantics as ``nf-app/hooks/lib/engines.js``).
+"""Pure-Python twins of ``sql/fdd/postgres/postgres_helpers.sql``.
 
 Used by the DataFusion parity adapter (UDF registration) and kept aligned with DuckDB macros and Postgres functions.
 """

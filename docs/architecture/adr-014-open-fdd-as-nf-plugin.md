@@ -71,6 +71,6 @@ Open-FDD ships as **one NF application** (`open-fdd`) instead of a separate stac
 - Rust product code shrinks to what has no NF equivalent (none planned for slice 1).
 - CI moves from Rust gates to: rule-pack SQL tests, node tests for the app, RDF validation, a
   manifest/deploy dry run, and live bench smoke.
-- Open questions tracked in [the migration plan](../migration/nf-plugin/PLAN.html):
+- Open questions tracked in [the migration plan](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/nf-plugin/PLAN.md):
   embedded Postgres memory on the Pi, hook runtime limits (npm deps, run time), NF Timescale
   schema details, and portal auth for app API calls.

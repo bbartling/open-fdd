@@ -6,8 +6,8 @@ has_children: true
 
 # Data model
 
-Rules are driven by the model in NF. Open-FDD finds sites, equipment and points from NF's Haystack tags. It has no site-specific
-code or settings: tag the model in NF, then reload the app.
+Rules ask for roles, not point names. Your model says which point fills each role: a mapping table, Haystack tags, or RDF. There is no
+site-specific code.
 
 | Record | Fields Open-FDD uses |
 |---|---|
@@ -19,10 +19,10 @@ Trend every point a chart or rule uses. Site coordinates feed the weather hook; 
 
 ## Roles bind points to rule inputs
 
-A rule asks for named roles, for example supply-air temperature or fan command. A point fills a role when its NF class matches one
+A rule asks for named roles, for example supply-air temperature or fan command. A Haystack point fills a role when its class matches one
 of the role's classes, or when it carries every marker of the role. Class wins because it is more specific.
 
-- Markers are one comma-separated string in NF. Setting a class does not add markers.
+- Setting a class does not add markers.
 - Equipment kinds come from the equipment markers. Haystack 4 plant conjuncts work like the camelCase tags: a
   `hot-water-plant` or `steam-plant` (or `hot`+`water`+`plant`) is a boiler, a `chilled-water-plant` a chilled-water plant,
   a `condenser-water-plant` a cooling tower. A combined plant (`hot`+`chilled`+`water`+`plant`) has both kinds: both rule
@@ -36,7 +36,7 @@ of the role's classes, or when it carries every marker of the role. Class wins b
   including a point tagged `heat`, `valve`, `cmd`. The same command on an air handler or fan coil binds
   `heating_valve_position_command`.
 - **Run proof** is resolved from the model, else from the equipment that feeds it. See the [run proof gate](rules/sql-cookbook.html#run-proof).
-- The FDD and RCx pages show missing required roles. Fix the class or markers in NF, check the point has history and a unit, reload.
+- A rule with a missing required role reports that, not a fault. Fix the mapping, then check the point has history and a unit.
 
 ## ASHRAE 223P
 
@@ -54,7 +54,7 @@ of the role's classes, or when it carries every marker of the role. Class wins b
 
 ## Units are SI-first
 
-The engineer declares each point's unit in NF. Ingest converts supported units to SI; rules and stored results stay SI. Imperial
+The model declares each point's unit. Ingest converts supported units to SI; rules and stored results stay SI. Imperial
 is display-only. Unknown or incompatible units are skipped, never guessed from the value: a unitless 0.5 could be a fraction or a percent.
 
 | Quantity | SI unit |
@@ -68,54 +68,23 @@ is display-only. Unknown or incompatible units are skipped, never guessed from t
 | Status, start/stop commands | 0/1 |
 
 Accepted input units, imperial display and per-rule units are in the [units convention](rules/sql-cookbook.html#units-convention). The
-conversion table is `open_fdd/data/units.json`, shared by the browser (`nf-app/static/units.js`) and Python (`open_fdd/nf/units.py`).
+conversion table is `open_fdd/data/units.json`, with factors in `open_fdd/data/unit_factors.json`.
 Sensor-validation rules also require the sensor's declared unit to match its SI quantity.
 
 ## RDF and SPARQL
 
+The RDF path is optional. SQL and pandas run without it.
+
 | Use | How |
 |---|---|
-| Export | Turtle with stable subjects. References resolve inside the site. Each point links to its NF time-series id. Dangling references and non-standard tags are flagged. |
-| Subject | `urn:nf:<NF uuid>` (base `urn:nf:`). Adding a site rewrites no subject. The tab, the `rdf`, `sparql` and `sparql-data` hooks and the Python client use the same IRIs. The hooks take `base` to override it. An older `urn:nf:<host>:<uuid>` or `urn:nf:site:<site>:<uuid>` point IRI still names that point. |
-| 223P and Haystack | `roles/openfdd-roles.json` 1.1.0-draft.1 is the rule-input contract. Haystack defs 4.0.0 are the export overlay (`…/def/phIoT/4.0.0#`). |
-| Closure and SHACL | The app does not resolve `owl:imports` or run SHACL. The Python check uses the vendored closure offline. Engines and workflows: [Testing and parity](testing-parity.html). |
-| SPARQL engine | Oxigraph 0.5.13 answers. rdflib 7.6.0 parses. The fixture comparison is on the testing page. |
+| Bind a model to rule inputs | SHACL shapes in `open_fdd/rdf_bindings/` fill `fdd.rdf_point_bindings`; the [borrowing guide](rules/borrowing-sql.html) shows the loader |
+| 223P and Haystack | `roles/openfdd-roles.json` 1.1.0-draft.1 is the rule-input contract. Haystack defs are an overlay |
+| Closure and SHACL | Offline, with the vendored closure. Engines and workflows: [Testing and parity](testing-parity.html) |
+| SPARQL engine | Oxigraph 0.5.13 answers. rdflib 7.6.0 parses |
 | Check a Turtle file | `pip install rdflib==7.6.0 pyoxigraph==0.5.13`, then `python tools/rdf-check/check_ttl.py model.ttl` |
-| Build Turtle from a fixture | `node tools/rdf-check/gen_ttl.js fixture.json fixture.ttl` (fixture has a `records` array) |
-| Query in the browser | SELECT, ASK, CONSTRUCT or DESCRIBE over the loaded model; results are capped and download as CSV |
-| Query from code | `POST /api/v1/apps/{app-id}/hooks/sparql`, then read `GET /api/v1/apps/{app-id}/hooks/sparql/runs?include_results=true` |
+| Audit role coverage | `open-fdd-ontology-audit` in `open-fdd[ontology]` |
 
-Updates and remote `SERVICE` queries are refused. Request and response shapes are in the [API reference](fdd-data-access.html).
+Updates and remote `SERVICE` queries are refused.
 
-### SPARQL to trend data to pandas (both backends)
-
-A client script can ask the site model which points it wants and get their history back in one step, then run the
-pandas reference rules on its own machine:
-
-| Mode | Path |
-|---|---|
-| `hook` (default) | `sparql-data` hook of `open-fdd`: SELECT / ASK only, the matched points' history from NF `point/data` (raw or resampled) or Timescale (`source=timescale`), at most 200 points a page (`pointOffset`), at most 190 000 UTF-8 bytes an answer (cut on a timestamp, continue from `next_from`), every page pinned to one model `snapshot` |
-| `local` | `rdf` hook hands over the model Turtle in pages; the client runs the query with pyoxigraph (same SELECT / ASK policy and the same answers as the hook) and reads history through NF `point/data`. `auto` also uses it for a box that still runs a retired DuckDB app id |
-
-```bash
-open-fdd-nf sparql examples/sparql_data/ahu_points.rq --days 7 --rules FC1,FC3
-```
-
-```python
-from open_fdd.nf import NFClient
-from open_fdd.nf import sparql_data as sd
-
-client = NFClient.from_env()
-answer = sd.fetch_auto(client, open("ahu_points.rq").read(), start, end)   # every page, one snapshot
-frames = sd.frames(answer)                                                 # SI frames, same code as equipment_frames
-print(sd.run_rules(frames))                                                # the open_fdd.rules pandas functions
-```
-
-A point binds to a rule input by the query's `?role` column, else its NF attr `ofddRole` (exported as `local:ofddRole`),
-else the catalog binding (NF class, then markers). The client holds no fault math: frames are built by
-`open_fdd.nf.model.frames_from_samples` and the rules are the package's. The parity harness proves it: the SPARQL
-client through the shipped hook gives the same results as the pandas oracle and the SQL pack (see
-[parity](rules/parity.html)).
-
-External hosts that are not NF follow the engine-neutral [integration contract](integration-contract.html): bind roles,
+Every host follows the engine-neutral [integration contract](integration-contract.html): bind roles,
 build scratch tables, run the same SQL pack, and compare against the shipped generic reference bundle.

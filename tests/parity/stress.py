@@ -2,10 +2,10 @@
 """Stress / report mode of the SI parity suite: a thin CLI over open_fdd.parity.
 
     python tests/parity/stress.py --equips 20 --days 14 [--profile basic|edge|inject] [--seed N] [--no-pandas]
-                                  [--engines pglite,sqlite[,duckdb][,postgres][,timescale]] [--out report.json] [--analytics]
+                                  [--engines duckdb[,duckdb-parquet][,datafusion][,postgres][,timescale]] [--out report.json] [--analytics]
 
-generate (open_fdd.parity, alternating healthy / fault-injected equipment, 5-minute grid) -> SQL adapters (PGlite,
-SQLite, DuckDB, PostgreSQL, TimescaleDB) -> reference (pandas twins via open_fdd.rules) -> compare (shipped Policy
+generate (open_fdd.parity, alternating healthy / fault-injected equipment, 5-minute grid) -> SQL adapters (DuckDB,
+DataFusion, PostgreSQL, TimescaleDB) -> reference (pandas twins via open_fdd.rules) -> compare (shipped Policy
 and known-difference list; on a canonical dataset each known difference must also stay inside its pinned delta band,
 see parity_known_differences.json). Exit code 1 if an SQL engine errors, any two SQL engines disagree, a rule diverges
 from pandas without being in the known-difference list or leaves its pinned delta band, or fewer rules were compared
@@ -15,9 +15,8 @@ than have a pandas twin. With --no-pandas no pandas verdict is made.
 on DuckDB (any duckdb engine in ``--engines``) and PostgreSQL (when listed), SQL == pandas twin, with per-query verdicts and
 wall times in the report (``analytics``) and the job summary. ``--analytics-only`` runs just that leg.
 
-``--engines ...,timescale`` defaults to ``ingest="si"`` (loads the exact same SI fixture through ``fdd.point`` /
-``fdd.input_sample`` / ``fdd.rule_result`` with identity conversion so it must agree with PGlite row-for-row).
-``inject`` with ``--sparql`` is not a CI gate yet: the SPARQL-client oracle still diverges on some sensor sweeps.
+``--engines ...,timescale`` stores the SI fixture and reads it back through ``fdd.point`` / ``fdd.input_sample`` /
+``fdd.rule_result``, so it must agree with DuckDB row for row.
 """
 from __future__ import annotations
 
@@ -40,7 +39,7 @@ from open_fdd.parity.analytics_leg import analytics_engines_from_stress_cli  # n
 from open_fdd.parity.pandas_ref import twin_rule_ids  # noqa: E402
 from open_fdd.parity.three_engine_coverage import fault_rule_ids  # noqa: E402
 from open_fdd.parity.three_engine_gate import gate_summary_lines, missing_rule_ids  # noqa: E402
-from open_fdd.parity.policy import native_timescale_pandas_ok, sql_rows_by_equipment  # noqa: E402
+from open_fdd.parity.policy import sql_rows_by_equipment  # noqa: E402
 
 
 BASELINE = HERE / "baseline.json"
@@ -125,12 +124,9 @@ def main() -> int:
     ap.add_argument("--days", type=int, default=3)
     ap.add_argument("--profile", default="basic", choices=("basic", "edge", "inject"))
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--engines", default="duckdb-py")
+    ap.add_argument("--engines", default="duckdb")
     ap.add_argument("--no-pandas", action="store_true", help="SQL engines only (fast; for large --equips/--days)")
     ap.add_argument("--out", type=Path, default=None, help="write the JSON report here")
-    ap.add_argument("--sparql", action="store_true",
-                    help="third leg: the SPARQL data client through the shipped sparql-data hook (sparql_leg.py); "
-                         "pandas == SQL == SPARQL-client")
     ap.add_argument("--analytics", action="store_true",
                     help="add the analytics leg: every sql/analytics query, SQL == pandas twin, with per-query timing")
     ap.add_argument("--analytics-only", action="store_true", help="run only the analytics leg (no rule-pack engines)")
@@ -176,7 +172,7 @@ def main() -> int:
 
     results, errors, timing, memory = {}, {}, {}, {}
     t0 = time.time()
-    ts_raw = ts_ad = None
+    ts_raw = None
     for kind in engine_list:
         ad = ADAPTERS[kind]()
         ad.load(ds)
@@ -186,12 +182,9 @@ def main() -> int:
             ad.close()
         errors.update(ad.stats["errors"])
         if kind == "timescale":
-            ts_raw, ts_ad = ad.raw, ad
-            timing.update({f"timescale_{k}": v for k, v in ad.stats["timing"].items()})
-            memory.update({f"timescale_{k}": v for k, v in ad.stats["memory"].items()})
-        else:
-            timing.update(ad.stats["timing"])
-            memory.update(ad.stats["memory"])
+            ts_raw = ad.raw
+        timing.update(ad.stats["timing"])
+        memory.update(ad.stats["memory"])
     sql_wall = time.time() - t0
     rep = {
         "profile": args.profile, "seed": args.seed, "dataset_hash": ds.content_hash(),
@@ -214,8 +207,6 @@ def main() -> int:
     for kind in engine_list:
         if kind == ref_sql_engine:
             continue
-        if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
-            continue
         bad = engines_disagree(results, kind, ref_engine=ref_sql_engine)
         engine_mismatches[f"{ref_sql_engine}_vs_{kind}"] = bad
         sql_cross_engine_mismatches[f"{ref_sql_engine}_vs_{kind}"] = bad
@@ -233,38 +224,14 @@ def main() -> int:
             if bad:
                 ok = False
     if ts_raw is not None:
-        ingest_mode = ts_raw.get("ingest", "native")
-        if ingest_mode == "si":
-            ts_vs_pg = engine_mismatches.get(f"{duck_engine}_vs_timescale", []) if duck_engine else ["no duckdb run to compare"]
-            tie_only = []
-        else:
-            pg_same = None
-            if duck_engine:
-                same = ADAPTERS[duck_engine]()
-                same.load(ts_ad.loaded_dataset(ds))
-                try:
-                    pg_same = same.run()
-                finally:
-                    same.close()
-            ts_vs_pg = (
-                engines_disagree({duck_engine: pg_same, "timescale": results["timescale"]}, "timescale", ref_engine=duck_engine)
-                if pg_same is not None else ["no duckdb run to compare"]
-            )
-            tie_only = engines_disagree(results, "timescale", ref_engine=duck_engine) if duck_engine else []
         checks = {
-            "ingest": ingest_mode,
-            "timescale_vs_duckdb_mismatches": ts_vs_pg,
-            "threshold_ties_vs_si_dataset": tie_only,
+            "timescale_vs_duckdb_mismatches": engine_mismatches.get(f"{ref_sql_engine}_vs_timescale", []),
             "history_cell_mismatches": ts_raw["history_mismatches"],
-            "native_unit_factor_mismatches": ts_raw["factor"]["factor_mismatches"],
-            "rerun_added_rows": ts_raw["stored"]["after"] - ts_raw["stored"]["before"],
-            "input_sample_signature_ok": ts_raw["signature_ok"], "loader_uses_index": ts_raw["index_ok"],
-            "schema_version": ts_raw["schema_version"],
+            "rerun_added_rows": ts_raw["stored"]["second_write"] - ts_raw["stored"]["first_write"],
+            "sample_index_scans": ts_raw["index_plan"],
         }
         rep["timescale"] = checks
-        clean = not (checks["timescale_vs_duckdb_mismatches"] or checks["history_cell_mismatches"]
-                     or checks["native_unit_factor_mismatches"] or checks["rerun_added_rows"])
-        ok = ok and clean and checks["input_sample_signature_ok"] is True and checks["loader_uses_index"] is True
+        ok = ok and not (checks["timescale_vs_duckdb_mismatches"] or checks["history_cell_mismatches"] or checks["rerun_added_rows"])
 
     if not args.no_pandas:
         t1 = time.time()
@@ -308,16 +275,8 @@ def main() -> int:
             ve = compare(results[kind], ref, policy, expected_identities=expected_ids)
             ved = ve.to_dict()
             verdict_by_engine[kind] = ved
-            if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
-                gate_ok, gate = native_timescale_pandas_ok(
-                    v, ve, rep["timescale"]["threshold_ties_vs_si_dataset"])
-                ved["pin_violations_threshold_ties"] = gate["pin_violations_threshold_ties"]
-                ved["structural_failures"] = gate["structural_failures"]
-                ok = ok and gate_ok
-            else:
-                same_verdict = all(ved[k] == v.to_dict()[k] for k in ("compared", "matched", "known_divergent", "unexpected",
-                                                                         "unexpected_rules"))
-                ok = ok and ve.ok and same_verdict
+            keys = ("compared", "matched", "known_divergent", "unexpected", "unexpected_rules")
+            ok = ok and ve.ok and all(ved[k] == v.to_dict()[k] for k in keys)
         rep["verdict_by_engine"] = verdict_by_engine
         rep["three_way_pandas_verified"] = {
             "engines_compared_to_pandas": list(verdict_by_engine),
@@ -336,27 +295,6 @@ def main() -> int:
             dfv = verdict_by_engine.get("datafusion")
             rep["datafusion_pandas_parity"] = dfv
             ok = ok and dfv is not None and dfv["ok"] and dfv["unexpected"] == 0
-        if args.sparql:
-            from sparql_leg import oracle_mismatches, sparql_reference
-
-            t2 = time.time()
-            sref, sinfo = sparql_reference(ds)
-            keys = ("compared", "matched", "known_divergent", "unexpected", "unexpected_rules")
-            by_engine, same_all, ok_all = {}, True, True
-            for kind in engine_list:  # the SPARQL client against every SQL engine of this run, like the oracle
-                if kind == "timescale" and ts_raw is not None and ts_raw.get("ingest") == "native":
-                    continue  # native-unit ingest has its own threshold-tie accounting above
-                vs = compare(results[kind], sref, policy, expected_identities=expected_ids)
-                vsd = vs.to_dict()
-                same = all(vsd[k] == verdict_by_engine[kind][k] for k in keys)
-                by_engine[kind] = {**vsd, "same_verdict_as_oracle": same}
-                same_all, ok_all = same_all and same, ok_all and vs.ok
-            om = oracle_mismatches(sref, ref)
-            rep["sparql_client"] = {**sinfo, "seconds": round(time.time() - t2, 2), "verdict_by_engine": by_engine,
-                                    "same_verdict_as_oracle": same_all, "oracle_mismatches": om}
-            ok = ok and ok_all and same_all and not om
-            print(f"SPARQL-client leg: {len(om)} oracle mismatches; same verdict as the oracle on "
-                  f"{sorted(by_engine)}: {same_all}", file=sys.stderr)
         if "timescale" in verdict_by_engine:
             rep["verdict_timescale"] = verdict_by_engine["timescale"]
     else:
