@@ -16,6 +16,7 @@ points by Haystack tags in the [data model](../modeling.html), computes in SI, a
 |---|---|
 | [SQL cookbook](sql-cookbook.html) | See each rule's inputs, parameters, outputs and parity |
 | [Pandas cookbook](pandas-cookbook.html) | Run the same rules in Python |
+| [SQL-only consumer quickstart](sql-only-quickstart.html) | Run distributed SQL on your historian with no RDF or NF |
 | [Parity notebooks](notebooks.html) | IPython notebooks: algorithm SQL + pandas, plots (`inject` profile) |
 | [Using SQL rules outside Open-FDD](borrowing-sql.html) | Run a rule on SQLite, Postgres, DuckDB or Timescale |
 | [Parity](parity.html) | See where pandas and SQL agree |
