@@ -3,13 +3,15 @@ WITH {{> util_bas_raw}},
 {{> util_interval_joined}},
 agg AS (
   SELECT
-    AVG(ABS(COALESCE(bas_kwh, 0.0) - COALESCE(util_kwh, 0.0))) AS mae
+    (SELECT COUNT(*) FROM util) AS n_util,
+    (SELECT COUNT(*) FROM joined) AS n_pair,
+    AVG(ABS(bas_kwh - util_kwh)) AS mae
   FROM joined
 )
 SELECT
   '__UTIL_INTERVAL__' AS equipment_id,
   CASE
-    WHEN (SELECT COUNT(*) FROM util) = 0 THEN 0.0
+    WHEN n_util = 0 OR n_pair = 0 THEN NULL::double precision
     WHEN mae > {{UTIL_INTERVAL_MAE}} THEN 720.0
     ELSE 0.0
   END AS fault_hours,

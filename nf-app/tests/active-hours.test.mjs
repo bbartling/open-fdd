@@ -1,7 +1,7 @@
 // #1631 (design call 1, Ben: "Yes, as proposed"): run-proof gated rules report active_hours, the covered time while the
 // run proof was on, and fault_pct = fault_hours / active_hours (as pandas, which divides by active time).
-// covered_hours stays data coverage, so a unit that is off all day is still assessed (PASS, 0 active hours), not "not
-// assessed".
+// covered_hours stays data coverage; a unit that is off all day has 0 active_hours and NULL fault metrics (#2123/#2124),
+// which the hook publishes as not-assessed (not a measured zero).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -56,20 +56,19 @@ for (const kind of ["duckdb"]) {
     assert.ok(Math.abs(row.fault_pct - (100 * row.fault_hours) / row.active_hours) < 1e-9, `fault_pct ${row.fault_pct}`);
   });
 
-  test(`${kind}: a unit off all day is assessed with 0 active hours (PASS, fault_pct 0 as pandas), not skipped`, async () => {
+  test(`${kind}: a unit off all day has 0 active hours and NULL fault metrics, not a measured zero`, async () => {
     const row = await run(kind, "TRIM-3", () => false);
     assert.ok(Math.abs(row.covered_hours - 6) < 1e-9);
     assert.equal(row.active_hours, 0);
-    assert.equal(row.fault_hours, 0);
-    assert.equal(row.fault_pct, 0, "0 %, not NULL: the hook publishes fault_pct and NULL would read as not assessed");
+    assert.equal(row.fault_hours, null);
+    assert.equal(row.fault_pct, null);
   });
 }
 
-test("the FDD hook publishes an off-all-day gated unit as ok 0 %, not not-assessed", async () => {
+test("the FDD hook publishes an off-all-day gated unit as not-assessed", async () => {
   const hook = require("../hooks/fdd.js");
   const row = await run("duckdb", "TRIM-3", () => false);
   const out = hook.resultValue(PACKS.duckdb.rules["TRIM-3"], row);
-  assert.equal(out.status, "ok");
-  assert.equal(out.value, 0);
-  assert.equal(out.column, "fault_pct");
+  assert.equal(out.status, "not-assessed");
+  assert.equal(out.value, null);
 });

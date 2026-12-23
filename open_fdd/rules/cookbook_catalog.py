@@ -1099,6 +1099,26 @@ def fan_state_bound(d: pd.DataFrame) -> bool:
     return any(c in d.columns and d[c].notna().any() for c in ("supply_fan_operating_status", "supply_fan_command"))
 
 
+def fan_on_tri_state(d: pd.DataFrame) -> pd.Series:
+    """Per-sample fan as 1.0 on, 0.0 off, or NaN unknown — SQL ``fan_on_else_null`` (#1916)."""
+    import numpy as np
+
+    idx = d.index
+    fan_on = pd.Series(np.nan, index=idx, dtype=float)
+    status = (
+        pd.to_numeric(d["supply_fan_operating_status"], errors="coerce")
+        if "supply_fan_operating_status" in d.columns
+        else pd.Series(np.nan, index=idx)
+    )
+    has_status = status.notna()
+    fan_on = fan_on.where(~has_status, (status > FAN_ON_MIN).astype(float))
+    if "supply_fan_command" in d.columns:
+        command = norm_cmd(d["supply_fan_command"], representation="fraction")
+        use_cmd = status.isna() & command.notna()
+        fan_on = fan_on.where(~use_cmd, (command > FAN_ON_MIN).astype(float))
+    return fan_on
+
+
 def fan_on_mask(d: pd.DataFrame, *, unknown_on: bool = False) -> pd.Series:
     """The shared fan-on test, per sample (#1916; the SQL ``CASE`` of every fan-gated rule): the status above ``FAN_ON_MIN``
     where there is a status, else the command above it where there is a command. A sample with neither is UNKNOWN: it is not

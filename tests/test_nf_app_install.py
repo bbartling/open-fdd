@@ -758,7 +758,7 @@ def test_doctor_names_an_invalid_timezone_option(tmp_path, capsys):
 # ---------------------------------------------------------------- bootstrapping the schema probe on an upgrade (#1593)
 
 PROBE_BODY = {"/hooks/schema.js": "// schema probe\n", "/hooks/lib/engine-build.js": "// build\n",
-              "/hooks/lib/settings.js": "// settings\n",
+              "/hooks/lib/history-dedup.js": "// history dedup\n", "/hooks/lib/settings.js": "// settings\n",
               "/hooks/lib/timescale.js": "const SCHEMA_VERSION = 3;\n",
               "/static/engine-build.json": '{"id":"timescale","label":"Timescale build","library":"pg","libraryVersion":"8.23.1"}\n',
               "/static/units.js": "// units\n"}

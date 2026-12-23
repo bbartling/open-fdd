@@ -8,14 +8,27 @@ sweeps (``SV-RANGE``, ``SV-SPIKE``, ``SV-FLATLINE``, ``SV-RATE``) take no ``tuni
 """
 from __future__ import annotations
 
+import importlib.util
 import math
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from open_fdd.notebook import _data
 
+
+@lru_cache(maxsize=1)
+def _sql_include_scan():
+    """Load the scanner without importing ``open_fdd.rules`` (pandas cookbook registry)."""
+    path = Path(__file__).resolve().parents[1] / "rules" / "sql_include_scan.py"
+    spec = importlib.util.spec_from_file_location("open_fdd_sql_include_scan", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
 _PLACEHOLDER = re.compile(r"\{\{([A-Z_0-9]+)\}\}")
-_INCLUDE_MARKER_RE = re.compile(r"\{\{>[^}]*\}\}")
 _INCLUDE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_MAX_INCLUDE_DEPTH = 32
 _BOILER_HEADS = ("PostgreSQL adaptation", "Inputs must be scoped", "Render numeric template")
 
 
@@ -59,31 +72,43 @@ def _fragments() -> dict[str, str]:
     return _data.load("sql_fragments.json")["fragments"]
 
 
-def _expand_includes(text: str, rule_id: str) -> str:
-    """Inline every ``{{> fragment}}`` using packaged fragment bodies (iterative; same rule as render_rule.py)."""
-    fragments = _fragments()
-    result = text
-    for _ in range(32):
-        if "{{>" not in result:
-            return result
-        matches = list(_INCLUDE_MARKER_RE.finditer(result))
-        if not matches:
-            raise ValueError(f"unclosed include marker in {rule_id}")
-        out, pos = [], 0
-        for match in matches:
-            out.append(result[pos : match.start()])
-            marker = match.group(0)
-            name = marker[3:-2].strip()
-            if not _INCLUDE_NAME_RE.fullmatch(name):
-                raise ValueError(f"malformed include {marker!r} in {rule_id}")
-            body = fragments.get(name)
-            if body is None:
-                raise ValueError(f"unknown fragment {name!r} for {rule_id}")
-            out.append(body)
-            pos = match.end()
-        out.append(result[pos:])
-        result = "".join(out)
-    raise ValueError(f"include expansion depth exceeded for {rule_id}")
+def _expand_packaged_fragment(name: str, rule_id: str, active: frozenset[str], fragments: dict[str, str]) -> str:
+    if name in active:
+        chain = " -> ".join((*active, name))
+        raise ValueError(f"circular include ({chain}) for {rule_id}")
+    if len(active) >= _MAX_INCLUDE_DEPTH:
+        raise ValueError(f"too many include expansion passes for {rule_id}")
+    body = fragments.get(name)
+    if body is None:
+        raise ValueError(f"unknown fragment {name!r} for {rule_id}")
+    return _expand_includes(body.rstrip("\n"), rule_id, active | {name}, fragments)
+
+
+def _expand_includes(
+    text: str,
+    rule_id: str,
+    active: frozenset[str] | None = None,
+    fragments: dict[str, str] | None = None,
+) -> str:
+    """Inline every structural ``{{> fragment}}`` using packaged fragment bodies (same scanner as render_rule.py)."""
+    active = active if active is not None else frozenset()
+    fragments = fragments if fragments is not None else _fragments()
+    scan = _sql_include_scan()
+    parts, pos = [], 0
+    for match in scan.structural_include_markers(text):
+        parts.append(text[pos : match.start()])
+        marker = match.group(0)
+        name = scan.include_name(marker)
+        if not _INCLUDE_NAME_RE.fullmatch(name):
+            raise ValueError(f"malformed include {marker!r} in {rule_id}")
+        parts.append(_expand_packaged_fragment(name, rule_id, active, fragments))
+        pos = match.end()
+    parts.append(text[pos:])
+    result = "".join(parts)
+    err = scan.leftover_structural_include_error(result, rule_id)
+    if err:
+        raise ValueError(err)
+    return result
 
 
 def _placeholder_values(rule_id: str, tuning: dict | None, poll_seconds: float = 300.0) -> dict:

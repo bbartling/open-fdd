@@ -738,9 +738,18 @@ def test_a_missing_dependency_names_the_extra(monkeypatch):
 COMMITTED = ROOT / "examples" / "notebooks"
 
 
+def _legacy_family_notebook_paths() -> list[Path]:
+    """Root-level parity family notebooks (not engineering pilots or getting_started)."""
+    return sorted(
+        p
+        for p in COMMITTED.glob("*.ipynb")
+        if p.name.startswith("faults_") or p.name == "analytics_sql_vs_pandas.ipynb"
+    )
+
+
 def test_committed_notebooks_have_executed_outputs():
     """Committed notebooks must ship execution results and plot PNGs, not empty cells (#2071)."""
-    paths = sorted(COMMITTED.glob("*.ipynb"))
+    paths = _legacy_family_notebook_paths()
     if not paths:
         pytest.skip("examples/notebooks has no committed .ipynb yet")
     problems = []
@@ -774,7 +783,7 @@ def test_committed_notebooks_have_executed_outputs():
 
 def test_committed_notebook_sources_match_generator(gen, tmp_path):
     """Regenerating with --no-execute must match the committed markdown/code sources (#2071 drift check)."""
-    committed = sorted(COMMITTED.glob("*.ipynb"))
+    committed = _legacy_family_notebook_paths()
     if not committed:
         pytest.skip("examples/notebooks has no committed .ipynb yet")
     out = tmp_path / "fresh"
@@ -1055,6 +1064,60 @@ def test_zone_comfort_pct_total_is_mean_not_sum():
     html = res._repr_html_()
     assert "mean of" in html
     assert "239" not in html
+
+
+def test_notebook_datafusion_denominator_failure_is_structural():
+    """DataFusion hours can agree while coverage is invalid; that is still a notebook mismatch."""
+    from open_fdd.notebook.data import classify_compare_status, datafusion_compare_note
+    from open_fdd.parity import Policy, compare
+
+    sql = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 8.0, "active_hours": 8.0}]}
+    ref = {"FC1": {"AHU-1": {"pandas": 1.0, "status": "FAULT", "active_samples": 96, "active_hours": 8.0}}}
+    short = {"FC1": [{"equipment_id": "AHU-1", "fault_hours": 1.0, "covered_hours": 0.5, "active_hours": 8.0}]}
+    dv = compare(short, ref, Policy())
+    assert not dv.ok and dv.active_hours_mismatches
+    assert not dv.row_set_mismatches and not dv.proof_mismatches
+    note = datafusion_compare_note(dv)
+    assert note and "covered_hours" in note
+    status, classified = classify_compare_status(dv, "FC1", Policy())
+    assert status == "MISMATCH" and classified and "covered_hours" in classified
+    assert compare(sql, ref, Policy()).ok
+
+
+def test_notebook_classify_does_not_match_on_row_set_failure():
+    """Dropped same-role series is MISMATCH with diagnostics; Result.ok is False."""
+    from open_fdd.notebook.data import Data, Evaluation, classify_compare_status
+    from open_fdd.notebook.rules import Result, Rule
+    from open_fdd.parity import Policy, compare, generate
+    from open_fdd.parity.policy import expected_identities_from_bindings
+
+    sat_a = {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature",
+             "fault_hours": 1.0, "covered_hours": 8.0}
+    bindings = [
+        {"equipment_id": "AHU-1", "series_id": "sat-a", "sensor_role": "discharge_air_temperature"},
+        {"equipment_id": "AHU-1", "series_id": "sat-b", "sensor_role": "discharge_air_temperature"},
+    ]
+    expected = {"SV-RANGE": expected_identities_from_bindings(bindings, "SV-RANGE")}
+    ref = {"SV-RANGE": {"AHU-1": {"pandas": 1.0, "status": "FAULT",
+                                  "pandas_sensor_fault_hours": {"discharge_air_temperature": 1.0}}}}
+    v = compare({"SV-RANGE": [sat_a]}, ref, Policy(), expected_identities=expected)
+    assert not v.ok and v.missing_rows
+    status, note = classify_compare_status(v, "SV-RANGE", Policy())
+    assert status == "MISMATCH" and note and "sat-b" in note
+    ev = Evaluation("SV-RANGE", [sat_a], ref["SV-RANGE"], note, status,
+                    row_set_mismatches=list(v.row_set_mismatches))
+    res = Result(Rule("SV-RANGE"), Data(generate(0, 1, 1, "basic")), ev, None)
+    assert res.ok is False and res.verdict == "MISMATCH" and res.ev.row_set_mismatches
+
+
+def test_datafusion_fault_hours_agree_rejects_omitted_equipment():
+    from open_fdd.notebook.datafusion import fault_hours_agree
+
+    sql = [{"equipment_id": "AHU-1", "fault_hours": 1.0},
+           {"equipment_id": "AHU-4", "fault_hours": None}]
+    df_rows = [{"equipment_id": "AHU-1", "fault_hours": 1.0}]
+    ok, note = fault_hours_agree(sql, df_rows)
+    assert ok is False and note and "AHU-4" in note
 
 
 def test_metric_summary_with_missing_equipment():
