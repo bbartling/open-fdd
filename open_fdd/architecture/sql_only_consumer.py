@@ -105,7 +105,7 @@ def _catalog_tables(con) -> list[tuple[str, str]]:
         (str(schema), str(name))
         for schema, name in con.execute(
             "SELECT table_schema, table_name FROM information_schema.tables "
-            "WHERE table_schema NOT IN ('information_schema', 'pg_catalog', 'main')"
+            "WHERE table_schema NOT IN ('information_schema', 'pg_catalog')"
         ).fetchall()
     ]
 
@@ -116,7 +116,8 @@ def assert_standalone_bundle_catalog(con, *, label: str) -> list[str]:
     for schema, name in _catalog_tables(con):
         qual = f"{schema}.{name}"
         low = qual.lower()
-        if low in OPTIONAL_CORE_TABLES or schema.lower() == "fdd":
+        schema_low = schema.lower()
+        if schema_low != "main" and (low in OPTIONAL_CORE_TABLES or schema_low == "fdd"):
             problems.append(f"{label}: optional Open-FDD catalog table {qual}")
         for pref in FORBIDDEN_PERMANENT_PREFIXES:
             if pref in low or name.lower().startswith("rdf_"):
@@ -234,17 +235,30 @@ def run_bundle_fc1_quickstart_smoke(unpacked: Path) -> list[str]:
     con.close()
     if problems:
         return problems
+    import math
+
+    def _metric(label: str, raw: Any, *, col_index: int) -> str | None:
+        if len(row) <= col_index:
+            return f"FC1 quickstart: missing {label} column (row width {len(row)})"
+        if raw is None:
+            return f"FC1 quickstart: {label} is NULL for AHU-1"
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            return f"FC1 quickstart: {label} is not numeric ({raw!r})"
+        if not math.isfinite(val):
+            return f"FC1 quickstart: {label} is not finite ({raw!r})"
+        if abs(val - 2.0) > 1e-6:
+            return f"FC1 quickstart: expected 2.0 {label}, got {raw}"
+        return None
+
     for row in rows:
-        if str(row[0]) == "AHU-1":
-            fault_hours = row[1]
-            if fault_hours is None:
-                return ["FC1 quickstart: fault_hours is NULL for AHU-1"]
-            if abs(float(fault_hours) - 2.0) > 1e-6:
-                return [f"FC1 quickstart: expected 2.0 fault_hours, got {fault_hours}"]
-            covered = row[2] if len(row) > 2 else None
-            if covered is not None and abs(float(covered) - 2.0) > 1e-6:
-                return [f"FC1 quickstart: expected 2.0 covered_hours, got {covered}"]
-            return []
+        if str(row[0]) != "AHU-1":
+            continue
+        for msg in (_metric("fault_hours", row[1], col_index=1), _metric("covered_hours", row[2], col_index=2)):
+            if msg:
+                return [msg]
+        return []
     return ["FC1 quickstart: no result row for AHU-1"]
 
 
@@ -274,6 +288,7 @@ def _load_parity_inputs(con, manifest: dict, ds) -> None:
         "sensor_history": ds.sensor_history,
         "utility_interval": ds.utility_interval,
         "utility_monthly": ds.utility_monthly,
+        "input_point": ds.input_point,
     }
     for table, spec in manifest["input_tables"].items():
         rows = rows_by_table.get(table) or []
