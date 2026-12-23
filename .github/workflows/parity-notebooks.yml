@@ -51,6 +51,7 @@ jobs:
 
       - name: Build and execute the notebooks
         run: |
-          python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3
+          # family notebooks are an execution check only; the committed library is one notebook per computation
+          python scripts/gen_parity_notebooks.py --out "$RUNNER_TEMP/family-notebooks" --jobs 3
           python scripts/gen_engineering_notebooks.py --catalog-only --out examples/notebooks
           python -m pytest -q tests/test_engineering_notebooks.py

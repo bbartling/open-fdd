@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import re
 
+from open_fdd.rdf_bindings.catalog_shapes import catalog_computations
 from open_fdd.rdf_bindings.ingest import (
     ComputationPilot,
     load_pilot_manifest,
@@ -43,7 +44,7 @@ _BOUND = """WITH bound AS (
 
 
 def _computation(computation_id: str) -> ComputationPilot:
-    for comp in load_pilot_manifest().computations:
+    for comp in [*catalog_computations(), *load_pilot_manifest().computations]:
         if comp.computation_id == computation_id:
             return comp
     raise KeyError(f"no consumer shape is registered for {computation_id!r}")

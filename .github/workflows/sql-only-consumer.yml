@@ -10,6 +10,8 @@ on:
       - "sql/fdd/**"
       - "open_fdd/rdf_bindings/**"
       - "tests/test_rdf_bindings_portable.py"
+      - "tests/test_catalog_shapes.py"
+      - "tests/rdf_catalog_stress.py"
       - "sql/analytics/**"
       - "scripts/build_rules_bundle.py"
       - "scripts/check_sql_only_consumer.py"
@@ -124,5 +126,5 @@ jobs:
         run: |
           set -o pipefail
           python -m pip install -e ".[oracle,duckdb,postgres,ontology-align]" pytz
-          python -m pytest tests/test_rdf_bindings_portable.py -q -rs | tee "$RUNNER_TEMP/rdf.log"
+          python -m pytest tests/test_rdf_bindings_portable.py tests/test_catalog_shapes.py -q -rs | tee "$RUNNER_TEMP/rdf.log"
           if grep -Eq "[0-9]+ skipped" "$RUNNER_TEMP/rdf.log"; then echo "skipped tests: failing the lane"; exit 1; fi

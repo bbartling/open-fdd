@@ -82,3 +82,13 @@ def test_parquet_round_trip_matches_dataset_adapter():
             rt.close()
     sort_key = lambda r: r.get("equipment_id")
     assert sorted(ad_out["FC1"], key=sort_key) == sorted(rt_out["FC1"], key=sort_key)
+
+
+def test_cli_run_compares_exactly_the_rules_it_ran(capsys):
+    """The strict comparator rejects missing rules, so the oracle must cover the same set (was: always all 92)."""
+    from open_fdd.runtime.datafusion.cli import main
+
+    assert main(["run", "--size", "2x1@edge", "--rules", "FC1,SV-RANGE", "--compare-pandas"]) == 0
+    assert "compared=2 matched=2" in capsys.readouterr().out
+    assert main(["run", "--size", "2x1@basic", "--compare-pandas"]) == 0
+    assert "compared=92 matched=92" in capsys.readouterr().out

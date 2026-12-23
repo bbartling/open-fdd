@@ -101,7 +101,7 @@ def slot_roles_for_contract(
     if contract:
         roles = list(contract.all_roles())
     else:
-        roles = list(flat_required) + [r for r in optional if r not in flat_required]
+        roles = list(dict.fromkeys([*flat_required, *optional]))  # the catalog may name a role twice
     return [r for r in roles if r in shape_cols or r in flat_required or (contract and r in contract.all_roles())]
 
 

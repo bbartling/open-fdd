@@ -225,6 +225,9 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
         rel = inv.analytics_notebook_relpath(name)
         pilot_rows.append(f"| {name} | Analytics | [{rel}]({rel}) | Pilot |")
 
+    walkthrough = "rdf_to_fault_detection.ipynb"
+    pilot_rows.append(f"| RDF to fault detection | Walkthrough | [{walkthrough}]({walkthrough}) | Pilot |")
+
     showcase = (
         "## Featured examples\n\n"
         "| ID | Kind | Notebook | Status |\n|---|---|---|---|\n" + "\n".join(pilot_rows) + "\n\n"
@@ -250,7 +253,7 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
     text = (
         "# Open-FDD engineering notebook library\n\n"
         "One notebook per fault rule (92) and per analytics query (22). "
-        "Legacy family notebooks (`faults_*.ipynb`) remain for parity scoreboards; engineering paths below are the per-rule catalog.\n\n"
+        "The old family files (`faults_*.ipynb`) are short pages that link here.\n\n"
         f"{showcase}"
         "## Regenerate\n\n"
         f"`python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3` "
@@ -275,6 +278,31 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
         lines = [c for c in inv.all_computations() if c.kind == "analytics" and c.rel_path.startswith(key + "/")]
         rows = "\n".join(f"- [`{c.computation_id}`]({Path(c.rel_path).name})" for c in sorted(lines, key=lambda x: x.computation_id))
         (sub / "README.md").write_text(f"# {key.split('/')[-1].replace('_', ' ').title()}\n\n{rows}\n", encoding="utf-8")
+
+
+def write_family_navigation(out: Path) -> None:
+    """The old family files stay as one-cell pages that link to the notebooks that replaced them."""
+    from open_fdd.notebook import engineering_inventory as inv
+
+    for name, folder in inv.legacy_family_notebook_paths().items():
+        links = "\n".join(
+            f"- [{c.computation_id}]({c.rel_path})"
+            for c in sorted(inv.all_computations(), key=lambda c: c.rel_path)
+            if c.rel_path.startswith(folder)
+        )
+        title = folder.strip("/").split("/")[-1].replace("_", " ").capitalize()
+        nbdoc = nbformat.v4.new_notebook(
+            cells=[
+                nbformat.v4.new_markdown_cell(
+                    f"# {title}\n\nEach computation now has its own notebook. Start with the [catalog](README.md), or open one below."
+                    f"\n\n{links}",
+                    id="navigation",
+                )
+            ],
+            metadata={"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}},
+        )
+        nbformat.validate(nbdoc)
+        nbformat.write(nbdoc, out / name)
 
 
 def select_builds(args) -> list[tuple[str, object]]:
@@ -341,6 +369,7 @@ def main() -> int:
 
     if args.catalog_only:
         write_catalog(out, built_paths=set())
+        write_family_navigation(out)
         print("catalog written")
         return 0
 
@@ -371,6 +400,7 @@ def main() -> int:
         list(pool.map(finish, builds))
 
     write_catalog(out, built_paths=built_paths)
+    write_family_navigation(out)
     print("README.md and category indexes written")
     return 0
 

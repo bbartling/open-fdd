@@ -38,6 +38,8 @@ class ComputationPilot:
     subject_grain: str = "equipment"
     sensor_roles: tuple[str, ...] = ()
     sensor_scope_local_ids: tuple[str, ...] = ()
+    equipment_tags: tuple[str, ...] = ("ahu",)  # sensor-grain only: Haystack markers of the equipment to cover
+    any_sensor_role: bool = False  # sensor-grain only: True when one bound sensor of any role is enough
 
 
 @dataclass
@@ -57,6 +59,7 @@ class IngestTables:
     topology_edges: list[dict[str, Any]] = field(default_factory=list)
     design_params: list[dict[str, Any]] = field(default_factory=list)
     validation_status: list[dict[str, Any]] = field(default_factory=list)
+    mapped_subjects: set[tuple[str, str]] = field(default_factory=set, repr=False, compare=False)
     model_hash: str = ""
     synced_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -254,9 +257,9 @@ def _append_subject_map(
     if subject_id == EQUIPMENT_SUBJECT_SENTINEL or not external_ref_id:
         return
     key = (site_id, subject_id)
-    seen = {(r["site_id"], r["subject_id"]) for r in tables.subject_map}
-    if key in seen:
+    if key in tables.mapped_subjects:
         return
+    tables.mapped_subjects.add(key)
     tables.subject_map.append(
         {
             "site_id": site_id,
@@ -294,15 +297,15 @@ def _sensor_points(model: Path | Any) -> dict[tuple[str, str], list[tuple[str, s
     return {key: sorted(points, key=lambda p: (p[0], p[1] or "")) for key, points in out.items()}
 
 
-def _ahu_equipment_iris(model: Path | Any) -> list[str]:
+def _equipment_with_tags(model: Path | Any, tags: Sequence[str]) -> list[str]:
     from rdflib import URIRef
 
-    ph = "https://project-haystack.org/def/ph/4.0.0#"
     phiot = "https://project-haystack.org/def/phIoT/4.0.0#"
     g = load_graph(model)
-    has_tag = URIRef(f"{ph}hasTag")
-    ahus = set(g.subjects(has_tag, URIRef(f"{phiot}ahu"))) & set(g.subjects(has_tag, URIRef(f"{phiot}equip")))
-    return sorted(sm.normalize_iri(str(equip)) for equip in ahus if isinstance(equip, URIRef))
+    has_tag = URIRef("https://project-haystack.org/def/ph/4.0.0#hasTag")
+    tagged = {equip for tag in tags for equip in g.subjects(has_tag, URIRef(f"{phiot}{tag}"))}
+    tagged &= set(g.subjects(has_tag, URIRef(f"{phiot}equip")))
+    return sorted(sm.normalize_iri(str(equip)) for equip in tagged if isinstance(equip, URIRef))
 
 
 def _ingest_sensor_grain_computation(
@@ -312,6 +315,7 @@ def _ingest_sensor_grain_computation(
     conn: sqlite3.Connection,
     site_id: str,
     graph: Any,
+    points_by_role: Mapping[tuple[str, str], list[tuple[str, str | None]]],
     unit_by_point: Mapping[str, frozenset[str]],
     model_hash: str,
     synced: datetime,
@@ -325,8 +329,7 @@ def _ingest_sensor_grain_computation(
     """
     conforms_by_point = sm.conforms_by_focus(conn, comp.shape_table) if comp.shape_table else {}
     scope = {sm.equip_focus_iri(lid) for lid in comp.sensor_scope_local_ids}
-    points_by_role = _sensor_points(graph)
-    for focus in _ahu_equipment_iris(graph):
+    for focus in _equipment_with_tags(graph, comp.equipment_tags):
         if scope and focus not in scope:
             continue
         equipment_focuses.add(focus)
@@ -338,6 +341,8 @@ def _ingest_sensor_grain_computation(
                     claims.setdefault(ext, set()).add((role, point_uri))
         shared = {ext for ext, owners in claims.items() if len(owners) > 1}
         missing = [role for role, points in found.items() if not any(ext for _, ext in points)]
+        if comp.any_sensor_role and len(missing) < len(found):
+            missing = []
 
         def status(subject_id: str, reason: str | None, missing_roles: Sequence[str] = ()) -> None:
             tables.validation_status.append(
@@ -489,6 +494,7 @@ def ingest_from_shifty(
     synced = datetime.now(timezone.utc)
     labels = _equipment_label_map(graph)
     unit_by_point = point_unit_map(graph)
+    points_by_role = _sensor_points(graph)
 
     tables = IngestTables(model_hash=model_hash, synced_at=synced)
     tables.topology_edges = _extract_topology(graph, site)
@@ -502,6 +508,7 @@ def ingest_from_shifty(
                 conn=conn,
                 site_id=site,
                 graph=graph,
+                points_by_role=points_by_role,
                 unit_by_point=unit_by_point,
                 model_hash=model_hash,
                 synced=synced,
@@ -632,6 +639,8 @@ def ingest_from_shifty(
                 contract_missing=contract_missing,
             )
             unlinked = sorted(no_series & set(flat_required))
+            if not unlinked and not any(role_points.values()):
+                unlinked = sorted(flat_required or slot_roles)  # every input is optional, but one has to exist
             missing_report = (
                 list(contract_missing)
                 if contract_missing is not None

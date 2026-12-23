@@ -10,7 +10,7 @@ Programmatic **IPython notebooks** live in [`examples/notebooks/`](https://githu
 
 **5.1.3 engineering library:** `scripts/gen_engineering_notebooks.py --all` builds **92** fault + **22** analytics notebooks under `fault_detection/` and `analytics/`, plus `getting_started.ipynb` and the catalog `README.md`. Reader-facing SQL and pandas are capped at **10–20 visible lines** (no expanded pack SQL in cells; full SQL via `nb.rule().sql` / `render_sql`). `tests/test_engineering_notebooks.py` checks the inventory, reader blocks, drift, forbidden links, and plot outputs.
 
-Each notebook is self-contained: `%pip install "open-fdd[notebook]"` (pin matches the PyPI package in `pyproject.toml`; from a checkout use `pip install -e ".[notebook]"` and skip `%pip`), then `from open_fdd import notebook as nb`. No checkout paths and no `sys.path` edits. One notebook covers each fault-rule family; a ninth covers the SQL analytics twins.
+Each notebook is self-contained: `%pip install "open-fdd[notebook]"` (pin matches the PyPI package in `pyproject.toml`; from a checkout use `pip install -e ".[notebook]"` and skip `%pip`), then `from open_fdd import notebook as nb`. No checkout paths and no `sys.path` edits. The files below are the old family notebooks. They are now short pages that link to the individual notebooks; the family builds still run in CI as a check.
 
 | Notebook | Covers |
 |---|---|
@@ -24,13 +24,11 @@ Each notebook is self-contained: `%pip install "open-fdd[notebook]"` (pin matche
 | `faults_weather_utility_metrics` | WX-1, OAT-METEO, UTIL-*, summary metrics |
 | `analytics_sql_vs_pandas` | the 22 SQL analytics queries |
 
-**Per rule:** contents, scoreboard, **DataFusion coverage** (`nb.datafusion_coverage()` with `open-fdd[datafusion]`; CI expects 92/92 executed and matching DuckDB on `inject`), then description, equation, **SQL** (authored templates with fragments expanded; named fragment appendix), **DataFusion** (prepared pack SQL with a dialect note when rewrites apply), **pandas** (inlined twin), parity on **`inject`**, and lane plots. **Analytics:** DuckDB, pandas, and DataFusion where the engine supports the query (`nb.analytics_datafusion_coverage()`; four queries remain documented DataFusion gaps). Git keeps executed verdicts and plots; `tests/test_notebooks.py` checks drift, outputs, and master-only links.
-
 **Per release** (after parity is green on the release branch):
 
 ```bash
 pip install -e ".[notebook,datafusion]" matplotlib==3.11.2 nbformat==5.10.4 nbconvert==7.17.0 ipykernel==7.1.0
-python scripts/gen_parity_notebooks.py --out examples/notebooks --jobs 3
+python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3
 ```
 
 Commit the updated `.ipynb` files and index README. Drift tests fail when cell sources differ from a fresh `--no-execute` run.

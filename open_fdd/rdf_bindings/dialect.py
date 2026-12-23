@@ -31,9 +31,11 @@ def insert_rows(con: Any, table: str, rows: Iterable[Mapping[str, Any]]) -> None
     if not rows:
         return
     cols = list(rows[0])
-    marks = ", ".join("?" for _ in cols)
-    for row in rows:
-        execute(con, f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({marks})", [row[c] for c in cols])
+    postgres = is_postgres(con)
+    marks = ", ".join("%s" if postgres else "?" for _ in cols)
+    (con.cursor() if postgres else con).executemany(
+        f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({marks})", [[row[c] for c in cols] for row in rows]
+    )
 
 
 @contextmanager

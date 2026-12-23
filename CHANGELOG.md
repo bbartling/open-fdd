@@ -14,6 +14,12 @@ Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) 
 - **From bindings to rule inputs.** `open_fdd.rdf_bindings.history_sql` renders the SQL that joins the bindings to your
   historian. It applies the stored unit conversion, which nothing did before: a degF point was marked eligible and reached
   the rule unconverted. Run proof comes only from a bound point and is never assumed.
+- **SHACL shapes for all 92 fault rules**, generated from the rule catalog (`open_fdd.rdf_bindings.catalog_shapes`), so there
+  is no second list of rule inputs to maintain. CI runs every rule through RDF, SHACL and the shared tables on PostgreSQL with
+  mixed units and compares every result with the same data loaded directly. Not covered yet: weather points shared by a site,
+  run proof taken from the equipment that feeds a box (both stay unassessed), and shapes for the 22 analytics.
+- **One notebook per computation.** The nine large family notebooks (13 MB) are now short pages that link to the 114
+  individual ones ([#2136](https://github.com/bbartling/open-fdd/issues/2136)). CI still builds and executes the family versions.
 - **Unit coverage.** Every SI unit in the input contract converts from the common QUDT units (airflow, power, energy, current
   and humidity were always `UNIT_MISSING_OR_INVALID` before), using the factors in `unit_factors.json`.
 - **Model defects are reported.** A required point with no historian series was `ELIGIBLE`; it is now `NOT_ASSESSED`. A
