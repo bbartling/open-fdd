@@ -6,6 +6,9 @@ weather variants: no weather, hourly weather, 15-minute weather, a stale tail be
 timestamps with different values (the larger value wins), and exact ties between a weather and a history timestamp (a tie
 counts: <=). The zone fraction SQL is compared with its pandas twin (``searchsorted``, the same as ``merge_asof`` backward)
 on the same kinds of variants.
+
+Rules that read the effective outdoor air also use the window to decide whether the weather table covers an equipment
+(``weather_age``). Those run next to the original "any weather row within the bound of any history row" test.
 """
 from __future__ import annotations
 
@@ -46,6 +49,13 @@ ASOF = {
     "wx_oa_asof": ("wx_oa_points", "ref_ts"),
     "web_intervals": ("web_dedup", "timestamp_utc"),
 }
+# The coverage test in the skip CTE (render_rule._OA_EFFECTIVE_ALL_NULL), and the pair-by-pair test it replaced.
+COVERAGE = re.compile(r"\(\s*SELECT COUNT\(\*\) FROM \(\s*SELECT equipment_id, asof_kind,.*?wx\.weather_age <= (\d+)\s*\) = 0", re.S)
+PAIRWISE = ("NOT EXISTS (SELECT 1 FROM weather w WHERE w.weather_service_air_temperature IS NOT NULL AND EXISTS ("
+            "SELECT 1 FROM history h2 WHERE h2.equipment_id = h.equipment_id AND w.timestamp_utc <= h2.timestamp_utc"
+            r" AND EXTRACT(EPOCH FROM (h2.timestamp_utc - w.timestamp_utc)) <= \1))")
+COVERAGE_RULES = ["DMP-1", "ECON-1", "ECON-2", "ECON-4", "ECON-5", "FC10", "FC11", "FC2", "FC3", "FC6", "FC9", "OA-1",
+                  "RESET-1", "VAV-3", "WX-1", "XS-MIX"]
 VALUES = [-10.0, 5.0, 18.0, 30.0, 12.0, 25.0, 2.0, 21.0]   # cycle: some in and some out of every rule's band
 VARIANTS = ["none", "hourly", "quarter_hourly", "stale_tail", "duplicates", "tie"]
 
@@ -75,13 +85,13 @@ def _variant(name, t0):
     raise ValueError(name)
 
 
-def _dataset(rule, variant):
+def _dataset(overrides, variant):
     ds = generate(0, 1, 1, "basic")
     assert ds.step_seconds * 1000 == STEP_MS
     eid = ds.equipment[0]["equipment_id"]
     rows = [dict(r) for r in ds.history if r["equipment_id"] == eid][: HOURS * 3600 // ds.step_seconds]
     for r in rows:
-        r.update(RULES[rule])
+        r.update(overrides)
         r["weather_service_air_temperature"] = None      # the sidecar is the only web source
         r["weather_service_air_dew_point_temperature"] = None
     return dataclasses.replace(ds, history=rows, weather=_variant(variant, rows[0]["ts"]), equipment=ds.equipment[:1])
@@ -103,7 +113,7 @@ def _old_shape(sql):
 def _both(rule, variant):
     pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))["rules"][rule]
     ad = DuckDBAdapter()
-    ad.load(_dataset(rule, variant))
+    ad.load(_dataset(RULES[rule], variant))
     try:
         out = {}
         for key in ("sql", "timeline_sql"):
@@ -139,10 +149,45 @@ def test_weather_changes_the_result(rule):
     assert len(seen) > 1, f"{rule}: every weather variant gives the same rows"
 
 
+@functools.lru_cache(maxsize=None)
+def _coverage(variant):
+    """{(rule, sql key): (shipped rows, pair-by-pair rows)} for an equipment with no outdoor sensor of its own."""
+    pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))["rules"]
+    ad = DuckDBAdapter()
+    ad.load(_dataset({**LOW_OA, "mixed_air_temperature": 24.0}, variant))
+    try:
+        out = {}
+        for rule in COVERAGE_RULES:
+            for key in ("sql", "timeline_sql"):
+                old, n = COVERAGE.subn(PAIRWISE, pack[rule][key])
+                assert n == 1, f"{rule} {key}: {n} coverage tests found"
+                rows = []
+                for sql in (pack[rule][key], old):
+                    rows.append(ad.run([rule], rule_sql={rule: sql})[rule])
+                    assert ad.stats["errors"] == {}, ad.stats["errors"]
+                out[rule, key] = tuple(rows)
+        return out
+    finally:
+        ad.close()
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_weather_coverage_equals_the_pairwise_test(variant):
+    for (rule, key), (got, ref) in _coverage(variant).items():
+        assert _canon(got) == _canon(ref), f"{rule} {variant} {key}"
+
+
+def test_weather_coverage_decides_the_result():
+    """Not vacuous: weather makes these rules assessable. XS-MIX compares three sensors, so it still needs its own."""
+    same = [r for r in COVERAGE_RULES if _canon(_coverage("none")[r, "sql"][0]) == _canon(_coverage("hourly")[r, "sql"][0])]
+    assert same == ["XS-MIX"]
+
+
 def test_every_window_asof_rule_is_covered():
     pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))["rules"]
     shipped = {rid for rid, r in pack.items() if "asof_kind" in r["sql"] or "asof_kind" in (r.get("timeline_sql") or "")}
-    assert shipped == set(RULES), sorted(shipped ^ set(RULES))
+    covered = set(RULES) | set(COVERAGE_RULES)
+    assert shipped == covered, sorted(shipped ^ covered)
 
 
 # ---- sql/analytics/zone_satisfied_fraction.sql against its pandas twin -------------------------------------------------
