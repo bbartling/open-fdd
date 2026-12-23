@@ -297,18 +297,27 @@ def _expand_includes(text, source_name, active=frozenset()):
         raise ValueError(err)
     return result
 
-# outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather
-# series does (history column, or a weather-table sample that as-of joins a history row of this
-# equipment within WEB_ASOF_BOUND_SECONDS). The skip CTE aliases history as h.
-_OA_EFFECTIVE_ALL_NULL = (
-    '(COUNT(outdoor_air_intake_temperature) = 0 AND COUNT(weather_service_air_temperature) = 0'
-    ' AND NOT EXISTS (SELECT 1 FROM weather w'
-    ' WHERE w.weather_service_air_temperature IS NOT NULL'
-    ' AND EXISTS (SELECT 1 FROM history h2'
-    ' WHERE h2.equipment_id = h.equipment_id'
-    ' AND w.timestamp_utc <= h2.timestamp_utc'
-    ' AND EXTRACT(EPOCH FROM (h2.timestamp_utc - w.timestamp_utc)) <= {{WEB_ASOF_BOUND_SECONDS}})))'
-)
+# outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather series does: a history column,
+# or a weather row at most WEB_ASOF_BOUND_SECONDS older than some history row of this equipment. Weather and history are
+# read once in time order, so the cost grows with their size. (Testing every pair took DuckDB two minutes on a week of
+# data.) The skip CTE aliases history as h.
+_OA_EFFECTIVE_ALL_NULL = """(COUNT(outdoor_air_intake_temperature) = 0 AND COUNT(weather_service_air_temperature) = 0 AND (
+      SELECT COUNT(*) FROM (
+        SELECT equipment_id, asof_kind,
+          epoch_seconds - MAX(weather_epoch) OVER (
+            PARTITION BY equipment_id ORDER BY epoch_seconds, asof_kind ROWS UNBOUNDED PRECEDING
+          ) AS weather_age
+        FROM (
+          SELECT equipment_id, EXTRACT(EPOCH FROM timestamp_utc) AS epoch_seconds, 1 AS asof_kind, NULL AS weather_epoch
+          FROM history
+          UNION ALL
+          SELECT e.equipment_id, EXTRACT(EPOCH FROM w.timestamp_utc), 0, EXTRACT(EPOCH FROM w.timestamp_utc)
+          FROM weather w CROSS JOIN (SELECT DISTINCT equipment_id FROM history) e
+          WHERE w.weather_service_air_temperature IS NOT NULL
+        ) stream
+      ) wx
+      WHERE wx.equipment_id = h.equipment_id AND wx.asof_kind = 1 AND wx.weather_age <= {{WEB_ASOF_BOUND_SECONDS}}
+    ) = 0)"""
 
 
 # Fan-state rules (open_fdd.rules.cookbook_catalog.FAN_STATE_RULES): status OR command is a known

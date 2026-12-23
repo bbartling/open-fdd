@@ -102,7 +102,7 @@ bytes** three ways: pandas (`open_fdd/rules`), SQL through DuckDB/Timescale adap
 `DataFusionAdapter` loads the Postgres pack unchanged. `open_fdd.parity.datafusion_helpers.register_fdd_helpers`
 registers `fdd.*` UDFs that mirror `sql/fdd/postgres/postgres_helpers.sql`. Before planning,
 `open_fdd.parity.datafusion_sql.prepare_rule_sql_for_datafusion` applies adapter-only rewrites (operator precedence,
-correlated scalar subqueries, weather `EXISTS` decorrelation via `open_fdd/data/datafusion_weather_asof_equipment.sql`).
+correlated scalar subqueries).
 Full inventory three-engine parity is required CI for 5.1.2; fix mismatches at the root. See
 `docs/rules/parity-harness.md`.
 
