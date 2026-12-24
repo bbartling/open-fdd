@@ -224,3 +224,32 @@ def test_pilot_fragments_ship_in_zip_and_match_pack(unpacked):
         assert "{{>" not in zr.load_rule_source(
             "fcu_damper_pos.sql" if rid == "FCU-DAMPER-POS" else "fc1_duct_static_low.sql"
         )
+
+
+def test_readme_example_gives_the_promised_answer(unpacked):
+    duckdb = pytest.importorskip("duckdb")
+    from bundle_readme import answered, promised, script
+
+    con = duckdb.connect(":memory:")
+    cur = con.execute(script(unpacked, "helpers/duckdb.sql"))
+    got = answered(cur.fetchall(), [c[0] for c in cur.description])
+    assert got == promised(unpacked) and len(got) == 3
+
+
+def test_a_missing_run_proof_is_explained_where_the_input_is_marked_optional(manifest):
+    """FC1 runs without ``operating_status`` but assesses nothing, so the manifest says which rules are gated."""
+    rules = {r["rule_id"]: r for r in manifest["rules"]}
+    assert {r["run_proof"] for r in rules.values()} == {"gated", "exempt"}
+    assert rules["FC1"]["run_proof"] == "gated" and rules["SCHED-247"]["run_proof"] == "exempt"
+    proof = next(i for i in rules["FC1"]["inputs"] if i["role"] == "operating_status")
+    assert proof["required"] is False and "not healthy" in manifest["run_proof"]
+
+
+def test_input_table_header_states_the_scale_of_every_percent_column(manifest, unpacked):
+    ddl = (unpacked / "schema" / "inputs.sql").read_text(encoding="utf-8")
+    comment = " ".join(line.lstrip("- ") for line in ddl.splitlines() if line.startswith("--"))
+    listed = comment.split("Percent columns are 0-100", 1)[1].split(". ", 1)[0]
+    columns = [key for key, i in manifest["inputs"].items() if i["sql_scale"] == "PERCENT"]
+    assert "supply_fan_speed_command" in columns
+    assert [c for c in columns if c not in listed] == []
+    assert "Fraction commands are 0-1" not in ddl
