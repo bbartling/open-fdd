@@ -85,7 +85,8 @@ damper and valve positions. The edge and functional-test apps already use percen
 
 - NF exposes `class` and `markers` (one comma-separated string). Split `markers` on commas and trim each marker.
 - A point binds a role by NF class, or by carrying all `markers` (or one `alt_markers` set) plus every
-  `custom_markers` entry. In both cases it carries no `forbid` marker.
+  `custom_markers` entry. In both cases it carries no `forbid` marker. When several points fit, class wins over the role's
+  own `markers`, and `markers` win over an `alt_markers` set.
 - A point carries exactly one of `sensor`, `sp` or `cmd`, and the role's class sets which one: setpoints and limits
   use `sp`, actuatable properties use `cmd`, observable properties use `sensor`.
 - Setpoints forbid `max` and `min`. A maximum forbids `min`, and a minimum forbids `max`.

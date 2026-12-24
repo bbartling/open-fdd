@@ -106,7 +106,7 @@ def test_catalog_bindings_follow_the_roles_file_and_honor_forbid():
     max_flow = point("max-flow", "air-flow-sp", ["air", "flow", "sp", "max"])
     assert role_score(max_flow, "discharge_air_volume_flow_rate_setpoint", setpoint) == 0
     plain = point("flow-sp", "air-flow-sp", ["air", "flow", "sp"])
-    assert role_score(plain, "discharge_air_volume_flow_rate_setpoint", setpoint) == 2
+    assert role_score(plain, "discharge_air_volume_flow_rate_setpoint", setpoint) == 3
     damper = catalog["damper_position"]
     cmd = point("damper-cmd", "damper-cmd", ["damper", "cmd"])
     assert role_score(cmd, "damper_position", damper) == 0

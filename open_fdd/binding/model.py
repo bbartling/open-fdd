@@ -166,17 +166,21 @@ def parent_allows(definition: Mapping, parent: set[str] | None) -> bool:
     return not any(has_kind_marker(parent, marker) for marker in (definition.get("equip_forbid") or []))
 
 
-def marker_sets_match(tags: Iterable[str], definition: Mapping) -> bool:
-    """True when ``tags`` carries every marker of the role, or every marker of one ``alt_markers`` set."""
+def marker_score(tags: Iterable[str], definition: Mapping) -> int:
+    """2 when ``tags`` carries every one of the role's own ``markers``, 1 for every marker of one ``alt_markers`` set, else 0."""
     have = set(tags)
-    sets = [definition.get("markers") or []]
-    sets.extend(definition.get("alt_markers") or [])
-    return any(bool(need) and all(marker in have for marker in need) for need in sets)
+
+    def carries(need: Iterable[str] | None) -> bool:
+        return bool(need) and all(marker in have for marker in need)
+
+    if carries(definition.get("markers")):
+        return 2
+    return 1 if any(carries(need) for need in definition.get("alt_markers") or []) else 0
 
 
 def score_point(*, tags: Iterable[str], cls: str, weather: bool, role: str, definition: Mapping,
                 parent: set[str] | None = None) -> int:
-    """How well a point fills ``role``: 2 NF class, 1 marker set, 0 not at all.
+    """How well a point fills ``role``: 3 NF class, 2 the role's own markers, 1 an ``alt_markers`` set, 0 not at all.
 
     ``parent`` is the expanded parent-equipment marker set. Omit it only for a lookup that is not one equip.
     """
@@ -188,18 +192,18 @@ def score_point(*, tags: Iterable[str], cls: str, weather: bool, role: str, defi
     if any(marker in have for marker in (definition.get("forbid") or [])):
         return 0
     if cls and cls in (definition.get("classes") or []):
-        return 2
-    return 1 if marker_sets_match(have, definition) else 0
+        return 3
+    return marker_score(have, definition)
 
 
 def role_score(p: Point, role: str, definition: Mapping, parent: set[str] | None = None) -> int:
-    """How well ``p`` fills ``role`` (0 = not at all): class match 2, all markers 1."""
+    """How well ``p`` fills ``role`` (0 = not at all): class 3, own markers 2, ``alt_markers`` 1."""
     return score_point(tags=p.tags, cls=p.cls, weather=p.has("weather"), role=role, definition=definition, parent=parent)
 
 
 def bind_roles(roles: Iterable[str], pool: list[Point], catalog: Mapping | None = None,
                equip: Mapping[str, Any] | None = None) -> dict[str, list[Point]]:
-    """Points of ``pool`` that fill each role, best first (class before markers, then by name).
+    """Points of ``pool`` that fill each role, best first (class, own markers, ``alt_markers``, then by name).
 
     ``equip`` is the parent equipment. Its markers gate ``equip_markers`` / ``equip_forbid``.
     """

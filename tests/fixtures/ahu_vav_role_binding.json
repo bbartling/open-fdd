@@ -1,5 +1,5 @@
 {
-  "_doc": "Shared AHU/VAV model for open_fdd.binding.bind_roles. Parent markers and point tags decide the role. Names never do. expect lists point ids, best match first (class before markers, then name). A parent marked vav counts as airTerminalUnit. A discharge-air temperature and a heating or reheat valve command each bind one role.",
+  "_doc": "Shared AHU/VAV model for open_fdd.binding.bind_roles. Parent markers and point tags decide the role. Names never do. expect lists point ids, best match first (class, then the role's own markers, then alt_markers, then name). A parent marked vav counts as airTerminalUnit. A discharge-air temperature and a heating or reheat valve command each bind one role.",
   "site": "site-1",
   "roles": [
     "discharge_air_temperature",
@@ -36,6 +36,20 @@
         "terminal_unit_discharge_air_temperature": ["vav-dat"],
         "heating_valve_position_command": [],
         "terminal_unit_heating_valve_position_command": ["vav-heat-cmd", "vav-reheat-cmd"]
+      }
+    },
+    {
+      "id": "vav-2",
+      "markers": "equip,vav",
+      "points": [
+        {"id": "vav2-a-heat-valve-cmd", "cls": "", "markers": ["point", "heat", "valve", "cmd"]},
+        {"id": "vav2-reheat-cmd", "cls": "", "markers": ["point", "reheat", "cmd"]}
+      ],
+      "expect": {
+        "discharge_air_temperature": [],
+        "terminal_unit_discharge_air_temperature": [],
+        "heating_valve_position_command": [],
+        "terminal_unit_heating_valve_position_command": ["vav2-reheat-cmd", "vav2-a-heat-valve-cmd"]
       }
     },
     {
