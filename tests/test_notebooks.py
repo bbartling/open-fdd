@@ -727,12 +727,35 @@ def test_the_library_leaves_the_callers_matplotlib_alone(monkeypatch):
 
 
 def test_a_missing_dependency_names_the_extra(monkeypatch):
-    """Without DuckDB (or numpy, pandas, matplotlib) the import says how to install the extra."""
+    """Without DuckDB (or numpy, pandas) the import says how to install the extra."""
     for name in [m for m in sys.modules if m == "open_fdd.notebook" or m.startswith("open_fdd.notebook.")]:
         monkeypatch.delitem(sys.modules, name)
     monkeypatch.setitem(sys.modules, "duckdb", None)       # an import of it raises ImportError
     with pytest.raises(ImportError, match=r'pip install "open-fdd\[notebook\]"'):
         importlib.import_module("open_fdd.notebook")
+
+
+def test_the_notebook_api_runs_without_the_plotting_packages():
+    """``open-fdd[oracle,duckdb]`` compares a rule; matplotlib is asked for only when something is drawn."""
+    code = """
+import sys
+
+for name in ("matplotlib", "IPython", "jinja2", "datafusion"):
+    sys.modules[name] = None                 # an import of it raises ImportError
+from open_fdd import notebook as nb
+
+result = nb.rule("FC1").compare(nb.dataset(4, 2, "inject"))
+assert result.verdict == "MATCH", result.verdict
+for draw in (result.plot, nb.apply_style):
+    try:
+        draw()
+    except ImportError as exc:
+        assert 'pip install "open-fdd[notebook]"' in str(exc), exc
+    else:
+        raise AssertionError("drew without matplotlib")
+"""
+    run = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
 
 
 COMMITTED = ROOT / "examples" / "notebooks"

@@ -16,15 +16,15 @@
     q = nb.analytics("zone_satisfied_fraction")  # the same for the SQL analytics: q.sql, q.pandas, q.compare(data).plot()
 
 Everything loads from package data (``open_fdd/data``); no checkout is needed. The generated notebooks
-(``scripts/gen_parity_notebooks.py``) use only this API. Needs the ``notebook`` extra (pandas, DuckDB, matplotlib, IPython).
+(``scripts/gen_parity_notebooks.py``) use only this API. Needs the ``notebook`` extra (pandas, DuckDB, matplotlib, IPython);
+matplotlib is loaded only by the ``plot()`` methods, so ``open-fdd[oracle,duckdb]`` is enough to run and compare rules.
 """
 try:
     import duckdb  # noqa: F401
-    import matplotlib  # noqa: F401
     import numpy  # noqa: F401
     import pandas  # noqa: F401
 except ImportError as exc:     # the notebook extra is optional: say how to get it
-    raise ImportError(f"open_fdd.notebook needs numpy, pandas, DuckDB and matplotlib ({exc}). "
+    raise ImportError(f"open_fdd.notebook needs numpy, pandas and DuckDB ({exc}). "
                       'Install them with: pip install "open-fdd[notebook]"') from exc
 
 from open_fdd.notebook.analytics import (Analytic, AnalyticResult, analytics, analytics_frame, analytics_names, analytics_scoreboard,

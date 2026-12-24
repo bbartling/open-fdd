@@ -27,7 +27,7 @@ The bare install is ECM and ROI calculators (stdlib). Combine extras in one comm
 | `open-fdd[anomaly]` | z-score, MAD, STL, and Isolation Forest screening |
 | `open-fdd[ml]` | ML detectors and the LBNL AHU benchmark |
 | `open-fdd[ml-copod]` | COPOD detector (pyod) |
-| `open-fdd[notebook]` | parity notebook API and plots |
+| `open-fdd[notebook]` | parity notebook API and plots (`open-fdd[oracle,duckdb]` is enough to run and compare rules without plots) |
 | `open-fdd[postgres]` | standalone PostgreSQL parity driver |
 | `open-fdd[ecm-web]` | optional FastAPI ECM demo UI |
 | `open-fdd[ontology]` | ontology coverage audit and model doctor |

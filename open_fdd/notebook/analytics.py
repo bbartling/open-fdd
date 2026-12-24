@@ -412,7 +412,7 @@ class AnalyticResult:
         if self.sql.empty and self.pandas.empty:
             print("No rows on this dataset.")
             return
-        import matplotlib as mpl
+        mpl = st_.matplotlib()
         import matplotlib.pyplot as plt
 
         with mpl.rc_context(st_.STYLE):

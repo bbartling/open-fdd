@@ -1,7 +1,6 @@
 """Shared look and number formatting for the parity notebooks: one matplotlib style, duration and time formats, verdict colours."""
 from __future__ import annotations
 
-import matplotlib as mpl
 import pandas as pd
 
 PANDAS = "#3b6ea8"    # pandas lane and bars
@@ -33,13 +32,23 @@ STYLE = {
     "legend.frameon": False, "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.6,
     "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
     "text.color": INK, "xtick.color": INK, "ytick.color": INK, "lines.linewidth": 1.1,
-    "axes.prop_cycle": mpl.cycler(color=PALETTE), "figure.constrained_layout.use": True,
+    "axes.prop_cycle": f"cycler('color', {PALETTE!r})", "figure.constrained_layout.use": True,
 }
+
+
+def matplotlib():
+    """The matplotlib module, loaded only when something is drawn; says how to install it when it is missing."""
+    try:
+        import matplotlib as mpl
+    except ImportError as exc:
+        raise ImportError(f"open_fdd.notebook needs matplotlib to draw ({exc}). "
+                          'Install it with: pip install "open-fdd[notebook]"') from exc
+    return mpl
 
 
 def apply_style():
     """Opt in: set the notebook style as the global matplotlib style (the plot() methods do not need it)."""
-    mpl.rcParams.update(STYLE)
+    matplotlib().rcParams.update(STYLE)
 
 
 def fmt_duration(hours) -> str:
