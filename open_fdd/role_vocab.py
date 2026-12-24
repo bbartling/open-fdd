@@ -34,7 +34,10 @@ PERCENT_PARAMETER_KEYS = frozenset({
 })
 # These stay in percent inside the pandas rule (the ratio is scaled there). reset_slope is divided
 # back to a per-degree slope at the rule input, so it is not in this set.
-RAW_PERCENT_KEYS = frozenset({"null_fraction", "always_on_pct", "min_oa_frac", "eps_airflow", "oa_min_margin_pct", "min_oa_damper_pct"})
+RAW_PERCENT_KEYS = frozenset({
+    "null_fraction", "always_on_pct", "min_oa_frac", "eps_airflow", "oa_min_margin_pct", "min_oa_damper_pct",
+    "oa_min_pct", "oa_dmp_min", "coil_open_min", "clip_share", "actuator_move", "minimum_coverage_pct",
+})
 RETIRED_BOOLEAN_GATES = frozenset({"fan_on_min", "pump_hi", "tower_fan_hi", "load_sat_hi"})
 CORE_VERSION = 5
 

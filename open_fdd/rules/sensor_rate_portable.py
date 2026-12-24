@@ -38,12 +38,9 @@ def _operating_status_energized_at(
 def _rate_threshold_for_role(role: str, p: dict) -> float:
     if p.get("rate_per_h") not in (None, ""):
         return float(p["rate_per_h"])
-    from open_fdd.rules.sensor_sweep_catalog import starter_profile
+    from open_fdd.rules.sv_rate_sql_screening import _threshold_for_role
 
-    prof = starter_profile(role, rate_per_h=p.get("rate_per_h"))
-    if prof.get("assessed") and prof.get("rate_per_h") is not None:
-        return float(prof["rate_per_h"])
-    return 3.333333
+    return _threshold_for_role(role, p)
 
 
 def _series_from_sensor_history(rows: list[dict]) -> pd.Series:
@@ -213,8 +210,10 @@ def sv_rate_portable_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series
     """Cookbook compute on ``sensor_history`` (same samples/cadence as SQL)."""
     from open_fdd.rules.cookbook_catalog import _false, metrics_out
 
-    max_gap = float(p.get("max_gap_hours", p.get("MAX_GAP_HOURS", 1.0)))
-    confirm_s = float(p.get("confirm_min", 10.0)) * 60.0
+    from open_fdd.rules.sv_rate_sql_screening import _timing
+
+    max_gap_s, confirm_s = _timing(p)      # the gap is fixed in the SQL (max_gap_hours was retired)
+    max_gap = max_gap_s / 3600.0
     sh_rows = d.attrs.get("sensor_history") or []
     if not sh_rows:
         return _false(d.index)
@@ -234,7 +233,7 @@ def sv_rate_portable_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series
             continue
         gate = _operating_status_energized_at(ser.index, d, p, max_gap_hours=max_gap)
         rate_thr = _rate_threshold_for_role(role, p)
-        fh, _ = _sql_fault_hours(
+        fh, covered = _sql_fault_hours(
             ser,
             gate=gate,
             rate_per_h=rate_thr,
@@ -242,6 +241,8 @@ def sv_rate_portable_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series
             confirm_seconds=confirm_s,
             equipment_observed_end_epoch=equip_end,
         )
+        if covered <= 0.0:
+            continue                    # no two samples within the gap: not assessed (the SQL fault_hours NULL)
         per_role_max[role] = max(per_role_max[role], fh)
         evidence.append({
             "role": role,
