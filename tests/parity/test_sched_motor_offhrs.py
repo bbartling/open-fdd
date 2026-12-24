@@ -116,7 +116,7 @@ def _pandas(case):
     df = df.astype(float)
     df.attrs["equipment_id"] = case["equipment_id"]
     df.attrs["equipment_type"] = "ahu"
-    return run_rule("SCHED-MOTOR-OFFHRS", df, params={"zone_sat_fraction": case["sat"] * 100.0, "confirm_min": 30.0})
+    return run_rule("SCHED-MOTOR-OFFHRS", df, params={"zone_sat_fraction": case["sat"], "confirm_min": 30.0})
 
 
 def _fault_seconds(res, case):
