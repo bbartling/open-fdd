@@ -1,4 +1,4 @@
-"""Readers for the NF app's offline exports: the Export-tab CSV and the Model & RDF Turtle.
+"""Reader for the NF app's offline export: the Export-tab CSV.
 
 CSV (``nf-app/static/export.js``): UTF-8 with a BOM (so Excel reads degree signs), CRLF line ends,
 header ``timestamp`` (local wall clock, no zone), ``timestamp_utc`` (ISO, Z), then one column per
@@ -6,8 +6,6 @@ point named ``"<equip> <point dis> [<unit>]"`` (equip and unit parts dropped whe
 name gets `` (2)``, `` (3)``...). Cells are numbers; a text cell Excel could read as a formula
 starts with ``'``. The unit in brackets is whatever the Export tab was set to (stored or display
 system), so values are converted to SI from that unit.
-
-Turtle: ``modelToTurtle`` in ``nf-app/static/model.js``. Needs the optional ``rdflib`` extra.
 """
 
 from __future__ import annotations
@@ -18,9 +16,8 @@ import re
 from pathlib import Path
 from typing import Any, Mapping
 
-from open_fdd.binding.turtle import BindingError, read_turtle as _read_turtle
 from open_fdd.nf.client import NFError
-from open_fdd.nf.model import (FRACTION_UNIT, Model, Point, column_for, load_catalog, role_scales, si_plan_for)
+from open_fdd.nf.model import Point, column_for, load_catalog, si_plan_for
 
 BOM = "﻿"
 _UNIT = re.compile(r"\s*\[([^\]]*)\]\s*$")
@@ -82,8 +79,8 @@ def csv_frames(
     A CSV has no model, so a column is matched to a role by its point name: the text after the
     equipment name equals (or ends with) a catalog role name or key (``discharge-air-temp``,
     ``air_handling_unit_discharge_air_temperature`` ...), or you pass ``column_roles={"AHU-1 SAT [°F]": "air_handling_unit_discharge_air_temperature"}`` (SQL role keys or
-    pandas column names). The equipment is the label's prefix before that name. A unitless column
-    whose values all lie in 0-1 is kept as a fraction/boolean role (it is the same in both).
+    pandas column names). The equipment is the label's prefix before that name. A 0/1 status or
+    start/stop column needs no unit; a valve, damper or speed column does (``%`` or ``ratio``).
     Everything else is dropped; the frame's ``attrs["skipped"]`` says why.
     """
     import pandas as pd
@@ -131,8 +128,6 @@ def csv_frames(
         kind = "Number"
         if unit.lower() in ("bool", "boolean"):  # what `open-fdd-nf pull` writes for 0/1 roles
             kind, unit = "Bool", ""
-        elif not unit and series.dropna().between(0, 1).all() and series.notna().any():
-            kind = "Bool"  # unitless 0-1: valid as a fraction or a 0/1 status either way
         plan = si_plan_for(role, Point("", name, name, [], unit, kind, equip, "", "", "", "", None))
         if plan.convert is None:
             skipped[label] = f"role {role} {plan.reason}"
@@ -155,12 +150,3 @@ def csv_frames(
                         "window_sec": int(step) if step == step and step > 0 else 300})
         out[(site, equip)] = f
     return out
-
-
-# ---------------------------------------------------------------------------- Turtle
-def read_turtle(source: str | Path) -> Model:
-    """A ``Model`` from the app's Turtle export (needs ``rdflib``); see :func:`open_fdd.binding.turtle.read_turtle`."""
-    try:
-        return _read_turtle(source)
-    except BindingError as exc:
-        raise NFError(str(exc)) from exc

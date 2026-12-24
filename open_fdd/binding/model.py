@@ -312,8 +312,8 @@ def si_plan_for(role: str, p: Point, catalog: Mapping | None = None) -> RolePlan
     scale = role_scales().get(role) or (load_catalog()["roles"].get(role) or {}).get("scale")
     is_bool = bool(re.match(r"^bool", p.kind or "", re.I))
     skip = lambda why: RolePlan(None, unit, why)  # noqa: E731
+    pct = bool(probe) and probe.quantity == "percent" and not re.search("rh", unit, re.I)
     if scale in ("fraction", "boolean"):
-        pct = bool(probe) and probe.quantity == "percent" and not re.search("rh", unit, re.I)
         if scale == "fraction":
             if is_bool or FRACTION_UNIT.match(unit):
                 return RolePlan(lambda s: s, "fraction")
@@ -337,16 +337,13 @@ def si_plan_for(role: str, p: Point, catalog: Mapping | None = None) -> RolePlan
 
         return RolePlan(to_bool, "bool", scaled=div)
     if scale == "PERCENT":
-        import pandas as pd
-
-        def as_percent(s):
-            x = pd.to_numeric(s, errors="coerce")
-            finite = x.dropna()
-            if not finite.empty and float(finite.abs().max()) <= 1.5:
-                return x * 100.0
-            return x
-
-        return RolePlan(as_percent, "PERCENT")
+        # The declared unit and kind decide, never the size of the values: a valve at 1 % is not a valve at 100 %.
+        if is_bool or FRACTION_UNIT.match(unit):
+            return RolePlan(lambda s: s * 100.0, "PERCENT", scaled=True)
+        if pct:
+            return RolePlan(lambda s: s, "PERCENT")
+        return skip(f'is a percent 0-100 but unit "{unit}" is not a percent or fraction' if unit
+                    else "is a percent 0-100 but its point has no unit (0-100 or 0-1 cannot be told apart)")
     if scale == "text":
         return skip("is a text role; numeric history cannot feed it")
     want = role_quantity(role, catalog)
