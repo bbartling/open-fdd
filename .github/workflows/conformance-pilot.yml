@@ -1,0 +1,45 @@
+# Engine-neutral pilot conformance bundle (#2119): DuckDB + DataFusion vs engineering_oracle_v1.
+name: conformance pilot
+
+on:
+  pull_request:
+    branches: [master, "release/*"]
+    paths:
+      - "open_fdd/conformance/**"
+      - "open_fdd/data/conformance_bundle/**"
+      - "scripts/conformance/**"
+      - "tests/conformance/**"
+      - ".github/workflows/conformance-pilot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    name: pilot bundle validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install oracle, DuckDB, DataFusion
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[oracle,duckdb,datafusion,test]"
+
+      - name: Bundle export --check
+        run: python3 scripts/conformance/export_pilot_bundle.py --check
+
+      - name: pytest pilot conformance
+        run: python -m pytest tests/conformance -q
+
+      - name: CLI validate
+        run: open-fdd-conformance validate --engines duckdb,datafusion --require duckdb,datafusion

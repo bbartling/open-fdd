@@ -6,9 +6,6 @@ silently become the answer.
 """
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
 import textwrap
 from pathlib import Path
 
@@ -86,19 +83,3 @@ def test_six_edge_cases_and_three_disagreements():
     assert ox["group_concat"] == [{"g": "c|a|b"}]
     assert rd["group_concat"] == [{"g": "b|a|c"}]
     assert ox["group_concat"] != rd["group_concat"]
-
-
-def test_full_hook_and_local_path_return_the_same_rows(tmp_path: Path):
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node is not available")
-    script = ROOT / "tests" / "fixtures" / "sparql" / "hook_rows.mjs"
-    spec = tmp_path / "edge_cases.json"
-    spec.write_text(json.dumps({"turtle": TTL, "queries": QUERIES}), encoding="utf-8")
-    run = subprocess.run([node, str(script), str(spec)], cwd=ROOT, capture_output=True, text=True, timeout=60)
-    assert run.returncode == 0, run.stderr
-    hook = json.loads(run.stdout)
-    local = _oxigraph()
-    assert hook.keys() == local.keys()
-    for name in QUERIES:
-        assert hook[name] == local[name], name

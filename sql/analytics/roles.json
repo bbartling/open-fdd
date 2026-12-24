@@ -47,7 +47,7 @@
     "mech_cooling_oat_bins": {
       "roles": ["chiller_operating_status", "compressor_operating_status", "chiller_command", "chiller_electric_current", "chiller_electric_power", "weather_service_air_temperature", "outdoor_air_intake_temperature"],
       "non_contract": ["compressor-cmd", "dx-cool-cmd", "compressor-stage-1", "compressor-stage-2", "cool-stage", "dx-stage", "dx-cooling", "unit-cooling-status", "heat-pump-cooling-status", "compressor-power", "compressor-current", "vrf-outdoor-compressor-status", "bas-outside-air-temp"],
-      "notes": "The proof ladder of sql_mech_cooling._ladder per equipment type (chiller plant, AHU, RTU, heat pump, VRF) plus the outdoor-air point (OAT_ROLES, web before BAS). chiller_command is read by the NF hook only (COOLING_ROLES in nf-app/hooks/analytics.js); the Python ladder has no command contract role."
+      "notes": "The proof ladder of sql_mech_cooling._ladder per equipment type (chiller plant, AHU, RTU, heat pump, VRF) plus the outdoor-air point (OAT_ROLES, web before BAS). chiller_command is read by the NF hook only; the Python ladder has no command contract role."
     },
     "meter_daily": {
       "roles": ["electric_energy", "electric_power", "chiller_electric_power"],

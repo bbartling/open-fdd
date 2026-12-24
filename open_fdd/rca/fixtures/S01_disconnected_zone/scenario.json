@@ -1,0 +1,31 @@
+{
+  "scenario_id": "S01",
+  "site_id": "site-synthetic-campus-a",
+  "topology_ttl": "topology.ttl",
+  "description": "Disconnected zone must not inherit unrelated upstream root-cause chains.",
+  "faults": [
+    {
+      "equipment_id": "ahu-1",
+      "rule_id": "SAT-HIGH",
+      "start": "2026-11-24T10:00:00Z",
+      "end": "2026-11-24T12:00:00Z",
+      "p_real": 0.95
+    },
+    {
+      "equipment_id": "zone-served",
+      "rule_id": "ZNT-HIGH",
+      "start": "2026-11-24T10:15:00Z",
+      "end": "2026-11-24T12:00:00Z"
+    },
+    {
+      "equipment_id": "zone-unlinked",
+      "rule_id": "ZNT-HIGH",
+      "start": "2026-11-24T10:15:00Z",
+      "end": "2026-11-24T12:00:00Z"
+    }
+  ],
+  "oracle": {
+    "unknown_upstream_equipment": ["zone-unlinked"],
+    "must_not_link_unlinked_to_ahu": true
+  }
+}

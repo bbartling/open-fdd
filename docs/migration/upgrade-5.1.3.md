@@ -1,5 +1,8 @@
 # Upgrading to 5.1.3
 
+> Historical record of 5.1.3, the last release that carried the Normal Framework app. The `nf-app/` paths below exist only at tag
+> `v5.1.3`; the app now lives in [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd).
+
 Host and integrator notes for **5.1.2 → 5.1.3** on `release/5.1.3`. This file is in-repo only (the GitHub Pages
 build excludes `docs/migration/`). The published [Integration contract](../integration-contract.md) and ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119) forward-port these topics into milestone 5.2.0
@@ -138,8 +141,8 @@ divergent fork in this repo long-term.
 
 NF plugin footprint shrink and `nf-app/` removal stay on [#2073](https://github.com/bbartling/open-fdd/issues/2073)
 (milestone **5.2.0**, stages S1–S8). This release keeps the full `nf-app/` tree in core; see
-[plans/nf-core-footprint.md](../../plans/nf-core-footprint.md) and
-[obsolete-deps-inventory-5.1.3.md](obsolete-deps-inventory-5.1.3.md) (read-only; remaining work tracked under #2073).
+[plans/nf-core-footprint.md](https://github.com/bbartling/open-fdd/blob/v5.1.3/plans/nf-core-footprint.md) and
+[https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/obsolete-deps-inventory-5.1.3.md](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/obsolete-deps-inventory-5.1.3.md) (read-only; remaining work tracked under #2073).
 
 ## PyPI `open-fdd`
 

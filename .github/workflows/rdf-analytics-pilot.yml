@@ -1,0 +1,41 @@
+# RDF-driven engineering analytics pilots (#2117): contract + authored SQL line inventory.
+name: RDF analytics pilot
+
+on:
+  pull_request:
+    paths:
+      - "open_fdd/rdf_analytics/**"
+      - "open_fdd/rdf_bindings/**"
+      - "sql/rdf_analytics/**"
+      - "tests/rdf_analytics/**"
+      - "scripts/check_rdf_analytics_pilot_sql.py"
+      - ".github/workflows/rdf-analytics-pilot.yml"
+  push:
+    branches:
+      - "release/*"
+    paths:
+      - "open_fdd/rdf_analytics/**"
+      - "open_fdd/rdf_bindings/**"
+      - "sql/rdf_analytics/**"
+      - "tests/rdf_analytics/**"
+      - "scripts/check_rdf_analytics_pilot_sql.py"
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[oracle,duckdb]" pytest
+      - run: python3 scripts/check_rdf_analytics_pilot_sql.py --inventory
+      - run: python -m pytest tests/rdf_analytics -q

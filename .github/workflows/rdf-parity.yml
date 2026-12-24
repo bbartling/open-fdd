@@ -1,6 +1,5 @@
-# rdflib vs the Node SPARQL hook on fixed fixtures, plus the vendored OntoEnv closure.
-# The hook does not run SHACL. Shifty on a small fixture is the reference verdict.
-# Called from parity-stress.yml and on pull requests into master.
+# rdflib and Oxigraph give the same answers on fixed fixtures, the vendored closure resolves offline, and Shifty is the SHACL
+# verdict. Called from parity-stress.yml and on pull requests into master.
 
 name: RDF parity
 
@@ -26,7 +25,7 @@ concurrency:
 
 jobs:
   rdf:
-    name: rdflib == Node SPARQL hook
+    name: rdflib == Oxigraph
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,13 +35,6 @@ jobs:
           ref: ${{ inputs.ref != '' && inputs.ref || github.ref }}
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
-      - name: Install the app dependencies (oxigraph, in the Node process)
-        run: cd nf-app && npm ci
-
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -50,9 +42,9 @@ jobs:
       - name: Pin rdflib, OntoEnv and Shifty
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest "rdflib==7.6.0" "ontoenv==0.6.4" "pyshifty==0.7.0"
+          python -m pip install pytest "rdflib==7.6.0" "pyoxigraph==0.5.13" "ontoenv==0.6.4" "pyshifty==0.7.0"
 
-      - name: Fixture queries, closure and shipped role bytes (fail on skip)
+      - name: Fixture queries, closure and SHACL (fail on skip)
         env:
           OPENFDD_RDF_CLOSURE: "1"
         run: |

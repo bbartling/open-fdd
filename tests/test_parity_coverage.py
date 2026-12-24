@@ -46,10 +46,8 @@ def test_missing_test_file_and_lane_drift_fail():
     assert any("not in the postgres pytest line" in e for e in errs)
 
 
-def test_node_leg_and_known_difference_drift_fail():
+def test_known_difference_drift_fails():
     def bad(m):
-        m["analytics"]["zone_comfort"]["node_leg"] = "nonsense"
         m["rules"]["FC1"]["known_difference"] = "FC1"
     errs = _errors(bad)
-    assert any("not a sql_grid kind" in e for e in errs)
     assert any("FC1 is not in" in e for e in errs)

@@ -1,6 +1,6 @@
 """#1670: SCHED-247 on DuckDB and the pandas reference over tests/fixtures/sched247_cases.json.
 
-PGlite and SQLite run the same scenarios in nf-app/tests/sched247-proof.test.mjs. Here the DuckDB rendering of the
+The DuckDB rendering of the
 Postgres pack and the pandas rule must agree on assessment status, every duration, fault hours and the
 per-timestamp confirmed mask, and both must match the expected values in the fixture.
 """

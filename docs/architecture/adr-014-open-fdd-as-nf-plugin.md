@@ -4,7 +4,8 @@ parent: Architecture
 nav_order: 1
 ---
 
-> Historical record. `archive/central-v4/` was later removed entirely; the 4.x line is tag `v4.0.11-central`.
+> Historical record. Superseded in 5.2.0: core is vendor neutral and the plugin is its own repository,
+> [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd). The `nf-app/` paths below are not in this repository. `archive/central-v4/` was later removed entirely; the 4.x line is tag `v4.0.11-central`.
 
 # ADR-014 — Open-FDD as a Normal Framework plugin
 
@@ -71,6 +72,6 @@ Open-FDD ships as **one NF application** (`open-fdd`) instead of a separate stac
 - Rust product code shrinks to what has no NF equivalent (none planned for slice 1).
 - CI moves from Rust gates to: rule-pack SQL tests, node tests for the app, RDF validation, a
   manifest/deploy dry run, and live bench smoke.
-- Open questions tracked in [the migration plan](../migration/nf-plugin/PLAN.html):
+- Open questions tracked in [the migration plan](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/nf-plugin/PLAN.md):
   embedded Postgres memory on the Pi, hook runtime limits (npm deps, run time), NF Timescale
   schema details, and portal auth for app API calls.

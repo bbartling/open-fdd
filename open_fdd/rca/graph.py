@@ -288,8 +288,13 @@ class TopologyGraph:
     def _filter_iris_by_site(self, iris: list[str], site_id: str | None) -> list[str]:
         if not site_id:
             return list(iris)
-        wanted = site_id.lower()
-        return [iri for iri in iris if wanted in self._site_tokens(self.nodes[iri])]
+        from open_fdd.rca.topology_sql import node_belongs_to_site
+
+        return [
+            iri
+            for iri in iris
+            if iri in self.nodes and node_belongs_to_site(self.nodes[iri], site_id, graph=self)
+        ]
 
     def iris_matching_alias(
         self,
@@ -886,21 +891,3 @@ def load_graph(source: Path | str | Any) -> TopologyGraph:
         g.parse(data=source, format="turtle")
         return TopologyGraph.from_rdflib(g)
     raise TypeError(f"Unsupported RDF graph source: {type(source).__name__}")
-
-
-def load_graph_from_nf(
-    *,
-    url: str | None = None,
-    env_file: str | None = None,
-    via: str | None = None,
-    app: str = "open-fdd",
-) -> TopologyGraph:
-    """Optional read-only loader reading the Turtle model from a Normal Framework ``rdf`` hook."""
-    import rdflib
-
-    from open_fdd.ontology_audit.nf_adapter import fetch_turtle
-
-    turtle, _ = fetch_turtle(url=url, env_file=env_file, via=via, app=app)
-    g = rdflib.Graph()
-    g.parse(data=turtle, format="turtle")
-    return TopologyGraph.from_rdflib(g)

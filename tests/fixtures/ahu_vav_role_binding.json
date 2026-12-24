@@ -1,5 +1,5 @@
 {
-  "_doc": "Shared AHU/VAV model for nf-app/static/fdd.js bindRoles and open_fdd.binding.bind_roles. Parent markers and point tags decide the role. Names never do. expect lists point ids, best match first (class before markers, then name). A parent marked vav counts as airTerminalUnit. A discharge-air temperature and a heating or reheat valve command each bind one role.",
+  "_doc": "Shared AHU/VAV model for open_fdd.binding.bind_roles. Parent markers and point tags decide the role. Names never do. expect lists point ids, best match first (class before markers, then name). A parent marked vav counts as airTerminalUnit. A discharge-air temperature and a heating or reheat valve command each bind one role.",
   "site": "site-1",
   "roles": [
     "discharge_air_temperature",

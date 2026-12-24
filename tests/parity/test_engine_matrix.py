@@ -1,4 +1,4 @@
-"""5-engine SI parity matrix: DuckDB, standalone PostgreSQL, Python sqlite3 UDF smoke, helper equivalence, and negative parity gates."""
+"""SI parity matrix: DuckDB, Parquet and standalone PostgreSQL against pandas, helper equivalence, and negative parity gates."""
 from __future__ import annotations
 
 import copy
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from adapters import DuckDBAdapter, NodeEngineAdapter, PostgresAdapter, postgres_configured
+from adapters import DuckDBAdapter, PostgresAdapter, postgres_configured
 from open_fdd.parity import Policy, compare, expected_identities_from_dataset, generate, reference
 from stress import BASELINE, engines_disagree
 
@@ -31,8 +31,8 @@ def ds_edge_4x3():
 
 
 @pytest.fixture(scope="module")
-def pglite_basic_4x3(ds_basic_4x3):
-    ad = NodeEngineAdapter("duckdb")
+def duckdb_basic_4x3(ds_basic_4x3):
+    ad = DuckDBAdapter()
     ad.load(ds_basic_4x3)
     try:
         return ad.run()
@@ -41,8 +41,8 @@ def pglite_basic_4x3(ds_basic_4x3):
 
 
 @pytest.fixture(scope="module")
-def pglite_edge_4x3(ds_edge_4x3):
-    ad = NodeEngineAdapter("duckdb")
+def duckdb_edge_4x3(ds_edge_4x3):
+    ad = DuckDBAdapter()
     ad.load(ds_edge_4x3)
     try:
         return ad.run()
@@ -50,44 +50,24 @@ def pglite_edge_4x3(ds_edge_4x3):
         ad.close()
 
 
-def test_duckdb_4x3_basic_parity_matches_pglite_and_pandas(ds_basic_4x3, pglite_basic_4x3):
-    pytest.importorskip("duckdb")
-    duck = DuckDBAdapter()
-    duck.load(ds_basic_4x3)
-    try:
-        duck_rows = duck.run()
-    finally:
-        duck.close()
-    assert duck.stats["errors"] == {}
-    bad = engines_disagree({"duckdb": pglite_basic_4x3, "duckdb-py": duck_rows}, "duckdb-py", ref_engine="duckdb")
-    assert bad == [], bad
-    verdict = compare(duck_rows, reference(ds_basic_4x3), Policy.default("basic", stress=True),
+def test_duckdb_4x3_basic_parity_matches_pandas(ds_basic_4x3, duckdb_basic_4x3):
+    verdict = compare(duckdb_basic_4x3, reference(ds_basic_4x3), Policy.default("basic", stress=True),
                      expected_identities=expected_identities_from_dataset(ds_basic_4x3))
     assert {k: verdict.to_dict()[k] for k in PINNED_4X3["verdict"]} == PINNED_4X3["verdict"], verdict.summary()
     assert verdict.ok
 
 
-def test_duckdb_4x3_edge_parity_matches_pglite_and_pandas(ds_edge_4x3, pglite_edge_4x3):
-    pytest.importorskip("duckdb")
-    duck = DuckDBAdapter()
-    duck.load(ds_edge_4x3)
-    try:
-        duck_rows = duck.run()
-    finally:
-        duck.close()
-    assert duck.stats["errors"] == {}
-    bad = engines_disagree({"duckdb": pglite_edge_4x3, "duckdb-py": duck_rows}, "duckdb-py", ref_engine="duckdb")
-    assert bad == [], bad
-    verdict = compare(duck_rows, reference(ds_edge_4x3), Policy.default("edge", stress=True, dataset="edge/0/4/3"),
+def test_duckdb_4x3_edge_parity_matches_pandas(ds_edge_4x3, duckdb_edge_4x3):
+    verdict = compare(duckdb_edge_4x3, reference(ds_edge_4x3), Policy.default("edge", stress=True, dataset="edge/0/4/3"),
                      expected_identities=expected_identities_from_dataset(ds_edge_4x3))
     assert verdict.ok, verdict.summary()
 
 
 @pytest.mark.parametrize("profile", ["basic", "edge"])
-def test_parquet_through_duckdb_matches_pglite(profile, ds_basic_4x3, ds_edge_4x3, pglite_basic_4x3, pglite_edge_4x3):
+def test_parquet_matches_tables(profile, ds_basic_4x3, ds_edge_4x3, duckdb_basic_4x3, duckdb_edge_4x3):
     """The same pack over Parquet files (written by DuckDB, read back with read_parquet) agrees row for row."""
     pytest.importorskip("duckdb")
-    ds, ref = (ds_basic_4x3, pglite_basic_4x3) if profile == "basic" else (ds_edge_4x3, pglite_edge_4x3)
+    ds, ref = (ds_basic_4x3, duckdb_basic_4x3) if profile == "basic" else (ds_edge_4x3, duckdb_edge_4x3)
     duck = DuckDBAdapter(parquet=True)
     duck.load(ds)
     try:
@@ -101,8 +81,8 @@ def test_parquet_through_duckdb_matches_pglite(profile, ds_basic_4x3, ds_edge_4x
 
 
 @pytest.mark.skipif(not postgres_configured(), reason="POSTGRES_TEST_URL + OPENFDD_PG_TEST_DISPOSABLE=1 required")
-def test_postgres_4x3_basic_and_edge_parity(ds_basic_4x3, ds_edge_4x3, pglite_basic_4x3, pglite_edge_4x3):
-    for profile, ds, pg_rows in (("basic", ds_basic_4x3, pglite_basic_4x3), ("edge", ds_edge_4x3, pglite_edge_4x3)):
+def test_postgres_4x3_basic_and_edge_parity(ds_basic_4x3, ds_edge_4x3, duckdb_basic_4x3, duckdb_edge_4x3):
+    for profile, ds, pg_rows in (("basic", ds_basic_4x3, duckdb_basic_4x3), ("edge", ds_edge_4x3, duckdb_edge_4x3)):
         pg = PostgresAdapter()
         pg.load(ds)
         try:
@@ -124,7 +104,7 @@ def test_postgres_4x3_basic_and_edge_parity(ds_basic_4x3, ds_edge_4x3, pglite_ba
 
 
 def test_duckdb_and_sqlite_helper_equivalence():
-    """Verify DuckDB macros, PGlite postgres_helpers.sql, and SQLite HELPERS agree across edge inputs."""
+    """The DuckDB macros agree with an independent Python version of the helpers across edge inputs."""
     duckdb = pytest.importorskip("duckdb")
     from adapters import DUCKDB_HELPERS_SQL
 
@@ -178,7 +158,6 @@ def test_duckdb_and_sqlite_helper_equivalence():
     finally:
         conn.close()
 
-    # Exact SQLite UDF mirror (same expressions as nf-app/hooks/lib/engines.js registerHelpers)
     sq = sqlite3.connect(":memory:")
     _register_sqlite_udfs(sq)
     try:
@@ -210,18 +189,9 @@ def test_duckdb_and_sqlite_helper_equivalence():
     assert by_case[("discharge_air_volume_flow_rate", "FT3-PER-MIN")] == (False, False, None)
     assert by_case[("return_air_relative_humidity", "PERCENT_RH")] == (False, True, 40.0)
 
-    if postgres_configured():
-        import os
-        import psycopg
-        pg_helpers = (ROOT / "sql" / "fdd" / "postgres" / "postgres_helpers.sql").read_text(encoding="utf-8")
-        with psycopg.connect(os.environ["POSTGRES_TEST_URL"], autocommit=True) as pg:
-            # Execute inside a temporary transaction/schema-safe disposable DB is covered by PostgresAdapter;
-            # here just run pure helper expressions if schema fdd exists, else skip direct DB check.
-            _ = pg_helpers
-
 
 def _register_sqlite_udfs(db: sqlite3.Connection) -> None:
-    """Reproducible Python sqlite3 UDF registration matching nf-app/hooks/lib/engines.js."""
+    """The fdd.* helpers written independently in Python, called through sqlite3."""
     def norm_unit(v):
         return re.sub(r"[^a-z0-9]", "", str(v or "").strip().lower())
 
@@ -312,7 +282,7 @@ def _register_sqlite_udfs(db: sqlite3.Connection) -> None:
     ))
 
 
-def test_negative_parity_gates_fail_loudly(pglite_basic_4x3):
+def test_negative_parity_gates_fail_loudly(duckdb_basic_4x3):
     """Mutating a threshold/result, dropping a sensor row, injecting NaN, or duplicating a key must fail the gate."""
     ds = generate(0, 4, 3, "basic")
     ref = reference(ds)
@@ -321,26 +291,26 @@ def test_negative_parity_gates_fail_loudly(pglite_basic_4x3):
     # 1. Changed threshold / wrong numerical output fails engines_disagree and compare
     # (a row with hours: an equipment with no run proof is SKIPPED, fault_hours NULL, and cannot be mutated)
     assessed = lambda rows: next(r for r in rows if r["fault_hours"] is not None)  # noqa: E731
-    mutated = copy.deepcopy(pglite_basic_4x3)
+    mutated = copy.deepcopy(duckdb_basic_4x3)
     assessed(mutated["FC1"])["fault_hours"] = float(assessed(mutated["FC1"])["fault_hours"]) + 5.0
-    assert engines_disagree({"duckdb": pglite_basic_4x3, "bad": mutated}, "bad")
+    assert engines_disagree({"duckdb": duckdb_basic_4x3, "bad": mutated}, "bad")
     expected_ids = expected_identities_from_dataset(ds)
     v_bad = compare(mutated, ref, policy, expected_identities=expected_ids)
     assert not v_bad.ok and "FC1" in v_bad.unexpected_rules
 
     # 2. Missing sensor row fails engines_disagree and the strict identity gate
-    dropped = copy.deepcopy(pglite_basic_4x3)
+    dropped = copy.deepcopy(duckdb_basic_4x3)
     dropped["SV-RANGE"] = dropped["SV-RANGE"][1:]
-    assert engines_disagree({"duckdb": pglite_basic_4x3, "bad": dropped}, "bad")
+    assert engines_disagree({"duckdb": duckdb_basic_4x3, "bad": dropped}, "bad")
     v_drop = compare(dropped, ref, policy, expected_identities=expected_ids)
     assert not v_drop.ok and v_drop.missing_rows
 
     # 3. Nonfinite value fails engines_disagree
-    nan_rows = copy.deepcopy(pglite_basic_4x3)
+    nan_rows = copy.deepcopy(duckdb_basic_4x3)
     assessed(nan_rows["FC1"])["fault_hours"] = float("nan")
-    assert engines_disagree({"duckdb": pglite_basic_4x3, "bad": nan_rows}, "bad")
+    assert engines_disagree({"duckdb": duckdb_basic_4x3, "bad": nan_rows}, "bad")
 
     # 4. Duplicate key fails engines_disagree
-    dup_rows = copy.deepcopy(pglite_basic_4x3)
+    dup_rows = copy.deepcopy(duckdb_basic_4x3)
     dup_rows["FC1"].append(dict(assessed(dup_rows["FC1"])))
-    assert engines_disagree({"duckdb": pglite_basic_4x3, "bad": dup_rows}, "bad")
+    assert engines_disagree({"duckdb": duckdb_basic_4x3, "bad": dup_rows}, "bad")

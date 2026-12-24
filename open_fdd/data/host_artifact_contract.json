@@ -1,0 +1,109 @@
+{
+ "_doc": "Host-neutral portable artifact contract for Open-FDD core. It lists what a host may consume and what the host must bring.",
+ "host_artifact_contract_version": "2.0.0",
+ "proof_data_policy": {
+  "requirement": "Fixtures use only public synthetic or integration_reference datasets in the repository; no private hostnames, organization names or customer identifiers.",
+  "approved_fixture_roots": [
+   "open_fdd/data/integration_reference/",
+   "tests/fixtures/",
+   "tests/parity/"
+  ]
+ },
+ "artifact_kinds": {
+  "fdd_catalog": {
+   "canonical_path": "sql/fdd/generated/fdd-catalog.json",
+   "wheel_mirror": "open_fdd/data/fdd-catalog.json",
+   "content": "92 fault templates, role bindings, rule metadata"
+  },
+  "sql_pack_postgres": {
+   "canonical_path": "sql/fdd/generated/pack-postgres.json",
+   "wheel_mirror": "open_fdd/data/pack-postgres.json",
+   "content": "114 computations (92 faults + 22 analytics), portable Postgres SQL"
+  },
+  "roles_registry": {
+   "canonical_path": "roles/openfdd-roles.json",
+   "wheel_mirror": "open_fdd/data/openfdd-roles.json",
+   "content": "223P role contract and Haystack binding overlay (not a parallel building graph)"
+  },
+  "core_schema": {
+   "canonical_path": "open_fdd/data/core.sql",
+   "content": "fdd schema DDL; core_version in fdd.schema_meta; portable hypertable policy excluded"
+  },
+  "authored_sql_manifest": {
+   "canonical_path": "sql/authored_sql_manifest.json",
+   "content": "10–20 line authored SQL inventory for CI"
+  },
+  "parity_contract": {
+   "canonical_path": "open_fdd/data/parity_contract.json",
+   "derived_by": "scripts/nf/sync_pypi_data.py",
+   "content": "history columns and default confirm_min for parity harness"
+  }
+ },
+ "building_model_authority": {
+  "authoritative": [
+   "RDF/Turtle site and equipment graph (223P + Brick closure)",
+   "Versioned SHACL consumer shapes per computation (Gate 0 #2118)"
+  ],
+  "binding_overlay_only": [
+   "roles/openfdd-roles.json",
+   "Haystack class/marker rows inside sql/fdd/generated/fdd-catalog.json"
+  ],
+  "forbidden_pilot_additions": [
+   "New hand-maintained JSON building inventory that replaces or shadows RDF/SHACL",
+   "Portable artifacts that drop per-equipment or per-sensor subject identity"
+  ],
+  "identity_preservation": {
+   "equipment_row_key": "(site_id, equipment_id) in fdd.rule_result and SQL history pivots",
+   "sensor_subject_key": "subject_key on fdd.rule_result (sensor sweeps: one row per sensor subject)",
+   "future_gate_0_keys": "equipment_uri and point_uri materialized in fdd.rdf_* (#2118); must not collapse sensors"
+  },
+  "gate_0_rfc": "https://github.com/bbartling/open-fdd/issues/2118"
+ },
+ "hosts": {
+  "pypi": {
+   "package": "open-fdd",
+   "delivers": [
+    "open_fdd/",
+    "open_fdd/data/"
+   ],
+   "optional_extras": {
+    "nf": "open_fdd/nf, a read-only client for one platform; nothing else in the package needs it"
+   }
+  },
+  "application_host": {
+   "consumes_artifact_kinds": [
+    "fdd_catalog",
+    "sql_pack_postgres",
+    "roles_registry",
+    "core_schema"
+   ],
+   "pins": "one release tag of core, by commit"
+  }
+ },
+ "storage_host_boundary": {
+  "_doc": "PostgreSQL, TimescaleDB and DuckDB are equal hosts. core.sql holds no storage policy, so hypertables, retention and roles are the host's choice.",
+  "portable_core_ddl": "open_fdd/data/core.sql",
+  "host_brings": [
+   "its own sample table",
+   "fdd.point rows with si_scale and si_offset",
+   "a view fdd.input_sample(site_id, point_key, ts, value) in SI"
+  ],
+  "hypertable_ready": [
+   {
+    "table": "fdd.rule_result",
+    "time_column": "window_end",
+    "why": "window_end is part of the primary key"
+   }
+  ],
+  "install": {
+   "idempotent": "core.sql can run again on an installed database without changing it",
+   "atomic": "run it in one transaction (psql -v ON_ERROR_STOP=1 -1); an error leaves the database as it was",
+   "refuses": "a database that mixes legacy and current role names is refused, not converted"
+  },
+  "tested_by": [
+   "tests/parity/test_timescale_parity.py",
+   "tests/test_core_migration.py",
+   "tests/test_core_schema.py"
+  ]
+ }
+}

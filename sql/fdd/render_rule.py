@@ -29,7 +29,7 @@ sys.modules.setdefault("_sql_include_scan", _sql_include_scan)
 _sis_spec.loader.exec_module(_sql_include_scan)
 
 # The occupied zone temperature range (5.0.22): validated by the same module the pandas runner and the analytics use
-# (open_fdd/analytics/zone_band.py; JS twin shared/zone-band.js). Loaded by path for the same reason as above.
+# (open_fdd/analytics/zone_band.py). Loaded by path for the same reason as above.
 _zspec = importlib.util.spec_from_file_location("_zone_band", REPO_ROOT / "open_fdd" / "analytics" / "zone_band.py")
 zone_band_lib = importlib.util.module_from_spec(_zspec)
 sys.modules.setdefault("_zone_band", zone_band_lib)
@@ -220,7 +220,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/output_zone_assessed.sql',
     f'{FRAGMENTS_REL}/output_zone_co2.sql',
     f'{FRAGMENTS_REL}/output_zone_temp_known.sql',
-    f'{FRAGMENTS_REL}/textbook_trim1_fan_tail.sql',
     f'{FRAGMENTS_REL}/textbook_trim1_operating.sql',
     f'{FRAGMENTS_REL}/textbook_trim3_operating.sql',
     f'{FRAGMENTS_REL}/textbook_trim4_operating.sql',
@@ -298,18 +297,27 @@ def _expand_includes(text, source_name, active=frozenset()):
         raise ValueError(err)
     return result
 
-# outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather
-# series does (history column, or a weather-table sample that as-of joins a history row of this
-# equipment within WEB_ASOF_BOUND_SECONDS). The skip CTE aliases history as h.
-_OA_EFFECTIVE_ALL_NULL = (
-    '(COUNT(outdoor_air_intake_temperature) = 0 AND COUNT(weather_service_air_temperature) = 0'
-    ' AND NOT EXISTS (SELECT 1 FROM weather w'
-    ' WHERE w.weather_service_air_temperature IS NOT NULL'
-    ' AND EXISTS (SELECT 1 FROM history h2'
-    ' WHERE h2.equipment_id = h.equipment_id'
-    ' AND w.timestamp_utc <= h2.timestamp_utc'
-    ' AND EXTRACT(EPOCH FROM (h2.timestamp_utc - w.timestamp_utc)) <= {{WEB_ASOF_BOUND_SECONDS}})))'
-)
+# outdoor_air_intake_temperature is present when the BAS role has any sample, or the weather series does: a history column,
+# or a weather row at most WEB_ASOF_BOUND_SECONDS older than some history row of this equipment. Weather and history are
+# read once in time order, so the cost grows with their size. (Testing every pair took DuckDB two minutes on a week of
+# data.) The skip CTE aliases history as h.
+_OA_EFFECTIVE_ALL_NULL = """(COUNT(outdoor_air_intake_temperature) = 0 AND COUNT(weather_service_air_temperature) = 0 AND (
+      SELECT COUNT(*) FROM (
+        SELECT equipment_id, asof_kind,
+          epoch_seconds - MAX(weather_epoch) OVER (
+            PARTITION BY equipment_id ORDER BY epoch_seconds, asof_kind ROWS UNBOUNDED PRECEDING
+          ) AS weather_age
+        FROM (
+          SELECT equipment_id, EXTRACT(EPOCH FROM timestamp_utc) AS epoch_seconds, 1 AS asof_kind, NULL AS weather_epoch
+          FROM history
+          UNION ALL
+          SELECT e.equipment_id, EXTRACT(EPOCH FROM w.timestamp_utc), 0, EXTRACT(EPOCH FROM w.timestamp_utc)
+          FROM weather w CROSS JOIN (SELECT DISTINCT equipment_id FROM history) e
+          WHERE w.weather_service_air_temperature IS NOT NULL
+        ) stream
+      ) wx
+      WHERE wx.equipment_id = h.equipment_id AND wx.asof_kind = 1 AND wx.weather_age <= {{WEB_ASOF_BOUND_SECONDS}}
+    ) = 0)"""
 
 
 # Fan-state rules (open_fdd.rules.cookbook_catalog.FAN_STATE_RULES): status OR command is a known
@@ -435,9 +443,9 @@ def _sweep_fragments(rule, role_limits, sql_by_name, names):
     return frag
 
 # Sweep rules with persisted role-limit overrides (#1589) are re-rendered at run time from a template: the SQL with every
-# per-role limit fragment left as a sentinel, plus the numbers those fragments reference. fill_template() below and the
-# NF hook (nf-app/hooks/lib/role-limits.js) fill it the same way; with the shipped limits the result is byte-identical
-# to render() (scripts/nf/build_sql_pack.py checks it, nf-app/tests/role-limits.test.mjs checks the JS twin).
+# per-role limit fragment left as a sentinel, plus the numbers those fragments reference. fill_template() below and
+# a host's own renderer fill it the same way; with the shipped limits the result is byte-identical
+# to render() (scripts/nf/build_sql_pack.py checks it).
 FRAGMENT_KEYS = {'SV-RANGE': ('SV_RANGE_LOW', 'SV_RANGE_HIGH'), 'SV-SPIKE': ('SV_SPIKE_LIMIT',),
                  'SV-FLATLINE': ('SV_FLATLINE_TOL',), 'SV-RATE': ('SV_RATE_THRESHOLD',)}
 _PLACEHOLDER = re.compile(r'\{\{([A-Z_0-9]+)\}\}')
@@ -558,8 +566,8 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
         for key in ('eps_mat','eps_oat','eps_rat','eps_sat','eps_ccet','eps_cclt','eps_hcet','eps_hclt'):
             if key not in overrides:
                 values[key.upper()] = chosen['mix_tol']
-    # supply_tol is the legacy SAT master: it sets EPS_SAT only when eps_sat itself was not saved (#1725), as the JS twin
-    # (shared/rule-tuning.js) and the pandas runner do. A saved eps_sat always wins.
+    # supply_tol is the legacy SAT master: it sets EPS_SAT only when eps_sat itself was not saved (#1725), as the
+    # pandas runner does. A saved eps_sat always wins.
     if 'supply_tol' in overrides and 'eps_sat' not in overrides:
         values['EPS_SAT'] = chosen['supply_tol']
     values['MODE_DELAY_MIN'] = max(values.get('MODE_DELAY_MIN',0), values.get('STARTUP_DELAY_MIN',0))

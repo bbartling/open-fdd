@@ -1,0 +1,29 @@
+{
+ "_doc": "What belongs in Open-FDD core (#2073). scripts/check_minimal_core_boundary.py enforces it in CI. Platform code (UI, hooks, installers, platform test doubles) belongs to the platform's own repository, for example normalframework/nf-open-fdd.",
+ "schema_version": "2.0.0",
+ "required": [
+  "sql/fdd",
+  "sql/analytics",
+  "sql/authored_sql_manifest.json",
+  "roles",
+  "open_fdd",
+  "open_fdd/data/core.sql",
+  "open_fdd/data/host_artifact_contract.json",
+  "openfdd_agent_spec",
+  "tests/parity",
+  "tools/bacnet-scan",
+  "tools/rdf-check"
+ ],
+ "forbidden_paths": [
+  "nf-app/",
+  "shared/",
+  "contract/",
+  "openapi/",
+  "deploy/"
+ ],
+ "forbidden_suffixes": [".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"],
+ "forbidden_names": ["package.json", "package-lock.json"],
+ "allowed": {
+  "docs/_includes/mermaid_config.js": "settings file the documentation theme reads by this name"
+ }
+}

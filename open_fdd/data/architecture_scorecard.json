@@ -1,0 +1,72 @@
+{
+  "_doc": "5.2.0 architecture scorecard manifest (#2118 / #2119). CI enforces permanent DDL budgets; transient inventories are informational.",
+  "manifest_version": "1.0.0",
+  "budgets": {
+    "standalone_sql_permanent_openfdd_tables": 0,
+    "pandas_permanent_openfdd_tables": 0,
+    "reference_core_permanent_tables_max": 4,
+    "optional_rdf_projection_permanent_tables_max": 6,
+    "full_reference_permanent_tables_max": 10,
+    "optional_extension_permanent_tables_max": 1,
+    "per_rule_or_shape_permanent_tables": 0
+  },
+  "canonical_ddl": {
+    "reference_core": "sql/fdd/schema/core.sql",
+    "optional_rdf_projection": "open_fdd/rdf_bindings/contract/rdf_tables_portable.sql"
+  },
+  "wheel_mirrors": {
+    "reference_core": "open_fdd/data/core.sql",
+    "optional_rdf_projection": "open_fdd/data/rdf_projection.sql"
+  },
+  "reference_core_tables": [
+    "fdd.point",
+    "fdd.rule_result",
+    "fdd.rule_config",
+    "fdd.schema_meta"
+  ],
+  "rdf_projection_tables": [
+    "fdd.binding_subject_map",
+    "fdd.rdf_design_params",
+    "fdd.rdf_equipment",
+    "fdd.rdf_point_bindings",
+    "fdd.rdf_topology_edges",
+    "fdd.rdf_validation_status"
+  ],
+  "optional_extensions": {
+    "fdd.rca_fault_link": {
+      "ddl": "open_fdd/rca/contract/rca_fault_link.ddl.sql",
+      "why": "Root-cause links next to fdd.rule_result. Created only by a host that stores them; no rule, analytic or binding needs it, so it is outside the ten-table reference."
+    }
+  },
+  "transient_inventories": {
+    "scratch_relations": {
+      "source": "sql/fdd/input_contract.json",
+      "keys": ["history", "weather", "sensor_history", "utility_interval", "utility_monthly", "input_point"]
+    },
+    "shifty_intermediate_prefixes": ["_shifty_result_"],
+    "host_adapter_views": [
+      "fdd.input_sample"
+    ],
+    "duckdb_runtime": "zero permanent Open-FDD tables; history can be Parquet files read through views"
+  },
+  "criteria": [
+    {"id": 1, "name": "permanent_and_temporary_schema_inventory", "enforced_in_ci": true},
+    {"id": 2, "name": "no_per_rule_shape_site_schema_growth", "enforced_in_ci": true},
+    {"id": 3, "name": "canonical_schema_single_source", "enforced_in_ci": true},
+    {"id": 4, "name": "optional_rdf_shacl_shifty_boundary", "enforced_in_ci": true},
+    {"id": 5, "name": "no_mandatory_rdf_runtime_for_sql_consumers", "enforced_in_ci": true},
+    {"id": 6, "name": "minimal_pypi_installation_boundary", "enforced_in_ci": true},
+    {"id": 7, "name": "existing_historian_via_views_adapters", "enforced_in_ci": true},
+    {"id": 8, "name": "exactly_once_si_conversion", "enforced_in_ci": true},
+    {"id": 9, "name": "deterministic_site_scoped_bindings", "enforced_in_ci": true},
+    {"id": 10, "name": "honest_eligibility_missing_data_semantics", "enforced_in_ci": true},
+    {"id": 11, "name": "no_duplicated_hand_maintained_building_metadata", "enforced_in_ci": true},
+    {"id": 12, "name": "atomic_model_refresh_exact_rollback", "enforced_in_ci": true},
+    {"id": 13, "name": "minimal_core_repository_boundary", "enforced_in_ci": true}
+  ],
+  "core_boundary_check": "scripts/check_minimal_core_boundary.py",
+  "hand_authored_notebooks": [
+    "examples/notebooks/rdf_to_fault_detection.ipynb"
+  ],
+  "gate_0_contract_issue": "https://github.com/bbartling/open-fdd/issues/2118"
+}

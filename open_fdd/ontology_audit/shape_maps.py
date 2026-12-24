@@ -389,6 +389,18 @@ def spike_fc1_point_series(*, fault: bool = True) -> dict[str, list[tuple[dateti
     return series
 
 
+def spike_fc1_fan_restart_series(*, fault: bool = True) -> dict[str, list[tuple[datetime, float]]]:
+    """Like :func:`spike_fc1_point_series` with a brief fan-off window (mode-delay negative control)."""
+    series = spike_fc1_point_series(fault=fault)
+    start = datetime(2024, 6, 3, 14, 0, tzinfo=timezone.utc)
+    fan: list[tuple[datetime, float]] = []
+    for i in range(24):
+        ts = start + timedelta(minutes=5 * i)
+        fan.append((ts, 0.0 if 4 <= i <= 8 else 1.0))
+    series["ts-fan-status-restart"] = fan
+    return series
+
+
 def duckdb_attach_sqlite_readonly(con, db_path: Path | str, catalog: str = "shy") -> None:
     """ATTACH a SQLite file for Shifty reads (escape single quotes in paths)."""
     escaped = str(db_path).replace("'", "''")
@@ -541,6 +553,7 @@ def duckdb_load_history_from_bindings(
     *,
     role_columns: Sequence[str] = FC1_HISTORY_ROLES,
     constants: Mapping[str, float] | None = None,
+    omit_run_proof_defaults: Sequence[str] = (),
 ) -> None:
     """Build wide ``history`` by joining generic point series to equip/role/timeseries rows."""
     con.execute("DROP TABLE IF EXISTS history")
@@ -561,6 +574,8 @@ def duckdb_load_history_from_bindings(
                 [equip, role, ts_id],
             )
     const = dict(FC1_RUN_PROOF_DEFAULTS)
+    for key in omit_run_proof_defaults:
+        const.pop(key, None)
     if constants:
         const.update(constants)
     select_parts = [

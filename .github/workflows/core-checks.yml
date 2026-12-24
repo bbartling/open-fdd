@@ -1,0 +1,80 @@
+# Generated artifacts are current, and the SQL pack matches pandas on a real TimescaleDB.
+# The Normal Framework plugin (UI, hooks, install zips, front door) is tested in normalframework/nf-open-fdd.
+name: Core checks
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  generated:
+    name: generated artifacts are current
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: python -m pip install -e ".[oracle]" pytest
+      - name: Generators --check
+        run: |
+          for script in build_input_contract build_core_schema build_rule_catalog build_sql_pack sync_pypi_data \
+              gen_rule_docs export_integration_reference gen_cookbook gen_roles_223p; do
+            echo "== $script"
+            python "scripts/nf/$script.py" --check
+          done
+          python scripts/check_eof_newline.py
+      - name: Contract and schema tests
+        run: python -m pytest -q tests/test_input_contract.py tests/test_core_schema.py
+
+  timescale:
+    name: pandas == SQL on TimescaleDB
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      tsdb:
+        image: timescale/timescaledb:2.32.1-pg17
+        env:
+          POSTGRES_PASSWORD: example
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      OPENFDD_TS_TEST_DISPOSABLE: "1"
+      PGURL: postgres://postgres:example@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Install
+        run: |
+          # When pip has no lxml wheel, python-docx builds it from source (needs libxml2/libxslt headers).
+          bash scripts/ci/apt_lxml_build_deps.sh
+          python -m pip install -e ".[oracle,test,postgres]"
+      - name: Parity through the core tables (fail on skip)
+        run: |
+          set -o pipefail
+          python -m pytest tests/parity/test_timescale_parity.py -q -rs 2>&1 | tee "$RUNNER_TEMP/parity.log"
+          if grep -Eq "SKIPPED|skipped" "$RUNNER_TEMP/parity.log"; then echo "parity tests skipped: failing the lane"; exit 1; fi
+      - name: Stress (8 x 7 basic and edge, 4 x 7 inject)
+        run: |
+          python tests/parity/stress.py --equips 8 --days 7 --engines duckdb,timescale --profile basic
+          python tests/parity/stress.py --equips 8 --days 7 --engines duckdb,timescale --profile edge
+          python tests/parity/stress.py --equips 4 --days 7 --engines duckdb,timescale --profile inject

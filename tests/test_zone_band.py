@@ -1,4 +1,4 @@
-"""Occupied zone temperature range (5.0.22): the Python twin of shared/zone-band.js.
+"""Occupied zone temperature range (5.0.22).
 
 SI storage / limits / defaults / clamping / the 2 F minimum deadband, the same answers as the JS module, the band reaching
 the zone comfort analytics (sql/analytics/zone_comfort.sql {lo} / {hi}) and the zone comfort FDD rules (VAV-1 ZONE_T_LO /
@@ -8,11 +8,8 @@ An explicit per-rule tuning always wins over the band.
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -61,24 +58,6 @@ def test_clamping_negative_out_of_range_and_the_deadband():
     assert near(zb.validate_band({"lo_c": F2C(79), "hi_c": F2C(80)}), F2C(78), F2C(80))
     assert near(zb.validate_band({"lo_c": F2C(65), "hi_c": F2C(66)}), F2C(65), F2C(67))
     assert near(zb.validate_band({"lo_c": F2C(65), "hi_c": F2C(80)}), F2C(65), F2C(80))
-
-
-def _node(script: str, payload):
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node is not available")
-    out = subprocess.run([node, "-e", script, str(ROOT / "shared" / "zone-band.js")], input=json.dumps(payload), capture_output=True, text=True, encoding="utf-8", check=True)
-    return json.loads(out.stdout)
-
-
-def test_python_and_js_agree_on_validate_and_resolve():
-    cases = [None, {}, {"lo_c": 22}, {"lo_c": "x", "hi_c": 24}, {"lo_c": 25, "hi_c": 22}, {"lo_c": -5, "hi_c": 99}, {"lo_c": 22, "hi_c": 22},
-             {"lo_c": 21, "hi_c": 22}, {"lo_c": F2C(79), "hi_c": F2C(80)}, {"lo_c": F2C(65), "hi_c": F2C(66)}, {"lo_c": 20, "hi_c": 25}, {"lo_c": "20.5", "hi_c": "24.5"}]
-    js = _node("const Z=require(process.argv[1]);let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.stringify(JSON.parse(s).map(c=>{const r=Z.resolveBand(c);return {lo_c:r.lo_c,hi_c:r.hi_c,source:r.source}}))))", cases)
-    for case, got in zip(cases, js):
-        want = zb.resolve_band(case)
-        assert got["source"] == want["source"], case
-        assert got["lo_c"] == pytest.approx(want["lo_c"]) and got["hi_c"] == pytest.approx(want["hi_c"]), case
 
 
 def test_apply_to_params_precedence():
@@ -133,21 +112,6 @@ def test_render_rule_vav1_and_sched1_use_the_saved_band_and_explicit_tuning_wins
     sched = rr.render("SCHED-1", zone_band={"lo_c": 20, "hi_c": 25})
     assert _in_band_sql(sched) == (20.0, 25.0) and sched != rr.render("SCHED-1")
     assert _in_band_sql(rr.render("SCHED-1", overrides={"comfort_low": 19}, zone_band={"lo_c": 20, "hi_c": 25})) == (19.0, 25.0)
-
-
-def test_render_rule_cli_and_js_hook_render_the_same_sql_for_the_same_band():
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node is not available")
-    import render_rule as rr
-
-    script = ("const fdd=require(process.argv[1]+'/nf-app/hooks/fdd.js');const pack=require(process.argv[1]+'/sql/fdd/generated/pack-postgres.json');"
-              "const rows=[{site_id:'S',rule_id:'OCC-CALENDAR',scope_key:'site',revision:3,parameters:{version:1,calendar:{timezone:'America/Chicago',days:{},zone_band:{lo_c:20,hi_c:25}}}}];"
-              "fdd.loadRoleLimitOverrides({engine:{ruleConfigOverrides:async()=>rows},pack,log:()=>{}}).then(t=>console.log(JSON.stringify(['VAV-1','SCHED-1'].map(id=>t.forRule('S','E',id).sql))))")
-    out = subprocess.run([node, "-e", script, str(ROOT)], capture_output=True, text=True, encoding="utf-8", check=True)
-    js = json.loads(out.stdout)
-    for rid, got in zip(["VAV-1", "SCHED-1"], js):
-        assert got == rr.render(rid, zone_band={"lo_c": 20, "hi_c": 25}), f"{rid}: JS hook SQL differs from the Python renderer"
 
 
 def test_pandas_runner_params_follow_the_band_under_explicit_tuning():

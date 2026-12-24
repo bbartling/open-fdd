@@ -5,7 +5,6 @@
     open-fdd-ontology-audit requirements.csv --graph building.ttl --shacl --out reports
     open-fdd-ontology-audit --graph building.ttl --out reports                   # doctor only
     open-fdd-ontology-audit --example --out reports                              # the shipped synthetic example
-    open-fdd-ontology-audit --from-nf --out reports                              # optional: NF box (open-fdd[nf])
     open-fdd-ontology-audit --sources                                            # list the pinned sources
     open-fdd-ontology-audit --extensions [ext.ttl] [--out reports]             # Open-FDD term completeness
 
@@ -31,10 +30,6 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--ontology", type=Path, action="append", default=[], help="an extra local ontology file")
     p.add_argument("--refresh", action="store_true", help="download the pinned sources (sha256-checked) first")
     p.add_argument("--graph", type=Path, help="a building graph (Turtle, N-Triples, JSON-LD, RDF/XML): runs the doctor")
-    p.add_argument("--from-nf", action="store_true", help="read the graph from an NF box's rdf hook (open-fdd[nf])")
-    p.add_argument("--nf-url", help="NF URL (else NF_URL / NFURL / NF_LAN_URL)")
-    p.add_argument("--env", help="KEY=VALUE env file for the NF client")
-    p.add_argument("--app", default="open-fdd", help="NF app id (default open-fdd; full, lite and duckdb are deprecated aliases of it)")
     p.add_argument("--shacl", nargs="?", const="default", help="validate the graph with SHACL (default shapes or a file)")
     p.add_argument("--closure", action="store_true",
                    help="resolve owl:imports from the vendored 223P closure (offline, no download) and validate against it")
@@ -90,8 +85,8 @@ def _run(args) -> int:
     from open_fdd.ontology_audit.requirements import read_requirements
     from open_fdd.ontology_audit.sources import load_sources, refresh
 
-    if args.requirements is None and args.graph is None and not args.from_nf:
-        raise ValueError("give a requirements file, --graph, --from-nf or --example")
+    if args.requirements is None and args.graph is None:
+        raise ValueError("give a requirements file, --graph or --example")
     if args.out is None:
         raise ValueError("--out is required")
     only = [s.strip() for s in args.only.split(",")] if args.only else None
@@ -101,16 +96,7 @@ def _run(args) -> int:
     for s in sources:
         print(f"source {s.name}: {s.status} {s.detail}", file=sys.stderr)
     graph = None
-    if args.from_nf:
-        from rdflib import Graph
-
-        from open_fdd.ontology_audit.nf_adapter import fetch_turtle
-
-        turtle, _ = fetch_turtle(url=args.nf_url, env_file=args.env, app=args.app)
-        args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "nf_model.ttl").write_text(turtle, encoding="utf-8")
-        graph = Graph().parse(data=turtle, format="turtle")
-    elif args.graph is not None:
+    if args.graph is not None:
         graph = _parse_graph(args.graph)
     if args.requirements is not None:
         rows = audit_requirements(read_requirements(args.requirements), sources, graph)

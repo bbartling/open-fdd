@@ -1,7 +1,92 @@
 # Changelog
 
-Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
+Two version lines: the SQL rules (`VERSION`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
+
+## 5.2.0 - 2026-12-23 (rules) / open-fdd 4.7.0 (PyPI)
+
+Core is vendor neutral: portable SQL rules you can run in your own database, with an optional RDF path to bind a building model.
+
+### Upgrade
+
+1. **SQL consumers:** take the new rules zip or `pack-postgres.json`. Tables, helpers, inputs, roles and tuning keys are the same as
+   5.1.3. Twenty rules have faster SQL with the same results, so their `rule_hash` changes. No fault-hour change is expected.
+2. **Python:** `open-fdd` 4.7.0. `open_fdd.parity.datafusion_sql.decorrelate_nested_weather_exists` and its SQL file are gone.
+3. **Normal Framework:** install the plugin from [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd/releases).
+   Core no longer contains the app or attaches its zips.
+4. **RDF bindings (pilot in 5.2.0 previews):** re-sync each site. Units on on/off and count points are now checked, and `model_hash` changes.
+
+### Standalone SQL and optional RDF bindings ([#2119](https://github.com/bbartling/open-fdd/issues/2119), [#2016](https://github.com/bbartling/open-fdd/issues/2016))
+
+- **5.1.3 merged in.** 5.2.0 now carries every 5.1.3 rule and parity fix.
+- **PostgreSQL is tested, not only documented.** The release rules zip runs all 92 rules on an empty PostgreSQL database with
+  no permanent tables, and the RDF bindings sync, upgrade and roll back on PostgreSQL as well as DuckDB. The sync used
+  DuckDB-only statements before and could not run on PostgreSQL.
+- **From bindings to rule inputs.** `open_fdd.rdf_bindings.history_sql` renders the SQL that joins the bindings to your
+  historian. It applies the stored unit conversion, which nothing did before: a degF point was marked eligible and reached
+  the rule unconverted. Run proof comes only from a bound point and is never assumed. Sensor rules also get the run proof and
+  setpoints they read, and with a window SV-STALE reports a bound sensor that sent nothing.
+- **SHACL shapes for all 92 fault rules**, generated from the rule catalog and the shipped SQL (`open_fdd.rdf_bindings.catalog_shapes`), so there
+  is no second list of rule inputs to maintain. CI runs every rule through RDF, SHACL and the shared tables on PostgreSQL with
+  mixed units and compares every result with the same data loaded directly. Not covered yet: weather points shared by a site,
+  run proof taken from the equipment that feeds a box (both stay unassessed), and shapes for the 22 analytics.
+- **One notebook per computation.** The nine large family notebooks (13 MB) are now short pages that link to the 114
+  individual ones ([#2136](https://github.com/bbartling/open-fdd/issues/2136)). CI still builds and executes the family versions.
+- **Unit coverage.** Every SI unit in the input contract converts from the common QUDT units (airflow, power, energy, current
+  and humidity were always `UNIT_MISSING_OR_INVALID` before), using the factors in `unit_factors.json`. On/off and count
+  points reject a physical or unknown unit; before, any unit passed.
+- **Model defects are reported.** A required point with no historian series was `ELIGIBLE`; it is now `NOT_ASSESSED`. A
+  missing sensor left no row; it now has one. Two sensors claiming one series broke the site sync; they are now
+  `AMBIGUOUS_EXTERNAL_REF`, also when the sensors belong to different equipment or are two required inputs of one rule. `model_hash` now covers the model that was ingested, so an edited model changes it.
+- **Unused SQL fragment removed.** `textbook_trim1_fan_tail` lost its only user in 5.1.3. Rendered rule SQL is
+  byte-identical, and a test keeps new unused fragments out.
+
+- **Slow checks fixed; results unchanged.** Twenty rules have new SQL text since 5.1.3, with identical results.
+  - Sixteen rules decide whether weather can stand in for a missing outdoor sensor. They tested every weather row against
+    every history row; they now read both once in time order. On DuckDB a week of data for four units took about two minutes
+    and now takes about one second. DataFusion runs the new form without a rewrite.
+  - SV-FLATLINE, SV-RANGE, SV-SPIKE and SV-RATE gave PostgreSQL a row estimate near zero, so it compared every sample with
+    every other one. An equivalent filter (`stream_kind <> 0`) fixes the estimate.
+- **Root cause ([#2032](https://github.com/bbartling/open-fdd/issues/2032)).** When an upstream fault started before the fault
+  on nearer equipment it feeds, the upstream one now leads the chain (a pump that failed before the AHU, for every zone below).
+  Later, simultaneous, inferred or likely-false faults earn no such credit, nor do data-quality rules or equipment with
+  doubtful sensors, and every fault stays in the list. Equal scores rank by start time.
+- **The notebooks show code that works.** Functions in the pandas cells had lost their `return` or were cut short, 13 analytics
+  queries had a comma before `SELECT` that only DuckDB 2 accepts, and the help line of every analytics notebook named the wrong call.
+- **`open-fdd-datafusion run`** runs all 92 rules by default, and `--compare-pandas` compares exactly the rules it ran.
+
+### PyPI package version
+
+- `open-fdd` is 4.7.0. 5.1.3 changed `open_fdd/` but kept `4.6.2`, which PyPI already serves with the 5.1.2 tree.
+  `scripts/check_package_version.py` now fails a PR that changes the package under a released version.
+
+### Continuous integration ([#2073](https://github.com/bbartling/open-fdd/issues/2073))
+
+- **Normal Framework plugin checks moved out of core.** The plugin's UI, hook, install-zip, front-door and ZAP checks run in
+  [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd), which also releases the install zips. Core
+  keeps `core-checks.yml`: generated artifacts, and pandas == SQL on TimescaleDB.
+- **`pip-audit`** now checks the Python packages for known vulnerabilities on every PR.
+- The rules zip release writes the release notes.
+
+### Core is Python and SQL only ([#2073](https://github.com/bbartling/open-fdd/issues/2073))
+
+- **The Normal Framework app left core.** `nf-app/`, `shared/`, `contract/`, `openapi/`, `deploy/`, the installer, its tests, its runbooks
+  and every Node step are gone. They live in [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd). The last core
+  release that carries them is [v5.1.3](https://github.com/bbartling/open-fdd/tree/v5.1.3). `scripts/check_minimal_core_boundary.py` fails a
+  PR that brings platform code or JavaScript back.
+- **TimescaleDB is tested through core's own tables.** The parity test now stores raw samples in a plain hypertable, converts them
+  through `fdd.point` and `fdd.input_sample`, runs the 92 rules and reads the answers back from `fdd.rule_result`, in SI and in
+  imperial source units, weather included. Every stored column is overwritten and read back. Before, it ran the plugin's loader on
+  the plugin's tables.
+- **Two checks that were silently skipped run again.** The `core.sql` migration scenarios and the catalog comparison needed a JavaScript
+  package nobody installed; they now run on PostgreSQL. `core.catalog.json` no longer lists the `NOT NULL` constraint rows only
+  PostgreSQL 18 reports (each column still has `not_null`).
+- **The synthetic datasets are pinned by hash**, recorded while they still matched the JavaScript original value for value.
+- **Removed from the package:** `open_fdd.migration` (its removal gate has served its purpose). `host_artifact_contract.json` is 2.0.0 and
+  describes any host. `open_fdd.nf` stays as an optional read-only client; no rule, engine or binding imports it.
+  Its `sparql_data` module, `open-fdd-nf sparql`, and `--from-nf` of `open-fdd-ontology-audit` and `open-fdd-rca` are gone: they read
+  hooks the Normal Framework plugin no longer has. Both tools take any Turtle file with `--graph`.
+- **Engine names:** the parity tools call Python DuckDB `duckdb`; `duckdb-py` is gone.
 
 ## 5.1.3 - 2026-12-22 (app) / open-fdd 4.6.2 (PyPI)
 
@@ -16,7 +101,7 @@ Release line on `release/5.1.3` through `61dc02cf` ([#2128](https://github.com/b
 | Packaged SQL / Python data | Same bytes as `61dc02cf` on `release/5.1.3`; [#2128](https://github.com/bbartling/open-fdd/pull/2128) syncs notebook `.ipynb` stamps/outputs only. |
 
 Host detail in [docs/migration/upgrade-5.1.3.md](docs/migration/upgrade-5.1.3.md);
-obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md](docs/migration/obsolete-deps-inventory-5.1.3.md). Ledger
+obsolete footprint inventory in [docs/migration/obsolete-deps-inventory-5.1.3.md](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/obsolete-deps-inventory-5.1.3.md). Ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119); contract Gate 0 [#2118](https://github.com/bbartling/open-fdd/issues/2118).
 
 ### Upgrade
@@ -515,7 +600,7 @@ Tidy-up; FDD results are unchanged (parity: compared=71 matched=47 known-diverge
 - Publish concise SQL, pandas, API, and NF install guides and remove internal episode notes from GitHub Pages (#1580).
 - Run native SI pandas and SQL parity stress before the mock NF ZAP scan on every patch.
 
-See the [NF install and upgrade guide](docs/install.md).
+See the [NF install and upgrade guide](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/install.md).
 
 ## 5.0.11 - 2026-11-10
 
@@ -523,7 +608,7 @@ See the [NF install and upgrade guide](docs/install.md).
 - Publish sensor results only for roles the sweep assesses. Persist null fault hours for an assessable sensor with no coverage and keep numeric zero for an assessed sensor without faults (#1572).
 - Check the Timescale schema before an install and in doctor. Restore the previous app if post-install verification fails (#1570).
 
-See the [5.0.11 NF migration note](docs/operations/nf/migrate-5.0.11.md).
+See the [5.0.11 NF migration note](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/operations/nf/migrate-5.0.11.md).
 
 ## 5.0.10 - 2026-11-09
 
@@ -532,7 +617,7 @@ See the [5.0.11 NF migration note](docs/operations/nf/migrate-5.0.11.md).
 - Evaluate all five sensor sweeps by point UUID, including multiple sensors with the same role. Sensor points store fault and coverage hours, and the equipment summary retains the highest sensor fault hours. Timescale schema v3 adds `sensor_ref` and `role` and keys results by run, equipment, rule, and sensor (#1565).
 - Show per-sensor fault results and timelines. Display hours and percentages on separate scales and trim summary history at the current output boundary (#1566).
 
-See the [5.0.10 NF migration note](docs/operations/nf/migrate-5.0.10.md) for point identity, the summary JSON shape, and the Timescale upgrade.
+See the [5.0.10 NF migration note](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/operations/nf/migrate-5.0.10.md) for point identity, the summary JSON shape, and the Timescale upgrade.
 
 ## 5.0.9 - 2026-11-09
 
@@ -578,9 +663,9 @@ Diagnostics patch: the deploy `doctor` names what actually failed, and the `fdd`
 
 ### Fixed
 
-1. **`doctor` called a refused connection an auth failure** ([#1549](https://github.com/bbartling/open-fdd/issues/1549)). `nf_app_sync.py` now classifies failures as `connectivity` (refused, DNS, unreachable, connect or read timeout: "credentials were not validated", with the hint to use the front-door URL, not NF's own loopback port), `tls` (certificate trust or host name: use `--ca-file` / `--pin-server-cert`, never a bypass) and `auth` (only real HTTP 401 / 403, distinguished, realm guidance kept). Messages carry scheme, host, port and path only; every failure exits non-zero and stays read-only. See [Troubleshooting](docs/install.md#10-troubleshooting).
+1. **`doctor` called a refused connection an auth failure** ([#1549](https://github.com/bbartling/open-fdd/issues/1549)). `nf_app_sync.py` now classifies failures as `connectivity` (refused, DNS, unreachable, connect or read timeout: "credentials were not validated", with the hint to use the front-door URL, not NF's own loopback port), `tls` (certificate trust or host name: use `--ca-file` / `--pin-server-cert`, never a bypass) and `auth` (only real HTTP 401 / 403, distinguished, realm guidance kept). Messages carry scheme, host, port and path only; every failure exits non-zero and stays read-only. See [Troubleshooting](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/install.md#10-troubleshooting).
 2. **`fdd` hook reported `STATE_SUCCESS` with every output stale** ([#1550](https://github.com/bbartling/open-fdd/issues/1550)). A run with eligible equips but no freshly assessed result now fails (NF records a non-success state). Stale reasons are distinct: `required roles missing`, `unit unusable (role ...)`, `no input data in window (newest sample at <ISO>)`. The run log and summary always carry the engine, data window, newest input sample (engine source and NF latest value) and eligible / evaluated / written / skipped / stale counts with reasons.
-3. **`history` hook** returns `ok: true` with `reason` and `newest_source_ts` for an empty range, and `ok: false` with the error for a connection or query failure. See [FDD data access](docs/fdd-data-access.md#checking-that-results-are-fresh).
+3. **`history` hook** returns `ok: true` with `reason` and `newest_source_ts` for an empty range, and `ok: false` with the error for a connection or query failure. See [FDD data access](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/fdd-data-access.md#checking-that-results-are-fresh).
 
 ### Added
 
@@ -592,7 +677,7 @@ Deploy tooling and docs for installing Open-FDD on an existing NF site. All item
 
 ### Added
 
-- **One-command installer** in `scripts/nf/hooks/nf_app_sync.py`: `install` (preflight, push, dependency install, verify), `doctor`, `uninstall`, and `--remove-old` (dry run unless `--yes`, driven by `app.json` `replaces`). New pages: [install guide](docs/install.md) (editions, credentials, reachability, upgrade, uninstall, a 10-bug troubleshooting table) and [FDD data access](docs/fdd-data-access.md) (where results live, how an API client reads status and timelines). New agent skill `install-upgrade-troubleshoot`.
+- **One-command installer** in `scripts/nf/hooks/nf_app_sync.py`: `install` (preflight, push, dependency install, verify), `doctor`, `uninstall`, and `--remove-old` (dry run unless `--yes`, driven by `app.json` `replaces`). New pages: [install guide](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/install.md) (editions, credentials, reachability, upgrade, uninstall, a 10-bug troubleshooting table) and [FDD data access](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/fdd-data-access.md) (where results live, how an API client reads status and timelines). New agent skill `install-upgrade-troubleshoot`.
 
 ### Fixed
 
@@ -726,7 +811,7 @@ shows imperial or SI through a toggle.
 ### Removed
 
 - All Rust, the 4.x central stack, GHCR images, Timescale ingest, the qualification harnesses, the old React/static UI,
-  and all 4.x docs, runbooks and agent prompts. See [docs](docs/migration/nf-plugin/ARCHIVE_MAP.md).
+  and all 4.x docs, runbooks and agent prompts. See [docs](https://github.com/bbartling/open-fdd/blob/v5.1.3/docs/migration/nf-plugin/ARCHIVE_MAP.md).
 
 ## 4.x and earlier
 

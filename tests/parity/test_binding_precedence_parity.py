@@ -1,19 +1,16 @@
 """#2076: parity datasets pin input-contract binding precedence across engines.
 
 Generator ``basic`` models own-before-site weather binding and single-zone AHU zone sensors.
-Directed parity runs on every configured SQL engine plus the SPARQL-client leg; PostgreSQL
+Directed parity runs on every configured SQL engine; PostgreSQL
 coverage is required in the standalone Postgres CI job (see ``parity.yml``).
 """
 from __future__ import annotations
 
 import dataclasses
-import shutil
 
 import pytest
 
 pytest.importorskip("pandas")
-if shutil.which("node") is None:
-    pytest.skip("node required", allow_module_level=True)
 
 from adapters import ADAPTERS, datafusion_configured, postgres_configured, timescale_configured  # noqa: E402
 from open_fdd.parity import Policy, compare, generate, reference  # noqa: E402
@@ -21,19 +18,17 @@ from open_fdd.parity.policy import pandas_assessed  # noqa: E402
 from open_fdd.parity.zone_fraction import parity_zone_band, zone_satisfied_percent_by_ts  # noqa: E402
 from open_fdd.parity.pandas_ref import equip_frame  # noqa: E402
 
-import sparql_leg as leg  # noqa: E402
-
 RULES_OAT = ("MECH-OAT-1", "HW-OAT-1")
 ZONE_RULE = "SCHED-MOTOR-OFFHRS"
 DIRECTED_RULES = (*RULES_OAT, ZONE_RULE)
-NODE_ENGINES = ("duckdb", "duckdb-py", "duckdb-parquet")
+DUCKDB_ENGINES = ("duckdb", "duckdb-parquet")
 # Match the SQL pack default: both sides use the same run-proof gate in assessment checks.
 RUN_PARAMS = {"require_run_proof": 1}
 POLICY = Policy.default(stress=False, require_all_twins=False)
 
 
 def _configured_sql_engines() -> tuple[str, ...]:
-    engines = list(NODE_ENGINES)
+    engines = list(DUCKDB_ENGINES)
     if postgres_configured():
         engines.append("postgres")
     if timescale_configured():
@@ -78,9 +73,6 @@ def _assert_rules_on_engines(
         scoped = [m for m in verdict.proof_mismatches if m.split(":")[0].split("/")[0] in rule_ids]
         assert scoped == [], (name, scoped, verdict.per_rule)
         assert not [r for r in verdict.diverged if r in rule_ids], (name, verdict.diverged, verdict.per_rule)
-    sparql, _info = leg.sparql_reference(ds, list(rule_ids), params=params)
-    bad = leg.oracle_mismatches(sparql, ref)
-    assert [m for m in bad if any(m.startswith(f"{r}/") for r in rule_ids)] == [], bad
 
 
 @pytest.fixture(scope="module")

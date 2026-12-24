@@ -439,3 +439,26 @@ def test_fc4_textbook_confirm_tail_inlines_mode_hold_and_streak():
     expanded = render_rule.load_rule_source("fc4_os_hunting.sql")
     assert "{{>" not in expanded
     assert "streak_elapsed" in expanded and "skip_equipment" in expanded
+
+
+# Inlined in every rule now, kept for readers of open_fdd/data/sql_fragments.json (audit in #2125). Do not add to this set.
+KEPT_FRAGMENTS = {
+    "econ7_proof_active",
+    "fc4_operating_state",
+    "mech_proof_fault_when",
+    "wx_same_source_air_dew_point_temperature",
+    "wx_same_source_air_temperature",
+}
+
+
+def test_every_fragment_file_is_included_and_shipped():
+    """A fragment nobody includes is dead SQL; an included one missing from LOADER_FILES breaks the release zip."""
+    scan = render_rule._sql_include_scan
+    files = {path.stem: path for path in render_rule.FRAGMENTS_DIR.glob("*.sql")}
+    included = {
+        scan.include_name(marker.group())
+        for path in [*render_rule.RULES_DIR.glob("*.sql"), *files.values()]
+        for marker in scan.structural_include_markers(path.read_text(encoding="utf-8"))
+    }
+    assert set(files) - included == KEPT_FRAGMENTS and included <= set(files)
+    assert {f"{render_rule.FRAGMENTS_REL}/{name}.sql" for name in files} <= set(render_rule.LOADER_FILES)

@@ -1,6 +1,6 @@
 # Open-FDD engineering notebook library
 
-One notebook per fault rule (92) and per analytics query (22). Legacy family notebooks (`faults_*.ipynb`) remain for parity scoreboards; engineering paths below are the per-rule catalog.
+One notebook per fault rule (92) and per analytics query (22). The old family files (`faults_*.ipynb`) are short pages that link here.
 
 ## Featured examples
 
@@ -12,12 +12,13 @@ One notebook per fault rule (92) and per analytics query (22). Legacy family not
 | CHW-1 | Fault | [fault_detection/central_plant/CHW-1.ipynb](fault_detection/central_plant/CHW-1.ipynb) | Pilot |
 | economizer_metrics | Analytics | [analytics/economizer_performance/economizer_metrics.ipynb](analytics/economizer_performance/economizer_metrics.ipynb) | Pilot |
 | zone_comfort | Analytics | [analytics/zone_comfort/zone_comfort.ipynb](analytics/zone_comfort/zone_comfort.ipynb) | Pilot |
+| RDF to fault detection | Walkthrough | [rdf_to_fault_detection.ipynb](rdf_to_fault_detection.ipynb) | Pilot |
 
 ## Regenerate
 
 `python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3` (114 notebooks + `getting_started.ipynb`). Pilot-only: `--pilot`.
 
-Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.6.2**).
+Install: `pip install -e ".[notebook,datafusion]"` (open-fdd **4.7.0**).
 
 ## Canonical inventory (114)
 

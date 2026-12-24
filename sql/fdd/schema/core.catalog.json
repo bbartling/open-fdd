@@ -118,41 +118,6 @@
      "definition": "CHECK (si_scale > 0::double precision AND si_scale < 'Infinity'::double precision)"
     },
     {
-     "name": "point_attrs_not_null",
-     "type": "n",
-     "definition": "NOT NULL attrs"
-    },
-    {
-     "name": "point_kind_not_null",
-     "type": "n",
-     "definition": "NOT NULL kind"
-    },
-    {
-     "name": "point_point_key_not_null",
-     "type": "n",
-     "definition": "NOT NULL point_key"
-    },
-    {
-     "name": "point_si_offset_not_null",
-     "type": "n",
-     "definition": "NOT NULL si_offset"
-    },
-    {
-     "name": "point_si_scale_not_null",
-     "type": "n",
-     "definition": "NOT NULL si_scale"
-    },
-    {
-     "name": "point_site_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL site_id"
-    },
-    {
-     "name": "point_updated_at_not_null",
-     "type": "n",
-     "definition": "NOT NULL updated_at"
-    },
-    {
      "name": "point_pkey",
      "type": "p",
      "definition": "PRIMARY KEY (site_id, point_key)"
@@ -241,46 +206,6 @@
      "name": "rule_config_parameters_check",
      "type": "c",
      "definition": "CHECK (jsonb_typeof(parameters) = 'object'::text)"
-    },
-    {
-     "name": "rule_config_active_not_null",
-     "type": "n",
-     "definition": "NOT NULL active"
-    },
-    {
-     "name": "rule_config_created_at_not_null",
-     "type": "n",
-     "definition": "NOT NULL created_at"
-    },
-    {
-     "name": "rule_config_created_by_not_null",
-     "type": "n",
-     "definition": "NOT NULL created_by"
-    },
-    {
-     "name": "rule_config_parameters_not_null",
-     "type": "n",
-     "definition": "NOT NULL parameters"
-    },
-    {
-     "name": "rule_config_revision_not_null",
-     "type": "n",
-     "definition": "NOT NULL revision"
-    },
-    {
-     "name": "rule_config_rule_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL rule_id"
-    },
-    {
-     "name": "rule_config_scope_key_not_null",
-     "type": "n",
-     "definition": "NOT NULL scope_key"
-    },
-    {
-     "name": "rule_config_site_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL site_id"
     },
     {
      "name": "rule_config_pkey",
@@ -488,81 +413,6 @@
      "definition": "CHECK (status = ANY (ARRAY['PASS'::text, 'FAULT'::text, 'INCONCLUSIVE'::text, 'SKIPPED'::text, 'ERROR'::text, 'STALE'::text, 'METRIC'::text]))"
     },
     {
-     "name": "rule_result_config_hash_not_null",
-     "type": "n",
-     "definition": "NOT NULL config_hash"
-    },
-    {
-     "name": "rule_result_created_at_not_null",
-     "type": "n",
-     "definition": "NOT NULL created_at"
-    },
-    {
-     "name": "rule_result_diagnostics_not_null",
-     "type": "n",
-     "definition": "NOT NULL diagnostics"
-    },
-    {
-     "name": "rule_result_effective_parameters_not_null",
-     "type": "n",
-     "definition": "NOT NULL effective_parameters"
-    },
-    {
-     "name": "rule_result_equipment_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL equipment_id"
-    },
-    {
-     "name": "rule_result_metrics_not_null",
-     "type": "n",
-     "definition": "NOT NULL metrics"
-    },
-    {
-     "name": "rule_result_poll_seconds_not_null",
-     "type": "n",
-     "definition": "NOT NULL poll_seconds"
-    },
-    {
-     "name": "rule_result_result_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL result_id"
-    },
-    {
-     "name": "rule_result_rule_hash_not_null",
-     "type": "n",
-     "definition": "NOT NULL rule_hash"
-    },
-    {
-     "name": "rule_result_rule_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL rule_id"
-    },
-    {
-     "name": "rule_result_site_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL site_id"
-    },
-    {
-     "name": "rule_result_status_not_null",
-     "type": "n",
-     "definition": "NOT NULL status"
-    },
-    {
-     "name": "rule_result_subject_key_not_null",
-     "type": "n",
-     "definition": "NOT NULL subject_key"
-    },
-    {
-     "name": "rule_result_window_end_not_null",
-     "type": "n",
-     "definition": "NOT NULL window_end"
-    },
-    {
-     "name": "rule_result_window_start_not_null",
-     "type": "n",
-     "definition": "NOT NULL window_start"
-    },
-    {
      "name": "rule_result_pkey",
      "type": "p",
      "definition": "PRIMARY KEY (site_id, equipment_id, rule_id, subject_key, window_start, window_end, rule_hash, config_hash)"
@@ -617,16 +467,6 @@
      "name": "schema_meta_id_check",
      "type": "c",
      "definition": "CHECK (id = 1)"
-    },
-    {
-     "name": "schema_meta_core_version_not_null",
-     "type": "n",
-     "definition": "NOT NULL core_version"
-    },
-    {
-     "name": "schema_meta_id_not_null",
-     "type": "n",
-     "definition": "NOT NULL id"
     },
     {
      "name": "schema_meta_pkey",

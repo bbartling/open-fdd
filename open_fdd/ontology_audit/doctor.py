@@ -30,7 +30,7 @@ STANDARD_NAMESPACES = BUILTIN_NAMESPACES + (
     "http://qudt.org/", "https://w3id.org/rec#",
 )
 OPENFDD_NAMESPACES = ("urn:openfdd:ns#", "https://open-fdd.dev/model#")
-# Terms the Open-FDD NF export (shared/static/model.js) writes in the graph's local: namespace.
+# Terms the Open-FDD NF export writes in the graph's local: namespace.
 OPENFDD_LOCAL_TERMS = {"nfClass", "ruleRef", "ofddRole", "store_nf", "store_timescaledb"}
 
 H = "https://project-haystack.org/def/"

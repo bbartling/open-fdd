@@ -1,12 +1,11 @@
 {
- "_doc": "Parity coverage manifest, one row per FDD rule id (nf-app/static/fdd-catalog.json) and per sql/analytics/*.sql file. Checked by scripts/check_parity_coverage.py. pandas: 'module:name' of the pandas twin (rules: a key of open_fdd.rules.RULES_BY_ID) or null with an exempt reason. test: the pandas == SQL test. postgres_test: the file that runs the PostgreSQL leg (defaults to test); postgres_lane: that file is in the pytest list of the standalone PostgreSQL job in .github/workflows/parity.yml. node_leg (analytics): a sql_grid kind in nf-app/hooks/analytics.js, or renderer-parity (JS renderer text == Python renderer text), or null. For rules the Node DuckDB leg is the shipped runtime and is part of engines. sparql_client: the rule is also in the pandas == SQL == SPARQL-client job. known_difference: the rule id in open_fdd/data/parity_known_differences.json.",
+ "_doc": "Parity coverage manifest, one row per FDD rule id (open_fdd/data/fdd-catalog.json) and per sql/analytics/*.sql file. Checked by scripts/check_parity_coverage.py. pandas: 'module:name' of the pandas twin (rules: a key of open_fdd.rules.RULES_BY_ID) or null with an exempt reason. test: the pandas == SQL test. postgres_test: the file that runs the PostgreSQL leg (defaults to test); postgres_lane: that file is in the pytest list of the standalone PostgreSQL job in .github/workflows/parity.yml. known_difference: the rule id in open_fdd/data/parity_known_differences.json.",
  "version": 1,
  "rules": {
   "AHU-DUCTHI": {
    "pandas": "open_fdd.rules:RULES_BY_ID[AHU-DUCTHI]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -15,14 +14,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "AHU-SATDEV": {
    "pandas": "open_fdd.rules:RULES_BY_ID[AHU-SATDEV]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -31,14 +28,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "AHU-SIMUL": {
    "pandas": "open_fdd.rules:RULES_BY_ID[AHU-SIMUL]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -47,17 +42,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "AVG-ZONE-TEMP": {
    "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "other_tests": [
-    "nf-app/tests/engines.test.mjs"
-   ],
-   "sparql_client": false,
    "engines": [
     "duckdb",
     "postgres",
@@ -66,14 +56,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CHW-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CHW-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -82,14 +70,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CHW-2": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CHW-2]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -98,14 +84,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CHW-3": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CHW-3]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -114,14 +98,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CHW-4": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CHW-4]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -130,14 +112,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CHW-NOLOAD-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CHW-NOLOAD-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -146,14 +126,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CMD-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CMD-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -162,14 +140,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "COIL-PERF": {
    "pandas": "open_fdd.rules:RULES_BY_ID[COIL-PERF]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -178,14 +154,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CW-APR-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CW-APR-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -194,14 +168,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CW-FAN-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CW-FAN-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -210,14 +182,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "CW-OPT-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[CW-OPT-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -226,14 +196,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "DMP-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[DMP-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -242,14 +210,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ECON-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -258,14 +224,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ECON-2": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-2]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -274,14 +238,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ECON-3": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-3]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -290,14 +252,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ECON-4": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-4]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -306,14 +266,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ECON-5": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-5]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -322,14 +280,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ECON-6": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-6]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -338,14 +294,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ECON-7": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ECON-7]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -354,17 +308,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FAN-RUNTIME-HOURS": {
    "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "other_tests": [
-    "nf-app/tests/duckdb-engine.test.mjs"
-   ],
-   "sparql_client": false,
    "engines": [
     "duckdb",
     "postgres",
@@ -373,17 +322,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FAULT-ELAPSED-HOURS": {
    "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "other_tests": [
-    "nf-app/tests/engines.test.mjs"
-   ],
-   "sparql_client": false,
    "engines": [
     "duckdb",
     "postgres",
@@ -392,14 +336,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -408,14 +350,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC10": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC10]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -424,14 +364,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC11": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC11]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -440,14 +378,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC12": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC12]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -456,14 +392,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC13-SAT-HIGH": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC13]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -472,14 +406,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC14": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC14]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -488,14 +420,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC15": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC15]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -504,14 +434,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC2": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC2]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -520,14 +448,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC3": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC3]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -536,14 +462,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC4": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC4]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -552,14 +476,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC5": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC5]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -568,14 +490,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC6": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC6]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -584,14 +504,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC7": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC7]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -600,14 +518,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC8": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC8]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -616,14 +532,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FC9": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC9]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -632,14 +546,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-CLG-COIL": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-CLG-COIL]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -648,14 +560,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-CO2-DAMPER": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-CO2-DAMPER]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -664,14 +574,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-DAMPER-POS": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-DAMPER-POS]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -680,14 +588,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-DEADBAND": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-DEADBAND]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -696,14 +602,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-HTG-COIL": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-HTG-COIL]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -712,14 +616,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-MODE-CYCLE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-MODE-CYCLE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -728,14 +630,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-SENSOR-NULL": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-SENSOR-NULL]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -744,14 +644,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-VALVE-PASS-CLG": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-VALVE-PASS-CLG]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -760,14 +658,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FCU-VALVE-PASS-HTG": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FCU-VALVE-PASS-HTG]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -776,14 +672,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "FILTER-LOAD": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FILTER-LOAD]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -792,14 +686,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "HP-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[HP-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -808,14 +700,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "HW-OAT-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[HW-OAT-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -824,14 +714,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "MECH-OAT-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[MECH-OAT-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -840,14 +728,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "OA-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[OA-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -856,14 +742,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "OAT-METEO": {
    "pandas": "open_fdd.rules:RULES_BY_ID[OAT-METEO]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -872,14 +756,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "PID-HUNT-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[PID-HUNT-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -888,14 +770,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "RESET-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[RESET-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -904,14 +784,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SCHED-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SCHED-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -920,14 +798,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SCHED-247": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SCHED-247]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -936,14 +812,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SCHED-MOTOR-OFFHRS": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SCHED-MOTOR-OFFHRS]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -952,14 +826,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SHORT-CYCLE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SHORT-CYCLE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -968,14 +840,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SV-FLATLINE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SV-FLATLINE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -984,14 +854,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SV-RANGE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SV-RANGE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1000,14 +868,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SV-RATE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SV-RATE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1016,14 +882,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SV-SPIKE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SV-SPIKE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1032,14 +896,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "SV-STALE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[SV-STALE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1048,14 +910,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "TRIM-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[TRIM-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1064,14 +924,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "TRIM-3": {
    "pandas": "open_fdd.rules:RULES_BY_ID[TRIM-3]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1080,14 +938,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "TRIM-4": {
    "pandas": "open_fdd.rules:RULES_BY_ID[TRIM-4]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1096,17 +952,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "UTIL-INTERVAL": {
    "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "other_tests": [
-    "nf-app/tests/energy.test.mjs"
-   ],
-   "sparql_client": false,
    "engines": [
     "duckdb",
     "postgres",
@@ -1115,17 +966,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "UTIL-MONTHLY": {
    "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "other_tests": [
-    "nf-app/tests/energy.test.mjs"
-   ],
-   "sparql_client": false,
    "engines": [
     "duckdb",
     "postgres",
@@ -1134,14 +980,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1150,14 +994,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-2": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-2]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1166,14 +1008,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-3": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-3]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1182,14 +1022,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-4": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-4]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1198,14 +1036,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-5": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-5]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1214,14 +1050,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-6": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-6]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1230,14 +1064,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-7": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-7]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1246,14 +1078,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-AHU-LEAVE": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-AHU-LEAVE]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1262,14 +1092,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-REHEAT": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VAV-REHEAT]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1278,14 +1106,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VAV-REHEAT-LEAK": {
    "pandas": "open_fdd.rules:RULES_BY_ID[FC15]",
    "exempt": null,
    "test": "tests/parity/test_vav_reheat_leak.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1294,14 +1120,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "VLV-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[VLV-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1310,14 +1134,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "WX-1": {
    "pandas": "open_fdd.rules:RULES_BY_ID[WX-1]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1326,14 +1148,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "XS-CLIP": {
    "pandas": "open_fdd.rules:RULES_BY_ID[XS-CLIP]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1342,14 +1162,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "XS-COPY": {
    "pandas": "open_fdd.rules:RULES_BY_ID[XS-COPY]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1358,14 +1176,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "XS-MIX": {
    "pandas": "open_fdd.rules:RULES_BY_ID[XS-MIX]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1374,14 +1190,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ZONE-CO2-HI": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ZONE-CO2-HI]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1390,17 +1204,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ZONE-COMFORT-PCT": {
    "pandas": "open_fdd.parity.metric_twins:reference_metric_rule",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "other_tests": [
-    "nf-app/tests/engines.test.mjs"
-   ],
-   "sparql_client": false,
    "engines": [
     "duckdb",
     "postgres",
@@ -1409,14 +1218,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ZONE-RH": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ZONE-RH]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1425,14 +1232,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "ZONE-TEMP-SP": {
    "pandas": "open_fdd.rules:RULES_BY_ID[ZONE-TEMP-SP]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1441,14 +1246,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "AHU-OA-DMP-POS": {
    "pandas": "open_fdd.rules:RULES_BY_ID[AHU-OA-DMP-POS]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1457,14 +1260,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "AHU-CLG-VLV-POS": {
    "pandas": "open_fdd.rules:RULES_BY_ID[AHU-CLG-VLV-POS]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1473,14 +1274,12 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   },
   "AHU-HTG-VLV-POS": {
    "pandas": "open_fdd.rules:RULES_BY_ID[AHU-HTG-VLV-POS]",
    "exempt": null,
    "test": "tests/parity/test_parity.py",
-   "sparql_client": true,
    "engines": [
     "duckdb",
     "postgres",
@@ -1489,7 +1288,6 @@
    ],
    "postgres_lane": true,
    "postgres_test": "tests/parity/test_engine_matrix.py",
-   "node_leg": null,
    "known_difference": null
   }
  },
@@ -1505,7 +1303,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "anomaly_series_coverage": {
@@ -1519,7 +1316,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "bas_vs_web_oat": {
@@ -1533,7 +1329,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "bas",
    "known_difference": null
   },
   "bas_vs_web_points": {
@@ -1547,7 +1342,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "renderer-parity",
    "known_difference": null
   },
   "box_plot_stats": {
@@ -1561,7 +1355,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "boxplot",
    "known_difference": null
   },
   "box_plot_outliers": {
@@ -1575,7 +1368,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "boxplot",
    "known_difference": null
   },
   "diurnal_hourly": {
@@ -1589,7 +1381,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "economizer_metrics": {
@@ -1603,7 +1394,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "econ",
    "known_difference": null
   },
   "economizer_points": {
@@ -1617,7 +1407,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "renderer-parity",
    "known_difference": null
   },
   "mech_cooling_oat_bins": {
@@ -1631,7 +1420,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "mech",
    "known_difference": null
   },
   "meter_daily": {
@@ -1645,7 +1433,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "motor_weekly_runtime": {
@@ -1659,7 +1446,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "runtime",
    "known_difference": null
   },
   "motor_weekly_runtime_skipped": {
@@ -1673,7 +1459,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "renderer-parity",
    "known_difference": null
   },
   "mv_change_point_daily": {
@@ -1687,7 +1472,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "pid_hunting_proxy": {
@@ -1701,7 +1485,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "reset_scatter": {
@@ -1715,7 +1498,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "role_timeseries": {
@@ -1729,7 +1511,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "sensor_stats": {
@@ -1743,7 +1524,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "setpoints_latest": {
@@ -1757,7 +1537,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "zone_comfort": {
@@ -1771,7 +1550,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": null,
    "known_difference": null
   },
   "zone_percentile_band": {
@@ -1785,7 +1563,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "zoneband",
    "known_difference": null
   },
   "zone_satisfied_fraction": {
@@ -1799,7 +1576,6 @@
     "datafusion"
    ],
    "postgres_lane": true,
-   "node_leg": "renderer-parity",
    "known_difference": null
   }
  }

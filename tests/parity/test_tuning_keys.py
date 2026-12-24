@@ -247,12 +247,12 @@ COIL_ROLES = ("cooling_coil_inlet_air_temperature", "cooling_coil_outlet_air_tem
 def test_fc14_coil_temperatures_are_required_roles_everywhere():
     """#1970: the coil inlet and outlet air temperatures are required roles of FC14 (as FC15's), so an equipment without them is
     SKIPPED, not a clean pass (fault 0 with covered_hours = active_hours). The registry, the generated catalogs and the pandas
-    rule agree; the NF binding twin is nf-app/tests/binding-issues.test.mjs (FC14 coil temperatures)."""
+    rule agree."""
     import yaml
 
     reg = {r["rule_id"]: r for r in yaml.safe_load((ROOT / "sql/fdd/registry.yaml").read_text(encoding="utf-8"))["rules"]}["FC14"]
     assert set(COIL_ROLES) <= set(reg["required_roles"]) and not set(COIL_ROLES) & set(reg.get("optional_roles") or [])
-    for rel in ("sql/fdd/generated/fdd-catalog.json", "nf-app/static/fdd-catalog.json", "open_fdd/data/fdd-catalog.json"):
+    for rel in ("sql/fdd/generated/fdd-catalog.json", "open_fdd/data/fdd-catalog.json"):
         cat = json.loads((ROOT / rel).read_text(encoding="utf-8"))
         rule = next(r for r in cat["rules"] if r["id"] == "FC14")
         assert set(COIL_ROLES) <= set(rule["required_roles"]), rel

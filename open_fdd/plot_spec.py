@@ -3,17 +3,17 @@
 Open-FDD owns plot *selection*; every app owns only *rendering*. ``build_rule_spec`` and
 ``build_preset_spec`` return a plain dict (see ``open_fdd/data/plot_spec.schema.json``) that names points,
 never values. A renderer fetches values for ``point_uuid`` + ``window`` and draws them in SI, converting for
-display only (``open_fdd/data/units.json``). The JS twin ``nf-app/static/plot-spec.js`` emits the same bytes
-for the same model (``to_json``), which the golden tests pin.
+display only (``open_fdd/data/units.json``). A producer in another language must emit the
+same bytes for the same model (``to_json``); the golden tests pin them.
 
-Selection follows the NF app's binding (``nf-app/static/fdd.js``): a point fills a catalog role when its NF
+Selection follows the catalog binding: a point fills a catalog role when its
 class is listed for the role (score 2) or it carries every marker of the role or one ``alt_markers`` set
 (score 1); weather points fill only ``web_*`` roles. The parent equipment gates ``equip_markers`` and
 ``equip_forbid`` (``vav`` counts as ``airTerminalUnit``). No point names, name regexes or role-to-key maps
 are used. Rule ids may be matched by family (``SV-*`` sweeps, ``ECON-*``) because rule ids are part of the
 contract, not site data.
 
-Model shape (the same one ``nf-app/static/model.js`` builds)::
+Model shape::
 
     {"sites":  [{"uuid", "name", "attrs": {"id", "dis", "markers", "tz"?}}],
      "equips": [{"uuid", "name", "attrs": {"id", "dis", "markers", "siteRef"}}],
@@ -35,7 +35,7 @@ from open_fdd.binding.model import equip_parent_markers, score_point
 SPEC_VERSION = 1
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
-# Markers every point carries; left out of the spec's tags and of the sort name (model.js GENERIC).
+# Markers every point carries; left out of the spec's tags and of the sort name.
 GENERIC_MARKERS = frozenset({"point", "his", "cur", "writable"})
 # Rule-id families (rule ids are part of the contract): per-sensor sweeps and economizer rules.
 SWEEP_RULE_PATTERN = r"^SV-(RATE|RANGE|FLATLINE|SPIKE|STALE)$"
@@ -80,7 +80,7 @@ def _units() -> dict[str, Any]:
 
 
 def norm_unit(unit: Any) -> str:
-    """Same normalisation as ``units.js``: trim, lower-case, drop whitespace and underscores."""
+    """Trim, lower-case, drop whitespace and underscores."""
     s = "".join(str(unit or "").strip().lower().replace("_", "").split())
     return s.replace("₂", "2").replace("º", "°")
 
@@ -100,7 +100,7 @@ def resolve_preset_id(preset_id: str) -> str:
     raise ValueError(f"unknown plot preset {preset_id!r}")
 
 
-# ---- small helpers (ports of model.js / fdd.js) ---------------------------------------------------
+# ---- small helpers ---------------------------------------------------
 
 
 def _attrs(rec: Mapping[str, Any] | None) -> Mapping[str, Any]:
@@ -122,14 +122,14 @@ def _has(p: Mapping[str, Any], *markers: str) -> bool:
 
 def _equip_kinds(equip_rec: Mapping[str, Any], catalog: Mapping[str, Any]) -> list[str]:
     markers = set(_markers_of(equip_rec))
-    # A Haystack 4 conjunct (hot-water-plant) matches the literal tag or every part (fdd.js hasKindMarker).
+    # A Haystack 4 conjunct (hot-water-plant) matches the literal tag or every part.
     def has(m: str) -> bool:
         return m in markers or ("-" in m and all(x in markers for x in m.split("-")))
     return [kind for kind, ms in catalog["equipment_kinds"].items() if any(has(m) for m in ms)]
 
 
 def _role_score(p: Mapping[str, Any], role: str, definition: Mapping[str, Any], parent: set[str] | None = None) -> int:
-    """How well point ``p`` fills ``role``: 2 NF class, 1 marker set, 0 not at all (fdd.js roleScore)."""
+    """How well point ``p`` fills ``role``: 2 NF class, 1 marker set, 0 not at all."""
     return score_point(tags=p.get("tags") or [], cls=str(p.get("cls") or ""), weather=_has(p, "weather"),
                        role=role, definition=definition, parent=parent)
 
@@ -308,7 +308,7 @@ def _series_row(p: Mapping[str, Any], role: str, role_def: Mapping[str, Any] | N
     }
 
 
-# ---- fault strips (ports of rcx.js rcxMatchRank / rcxBestPoint) ------------------------------------
+# ---- fault strips ------------------------------------
 
 
 def _equip_identity(equip_rec: Mapping[str, Any]) -> dict[str, str]:

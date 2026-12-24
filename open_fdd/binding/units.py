@@ -1,4 +1,4 @@
-"""SI conversion for NF point values (Python port of ``nf-app/static/units.js``).
+"""SI conversion for point values by declared unit.
 
 FDD and analytics math run in SI only: temperature degC, pressure Pa, flow L/s, power kW,
 energy kWh, percent % (0-100). Same table and same canonical units as the NF app, so the
@@ -15,8 +15,7 @@ import json
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-#: Multiplicative declared-unit -> SI factors: the one canonical table open_fdd/data/unit_factors.json (nf-app/static/units.js
-#: gets the same numbers from scripts/nf/build_unit_factors.py).
+#: Multiplicative declared-unit -> SI factors: the one canonical table open_fdd/data/unit_factors.json.
 FACTORS: dict[str, float] = {
     k: float(v["value"])
     for k, v in json.loads(

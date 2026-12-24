@@ -1,9 +1,0 @@
-# Optional read-only pgweb route (Timescale backend only; mounted by docker-compose.pgweb.yml).
-# Always behind HTTPS + basic_auth: anonymous requests receive 401.
-@pgweb path /pgweb /pgweb/*
-handle @pgweb {
-	basic_auth {
-		import auth.caddy
-	}
-	reverse_proxy pgweb:8081
-}

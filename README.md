@@ -11,10 +11,11 @@ pandas twin of every rule. CI checks that the two give the same results.
 </p>
 
 - **Rules:** air handlers, VAVs, plant, boilers, heat pumps, meters and sensors, in plain SQL. The same SQL runs on
-  DuckDB, PostgreSQL and TimescaleDB.
+  DuckDB, PostgreSQL, TimescaleDB and DataFusion.
 - **SI only:** the math is in SI units. Imperial data is converted before the rules run.
 - **No site-specific code:** inputs are bound by role (ASHRAE 223P names, Haystack tags).
-- **Building operators** run it as the [Open-FDD plugin for Normal Framework](https://github.com/normalframework/nf-open-fdd).
+- **Vendor neutral:** use the SQL in your own application or warehouse. No platform or permanent tables required. RDF is optional.
+- **Want a ready-made UI?** Run the [Open-FDD plugin for Normal Framework](https://github.com/normalframework/nf-open-fdd).
 
 ## Where to look
 
@@ -22,8 +23,11 @@ pandas twin of every rule. CI checks that the two give the same results.
 |---|---|
 | Rules | [SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html) · [pandas cookbook](https://bbartling.github.io/open-fdd/rules/pandas-cookbook.html) · [`sql/fdd/`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/README.md) |
 | SQL == pandas | [Parity notebooks](https://github.com/bbartling/open-fdd/tree/master/examples/notebooks) (committed per release; executed in CI) · [parity report](https://bbartling.github.io/open-fdd/rules/parity.html) · [how it is tested](https://github.com/bbartling/open-fdd/blob/master/docs/testing-parity.md) |
+| Your own database | [SQL-only quickstart](https://bbartling.github.io/open-fdd/rules/sql-only-quickstart.html): PostgreSQL or DuckDB, no platform needed |
+| Python package | [PyPI tools and examples](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) |
+| NF plugin | [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd) |
 
-### Engineering notebook pilots (5.1.3)
+### Example notebooks
 
 | Computation | Kind | Notebook |
 |---|---|---|
@@ -33,8 +37,6 @@ pandas twin of every rule. CI checks that the two give the same results.
 | CHW-1 | Fault | [chilled-water no-load](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/fault_detection/central_plant/CHW-1.ipynb) |
 | economizer_metrics | Analytics | [free-cooling fit](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/economizer_performance/economizer_metrics.ipynb) |
 | zone_comfort | Analytics | [comfort band share](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/analytics/zone_comfort/zone_comfort.ipynb) |
-| Python package | [PyPI tools and examples](https://bbartling.github.io/open-fdd/pypi-agent-tools.html) |
-| NF plugin | [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd) · [install guide](https://bbartling.github.io/open-fdd/install.html) |
 
 ## Quick start
 
@@ -85,7 +87,7 @@ Python 3.11 to 3.14. The PyPI package (4.x) is versioned separately from the rul
 | `tests/parity/` | pandas == SQL parity and stress tests |
 | `roles/` | Point-role contract (223P names, Haystack binding) |
 | `open_fdd/notebook/` | The notebook API (`pip install "open-fdd[notebook]"`) behind the parity notebooks; `scripts/gen_parity_notebooks.py` builds them |
-| `nf-app/` | Frozen copy of the NF plugin; development continues in nf-open-fdd |
+
 
 ## Agents
 
@@ -95,7 +97,6 @@ Coding agents start at [AGENTS.md](https://github.com/bbartling/open-fdd/blob/ma
 |---|---|
 | Rules | [add or tune a rule](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/add-or-tune-fdd-rule.md) · [ML FDD](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/ml-fdd.md) · [ontology audit](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/audit-ontology-coverage.md) |
 | Python | [NF agent tools](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/pypi-nf-agent.md) · [security checks](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/security-checks.md) · [TypeScript](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/typescript.md) |
-| NF plugin | [RCx chart](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/add-rcx-chart.md) · [model a site](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/model-a-site-in-nf.md) · [deploy](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/deploy-to-nf-box.md) · [install and upgrade](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/install-upgrade-troubleshoot.md) · [BACnet check](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/bacnet-validate.md) · [NF gotchas](https://github.com/bbartling/open-fdd/blob/master/openfdd_agent_spec/skills/nf-gotchas.md) |
 
 ## Support
 

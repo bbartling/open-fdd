@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build individual engineering notebooks (114 computations; pilot subset in 5.1.3).
+"""Build individual engineering notebooks (114 computations).
 
     python scripts/gen_engineering_notebooks.py --pilot --out examples/notebooks --jobs 3
     python scripts/gen_engineering_notebooks.py --id ECON-1 --out examples/notebooks
     python scripts/gen_engineering_notebooks.py --faults --no-execute
-    python scripts/gen_engineering_notebooks.py --all --no-execute   # catalog only until CODEX APPROVED
+    python scripts/gen_engineering_notebooks.py --all --no-execute
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def default_stamp() -> str:
     from open_fdd.version import app_version, package_version
 
     app = app_version()
-    return f"open-fdd {package_version()}" + (f" · NF app {app}" if app else "")
+    return f"open-fdd {package_version()}" + (f" · rules {app}" if app else "")
 
 
 def stamp_line() -> str:
@@ -108,7 +108,7 @@ def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})\n"
             f'r = nb.rule("{rule_id}")\n'
         ),
-        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_fault_sql(rule_id)) + "\n\n" + ed.expanded_sql_help_markdown()),
+        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_fault_sql(rule_id)) + "\n\n" + ed.expanded_sql_help_markdown("rule", rule_id)),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_fault_pandas(rule_id))),
         new_markdown_cell(
             "## Three-engine compare\n\n"
@@ -147,7 +147,7 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})\n"
             f'q = nb.analytics("{name}")\n'
         ),
-        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_analytics_sql(name)) + "\n\n" + ed.expanded_sql_help_markdown()),
+        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_analytics_sql(name)) + "\n\n" + ed.expanded_sql_help_markdown("analytics", name)),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_analytics_pandas(name))),
         new_markdown_cell(
             "## Three-engine compare\n\n"
@@ -194,6 +194,29 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
     return new_notebook(cells=cells, metadata=_meta())
 
 
+IRREGULAR_SAMPLING_NOTE = """## Why sample times matter
+
+Building data is rarely on an even grid. Many points report only when the value changes, and gaps happen. Every rule
+therefore counts **time**, not samples: a reading holds until the next one, and a gap longer than one hour counts for
+nothing.
+
+Below, a fault flag has five samples. Counting samples as if they were five minutes apart gives the wrong duration. So does
+assuming the fault lasted through the long gap."""
+IRREGULAR_SAMPLING_CODE = """import pandas as pd
+
+times = pd.to_datetime(['10:00', '10:05', '10:20', '12:00', '12:05'], format='%H:%M')
+fault = pd.Series([1, 1, 1, 1, 0], index=times)
+
+minutes_to_next = fault.index.to_series().diff().shift(-1).dt.total_seconds() / 60
+held = minutes_to_next.where(minutes_to_next <= 60, 0)  # a gap over one hour is unknown, not faulted
+
+pd.Series({
+    'samples x 5 min': fault.sum() * 5,
+    'through the gap': (fault * minutes_to_next).sum(),
+    'held time (what the rules use)': (fault * held).sum(),
+}, name='fault minutes')"""
+
+
 def getting_started_notebook() -> nbformat.NotebookNode:
     from open_fdd.notebook import engineering_inventory as ei
 
@@ -211,6 +234,8 @@ def getting_started_notebook() -> nbformat.NotebookNode:
         ),
         new_markdown_cell("## Quick setup\n\n" + install_note()),
         new_code_cell(install_cell() + "\nfrom open_fdd import notebook as nb\nprint('ready:', len(nb.rule_ids()), 'fault rules,', len(nb.analytics_names()), 'analytics')"),
+        new_markdown_cell(IRREGULAR_SAMPLING_NOTE),
+        new_code_cell(IRREGULAR_SAMPLING_CODE),
     ]
     return new_notebook(cells=cells, metadata=_meta())
 
@@ -224,6 +249,9 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
     for name in inv.PILOT_ANALYTICS:
         rel = inv.analytics_notebook_relpath(name)
         pilot_rows.append(f"| {name} | Analytics | [{rel}]({rel}) | Pilot |")
+
+    walkthrough = "rdf_to_fault_detection.ipynb"
+    pilot_rows.append(f"| RDF to fault detection | Walkthrough | [{walkthrough}]({walkthrough}) | Pilot |")
 
     showcase = (
         "## Featured examples\n\n"
@@ -250,7 +278,7 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
     text = (
         "# Open-FDD engineering notebook library\n\n"
         "One notebook per fault rule (92) and per analytics query (22). "
-        "Legacy family notebooks (`faults_*.ipynb`) remain for parity scoreboards; engineering paths below are the per-rule catalog.\n\n"
+        "The old family files (`faults_*.ipynb`) are short pages that link here.\n\n"
         f"{showcase}"
         "## Regenerate\n\n"
         f"`python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3` "
@@ -275,6 +303,31 @@ def write_catalog(out: Path, *, built_paths: set[str]) -> None:
         lines = [c for c in inv.all_computations() if c.kind == "analytics" and c.rel_path.startswith(key + "/")]
         rows = "\n".join(f"- [`{c.computation_id}`]({Path(c.rel_path).name})" for c in sorted(lines, key=lambda x: x.computation_id))
         (sub / "README.md").write_text(f"# {key.split('/')[-1].replace('_', ' ').title()}\n\n{rows}\n", encoding="utf-8")
+
+
+def write_family_navigation(out: Path) -> None:
+    """The old family files stay as one-cell pages that link to the notebooks that replaced them."""
+    from open_fdd.notebook import engineering_inventory as inv
+
+    for name, folder in inv.legacy_family_notebook_paths().items():
+        links = "\n".join(
+            f"- [{c.computation_id}]({c.rel_path})"
+            for c in sorted(inv.all_computations(), key=lambda c: c.rel_path)
+            if c.rel_path.startswith(folder)
+        )
+        title = folder.strip("/").split("/")[-1].replace("_", " ").capitalize()
+        nbdoc = nbformat.v4.new_notebook(
+            cells=[
+                nbformat.v4.new_markdown_cell(
+                    f"# {title}\n\nEach computation now has its own notebook. Start with the [catalog](README.md), or open one below."
+                    f"\n\n{links}",
+                    id="navigation",
+                )
+            ],
+            metadata={"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}},
+        )
+        nbformat.validate(nbdoc)
+        nbformat.write(nbdoc, out / name)
 
 
 def select_builds(args) -> list[tuple[str, object]]:
@@ -323,7 +376,7 @@ def main() -> int:
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--stamp", default="")
     ap.add_argument("--pilot", action="store_true", help="six pilot notebooks + getting_started + catalog")
-    ap.add_argument("--all", action="store_true", help="all 114 notebooks (post-approval)")
+    ap.add_argument("--all", action="store_true", help="all 114 notebooks")
     ap.add_argument("--faults", action="store_true")
     ap.add_argument("--analytics", action="store_true")
     ap.add_argument("--id", default="", help="one computation id (rule or analytic name)")
@@ -341,6 +394,7 @@ def main() -> int:
 
     if args.catalog_only:
         write_catalog(out, built_paths=set())
+        write_family_navigation(out)
         print("catalog written")
         return 0
 
@@ -371,6 +425,7 @@ def main() -> int:
         list(pool.map(finish, builds))
 
     write_catalog(out, built_paths=built_paths)
+    write_family_navigation(out)
     print("README.md and category indexes written")
     return 0
 

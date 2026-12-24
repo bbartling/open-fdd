@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-fdd.org/schema/analytics_rdf_metadata/1.0.0",
+  "title": "Open-FDD analytics RDF consumer metadata (Gate 0)",
+  "type": "object",
+  "required": ["version", "gate0_core_version", "analytics"],
+  "properties": {
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "gate0_core_version": { "type": "integer", "minimum": 6 },
+    "analytics": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/analytic" }
+    }
+  },
+  "$defs": {
+    "param_ref": {
+      "type": "object",
+      "required": ["param_name"],
+      "properties": {
+        "param_name": { "type": "string" },
+        "required": { "type": "boolean", "default": false },
+        "use": { "type": "string", "enum": ["normalization", "capability_gate", "context", "topology"] }
+      }
+    },
+    "analytic": {
+      "type": "object",
+      "required": ["computation_id", "base_sql", "rdf_tables"],
+      "properties": {
+        "computation_id": {
+          "type": "string",
+          "description": "fdd.rdf_* computation_id as materialized by Gate 0 / Shifty ingest (#2138)."
+        },
+        "catalog_rule_id": {
+          "type": "string",
+          "description": "sql/analytics pack stem when it differs from computation_id."
+        },
+        "base_sql": { "type": "string" },
+        "family": {
+          "type": "string",
+          "enum": [
+            "economizer",
+            "runtime",
+            "mechanical",
+            "metering",
+            "comfort",
+            "anomaly",
+            "weather",
+            "setpoint",
+            "mv",
+            "general"
+          ]
+        },
+        "rdf_tables": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "fdd.rdf_equipment",
+              "fdd.rdf_point_bindings",
+              "fdd.rdf_design_params",
+              "fdd.rdf_topology_edges",
+              "fdd.rdf_validation_status"
+            ]
+          }
+        },
+        "design_params": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/param_ref" }
+        },
+        "capability_gates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["when", "reason_code"],
+            "properties": {
+              "when": { "type": "string" },
+              "reason_code": {
+                "type": "string",
+                "enum": [
+                  "MISSING_REQUIRED_ROLE",
+                  "MISSING_RUN_PROOF",
+                  "AMBIGUOUS_ROLE_BINDING",
+                  "AMBIGUOUS_EXTERNAL_REF",
+                  "UNIT_MISSING_OR_INVALID",
+                  "MISSING_DESIGN_PARAM",
+                  "UNSUPPORTED_EQUIPMENT_CLASS",
+                  "TOPOLOGY_INCOMPLETE"
+                ]
+              }
+            }
+          }
+        },
+        "topology_relations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["feeds", "contains", "serves", "meters", "controls"]
+          }
+        },
+        "pilot_sql": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

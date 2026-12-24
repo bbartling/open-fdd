@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -100,22 +98,6 @@ def test_golden(case):
     assert ps.to_json(_build(case)) == ps.to_json(spec), "deterministic"
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
-def test_js_producer_emits_the_same_bytes():
-    script = (
-        "const s=require('./nf-app/static/plot-spec.js'),fs=require('fs');"
-        "const j=(p)=>JSON.parse(fs.readFileSync(p,'utf8'));"
-        "const m=j('tests/fixtures/plot_spec/model.json'),c=j('tests/fixtures/plot_spec/cases.json'),cat=j('open_fdd/data/fdd-catalog.json');"
-        "const eq=(r)=>{const [a,b]=r.split('/');return m.equips.find(e=>e.attrs.siteRef===a&&e.attrs.id===b)};"
-        "const out=c.cases.map(k=>k.kind==='rule'?s.buildRuleSpec(m,k.id,eq(k.equips[0]),c.window,{catalog:cat}):"
-        "s.buildPresetSpec(m,k.id,k.equips.map(eq),c.window,{catalog:cat})).map(s.toJson);"
-        "process.stdout.write(JSON.stringify(out));"
-    )
-    res = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, check=True)
-    js_out = json.loads(res.stdout.decode("utf-8"))
-    assert js_out == [ps.to_json(_build(c)) for c in CASES["cases"]]
-
-
 def test_briefed_cases():
     out = {c["name"]: _build(c) for c in CASES["cases"]}
     flow = out["rule-sv-range-chw-flow"]
@@ -193,12 +175,8 @@ def test_registry_is_consistent():
         ps.resolve_preset_id("no-such-preset")
 
 
-def test_palette_matches_theme_js():
+def test_palette_is_complete():
     pal = _json(DATA / "palette.json")
-    theme = (ROOT / "nf-app" / "static" / "theme.js").read_text(encoding="utf-8")
-    for name in ("light", "dark"):
-        for colour in pal["series"][name]:
-            assert colour in theme, colour
     assert len(pal["series"]["light"]) == 12 and len(pal["series"]["dark"]) == 8
     assert set(pal["status"]) == {"fault", "ok", "unknown", "stale"}
 

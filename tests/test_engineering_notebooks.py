@@ -931,3 +931,67 @@ def test_fcu_aggregate_only_plot_labels_sql_lane():
         assert fig.sql_lane(res, equip) is None
         pl = fig.pandas_lane(res, equip)
         assert pl is not None and float(pl.sum()) > 0
+
+
+def test_removing_issue_numbers_leaves_whole_sentences():
+    from open_fdd.notebook.source_blocks import sanitize_shown_source
+
+    assert sanitize_shown_source("per sample (#1916; the SQL twin)") == "per sample (the SQL twin)"
+    for rel in _engineering_notebook_paths():
+        text = "\n".join(cell.source for cell in nbformat.read(EXAMPLES / rel, as_version=4).cells)
+        assert "(; " not in text and "(, " not in text, rel
+
+
+def test_displayed_functions_are_whole_and_keep_their_return():
+    """A reader copies the block: a helper that lost its ``return`` answers None, and a cut rule answers nothing (#2127)."""
+    import ast
+
+    from open_fdd.notebook import _data
+    from open_fdd.notebook import engineering_display as ed
+
+    shown = {rid: ed.reader_fault_pandas(rid) for rid in _data.rule_ids()}
+    shown.update({name: ed.reader_analytics_pandas(name) for name in _data.analytics_names()})
+    functions = [(cid, fn) for cid, text in shown.items() for fn in ast.walk(ast.parse(text)) if isinstance(fn, ast.FunctionDef)]
+    assert len(functions) > 40
+    assert [(cid, fn.name) for cid, fn in functions if not any(isinstance(n, ast.Return) for n in ast.walk(fn))] == []
+
+
+def test_xs_copy_reader_equals_the_rule():
+    import pandas as pd
+
+    from open_fdd.notebook.engineering_display import reader_fault_pandas
+    from open_fdd.parity import generate
+    from open_fdd.rules import cross_sensor as module
+
+    ds = generate(0, 4, 3, "inject")
+    faults = 0
+    for equipment in ds.equipment:
+        rows = [r for r in ds.history if r["equipment_id"] == equipment["equipment_id"]]
+        d = pd.DataFrame(rows, index=pd.to_datetime([r["ts"] for r in rows], unit="ms", utc=True))
+        ns = {**vars(module), "d": d, "p": {}}
+        exec(compile(reader_fault_pandas("XS-COPY"), "XS-COPY-reader", "exec"), ns)  # noqa: S102
+        want = module.xs_copy(d, {}, 300.0)
+        assert ns["shown_fault"].tolist() == want.tolist()
+        faults += int(want.sum())
+    assert faults > 0
+
+
+def test_help_line_names_the_sql_of_its_own_notebook():
+    from open_fdd import notebook as nb
+    from open_fdd.notebook.engineering_display import expanded_sql_help_markdown
+
+    assert 'nb.rule("ECON-1").sql' in expanded_sql_help_markdown("rule", "ECON-1")
+    help_line = expanded_sql_help_markdown("analytics", "economizer_metrics")
+    assert 'nb.analytics("economizer_metrics").sql' in help_line and "pack-postgres" not in help_line
+    for column in ("median_resid", "mae_resid"):
+        assert column in str(nb.analytics("economizer_metrics").sql)
+
+
+def test_reader_analytics_sql_has_no_comma_before_the_final_select():
+    """DuckDB 2 accepts it, PostgreSQL and older DuckDB do not."""
+    import re
+
+    from open_fdd.notebook import _data
+    from open_fdd.notebook import engineering_display as ed
+
+    assert [n for n in _data.analytics_names() if re.search(r"\),\s*\n(--[^\n]*\n)*SELECT", ed.reader_analytics_sql(n))] == []

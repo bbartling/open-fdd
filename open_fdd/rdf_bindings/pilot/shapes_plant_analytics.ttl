@@ -1,0 +1,98 @@
+# Versioned consumer shapes for pilot plant + analytics (#2118 namespace / #2016).
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ph: <https://project-haystack.org/def/ph/4.0.0#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix local: <urn:ofdd-spike:> .
+@prefix ref: <https://brickschema.org/schema/Brick/ref#> .
+@prefix ofdd-shape: <https://open-fdd.org/shapes/5.2#> .
+
+ofdd-shape:Chw1Shape a sh:NodeShape ;
+    rdfs:label "CHW-1 low delta-T" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a phIoT:equip .
+                ?this ph:hasTag phIoT:chiller .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:name "supply_chilled_water_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_chilled_water_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "return_chilled_water_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "return_chilled_water_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] .
+
+ofdd-shape:EconomizerMetricsShape a sh:NodeShape ;
+    rdfs:label "Economizer metrics AHU inputs" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a phIoT:equip .
+                ?this ph:hasTag phIoT:ahu .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:name "return_air_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "return_air_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "mixed_air_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "mixed_air_temperature" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "supply_fan_operating_status" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_fan_operating_status" ] ] ;
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "supply_fan_command" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "supply_fan_command" ] ] ;
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "outdoor_air_intake_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "outdoor_air_intake_temperature" ] ] ;
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "weather_service_air_temperature" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "weather_service_air_temperature" ] ] ;
+        sh:qualifiedMinCount 0 ; sh:qualifiedMaxCount 1
+    ] , [
+        sh:name "outdoor_air_intake_damper_position_command" ;
+        sh:path [ sh:inversePath phIoT:equipRef ] ;
+        sh:qualifiedValueShape [ sh:property [ sh:path local:ofddRole ; sh:hasValue "outdoor_air_intake_damper_position_command" ] ] ;
+        sh:qualifiedMinCount 1 ; sh:qualifiedMaxCount 1
+    ] .
+
+ofdd-shape:SvRangeSensorShape a sh:NodeShape ;
+    rdfs:label "SV-RANGE discharge-air sensor (pilot twin DAT)" ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a phIoT:point .
+                ?this local:ofddRole "discharge_air_temperature" .
+                ?this phIoT:equipRef local:ahu-sv-twin .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:name "discharge_air_temperature" ;
+        sh:path local:ofddRole ;
+        sh:hasValue "discharge_air_temperature" ;
+        sh:minCount 1 ; sh:maxCount 1
+    ] .

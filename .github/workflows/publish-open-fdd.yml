@@ -1,6 +1,6 @@
 # PyPI: open-fdd (pandas reference rules, NF agent tools, ECM, reporting).
 # The PyPI package has its OWN version line (pyproject.toml, 4.x) and is released ONLY by tags
-# "open-fdd-vX.Y.Z". The NF app (nf-app/, VERSION, nf-app/package.json, 5.x) is tagged "vX.Y.Z"
+# "open-fdd-vX.Y.Z". The rules release (VERSION, 5.x) is tagged "vX.Y.Z"
 # and never triggers this workflow.
 # Trusted Publishing: bbartling/open-fdd -> this workflow -> environment pypi
 
@@ -174,5 +174,5 @@ jobs:
           files: dist/*
           body: |
             PyPI package `open-fdd` — ECM + pandas oracle (`rules` / `analytics` / `reporting`).
-            Production FDD is the NF app (nf-app/) - see the repo README.
+            The SQL rules bundle is on the vX.Y.Z releases - see the repo README.
             Install oracle: `pip install "open-fdd[oracle]"`.

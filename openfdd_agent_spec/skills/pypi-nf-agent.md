@@ -8,7 +8,7 @@ Full guide: `docs/python-tools.md`. The package is 4.x; the NF app is 5.x (`open
 
 1. **Connect** with env vars, never in code: `NF_URL` (or `NF_LAN_URL` / `NFURL` for the portal, or `NF_CONSOLE_URL`),
    `NF_CLIENT_ID` + `NF_CLIENT_SECRET` (API key) or `NF_CONSOLE_USER` + `NF_CONSOLE_PASSWORD`. The same file
-   `nf_app_sync.py` reads (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`) works. `NF_CA_FILE` or
+   the plugin's `nf_app_sync.py` reads (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`) works. `NF_CA_FILE` or
    `--pin-server-cert` for a self-signed LAN cert. A secrets file goes in `--env FILE` and is never committed.
    The tools only read. `open-fdd-nf rules` uses the hook's single-AHU run proof and the 50 h/week occupancy default.
 2. **Look first**: `open-fdd-nf info`, then `open-fdd-nf model --json` to see which point fills each role.
@@ -24,7 +24,7 @@ Full guide: `docs/python-tools.md`. The package is 4.x; the NF app is 5.x (`open
 8. Never print or paste secrets, `docker logs` or env dumps (NF logs the backup SAS URL in plain text).
 
 9. **Read-only analytics.** The `analytics` hook runs `sql/analytics/*.sql` (in-process SQLite,
-   `nf-app/hooks/lib/sql-analytics.js`). Pandas twins live in `open_fdd/analytics/sql_*.py`. CLI:
+   in the plugin). Pandas twins live in `open_fdd/analytics/sql_*.py`. CLI:
    `open-fdd-nf analyze weekly-runtime | cooling | economizer | fault-timeline | roles | explain-view`
    `[--site --equip --rule --days --view --json]`. Use those tools instead of re-deriving run hours, cooling bins,
    economizer residuals or fault timelines from raw history. They cannot write. Every row has `siteRef`, `equipRef` and
@@ -36,7 +36,5 @@ Full guide: `docs/python-tools.md`. The package is 4.x; the NF app is 5.x (`open
     `open-fdd-anomaly screen FOLDER --out DIR [--engine sql]` (z-score in portable SQL with `--engine sql`), `open-fdd-ml detect | benchmark | download` (`open-fdd[ml]`). See the `ml-fdd` skill
     and `docs/pypi-agent-tools.md` for every tool.
 
-11. **Model / ontology checks** (read-only): `open-fdd-ontology-audit --from-nf --out r` doctors the app's RDF export
-    (standard vs Open-FDD vs site terms, identity, history links). Offline workflow: the `audit-ontology-coverage` skill.
-
+11. **Model / ontology checks** (read-only): `open-fdd-ontology-audit --graph model.ttl --out r` checks a Turtle model you already have.
 Python: `NFClient.from_env()` -> `load_model` -> `equipment_frames(client, model, start, end)` -> `run_rules(frames)`.

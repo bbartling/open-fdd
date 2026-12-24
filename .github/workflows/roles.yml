@@ -9,12 +9,10 @@ on:
     paths:
       - "roles/**"
       - ".github/workflows/roles.yml"
-      - "nf-app/rules/nf_classes.json"
   pull_request:
     paths:
       - "roles/**"
       - ".github/workflows/roles.yml"
-      - "nf-app/rules/nf_classes.json"
   workflow_dispatch:
 
 permissions:

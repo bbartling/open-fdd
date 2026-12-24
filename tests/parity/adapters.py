@@ -1,20 +1,16 @@
 """In-repo engine adapters (implement open_fdd.parity.EngineAdapter).
 
-``NodeEngineAdapter("duckdb")`` runs the SQL pack through ``sql_run.mjs`` (Node ``@duckdb/node-api``, no WASM) on a
-Python-generated dataset.
-
 ``DuckDBAdapter`` runs the rendered PostgreSQL pack in DuckDB (UTC). It installs ``duckdb_helpers_sql``
-from ``pack-postgres.json`` (the macros in ``sql/fdd/duckdb/duckdb_helpers.sql``), the same text the native
-DuckDB engine installs. ``NodeEngineAdapter("duckdb")`` runs that engine through ``sql_run.mjs``.
+from ``pack-postgres.json`` (the macros in ``sql/fdd/duckdb/duckdb_helpers.sql``).
 
 ``PostgresAdapter`` runs the same pack and canonical ``sql/fdd/postgres/postgres_helpers.sql`` on a standalone plain
 PostgreSQL server without Timescale (``POSTGRES_TEST_URL`` + ``OPENFDD_PG_TEST_DISPOSABLE=1``; creates and drops its own
 disposable database).
 
-``TimescaleAdapter`` runs the same pack on a real TimescaleDB through the core tables (fdd.point, fdd.input_sample,
-fdd.rule_result): it needs a server (``PGURL`` = admin connection, ``OPENFDD_TS_TEST_DISPOSABLE=1``; the runner creates
-and drops its own database) and is skipped by the tests when none is configured. ``ingest="si"`` (default) loads the
-exact same SI fixture as the other engines; ``ingest="native"`` exercises native-unit ingestion conversion.
+``TimescaleAdapter`` runs the same pack on a real TimescaleDB, from raw samples to stored results, through the core tables
+(fdd.point, fdd.input_sample, fdd.rule_result). It needs ``PGURL`` + ``OPENFDD_TS_TEST_DISPOSABLE=1`` and also creates and
+drops its own database. ``ingest="si"`` (default) stores the SI fixture; ``ingest="native"`` stores imperial samples and lets
+``fdd.input_sample`` convert them.
 """
 from __future__ import annotations
 
@@ -23,10 +19,8 @@ import json
 import math
 import os
 import secrets
-import shutil
-import subprocess
-import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
@@ -35,18 +29,11 @@ from urllib.parse import urlparse, urlunparse
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 PACK_PG_PATH = ROOT / "sql" / "fdd" / "generated" / "pack-postgres.json"
+CORE_SCHEMA_PATH = ROOT / "sql" / "fdd" / "schema" / "core.sql"
 PG_HELPERS_PATH = ROOT / "sql" / "fdd" / "postgres" / "postgres_helpers.sql"
 DUCKDB_HELPERS_PATH = ROOT / "sql" / "fdd" / "duckdb" / "duckdb_helpers.sql"
 # The macros the DuckDB parity tests execute. The pack copies this file; DuckDBAdapter installs the pack copy.
 DUCKDB_HELPERS_SQL = DUCKDB_HELPERS_PATH.read_text(encoding="utf-8")
-
-
-def node() -> str:
-    exe = shutil.which("node")
-    if not exe:
-        raise RuntimeError("node is required for the SQL side (nf-app engines)")
-    return exe
-
 
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
     DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
@@ -56,7 +43,9 @@ from open_fdd.parity.history_dedup import (  # noqa: E402
     dedup_sensor_select_sql,
     parity_prepared_history,
 )
-from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history, parity_step_seconds  # noqa: E402
+from open_fdd.parity import to_imperial  # noqa: E402
+from open_fdd.parity.imperial import CONVERSIONS  # noqa: E402
+from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history  # noqa: E402
 
 
 class DuckDBAdapter(_PkgDuckDBAdapter):
@@ -64,53 +53,6 @@ class DuckDBAdapter(_PkgDuckDBAdapter):
 
     def __init__(self, parquet: bool = False):
         super().__init__(parquet, pack_path=PACK_PG_PATH)
-
-
-class NodeEngineAdapter:
-    """load(dataset) writes the loader JSON; run(rule_ids) spawns ``sql_run.mjs`` for this engine only."""
-
-    def __init__(self, kind: str):
-        if kind != "duckdb":
-            raise ValueError(kind)
-        self.kind = kind
-        self.name = kind
-        self._dir: Path | None = None
-        self._ds_file: Path | None = None
-        self.stats: dict = {}
-        self.raw: dict = {}
-
-    def load(self, dataset) -> None:
-        self.close()
-        self._dir = Path(tempfile.mkdtemp(prefix=f"parity_{self.kind}_"))
-        self._ds_file = self._dir / "dataset.json"
-        payload = dataset.to_loader_json()
-        payload["history"] = apply_zone_satisfied_fraction_to_history(payload["history"])
-        self._ds_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-
-    def run(self, rule_ids: Sequence[str] | None = None, rule_sql: dict | None = None) -> dict[str, list[dict]]:
-        if self._ds_file is None:
-            raise RuntimeError("load(dataset) before run()")
-        out = self._dir / "out.json"
-        cmd = [node(), str(HERE / "sql_run.mjs"), "--dataset", str(self._ds_file), "--out", str(out), "--engines", self.kind]
-        if rule_ids:
-            cmd += ["--rules", ",".join(rule_ids)]
-        if rule_sql:
-            f = self._dir / "rule_sql.json"
-            f.write_text(json.dumps(rule_sql), encoding="utf-8")
-            cmd += ["--rule-sql", str(f)]
-        t0 = time.time()
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
-        if proc.returncode != 0:
-            raise RuntimeError(f"sql_run.mjs failed:\n{proc.stdout}\n{proc.stderr}")
-        self.raw = json.loads(out.read_text(encoding="utf-8"))
-        self.stats = {"wall_s": time.time() - t0, "timing": self.raw["timing"], "memory": self.raw["memory"],
-                      "errors": self.raw["errors"]}
-        return self.raw["results"][self.kind]
-
-    def close(self) -> None:
-        if self._dir is not None:
-            shutil.rmtree(self._dir, ignore_errors=True)
-            self._dir = self._ds_file = None
 
 
 def postgres_configured() -> bool:
@@ -133,129 +75,119 @@ def _url_for_db(base_url: str, dbname: str) -> str:
     return urlunparse(parsed._replace(path=f"/{dbname}"))
 
 
+@contextmanager
+def disposable_database(base_url: str, name: str):
+    """A connection to a new database on ``base_url``'s server. The database is dropped afterwards."""
+    import psycopg
+
+    dbname = f"openfdd_{name}_{secrets.token_hex(6)}"
+    with psycopg.connect(base_url, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{dbname}"')
+    try:
+        with psycopg.connect(_url_for_db(base_url, dbname), autocommit=True) as conn:
+            conn.execute("SET TIME ZONE 'UTC'")
+            yield conn
+    finally:
+        with psycopg.connect(base_url, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')
+
+
 class PostgresAdapter:
     """Runs the rendered PostgreSQL rule pack and ``postgres_helpers.sql`` on standalone PostgreSQL (no Timescale)."""
 
     name = "postgres"
+    url_variable = "POSTGRES_TEST_URL"
 
     def __init__(self):
         self._dataset = None
         self._pack: dict | None = None
-        self._prepared_history: list[dict] | None = None
         self.stats: dict = {}
         self.raw: dict = {}
 
+    @staticmethod
+    def configured() -> bool:
+        return postgres_configured()
+
     def load(self, dataset) -> None:
-        if not postgres_configured():
-            raise RuntimeError("PostgresAdapter needs POSTGRES_TEST_URL and OPENFDD_PG_TEST_DISPOSABLE=1")
+        if not self.configured():
+            raise RuntimeError(f"{type(self).__name__} needs {self.url_variable} and its disposable opt-in variable")
         self._dataset = dataset
         self._pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))
-        self._prepared_history = parity_prepared_history(dataset.history)
 
     def run(self, rule_ids: Sequence[str] | None = None, rule_sql: dict | None = None) -> dict[str, list[dict]]:
-        if self._dataset is None or self._pack is None or self._prepared_history is None:
+        if self._dataset is None or self._pack is None:
             raise RuntimeError("load(dataset) before run()")
-        import psycopg
+        t0 = time.time()
+        with disposable_database(os.environ[self.url_variable], f"{self.name}_parity") as conn:
+            conn.execute(PG_HELPERS_PATH.read_text(encoding="utf-8"))
+            self._load_inputs(conn)
+            t1 = time.time()
+            results, errors, rule_ms = self._run_rules(conn, list(rule_ids or self._pack["rules"]), rule_sql or {})
+            timing = {f"{self.name}_load_ms": int((t1 - t0) * 1000), f"{self.name}_rules_ms": int((time.time() - t1) * 1000)}
+            results = self._finish(conn, results)
+        memory = {f"{self.name}_rss_peak_mb": _peak_rss_mb()}
+        self.raw.update(results={self.name: results}, errors=errors, timing=timing, memory=memory)
+        self.stats = {"wall_s": round(time.time() - t0, 3), "timing": timing, "memory": memory, "errors": errors, "rule_ms": rule_ms}
+        return results
 
-        base_url = os.environ["POSTGRES_TEST_URL"]
-        token = secrets.token_hex(6)
-        dbname = f"openfdd_pg_parity_{token}"
-        target_ids = list(rule_ids) if rule_ids else list(self._pack["rules"].keys())
+    def _load_inputs(self, conn) -> None:
+        cols = _table_columns(self._pack, self._dataset)
+        history = parity_prepared_history(self._dataset.history)
+        self._create_inputs(conn, cols)
+        self._insert(conn, "history", cols, history)
+        self._insert(conn, "sensor_history", cols, self._dataset.sensor_history)
+        self._insert_site_inputs(conn, cols)
+        for table, select in (("history", dedup_select_sql), ("sensor_history", dedup_sensor_select_sql)):
+            for stmt in apply_history_dedup_sql(table, select(cols[table])):
+                conn.execute(stmt)
+        self._index_history(conn)
 
+    @staticmethod
+    def _create_inputs(conn, cols: dict) -> None:
+        pg_type = {"double": "DOUBLE PRECISION", "text": "VARCHAR", "timestamp": "TIMESTAMPTZ"}
+        for table, spec in cols.items():
+            ddl = ", ".join(f'"{c["name"]}" {pg_type[c["type"]]}' for c in spec)
+            conn.execute(f"CREATE TABLE {table} ({ddl})")
+
+    @staticmethod
+    def _insert(conn, table: str, cols: dict, rows: Sequence[dict]) -> None:
+        names = ", ".join(f'"{c["name"]}"' for c in cols[table])
+        with conn.cursor() as cur, cur.copy(f"COPY {table} ({names}) FROM STDIN") as copy:
+            for row in rows:
+                copy.write_row([_cell_value(row, c) for c in cols[table]])
+
+    def _insert_site_inputs(self, conn, cols: dict) -> None:
+        """The inputs that do not come from equipment points."""
+        for table in ("weather", "sweep_series", "utility_interval", "utility_monthly", "input_point"):
+            if table in cols:
+                self._insert(conn, table, cols, getattr(self._dataset, table, None) or [])
+
+    @staticmethod
+    def _index_history(conn) -> None:
+        conn.execute("CREATE INDEX IF NOT EXISTS history_eq_ts ON history(equipment_id, timestamp_utc)")
+        conn.execute("ANALYZE history")
+
+    def _run_rules(self, conn, rule_ids: list[str], rule_sql: dict):
         results: dict[str, list[dict]] = {}
         errors: dict[str, str] = {}
-        timing: dict[str, int] = {}
         rule_ms: dict[str, float] = {}
-        t_wall = time.time()
+        for rid in rule_ids:
+            started = time.perf_counter()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(rule_sql.get(rid) or self._pack["rules"][rid]["sql"])
+                    results[rid] = _sanitize_rows([d[0] for d in cur.description], cur.fetchall())
+            except Exception as exc:
+                errors[f"{self.name} {rid}"] = str(exc)
+                results[rid] = []
+            rule_ms[rid] = round((time.perf_counter() - started) * 1000, 2)
+        return results, errors, rule_ms
 
-        with psycopg.connect(base_url, autocommit=True) as admin:
-            admin.execute(f'CREATE DATABASE "{dbname}"')
-        try:
-            with psycopg.connect(_url_for_db(base_url, dbname), autocommit=True) as conn:
-                conn.execute("SET TIME ZONE 'UTC'")
-                conn.execute(
-                    "CREATE TABLE _openfdd_disposable (token text PRIMARY KEY, created_at timestamptz DEFAULT now())"
-                )
-                conn.execute("INSERT INTO _openfdd_disposable (token) VALUES (%s)", (token,))
-                conn.execute(PG_HELPERS_PATH.read_text(encoding="utf-8"))
-
-                t0 = time.time()
-                cols = _table_columns(self._pack, self._dataset)
-                input_map = {
-                    "history": self._prepared_history,
-                    "weather": self._dataset.weather,
-                    "sensor_history": self._dataset.sensor_history,
-                    "sweep_series": getattr(self._dataset, "sweep_series", []),
-                    "utility_interval": self._dataset.utility_interval,
-                    "utility_monthly": self._dataset.utility_monthly,
-                    "input_point": getattr(self._dataset, "input_point", None) or [],
-                }
-                pg_type = {"double": "DOUBLE PRECISION", "text": "VARCHAR", "timestamp": "TIMESTAMPTZ"}
-                for table, spec in cols.items():
-                    ddl = ", ".join(f'"{c["name"]}" {pg_type[c["type"]]}' for c in spec)
-                    conn.execute(f"DROP TABLE IF EXISTS {table}")
-                    conn.execute(f"CREATE TABLE {table} ({ddl})")
-                    rows = input_map.get(table) or []
-                    if rows:
-                        names = ", ".join(f'"{c["name"]}"' for c in spec)
-                        placeholders = ", ".join(["%s"] * len(spec))
-                        with conn.cursor() as cur:
-                            cur.executemany(
-                                f"INSERT INTO {table} ({names}) VALUES ({placeholders})",
-                                [tuple(_cell_value(row, c) for c in spec) for row in rows],
-                            )
-                if input_map.get("history"):
-                    for stmt in apply_history_dedup_sql("history", dedup_select_sql(cols["history"])):
-                        conn.execute(stmt)
-                if input_map.get("sensor_history"):
-                    for stmt in apply_history_dedup_sql(
-                        "sensor_history", dedup_sensor_select_sql(cols["sensor_history"])
-                    ):
-                        conn.execute(stmt)
-                conn.execute("CREATE INDEX IF NOT EXISTS history_eq_ts ON history(equipment_id, timestamp_utc)")
-                conn.execute("ANALYZE history")
-                timing["postgres_load_ms"] = int((time.time() - t0) * 1000)
-
-                t1 = time.time()
-                for rid in target_ids:
-                    sql = (rule_sql or {}).get(rid) or self._pack["rules"][rid]["sql"]
-                    t_rule = time.perf_counter()
-                    try:
-                        with conn.cursor() as cur:
-                            cur.execute(sql)
-                            col_names = [d[0] for d in cur.description]
-                            results[rid] = _sanitize_rows(col_names, cur.fetchall())
-                    except Exception as exc:
-                        errors[f"postgres {rid}"] = str(exc)
-                        results[rid] = []
-                    rule_ms[rid] = round((time.perf_counter() - t_rule) * 1000, 2)
-                timing["postgres_rules_ms"] = int((time.time() - t1) * 1000)
-        finally:
-            with psycopg.connect(base_url, autocommit=True) as admin:
-                admin.execute(
-                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()",
-                    (dbname,),
-                )
-                admin.execute(f'DROP DATABASE IF EXISTS "{dbname}"')
-
-        self.raw = {
-            "results": {"postgres": results},
-            "errors": errors,
-            "timing": timing,
-            "memory": {"postgres_rss_peak_mb": _peak_rss_mb()},
-        }
-        self.stats = {
-            "wall_s": round(time.time() - t_wall, 3),
-            "timing": timing,
-            "memory": self.raw["memory"],
-            "errors": errors,
-            "rule_ms": rule_ms,
-        }
+    def _finish(self, conn, results: dict) -> dict:
         return results
 
     def close(self) -> None:
         self._dataset = None
-        self._prepared_history = None
 
 
 def timescale_configured() -> bool:
@@ -263,93 +195,218 @@ def timescale_configured() -> bool:
     return bool(os.environ.get("PGURL")) and os.environ.get("OPENFDD_TS_TEST_DISPOSABLE") == "1"
 
 
-class TimescaleAdapter:
-    """load(dataset) writes the core rows; run() spawns ``nf-app/timescale/test/parity_run.mjs``.
+def native_scale(unit: str | None) -> tuple[float, float]:
+    """``(si_scale, si_offset)`` for a stored unit: value_si = value * si_scale + si_offset."""
+    for imperial_unit, _, to_si in CONVERSIONS.values():
+        if unit == imperial_unit:
+            return to_si(1.0) - to_si(0.0), to_si(0.0)
+    return 1.0, 0.0
 
-    ``ingest="si"`` (default) loads the exact same SI fixture as PGlite/SQLite/DuckDB/Postgres.
-    ``ingest="native"`` seeds ``public.data`` from ``to_imperial(ds).to_core_rows()`` to test the affine conversion view.
-    """
+
+WEATHER_VALUES = ("weather_service_air_temperature", "weather_service_air_dew_point_temperature")
+
+
+class TimescaleAdapter(PostgresAdapter):
+    """Raw samples in a hypertable -> fdd.point / fdd.input_sample -> rules -> fdd.rule_result, and back out of it."""
 
     name = "timescale"
+    url_variable = "PGURL"
+    site = "parity"
 
-    def __init__(self, plan_only: bool = False, ingest: str = "si"):
+    def __init__(self, ingest: str = "si"):
         if ingest not in ("si", "native"):
             raise ValueError(ingest)
-        self.plan_only = plan_only
+        super().__init__()
         self.ingest = ingest
-        self._dir: Path | None = None
-        self._in: Path | None = None
-        self.stats: dict = {}
-        self.raw: dict = {}
 
-    def load(self, dataset) -> None:
-        from open_fdd.parity import to_imperial
+    @staticmethod
+    def configured() -> bool:
+        return timescale_configured()
 
-        self.close()
-        if not self.plan_only and not timescale_configured():
-            raise RuntimeError("TimescaleAdapter needs PGURL and OPENFDD_TS_TEST_DISPOSABLE=1 (a disposable TimescaleDB)")
-        self._dir = Path(tempfile.mkdtemp(prefix="parity_timescale_"))
-        self._in = self._dir / "input.json"
-        site = "parity"
-        src_ds = to_imperial(dataset) if self.ingest == "native" else dataset
-        points, samples = src_ds.to_core_rows(site)
-        columnar: dict[str, list[list]] = {}
-        for _site, key, ts, value in samples:
-            cols = columnar.setdefault(key, [[], []])
-            cols[0].append(ts)
-            cols[1].append(value)
-        # the load window starts at each device's actual first row (edge jitter can put it before the nominal t0)
-        win_from, win_to = dataset.history_window_ms()
-        step = parity_step_seconds(dataset)
-        hist = apply_zone_satisfied_fraction_to_history(dataset.history)
-        si_history: dict[str, list[dict]] = {}
-        for row in hist:
-            si_history.setdefault(row["equipment_id"], []).append(row)
-        self._in.write_text(json.dumps({
-            "site_id": site, "ingest": self.ingest, "step_seconds": step,
-            "window": {"from_ms": win_from, "to_ms": win_to},
-            "points": points, "samples": columnar, "si_history": si_history, "weather": dataset.weather,
-            "utility_interval": dataset.utility_interval, "utility_monthly": dataset.utility_monthly,
-            "input_point": dataset.input_point,
-            "history_columns": dataset.history_columns}, ensure_ascii=False), encoding="utf-8")
+    def _load_inputs(self, conn) -> None:
+        dataset = self._dataset
+        points, samples = (to_imperial(dataset) if self.ingest == "native" else dataset).to_core_rows(self.site)
+        self._create_store(conn, points, samples)
+        cols = _table_columns(self._pack, dataset)
+        self._create_inputs(conn, cols)
+        types = {c["name"]: c["type"] for c in cols["history"]}
+        roles = sorted({p["role"] for p in points if not p.get("series") and p["role"] in types})
+        pivots = ", ".join(
+            f"MAX(s.value) FILTER (WHERE p.role = '{role}'){'::text' if types[role] == 'text' else ''}" for role in roles
+        )
+        conn.execute(f"""
+            INSERT INTO history (equipment_id, timestamp_utc, {", ".join(roles)})
+            SELECT p.equipment_id, s.ts, {pivots}
+            FROM fdd.input_sample s JOIN fdd.point p USING (site_id, point_key)
+            WHERE NOT p.attrs ? 'series' GROUP BY 1, 2""")
+        conn.execute("""
+            INSERT INTO sensor_history (equipment_id, series_id, sensor_role, unit, timestamp_utc, value)
+            SELECT p.equipment_id, p.point_key, p.role, p.unit, s.ts, s.value
+            FROM fdd.input_sample s JOIN fdd.point p USING (site_id, point_key) WHERE p.attrs ? 'series'""")
+        self._insert_site_inputs(conn, cols)
+        if self.ingest == "native":
+            self._reload_weather_from_native(conn, cols, to_imperial(dataset).weather)
+        # the one history role a loader derives itself instead of reading a point
+        fraction = [
+            (r["zone_satisfied_fraction"], r["equipment_id"], r["ts"] / 1000)
+            for r in apply_zone_satisfied_fraction_to_history(dataset.history)
+            if r.get("zone_satisfied_fraction") is not None
+        ]
+        self._index_history(conn)
+        with conn.cursor() as cur:
+            cur.executemany(
+                "UPDATE history SET zone_satisfied_fraction = %s WHERE equipment_id = %s AND timestamp_utc = to_timestamp(%s)",
+                fraction,
+            )
+        self.raw = {"ingest": self.ingest, "input_sample_columns": self._input_sample_columns(conn)}
+        self.raw["index_plan"] = self._sample_plan(conn, points[0]["point_key"])
+        self._compare_history(conn, roles)
+
+    def _create_store(self, conn, points: list[dict], samples: list[tuple]) -> None:
+        """What a host brings: its own sample table, one fdd.point row per point, and the fdd.input_sample view."""
+        conn.execute("CREATE EXTENSION IF NOT EXISTS timescaledb")
+        conn.execute(CORE_SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.execute("CREATE TABLE public.sample (site_id text, point_key text, ts timestamptz NOT NULL, value double precision)")
+        conn.execute("SELECT create_hypertable('public.sample', 'ts', chunk_time_interval => interval '1 day')")
+        conn.execute("SELECT create_hypertable('fdd.rule_result', 'window_end')")
+        conn.execute("CREATE INDEX ON public.sample (site_id, point_key, ts DESC)")
+        conn.execute("""
+            CREATE VIEW fdd.input_sample AS
+            SELECT p.site_id, p.point_key, s.ts, s.value * p.si_scale + p.si_offset AS value
+            FROM fdd.point p JOIN public.sample s USING (site_id, point_key)""")
+        with conn.cursor() as cur:
+            cur.executemany(
+                """INSERT INTO fdd.point (site_id, point_key, equipment_id, role, kind, unit, source_unit, si_scale, si_offset, attrs)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)""",
+                [(p["site_id"], p["point_key"], p["equipment_id"], p["role"], p["kind"], p["si_unit"], p["unit"],
+                  *native_scale(p["unit"]), '{"series": true}' if p.get("series") else "{}") for p in points],
+            )
+            with cur.copy("COPY public.sample (site_id, point_key, ts, value) FROM STDIN") as copy:
+                for site, key, ts, value in samples:
+                    copy.write_row([site, key, datetime.fromtimestamp(ts / 1000, tz=timezone.utc), value])
+        conn.execute("ANALYZE public.sample")
+
+    @staticmethod
+    def _reload_weather_from_native(conn, cols: dict, rows: list[dict]) -> None:
+        """A weather feed in degF, converted to SI in SQL like every other sample."""
+        scale, offset = native_scale(CONVERSIONS["DEG_C"][0])
+        conn.execute("TRUNCATE weather")
+        PostgresAdapter._insert(conn, "weather", cols, rows)
+        values = ", ".join(f'"{c["name"]}" = "{c["name"]}" * {scale!r} + {offset!r}' for c in cols["weather"] if c["type"] == "double")
+        conn.execute(f"UPDATE weather SET {values}")
+
+    @staticmethod
+    def _input_sample_columns(conn) -> dict[str, str]:
+        return dict(conn.execute(
+            """SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute
+               WHERE attrelid = 'fdd.input_sample'::regclass AND attnum > 0""").fetchall())
+
+    def _sample_plan(self, conn, point_key: str) -> list[str]:
+        """The scans of one point's read, with sequential scans discouraged: is the (point, time) index usable at all?"""
+        conn.execute("SET enable_seqscan = off")
+        plan = conn.execute(
+            f"EXPLAIN SELECT avg(value) FROM fdd.input_sample WHERE site_id = '{self.site}' AND point_key = '{point_key}'"
+        ).fetchall()
+        conn.execute("RESET enable_seqscan")
+        return [line for (line,) in plan if " on _hyper_" in line]
+
+    def _compare_history(self, conn, roles: list[str]) -> None:
+        """Every loaded SI cell against the dataset (1e-9 relative)."""
+        want = {(r["equipment_id"], r["ts"]): r for r in self._dataset.history}
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT equipment_id, (EXTRACT(EPOCH FROM timestamp_utc) * 1000)::bigint, {', '.join(roles)} FROM history")
+            got = {(row[0], row[1]): dict(zip(roles, row[2:])) for row in cur}
+        bad = [f"unexpected row {key}" for key in got.keys() - want.keys()]
+        for key, row in want.items():
+            for role in roles:
+                expected, value = _number(row.get(role)), _number(got.get(key, {}).get(role))
+                if (expected is None) != (value is None) or (
+                    expected is not None and not math.isclose(expected, value, rel_tol=1e-9, abs_tol=1e-9)
+                ):
+                    bad.append(f"{key} {role}: {value} != {expected}")
+        # the sweeps read their own relation; the same instant twice keeps the larger value
+        want_series: dict[tuple, float] = {}
+        for r in self._dataset.sensor_history:
+            value, key = _number(r["value"]), (r["equipment_id"], r["series_id"], r["ts"])
+            if value is not None:
+                want_series[key] = max(value, want_series.get(key, value))
+        got_series = {(e, s, t): v for e, s, t, v in conn.execute(
+            """SELECT equipment_id, series_id, (EXTRACT(EPOCH FROM timestamp_utc) * 1000)::bigint, max(value)
+               FROM sensor_history GROUP BY 1, 2, 3""")}
+        bad += [f"sensor_history {key}" for key in want_series.keys() ^ got_series.keys()]
+        bad += [
+            f"sensor_history {key}: {got_series[key]} != {value}" for key, value in want_series.items()
+            if key in got_series and not math.isclose(value, got_series[key], rel_tol=1e-9, abs_tol=1e-9)
+        ]
+        self.raw["history_mismatches"] = bad
+        self._loaded_history = got
+        self._loaded_weather = {
+            row[0]: dict(zip(WEATHER_VALUES, row[1:])) for row in conn.execute(
+                f"SELECT (EXTRACT(EPOCH FROM timestamp_utc) * 1000)::bigint, {', '.join(WEATHER_VALUES)} FROM weather")
+        }
 
     def loaded_dataset(self, dataset):
-        loaded = self.raw.get("loaded_history") or {}
+        """``dataset`` with the values the store returned, for a like-for-like run on another engine."""
         out = copy.deepcopy(dataset)
         out.__dict__.pop("sensor_history", None)
-        cells = {(e, r["ts"]): r for e, rows in loaded.items() for r in rows}
         for row in out.history:
-            got = cells.get((row["equipment_id"], row["ts"]))
-            if got:
-                row.update({k: v for k, v in got.items() if k != "ts"})
+            row.update({k: _number(v) for k, v in self._loaded_history.get((row["equipment_id"], row["ts"]), {}).items()})
+        for row in out.weather:
+            row.update({k: v for k, v in self._loaded_weather[row["ts"]].items() if k in row})
         return out
 
-    def run(self, rule_ids: Sequence[str] | None = None) -> dict[str, list[dict]]:
-        if self._in is None:
-            raise RuntimeError("load(dataset) before run()")
-        out = self._dir / "out.json"
-        cmd = [node(), str(ROOT / "nf-app/timescale/test/parity_run.mjs"), "--in", str(self._in), "--out", str(out)]
-        if self.plan_only:
-            cmd.append("--plan-only")
-        t0 = time.time()
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
-        if proc.returncode != 0:
-            raise RuntimeError("parity_run.mjs failed: " + proc.stdout + " " + proc.stderr)
-        self.raw = json.loads(out.read_text(encoding="utf-8"))
-        self.stats = {"wall_s": time.time() - t0, "timing": self.raw.get("timing", {}), "memory": self.raw.get("memory", {}),
-                      "errors": self.raw.get("errors", {})}
-        results = self.raw.get("results", {})
-        return {r: results.get(r, []) for r in rule_ids} if rule_ids else results
+    def _finish(self, conn, results: dict) -> dict:
+        """Store the rows in fdd.rule_result, wrong values first and the right ones over them, and answer what is read back."""
+        start, end = (datetime.fromtimestamp(ms / 1000, tz=timezone.utc) for ms in self._dataset.history_window_ms())
+        stored = []
+        for rule_id, rows in results.items():
+            for row in rows:
+                hours = row.get("fault_hours")
+                status = "METRIC" if "fault_hours" not in row else "INCONCLUSIVE" if hours is None else "FAULT" if hours > 0 else "PASS"
+                stored.append((
+                    self.site, row.get("equipment_id") or "", rule_id, row.get("series_id") or "", start, end, status, hours,
+                    row.get("covered_hours"), row.get("fault_pct"), row.get("sensor_role"), self.name,
+                    json.dumps({"outputs": row}, default=float),
+                ))
+        counts = []
+        stale = [(*key, "ERROR", -1.0, -1.0, -1.0, "stale", "stale", "{}") for key in (row[:6] for row in stored)]
+        for values in (stale, stored):
+            with conn.cursor() as cur:
+                cur.executemany(
+                    """INSERT INTO fdd.rule_result (site_id, equipment_id, rule_id, subject_key, window_start, window_end, status,
+                         fault_hours, covered_hours, fault_pct, role, engine, diagnostics)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+                       ON CONFLICT (site_id, equipment_id, rule_id, subject_key, window_start, window_end, rule_hash, config_hash)
+                       DO UPDATE SET status = EXCLUDED.status, fault_hours = EXCLUDED.fault_hours,
+                         covered_hours = EXCLUDED.covered_hours, fault_pct = EXCLUDED.fault_pct, role = EXCLUDED.role,
+                         engine = EXCLUDED.engine, diagnostics = EXCLUDED.diagnostics""",
+                    values,
+                )
+            counts.append(conn.execute("SELECT count(*) FROM fdd.rule_result").fetchone()[0])
+        self.raw["stored"] = {"rows": len(stored), "first_write": counts[0], "second_write": counts[1]}
+        back: dict[str, list[dict]] = {rule_id: [] for rule_id in results}
+        self.raw["statuses"] = dict(conn.execute("SELECT status, count(*) FROM fdd.rule_result GROUP BY 1").fetchall())
+        for rule_id, equipment, subject, role, hours, covered, pct, outputs in conn.execute(
+            """SELECT rule_id, equipment_id, subject_key, role, fault_hours, covered_hours, fault_pct, diagnostics -> 'outputs'
+               FROM fdd.rule_result ORDER BY rule_id, equipment_id, subject_key"""):
+            typed = {"equipment_id": equipment, "series_id": subject, "sensor_role": role,
+                     "fault_hours": hours, "covered_hours": covered, "fault_pct": pct}
+            back[rule_id].append({k: typed.get(k, v) for k, v in outputs.items()})
+        return back
 
-    def close(self) -> None:
-        if self._dir is not None:
-            shutil.rmtree(self._dir, ignore_errors=True)
-            self._dir = self._in = None
+
+def _number(value: Any) -> float | None:
+    """A history cell as the numeric fdd.input_sample stores it (the text role holds 'Occupied' or a number)."""
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return 1.0 if value.strip().lower() == "occupied" else 0.0
 
 
 ADAPTERS = {
-    "duckdb": lambda: NodeEngineAdapter("duckdb"),
-    "duckdb-py": lambda: DuckDBAdapter(),
+    "duckdb": lambda: DuckDBAdapter(),
     "duckdb-parquet": lambda: DuckDBAdapter(parquet=True),
     "postgres": lambda: PostgresAdapter(),
     "timescale": lambda: TimescaleAdapter(ingest="si"),

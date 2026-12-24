@@ -1,7 +1,6 @@
 -- DuckDB twins of postgres/postgres_helpers.sql (#1645): the fdd.* helpers as SQL macros, SI units only.
--- The DuckDB engine (nf-app/hooks/lib/engines.js, kind "duckdb") installs them once per warm instance and then runs
--- the Postgres rule pack unchanged. Keep each macro equal to its Postgres function; nf-app/tests/duckdb-engine.test.mjs
--- checks them against PGlite on the same inputs.
+-- Install them once per connection, then run the Postgres rule pack unchanged. Keep each macro equal to its Postgres
+-- function; tests/parity checks both engines on the same inputs.
 CREATE SCHEMA IF NOT EXISTS fdd;
 
 -- Postgres trim(value)::double precision, NULL for invalid or out-of-range text.

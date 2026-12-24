@@ -1,0 +1,27 @@
+@prefix s223: <http://data.ashrae.org/standard223#> .
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix phIoT: <https://project-haystack.org/def/phIoT/4.0.0#> .
+@prefix n: <urn:openfdd:fixture:s02:north:> .
+@prefix s: <urn:openfdd:fixture:s02:south:> .
+
+n:site a phIoT:site ; rdfs:label "site-synthetic-north" .
+s:site a phIoT:site ; rdfs:label "site-synthetic-south" .
+
+n:ahu-1 a brick:Air_Handling_Unit ;
+    rdfs:label "AHU-1" ;
+    phIoT:siteRef n:site ;
+    brick:feeds n:zone-1 .
+
+n:zone-1 a brick:HVAC_Zone ;
+    rdfs:label "Zone-1" ;
+    phIoT:siteRef n:site .
+
+s:ahu-1 a brick:Air_Handling_Unit ;
+    rdfs:label "AHU-1" ;
+    phIoT:siteRef s:site ;
+    brick:feeds s:zone-1 .
+
+s:zone-1 a brick:HVAC_Zone ;
+    rdfs:label "Zone-1" ;
+    phIoT:siteRef s:site .

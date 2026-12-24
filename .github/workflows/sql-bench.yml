@@ -76,7 +76,7 @@ jobs:
           if [ "${{ steps.prev.outputs.has_baseline }}" = "true" ]; then
             baseline_args=(--baseline bench-prev/bench.json)
           fi
-          python tests/parity/bench.py --engines duckdb-py,duckdb-parquet,postgres --sizes "$SIZES" \
+          python tests/parity/bench.py --engines duckdb,duckdb-parquet,postgres --sizes "$SIZES" \
             --repeat 2 --out bench/bench.json --md bench/bench.md "${baseline_args[@]}"
           cat bench/bench.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7

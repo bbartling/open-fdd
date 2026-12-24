@@ -9,8 +9,7 @@ from typing import Literal
 
 from open_fdd.binding.units import FACTORS as _FACTORS
 
-# One canonical table (open_fdd/data/unit_factors.json = the NF ingest values), shared with open_fdd.binding.units and
-# nf-app/static/units.js.
+# One canonical table (open_fdd/data/unit_factors.json), shared with open_fdd.binding.units.
 PA_PER_IN_WC = _FACTORS["pa_per_in_wc"]
 LPS_PER_CFM = _FACTORS["lps_per_cfm"]
 KPA_PER_PSI = round(_FACTORS["pa_per_psi"] / 1000.0, 9)

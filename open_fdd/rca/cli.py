@@ -5,7 +5,6 @@ Examples::
     open-fdd-rca --example --print md
     open-fdd-rca --graph site.ttl --results rule_results.csv --out-dir rca_out
     open-fdd-rca --graph site.ttl --episodes confidence_out/episodes.jsonl --out-dir rca_out
-    open-fdd-rca --from-nf --episodes confidence_out/episodes.jsonl --out-dir rca_out
     open-fdd-rca --graph site.ttl --sqlite fdd.db --out-dir rca_out
 
 Advisory only: reads topology and FDD/confidence outputs and writes ``rca_report.json``
@@ -28,7 +27,7 @@ from open_fdd.rca.evidence import (
     SqlEvidenceCollector,
     parse_utc,
 )
-from open_fdd.rca.graph import load_graph, load_graph_from_nf
+from open_fdd.rca.graph import load_graph
 from open_fdd.rca.infer import (
     InferredEdge,
     infer_topology,
@@ -54,10 +53,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     src = ap.add_argument_group("topology source")
     src.add_argument("--graph", type=Path, help="Site RDF/Turtle model file (.ttl)")
-    src.add_argument("--from-nf", action="store_true", help="Fetch Turtle model from a Normal Framework rdf hook")
-    src.add_argument("--nf-url", help="NF URL (else NF_URL / NFURL / NF_LAN_URL)")
-    src.add_argument("--env", help="KEY=VALUE env file for the NF client")
-    src.add_argument("--app", default="open-fdd", help="NF app id (default open-fdd; full, lite and duckdb are deprecated aliases of it)")
     src.add_argument("--infer-topology", action="store_true", help="Opt-in read-only topology inference from telemetry + tags (discounted, never written back)")
     src.add_argument("--history-csv", type=Path, help="Wide or long telemetry CSV for --infer-topology")
     src.add_argument("--suggest-links-ttl", type=Path, help="Optional path to write proposed 223P connection Turtle for human review")
@@ -243,15 +238,11 @@ def run(args: argparse.Namespace) -> int:
         collector = _example_collector()
         source_meta: dict[str, Any] = {"mode": "example"}
     else:
-        if args.from_nf:
-            # TODO(5.0.22): also allow fetching fdd.rule_result / point deviations directly via NF client/hook.
-            graph = load_graph_from_nf(url=args.nf_url, env_file=args.env, app=args.app)
-            source_meta = {"topology": "nf_rdf_hook", "app": args.app}
-        elif args.graph is not None:
+        if args.graph is not None:
             graph = load_graph(args.graph)
             source_meta = {"topology": str(args.graph)}
         else:
-            raise ValueError("Provide --graph, --from-nf, or --example")
+            raise ValueError("Provide --graph or --example")
 
         devs = _read_csv_dicts(args.deviations) if args.deviations else None
         dq = _read_csv_dicts(args.dq) if args.dq else None

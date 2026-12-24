@@ -1,10 +1,9 @@
-# Data contract (5.1.2+)
+# Data contract
 
 ## Units: SI inside, display on top
 
-FDD and analytics math run in **SI only**. Ingest converts (`ofddUnits.toSI(value, unit)`), the UI displays
-(`fromSI`, `deltaFromSI`, toggle stored in `localStorage["openfdd-units"]`, default imperial). Thresholds are SI and
-the unit is shown. Imperial is display-only. Source of truth for display conversion: `nf-app/static/units.js`.
+FDD and analytics math run in **SI only**. The host converts once, on the way in (`fdd.point.si_scale` and `si_offset`).
+Thresholds are SI and the unit is shown. Imperial is display-only. Factors: `open_fdd/data/unit_factors.json`.
 
 | Quantity | SI unit | Imperial display | Some accepted ingest units |
 |---|---|---|---|
@@ -16,22 +15,8 @@ the unit is shown. Imperial is display-only. Source of truth for display convers
 | percent | % (0-100) | % | %RH, pct |
 | concentration | ppm | ppm | |
 
-Temperature differences use `deltaFromSI` (no 32-degree offset). An unknown unit is not converted: the hook logs it and
-skips rules that need it; fix the `unit` tag in NF. Never convert inside a rule.
-
-## Result points (written by the `fdd` hook)
-
-One point per (equip, rule), uuid derived deterministically from the app id and name. Two records: an `automation`-layer
-record (`application_id=open-fdd`, `type=fdd-result`) holding the history, and a `model`-layer record with tags:
-
-| Tag | Value |
-|---|---|
-| `markers` | `point,his,fault,fdd` for fault rules; `point,his,metric,fdd` for metric rules |
-| `ruleRef` | the rule id (for example `AHU-SATDEV`) |
-| `equipRef`, `siteRef` | the equip and site the result belongs to |
-| `unit`, `dis`, `kind` | unit of the value, display name, `Number` |
-
-Value: fault % of covered time over the window (fault rules) or the rule's first output column (metric rules).
+Temperature differences have no 32-degree offset. An unknown unit is not converted: skip the rules that need it and say so.
+Never convert inside a rule.
 
 ## Roles (223P) and units on the wire
 
@@ -40,8 +25,7 @@ ASHRAE 223P property pattern. Haystack 4 is the binding overlay only (NF `class`
 
 On the wire the unit token is the QUDT local name (`unit:DEG_C`, `unit:PA`, `unit:L-PER-SEC`, `unit:PERCENT`,
 `unit:PERCENT_RH`, `unit:PPM`, `unit:KiloW`, `unit:KiloW-HR`, `unit:A`, `unit:NUM`). The Haystack symbol (`°C`, `Pa`,
-`L/s`, `%`) is display and tagging. The UI API
-contract is `openapi/open-fdd-ui-api.yaml` version `1.0.0`.
+`L/s`, `%`) is display and tagging.
 
 The SQL catalog still keys rules with legacy role ids (`sat`, `fan_cmd`). `legacy_keys` on each role is the migration
 map. New SQL uses a key that `sql/fdd/generated/fdd-catalog.json` already lists. Roles whose `sql/fdd/input_contract.json`
@@ -65,14 +49,13 @@ One user-facing timer per rule: `confirm_min`, or the single window length (`fla
 `fixed_flow_hours`, `window_hours`, `stale_after_hours`). Other delays are `internal_constants`, not tuners.
 
 Saved site and equipment tuning must keep applying. Renaming or retiring a rule id needs a tested migration of saved
-overrides. `nf-app/static/rule-tuning.js` migrates parameter aliases and retired keys. It does not move a saved config
-onto a new rule id. Shipped defaults are SI starters. Guideline 36 figures are cited in `docs/rules/defaults-g36.md`.
+overrides. `legacy_parameters` in `sql/fdd/tuning_catalog.json` lists parameter aliases and retired keys. Shipped defaults are SI starters. Guideline 36 figures are cited in `docs/rules/defaults-g36.md`.
 They are not the defaults unless the registry says so.
 
 ## Role binding
 
 Rules and charts need **roles** (for example `discharge_air_temperature`, `zone_air_temperature`). The canonical name is the 223P role. `roles/openfdd-roles.json` gives each role's NF classes and Haystack markers (its `haystack` binding), and the generated
-`sql/fdd/generated/fdd-catalog.json` carries them to `fdd.js`. `fdd.js` binds a point to a role when:
+`sql/fdd/generated/fdd-catalog.json` carries them. `open_fdd/binding/` binds a point to a role when:
 
 1. its NF `class` is in the role's class list (best match), else
 2. it carries every marker of the role, or every marker of one `alt_markers` set.
@@ -85,9 +68,9 @@ on that parent binds `terminal_unit_heating_valve_position_command` only (a `reh
 `heating_valve_position_command` only. The two roles do not both bind one point.
 
 Weather-service points (marker `weather`) fill only `web_*` roles; equipment sensors never do. Equipment kinds come
-from the equip's own markers. Pass the equipment record into `bindRoles` / `bind_roles` so the parent gate runs.
+from the equip's own markers. Pass the equipment record into `bind_roles` so the parent gate runs.
 
-Hard rules (GitHub #1537, #1538; tests in `nf-app/tests/binding-issues.test.mjs`):
+Hard rules (GitHub #1537, #1538):
 
 - **No name, suffix or key-syntax inference.** A point named like a setpoint is not a setpoint; opaque uuids and names are never parsed.
 - **Site-scoped equips.** Equip ids are only unique within a site: a point belongs to an equip only when both `equipRef`
@@ -97,8 +80,8 @@ Hard rules (GitHub #1537, #1538; tests in `nf-app/tests/binding-issues.test.mjs`
 ## Parity expectations (5.1.2+)
 
 Every fault rule and every SQL analytic must produce **identical** verdicts and comparable numeric outputs on **pandas**,
-**SQL** (DuckDB and Timescale on the NF hook path), and **DataFusion** (PyPI `open-fdd[datafusion]`, #1835). The Postgres
-pack on disk is the single source of truth; NF engines and DataFusion consume those bytes (DataFusion through adapter
+**SQL** (DuckDB, PostgreSQL and TimescaleDB), and **DataFusion** (PyPI `open-fdd[datafusion]`, #1835). The Postgres
+pack on disk is the single source of truth; every engine consumes those bytes (DataFusion through adapter
 rewrites only where the planner requires them).
 
 Fix parity bugs in the rule, fragment, or adapter—do not add new rows to

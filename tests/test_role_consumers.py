@@ -98,15 +98,7 @@ NOT_ROLES: dict[str, str] = {
     "utf-8": "file encoding",
     "web-oa": "name prefix test in anomaly/activity.py",
 }
-JS_QUANTITY_FILE = "nf-app/hooks/lib/engines.js"
-JS_FILES = ("nf-app/hooks/fdd.js", "nf-app/hooks/analytics.js", "nf-app/hooks/lib/sql-analytics.js")
 # A quoted snake_case token ending in a role-like word, or a JS constant whose name says ROLE.
-JS_LITERAL = re.compile(
-    r"'([a-z][a-z0-9]*(?:_[a-z0-9]+)*_(?:temperature|status|command|position|setpoint|pressure|power|energy|fraction|current|humidity))'")
-JS_ROLE_CONST = re.compile(r"\bconst\s+\w*ROLE\w*\s*=\s*([^;]+);")
-JS_QUOTED = re.compile(r"'([a-z][a-z0-9_-]*)'")
-
-
 def _json(rel: str):
     return json.loads((ROOT / rel).read_text(encoding="utf-8"))
 
@@ -163,23 +155,8 @@ def _json_roles() -> dict[str, set[str]]:
     return out
 
 
-def _js_roles() -> dict[str, set[str]]:
-    out: dict[str, set[str]] = {}
-    for rel in JS_FILES:
-        text = (ROOT / rel).read_text(encoding="utf-8")
-        names = set(JS_LITERAL.findall(text))
-        for init in JS_ROLE_CONST.findall(text):
-            names.update(JS_QUOTED.findall(init))
-        out[rel] = names
-    text = (ROOT / JS_QUANTITY_FILE).read_text(encoding="utf-8")
-    block = re.search(r"const QUANTITY = \{(.*?)^\};", text, re.S | re.M)
-    assert block, "QUANTITY map not found in engines.js"
-    out[f"{JS_QUANTITY_FILE} QUANTITY"] = set(re.findall(r"([a-z][a-z0-9_]*):", block.group(1)))
-    return out
-
-
 def _consumers() -> dict[str, set[str]]:
-    merged = {**_python_roles(), **_literal_roles(), **_json_roles(), **_js_roles()}
+    merged = {**_python_roles(), **_literal_roles(), **_json_roles()}
     return {src: names for src, names in merged.items() if names}
 
 
@@ -194,12 +171,12 @@ def _is_contract_role(name: str) -> bool:
 def test_collection_is_not_vacuous():
     sources = _consumers()
     assert len(sources) >= 25, sorted(sources)
-    for must in ("sql/analytics/motor_roles.json", "sql/fdd/run_proof.json", "nf-app/hooks/fdd.js",
-                 "nf-app/hooks/analytics.js", "open_fdd.analytics.point_stats.METER_ROLES",
+    for must in ("sql/analytics/motor_roles.json", "sql/fdd/run_proof.json",
+                 "open_fdd.analytics.point_stats.METER_ROLES",
                  "open_fdd.analytics.box_plot.BOX_ROLES", "sql_mech_cooling._ladder(CHW_PLANT)",
                  "open_fdd/analytics/core.py", "open_fdd/analytics/charts.py", "open_fdd/analytics/units.py",
                  "open_fdd/analytics/vav_health.py", "open_fdd/analytics/sql_mech_cooling.py",
-                 "open_fdd/analytics/anomaly/activity.py", "nf-app/hooks/lib/engines.js QUANTITY"):
+                 "open_fdd/analytics/anomaly/activity.py"):
         assert must in sources, must
     used = _used_names()
     assert {"equipment-enable", "motor-on", "zone-damper", "zone_air_temperature", "supply_fan_command", "chiller_command", "operating_status"} <= used
@@ -258,7 +235,7 @@ def test_unit_quantity_gaps_are_still_roles_file_units():
 
 
 def test_every_rule_input_in_the_shipped_catalog_resolves():
-    catalog = _json("nf-app/static/fdd-catalog.json")
+    catalog = _json("open_fdd/data/fdd-catalog.json")
     contract = _json("sql/fdd/input_contract.json")["roles"]
     rules = catalog["rules"]
     assert len(rules) == 92

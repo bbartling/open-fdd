@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -125,17 +124,6 @@ def test_edge_jitter_first_rows_before_t0_and_harness_windows_start_there():
     lo, hi = ds.history_window_ms()
     assert lo == min(firsts.values()) and lo < t0
     assert hi > max(r["ts"] for r in ds.history)
-    sys.path.insert(0, str(HERE))
-    from adapters import TimescaleAdapter
-    ad = TimescaleAdapter(plan_only=True)
-    try:
-        ad.load(ds)
-        window = json.loads(ad._in.read_text(encoding="utf-8"))["window"]
-    except RuntimeError:
-        pytest.skip("Timescale adapter not loadable here")
-    finally:
-        ad.close()
-    assert window["from_ms"] <= min(firsts.values()) and window["to_ms"] >= hi
     # the pandas oracle counts each device from its own first row: the early rows are in the reference input
     from open_fdd.parity.pandas_ref import reference
     ref = reference(ds)
@@ -385,13 +373,12 @@ def test_adapter_conformance_checker():
     assert run_adapter(_FakeAdapter(), ds, ["A"])["A"][0]["equipment_id"] == "AHU-1"
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node required")
 @pytest.mark.parametrize("kind", ["duckdb"])
 def test_in_repo_engines_conform(kind):
     sys.path.insert(0, str(HERE))
-    from adapters import NodeEngineAdapter
+    from adapters import DuckDBAdapter
     from open_fdd.parity import EngineAdapter
-    ad = NodeEngineAdapter(kind)
+    ad = DuckDBAdapter()
     assert isinstance(ad, EngineAdapter)
     ds = generate(0, 2, 1)
     assert conformance_errors(ad, ds, ["FC1", "SV-RANGE", "CHW-1"]) == []
@@ -401,7 +388,6 @@ def test_in_repo_engines_conform(kind):
 
 # ---- the stress CLI on both profiles ---------------------------------------------------------------------------------
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node required")
 @pytest.mark.parametrize("profile", ["basic", "edge"])
 def test_stress_cli_runs_on_both_profiles(profile, tmp_path):
     out = tmp_path / "rep.json"

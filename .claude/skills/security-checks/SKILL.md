@@ -1,6 +1,6 @@
 ---
 name: security-checks
-description: Run the Open-FDD security checks (ZAP against the mock NF, npm audit, gitleaks, CSP).
+description: Run the Open-FDD core security checks (pip-audit, gitleaks, SQL and SPARQL safety).
 ---
 # security-checks
 

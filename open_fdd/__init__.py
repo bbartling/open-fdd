@@ -1,11 +1,11 @@
 """Open-FDD Python package (PyPI ``open-fdd``): the AI-agent and engineer toolbox.
 
-- ``open_fdd.nf``  - read a Normal Framework box (LAN or portal), SI frames, run the pandas rules
 - ``open_fdd.rules`` / ``analytics`` / ``reporting`` - pandas reference rules and reports (extras)
 - ``open_fdd.ecm_engineering`` - ECM workbooks (default install)
+- ``open_fdd.nf``  - optional read-only client for one platform, Normal Framework (extra ``nf``)
 
-Production FDD runs in the Open-FDD Normal Framework app (SQL pack). This package's version line
-(4.x) is separate from the app's (5.x); see ``open-fdd-version``.
+Production FDD is the SQL rule pack in your own database. This package's version line (4.x) is separate from the
+rules' (5.x); see ``open-fdd-version``.
 """
 
 from open_fdd.ecm_engineering import ECMJob
