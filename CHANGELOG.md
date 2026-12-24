@@ -3,6 +3,62 @@
 Two version lines: the SQL rules (`VERSION`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.2.1 - 2026-12-24 (rules) / open-fdd 4.7.1 (PyPI)
+
+A fix release. The 92 rule files are unchanged and give the same fault hours as 5.2.0. The Python package had errors that could
+change a result, so read the upgrade steps if you use it.
+
+### Upgrade
+
+1. **SQL consumers:** nothing to change. Every rule file and `rule_hash` is the same as 5.2.0. The rules zip has a new `README.md`, and
+   `rules-manifest.json` has a new `run_proof` field.
+2. **Python, points bound with `open_fdd.binding` or `open_fdd.nf`:** fault hours can change. Damper, valve and fan-speed points now take
+   their scale from the declared unit. A point with no unit, or a unit that is not a percent or a fraction, is skipped with a
+   reason: give it `%` or `ratio`.
+3. **Python, rules run with your own settings:** fault hours can change for the rules listed below, to match the SQL. With default settings
+   they stay the same.
+4. **Python, saved settings:** `pump_hi` (CHW-2, CHW-4), `flow_frac` (FILTER-LOAD) and `zone_sat_fraction` (SCHED-MOTOR-OFFHRS) are fractions
+   from 0 to 1, and `reset_slope` (RESET-1) is a percent, as in the tuning catalog and the SQL.
+
+### Percent scale
+
+- **A valve at 1 % was read as fully open.** When the largest value in the window was 1.5 or less, the Python binding multiplied
+  everything by 100 and ignored the unit, so the answer could also change with the window. Now `%` stays as it is, `ratio` and
+  Bool are multiplied by 100, and anything else is skipped. The CSV reader made the same guess for a column without a unit.
+
+### Which point fills a role
+
+- A point that carries a role's own markers now wins over a point that only matches the role's alternative markers. Both counted
+  the same before, so the name decided: another heating valve could take the place of the reheat valve and hide a fault.
+
+### The pandas twins follow the settings
+
+- **Settings the SQL obeyed and pandas did not:** ECON-1, ECON-3, ECON-4, ECON-5, ECON-7, VAV-1, VAV-5, VAV-7, FC1, FC6, PID-HUNT-1, RESET-1, XS-CLIP,
+  XS-COPY, SV-FLATLINE (`actuator_move`) and SV-RATE (`sensor_span`, `steady_fault_per_hour`). FAULT-ELAPSED-HOURS and ZONE-COMFORT-PCT
+  ignored them only in the notebook `compare()`.
+- **FCU-MODE-CYCLE** is not assessed when no valve ever opens past `mode_valve_min`, as in the SQL. pandas reported a clean pass.
+- **`require_run_proof` = 0:** the fault hours agreed, but pandas divided them by a smaller number of hours, so `fault_pct` was too high.
+- A test now moves every numeric setting to its minimum and maximum and compares pandas with SQL.
+
+### Rules zip
+
+- **`README.md`** with a worked FC1 example and its answer. It also says that everything must run in one session, and that a missing
+  `operating_status` means not assessed, never healthy.
+- **`schema/inputs.sql` said fraction commands are 0-1.** Dampers, valves and fan speed are 0 to 100: loading 0.95 for 95 % gave FC1 a false healthy
+  answer. The file now lists the percent columns.
+
+### Notebooks
+
+- **The pandas code shown now gives the answer of the shipped function**, also when an input is missing. In 13 notebooks it lost an early
+  `return` and crashed or ran on, in others it stopped before the result or showed another equation (COIL-PERF, SCHED-247). A test runs
+  the shown code of every rule.
+- economizer_metrics shows SQL that PostgreSQL also accepts.
+- `open_fdd.notebook` imports without matplotlib. Only `plot()` needs it, so `open-fdd[oracle,duckdb]` can run and compare rules.
+
+### Removed
+
+- `open_fdd.nf.read_turtle`, which read an export that no longer exists. `open_fdd.binding.turtle.read_turtle` stays.
+
 ## 5.2.0 - 2026-12-23 (rules) / open-fdd 4.7.0 (PyPI)
 
 Core is vendor neutral: portable SQL rules you can run in your own database, with an optional RDF path to bind a building model.
