@@ -4,26 +4,6 @@ name: Architecture scorecard
 on:
   pull_request:
     branches: [master, "release/*"]
-    paths:
-      - "open_fdd/architecture/**"
-      - "open_fdd/data/architecture_scorecard.json"
-      - "open_fdd/rdf_bindings/**"
-      - "open_fdd/data/rdf_projection.sql"
-      - "sql/fdd/**"
-      - "sql/analytics/**"
-      - "scripts/build_rdf_education_notebook.py"
-      - "scripts/check_architecture_scorecard.py"
-      - "scripts/nf/build_rdf_projection_schema.py"
-      - "tests/test_architecture_scorecard.py"
-      - "tests/parity/rdf/**"
-      - "open_fdd/rdf_bindings/bindings_parity*.py"
-      - "tests/fixtures/gate0_extra_shape_fragment.ttl"
-      - "examples/notebooks/rdf_to_fault_detection.ipynb"
-      - "docs/architecture-scorecard.md"
-      - "plans/minimal-core-boundary.json"
-      - "scripts/check_minimal_core_boundary.py"
-      - "open_fdd/data/host_artifact_contract.json"
-      - ".github/workflows/architecture-scorecard.yml"
   workflow_dispatch:
 
 permissions:
