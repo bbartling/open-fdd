@@ -73,7 +73,7 @@ RULE_GATES: dict[str, GateSpec] = {
     "AHU-SIMUL": GateSpec("fan_running", startup_delay_seconds=300),
     "OAT-METEO": GateSpec("always"),
     "ECON-1": GateSpec("fan_running", startup_delay_seconds=600),
-    "ECON-2": GateSpec("fan_running", startup_delay_seconds=300),
+    "ECON-2": GateSpec("always"),  # the run proof is the only gate, as in the SQL
     "ECON-3": GateSpec("fan_running", startup_delay_seconds=600),
     "ECON-4": GateSpec("fan_running", startup_delay_seconds=600),
     "ECON-5": GateSpec("fan_running", startup_delay_seconds=600),

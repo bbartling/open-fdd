@@ -37,7 +37,9 @@ change a result, so read the upgrade steps if you use it.
   XS-COPY, SV-FLATLINE (`actuator_move`) and SV-RATE (`sensor_span`, `steady_fault_per_hour`). FAULT-ELAPSED-HOURS and ZONE-COMFORT-PCT
   ignored them only in the notebook `compare()`.
 - **FCU-MODE-CYCLE** is not assessed when no valve ever opens past `mode_valve_min`, as in the SQL. pandas reported a clean pass.
-- **`require_run_proof` = 0:** the fault hours agreed, but pandas divided them by a smaller number of hours, so `fault_pct` was too high.
+- **`require_run_proof` = 0:** pandas divided the fault hours by a smaller number of hours than the SQL, so `fault_pct` was too high. ECON-2
+  and VAV-6 also kept a fan test that the SQL does not have.
+- **SV-RATE** in pandas does not judge a sensor whose samples are all more than one hour apart, as in the SQL.
 - A test now moves every numeric setting to its minimum and maximum and compares pandas with SQL.
 
 ### Rules zip
