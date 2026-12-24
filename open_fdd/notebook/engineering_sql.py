@@ -210,7 +210,7 @@ def reader_economizer_metrics_sql() -> str:
         "),\n"
         "totals AS (\n"
         "  SELECT equipment_id, SUM(on_ms) AS fan_on_ms, SUM(fan_on) AS n_fan_on, SUM(ident) AS n_identifiable,\n"
-        "    median(resid) AS median_resid, avg(abs(resid)) AS mae_resid\n"
+        "    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY resid) AS median_resid, AVG(ABS(resid)) AS mae_resid\n"
         "  FROM scored GROUP BY equipment_id\n"
         ")\n"
         "SELECT equipment_id, fan_on_ms / 3600000.0 AS fan_on_hours, n_identifiable,\n"

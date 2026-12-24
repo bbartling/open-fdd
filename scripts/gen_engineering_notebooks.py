@@ -173,9 +173,7 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
         new_code_cell("res.plot()"),
     ]
     if name == "economizer_metrics":
-        cells.append(
-            new_markdown_cell("## Interpretation\n\nThe takeaway cell below reads fan hours and mixing residuals from `compare`.")
-        )
+        # the cell prints its own heading, so the notebook keeps the 15 cells of the others
         cells.append(
             new_code_cell(
                 "from open_fdd.notebook.engineering_display import economizer_interpretation_markdown\n"
