@@ -9,9 +9,11 @@ from functools import lru_cache
 
 from open_fdd.notebook import _data
 from open_fdd.notebook.engineering_sql import (
-    _fault_core_select,
+    authored_analytics_sql,
+    authored_fault_sql,
+    fold_unoccupied,
+    wrap_wide,
     reader_economizer_metrics_sql,
-    reader_zone_comfort_sql,
 )
 from open_fdd.notebook.render import (
     _apply_algo_placeholders,
@@ -33,26 +35,7 @@ _FORBIDDEN_MARKERS = re.compile(r"\{\{>|\{\{[A-Z_0-9]+\}\}")
 _TRUNCATION = re.compile(r"\.\.\.|…|remainder in the appendix|-- …")
 
 READER_MAX_LINES = AUTHORED_INLINE_MAX
-def _compress_reader_sql(text: str, label: str) -> str:
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    if len(lines) <= READER_MAX_LINES:
-        return text if text.endswith("\n") else text + "\n"
-    # Prefer lines that carry the fault/metric definition.
-    scored: list[tuple[int, str]] = []
-    for ln in lines:
-        score = 0
-        if ln.lstrip().startswith("--"):
-            score += 1
-        if re.search(r"\b(SELECT|CASE|WHEN|SUM|AVG|COUNT|GROUP BY|FROM)\b", ln, re.I):
-            score += 2
-        if re.search(r"\b(fault|confirm|threshold|active_hours|covered_hours)\b", ln, re.I):
-            score += 4
-        scored.append((score, ln))
-    scored.sort(key=lambda t: (-t[0], lines.index(t[1])))
-    picked = sorted({t[1] for t in scored[:READER_MAX_LINES]}, key=lines.index)
-    if len(picked) < AUTHORED_INLINE_MIN:
-        raise ValueError(f"{label} reader SQL has {len(lines)} lines and cannot compress to {READER_MAX_LINES}")
-    return "\n".join(picked) + "\n"
+READER_MAX_WIDTH = 240
 
 
 def expanded_sql_help_markdown(kind: str, computation_id: str) -> str:
@@ -87,139 +70,68 @@ def _fill_fault_placeholders(rule_id: str, text: str, poll_seconds: float = 300.
 
 
 def reader_fault_sql(rule_id: str, poll_seconds: float = 300.0) -> str:
-    """Standalone SELECT over a named prepared input relation (DuckDB-parseable)."""
-    from open_fdd.notebook.engineering_sql import reader_util_interval_sql, reader_util_monthly_sql
-
+    """The part of the shipped rule file that decides the fault, with the default settings written in."""
     from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
 
-    if rule_id in ("UTIL-MONTHLY", "UTIL-INTERVAL"):
-        raw_util = reader_util_monthly_sql() if rule_id == "UTIL-MONTHLY" else reader_util_interval_sql()
-        out = sanitize_shown_source(raw_util.rstrip("\n") + "\n")
-        assert_reader_sql_no_fillers(out, rule_id)
-        return out
-    if rule_id == "SV-RATE":
-        from open_fdd.notebook.engineering_sql import reader_sv_rate_sql
-
-        out = sanitize_shown_source(reader_sv_rate_sql().rstrip("\n") + "\n")
-        assert_reader_sql_no_fillers(out, rule_id)
-        return out
-    if rule_id == "SV-STALE":
-        from open_fdd.notebook.engineering_sql import reader_sv_stale_sql
-
-        out = sanitize_shown_source(reader_sv_stale_sql().rstrip("\n") + "\n")
-        assert_reader_sql_no_fillers(out, rule_id)
-        return out
-    tpl = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
-    tpl = re.sub(r"\{\{>\s*[^}]+\}\}", "-- named fragment inlined at compare time", tpl)
-    tpl = _fill_fault_placeholders(rule_id, tpl, poll_seconds)
-    if "{{" not in tpl:
-        templ = sanitize_shown_source(tpl.rstrip("\n") + "\n")
-        if AUTHORED_INLINE_MIN <= len(templ.splitlines()) <= READER_MAX_LINES:
-            assert_reader_sql_no_fillers(templ, rule_id)
-            try:
-                from open_fdd.notebook.engineering_sql import duckdb_parse_reader_sql
-
-                duckdb_parse_reader_sql(templ)
-                return templ
-            except Exception:
-                pass
-    raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
-    expanded = _expand_includes(raw, rule_id)
-    expanded = _fill_fault_placeholders(rule_id, expanded, poll_seconds)
-    core = _fault_core_select(expanded, rule_id)
-    out = sanitize_shown_source(core.rstrip("\n") + "\n")
-    n = len(out.splitlines())
-    if n < AUTHORED_INLINE_MIN:
-        prefix: list[str] = []
-        for ln in _strip_authored_boilerplate(_data.authored_rule_sql(rule_id)).splitlines():
-            if ln.strip().startswith("--"):
-                prefix.append(ln.rstrip())
-            elif ln.strip():
-                break
-        if prefix and not out.lstrip().startswith(prefix[0]):
-            out = sanitize_shown_source("\n".join(prefix) + "\n" + out.rstrip() + "\n")
-            n = len(out.splitlines())
-    if n > READER_MAX_LINES:
-        out = _compress_reader_sql(out, rule_id)
-        n = len(out.splitlines())
-    if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
-        raise ValueError(f"{rule_id} reader SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
+    for with_step_before in (True, False):
+        shown = authored_fault_sql(_data.authored_rule_sql(rule_id), rule_id, with_step_before=with_step_before)
+        shown = fold_unoccupied(_fill_fault_placeholders(rule_id, _expand_includes(shown, rule_id), poll_seconds))
+        if max(map(len, shown.splitlines())) <= READER_MAX_WIDTH:
+            break                          # a step that lists a limit per sensor is named, not printed
+    out = sanitize_shown_source(wrap_wide(shown).rstrip("\n") + "\n")
+    if len(out.splitlines()) > READER_MAX_LINES:
+        raise ValueError(f"{rule_id} reader SQL has {len(out.splitlines())} lines (at most {READER_MAX_LINES})")
     assert_reader_sql_no_fillers(out, rule_id)
     return out
 
 
-def _substitute_analytics_placeholders(name: str, text: str) -> str:
-    defaults = {
-        "lo": "20.0",
-        "hi": "24.0",
-        "min_valid": "1",
-        "threshold": "3.0",
-        "flag_filter": "",
-        "window": "7",
-        "site": "'parity'",
+def _analytics_defaults() -> dict[str, str]:
+    from open_fdd.analytics import box_plot, sql_zone_band, zone_band
+    from open_fdd.analytics.runtime_intervals import ELAPSED_MAX_GAP_SECONDS
+    from open_fdd.analytics.si_thresholds import ECON_DIAG_DT_MIN_C
+    from open_fdd.analytics.sql_bas_web import BAS_WEB_BAND_C
+    from open_fdd.analytics.sql_mech_cooling import MECH_OAT_BIN_EDGES_C
+
+    edges = MECH_OAT_BIN_EDGES_C
+    return {
+        "lo": f"{zone_band.DEFAULT_LO_C:.4g}", "hi": f"{zone_band.DEFAULT_HI_C:.4g}", "min_valid": "1", "threshold": "3.0", "window": "7",
+        "max_gap_ms": str(int(ELAPSED_MAX_GAP_SECONDS * 1000)), "dt_min": f"{ECON_DIAG_DT_MIN_C:.4g}", "band": f"{BAS_WEB_BAND_C:.4g}",
+        "per_series": str(box_plot.OUTLIERS_PER_SERIES), "total": str(box_plot.OUTLIERS_PER_CALL), "min_zones": str(sql_zone_band.ZONE_BAND_MIN_ZONES),
+        "limit": "2000", "site_id": "'local'", "flag_filter": "", "window_filter": "",
+        "bin_cases": f"WHEN oat < {edges[0]:.3g} THEN 0 /* one line per bin edge */ ELSE {len(edges)}",
     }
-
-    def repl(m: re.Match) -> str:
-        key = m.group(1)
-        return defaults.get(key, "0")
-
-    out = re.sub(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}", repl, text)
-    if "{{" in out:
-        raise ValueError(f"unresolved template in analytics reader SQL for {name}")
-    return out
-
-
-def _reader_analytics_from_template(name: str) -> str:
-    tpl = _data.analytics_sql(name).strip()
-    lines: list[str] = [f"-- Analytics `{name}` (portable SQL; plumbing prepares core relations)."]
-    for ln in tpl.splitlines():
-        if "{{>" in ln:
-            frag = re.search(r"\{\{>\s*(\w+)", ln)
-            frag_name = frag.group(1) if frag else "fragment"
-            stub = f"plumbing AS (SELECT 1 AS _ok /* stands in for `{frag_name}` */)"
-            if re.match(r"(?i)^\s*WITH\s", ln):
-                tail = ln.split("}}", 1)[-1].strip()
-                if tail.startswith(","):
-                    lines.append(f"WITH {stub}{tail}")
-                elif tail:
-                    lines.append(f"WITH {stub}, {tail}")
-                else:
-                    lines.append(f"WITH {stub},")
-            else:
-                lines.append(f"-- Fragment `{frag_name}` expanded at compare time from packaged analytics SQL.")
-            continue
-        lines.append(ln)
-    text = re.sub(r"\),(?=\s*\n(?:--[^\n]*\n)*SELECT\b)", ")", "\n".join(lines))   # no comma after the last CTE
-    body = _substitute_analytics_placeholders(name, text)
-    while len(body.splitlines()) > READER_MAX_LINES and body.lstrip().startswith("--"):
-        body = "\n".join(body.splitlines()[1:]) + "\n"
-    return body + ("\n" if not body.endswith("\n") else "")
 
 
 def reader_analytics_sql(name: str) -> str:
-    from open_fdd.notebook.engineering_sql import (
-        reader_mech_cooling_oat_bins_sql,
-        reader_motor_weekly_runtime_sql,
-    )
+    """The shipped query without its shared steps, with the default settings written in and named."""
+    from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
 
     if name == "economizer_metrics":
         out = reader_economizer_metrics_sql()
-    elif name == "zone_comfort":
-        out = reader_zone_comfort_sql()
-    elif name == "mech_cooling_oat_bins":
-        out = reader_mech_cooling_oat_bins_sql()
-    elif name == "motor_weekly_runtime":
-        out = reader_motor_weekly_runtime_sql()
     else:
-        out = _reader_analytics_from_template(name)
-    from open_fdd.notebook.engineering_sql import assert_reader_sql_no_fillers
+        values = _analytics_defaults()
 
+        def fill(m: re.Match) -> str:
+            value = values[m.group(1)]
+            return value if not value or "/*" in value or value.startswith("'") else f"{value} /* {m.group(1)} */"
+
+        out = re.sub(r"\{([a-z_]+)\}", fill, authored_analytics_sql(_data.analytics_sql(name), name))
     out = sanitize_shown_source(out.rstrip("\n") + "\n")
-    n = len(out.splitlines())
-    if not (AUTHORED_INLINE_MIN <= n <= READER_MAX_LINES):
-        raise ValueError(f"{name} reader analytics SQL has {n} lines (want {AUTHORED_INLINE_MIN}–{READER_MAX_LINES})")
+    if len(out.splitlines()) > READER_MAX_LINES:
+        raise ValueError(f"{name} reader analytics SQL has {len(out.splitlines())} lines (at most {READER_MAX_LINES})")
     assert_reader_sql_no_fillers(out, name)
     return out
+
+
+def engines_markdown(kind: str, computation_id: str) -> str:
+    """Which engines run this SQL. DataFusion takes the same query; a few constructs are respelled for it."""
+    from open_fdd.notebook.source_blocks import datafusion_changed_lines
+
+    n = datafusion_changed_lines(kind, computation_id)
+    same = "runs the same text" if not n else (
+        f"runs the same query with {n} line{'s' if n > 1 else ''} respelled automatically, "
+        "none of them in the fault test" if kind == "rule" else f"runs the same query with {n} line{'s' if n > 1 else ''} respelled automatically")
+    return f"One SQL file for every engine: DuckDB, PostgreSQL and TimescaleDB run it as it is, and DataFusion {same}."
 
 
 def _resolve_twin(name: str):

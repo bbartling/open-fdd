@@ -60,21 +60,66 @@ def test_all_notebooks_build_without_execute(eng, tmp_path_factory):
 
 def test_reader_blocks_respect_line_limits():
     from open_fdd.notebook import _data, engineering_display as ed
-    from open_fdd.notebook.source_blocks import AUTHORED_INLINE_MAX, AUTHORED_INLINE_MIN
+    from open_fdd.notebook.source_blocks import AUTHORED_INLINE_MAX
 
     for rid in _data.rule_ids():
         sql = ed.reader_fault_sql(rid)
         n = len(sql.splitlines())
-        assert AUTHORED_INLINE_MIN <= n <= AUTHORED_INLINE_MAX, (rid, n)
+        assert 5 <= n <= AUTHORED_INLINE_MAX, (rid, n)
         assert "{{" not in sql
         py = ed.reader_fault_pandas(rid)
         assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
     for name in _data.analytics_names():
         sql = ed.reader_analytics_sql(name)
-        assert AUTHORED_INLINE_MIN <= len(sql.splitlines()) <= AUTHORED_INLINE_MAX, name
+        assert len(sql.splitlines()) <= AUTHORED_INLINE_MAX, name
         assert "{{" not in sql
         py = ed.reader_analytics_pandas(name)
         assert len(py.splitlines()) <= AUTHORED_INLINE_MAX
+
+
+def _flat(sql: str) -> list[str]:
+    return [" ".join(ln.split()) for ln in sql.splitlines() if ln.strip() and not ln.lstrip().startswith("--")]
+
+
+def test_the_shown_sql_is_the_rule_from_its_shipped_file():
+    """5.2.0 showed a shared step (the streak counter, a hold) in place of the fault test for many rules, and made-up SQL for some."""
+    import re
+
+    from open_fdd.notebook import _data, engineering_display as ed
+    from open_fdd.notebook.engineering_sql import _authored_parts
+    from open_fdd.notebook.source_blocks import _pack_sql_prepared_for_datafusion
+
+    seen: dict[str, str] = {}
+    for rid in _data.rule_ids():
+        shown, authored = ed.reader_fault_sql(rid), _data.authored_rule_sql(rid)
+        body = "\n".join(_flat(shown))
+        assert re.search(r"AS (raw_fault|cond_fault|fault_hours|comfort_pct|fan_runtime_hours|avg_zone_temp)\b", body), rid
+        assert body not in seen, f"{rid} shows the same SQL as {seen[body]}"
+        seen[body] = rid
+        own, final, _ = _authored_parts(authored)
+        step = next((b for _, b in own if re.search(r"AS (raw_fault|cond_fault)\b", b)), final)
+        for setting in set(re.findall(r"\{\{([A-Z][A-Z0-9_]+)\}\}", step)):
+            assert re.search(rf"/\* {setting.removeprefix('SV_')}", shown), f"{rid}: {setting} is not shown"
+        # "none of them in the fault test"
+        prepared = set(_flat(_pack_sql_prepared_for_datafusion(rid)))
+        if "is_unoccupied(" not in shown:
+            plain = set(_flat(re.sub(r" */\* [A-Z0-9_]+ \*/", "", shown)))
+            moved = {ln for ln in _flat(_data_rule_sql(rid)) if ln not in prepared}
+            assert not (plain & moved), f"{rid}: DataFusion respells the fault test"
+    for name in _data.analytics_names():
+        if name == "economizer_metrics":
+            continue                                          # its own test runs it against the shipped query
+        file = " ".join(re.sub(r"\{[a-z_]+\}", "", _data.analytics_sql(name)).split())
+        for line in _flat(ed.reader_analytics_sql(name)):
+            plain = re.sub(r"[^ ]+ /\* [a-z_]+ \*/|'local'|/\* one line per bin edge \*/", "", line)
+            words = [w for w in re.findall(r"[a-z_]{4,}", plain) if w not in file]
+            assert not words, f"{name}: {words} is not in the shipped query"
+
+
+def _data_rule_sql(rule_id: str) -> str:
+    from open_fdd.notebook.render import render_sql
+
+    return render_sql(rule_id)
 
 
 def test_committed_sources_match_generator(eng, tmp_path):
@@ -379,7 +424,7 @@ def test_reader_sql_no_repeated_fillers():
         sql = ed.reader_fault_sql(rid)
         assert_reader_sql_no_fillers(sql, rid)
         if rid == "SV-RATE":
-            assert "flagged AS" in sql and "signals AS" in sql
+            assert "flagged AS" in sql and "AS raw_fault" in sql
             assert "delta" in sql.lower() and "dt_hours" in sql.lower()
             assert sql.count("-- SI thresholds from tuning catalog") == 0
         if rid == "SV-STALE":

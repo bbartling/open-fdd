@@ -5,6 +5,7 @@
     python scripts/gen_engineering_notebooks.py --id ECON-1 --out examples/notebooks
     python scripts/gen_engineering_notebooks.py --faults --no-execute
     python scripts/gen_engineering_notebooks.py --all --no-execute
+    python scripts/gen_engineering_notebooks.py --all --keep-outputs     # new text, recorded tables and figures kept
 """
 from __future__ import annotations
 
@@ -90,6 +91,20 @@ def execute(nb, timeout: int, cwd: Path):
     ExecutePreprocessor(timeout=timeout, kernel_name="python3", allow_errors=False).preprocess(nb, {"metadata": {"path": str(cwd)}})
 
 
+def keep_outputs(nbdoc, path: Path) -> None:
+    """Carry the recorded outputs and cell ids over. Refuses when a code cell changed: its output would not belong to it."""
+    old = nbformat.read(path, as_version=4)
+    code, was = ([c for c in n.cells if c.cell_type == "code"] for n in (nbdoc, old))
+    if [c.source.strip() for c in code] != [c.source.strip() for c in was]:
+        raise SystemExit(f"{path}: a code cell changed, run it without --keep-outputs")
+    for new, rec in zip(code, was, strict=True):
+        new.outputs, new.execution_count, new.metadata = rec.outputs, rec.execution_count, rec.metadata
+    if [c.cell_type for c in nbdoc.cells] == [c.cell_type for c in old.cells]:
+        for new, rec in zip(nbdoc.cells, old.cells, strict=True):
+            new.id = rec.id
+    nbdoc.metadata = old.metadata
+
+
 def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
     from open_fdd import notebook as nb
     from open_fdd.notebook import engineering_display as ed
@@ -108,7 +123,7 @@ def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})\n"
             f'r = nb.rule("{rule_id}")\n'
         ),
-        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_fault_sql(rule_id)) + "\n\n" + ed.expanded_sql_help_markdown("rule", rule_id)),
+        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_fault_sql(rule_id)) + "\n\n" + ed.engines_markdown("rule", rule_id) + "\n\n" + ed.expanded_sql_help_markdown("rule", rule_id)),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_fault_pandas(rule_id))),
         new_markdown_cell(
             "## Three-engine compare\n\n"
@@ -147,7 +162,7 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})\n"
             f'q = nb.analytics("{name}")\n'
         ),
-        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_analytics_sql(name)) + "\n\n" + ed.expanded_sql_help_markdown("analytics", name)),
+        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_analytics_sql(name)) + "\n\n" + ed.engines_markdown("analytics", name) + "\n\n" + ed.expanded_sql_help_markdown("analytics", name)),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_analytics_pandas(name))),
         new_markdown_cell(
             "## Three-engine compare\n\n"
@@ -370,6 +385,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", default=str(ROOT / "examples" / "notebooks"))
     ap.add_argument("--no-execute", action="store_true")
+    ap.add_argument("--keep-outputs", action="store_true",
+                    help="run nothing: write the current text and keep the recorded output of every code cell that did not change")
     ap.add_argument("--timeout", type=int, default=3600)
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--stamp", default="")
@@ -399,7 +416,7 @@ def main() -> int:
     builds = select_builds(args)
     built_paths: set[str] = set()
 
-    if not args.no_execute:
+    if not (args.no_execute or args.keep_outputs):
         import subprocess as sp
 
         sp.check_call([sys.executable, "-m", "pip", "install", "-q", "-e", f"{ROOT}[notebook,datafusion]"])
@@ -410,7 +427,9 @@ def main() -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         sources = [c.source for c in nbdoc.cells]
         t0 = time.time()
-        if not args.no_execute:
+        if args.keep_outputs:
+            keep_outputs(nbdoc, path)
+        elif not args.no_execute:
             execute(nbdoc, args.timeout, out)
             for cell, src in zip(nbdoc.cells, sources, strict=True):
                 cell.source = src

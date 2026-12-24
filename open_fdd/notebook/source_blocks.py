@@ -124,6 +124,26 @@ def _pack_sql_prepared_for_datafusion(rule_id: str) -> str:
     return prepare_rule_sql_for_datafusion(sql)
 
 
+def datafusion_changed_lines(kind: str, computation_id: str) -> int:
+    """How many lines of the expanded SQL are written differently for DataFusion (layout and comments aside)."""
+    import difflib
+
+    from open_fdd.notebook.render import render_sql
+
+    if kind == "rule":
+        shipped, prepared = render_sql(computation_id) or "", _pack_sql_prepared_for_datafusion(computation_id)
+    else:
+        from open_fdd.analytics.template_expand import expand_includes
+        from open_fdd.notebook.analytics_df import adapt_duckdb_analytics_sql
+        from open_fdd.parity.analytics_datafusion_sql import prepare_analytics_sql_for_datafusion
+
+        shipped = expand_includes(_data.analytics_sql(computation_id), computation_id)
+        prepared = prepare_analytics_sql_for_datafusion(adapt_duckdb_analytics_sql(shipped))
+    flat = [[" ".join(ln.split()) for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("--")] for text in (shipped, prepared)]
+    ops = difflib.SequenceMatcher(None, *flat, autojunk=False).get_opcodes()
+    return sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in ops if tag != "equal")
+
+
 def datafusion_dialect_note(rule_id: str) -> str:
     from open_fdd.notebook.render import render_sql
 

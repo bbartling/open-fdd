@@ -65,6 +65,10 @@ change a result, so read the upgrade steps if you use it.
 - **The pandas code shown now gives the answer of the shipped function**, also when an input is missing. In 13 notebooks it lost an early
   `return` and crashed or ran on, in others it stopped before the result or showed another equation (COIL-PERF, SCHED-247). A test runs
   the shown code of every rule.
+- **The SQL shown is now the rule.** Many notebooks showed a shared step, such as the streak counter, in place of the fault test, and a few showed
+  SQL that is in no shipped file. Every notebook now shows the step that decides the fault, cut from the shipped file, in at most 20 lines with the
+  default settings named. A test checks all 114.
+- Each notebook says how DataFusion runs the query. 80 of the 92 rules run the same text; 12 have up to 5 lines respelled, never in the fault test.
 - economizer_metrics shows SQL that PostgreSQL also accepts.
 - `open_fdd.notebook` imports without matplotlib. Only `plot()` needs it, so `open-fdd[oracle,duckdb]` can run and compare rules.
   A table or a plot that needs jinja2 or IPython says how to install it.
