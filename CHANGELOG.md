@@ -16,7 +16,8 @@ change a result, so read the upgrade steps if you use it.
    their scale from the declared unit. A point with no unit, or a unit that is not a percent or a fraction, is skipped with a
    reason: give it `%` or `ratio`.
 3. **Python, rules run with your own settings:** fault hours can change for the rules listed below, to match the SQL. With default settings
-   they stay the same.
+   they stay the same on every parity dataset. Four edge cases now follow the SQL: a negative outdoor-air estimate in FC6, a missing
+   damper reading in VAV-5, and ECON-2 and VAV-6 when the fan and the run proof disagree.
 4. **Python, saved settings:** `pump_hi` (CHW-2, CHW-4), `flow_frac` (FILTER-LOAD) and `zone_sat_fraction` (SCHED-MOTOR-OFFHRS) are fractions
    from 0 to 1, and `reset_slope` (RESET-1) is a percent, as in the tuning catalog and the SQL.
 
