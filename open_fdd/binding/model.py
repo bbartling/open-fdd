@@ -258,7 +258,9 @@ class EquipBinding:
         return ""
 
     def best(self) -> dict[str, Point]:
-        return {r: pts[0] for r, pts in self.roles.items() if pts}
+        """The point each role reads: the best match whose unit the role can use, else the best match (skipped with its reason)."""
+        return {r: next((p for p in pts if si_plan_for(r, p).convert is not None), pts[0])
+                for r, pts in self.roles.items() if pts}
 
 
 def bind_equipment(model: Model, roles: Iterable[str] | None = None, site: str | None = None,
@@ -338,7 +340,9 @@ def si_plan_for(role: str, p: Point, catalog: Mapping | None = None) -> RolePlan
         return RolePlan(to_bool, "bool", scaled=div)
     if scale == "PERCENT":
         # The declared unit and kind decide, never the size of the values: a valve at 1 % is not a valve at 100 %.
-        if is_bool or FRACTION_UNIT.match(unit):
+        if is_bool:  # on is 100 %, also when the history stores a Bool as 0/100
+            return RolePlan(lambda s: (s != 0).astype("float64").mul(100.0).where(s.notna()), "PERCENT", scaled=True)
+        if FRACTION_UNIT.match(unit):
             return RolePlan(lambda s: s * 100.0, "PERCENT", scaled=True)
         if pct:
             return RolePlan(lambda s: s, "PERCENT")

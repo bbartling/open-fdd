@@ -16,21 +16,26 @@ change a result, so read the upgrade steps if you use it.
    their scale from the declared unit. A point with no unit, or a unit that is not a percent or a fraction, is skipped with a
    reason: give it `%` or `ratio`.
 3. **Python, rules run with your own settings:** fault hours can change for the rules listed below, to match the SQL. With default settings
-   they stay the same on every parity dataset. Four edge cases now follow the SQL: a negative outdoor-air estimate in FC6, a missing
-   damper reading in VAV-5, and ECON-2 and VAV-6 when the fan and the run proof disagree.
+   they stay the same on every parity dataset. These edge cases now follow the SQL: a negative outdoor-air estimate in FC6, a missing
+   damper reading in VAV-5, ECON-2 and VAV-6 when the fan and the run proof disagree, FC1, FC2 and FC10 to FC15 when the data starts
+   with the fan running (up to 10 minutes more), VAV-4 on unevenly spaced samples, and 13 rules on data with a
+   step shorter than 5 minutes.
 4. **Python, saved settings:** `pump_hi` (CHW-2, CHW-4), `flow_frac` (FILTER-LOAD) and `zone_sat_fraction` (SCHED-MOTOR-OFFHRS) are fractions
-   from 0 to 1, and `reset_slope` (RESET-1) is a percent, as in the tuning catalog and the SQL.
+   from 0 to 1, and `reset_slope` (RESET-1) is a percent, as in the tuning catalog and the SQL. A saved fraction above 1, such as 50,
+   now raises an error: divide it by 100.
 
 ### Percent scale
 
 - **A valve at 1 % was read as fully open.** When the largest value in the window was 1.5 or less, the Python binding multiplied
   everything by 100 and ignored the unit, so the answer could also change with the window. Now `%` stays as it is, `ratio` and
   Bool are multiplied by 100, and anything else is skipped. The CSV reader made the same guess for a column without a unit.
+- A Bool point is 0 or 100 %, also when its history stores 0 and 100.
 
 ### Which point fills a role
 
 - A point that carries a role's own markers now wins over a point that only matches the role's alternative markers. Both counted
   the same before, so the name decided: another heating valve could take the place of the reheat valve and hide a fault.
+- When the best point has a unit the role cannot use, the next matching point fills the role. The rule was skipped before.
 
 ### The pandas twins follow the settings
 
@@ -40,6 +45,11 @@ change a result, so read the upgrade steps if you use it.
 - **FCU-MODE-CYCLE** is not assessed when no valve ever opens past `mode_valve_min`, as in the SQL. pandas reported a clean pass.
 - **`require_run_proof` = 0:** pandas divided the fault hours by a smaller number of hours than the SQL, so `fault_pct` was too high. ECON-2
   and VAV-6 also kept a fan test that the SQL does not have.
+- **FC1, FC2 and FC10 to FC15** counted the first sample of a window as a fan start and left out up to 10 minutes. The SQL does not.
+- **On data with a step shorter than 5 minutes**, AHU-SIMUL, CHW-2, CHW-4, DMP-1, FC4, PID-HUNT-1, RESET-1, TRIM-1, VAV-3, VAV-4, VAV-5, VAV-7 and
+  VLV-1 left out the first minutes after every start. The SQL does not.
+- **VAV-4** counted samples for its 1.5 hours. It now adds up the time, as the SQL does.
+- **ECON-2** gives no result when the equipment was never proven on. pandas reported a clean pass.
 - **SV-RATE** in pandas does not judge a sensor whose samples are all more than one hour apart, as in the SQL.
 - A test now moves every numeric setting to its minimum and maximum and compares pandas with SQL.
 
@@ -57,6 +67,8 @@ change a result, so read the upgrade steps if you use it.
   the shown code of every rule.
 - economizer_metrics shows SQL that PostgreSQL also accepts.
 - `open_fdd.notebook` imports without matplotlib. Only `plot()` needs it, so `open-fdd[oracle,duckdb]` can run and compare rules.
+  A table or a plot that needs jinja2 or IPython says how to install it.
+- `nb.analytics(name).sql` has its fragments inlined, as the notebooks say.
 
 ### Removed
 

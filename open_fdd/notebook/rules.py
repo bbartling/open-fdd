@@ -221,7 +221,8 @@ class Rule:
         """SQL algorithm view and the pandas twin in a two-column layout (IPython / Jupyter)."""
         from importlib.metadata import PackageNotFoundError, version
 
-        from IPython.display import HTML, display
+        ipd = st_.ipython_display()
+        HTML, display = ipd.HTML, ipd.display
 
         try:
             pkg = version("open-fdd")
@@ -613,7 +614,7 @@ def datafusion_coverage(data=None) -> dict:
 
 def scoreboard(ids=None, data=None) -> None:
     """Verdict counts and the styled table of the given rules (default: every rule), all run on ``data``."""
-    from IPython.display import display
+    display = st_.ipython_display().display
 
     df = scoreboard_frame(ids, data)
     counts = df["Verdict"].value_counts()

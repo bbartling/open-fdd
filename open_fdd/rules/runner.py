@@ -479,6 +479,11 @@ def _params_for_rule(rule: cb.CookbookRule, params_by_rule: dict[str, dict]) -> 
             overrides[twin_key] = overrides.pop(catalog_key)
     if rule.id in run_proof_gated_ids():
         p.setdefault("require_run_proof", 1.0)
+    # 5.2.1: these settings were percents (50) and are fractions (0.5). An old saved value would hide the fault, so refuse it.
+    for param in rule.params:
+        if param.unit == "fraction (0-1)" and param.key in overrides and float(overrides[param.key]) > 1.0:
+            raise ValueError(f"{rule.id}: {param.key} is a fraction from 0 to 1, got {overrides[param.key]:g}. "
+                             f"A value saved before 5.2.1 was a percent: divide it by 100.")
     p.update(overrides)
     for source in params_by_rule.values():
         if isinstance(source, dict) and "occupancy_schedule" in source:
@@ -820,6 +825,15 @@ def run_cookbook_rule(
                 )
             proof_ok = proof_on(proof)
             gate_meta = {**gate_meta, "run_proof_source": proof_src}
+            held = _eligible_hold_seconds(d.index)
+            if rule.id == "ECON-2" and not (proof_ok if held is None else proof_ok & (held > 0.0)).any():
+                # no other gate on this rule: never proven on is no result, as in the SQL, not an assessed zero
+                return equipment_off(
+                    rule.id, equipment_id, site_id=sid, building_id=bid, equipment_type=eq_type,
+                    metrics={**gate_meta, **weather_source_metrics(d)},
+                    notes=f"SKIPPED_EQUIPMENT_OFF — run proof via {proof_src}: no proven-on samples.",
+                    params_fingerprint=fp,
+                )
         mode_known = None
         if gate_meta.get("gate_applied") and gate_meta.get("gate_kind") == "control_loop":
             # #1922: a mode sample past the hold bound is unknown: out of the fault_pct denominator too (SQL held_seconds 0)

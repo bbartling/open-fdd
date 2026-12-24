@@ -1238,3 +1238,27 @@ def test_the_analytics_alias_and_the_wheel_safe_coverage_guard(monkeypatch):
     assert analytics_leg.coverage_problems() == []
     monkeypatch.setattr(analytics_leg, "ROOT", ROOT / "no-such-checkout")
     assert analytics_leg.coverage_problems() == []         # an installed wheel has no sql/analytics: no false problems
+
+
+@pytest.mark.parametrize("module,call", [
+    ("jinja2", lambda nb: nb.rule("FC1").compare(nb.dataset(equips=1, days=1))._repr_html_()),
+    ("IPython", lambda nb: nb.analytics("box_plot_stats").compare(nb.dataset(equips=1, days=1)).plot()),
+])
+def test_a_missing_display_package_says_how_to_install_it(monkeypatch, module, call):
+    from open_fdd import notebook as nb
+
+    for name in [m for m in sys.modules if m == module or m.startswith(module + ".") or m == "pandas.io.formats.style"]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, module, None)
+    if module == "IPython":
+        monkeypatch.setitem(sys.modules, "IPython.display", None)
+    with pytest.raises(ImportError, match=r'pip install "open-fdd\[notebook\]"'):
+        call(nb)
+
+
+def test_the_analytics_sql_has_its_fragments_inlined():
+    from open_fdd import notebook as nb
+    from open_fdd.notebook.analytics import TWINS
+
+    for name in TWINS:
+        assert "{{>" not in nb.analytics(name).sql, name

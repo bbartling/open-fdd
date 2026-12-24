@@ -408,7 +408,7 @@ def main_episode(pe, se):
 
 def episodes_table(equip, pe, se, main, limit=MAX_EPISODES, *, sql_aggregate_only: bool = False):
     """Episodes on one equipment, pandas next to SQL. More than ``limit``: the ``limit - 1`` longest and a count of the rest."""
-    from IPython.display import display
+    display = st_.ipython_display().display
 
     if sql_aggregate_only and not se:
         print(

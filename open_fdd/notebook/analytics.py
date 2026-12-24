@@ -278,8 +278,10 @@ class Analytic:
 
     @property
     def sql(self) -> Source:
-        """The query text. It is a template: the ``{...}`` placeholders (site, points, window) are filled by the ``render_*`` function of ``open_fdd.analytics.sql_*``."""
-        return Source(_data.analytics_sql(self.name), "sql")
+        """The query text with its fragments inlined. It is a template: the ``{...}`` placeholders (site, points, window) are filled by the ``render_*`` function of ``open_fdd.analytics.sql_*``."""
+        from open_fdd.analytics.template_expand import expand_includes
+
+        return Source(expand_includes(_data.analytics_sql(self.name), self.name), "sql")
 
     @property
     def pandas_name(self) -> str:
@@ -407,7 +409,7 @@ class AnalyticResult:
 
     def plot(self) -> None:
         """The two outputs on one figure (SQL red, pandas blue, dotted: a match shows them on top of each other), or the first rows as tables."""
-        from IPython.display import display
+        display = st_.ipython_display().display
 
         if self.sql.empty and self.pandas.empty:
             print("No rows on this dataset.")
@@ -453,7 +455,7 @@ def analytics_frame(names=None, data=None) -> pd.DataFrame:
 
 def analytics_scoreboard(names=None, data=None) -> None:
     """The MATCH count and the styled table of every query (or ``names``)."""
-    from IPython.display import display
+    display = st_.ipython_display().display
 
     df = analytics_frame(names, data)
     print(f"MATCH: {int((df['Verdict'] == 'MATCH').sum())}   MISMATCH: {int((df['Verdict'] == 'MISMATCH').sum())}   (total {len(df)} queries)")
@@ -489,7 +491,7 @@ def analytics_datafusion_coverage(data=None) -> dict:
 
 def analytics_stress(equips: int = 2, days: int = 2) -> dict:
     """The nightly analytics stress leg at a small size on DuckDB: a verdict and the SQL time per query. Returns the leg's report."""
-    from IPython.display import display
+    display = st_.ipython_display().display
 
     from open_fdd.parity import analytics_leg as al, generate
 

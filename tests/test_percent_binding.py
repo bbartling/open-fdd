@@ -25,12 +25,14 @@ def _point(unit: str, kind: str = "Number") -> Point:
     ("ratio", "Number", [0, 0.5, 1.6], [0, 50, 160]),           # one sample over 1.5 used to switch the scale off
     ("fraction", "Number", [0, 1], [0, 100]),
     ("", "Bool", [0, 1], [0, 100]),
+    ("%", "Bool", [0, 1, None], [0, 100, None]),
+    ("%", "Bool", [0, 100, None], [0, 100, None]),              # a Bool stored as 0/100 is on, not 10,000 %
 ])
 def test_declared_unit_and_kind_set_the_scale(unit, kind, values, want):
     for role in PERCENT_ROLES:
         plan = si_plan_for(role, _point(unit, kind))
         assert plan.unit == "PERCENT", role
-        assert plan.convert(pd.Series(values, dtype="float64")).tolist() == pytest.approx(want), role
+        assert plan.convert(pd.Series(values, dtype="float64")).tolist() == pytest.approx([float("nan") if x is None else x for x in want], nan_ok=True), role
 
 
 @pytest.mark.parametrize("unit", ["", "°F", "Pa", "%RH", "V", "widgets"])
@@ -67,3 +69,14 @@ def test_csv_column_without_a_unit_is_not_guessed_from_its_values():
     assert frame["supply_fan_command"].tolist() == [1.0, 0.0]      # a start/stop command is 0/1 with or without a unit
     assert VALVE not in frame.columns
     assert "no unit" in frame.attrs["skipped"]["AHU-9 cooling_valve_position_command"]
+
+
+@pytest.mark.parametrize("unit", ["", "°F"])
+def test_the_best_point_with_a_usable_unit_fills_the_role(unit):
+    """The best match cannot be read: the next match fills the role. With no usable match the best one is skipped by name."""
+    import dataclasses
+
+    best, other = _point(unit), dataclasses.replace(_point("%"), uuid="u2")
+    binding = EquipBinding("s1", "AHU-1", "AHU-1", ["ahu"], {}, {VALVE: [best, other]})
+    assert binding.best()[VALVE] is other
+    assert dataclasses.replace(binding, roles={VALVE: [best]}).best()[VALVE] is best

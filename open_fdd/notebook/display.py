@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import html
 
+from open_fdd.notebook import style as st_
+
 
 def expandable_source(title: str, text: str, *, lang: str = "") -> None:
     """Render a collapsible ``<details>`` block (full source without embedding it in the cell)."""
-    from IPython.display import HTML, display
+    ipd = st_.ipython_display()
+    HTML, display = ipd.HTML, ipd.display
 
     esc = html.escape(str(text).rstrip())
     suffix = f' class="language-{lang}"' if lang else ""
