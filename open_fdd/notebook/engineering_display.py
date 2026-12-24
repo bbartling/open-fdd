@@ -55,12 +55,13 @@ def _compress_reader_sql(text: str, label: str) -> str:
     return "\n".join(picked) + "\n"
 
 
-def expanded_sql_help_markdown() -> str:
-    return (
-        "**Full rendered SQL** (fragments inlined, engine dialect) is available from the installed package: "
-        "`nb.rule(\"RULE-ID\").sql` or `render_sql` in `open_fdd.notebook.render`. "
-        "Pack bytes live under `open_fdd/data/pack-postgres.json` in a checkout."
-    )
+def expanded_sql_help_markdown(kind: str, computation_id: str) -> str:
+    """Where the reader finds the shipped SQL of this one computation. ``kind`` is ``rule`` or ``analytics``."""
+    shipped = {
+        "rule": "The rule pack ships as `open_fdd/data/pack-postgres.json`.",
+        "analytics": f"The query ships as `sql/analytics/{computation_id}.sql`.",
+    }[kind]
+    return f'**Full SQL** with its fragments inlined: `nb.{kind}("{computation_id}").sql`. {shipped}'
 
 
 def _fill_fault_placeholders(rule_id: str, text: str, poll_seconds: float = 300.0) -> str:
@@ -188,7 +189,8 @@ def _reader_analytics_from_template(name: str) -> str:
                 lines.append(f"-- Fragment `{frag_name}` expanded at compare time from packaged analytics SQL.")
             continue
         lines.append(ln)
-    body = _substitute_analytics_placeholders(name, "\n".join(lines))
+    text = re.sub(r"\),(?=\s*\n(?:--[^\n]*\n)*SELECT\b)", ")", "\n".join(lines))   # no comma after the last CTE
+    body = _substitute_analytics_placeholders(name, text)
     while len(body.splitlines()) > READER_MAX_LINES and body.lstrip().startswith("--"):
         body = "\n".join(body.splitlines()[1:]) + "\n"
     return body + ("\n" if not body.endswith("\n") else "")

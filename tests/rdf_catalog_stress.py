@@ -204,6 +204,7 @@ def compare_paths(
     label = {r["equipment_uri"]: r["label"] for r in tables.equipment}
     catalog = load_catalog()
     columns, rows = direct_history(ds)
+    window = tuple(_utc(ms) for ms in ds.history_window_ms())
     report: dict[str, Any] = {"rules": 0, "rows": 0, "faulted_rows": 0, "samples": len(samples), "differences": []}
     for rule in catalog["rules"]:
         rule_id = rule["id"]
@@ -211,6 +212,8 @@ def compare_paths(
             continue
         sweep = catalog["sensor_sweep_roles"].get(rule_id)
         assessed = {label[uri] for comp, uri in eligible if comp == rule_id}
+        if not assessed:
+            report["differences"].append({"rule": rule_id, "not_assessed": "no equipment is eligible, so nothing was compared"})
         _load(con, "history", columns, [r for r in rows if r[0] in assessed])
         if sweep:
             _load(
@@ -224,13 +227,20 @@ def compare_paths(
                     if _present(r.get(role))
                 ],
             )
+            bound = {(r["equipment_id"], role) for r in ds.history for role in sweep if _present(r.get(role))}
+            _load(
+                con,
+                "sweep_series",
+                ["equipment_id", "series_id", "sensor_role", "unit", "window_start", "window_end"],
+                [(e, f"{e}/{role}", role, ing.target_si_unit(role), *window) for e, role in sorted(bound)],
+            )
         start = time.perf_counter()
         expected = _verdicts(con, rule_id, {})
         timed("rules_direct", start)
 
-        con.execute("TRUNCATE history, sensor_history")  # the bindings path gets nothing from the direct one
+        con.execute("TRUNCATE history, sensor_history, sweep_series")  # the bindings path gets nothing from the direct one
         start = time.perf_counter()
-        con.execute(history_insert_sql(rule_id, samples="historian_samples"))
+        con.execute(history_insert_sql(rule_id, samples="historian_samples", window=window))
         timed("load_from_bindings", start)
         start = time.perf_counter()
         actual = _verdicts(con, rule_id, names)

@@ -346,13 +346,15 @@ def _score_candidate(
     )
 
 
-def _credit_leading_causes(scored: list[tuple[CandidateCause, FaultEvidence | None]]) -> list[CandidateCause]:
+def _credit_leading_causes(
+    scored: list[tuple[CandidateCause, FaultEvidence | None]],
+) -> list[tuple[CandidateCause, FaultEvidence | None]]:
     """Rank an upstream fault above a nearer one that it feeds, when it started first and was still active.
 
     The nearer fault is then itself a symptom. A pump that failed before the AHU it feeds outranks the AHU for every zone
-    below. Inferred links and likely false positives earn no credit, and every fault stays in the list.
+    below. Inferred links, likely false positives, data-quality rules and equipment with doubtful sensors earn no credit: their
+    start time proves nothing. Every fault stays in the list.
     """
-    out: list[CandidateCause] = []
     done: list[tuple[CandidateCause, FaultEvidence | None]] = []
     for cand, fault in sorted(scored, key=lambda item: item[0].hop_distance):
         trusted = (
@@ -361,6 +363,9 @@ def _credit_leading_causes(scored: list[tuple[CandidateCause, FaultEvidence | No
             and not cand.inferred
             and fault.confidence_label != "likely_false_positive"
             and (fault.p_real is None or fault.p_real >= 0.5)
+            and (fault.p_false_positive is None or fault.p_false_positive < 0.5)
+            and not fault.is_data_quality
+            and cand.score_breakdown["dq_multiplier"] == 1.0
         )
         led = [
             near
@@ -383,14 +388,15 @@ def _credit_leading_causes(scored: list[tuple[CandidateCause, FaultEvidence | No
                 score_breakdown={**cand.score_breakdown, "leading_cause": round(lifted - cand.confidence, 3)},
             )
         done.append((cand, fault))
-        out.append(cand)
-    return out
+    return done
 
 
-def _rank_key(cand: CandidateCause) -> tuple:
-    """Confidence first. On a tie (scores stop at 1.0) a leading cause goes above what it feeds, the earliest one on top."""
-    upstream_first = -cand.hop_distance if "leading_cause" in cand.score_breakdown else 0
-    return (-cand.confidence, cand.inferred, upstream_first, cand.hop_distance, cand.equipment_id, cand.rule_id)
+def _rank_key(item: tuple[CandidateCause, FaultEvidence | None]) -> tuple:
+    """Confidence first. On a tie (scores stop at 1.0) a leading cause goes above what it feeds: the one that started first
+    on top, and the farther one when they started together."""
+    cand, fault = item
+    leading = (0, fault.start, -cand.hop_distance) if "leading_cause" in cand.score_breakdown and fault else (1,)
+    return (-cand.confidence, cand.inferred, leading, cand.hop_distance, cand.equipment_id, cand.rule_id)
 
 
 def analyze_rca(
@@ -464,8 +470,7 @@ def analyze_rca(
                     cand = _score_candidate(sym, hop, None, ev.data_quality_flags, ev.point_deviations, down_n)
                     scored.append((cand, None))
 
-        raw_candidates = _credit_leading_causes(scored)
-        raw_candidates.sort(key=_rank_key)
+        raw_candidates = [cand for cand, _ in sorted(_credit_leading_causes(scored), key=_rank_key)]
         top_cands = raw_candidates[: max(1, top)]
         total_conf = sum(c.confidence for c in top_cands)
         normalized: list[CandidateCause] = []

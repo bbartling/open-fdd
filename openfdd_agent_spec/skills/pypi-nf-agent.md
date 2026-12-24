@@ -8,7 +8,7 @@ Full guide: `docs/python-tools.md`. The package is 4.x; the NF app is 5.x (`open
 
 1. **Connect** with env vars, never in code: `NF_URL` (or `NF_LAN_URL` / `NFURL` for the portal, or `NF_CONSOLE_URL`),
    `NF_CLIENT_ID` + `NF_CLIENT_SECRET` (API key) or `NF_CONSOLE_USER` + `NF_CONSOLE_PASSWORD`. The same file
-   `nf_app_sync.py` reads (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`) works. `NF_CA_FILE` or
+   the plugin's `nf_app_sync.py` reads (`NF_CONSOLE_URL`, `CONSOLE_USERNAME`, `CONSOLE_PASSWORD`) works. `NF_CA_FILE` or
    `--pin-server-cert` for a self-signed LAN cert. A secrets file goes in `--env FILE` and is never committed.
    The tools only read. `open-fdd-nf rules` uses the hook's single-AHU run proof and the 50 h/week occupancy default.
 2. **Look first**: `open-fdd-nf info`, then `open-fdd-nf model --json` to see which point fills each role.

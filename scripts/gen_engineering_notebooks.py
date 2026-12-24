@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build individual engineering notebooks (114 computations; pilot subset in 5.1.3).
+"""Build individual engineering notebooks (114 computations).
 
     python scripts/gen_engineering_notebooks.py --pilot --out examples/notebooks --jobs 3
     python scripts/gen_engineering_notebooks.py --id ECON-1 --out examples/notebooks
     python scripts/gen_engineering_notebooks.py --faults --no-execute
-    python scripts/gen_engineering_notebooks.py --all --no-execute   # catalog only until CODEX APPROVED
+    python scripts/gen_engineering_notebooks.py --all --no-execute
 """
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})\n"
             f'r = nb.rule("{rule_id}")\n'
         ),
-        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_fault_sql(rule_id)) + "\n\n" + ed.expanded_sql_help_markdown()),
+        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_fault_sql(rule_id)) + "\n\n" + ed.expanded_sql_help_markdown("rule", rule_id)),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_fault_pandas(rule_id))),
         new_markdown_cell(
             "## Three-engine compare\n\n"
@@ -147,7 +147,7 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
             f"data = nb.dataset(equips={EQUIPS}, days={DAYS}, seed={SEED}, profile={PROFILE!r})\n"
             f'q = nb.analytics("{name}")\n'
         ),
-        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_analytics_sql(name)) + "\n\n" + ed.expanded_sql_help_markdown()),
+        new_markdown_cell("## SQL algorithm\n\n" + fenced("sql", ed.reader_analytics_sql(name)) + "\n\n" + ed.expanded_sql_help_markdown("analytics", name)),
         new_markdown_cell("## pandas algorithm\n\n" + fenced("python", ed.reader_analytics_pandas(name))),
         new_markdown_cell(
             "## Three-engine compare\n\n"
@@ -376,7 +376,7 @@ def main() -> int:
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--stamp", default="")
     ap.add_argument("--pilot", action="store_true", help="six pilot notebooks + getting_started + catalog")
-    ap.add_argument("--all", action="store_true", help="all 114 notebooks (post-approval)")
+    ap.add_argument("--all", action="store_true", help="all 114 notebooks")
     ap.add_argument("--faults", action="store_true")
     ap.add_argument("--analytics", action="store_true")
     ap.add_argument("--id", default="", help="one computation id (rule or analytic name)")

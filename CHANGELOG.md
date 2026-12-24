@@ -1,6 +1,6 @@
 # Changelog
 
-Two version lines: the NF app (`VERSION`, `nf-app/package.json`, tags `vX.Y.Z`) and the PyPI package
+Two version lines: the SQL rules (`VERSION`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
 ## 5.2.0 - 2026-12-23 (rules) / open-fdd 4.7.0 (PyPI)
@@ -37,7 +37,7 @@ Core is vendor neutral: portable SQL rules you can run in your own database, wit
   points reject a physical or unknown unit; before, any unit passed.
 - **Model defects are reported.** A required point with no historian series was `ELIGIBLE`; it is now `NOT_ASSESSED`. A
   missing sensor left no row; it now has one. Two sensors claiming one series broke the site sync; they are now
-  `AMBIGUOUS_EXTERNAL_REF`. `model_hash` now covers the model that was ingested, so an edited model changes it.
+  `AMBIGUOUS_EXTERNAL_REF`, also when the sensors belong to different equipment or are two required inputs of one rule. `model_hash` now covers the model that was ingested, so an edited model changes it.
 - **Unused SQL fragment removed.** `textbook_trim1_fan_tail` lost its only user in 5.1.3. Rendered rule SQL is
   byte-identical, and a test keeps new unused fragments out.
 
@@ -49,7 +49,10 @@ Core is vendor neutral: portable SQL rules you can run in your own database, wit
     every other one. An equivalent filter (`stream_kind <> 0`) fixes the estimate.
 - **Root cause ([#2032](https://github.com/bbartling/open-fdd/issues/2032)).** When an upstream fault started before the fault
   on nearer equipment it feeds, the upstream one now leads the chain (a pump that failed before the AHU, for every zone below).
-  Later, simultaneous, inferred or likely-false faults earn no such credit, and every fault stays in the list.
+  Later, simultaneous, inferred or likely-false faults earn no such credit, nor do data-quality rules or equipment with
+  doubtful sensors, and every fault stays in the list. Equal scores rank by start time.
+- **The notebooks show code that works.** Functions in the pandas cells had lost their `return` or were cut short, 13 analytics
+  queries had a comma before `SELECT` that only DuckDB 2 accepts, and the help line of every analytics notebook named the wrong call.
 - **`open-fdd-datafusion run`** runs all 92 rules by default, and `--compare-pandas` compares exactly the rules it ran.
 
 ### PyPI package version
@@ -73,7 +76,8 @@ Core is vendor neutral: portable SQL rules you can run in your own database, wit
   PR that brings platform code or JavaScript back.
 - **TimescaleDB is tested through core's own tables.** The parity test now stores raw samples in a plain hypertable, converts them
   through `fdd.point` and `fdd.input_sample`, runs the 92 rules and reads the answers back from `fdd.rule_result`, in SI and in
-  imperial source units. Before, it ran the plugin's loader on the plugin's tables.
+  imperial source units, weather included. Every stored column is overwritten and read back. Before, it ran the plugin's loader on
+  the plugin's tables.
 - **Two checks that were silently skipped run again.** The `core.sql` migration scenarios and the catalog comparison needed a JavaScript
   package nobody installed; they now run on PostgreSQL. `core.catalog.json` no longer lists the `NOT NULL` constraint rows only
   PostgreSQL 18 reports (each column still has `not_null`).

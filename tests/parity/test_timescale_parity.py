@@ -88,9 +88,23 @@ def test_timescale_through_the_core_tables_reproduces_the_verdict(ds, ingest):
     assert raw["errors"] == {}
     assert raw["history_mismatches"] == [], "history == SI dataset cell for cell (1e-9 relative)"
     assert raw["stored"]["rows"] == raw["stored"]["first_write"] == raw["stored"]["second_write"] > 0, "a re-run adds no rows"
+    assert set(raw["statuses"]) == {"PASS", "FAULT", "INCONCLUSIVE", "METRIC"}, "the second write replaced every wrong status"
     assert raw["index_plan"] and all("Index" in scan for scan in raw["index_plan"]), raw["index_plan"]
     # an imperial round trip moves a value by ~1e-15, which can flip a sample sitting exactly on a threshold (#1758):
     # judge native ingest on the values the store returned
     seen = ds if ingest == "si" else adapter.loaded_dataset(ds)
     assert engines_disagree({"duckdb": _duckdb(seen), "timescale": rows}, "timescale", ref_engine="duckdb") == []
     _pinned_verdict(seen, rows)
+
+
+@pytest.mark.skipif(not timescale_configured(), reason="PGURL + OPENFDD_TS_TEST_DISPOSABLE=1 (a disposable TimescaleDB) required")
+@pytest.mark.parametrize("profile", ["edge", "inject"])
+def test_native_units_with_duplicates_gaps_and_planted_faults(profile):
+    """Imperial samples and weather on the hard datasets: the stored SI values give TimescaleDB and DuckDB the same rows."""
+    dataset = generate(0, 4, 3, profile)
+    adapter = TimescaleAdapter(ingest="native")
+    adapter.load(dataset)
+    rows = adapter.run()
+    assert adapter.raw["errors"] == {}
+    assert adapter.raw["history_mismatches"] == []
+    assert engines_disagree({"duckdb": _duckdb(adapter.loaded_dataset(dataset)), "timescale": rows}, "timescale", ref_engine="duckdb") == []

@@ -94,6 +94,7 @@ def evaluate_scorecard() -> ScorecardReport:
         if table.startswith("fdd.")
     }
     unlisted = sorted(shipped - set(core_tables) - set(rdf_tables) - set(extensions))
+    c1 = c1 and len(extensions) <= budgets["optional_extension_permanent_tables_max"]
     _criterion_ok(report, 1, c1 and not unlisted, f"permanent DDL inventory or budget cap failed; not in the manifest: {unlisted}")
 
     # Criterion 2: no per-rule DDL

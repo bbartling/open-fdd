@@ -35,8 +35,9 @@ jobs:
         with:
           filters: |
             parity_heavy:
-              - "sql/fdd/**"
-              - "open_fdd/parity/**"
+              - "sql/**"
+              - "open_fdd/**/*.py"
+              - "open_fdd/data/**"
               - "tests/parity/**"
               - ".github/workflows/parity.yml"
               - ".github/workflows/security.yml"

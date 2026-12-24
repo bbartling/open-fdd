@@ -148,6 +148,35 @@ def test_series_claimed_by_two_sensors_is_ambiguous(tmp_path, con):
     sync.atomic_sync_site(con, tables, site)  # used to break the primary key and lose the whole site refresh
 
 
+def test_series_claimed_by_sensors_of_two_equipment_is_ambiguous_on_both(tmp_path):
+    def share(graph):
+        set_series(graph, "pt-dat-north", "ts-shared")
+        set_series(graph, "pt-dat-solo", "ts-shared")
+
+    tables = ingest(tmp_path, share)
+    for equipment in ("ahu-sv-solo", "ahu-sv-twin"):
+        rows = status(tables, "SV-RANGE", equipment)
+        assert rc.AMBIGUOUS_EXTERNAL_REF in {r["reason_code"] for r in rows if not r["conforms"]}, equipment
+    assert not [r for r in tables.point_bindings if r["computation_id"] == "SV-RANGE" and r["external_ref_id"] == "ts-shared"]
+
+
+def test_two_required_roles_of_a_rule_cannot_read_one_series(tmp_path):
+    points = {
+        r["role"]: r["point_uri"].removeprefix("urn:ofdd-spike:")
+        for r in ingest(tmp_path).point_bindings
+        if r["computation_id"] == "FC3" and r["equipment_uri"].endswith("ahu-fc3-full") and r["is_required"]
+    }
+    first, second = sorted(points)[:2]
+
+    def share(graph):
+        set_series(graph, points[first], "ts-shared")
+        set_series(graph, points[second], "ts-shared")
+
+    [row] = status(ingest(tmp_path, share), "FC3", "ahu-fc3-full")
+    assert (row["conforms"], row["reason_code"]) == (False, rc.AMBIGUOUS_EXTERNAL_REF)
+    assert "ts-shared" in row["diagnostic_detail"]
+
+
 # --- units --------------------------------------------------------------------------------------------------------
 
 
