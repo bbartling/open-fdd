@@ -8,7 +8,6 @@
 * ``validate_223p``: OntoEnv 0.6.4 over the vendored closure and Shifty 0.6.0 at
   ``minimum_severity="Violation"``. pySHACL is an opt-in cross-check and does not set ``conforms``.
 * ``validate_shacl``: local export shapes. ``--closure`` loads the same vendored 223P files.
-* ``nf_adapter``: optional Turtle snapshot from an NF box (``open-fdd[nf]``); nothing here imports it otherwise.
 
 Nothing here assigns or changes fault rules, sensor bindings or NF tags.
 """

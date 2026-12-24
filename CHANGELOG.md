@@ -84,6 +84,8 @@ Core is vendor neutral: portable SQL rules you can run in your own database, wit
 - **The synthetic datasets are pinned by hash**, recorded while they still matched the JavaScript original value for value.
 - **Removed from the package:** `open_fdd.migration` (its removal gate has served its purpose). `host_artifact_contract.json` is 2.0.0 and
   describes any host. `open_fdd.nf` stays as an optional read-only client; no rule, engine or binding imports it.
+  Its `sparql_data` module, `open-fdd-nf sparql`, and `--from-nf` of `open-fdd-ontology-audit` and `open-fdd-rca` are gone: they read
+  hooks the Normal Framework plugin no longer has. Both tools take any Turtle file with `--graph`.
 - **Engine names:** the parity tools call Python DuckDB `duckdb`; `duckdb-py` is gone.
 
 ## 5.1.3 - 2026-12-22 (app) / open-fdd 4.6.2 (PyPI)

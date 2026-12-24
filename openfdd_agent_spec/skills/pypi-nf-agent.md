@@ -36,7 +36,5 @@ Full guide: `docs/python-tools.md`. The package is 4.x; the NF app is 5.x (`open
     `open-fdd-anomaly screen FOLDER --out DIR [--engine sql]` (z-score in portable SQL with `--engine sql`), `open-fdd-ml detect | benchmark | download` (`open-fdd[ml]`). See the `ml-fdd` skill
     and `docs/pypi-agent-tools.md` for every tool.
 
-11. **Model / ontology checks** (read-only): `open-fdd-ontology-audit --from-nf --out r` doctors the app's RDF export
-    (standard vs Open-FDD vs site terms, identity, history links). Offline workflow: the `audit-ontology-coverage` skill.
-
+11. **Model / ontology checks** (read-only): `open-fdd-ontology-audit --graph model.ttl --out r` checks a Turtle model you already have.
 Python: `NFClient.from_env()` -> `load_model` -> `equipment_frames(client, model, start, end)` -> `run_rules(frames)`.
