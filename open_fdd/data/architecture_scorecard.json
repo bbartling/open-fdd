@@ -7,6 +7,7 @@
     "reference_core_permanent_tables_max": 4,
     "optional_rdf_projection_permanent_tables_max": 6,
     "full_reference_permanent_tables_max": 10,
+    "optional_extension_permanent_tables_max": 1,
     "per_rule_or_shape_permanent_tables": 0
   },
   "canonical_ddl": {

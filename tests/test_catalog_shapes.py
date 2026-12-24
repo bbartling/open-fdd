@@ -63,7 +63,7 @@ def test_all_rules_agree_between_bindings_and_direct_loading(profile):
 def test_the_comparison_notices_a_missed_unit_conversion(monkeypatch):
     real = stress.history_insert_sql
     monkeypatch.setattr(
-        stress, "history_insert_sql", lambda rule, samples: real(rule, samples=samples).replace("* p.si_scale + p.si_offset", "")
+        stress, "history_insert_sql", lambda rule, **kw: real(rule, **kw).replace("* p.si_scale + p.si_offset", "")
     )
     with database() as con:
         report = stress.compare_paths(con, equips=4, days=1, profile="basic", only=frozenset({"FC1", "ZONE-TEMP-SP"}))

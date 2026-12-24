@@ -1,5 +1,8 @@
 # Upgrading to 5.1.3
 
+> Historical record of 5.1.3, the last release that carried the Normal Framework app. The `nf-app/` paths below exist only at tag
+> `v5.1.3`; the app now lives in [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd).
+
 Host and integrator notes for **5.1.2 → 5.1.3** on `release/5.1.3`. This file is in-repo only (the GitHub Pages
 build excludes `docs/migration/`). The published [Integration contract](../integration-contract.md) and ledger
 [#2119](https://github.com/bbartling/open-fdd/issues/2119) forward-port these topics into milestone 5.2.0

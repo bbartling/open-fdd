@@ -299,22 +299,22 @@ def _ingest_sensor_grain_computation(
 ) -> None:
     """One binding and one validation row per sensor; one equipment-level row when sensors cannot be told apart.
 
-    A role with no usable sensor, or a historian series claimed by two points, is reported as NOT_ASSESSED.
+    A role with no usable sensor, or a historian series claimed by two points anywhere on the site, is reported as NOT_ASSESSED.
     It is never dropped silently and never resolved by picking a row.
     """
     conforms_by_point = sm.conforms_by_focus(conn, comp.shape_table) if comp.shape_table else {}
     scope = {sm.equip_focus_iri(lid) for lid in comp.sensor_scope_local_ids}
+    claims: dict[str, set[tuple[str, str]]] = {}
+    for (_focus, role), points in points_by_role.items():
+        for point_uri, ext in points:
+            if ext and role in comp.sensor_roles:
+                claims.setdefault(ext, set()).add((role, point_uri))
     for focus in _equipment_with_tags(graph, comp.equipment_tags):
         if scope and focus not in scope:
             continue
         equipment_focuses.add(focus)
         found = {role: points_by_role.get((focus, role), []) for role in comp.sensor_roles}
-        claims: dict[str, set[tuple[str, str]]] = {}
-        for role, points in found.items():
-            for point_uri, ext in points:
-                if ext:
-                    claims.setdefault(ext, set()).add((role, point_uri))
-        shared = {ext for ext, owners in claims.items() if len(owners) > 1}
+        shared = {ext for points in found.values() for _, ext in points if ext and len(claims[ext]) > 1}
         missing = [role for role, points in found.items() if not any(ext for _, ext in points)]
         if comp.any_sensor_role and len(missing) < len(found):
             missing = []
@@ -633,6 +633,11 @@ def ingest_from_shifty(
             unlinked = sorted(no_series & set(flat_required))
             if not unlinked and not any(role_points.values()):
                 unlinked = sorted(flat_required or slot_roles)  # every input is optional, but one has to exist
+            owners: dict[str, set[str]] = {}
+            for row in focus_binding_rows:
+                if row["is_required"] and row["external_ref_id"]:
+                    owners.setdefault(row["external_ref_id"], set()).add(row["point_uri"])
+            shared = {ext for ext, claimed in owners.items() if len(claimed) > 1}
             missing_report = (
                 list(contract_missing)
                 if contract_missing is not None
@@ -647,6 +652,9 @@ def ingest_from_shifty(
             elif unlinked:
                 conforms_final = False
                 reason_final = rc.MISSING_REQUIRED_ROLE
+            elif shared:
+                conforms_final = False
+                reason_final = rc.AMBIGUOUS_EXTERNAL_REF
             elif unit_reason:
                 conforms_final = False
                 reason_final = unit_reason
@@ -670,6 +678,7 @@ def ingest_from_shifty(
                         for what, roles in (
                             ("no historian series", no_series),
                             ("not used, unit missing or invalid", set(role_unit_reasons)),
+                            ("series claimed by more than one point", shared),
                         )
                         if roles
                     )

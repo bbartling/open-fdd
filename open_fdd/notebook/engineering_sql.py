@@ -198,7 +198,7 @@ def reader_economizer_metrics_sql() -> str:
     sep = f"ABS(oat - return_air_temperature) >= {dt!r}"
     return (
         "-- Prepared relation `timed` (SI °C), same scored math as sql/analytics/economizer_metrics.sql.\n"
-        "-- Residuals are °C. The pandas columns keep their old `*_f` names.\n"
+        "-- Residuals are °C, under the names the shipped query returns. The pandas columns keep their old `*_f` names.\n"
         "WITH scored AS (\n"
         "  SELECT equipment_id, fan_on,\n"
         f"    CASE WHEN fan_on = 1 AND dt_ms > 0 AND dt_ms <= {gap_ms} THEN dt_ms ELSE 0 END AS on_ms,\n"
@@ -210,11 +210,11 @@ def reader_economizer_metrics_sql() -> str:
         "),\n"
         "totals AS (\n"
         "  SELECT equipment_id, SUM(on_ms) AS fan_on_ms, SUM(fan_on) AS n_fan_on, SUM(ident) AS n_identifiable,\n"
-        "    median(resid) AS median_resid_degC, avg(abs(resid)) AS mae_resid_degC\n"
+        "    median(resid) AS median_resid, avg(abs(resid)) AS mae_resid\n"
         "  FROM scored GROUP BY equipment_id\n"
         ")\n"
         "SELECT equipment_id, fan_on_ms / 3600000.0 AS fan_on_hours, n_identifiable,\n"
-        "  median_resid_degC, mae_resid_degC FROM totals WHERE n_fan_on > 0 ORDER BY equipment_id\n"
+        "  median_resid, mae_resid FROM totals WHERE n_fan_on > 0 ORDER BY equipment_id\n"
     )
 
 
@@ -496,8 +496,8 @@ def assert_economizer_reader_sql(sql: str) -> None:
 
     below = run(ECON_TIMED_DDL_BELOW_SEP)
     assert int(below.get("n_identifiable", -1)) == 0
-    assert below.get("median_resid_degC") is None or (isinstance(below["median_resid_degC"], float) and math.isnan(below["median_resid_degC"]))
-    assert below.get("mae_resid_degC") is None or (isinstance(below["mae_resid_degC"], float) and math.isnan(below["mae_resid_degC"]))
+    assert below.get("median_resid") is None or (isinstance(below["median_resid"], float) and math.isnan(below["median_resid"]))
+    assert below.get("mae_resid") is None or (isinstance(below["mae_resid"], float) and math.isnan(below["mae_resid"]))
 
     fan_off = run(ECON_TIMED_DDL_FAN_OFF)
     assert fan_off == {}
@@ -506,14 +506,14 @@ def assert_economizer_reader_sql(sql: str) -> None:
     assert eligible["fan_on_hours"] == 0.08333333333333333
     assert int(eligible["n_identifiable"]) == 1
     resid = 18.0 - (22.0 + 0.5 * (15.0 - 22.0))
-    assert abs(float(eligible["median_resid_degC"]) - resid) < 1e-6
-    assert abs(float(eligible["mae_resid_degC"]) - abs(resid)) < 1e-6
+    assert abs(float(eligible["median_resid"]) - resid) < 1e-6
+    assert abs(float(eligible["mae_resid"]) - abs(resid)) < 1e-6
 
     at_sep = run(_econ_timed_ddl_at_threshold())
     assert int(at_sep["n_identifiable"]) == 1
     oat = 22.0 + float(ECON_DIAG_DT_MIN_C)
     resid_at = 18.0 - (22.0 + 0.5 * (oat - 22.0))
-    assert abs(float(at_sep["median_resid_degC"]) - resid_at) < 1e-6
+    assert abs(float(at_sep["median_resid"]) - resid_at) < 1e-6
 
     dt_sep = float(ECON_DIAG_DT_MIN_C)
     below_strict = run(

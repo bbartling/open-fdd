@@ -48,7 +48,7 @@ def engines_section(d: dict) -> str:
     ver = d["contract"].roles_version
     return f"""## Engines, pins and roles {{#engines}}
 
-Node DuckDB (`@duckdb/node-api` 2.0.1-r.1) stores history as Parquet and Timescale runs the same Postgres pack. `auto` selects DuckDB. `sqlite` and `pglite` fail and name `duckdb`. Macros: `sql/fdd/duckdb/duckdb_helpers.sql`.
+DuckDB (over tables or Parquet files), PostgreSQL, TimescaleDB and DataFusion run the same Postgres pack. DuckDB needs the macros in `sql/fdd/duckdb/duckdb_helpers.sql`, PostgreSQL the functions in `postgres_helpers.sql`.
 
 | Piece | What is checked |
 |---|---|
@@ -241,8 +241,8 @@ def parity_line(d: dict, rid: str) -> str:
 # required, yet the rule assesses nothing without it (open_fdd/rules/runner.py _missing_roles).
 NEEDED_NOTE = {
     "SCHED-MOTOR-OFFHRS": {
-        "occupancy_status": "required (the FDD hook synthesizes it from the occupancy schedule when no point is bound)",
-        "zone_satisfied_fraction": "required (the FDD hook computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report)",
+        "occupancy_status": "required (the loader derives it from the occupancy schedule when no point is bound)",
+        "zone_satisfied_fraction": "required (the loader computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report)",
         **{r: "one motor proof required (status ranked before command)" for r in (
             "supply_fan_operating_status", "pump_operating_status", "chilled_water_pump_operating_status", "chiller_operating_status",
             "compressor_operating_status", "supply_fan_command", "chilled_water_pump_command", "condenser_water_pump_command",
@@ -292,7 +292,7 @@ nav_order: 1
 with their units, the parity status and a link to the SQL file. Python twins are in the [pandas cookbook](pandas-cookbook.html).
 To run a rule on your own database see [Using SQL rules outside Open-FDD](borrowing-sql.html).
 
-How a rule runs: the FDD hook passes one scoped, SI, wide `history` table (one column per role, one row per equipment and
+How a rule runs: your loader fills one scoped, SI, wide `history` table (one column per role, one row per equipment and
 timestamp) and reads one row per equipment back. A fault must hold for its confirm time. A gap longer than one hour is
 unknown, not fault and not ok. `fault_hours` counts confirmed fault time. More in [sql/fdd/README.md]({GH}/sql/fdd/README.md).
 
@@ -520,11 +520,9 @@ construction; `to_imperial` / `from_imperial` in the [harness](parity-harness.ht
 
 **Rule 85.** SCHED-MOTOR-OFFHRS uses `zone_satisfied_fraction` derived from each equipment's `zone_air_temperature` (`zone_satisfied_fraction_pandas`).
 
-**Third leg: the SPARQL client.** The CI job
-`pandas == SQL == SPARQL-client` serves the synthetic data as a synthetic NF and fetches it through the shipped `sparql-data` hook
-with `open_fdd.nf.sparql_data`. The job requires the client's SI frames and results (status, fault hours, gated samples) to equal the oracle's, and the
-same verdict against the SQL pack, held to the same pinned known differences. A motor-status case (fan ON, OFF, ON, plus a
-command-only variant) checks that a fault injected while the fan is OFF never counts and one injected while ON counts the same in all three legs.
+**TimescaleDB leg.** The CI job `pandas == SQL on TimescaleDB` stores raw samples in a hypertable, converts them through
+`fdd.point` and `fdd.input_sample`, runs the pack and reads the results back from `fdd.rule_result`, in SI and in imperial
+source units. A platform integration runs its own leg in its own repository.
 
 ## Per rule
 

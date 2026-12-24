@@ -891,21 +891,3 @@ def load_graph(source: Path | str | Any) -> TopologyGraph:
         g.parse(data=source, format="turtle")
         return TopologyGraph.from_rdflib(g)
     raise TypeError(f"Unsupported RDF graph source: {type(source).__name__}")
-
-
-def load_graph_from_nf(
-    *,
-    url: str | None = None,
-    env_file: str | None = None,
-    via: str | None = None,
-    app: str = "open-fdd",
-) -> TopologyGraph:
-    """Optional read-only loader reading the Turtle model from a Normal Framework ``rdf`` hook."""
-    import rdflib
-
-    from open_fdd.ontology_audit.nf_adapter import fetch_turtle
-
-    turtle, _ = fetch_turtle(url=url, env_file=env_file, via=via, app=app)
-    g = rdflib.Graph()
-    g.parse(data=turtle, format="turtle")
-    return TopologyGraph.from_rdflib(g)

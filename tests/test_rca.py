@@ -2200,3 +2200,34 @@ def test_earlier_upstream_fault_leads_even_when_every_score_is_saturated():
     assert trace.candidates[-1].confidence == 1.0
     assert [c.equipment_id for c in trace.candidates] == ["chiller", "pump", "ahu"]
     assert [g.root_equipment for g in report.common_causes] == ["chiller"]
+
+
+def _staggered_chain(chiller_min: int, pump_min: int, ahu_min: int, **chiller) -> list[str]:
+    """Chiller -> pump -> AHU -> box. Each fault starts that many minutes before the box's. Returns the ranked equipment."""
+    ttl = (
+        "@prefix brick: <https://brickschema.org/schema/Brick#> . @prefix : <urn:x:> . "
+        ":chiller a brick:Chiller ; brick:feeds :pump . :pump a brick:Chilled_Water_Pump ; brick:feeds :ahu . "
+        ":ahu a brick:AHU ; brick:feeds :vav0 . :vav0 a brick:VAV ."
+    )
+    noon = parse_utc("2026-07-01T12:00:00Z")
+    end = noon + timedelta(hours=3)
+    faults = [
+        FaultEvidence("urn:x:chiller", "CHW-1", start=noon - timedelta(minutes=chiller_min), end=end, **chiller),
+        FaultEvidence("urn:x:pump", "CHW-2", start=noon - timedelta(minutes=pump_min), end=end),
+        FaultEvidence("urn:x:ahu", "FC13-SAT-HIGH", start=noon - timedelta(minutes=ahu_min), end=end),
+        FaultEvidence("urn:x:vav0", "ZONE-TEMP-SP", start=noon, end=end),
+    ]
+    report = analyze_rca(load_graph(ttl), InMemoryEvidenceCollector(faults=faults))
+    trace = next(t for t in report.traces if t.symptom_equipment == "urn:x:vav0")
+    return [c.equipment_id for c in trace.candidates]
+
+
+def test_tied_leading_causes_rank_by_start_time_not_by_distance():
+    assert _staggered_chain(10, 20, 5) == ["pump", "chiller", "ahu"]
+    assert _staggered_chain(20, 10, 5) == ["chiller", "pump", "ahu"]
+    assert _staggered_chain(20, 20, 5) == ["chiller", "pump", "ahu"]
+
+
+@pytest.mark.parametrize("doubt", [{"is_data_quality": True}, {"p_false_positive": 0.9}])
+def test_a_doubtful_upstream_fault_gets_no_credit_for_starting_first(doubt):
+    assert _staggered_chain(30, 20, 5, **doubt) == ["pump", "ahu", "chiller"]

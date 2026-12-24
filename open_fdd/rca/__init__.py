@@ -17,7 +17,6 @@ from open_fdd.rca.graph import (
     UpstreamHop,
     UpstreamTraversal,
     load_graph,
-    load_graph_from_nf,
 )
 from open_fdd.rca.infer import (
     InferredEdge,
@@ -83,7 +82,6 @@ __all__ = [
     "topology_graph_from_tables",
     "infer_topology",
     "load_graph",
-    "load_graph_from_nf",
     "load_telemetry_csv",
     "load_telemetry_sql",
     "report_to_dict",

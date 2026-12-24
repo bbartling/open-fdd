@@ -4,7 +4,8 @@ parent: Architecture
 nav_order: 1
 ---
 
-> Historical record. `archive/central-v4/` was later removed entirely; the 4.x line is tag `v4.0.11-central`.
+> Historical record. Superseded in 5.2.0: core is vendor neutral and the plugin is its own repository,
+> [normalframework/nf-open-fdd](https://github.com/normalframework/nf-open-fdd). The `nf-app/` paths below are not in this repository. `archive/central-v4/` was later removed entirely; the 4.x line is tag `v4.0.11-central`.
 
 # ADR-014 — Open-FDD as a Normal Framework plugin
 

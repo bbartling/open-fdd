@@ -203,6 +203,9 @@ def native_scale(unit: str | None) -> tuple[float, float]:
     return 1.0, 0.0
 
 
+WEATHER_VALUES = ("weather_service_air_temperature", "weather_service_air_dew_point_temperature")
+
+
 class TimescaleAdapter(PostgresAdapter):
     """Raw samples in a hypertable -> fdd.point / fdd.input_sample -> rules -> fdd.rule_result, and back out of it."""
 
@@ -241,6 +244,8 @@ class TimescaleAdapter(PostgresAdapter):
             SELECT p.equipment_id, p.point_key, p.role, p.unit, s.ts, s.value
             FROM fdd.input_sample s JOIN fdd.point p USING (site_id, point_key) WHERE p.attrs ? 'series'""")
         self._insert_site_inputs(conn, cols)
+        if self.ingest == "native":
+            self._reload_weather_from_native(conn, cols, to_imperial(dataset).weather)
         # the one history role a loader derives itself instead of reading a point
         fraction = [
             (r["zone_satisfied_fraction"], r["equipment_id"], r["ts"] / 1000)
@@ -282,6 +287,15 @@ class TimescaleAdapter(PostgresAdapter):
         conn.execute("ANALYZE public.sample")
 
     @staticmethod
+    def _reload_weather_from_native(conn, cols: dict, rows: list[dict]) -> None:
+        """A weather feed in degF, converted to SI in SQL like every other sample."""
+        scale, offset = native_scale(CONVERSIONS["DEG_C"][0])
+        conn.execute("TRUNCATE weather")
+        PostgresAdapter._insert(conn, "weather", cols, rows)
+        values = ", ".join(f'"{c["name"]}" = "{c["name"]}" * {scale!r} + {offset!r}' for c in cols["weather"] if c["type"] == "double")
+        conn.execute(f"UPDATE weather SET {values}")
+
+    @staticmethod
     def _input_sample_columns(conn) -> dict[str, str]:
         return dict(conn.execute(
             """SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute
@@ -310,8 +324,26 @@ class TimescaleAdapter(PostgresAdapter):
                     expected is not None and not math.isclose(expected, value, rel_tol=1e-9, abs_tol=1e-9)
                 ):
                     bad.append(f"{key} {role}: {value} != {expected}")
+        # the sweeps read their own relation; the same instant twice keeps the larger value
+        want_series: dict[tuple, float] = {}
+        for r in self._dataset.sensor_history:
+            value, key = _number(r["value"]), (r["equipment_id"], r["series_id"], r["ts"])
+            if value is not None:
+                want_series[key] = max(value, want_series.get(key, value))
+        got_series = {(e, s, t): v for e, s, t, v in conn.execute(
+            """SELECT equipment_id, series_id, (EXTRACT(EPOCH FROM timestamp_utc) * 1000)::bigint, max(value)
+               FROM sensor_history GROUP BY 1, 2, 3""")}
+        bad += [f"sensor_history {key}" for key in want_series.keys() ^ got_series.keys()]
+        bad += [
+            f"sensor_history {key}: {got_series[key]} != {value}" for key, value in want_series.items()
+            if key in got_series and not math.isclose(value, got_series[key], rel_tol=1e-9, abs_tol=1e-9)
+        ]
         self.raw["history_mismatches"] = bad
         self._loaded_history = got
+        self._loaded_weather = {
+            row[0]: dict(zip(WEATHER_VALUES, row[1:])) for row in conn.execute(
+                f"SELECT (EXTRACT(EPOCH FROM timestamp_utc) * 1000)::bigint, {', '.join(WEATHER_VALUES)} FROM weather")
+        }
 
     def loaded_dataset(self, dataset):
         """``dataset`` with the values the store returned, for a like-for-like run on another engine."""
@@ -319,10 +351,12 @@ class TimescaleAdapter(PostgresAdapter):
         out.__dict__.pop("sensor_history", None)
         for row in out.history:
             row.update({k: _number(v) for k, v in self._loaded_history.get((row["equipment_id"], row["ts"]), {}).items()})
+        for row in out.weather:
+            row.update({k: v for k, v in self._loaded_weather[row["ts"]].items() if k in row})
         return out
 
     def _finish(self, conn, results: dict) -> dict:
-        """Store the rows in fdd.rule_result, twice, and answer what is read back."""
+        """Store the rows in fdd.rule_result, wrong values first and the right ones over them, and answer what is read back."""
         start, end = (datetime.fromtimestamp(ms / 1000, tz=timezone.utc) for ms in self._dataset.history_window_ms())
         stored = []
         for rule_id, rows in results.items():
@@ -335,23 +369,28 @@ class TimescaleAdapter(PostgresAdapter):
                     json.dumps({"outputs": row}, default=float),
                 ))
         counts = []
-        for _ in range(2):
+        stale = [(*key, "ERROR", -1.0, -1.0, -1.0, "stale", "stale", "{}") for key in (row[:6] for row in stored)]
+        for values in (stale, stored):
             with conn.cursor() as cur:
                 cur.executemany(
                     """INSERT INTO fdd.rule_result (site_id, equipment_id, rule_id, subject_key, window_start, window_end, status,
                          fault_hours, covered_hours, fault_pct, role, engine, diagnostics)
                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
                        ON CONFLICT (site_id, equipment_id, rule_id, subject_key, window_start, window_end, rule_hash, config_hash)
-                       DO UPDATE SET fault_hours = EXCLUDED.fault_hours, diagnostics = EXCLUDED.diagnostics""",
-                    stored,
+                       DO UPDATE SET status = EXCLUDED.status, fault_hours = EXCLUDED.fault_hours,
+                         covered_hours = EXCLUDED.covered_hours, fault_pct = EXCLUDED.fault_pct, role = EXCLUDED.role,
+                         engine = EXCLUDED.engine, diagnostics = EXCLUDED.diagnostics""",
+                    values,
                 )
             counts.append(conn.execute("SELECT count(*) FROM fdd.rule_result").fetchone()[0])
         self.raw["stored"] = {"rows": len(stored), "first_write": counts[0], "second_write": counts[1]}
         back: dict[str, list[dict]] = {rule_id: [] for rule_id in results}
-        for rule_id, hours, covered, pct, outputs in conn.execute(
-            """SELECT rule_id, fault_hours, covered_hours, fault_pct, diagnostics -> 'outputs' FROM fdd.rule_result
-               ORDER BY rule_id, equipment_id, subject_key"""):
-            typed = {"fault_hours": hours, "covered_hours": covered, "fault_pct": pct}
+        self.raw["statuses"] = dict(conn.execute("SELECT status, count(*) FROM fdd.rule_result GROUP BY 1").fetchall())
+        for rule_id, equipment, subject, role, hours, covered, pct, outputs in conn.execute(
+            """SELECT rule_id, equipment_id, subject_key, role, fault_hours, covered_hours, fault_pct, diagnostics -> 'outputs'
+               FROM fdd.rule_result ORDER BY rule_id, equipment_id, subject_key"""):
+            typed = {"equipment_id": equipment, "series_id": subject, "sensor_role": role,
+                     "fault_hours": hours, "covered_hours": covered, "fault_pct": pct}
             back[rule_id].append({k: typed.get(k, v) for k, v in outputs.items()})
         return back
 

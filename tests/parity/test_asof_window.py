@@ -22,8 +22,9 @@ import pytest
 pytest.importorskip("duckdb")
 pytest.importorskip("pandas")
 
-from adapters import PACK_PG_PATH, DuckDBAdapter  # noqa: E402
+from adapters import PACK_PG_PATH, DuckDBAdapter, PostgresAdapter, postgres_configured  # noqa: E402
 from open_fdd.parity import generate  # noqa: E402
+from open_fdd.rules.runner import WEB_ASOF_BOUND_SECONDS  # noqa: E402
 
 HOURS = 8
 STEP_MS = 300_000
@@ -57,6 +58,8 @@ PAIRWISE = ("NOT EXISTS (SELECT 1 FROM weather w WHERE w.weather_service_air_tem
 COVERAGE_RULES = ["DMP-1", "ECON-1", "ECON-2", "ECON-4", "ECON-5", "FC10", "FC11", "FC2", "FC3", "FC6", "FC9", "OA-1",
                   "RESET-1", "VAV-3", "WX-1", "XS-MIX"]
 VALUES = [-10.0, 5.0, 18.0, 30.0, 12.0, 25.0, 2.0, 21.0]   # cycle: some in and some out of every rule's band
+BOUND_S = int(WEB_ASOF_BOUND_SECONDS)
+COVERAGE_VARIANTS = ["all_too_old", "exactly_at_bound", "only_later", "no_temperature", "out_of_order"]
 VARIANTS = ["none", "hourly", "quarter_hourly", "stale_tail", "duplicates", "tie"]
 
 
@@ -82,6 +85,16 @@ def _variant(name, t0):
             rows.append(_wx(t0 + k * 2 * h - STEP_MS, VALUES[(k + 1) % 8]))
             rows.append(_wx(t0 + k * 2 * h, VALUES[(k + 4) % 8]))
         return rows
+    if name == "all_too_old":       # the newest row is one second past the bound at the first history row
+        return [_wx(t0 - (BOUND_S + 1) * 1000 - k * h, VALUES[k]) for k in range(3)]
+    if name == "exactly_at_bound":  # covers the first history row only
+        return [_wx(t0 - BOUND_S * 1000, VALUES[2])]
+    if name == "only_later":        # weather starts after the last history row
+        return [_wx(t0 + (HOURS + 1) * h + k * h, VALUES[k]) for k in range(3)]
+    if name == "no_temperature":    # rows arrive, the temperature does not
+        return [_wx(t0 + k * h, None) for k in range(HOURS)]
+    if name == "out_of_order":
+        return _variant("quarter_hourly", t0)[::-1]
     raise ValueError(name)
 
 
@@ -149,16 +162,24 @@ def test_weather_changes_the_result(rule):
     assert len(seen) > 1, f"{rule}: every weather variant gives the same rows"
 
 
+def _two_equipment(variant):
+    """No outdoor sensor. The second equipment's rows are two days later, so weather that covers the first misses it."""
+    ds = _dataset({**LOW_OA, "mixed_air_temperature": 24.0}, variant)
+    later = [{**r, "equipment_id": "LATER", "ts": r["ts"] + 2 * 86_400_000} for r in ds.history]
+    return dataclasses.replace(ds, history=ds.history + later, equipment=[*ds.equipment, {**ds.equipment[0], "equipment_id": "LATER"}])
+
+
 @functools.lru_cache(maxsize=None)
-def _coverage(variant):
-    """{(rule, sql key): (shipped rows, pair-by-pair rows)} for an equipment with no outdoor sensor of its own."""
+def _coverage(variant, engine="duckdb"):
+    """{(rule, sql key): (shipped rows, pair-by-pair rows)}"""
     pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))["rules"]
-    ad = DuckDBAdapter()
-    ad.load(_dataset({**LOW_OA, "mixed_air_temperature": 24.0}, variant))
+    ad = DuckDBAdapter() if engine == "duckdb" else PostgresAdapter()
+    ad.load(_two_equipment(variant))
     try:
         out = {}
         for rule in COVERAGE_RULES:
             for key in ("sql", "timeline_sql"):
+                assert float(COVERAGE.search(pack[rule][key])[1]) == BOUND_S
                 old, n = COVERAGE.subn(PAIRWISE, pack[rule][key])
                 assert n == 1, f"{rule} {key}: {n} coverage tests found"
                 rows = []
@@ -171,10 +192,24 @@ def _coverage(variant):
         ad.close()
 
 
-@pytest.mark.parametrize("variant", VARIANTS)
-def test_weather_coverage_equals_the_pairwise_test(variant):
-    for (rule, key), (got, ref) in _coverage(variant).items():
+@pytest.mark.parametrize("engine", [
+    "duckdb", pytest.param("postgres", marks=pytest.mark.skipif(not postgres_configured(), reason="a disposable PostgreSQL is required"))])
+@pytest.mark.parametrize("variant", VARIANTS + COVERAGE_VARIANTS)
+def test_weather_coverage_equals_the_pairwise_test(variant, engine):
+    for (rule, key), (got, ref) in _coverage(variant, engine).items():
         assert _canon(got) == _canon(ref), f"{rule} {variant} {key}"
+
+
+def test_weather_covers_each_equipment_on_its_own_and_only_within_the_bound():
+    def assessed(variant):
+        return {r["equipment_id"] for r in _coverage(variant)["OA-1", "sql"][0] if r["fault_hours"] is not None}
+
+    first = {r["equipment_id"] for r in _coverage("hourly")["OA-1", "sql"][0]} - {"LATER"}
+    assert len(first) == 1
+    for variant in ("hourly", "exactly_at_bound", "out_of_order"):
+        assert assessed(variant) == first, variant
+    for variant in ("none", "all_too_old", "only_later", "no_temperature"):
+        assert assessed(variant) == set(), variant
 
 
 def test_weather_coverage_decides_the_result():

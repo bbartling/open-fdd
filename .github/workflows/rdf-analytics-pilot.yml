@@ -12,7 +12,7 @@ on:
       - ".github/workflows/rdf-analytics-pilot.yml"
   push:
     branches:
-      - "release/5.2.0"
+      - "release/*"
     paths:
       - "open_fdd/rdf_analytics/**"
       - "open_fdd/rdf_bindings/**"

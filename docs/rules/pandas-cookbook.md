@@ -1503,8 +1503,8 @@ Unoccupied, zones satisfied, motor proven on.
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| `occupancy_status` | `occupancy_status` | `occupancy_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required (the FDD hook synthesizes it from the occupancy schedule when no point is bound) |
-| `zone_satisfied_fraction` | `zone_satisfied_fraction` | `zone_satisfied_fraction` | `PERCENT` | Command or position | % | % | 0 to 100 | required (the FDD hook computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report) |
+| `occupancy_status` | `occupancy_status` | `occupancy_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | required (the loader derives it from the occupancy schedule when no point is bound) |
+| `zone_satisfied_fraction` | `zone_satisfied_fraction` | `zone_satisfied_fraction` | `PERCENT` | Command or position | % | % | 0 to 100 | required (the loader computes it from the VAV zone temperatures; unknown while fewer than half of the zones served report) |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
 | `pump_operating_status` | `pump_operating_status` | `pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
 | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `chilled_water_pump_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | one motor proof required (status ranked before command) |
@@ -3264,7 +3264,7 @@ BAS OAT sensor differs from Open-Meteo dry bulb by more than 2.8 Δ°C. The unit
 | Output | Unit | Meaning |
 |---|---|---|
 | `equipment_id` | - | equipment the row describes |
-| `subject_point_id` | - | NF uuid of the physical point the rule assessed (outdoor-air binding for OAT-METEO); when no input_point binding exists, parity fixtures and SQL fall back to equipment_id (e.g. oat-AHU-1), not a uuid |
+| `subject_point_id` | - | id of the physical point the rule assessed (outdoor-air binding for OAT-METEO); when no input_point binding exists, parity fixtures and SQL fall back to equipment_id (e.g. oat-AHU-1), not a uuid |
 | `shared_point` | 0/1 | 1 when more than one equipment_id binds the same subject_point_id (#1949) |
 | `fault_hours` | h | confirmed fault time |
 | `covered_hours` | h | time with data the rule could read (data coverage) |

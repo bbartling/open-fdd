@@ -26,7 +26,6 @@ in environment variables or a protected env file, then use read commands:
 open-fdd-nf info
 open-fdd-nf model
 open-fdd-nf rules --days 7
-open-fdd-nf sparql examples/sparql_data/ahu_points.rq --days 7   # SPARQL -> trend data -> pandas rules
 ```
 
 The tools read NF and do not write to it. The portal key is read-only. The routes are documented in the
@@ -182,7 +181,7 @@ detector's own error.
 
 ## Ontology audit and model doctor (`open-fdd-ontology-audit`)
 
-Offline and read-only; NF is optional (#1569). Use `open-fdd[ontology-align]` for Shifty and the 223P closure, or
+Offline and read-only (#1569). Use `open-fdd[ontology-align]` for Shifty and the 223P closure, or
 `open-fdd[ontology-shacl]` for pySHACL without that closure.
 
 ```bash
@@ -190,7 +189,6 @@ open-fdd-ontology-audit --example --out ./r
 open-fdd-ontology-audit req.xlsx --refresh --out ./r
 open-fdd-ontology-audit req.xlsx --graph building.ttl --shacl --engine shifty --out ./r
 open-fdd-ontology-audit --graph building.ttl --closure --out ./r
-open-fdd-ontology-audit --from-nf --out ./r
 open-fdd-ontology-audit --extensions --out ./r
 ```
 

@@ -378,6 +378,26 @@ _FAULT_HAND: dict[str, str] = {
         "fault_raw = has_flow & leak_flow\n"
         "shown_fault = fault_raw.fillna(False)\n"
     ),
+    "XS-COPY": (
+        "tol, change = _f(p, 'copy_tol', 0.02), _f(p, 'change_min', 1.0)\n"
+        "dmp_min, rat_oat = _f(p, 'oa_dmp_min', 5.0), _f(p, 'rat_oat_min', 1.222222)\n"
+        "coil_min = _f(p, 'coil_open_min', 5.0)\n"
+        "htg, clg = _col(d, 'heating_valve_position_command'), _col(d, 'cooling_valve_position_command')\n"
+        "coil_open = (htg.notna() | clg.notna()) & ((htg.fillna(0.0) > coil_min) | (clg.fillna(0.0) > coil_min))\n"
+        "dmp, oat = _col(d, 'outdoor_air_intake_damper_position_command'), _col(d, 'outdoor_air_intake_temperature')\n"
+        "shown_fault = pd.Series(False, index=d.index)\n"
+        "for a_role, b_role in COPY_PAIRS:\n"
+        "    a, b = _col(d, a_role), _col(d, b_role)\n"
+        "    both = a.notna() & b.notna()\n"
+        "    if (a_role, b_role) == MIX_PAIR:\n"
+        "        both = both & dmp.notna() & oat.notna() & (dmp > dmp_min) & ((b - oat).abs() >= rat_oat)\n"
+        "    if (a_role, b_role) in DAT_PAIRS:\n"
+        "        both = both & coil_open\n"
+        "    match = both & ((a - b).abs() <= tol)\n"
+        "    run = (match != match.shift(fill_value=False)).cumsum()\n"
+        "    span = a.groupby(run).transform('max') - a.groupby(run).transform('min')\n"
+        "    shown_fault = shown_fault | (match & (span >= change))\n"
+    ),
 }
 
 _DISPLAY_FORBIDDEN = (
@@ -614,40 +634,42 @@ _ANALYTICS_HAND: dict[str, str] = {
 }
 
 
-def _root_from_block(block: str) -> str:
-    tree = ast.parse(block)
-    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
-    if not fns:
-        return block
-    return ast.unparse(fns[-1])
-
-
 def _block_tail_functions(block: str, *, min_lines: int = AUTHORED_INLINE_MIN, max_lines: int = AUTHORED_INLINE_MAX) -> str:
-    tree = ast.parse(block)
-    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    """The rule function, whole, below the helpers it calls: nearest and longest first, without docstrings, while they fit."""
+    fns = {n.name: n for n in ast.parse(block).body if isinstance(n, ast.FunctionDef)}
     if not fns:
         return block
-    parts: list[str] = []
-    for fn in reversed(fns):
-        parts.insert(0, ast.unparse(fn))
-        joined = "\n\n".join(parts)
-        if len(joined.splitlines()) >= min_lines:
-            break
-    joined = "\n\n".join(parts)
-    lines = joined.splitlines()
-    if len(lines) > max_lines:
-        joined = "\n".join(lines[:max_lines])
-    return joined
+    for fn in fns.values():
+        if ast.get_docstring(fn) is not None and len(fn.body) > 1:
+            fn.body = fn.body[1:]
+    shown = [list(fns)[-1]]
+
+    def text(names: list[str]) -> str:
+        return "\n\n".join(ast.unparse(fn) for name, fn in fns.items() if name in names)
+
+    for name in shown:      # grows while it is read: helpers of helpers come last
+        called = {node.id for node in ast.walk(fns[name]) if isinstance(node, ast.Name)} & fns.keys() - set(shown)
+        for helper in sorted(called, key=lambda h: (-len(ast.unparse(fns[h]).splitlines()), h)):
+            if len(text(shown).splitlines()) >= min_lines:
+                return text(shown)
+            if len(text([*shown, helper]).splitlines()) <= max_lines:
+                shown.append(helper)
+    return text(shown)
 
 
 def _exec_safe_display(source: str, *, assign: str = "shown_fault") -> str:
-    """Replace every ``return`` with assignment so ``compile(..., 'exec')`` succeeds."""
+    """Turn the ``return`` of a bare function body into an assignment, so it compiles on its own. Whole functions keep theirs."""
 
     class _ReturnToAssign(ast.NodeTransformer):
         def __init__(self, name: str) -> None:
             self.name = name
+            self.changed = False
+
+        def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.stmt:
+            return node
 
         def visit_Return(self, node: ast.Return) -> ast.stmt:
+            self.changed = True
             val = node.value if node.value is not None else ast.Constant(value=None)
             return ast.Assign(
                 targets=[ast.Name(id=self.name, ctx=ast.Store())],
@@ -655,9 +677,10 @@ def _exec_safe_display(source: str, *, assign: str = "shown_fault") -> str:
             )
 
     tree = ast.parse(source)
-    if not any(isinstance(n, ast.Return) for n in ast.walk(tree)):
+    rewrite = _ReturnToAssign(assign)
+    new_tree = rewrite.visit(tree)
+    if not rewrite.changed:
         return source if source.endswith("\n") else source + "\n"
-    new_tree = _ReturnToAssign(assign).visit(tree)
     ast.fix_missing_locations(new_tree)
     if not isinstance(new_tree, ast.Module):
         new_tree = ast.Module(body=[new_tree], type_ignores=[])
@@ -767,9 +790,6 @@ def fault_reader_pandas(rule_id: str) -> str:
     if AUTHORED_INLINE_MIN <= len(excerpt.splitlines()) <= AUTHORED_INLINE_MAX:
         return _validate_block(excerpt, rule_id)
     if block:
-        root = _root_from_block(block)
-        if AUTHORED_INLINE_MIN <= len(root.splitlines()) <= AUTHORED_INLINE_MAX:
-            return _validate_block(root, rule_id)
         tail = _block_tail_functions(block)
         if AUTHORED_INLINE_MIN <= len(tail.splitlines()) <= AUTHORED_INLINE_MAX:
             return _validate_block(tail, rule_id)
