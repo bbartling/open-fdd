@@ -11,8 +11,9 @@ A fix release. Sites whose points come from more than one device can see faults 
 
 1. **SQL consumers:** run the pack's new `history_align_sql` (`schema/align_history.sql` in the rules zip) once after you fill `history`, before
    any rule. Skip it only when all points of an equipment, its run proof and the weather already share timestamps.
-2. **Rule files:** the five sensor sweeps change (`rule_hash` too). The other 87 files are the same, but their results change where
-   timestamps did not line up.
+2. **Rule files:** 71 of the 92 files change (`rule_hash` too), and 21 of them compute something new: the five sensor sweeps, PID-HUNT-1 and
+   the fifteen setpoint rules. The other 50 carry one shared line that has no effect there. Any rule can change where points were polled at
+   different times or rates.
 3. **Hosts:** bind `terminal_unit_discharge_air_temperature` for the sensor sweeps. The catalog lists it as an input now.
 
 ### Fixes
@@ -20,7 +21,12 @@ A fix release. Sites whose points come from more than one device can see faults 
 - **False PASS when devices are polled at different instants (#2162).** Run proof from the feeding air handler, weather and points on a
   second device never shared a row with the equipment's own points. VAV-7, SV-FLATLINE, SCHED-247, SCHED-MOTOR-OFFHRS, OAT-METEO, ZONE-RH,
   ZONE-TEMP-SP and PID-HUNT-1 lost their faults or their result. One shared step now puts every role on the equipment's own clock:
-  latest earlier value, at most one hour old, 25 minutes for weather (ADR-019).
+  latest earlier value, at most one hour old, 25 minutes for weather (ADR-019). It also covers points polled more slowly on the same
+  marks, such as an air handler every 5 minutes beside a box every minute.
+- **An unknown setpoint is no longer a pass.** Fifteen rules counted time without a setpoint as covered and healthy. That time is not
+  covered now. A setpoint that reports once gives about an hour of coverage, not a day. The list is in ADR-015.
+- **PID-HUNT-1 judges terminal boxes.** It asked for a supply-fan point, which a box does not have, so every box was not assessed. It
+  uses the run proof of the feeding air handler now. With no proof at all it is still not assessed.
 - **Terminal-unit discharge temperature is swept again (#2163).** SV-RANGE, SV-FLATLINE, SV-SPIKE, SV-STALE and SV-RATE left out
   `terminal_unit_discharge_air_temperature`. It has the limits of `discharge_air_temperature`. A test now requires every measured
   temperature input to be swept or listed with a reason.

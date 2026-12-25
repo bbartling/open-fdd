@@ -614,6 +614,8 @@ def run_cookbook_rule(
         if units or explicit:
             # explicit population: exactly its columns, so an empty one sweeps nothing (a stale units_map never leaks)
             d.attrs["units_map"] = units
+    if rule.id == "PID-HUNT-1":
+        d = cb.with_borrowed_fan_state(d)
     # Fingerprint after params resolve; still stamp skips that happen after params exist.
     missing = _missing_roles(rule, d)
     if missing:
@@ -955,6 +957,9 @@ def run_cookbook_rule(
         elif pct_mask_val is not None and rule.id == "TRIM-1":
             # TRIM-1 SQL proof_active: proven-off fan_on=0 never counts; unknown fan keeps run-proof fallback in base.
             pct_mask_val = pct_mask_val & (cb.fan_on_tri_state(d) != 0)
+        unknown_sp = cb.setpoint_unknown_mask(rule.id, d) & ~raw
+        if unknown_sp.any():
+            pct_mask_val = ~unknown_sp if pct_mask_val is None else pct_mask_val & ~unknown_sp
         result = finalize_result(
             rule.id,
             equipment_id,
@@ -970,6 +975,12 @@ def run_cookbook_rule(
             params_fingerprint=fp,
             pct_mask=pct_mask_val,
         )
+        if unknown_sp.any() and rule.id in cb.NO_ACTIVE_TIME_NOT_ASSESSED and not result.metrics.get("active_hours"):
+            result.status = "NOT_ASSESSED_SETPOINT_UNKNOWN"
+            result.fault_hours = None
+            result.fault_pct = None
+            result.notes = "NOT ASSESSED — the setpoint is unknown whenever the equipment runs"
+            result.metrics["assessment"] = "setpoint_unknown"
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"}
                     else "fcu_mode_assessment" if rule.id == "FCU-MODE-CYCLE" else None)

@@ -80,7 +80,7 @@ MOVES = {
 
 
 def total_hours(rows) -> float:
-    return float(sum(r["fault_hours"] or 0 for r in rows))
+    return float(sum(r.get("fault_hours") or 0 for r in rows))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -129,6 +129,109 @@ def test_proof_older_than_the_cap_is_never_a_pass(engine):
         assert all(not (r["covered_hours"] or 0) for r in rows), rule
 
 
+SETPOINTS = ("discharge_air_temperature_setpoint", "discharge_air_static_pressure_setpoint", "chilled_water_pressure_delta_setpoint",
+             "supply_chilled_water_temperature_setpoint", "zone_air_temperature_setpoint", "zone_cooling_air_temperature_setpoint",
+             "zone_heating_air_temperature_setpoint", "discharge_air_volume_flow_rate_minimum")
+#: Every rule that compares with one of them.
+SETPOINT_RULES = ["AHU-SATDEV", "AHU-DUCTHI", "CHW-2", "CHW-3", "ECON-5", "FC1", "FC7", "FC9", "FC11", "FC13-SAT-HIGH", "FCU-DEADBAND",
+                  "RESET-1", "VAV-7", "VLV-1", "ZONE-TEMP-SP"]
+RULE_IDS = sorted(json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))["rules"])
+SLOW = {
+    "proof every 25 min": (BORROWED, 5),
+    "setpoints every 30 min": (SETPOINTS, 6),
+    "zone and box airflow every 10 min": (("zone_air_temperature", "discharge_air_volume_flow_rate", *SETPOINTS), 2),
+}
+
+
+def slow_dataset(ds, roles, every: int, held: bool):
+    """``ds`` with ``roles`` sampled on every ``every``-th row only; ``held`` writes each sample onto the rows until the next by hand."""
+    out = copy.deepcopy(ds)
+    out.__dict__.pop("_rows_by_equip", None)
+    last: dict[tuple, tuple] = {}
+    seen: dict[str, int] = {}
+    for row in out.history:
+        equip = row["equipment_id"]
+        polled = seen.setdefault(equip, 0) % every == 0
+        seen[equip] += 1
+        for role in roles:
+            if polled and row.get(role) is not None:
+                last[equip, role] = (row["ts"], row[role])
+            row[role] = row.get(role) if polled else None
+            sample = last.get((equip, role))
+            if held:
+                row[role] = sample[1] if sample and row["ts"] - sample[0] <= MAX_AGE_SECONDS * 1000 else None
+    return out
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("name", SLOW)
+def test_points_polled_more_slowly_on_the_same_marks_are_carried(engine, name):
+    """A slow point lands on the clock's rows every time it is read, so landing on them does not make it part of the clock."""
+    ds = generate(0, 4, 2, "inject")
+    roles, every = SLOW[name]
+    # What reads a sensor's own samples is not on this list: holding a sample by hand makes a silent sensor look alive to the sweeps, and
+    # the host already holds a zone sample for an hour when it computes the zone fraction of SCHED-MOTOR-OFFHRS.
+    own_samples = {"SCHED-MOTOR-OFFHRS", *(r for r in RULE_IDS if r.startswith("SV-"))} if "zone_air_temperature" in roles else set()
+    rules = [r for r in RULE_IDS if r not in own_samples]
+    want = run(engine, slow_dataset(ds, roles, every, held=True), rules)
+    assert sum(total_hours(rows) for rows in want.values()) > 0
+    assert differences(run(engine, slow_dataset(ds, roles, every, held=False), rules), want) == []
+
+
+@pytest.mark.parametrize("name", SLOW)
+def test_pandas_reference_agrees_on_slow_points(name):
+    from open_fdd.parity.pandas_ref import reference
+
+    ds = generate(0, 4, 2, "inject")
+    roles, every = SLOW[name]
+    assert reference(slow_dataset(ds, roles, every, held=False), SETPOINT_RULES) == reference(slow_dataset(ds, roles, every, held=True), SETPOINT_RULES)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_unknown_setpoint_is_not_covered_time(engine):
+    """Reported once, a setpoint is known for its cap and unknown after it: no fault and no pass there (ADR-015)."""
+    ds = generate(0, 4, 2, "inject")
+    full, once = run(engine, ds, SETPOINT_RULES), run(engine, slow_dataset(ds, SETPOINTS, 10**6, held=False), SETPOINT_RULES)
+    known = MAX_AGE_SECONDS / 3600.0 + 2 * 300 / 3600.0
+    for rule, rows in once.items():
+        assert rows and total_hours(full[rule]) > 0, rule
+        for row in rows:
+            assert row["fault_hours"] or (row["covered_hours"] or 0) <= known, (rule, row)
+
+
+def test_faults_found_while_the_setpoint_was_known_still_count():
+    ds = generate(0, 4, 2, "inject")
+    half = copy.deepcopy(ds)
+    half.__dict__.pop("_rows_by_equip", None)
+    middle = (min(r["ts"] for r in ds.history) + max(r["ts"] for r in ds.history)) // 2
+    for row in half.history:
+        if row["ts"] > middle:
+            row["discharge_air_temperature_setpoint"] = None
+    for full, part in zip(*(sorted(run("duckdb", d, ["AHU-SATDEV"])["AHU-SATDEV"], key=lambda r: r["equipment_id"]) for d in (ds, half))):
+        if full["fault_hours"] is None:   # no fan point on this one
+            assert part["fault_hours"] is None
+            continue
+        assert 0 < part["fault_hours"] < full["fault_hours"]
+        assert part["covered_hours"] == pytest.approx(full["covered_hours"] / 2, abs=0.2)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_box_without_a_fan_point_is_judged_for_hunting_on_its_borrowed_proof(engine):
+    ds = generate(0, 4, 2, "inject")
+    own, borrowed, unknown = (copy.deepcopy(ds) for _ in range(3))
+    for d in (own, borrowed, unknown):
+        d.__dict__.pop("_rows_by_equip", None)
+        for row in d.history:
+            row["supply_fan_command"] = None
+            row["supply_fan_operating_status"] = row["operating_status"] if d is own else None
+            if d is unknown:
+                row["operating_status"] = None
+    want = run(engine, own, ["PID-HUNT-1"])
+    assert total_hours(want["PID-HUNT-1"]) > 0
+    assert differences(run(engine, borrowed, ["PID-HUNT-1"]), want) == []
+    assert all(r["fault_hours"] is None for r in run(engine, unknown, ["PID-HUNT-1"])["PID-HUNT-1"]), "never assumed on"
+
+
 def _rows(role: str, stamps: list[int]) -> list[dict]:
     rows = {i * 300_000: {"zone_air_temperature": 21.0 + i, "damper_position_command": 40.0} for i in range(24)}
     for t in stamps:
@@ -160,11 +263,36 @@ def test_a_value_is_carried_forward_only_and_only_up_to_its_cap(role, cap, edge_
     assert dict(got) == want
 
 
+@pytest.mark.parametrize("role", ["supply_fan_operating_status", "operating_status"])
+@pytest.mark.parametrize("missing, moves", [((5, 11, 17), False), (tuple(range(1, 24, 2)), True), (tuple(range(12, 24)), False)])
+def test_dropped_samples_and_outages_do_not_make_a_role_slow(role, missing, moves):
+    """A few lost samples, or a point that stopped halfway, stay unknown. Every second row missing is a slower poll: carried."""
+    duckdb = pytest.importorskip("duckdb")
+    names = ("zone_air_temperature", "damper_position_command", role)
+    columns = [{"name": "equipment_id", "type": "text"}, {"name": "timestamp_utc", "type": "timestamp"}] + [{"name": n, "type": "double"} for n in names]
+    rows = _rows(role, [i * 300_000 for i in range(24) if i not in missing])
+    aligned = align_history_rows(rows, columns)
+    assert (aligned is not rows) is moves
+    con = duckdb.connect()
+    con.execute("CREATE TABLE history (equipment_id VARCHAR, timestamp_utc TIMESTAMPTZ, " + ", ".join(f"{n} DOUBLE" for n in names) + ")")
+    con.executemany("INSERT INTO history VALUES (?, to_timestamp(? / 1000.0), ?, ?, ?)", [[r["equipment_id"], r["ts"], *(r.get(n) for n in names)] for r in rows])
+    got = dict(con.execute(f"SELECT CAST(epoch_ms(timestamp_utc) AS BIGINT), {role} FROM ({align_select_sql(columns)})").fetchall())
+    assert got == {r["ts"]: r.get(role) for r in aligned}
+    assert (None in got.values()) is not moves
+
+
 @pytest.mark.parametrize("seed", [0, 1, 2])
 @pytest.mark.parametrize("profile", ["basic", "edge", "inject"])
 def test_history_on_one_clock_is_unchanged(seed, profile):
     ds = generate(seed, 4, 3, profile)
-    assert align_history_rows(ds.history, ds.history_columns) is ds.history
+    aligned = align_history_rows(ds.history, ds.history_columns)
+    if profile != "inject":
+        assert aligned is ds.history
+        return
+    # one injected zone sensor reports every 100 minutes: it is carried for its hour, and nothing else moves
+    assert len(aligned) == len(ds.history)
+    moved = {(b["equipment_id"], role) for a, b in zip(aligned, ds.history) for role in b if a[role] != b[role]}
+    assert moved == {("AHU-4", "zone_air_temperature")}
 
 
 def test_the_pack_ships_the_sql_every_engine_runs():

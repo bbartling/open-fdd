@@ -8,7 +8,8 @@ elapsed_hold AS (
   SELECT
     stepped.*,
     CASE
-      WHEN stepped.dt_seconds IS NULL
+      WHEN stepped.raw_fault IS NULL  -- not assessable (ADR-015): no covered time
+        OR stepped.dt_seconds IS NULL
         OR stepped.dt_seconds <= 0.0
         OR stepped.dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
       THEN 0.0

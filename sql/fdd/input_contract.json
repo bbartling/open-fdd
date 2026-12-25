@@ -9,12 +9,13 @@
     ],
     "duplicate_policy": "max_per_column",
     "alignment": {
-      "_doc": "Devices are polled at their own instants, so a role read on another device never shares a timestamp with the equipment's own points. sql/fdd/postgres/history_align.sql (pack key history_align_sql) runs once after the duplicate collapse and before any rule. The equipment's clock is the rows its own points share. A role on another clock takes its latest sample at or before the row, never a later one and never past its cap (then NULL: unknown). A row that holds only other-clock samples is dropped. History already on one clock is unchanged.",
+      "_doc": "Devices are polled at their own instants, so a role read on another device never shares a timestamp with the equipment's own points. sql/fdd/postgres/history_align.sql (pack key history_align_sql) runs once after the duplicate collapse and before any rule. The equipment's clock is the rows its own points share. A role on another clock, or sampled more slowly than the clock, takes its latest sample at or before the row, never a later one and never past its cap (then NULL: unknown). A row that holds only other-clock samples is dropped. History already on one clock is unchanged.",
       "mode": "asof_backward",
       "max_age_seconds": 3600.0,
       "weather_max_age_seconds": 1500.0,
       "own_share": 0.8,
       "context_share": 0.95,
+      "step_share": 0.5,
       "context_roles": [
         "operating_status",
         "air_handling_unit_discharge_air_temperature",

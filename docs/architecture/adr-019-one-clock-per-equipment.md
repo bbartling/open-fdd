@@ -18,7 +18,9 @@ both, and the extra rows reset every confirmation. Rules reported PASS with 0 fa
    any rule: `sql/fdd/postgres/history_align.sql`, shipped as `history_align_sql` in the pack.
 2. The clock is the set of rows the equipment's own points share. The anchor is the own role sampled most often together with the others. An own
    role is on the clock when at least 80 % of its samples land on the anchor's rows, a context role when 95 % land on the clock's rows.
-3. A role on another clock takes its latest sample at or before the row, no older than `MAX_GAP_HOURS` (weather: its as-of bound, 25 min).
+   At least half of those samples must also follow a sample on the clock row before. A point read every 5 minutes beside points read every
+   minute lands on their rows each time, but it is on a slower clock.
+3. A role on another or a slower clock takes its latest sample at or before the row, no older than `MAX_GAP_HOURS` (weather: its as-of bound, 25 min).
    Older is NULL, which the rules treat as unknown. No value comes from a later timestamp.
 4. A row that holds only other-clock samples is dropped, so it cannot start, break or extend a confirmation.
 5. No bucketing and no change to the 92 rule equations or to `confirm_streak`. History that already shares one clock is returned unchanged.
@@ -33,4 +35,6 @@ both, and the extra rows reset every confirmation. Rules reported PASS with 0 fa
 - A host must run the step. Without it, results on unaligned points are the false PASS of 5.2.1.
 - It also covers equipment whose own points sit on two devices, such as a fan status on a separate drive.
 - A borrowed value can lag by up to one poll of the other device.
+- A setpoint that reports every 30 minutes is known all day. One that reports only on change is unknown after an hour, and rules that compare
+  with it count no covered time there ([ADR-015](adr-015-missing-input-unknown.md)).
 - When own points overlap on 80 % or more of their samples but not all, they count as one clock and the remaining rows stay as delivered.
