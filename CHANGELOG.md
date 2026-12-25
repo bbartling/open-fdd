@@ -67,12 +67,13 @@ change a result, so read the upgrade steps if you use it.
   `return` and crashed or ran on, in others it stopped before the result or showed another equation (COIL-PERF, SCHED-247). A test runs
   the shown code of every rule.
 - **The SQL shown is now the rule.** Many notebooks showed a shared step, such as the streak counter, in place of the fault test, and a few showed
-  SQL that is in no shipped file. Every notebook now shows the step that decides the fault, cut from the shipped file, in at most 20 lines with the
-  default settings named. A test checks all 114.
+  SQL that is in no shipped file. The fault notebooks now show the step that decides the fault, cut from the shipped file, in at most 20 lines
+  with the default settings named; a long occupancy test is written as `is_unoccupied()`. Analytics notebooks show the query without its
+  shared steps. `mech_cooling_oat_bins` and `motor_weekly_runtime` stop before the final sum, which `nb.analytics(name).sql` has.
 - **Easier to read.** Shown SQL and pandas stay within 120 columns (some lines had 315), the setup code of the 22 analytics notebooks is
-  two lines, and each notebook ends with how to read the result and one setting to try. The analytics tables list 20 rows and count the
+  two lines, and each ends with how to read the result, most fault notebooks also with one setting to try. The analytics tables list 20 rows and count the
   rest; nine notebooks were 1.4 to 24 MB, too large for GitHub to show, and are now under 1 MB.
-- `tests/test_notebook_quality.py` checks all of this on every pull request, and again on the notebooks each master build executes.
+- `tests/test_notebook_quality.py` checks the layout, the sizes and the recorded results on every pull request, and again on the notebooks each master build executes.
 - Each notebook says how DataFusion runs the query. 80 of the 92 rules run the same text; 12 have up to 5 lines respelled, never in the fault test.
 - economizer_metrics shows SQL that PostgreSQL also accepts.
 - `open_fdd.notebook` imports without matplotlib. Only `plot()` needs it, so `open-fdd[oracle,duckdb]` can run and compare rules.
