@@ -56,6 +56,19 @@ no permanent table behind. `helpers/postgres.sql` adds a few functions in the sc
   FC1 would report a false healthy result.
 - Statuses and start/stop commands are 0 or 1.
 
+## Points from different devices
+
+Devices are polled at their own instants, so a VAV box and the air handler that feeds it never share a timestamp. Rules read one
+row at a time and would see the box or the fan, never both, and report a false healthy result. After you fill `history`, run
+this once, in the same session and before any rule:
+
+```sql
+\i schema/align_history.sql
+```
+
+It keeps the equipment's own timestamps, gives each row the latest earlier value of the other devices (at most one hour old, weather 25
+minutes) and drops rows that only another device wrote. If all your points already share timestamps, nothing changes.
+
 ## `operating_status` means "is it running"
 
 Rules with `"run_proof": "gated"` in the manifest only count time while `operating_status` is above 0.05. Fill it with the

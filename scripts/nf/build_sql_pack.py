@@ -13,6 +13,7 @@ Both files have the shape
     "duckdb_helpers_sql": "<postgres only: the same helpers as DuckDB macros (sql/fdd/duckdb), #1645>",
     "helper_functions": [...],              # sqlite only: implemented in JS by engines.js
     "contract": { table: [ {name, type} ] },  # type = double | text | timestamp
+    "history_align_sql": "<SELECT over history: every role on its equipment's own clock; run once before the rules>",
     "rules": { rule_id: { "sql", "output_columns", "timeline_sql", "timeline_reason" } },
     "skipped": { rule_id: reason },         # sqlite only: rules we refuse to translate
     "notes": { rule_id: [text] } }          # sqlite only: documented semantic caveats
@@ -54,6 +55,8 @@ POLL_SECONDS = 300
 TIMELINE_PIN = SQL_DIR / "timeline_pin.json"
 
 sys.path.insert(0, str(SQL_DIR))
+sys.path.insert(0, str(ROOT))
+from open_fdd.parity.history_align import align_select_sql  # noqa: E402
 import render_rule  # noqa: E402
 from render_rule import render  # noqa: E402  (shared renderer, not copied)
 from input_contract import load_contract  # noqa: E402
@@ -722,8 +725,11 @@ def build():
     correlation_sql = (SQL_DIR / "fault_correlation.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
     if "corr_timeline" not in correlation_sql or "SV-RANGE" not in correlation_sql:
         problems.append("fault_correlation.sql is missing the timeline join")
+    # One clock per equipment (ADR-019): a loader runs this once on scratch history, before any rule.
+    align_template = (SQL_DIR / "postgres" / "history_align.sql").read_text(encoding="utf-8")
     pg_pack = {**head, "dialect": "postgres", "helpers_sql": helpers, "duckdb_helpers_sql": duckdb_helpers,
-               "contract": contract, "rules": pg_rules,
+               "contract": contract, "history_align_sql": align_select_sql(contract["history"], template=align_template),
+               "rules": pg_rules,
                "fault_correlation_sql": correlation_sql,
                "role_limit_templates": role_limit_templates(pg_rules),
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}

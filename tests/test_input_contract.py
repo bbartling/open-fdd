@@ -23,6 +23,19 @@ def test_every_role_has_a_typed_history_column_and_scale():
         assert source_history[role]["role"] == role
 
 
+def test_contract_states_the_alignment_the_code_does():
+    from open_fdd.parity import history_align as ha
+
+    stated = load_source()["history_grain"]["alignment"]
+    assert stated["mode"] == "asof_backward"
+    assert tuple(stated["context_roles"]) == ha.CONTEXT_ROLES and tuple(stated["row_roles"]) == ha.ROW_ROLES
+    assert (stated["max_age_seconds"], stated["weather_max_age_seconds"]) == (ha.MAX_AGE_SECONDS, ha.WEATHER_MAX_AGE_SECONDS)
+    assert (stated["own_share"], stated["context_share"]) == (ha.OWN_SHARE, ha.CONTEXT_SHARE)
+    defaults = json.loads((ROOT / "sql/fdd/runtime_defaults.json").read_text(encoding="utf-8"))
+    assert ha.MAX_AGE_SECONDS == defaults["MAX_GAP_HOURS"] * 3600
+    assert ha.WEATHER_MAX_AGE_SECONDS == defaults["WEB_CADENCE_SECONDS"] + defaults["WEB_ASOF_MARGIN_SECONDS"]
+
+
 def test_contract_declares_metadata_relations_and_every_rule_relation():
     contract = load_contract()
     assert set(contract) == {

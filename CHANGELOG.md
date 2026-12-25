@@ -3,6 +3,30 @@
 Two version lines: the SQL rules (`VERSION`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.2.2 - unreleased (rules) / open-fdd 4.7.2 (PyPI)
+
+A fix release. Sites whose points come from more than one device can see faults that 5.2.0 and 5.2.1 reported as healthy.
+
+### Upgrade
+
+1. **SQL consumers:** run the pack's new `history_align_sql` (`schema/align_history.sql` in the rules zip) once after you fill `history`, before
+   any rule. Skip it only when all points of an equipment, its run proof and the weather already share timestamps.
+2. **Rule files:** the five sensor sweeps change (`rule_hash` too). The other 87 files are the same, but their results change where
+   timestamps did not line up.
+3. **Hosts:** bind `terminal_unit_discharge_air_temperature` for the sensor sweeps. The catalog lists it as an input now.
+
+### Fixes
+
+- **False PASS when devices are polled at different instants (#2162).** Run proof from the feeding air handler, weather and points on a
+  second device never shared a row with the equipment's own points. VAV-7, SV-FLATLINE, SCHED-247, SCHED-MOTOR-OFFHRS, OAT-METEO, ZONE-RH,
+  ZONE-TEMP-SP and PID-HUNT-1 lost their faults or their result. One shared step now puts every role on the equipment's own clock:
+  latest earlier value, at most one hour old, 25 minutes for weather (ADR-019).
+- **Terminal-unit discharge temperature is swept again (#2163).** SV-RANGE, SV-FLATLINE, SV-SPIKE, SV-STALE and SV-RATE left out
+  `terminal_unit_discharge_air_temperature`. It has the limits of `discharge_air_temperature`. A test now requires every measured
+  temperature input to be swept or listed with a reason.
+- **Binding:** a derived role is never bound from tags, and a role with custom markers needs all of them on the point. A hot-water
+  pressure sensor could fill `hot_water_reset_request_count`.
+
 ## 5.2.1 - 2026-12-24 (rules) / open-fdd 4.7.1 (PyPI)
 
 A fix release. The 92 rule files are unchanged and give the same fault hours as 5.2.0. The Python package had errors that could

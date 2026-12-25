@@ -38,6 +38,7 @@ PAIRS = [
     ("sql/fdd/tuning_catalog.json", "open_fdd/data/tuning_catalog.json"),
     # post-rule sensor-fault correlation SELECT (open_fdd.correlation)
     ("sql/fdd/fault_correlation.sql", "open_fdd/data/fault_correlation.sql"),
+    ("sql/fdd/postgres/history_align.sql", "open_fdd/data/history_align.sql"),
 ]
 for _sql in sorted((ROOT / "sql" / "analytics").glob("*.sql")):
     PAIRS.append((f"sql/analytics/{_sql.name}", f"open_fdd/data/{_sql.name}"))

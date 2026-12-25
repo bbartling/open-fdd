@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from open_fdd.parity.dataset import Dataset, role_map
+from open_fdd.parity.history_align import align_history_rows
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -71,7 +72,7 @@ def _rows_by_equip(ds: Dataset) -> dict[str, list[dict]]:
     cached = getattr(ds, "_rows_by_equip", None)
     if cached is None:
         cached = {}
-        for r in ds.history:
+        for r in align_history_rows(ds.history, ds.history_columns):
             cached.setdefault(r["equipment_id"], []).append(r)
         ds._rows_by_equip = cached
     return cached
@@ -189,7 +190,7 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
         params,
         input_point=ip,
         dataset=ds,
-        history=list(ds.history),
+        history=list(align_history_rows(ds.history, ds.history_columns)),
         utility_interval=list(ds.utility_interval),
         utility_monthly=list(ds.utility_monthly),
     )

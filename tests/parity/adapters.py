@@ -37,6 +37,7 @@ DUCKDB_HELPERS_SQL = DUCKDB_HELPERS_PATH.read_text(encoding="utf-8")
 
 from open_fdd.parity.duckdb_adapter import (  # noqa: E402,F401  (moved to the package, #1958)
     DuckDBAdapter as _PkgDuckDBAdapter, _cell_value, _peak_rss_mb, _sanitize_rows, _sanitize_value, _table_columns)
+from open_fdd.parity.history_align import align_select_sql  # noqa: E402
 from open_fdd.parity.history_dedup import (  # noqa: E402
     apply_history_dedup_sql,
     dedup_select_sql,
@@ -140,6 +141,7 @@ class PostgresAdapter:
         for table, select in (("history", dedup_select_sql), ("sensor_history", dedup_sensor_select_sql)):
             for stmt in apply_history_dedup_sql(table, select(cols[table])):
                 conn.execute(stmt)
+        self._align_history(conn, cols["history"])
         self._index_history(conn)
 
     @staticmethod
@@ -161,6 +163,11 @@ class PostgresAdapter:
         for table in ("weather", "sweep_series", "utility_interval", "utility_monthly", "input_point"):
             if table in cols:
                 self._insert(conn, table, cols, getattr(self._dataset, table, None) or [])
+
+    @staticmethod
+    def _align_history(conn, spec: list[dict]) -> None:
+        for stmt in apply_history_dedup_sql("history", align_select_sql(spec)):
+            conn.execute(stmt)
 
     @staticmethod
     def _index_history(conn) -> None:
@@ -261,6 +268,8 @@ class TimescaleAdapter(PostgresAdapter):
         self.raw = {"ingest": self.ingest, "input_sample_columns": self._input_sample_columns(conn)}
         self.raw["index_plan"] = self._sample_plan(conn, points[0]["point_key"])
         self._compare_history(conn, roles)
+        self._align_history(conn, cols["history"])
+        self._index_history(conn)
 
     def _create_store(self, conn, points: list[dict], samples: list[tuple]) -> None:
         """What a host brings: its own sample table, one fdd.point row per point, and the fdd.input_sample view."""

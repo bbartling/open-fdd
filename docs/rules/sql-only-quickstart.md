@@ -75,6 +75,8 @@ FROM generate_series(0, 24) AS t(i);
 
 The answer is the same **2.0** of **2.0** hours. To run on your own data, replace the `INSERT` with one that selects SI values from your historian. Dampers, valves and fan speed are percent, 0 to 100. Without any `operating_status` value a gated rule does not assess the equipment: `fault_hours` is NULL, which is unknown, not healthy. CI runs this and all **92** rule files on an empty PostgreSQL database.
 
+If your points come from more than one device, run `\i schema/align_history.sql` once after you fill `history`. Devices are polled at their own instants; without this step a rule that needs the fan status of another device reports a false healthy result.
+
 The full synthetic inventory job loads parity `history`, `weather`, `sensor_history`, and `utility_*` rows the same way (helpers + `schema/inputs.sql` only) and executes all **92** rule SQL files from the manifest, with checks that no `fdd.*` optional core or projection tables appear before or after.
 
 ## Verify the full inventory

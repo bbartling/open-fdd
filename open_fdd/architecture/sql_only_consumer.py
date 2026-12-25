@@ -367,6 +367,7 @@ def run_bundle_fault_rules(unpacked: Path, *, seed: int = 0, equips: int = 4, da
     con = _standalone_duckdb_from_bundle(unpacked, duckdb)
     problems.extend(assert_standalone_bundle_catalog(con, label="bundle_inventory_before"))
     _load_parity_inputs(con, manifest, ds)
+    con.execute((unpacked / "schema/align_history.sql").read_text(encoding="utf-8"))
     loaded = [t for t in manifest["input_tables"] if con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] > 0]
     rows_out: list[ComputationRow] = []
     errors: dict[str, str] = {}
@@ -420,6 +421,7 @@ def run_bundle_on_postgres(unpacked: Path, con: Any, *, seed: int = 0, equips: i
 
     ds = generate(seed, equips, days, "basic")
     _load_parity_inputs(con, manifest, ds)
+    con.execute((unpacked / "schema/align_history.sql").read_text(encoding="utf-8"))
     rows: dict[str, int] = {}
     for rule_id, text in sorted(sql.items()):
         try:
