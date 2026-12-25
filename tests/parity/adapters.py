@@ -357,7 +357,8 @@ class TimescaleAdapter(PostgresAdapter):
     def loaded_dataset(self, dataset):
         """``dataset`` with the values the store returned, for a like-for-like run on another engine."""
         out = copy.deepcopy(dataset)
-        out.__dict__.pop("sensor_history", None)
+        for derived in ("sensor_history", "_rows_by_equip", "_sweep_rows_by_equip"):
+            out.__dict__.pop(derived, None)
         for row in out.history:
             row.update({k: _number(v) for k, v in self._loaded_history.get((row["equipment_id"], row["ts"]), {}).items()})
         for row in out.weather:

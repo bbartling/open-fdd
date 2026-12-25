@@ -196,7 +196,8 @@ def test_an_unknown_setpoint_is_not_covered_time(engine):
     for rule, rows in once.items():
         assert rows and total_hours(full[rule]) > 0, rule
         for row in rows:
-            assert row["fault_hours"] or (row["covered_hours"] or 0) <= known, (rule, row)
+            judged = row.get("active_hours", row["covered_hours"]) or 0   # time off needs no setpoint
+            assert row["fault_hours"] != 0 or judged <= known, (rule, row)
 
 
 def test_faults_found_while_the_setpoint_was_known_still_count():
@@ -285,14 +286,7 @@ def test_dropped_samples_and_outages_do_not_make_a_role_slow(role, missing, move
 @pytest.mark.parametrize("profile", ["basic", "edge", "inject"])
 def test_history_on_one_clock_is_unchanged(seed, profile):
     ds = generate(seed, 4, 3, profile)
-    aligned = align_history_rows(ds.history, ds.history_columns)
-    if profile != "inject":
-        assert aligned is ds.history
-        return
-    # one injected zone sensor reports every 100 minutes: it is carried for its hour, and nothing else moves
-    assert len(aligned) == len(ds.history)
-    moved = {(b["equipment_id"], role) for a, b in zip(aligned, ds.history) for role in b if a[role] != b[role]}
-    assert moved == {("AHU-4", "zone_air_temperature")}
+    assert align_history_rows(ds.history, ds.history_columns) is ds.history
 
 
 def test_the_pack_ships_the_sql_every_engine_runs():

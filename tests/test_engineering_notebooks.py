@@ -972,7 +972,7 @@ def test_fcu_aggregate_only_plot_labels_sql_lane():
         res = rule(rid).compare(data)
         assert fig.sql_aggregate_only(res)
         hrs = res.ev.hours
-        equip = max(hrs, key=lambda e: ((hrs[e][1] or 0), (hrs[e][0] or 0)))
+        equip = max(hrs, key=lambda e: hrs[e][0] or 0)   # the one with the most fault time
         assert fig.sql_lane(res, equip) is None
         pl = fig.pandas_lane(res, equip)
         assert pl is not None and float(pl.sum()) > 0

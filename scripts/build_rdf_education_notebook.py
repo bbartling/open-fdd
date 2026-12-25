@@ -62,7 +62,8 @@ def build_notebook():
                 "    p = {'mode_delay_min': fc1_tuning.get('mode_delay_min', 15.0), 'poll_seconds': poll_seconds}\n"
                 "    delay = effective_mode_delay_min(resolve_mode_delay_params(p))\n"
                 "    fan_on = fan_on_mask(d)\n"
-                "    return fan_restart_stable(fan_on, mode_delay_rows(delay, poll_seconds))"
+                "    return fan_restart_stable(fan_on, mode_delay_rows(delay, poll_seconds))\n"
+                "print(f'FC1 settings: static pressure tolerance {err:g} Pa, fan at full speed from {fan_hi:.0%}')"
             ),
             new_code_cell(
                 "tmp = Path(tempfile.mkdtemp())\n"
@@ -93,7 +94,8 @@ def build_notebook():
                 ")\n"
                 "from open_fdd.notebook import datafusion as dfleg\n"
                 "if not dfleg.available():\n"
-                "    raise RuntimeError('DataFusion extra required for this notebook')"
+                "    raise RuntimeError('DataFusion extra required for this notebook')\n"
+                "print('Four paths ready: SQL, pandas, RDF binding and DataFusion')"
             ),
             new_code_cell(
                 "series = sm.spike_fc1_point_series(fault=True)\n"

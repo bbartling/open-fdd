@@ -25,6 +25,8 @@ A fix release. Sites whose points come from more than one device can see faults 
   marks, such as an air handler every 5 minutes beside a box every minute.
 - **An unknown setpoint is no longer a pass.** Fifteen rules counted time without a setpoint as covered and healthy. That time is not
   covered now. A setpoint that reports once gives about an hour of coverage, not a day. The list is in ADR-015.
+- **FCU-SENSOR-NULL counts time without a known reading.** A zone sensor that reports slowly but regularly is held for up to an hour, so it is
+  no longer called missing. One that stops still is. SV-STALE reports slow sensors.
 - **PID-HUNT-1 judges terminal boxes.** It asked for a supply-fan point, which a box does not have, so every box was not assessed. It
   uses the run proof of the feeding air handler now. With no proof at all it is still not assessed.
 - **Terminal-unit discharge temperature is swept again (#2163).** SV-RANGE, SV-FLATLINE, SV-SPIKE, SV-STALE and SV-RATE left out
