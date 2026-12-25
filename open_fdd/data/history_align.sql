@@ -96,7 +96,7 @@ carried AS (
   SELECT l.equipment_id, l.timestamp_utc,
     {{ALIGN_PIVOT}}
   FROM latest l
-  WHERE l.is_row = 1 AND EXTRACT(EPOCH FROM (l.timestamp_utc - l.sample_ts)) <= l.max_age_seconds
+  WHERE l.is_row = 1 AND ROUND(EXTRACT(EPOCH FROM l.timestamp_utc) - EXTRACT(EPOCH FROM l.sample_ts), 3) <= l.max_age_seconds
   GROUP BY l.equipment_id, l.timestamp_utc
 ),
 off_flags AS (

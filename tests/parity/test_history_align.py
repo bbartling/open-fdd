@@ -80,7 +80,7 @@ MOVES = {
 
 
 def total_hours(rows) -> float:
-    return sum(r["fault_hours"] or 0 for r in rows)
+    return float(sum(r["fault_hours"] or 0 for r in rows))
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -115,7 +115,7 @@ def test_pandas_reference_agrees_on_offset_points(name):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_proof_older_than_the_cap_is_never_a_pass(engine):
-    ds = offset_dataset(generate(0, 2, 1, "inject"), {})
+    ds = offset_dataset(generate(0, 4, 2, "inject"), {})
     first = min(r["ts"] for r in ds.history)
     for row in ds.history:
         row["operating_status"] = None
@@ -130,19 +130,27 @@ def test_proof_older_than_the_cap_is_never_a_pass(engine):
 
 
 def _rows(role: str, stamps: list[int]) -> list[dict]:
-    own = [{"equipment_id": "E", "ts": i * 300_000, "zone_air_temperature": 21.0 + i, "damper_position_command": 40.0} for i in range(24)]
-    return sorted(own + [{"equipment_id": "E", "ts": t, role: float(t)} for t in stamps], key=lambda r: r["ts"])
+    rows = {i * 300_000: {"zone_air_temperature": 21.0 + i, "damper_position_command": 40.0} for i in range(24)}
+    for t in stamps:
+        rows.setdefault(t, {})[role] = float(t)
+    return [{"equipment_id": "E", "ts": t, **row} for t, row in sorted(rows.items())]
 
 
+@pytest.mark.parametrize("edge_ms", [0, 293_000, 292_999, 293_123])   # 293 s: exactly on a row, so the last one is exactly at the cap
 @pytest.mark.parametrize("role, cap", [("operating_status", MAX_AGE_SECONDS), ("weather_service_air_temperature", WEATHER_MAX_AGE_SECONDS),
                                        ("supply_fan_operating_status", MAX_AGE_SECONDS)])
-def test_a_value_is_carried_forward_only_and_only_up_to_its_cap(role, cap):
+def test_a_value_is_carried_forward_only_and_only_up_to_its_cap(role, cap, edge_ms):
     duckdb = pytest.importorskip("duckdb")
     columns = [{"name": "equipment_id", "type": "text"}, {"name": "timestamp_utc", "type": "timestamp"}] + [
         {"name": n, "type": "double"} for n in ("zone_air_temperature", "damper_position_command", role)]
-    sample = 3 * 300_000 + 7_000
-    rows = _rows(role, [sample])
-    want = {i * 300_000: (float(sample) if 0 <= i * 300_000 - sample <= cap * 1000 else None) for i in range(24)}
+    sample = 3 * 300_000 + 7_000 + edge_ms
+    stamps = [7_000, 607_000, sample]   # the first two are off the clock, so the role is, also when the last one lands on a row
+    rows = _rows(role, stamps)
+    want = {}
+    for t in range(0, 24 * 300_000, 300_000):
+        latest = max((s for s in stamps if s <= t), default=None)
+        want[t] = float(latest) if latest is not None and t - latest <= cap * 1000 else None
+    assert None in want.values() and float(sample) in want.values()
     assert {r["ts"]: r.get(role) for r in align_history_rows(rows, columns)} == want
     con = duckdb.connect()
     con.execute(f"CREATE TABLE history (equipment_id VARCHAR, timestamp_utc TIMESTAMPTZ, zone_air_temperature DOUBLE, damper_position_command DOUBLE, {role} DOUBLE)")
