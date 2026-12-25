@@ -26,7 +26,7 @@ OPTIONAL_CORE_TABLES = frozenset(
 FORBIDDEN_IMPORTS = ("shifty", "pyshacl", "rdflib", "open_fdd.rdf_bindings", "open_fdd.ontology_audit.shape_maps")
 FORBIDDEN_PACKAGES = ("shifty", "pyshacl", "rdflib", "pyoxigraph")
 # Packaged under open_fdd/data/*.sql but not RCx analytics queries.
-_WHEEL_NON_ANALYTICS_SQL = frozenset({"core", "rdf_projection", "fault_correlation"})
+_WHEEL_NON_ANALYTICS_SQL = frozenset({"core", "rdf_projection", "fault_correlation", "history_align"})
 
 
 def _wheel_json(name: str) -> dict:

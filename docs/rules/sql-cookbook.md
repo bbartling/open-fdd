@@ -400,7 +400,7 @@ Coil valve open but the air temperature changes less than min_dt
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -1802,7 +1802,7 @@ Two temperature roles identical while changing (copied or wrongly bound signal)
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | optional |
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
@@ -2146,7 +2146,7 @@ VAV leave vs parent AHU SAT (fedBy)
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
 | `air_handling_unit_discharge_air_temperature` | `air_handling_unit_discharge_air_temperature` | `air_handling_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -2186,7 +2186,7 @@ Reheat valve stuck / no temp rise
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
 | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -2227,7 +2227,7 @@ Reheat valve leaking (shut valve, air still warms)
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
 | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -3354,6 +3354,7 @@ Sensor flatline (stuck)
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 26.67 | optional |
 | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 32.22 | optional |
 | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 104.44 | optional |
@@ -3417,6 +3418,7 @@ Sensor out of hard range
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 26.67 | optional |
 | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 32.22 | optional |
 | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 104.44 | optional |
@@ -3475,6 +3477,7 @@ Context-aware sensor rate of change
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `operating_status` | `operating_status` | `operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
 
 **Parameters**
@@ -3514,6 +3517,7 @@ Sensor rate-of-change spike
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 26.67 | optional |
 | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 32.22 | optional |
 | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 104.44 | optional |
@@ -3567,6 +3571,7 @@ Stale data (no fresh samples for longer than the stale threshold)
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `return_air_temperature` | `return_air_temperature` | `return_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `supply_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 26.67 | optional |
 | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `return_chilled_water_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 32.22 | optional |
 | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `supply_hot_water_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 104.44 | optional |

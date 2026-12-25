@@ -62,7 +62,7 @@ Devices are polled at their own instants, so a VAV box and the air handler that 
 row at a time and would see the box or the fan, never both, and report a false healthy result. After you fill `history`, run
 this once, in the same session and before any rule:
 
-```sql
+```text
 \i schema/align_history.sql
 ```
 

@@ -333,7 +333,7 @@ Coil valve open, opposite valve shut, air temperature change below min_dt.
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
 | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | optional |
 | `supply_fan_operating_status` | `supply_fan_operating_status` | `supply_fan_operating_status` | `boolean` | Status | 0/1 | bool | 0 or 1 | optional |
@@ -1664,7 +1664,7 @@ Pair within copy_tol while moving; MAT/RAT only with the OA damper open, dischar
 | `discharge_air_temperature` | `discharge_air_temperature` | `discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `mixed_air_temperature` | `mixed_air_temperature` | `mixed_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -28.89 to 43.33 | optional |
 | `zone_air_temperature` | `zone_air_temperature` | `zone_air_temperature` | `DEG_C` | Temperature | °C | °F, K | 4.44 to 37.78 | optional |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | optional |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | optional |
 | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `outdoor_air_intake_temperature` | `DEG_C` | Temperature | °C | °F, K | -51.11 to 54.44 | optional |
 | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `outdoor_air_intake_damper_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
 | `heating_valve_position_command` | `heating_valve_position_command` | `heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | optional |
@@ -1985,7 +1985,7 @@ Air flowing AND \|VAV discharge − parent AHU SAT\| &gt; band. Needs package to
 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
 | `air_handling_unit_discharge_air_temperature` | `air_handling_unit_discharge_air_temperature` | `air_handling_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 
 **Parameters**
@@ -2020,7 +2020,7 @@ Air flowing AND reheat valve &gt; 30% AND box discharge temp rises &lt; 1.7 °C 
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
 | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 
 **Parameters**
@@ -2056,7 +2056,7 @@ Valve shut, air flowing, discharge warmer than inlet.
 | Role | SQL column | Haystack column | QUDT | Quantity | SI unit | Also accepted (converted at ingest) | Expected range | Needed |
 |---|---|---|---|---|---|---|---:|---|
 | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `terminal_unit_heating_valve_position_command` | `PERCENT` | Command or position | % | % | 0 to 100 | required |
-| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
+| `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `terminal_unit_discharge_air_temperature` | `DEG_C` | Temperature | °C | °F, K | -1.11 to 65.56 | required |
 | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `terminal_unit_inlet_air_temperature` | `DEG_C` | Temperature | °C | °F, K | - | required |
 | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `discharge_air_volume_flow_rate` | `L-PER-SEC` | Flow | L/s | m³/s, m³/h, cfm, gpm | -1 to 5000 | required |
 
