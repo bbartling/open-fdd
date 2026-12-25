@@ -27,6 +27,9 @@
       ],
       "row_roles": [
         "zone_satisfied_fraction"
+      ],
+      "rule_held_roles": [
+        "operating_mode_status"
       ]
     }
   },

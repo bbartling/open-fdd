@@ -12,7 +12,7 @@ on one row sees neither. :func:`align_select_sql` renders the shipped SQL (``sql
 """
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
@@ -31,6 +31,9 @@ CONTEXT_ROLES = (
 )
 #: Computed by the host at every history row, so it is on the clock already and passes through untouched.
 ROW_ROLES = ("zone_satisfied_fraction",)
+#: The rules that read it hold it for an hour themselves (ADR-015), so it goes to the first row at or after the sample only. Carried like
+#: the others it would count as known for two hours.
+RULE_HELD_ROLES = ("operating_mode_status",)
 #: MAX_GAP_HOURS: a longer gap is unknown everywhere in the rules.
 MAX_AGE_SECONDS = 3600.0
 #: Weather keeps its own tighter bound (WEB_ASOF_BOUND_SECONDS).
@@ -85,7 +88,7 @@ def align_select_sql(columns: Sequence[dict], *, source: str = "history", templa
 
     fill = {
         "SOURCE": source,
-        "ROLES": ", ".join(f"({i}, {int(r in CONTEXT_ROLES)}, {max_age_seconds(r)})" for r, i in number.items()),
+        "ROLES": ", ".join(f"({i}, {int(r in CONTEXT_ROLES)}, {max_age_seconds(r)}, {int(r in RULE_HELD_ROLES)})" for r, i in number.items()),
         "OWN_COUNT": each(own, lambda i, r: present(i, r), " + "),
         "COMPANY": each(own, lambda i, r: f"COUNT({q(r)}) AS n_{i}, SUM(CASE WHEN {q(r)} IS NOT NULL THEN n_own - 1 ELSE 0 END) AS s_{i}"),
         "COMPANY_SAMPLES": each(own, lambda i, r: f"WHEN {i} THEN c.n_{i}", " "),
@@ -137,20 +140,25 @@ def align_history_rows(rows: list[dict], columns: Sequence[dict]) -> list[dict]:
         for role in moved:
             stamps = sorted(ts for ts, cell in by_equip[equip].items() if role in cell)
             series[equip, role] = (stamps, [by_equip[equip][ts][role] for ts in stamps])
+    clock = {equip: sorted(ts for ts, cell in by_equip[equip].items() if not cell or any(role not in moved for role in cell))
+             for equip, moved in off.items()}
     out = []
     for row in rows:
         moved = off.get(row["equipment_id"])
         if not moved:
             out.append(row)
             continue
-        cell = by_equip[row["equipment_id"]][row["ts"]]
-        if cell and all(role in moved for role in cell):
-            continue
+        stamps_kept = clock[row["equipment_id"]]
+        place = bisect_left(stamps_kept, row["ts"])
+        if place == len(stamps_kept) or stamps_kept[place] != row["ts"]:
+            continue    # only other-clock samples
         new = dict(row)
         for role in moved:
             stamps, values = series[row["equipment_id"], role]
             at = bisect_right(stamps, row["ts"]) - 1
             fresh = at >= 0 and (row["ts"] - stamps[at]) / 1000.0 <= max_age_seconds(role)
+            if role in RULE_HELD_ROLES and fresh and place:
+                fresh = stamps_kept[place - 1] < stamps[at]
             new[role] = values[at] if fresh else None
         out.append(new)
     return out

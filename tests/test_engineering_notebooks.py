@@ -725,7 +725,7 @@ def test_sv_sweep_episode_windows_use_held_seconds():
 
     data = dataset(equips=4, days=7, seed=0, profile="inject")
     for rid, equip, want_eps, want_h in (
-        ("SV-STALE", "AHU-4", 101, 117.41666666666667),
+        ("SV-STALE", "AHU-4", 1, 159.0 + 1 / 6),
         ("SV-RATE", "AHU-2", 55, 39.25),
     ):
         res = rule(rid).compare(data)
@@ -741,8 +741,8 @@ def test_sv_sweep_episode_windows_use_held_seconds():
     sql_tl = fig._winning_series_timeline_df(fig._timeline_sql_df(stale, "AHU-4"))
     pe = fig.episodes_from_timeline(fig._pandas_sweep_timeline_df(stale, "AHU-4"))
     first = pe[0]
-    assert first[0] == pd.Timestamp("2026-01-05 00:30:00+00:00")
-    assert first[1] == pd.Timestamp("2026-01-05 01:40:00+00:00")
+    assert first[0] == pd.Timestamp("2026-01-05 08:45:00+00:00")   # the last sample at 08:15, then half an hour of grace
+    assert first[1] == pd.Timestamp("2026-01-11 23:55:00+00:00")
 
 
 def test_confirmed_windows_irregular_gap():

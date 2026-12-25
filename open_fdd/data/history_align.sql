@@ -8,7 +8,7 @@
 -- entry per contract role, numbered in name order: n_ samples, s_ samples in company, p_ present, q_ present on the clock row before,
 -- c_ samples on the clock, b_ of those the ones that follow a sample on the clock row before, off_ moved.
 WITH roles AS (
-  SELECT * FROM (VALUES {{ALIGN_ROLES}}) AS v(role_no, is_context, max_age_seconds)
+  SELECT * FROM (VALUES {{ALIGN_ROLES}}) AS v(role_no, is_context, max_age_seconds, rule_holds)
 ),
 own_rows AS (
   SELECT h.*, {{ALIGN_OWN_COUNT}} AS n_own FROM {{ALIGN_SOURCE}} h
@@ -81,17 +81,17 @@ kept AS (
   WHERE m.equipment_id IS NULL OR {{ALIGN_ANY_ON_CLOCK}} OR NOT ({{ALIGN_ANY_SAMPLE}})
 ),
 off_roles AS (
-  SELECT m.equipment_id, r.role_no, r.max_age_seconds
+  SELECT m.equipment_id, r.role_no, r.max_age_seconds, r.rule_holds
   FROM moved m CROSS JOIN roles r
   WHERE CASE r.role_no {{ALIGN_IS_OFF}} END = 1
 ),
 timeline AS (
   SELECT * FROM (
-    SELECT h.equipment_id, r.role_no, h.timestamp_utc, 0 AS is_row, r.max_age_seconds, CASE r.role_no {{ALIGN_VALUES}} END AS sample_value
+    SELECT h.equipment_id, r.role_no, h.timestamp_utc, 0 AS is_row, r.max_age_seconds, r.rule_holds, CASE r.role_no {{ALIGN_VALUES}} END AS sample_value
     FROM {{ALIGN_SOURCE}} h JOIN off_roles r ON r.equipment_id = h.equipment_id
   ) samples WHERE sample_value IS NOT NULL
   UNION ALL
-  SELECT k.equipment_id, r.role_no, k.timestamp_utc, 1 AS is_row, r.max_age_seconds, NULL AS sample_value
+  SELECT k.equipment_id, r.role_no, k.timestamp_utc, 1 AS is_row, r.max_age_seconds, r.rule_holds, NULL AS sample_value
   FROM kept k JOIN off_roles r ON r.equipment_id = k.equipment_id
 ),
 -- Each row belongs to the latest sample at or before it.
@@ -102,7 +102,8 @@ grouped AS (
   FROM timeline
 ),
 latest AS (
-  SELECT equipment_id, role_no, timestamp_utc, is_row, max_age_seconds,
+  SELECT equipment_id, role_no, timestamp_utc, is_row, max_age_seconds, rule_holds,
+    ROW_NUMBER() OVER (PARTITION BY equipment_id, role_no, sample_no ORDER BY timestamp_utc, is_row) AS place,
     MAX(sample_value) OVER (PARTITION BY equipment_id, role_no, sample_no) AS carried_value,
     MAX(CASE WHEN is_row = 0 THEN timestamp_utc END) OVER (PARTITION BY equipment_id, role_no, sample_no) AS sample_ts
   FROM grouped
@@ -112,6 +113,7 @@ carried AS (
     {{ALIGN_PIVOT}}
   FROM latest l
   WHERE l.is_row = 1 AND ROUND(EXTRACT(EPOCH FROM l.timestamp_utc) - EXTRACT(EPOCH FROM l.sample_ts), 3) <= l.max_age_seconds
+    AND (l.rule_holds = 0 OR l.place <= 2)  -- the sample, then the first row at or after it: the rule holds it from there
   GROUP BY l.equipment_id, l.timestamp_utc
 )
 SELECT k.equipment_id, k.timestamp_utc,

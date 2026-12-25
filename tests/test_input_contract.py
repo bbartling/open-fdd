@@ -29,6 +29,7 @@ def test_contract_states_the_alignment_the_code_does():
     stated = load_source()["history_grain"]["alignment"]
     assert stated["mode"] == "asof_backward"
     assert tuple(stated["context_roles"]) == ha.CONTEXT_ROLES and tuple(stated["row_roles"]) == ha.ROW_ROLES
+    assert tuple(stated["rule_held_roles"]) == ha.RULE_HELD_ROLES and stated["step_share"] == ha.STEP_SHARE
     assert (stated["max_age_seconds"], stated["weather_max_age_seconds"]) == (ha.MAX_AGE_SECONDS, ha.WEATHER_MAX_AGE_SECONDS)
     assert (stated["own_share"], stated["context_share"]) == (ha.OWN_SHARE, ha.CONTEXT_SHARE)
     defaults = json.loads((ROOT / "sql/fdd/runtime_defaults.json").read_text(encoding="utf-8"))

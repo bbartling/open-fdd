@@ -217,6 +217,24 @@ def test_sql_and_pandas_agree_on_every_rule(name):
     assert (verdict.summary().endswith("OK"), verdict.unexpected_rules) == (True, [])
 
 
+def test_the_mode_a_rule_holds_itself_is_not_held_twice():
+    """Seen once, the mode is known for one hour in FC4, PID-HUNT-1 and VAV-4, wherever its one sample falls between two rows."""
+    ds = generate(0, 4, 2, "inject")
+    known = []
+    for shift in (0, -7000):
+        d = copy.deepcopy(ds)
+        d.__dict__.pop("_rows_by_equip", None)
+        first = {}
+        for row in d.history:
+            row["operating_mode_status"] = 1.0 if first.setdefault(row["equipment_id"], row["ts"]) == row["ts"] else None
+        for engine in ("duckdb",):
+            rows = run(engine, offset_dataset(d, {"operating_mode_status": shift}), ["FC4", "PID-HUNT-1", "VAV-4"])
+            known.append({(r, x["equipment_id"]): x["covered_hours"] for r, xs in rows.items() for x in xs})
+    assert max(known[0].values()) == pytest.approx(1.0, abs=0.1)
+    for key, hours in known[0].items():
+        assert known[1][key] == pytest.approx(hours, abs=300 / 3600.0 + 1e-6), key
+
+
 def test_faults_found_while_the_setpoint_was_known_still_count():
     ds = generate(0, 4, 2, "inject")
     half = copy.deepcopy(ds)
