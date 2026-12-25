@@ -6,6 +6,7 @@ import importlib
 import inspect
 import textwrap
 
+from open_fdd.notebook.layout import wrap_python
 from open_fdd.notebook.source_blocks import (
     AUTHORED_INLINE_MAX,
     AUTHORED_INLINE_MIN,
@@ -30,6 +31,22 @@ _FAULT_HAND: dict[str, str] = {
         "cooling = (cool >= is_open) & ~(heat > is_shut) & ~(reheat > is_shut)\n"
         "no_air = col('discharge_air_volume_flow_rate') <= _f(p, 'flow_on_min', FLOW_ON_MIN_DEFAULT)\n"
         "shown_fault = fan_on_mask(d) & ~no_air & ((heating & (rise < min_dt)) | (cooling & (drop < min_dt)))\n"
+    ),
+    "VAV-7": (
+        "nan = pd.Series(np.nan, index=d.index)\n"
+        "roles = ('discharge_air_volume_flow_rate', 'discharge_air_volume_flow_rate_minimum')\n"
+        "flow, minimum = (pd.to_numeric(d.get(role, nan), errors='coerce') for role in roles)\n"
+        "below_minimum = flow < minimum\n"
+        "# flow that hardly moves for an hour: the box is not controlling\n"
+        "window = max(6, int(np.ceil(_f(p, 'fixed_flow_hours', 1.0) * 3600.0 / max(float(poll), 1.0))))\n"
+        "roll = flow.rolling(window, min_periods=max(3, window // 2))\n"
+        "max_std = _param_si_flow_to_series(d, _f(p, 'fixed_flow_max_std', 7.079211))\n"
+        "min_mean = _param_si_flow_to_series(d, _f(p, 'fixed_flow_min_mean', 94.389489))\n"
+        "high_minimum = _param_si_flow_to_series(d, _f(p, 'high_min_flow_sp', 117.986861))\n"
+        "steady = _vav_air_on(d, _f(p, 'flow_on_min', FLOW_ON_MIN_DEFAULT)) & (roll.std() < max_std)\n"
+        "fixed_high = steady & flow.notna() & (roll.mean() > min_mean)\n"
+        "minimum_too_high = steady & (minimum > high_minimum)\n"
+        "shown_fault = below_minimum | fixed_high | minimum_too_high\n"
     ),
     "SCHED-247": (
         "from open_fdd.rules.base import _eligible_hold_seconds\n"
@@ -691,7 +708,7 @@ _ANALYTICS_HAND: dict[str, str] = {
         "weekly = weekly[weekly['run_hours'] > 0]\n"
     ),
     "mech_cooling_oat_bins": (
-        "# `run` is the proven mechanical-cooling status of one device, `oat` the outdoor temperature in degC, on one UTC time index.\n"
+        "# On one UTC time index: `run` is the proven cooling status of one device, `oat` the outdoor temperature in degC.\n"
         "on = run.fillna(False).astype(bool)\n"
         "time = run.index.to_series()\n"
         "held_s = time.diff().shift(-1).dt.total_seconds()\n"
@@ -790,7 +807,7 @@ def _block_tail_functions(block: str, *, min_lines: int = AUTHORED_INLINE_MIN, m
     shown = [list(fns)[-1]]
 
     def text(names: list[str]) -> str:
-        return "\n\n".join(ast.unparse(fn) for name, fn in fns.items() if name in names)
+        return wrap_python("\n\n".join(ast.unparse(fn) for name, fn in fns.items() if name in names)).rstrip("\n")
 
     for name in shown:      # grows while it is read: helpers of helpers come last
         called = {node.id for node in ast.walk(fns[name]) if isinstance(node, ast.Name)} & fns.keys() - set(shown)

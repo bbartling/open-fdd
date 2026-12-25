@@ -407,6 +407,12 @@ class AnalyticResult:
         return (f"<span style='background:{bg};color:{fg};font-weight:600;padding:2px 9px;border-radius:10px;font-size:12px'>{self.verdict}</span> "
                 f"&nbsp;<span style='color:{st_.MUTED}'>{self.message}</span>")
 
+    def show_parity(self) -> None:
+        """Every value compared on DuckDB SQL, pandas and DataFusion: the verdict and the first rows. Raises on a mismatch."""
+        from open_fdd.notebook.engineering_display import show_analytics_parity
+
+        show_analytics_parity(self)
+
     def plot(self) -> None:
         """The two outputs on one figure (SQL red, pandas blue, dotted: a match shows them on top of each other), or the first rows as tables."""
         display = st_.ipython_display().display

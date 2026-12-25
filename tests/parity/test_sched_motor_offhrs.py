@@ -296,4 +296,8 @@ def test_a_saved_percent_is_refused_not_a_silent_pass():
                               ("FILTER-LOAD", "flow_frac", 50)):
         with pytest.raises(ValueError, match="divide it by 100"):
             _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: old}})
+        for bad in (str(old), -0.5, float("nan")):
+            with pytest.raises(ValueError, match="is a fraction from 0 to 1"):
+                _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: bad}})
+        _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: None}})      # None is "use the default"
         assert _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: old / 100}})[key] == pytest.approx(old / 100)

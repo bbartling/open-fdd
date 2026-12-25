@@ -22,7 +22,8 @@ change a result, so read the upgrade steps if you use it.
    step shorter than 5 minutes.
 4. **Python, saved settings:** `pump_hi` (CHW-2, CHW-4), `flow_frac` (FILTER-LOAD) and `zone_sat_fraction` (SCHED-MOTOR-OFFHRS) are fractions
    from 0 to 1, and `reset_slope` (RESET-1) is a percent, as in the tuning catalog and the SQL. A saved fraction above 1, such as 50,
-   now raises an error: divide it by 100.
+   now raises an error: divide it by 100. A negative or NaN value is refused too. `run_batch` stops at the first refused value, so
+   correct saved settings before you upgrade a scheduled job.
 
 ### Percent scale
 
@@ -68,6 +69,10 @@ change a result, so read the upgrade steps if you use it.
 - **The SQL shown is now the rule.** Many notebooks showed a shared step, such as the streak counter, in place of the fault test, and a few showed
   SQL that is in no shipped file. Every notebook now shows the step that decides the fault, cut from the shipped file, in at most 20 lines with the
   default settings named. A test checks all 114.
+- **Easier to read.** Shown SQL and pandas stay within 120 columns (some lines had 315), the setup code of the 22 analytics notebooks is
+  two lines, and each notebook ends with how to read the result and one setting to try. The analytics tables list 20 rows and count the
+  rest; nine notebooks were 1.4 to 24 MB, too large for GitHub to show, and are now under 1 MB.
+- `tests/test_notebook_quality.py` checks all of this on every pull request, and again on the notebooks each master build executes.
 - Each notebook says how DataFusion runs the query. 80 of the 92 rules run the same text; 12 have up to 5 lines respelled, never in the fault test.
 - economizer_metrics shows SQL that PostgreSQL also accepts.
 - `open_fdd.notebook` imports without matplotlib. Only `plot()` needs it, so `open-fdd[oracle,duckdb]` can run and compare rules.

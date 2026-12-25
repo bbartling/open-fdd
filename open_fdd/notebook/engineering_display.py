@@ -8,11 +8,11 @@ import re
 from functools import lru_cache
 
 from open_fdd.notebook import _data
+from open_fdd.notebook.layout import wrap_python, wrap_sql
 from open_fdd.notebook.engineering_sql import (
     authored_analytics_sql,
     authored_fault_sql,
     fold_unoccupied,
-    wrap_wide,
     reader_economizer_metrics_sql,
 )
 from open_fdd.notebook.render import (
@@ -78,7 +78,7 @@ def reader_fault_sql(rule_id: str, poll_seconds: float = 300.0) -> str:
         shown = fold_unoccupied(_fill_fault_placeholders(rule_id, _expand_includes(shown, rule_id), poll_seconds))
         if max(map(len, shown.splitlines())) <= READER_MAX_WIDTH:
             break                          # a step that lists a limit per sensor is named, not printed
-    out = sanitize_shown_source(wrap_wide(shown).rstrip("\n") + "\n")
+    out = sanitize_shown_source(wrap_sql(shown))
     if len(out.splitlines()) > READER_MAX_LINES:
         raise ValueError(f"{rule_id} reader SQL has {len(out.splitlines())} lines (at most {READER_MAX_LINES})")
     assert_reader_sql_no_fillers(out, rule_id)
@@ -116,7 +116,7 @@ def reader_analytics_sql(name: str) -> str:
             return value if not value or "/*" in value or value.startswith("'") else f"{value} /* {m.group(1)} */"
 
         out = re.sub(r"\{([a-z_]+)\}", fill, authored_analytics_sql(_data.analytics_sql(name), name))
-    out = sanitize_shown_source(out.rstrip("\n") + "\n")
+    out = sanitize_shown_source(wrap_sql(out))
     if len(out.splitlines()) > READER_MAX_LINES:
         raise ValueError(f"{name} reader analytics SQL has {len(out.splitlines())} lines (at most {READER_MAX_LINES})")
     assert_reader_sql_no_fillers(out, name)
@@ -146,7 +146,7 @@ def _resolve_twin(name: str):
 def reader_fault_pandas(rule_id: str) -> str:
     from open_fdd.notebook.engineering_pandas import fault_reader_pandas
 
-    return fault_reader_pandas(rule_id)
+    return wrap_python(fault_reader_pandas(rule_id))
 
 
 def _extract_substring_block(full: str, start: str, end: str, label: str) -> str:
@@ -212,7 +212,7 @@ def _fault_pandas_excerpt(src: str, rule_id: str) -> str:
 def reader_analytics_pandas(name: str) -> str:
     from open_fdd.notebook.engineering_pandas import analytics_reader_pandas
 
-    return analytics_reader_pandas(name)
+    return wrap_python(analytics_reader_pandas(name))
 
 
 def scan_reader_text(problems: list[str], text: str, *, where: str) -> None:
@@ -458,6 +458,70 @@ def engineering_analytics_parity_verdict(table: "pd.DataFrame") -> str:
     if verdicts is None or verdicts.empty:
         return "MISMATCH"
     return "MATCH" if (verdicts == "MATCH").all() else "MISMATCH"
+
+
+PARITY_ROWS_SHOWN = 20
+
+
+def show_analytics_parity(res) -> None:
+    """Compare every row on the three engines, print the count, and show the first rows. A mismatch raises."""
+    from open_fdd.notebook import datafusion as dfmod
+    from open_fdd.notebook import style as st_
+
+    if not dfmod.available():
+        raise RuntimeError("DataFusion required for three-way notebook parity")
+    table = engineering_analytics_parity_table(res)
+    verdict = engineering_analytics_parity_verdict(table)
+    print("Three-way parity:", verdict)
+    shown = table.head(PARITY_ROWS_SHOWN)
+    if len(table) > len(shown):
+        print(f"{len(table):,} values compared, the first {len(shown)} are listed")
+    st_.ipython_display().display(st_.base_style(shown).map(st_.verdict_css, subset=["verdict"]))
+    if verdict != "MATCH":
+        raise AssertionError(f"{res.name}: the three engines differ")
+
+
+_CATALOG_LINK = "[Notebook catalog](../../README.md)"
+
+
+def fault_reading_markdown(rule_id: str) -> str:
+    """How to read the result, and one setting of this rule to try."""
+    from open_fdd.notebook.metric_twins import METRIC_RULE_IDS
+    from open_fdd.notebook.render import parameters, tunable
+
+    if rule_id in METRIC_RULE_IDS:
+        read = "This rule reports a number, not a fault time. The table lists it for each engine."
+    else:
+        read = "The table lists the fault time of each piece of equipment on each engine, and the difference, which should be 0."
+    text = f"**How to read this.** {read} The data is synthetic, with faults planted in it, so the hours say nothing about a real building."
+    # the sensor sweeps take a limit per sensor, not one setting
+    settings = [p for p in parameters(rule_id).values() if p.get("effect_in_sql", True) and p["kind"] != "boolean"] if tunable(rule_id) else []
+    pick = min(settings, key=lambda p: p["key"] == "confirm_min", default=None)     # the fault limit first, the delay last
+    if pick:
+        value = round(pick["default"] + pick["step"], 3)
+        value = value if value <= pick["max"] else round(pick["default"] - pick["step"], 3)
+        text += (f"\n\n**Try it.** Change one limit and run the comparison again: "
+                 f"`nb.rule(\"{rule_id}\", tuning={{\"{pick['key']}\": {value:g}}}).compare(data).table()`")
+    return f"{text}\n\n{_CATALOG_LINK} · [Rule docs](https://bbartling.github.io/open-fdd/rules/)"
+
+
+def analytics_definition_markdown(name: str) -> str:
+    from open_fdd import notebook as nb
+    from open_fdd.parity import analytics_leg as leg
+
+    keys = " and ".join(f"`{k}`" for k in leg.CASES[name].key)
+    return f"{nb.analytics(name).description}. The result has one row for each {keys}. All values are SI."
+
+
+def analytics_reading_markdown(name: str) -> str:
+    from open_fdd.parity import analytics_leg as leg
+
+    rel, absol = leg.CASES[name].tol
+    how = " or ".join([f"{absol:g} absolute"] * bool(absol) + [f"{rel:g} relative"] * bool(rel))
+    near = f"to within {how}" if how else "exactly"
+    return (f"**How to read this.** Each row is one value from the three engines, and they must agree {near}. "
+            f"The data is synthetic, so the numbers say nothing about a real building."
+            f"\n\n{_CATALOG_LINK} · [Analytics SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html)")
 
 
 def economizer_interpretation_markdown(res) -> str:

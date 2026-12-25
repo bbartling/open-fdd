@@ -481,8 +481,9 @@ def _params_for_rule(rule: cb.CookbookRule, params_by_rule: dict[str, dict]) -> 
         p.setdefault("require_run_proof", 1.0)
     # 5.2.1: these settings were percents (50) and are fractions (0.5). An old saved value would hide the fault, so refuse it.
     for param in rule.params:
-        if param.unit == "fraction (0-1)" and param.key in overrides and float(overrides[param.key]) > 1.0:
-            raise ValueError(f"{rule.id}: {param.key} is a fraction from 0 to 1, got {overrides[param.key]:g}. "
+        value = overrides.get(param.key)  # None means the default
+        if param.unit == "fraction (0-1)" and value is not None and not 0.0 <= float(value) <= 1.0:  # NaN fails too
+            raise ValueError(f"{rule.id}: {param.key} is a fraction from 0 to 1, got {float(value):g}. "
                              f"A value saved before 5.2.1 was a percent: divide it by 100.")
     p.update(overrides)
     for source in params_by_rule.values():

@@ -788,9 +788,10 @@ def _apply_edge(per_equip, ids, steps, step_seconds, seed, feats):
             stats["gaps"].append({"equipment_id": ids[e], "start_ms": rows[g0]["ts"], "end_ms": rows[g0 + glen]["ts"]})
             stats["gap_rows_removed"] += glen
             del rows[g0:g0 + glen]
-        # 4. timestamp jitter, +-60 s
+        # 4. timestamp jitter, +-60 s; less than half a step on short steps, so two samples never land on one instant
+        jitter = min(60, (step_ms // 1000 - 1) // 2)
         for row in rows if "jitter" in feats else ():
-            row["ts"] += (rng.below(121) - 60) * 1000
+            row["ts"] += (rng.below(2 * jitter + 1) - jitter) * 1000
         # 5. exact duplicate rows
         out = []
         for row in rows:

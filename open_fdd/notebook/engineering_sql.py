@@ -81,7 +81,7 @@ def authored_analytics_sql(authored: str, name: str) -> str:
         final = f"SELECT * FROM {own[-1][0]}"
     known = {n for n, _ in own}
     reads = [r for r in dict.fromkeys(re.findall(r"\b(?:FROM|JOIN)\s+(\w+)", "\n".join([b for _, b in own] + [final]), re.I)) if r not in known]
-    head = f"-- {name}: from sql/analytics/{name}.sql. Shared steps prepare {', '.join(f'`{r}`' for r in reads)}."
+    head = f"-- {name}: the shipped query. Shared steps prepare {', '.join(f'`{r}`' for r in reads)}."
     with_own = "WITH " + ",\n".join(f"{n} AS (\n  {_dedent(b)}\n)" for n, b in own) + "\n" if own else ""
     return f"{head}\n{with_own}{final}\n"
 
@@ -96,23 +96,6 @@ def fold_unoccupied(sql: str) -> str:
         return sql
     head, _, rest = short.partition("\n")
     return f"{head}\n-- is_unoccupied(): the status says off, night, standby, setback, no or unoccupied, or is a number up to 0.05.\n{rest}"
-
-
-def wrap_wide(sql: str, width: int = 150) -> str:
-    """Break a long line before AND, OR, WHEN, THEN or ELSE, or after a comma; name a squared setting once. Layout only."""
-    out = []
-    sql = re.sub(r"([\d.]+) (/\* \w+ \*/) \* \1 \2", r"\1 * \1 \2", sql)
-    for line in sql.splitlines():
-        line = re.sub(r"(?<=\S) {2,}", " ", line)
-        pad = line[: len(line) - len(line.lstrip())] + "    "
-        while len(line) > width and not line.lstrip().startswith("--"):
-            cut = max((m.start() + (1 if m.group() == "," else 0) for m in re.finditer(r" (?=(?:AND|OR|WHEN|THEN|ELSE)\b)|,", line[:width])), default=0)
-            if cut <= len(pad):
-                break
-            out.append(line[:cut].rstrip())
-            line = pad + line[cut:].lstrip()
-        out.append(line)
-    return "\n".join(out)
 
 
 def _dedent(body: str) -> str:

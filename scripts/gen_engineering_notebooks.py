@@ -138,8 +138,7 @@ def fault_notebook(rule_id: str) -> nbformat.NotebookNode:
         new_markdown_cell("## Figures\n\nOverview and zoom on the equipment with most fault time (colorblind-friendly engine lanes)."),
         new_code_cell("res.plot()"),
         new_markdown_cell(
-            "**Interpretation.** Synthetic inject data exercises every engine lane; see the verdict table above. "
-            "[notebook catalog](../../README.md) · [rule docs](https://bbartling.github.io/open-fdd/rules/)."
+            ed.fault_reading_markdown(rule_id)
         ),
     ]
     return new_notebook(cells=cells, metadata=_meta())
@@ -152,7 +151,7 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
     q = nb.analytics(name)
     cells = [
         new_markdown_cell(f"# {name}\n\n{q.description}.{stamp_line()}"),
-        new_markdown_cell("## Metric definition\n\n" + q.description + " All values are SI."),
+        new_markdown_cell("## Metric definition\n\n" + ed.analytics_definition_markdown(name)),
         new_markdown_cell("## Inputs\n\n" + ed.reader_inputs_analytics_markdown(name)),
         new_markdown_cell("## Setup\n\n" + install_note()),
         new_code_cell(install_cell()),
@@ -171,20 +170,10 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
         new_code_cell("res = q.compare(data)\n"),
         new_markdown_cell("## Three-engine results\n\nQuantitative parity keyed by equipment or point (tolerances match CI analytics leg)."),
         new_code_cell(
-            "from open_fdd.notebook import datafusion as dfmod\n"
-            "from open_fdd.notebook.engineering_display import (\n"
-            "    engineering_analytics_parity_table, engineering_analytics_parity_verdict)\n"
-            "from open_fdd.notebook import style as st_\n"
             "assert res.verdict == 'MATCH', res.verdict\n"
-            "if not dfmod.available():\n"
-            "    raise RuntimeError('DataFusion required for three-way notebook parity')\n"
-            "tbl = engineering_analytics_parity_table(res)\n"
-            "parity = engineering_analytics_parity_verdict(tbl)\n"
-            "print('Three-way parity:', parity)\n"
-            "assert parity == 'MATCH', parity\n"
-            "display(st_.base_style(tbl).map(st_.verdict_css, subset=['verdict']))\n"
+            "res.show_parity()\n"
         ),
-        new_markdown_cell("## Figures"),
+        new_markdown_cell("## Figures\n\nThe SQL and pandas results on one chart: where they match, one lies on top of the other."),
         new_code_cell("res.plot()"),
     ]
     if name == "economizer_metrics":
@@ -199,9 +188,7 @@ def analytics_notebook(name: str) -> nbformat.NotebookNode:
     else:
         cells.append(
             new_markdown_cell(
-                "**Interpretation.** Analytics rows must match between DuckDB SQL, pandas, and DataFusion on this dataset. "
-                "[notebook catalog](../../README.md) · "
-                "[analytics SQL cookbook](https://bbartling.github.io/open-fdd/rules/sql-cookbook.html)."
+                ed.analytics_reading_markdown(name)
             )
         )
     return new_notebook(cells=cells, metadata=_meta())

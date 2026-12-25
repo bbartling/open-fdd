@@ -168,8 +168,9 @@ def mv_change_points(long: pd.DataFrame, *, roles=MV_ROLES, limit: int = 2000, s
 
 def zone_comfort(long: pd.DataFrame, occupied, *, lo_c: float, hi_c: float, start_ms: int | None = None,
                  end_ms: int | None = None) -> pd.DataFrame:
-    """Per zone_air_temperature point: n_occ (samples in any occupied (start_ms, end_ms) half-open interval), n_in_band and
-    pct_in_band for the band [lo_c, hi_c] degC. Worst first, then point_key; points with no occupied samples omitted."""
+    """Per zone_air_temperature point: n_occ (samples in any occupied (start_ms, end_ms) half-open interval),
+    n_in_band and pct_in_band for the band [lo_c, hi_c] degC. Worst first, then point_key; points with no occupied
+    samples omitted."""
     lo, hi = float(min(lo_c, hi_c)), float(max(lo_c, hi_c))
     d = _clean(long, start_ms, end_ms)
     d = d[d["role"] == "zone_air_temperature"]

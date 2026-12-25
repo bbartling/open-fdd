@@ -31,6 +31,6 @@ pip install -e ".[notebook,datafusion]" matplotlib==3.11.2 nbformat==5.10.4 nbco
 python scripts/gen_engineering_notebooks.py --all --out examples/notebooks --jobs 3
 ```
 
-Commit the updated `.ipynb` files and index README. Drift tests fail when cell sources differ from a fresh `--no-execute` run.
+Commit the updated `.ipynb` files and index README. Drift tests fail when cell sources differ from a fresh `--no-execute` run. `tests/test_notebook_quality.py` is the quality gate: the same sections in the same order, one SQL and one pandas block of at most 20 lines and 120 columns, a table and a figure, no errors, and under 1 MB so GitHub can show the file.
 
 More detail: [testing and parity](../testing-parity.html) and [`examples/notebooks/README.md`](https://github.com/bbartling/open-fdd/blob/master/examples/notebooks/README.md).

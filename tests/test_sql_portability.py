@@ -59,7 +59,8 @@ def test_max_case_replacement_passes_everywhere():
 
 def test_every_survives_transpile_and_fails_on_sqlite():
     rep = port.check(_pack("SELECT EVERY(zone_air_temperature > 1) FROM history"))
-    assert any(e.startswith("R -> sqlite: EVERY()") for e in rep["errors"]), rep["errors"]
+    # newer sqlglot versions print EVERY as BOOL_AND; SQLite has neither
+    assert any(e.startswith(("R -> sqlite: EVERY()", "R -> sqlite: BOOL_AND()")) for e in rep["errors"]), rep["errors"]
 
 
 def test_sqlite_execute_probe_catches_a_function_sqlglot_leaves():
