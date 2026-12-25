@@ -1035,6 +1035,7 @@ def _pid_hunt_1(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     from open_fdd.rules.pid_hunting import PidHuntingParams, hunting_fault_mask, iter_control_output_series
 
     params = PidHuntingParams(
+        window=pd.Timedelta(hours=_f(p, "window_hours", 1.0)),
         change_deadband_pct=_f(p, "change_deadband_pct", 1.0),
         minimum_span_pct=_f(p, "minimum_span_pct", 20.0),
         total_variation_fault_pct=_f(p, "total_variation_fault_pct", 500.0),
@@ -1092,6 +1093,24 @@ FAN_STATE_RULES = frozenset({
     "AHU-SATDEV", "AHU-SIMUL", "AHU-OA-DMP-POS", "AHU-CLG-VLV-POS", "AHU-HTG-VLV-POS", "ECON-1", "ECON-3", "ECON-4",
     "ECON-5", "ECON-6", "ECON-7", "DMP-1", "VLV-1", "OA-1", "RESET-1", "HP-1", "COIL-PERF", "PID-HUNT-1",
 })
+
+
+#: What the SQL ``proof_active`` (the fault_pct denominator) asks of the fan, for the run-proof gated FAN_STATE_RULES: these rules
+#: need a known fan state, on or off; FC4 does not look at the fan; the rest need the fan on.
+FAN_KNOWN_ACTIVE_RULES = frozenset({
+    "FC1", "FC2", "FC3", "FC5", "FC6", "FC7", "FC8", "FC9", "FC10", "FC11", "FC12", "FC13", "FC14", "FC15",
+    "COIL-PERF", "HP-1", "RESET-1", "VLV-1",
+})
+FAN_FREE_ACTIVE_RULES = frozenset({"FC4"})
+
+
+def fan_active_mask(rule_id: str, d: pd.DataFrame) -> pd.Series:
+    """Samples whose fan state lets them count as active time for ``rule_id`` (see ``FAN_KNOWN_ACTIVE_RULES``)."""
+    if rule_id not in FAN_STATE_RULES or rule_id in FAN_FREE_ACTIVE_RULES:
+        return pd.Series(True, index=d.index)
+    if rule_id in FAN_KNOWN_ACTIVE_RULES:
+        return fan_on_tri_state(d).notna()
+    return fan_on_mask(d)
 
 
 def fan_state_bound(d: pd.DataFrame) -> bool:
@@ -1174,8 +1193,11 @@ def fc1(d, p, poll):
         err = float(p["duct_static_err"])
     else:
         err = default_err
-    speed_err = _gl36_value(p, "eps_vfd_spd", None, 0.13)
-    fan_hi = _gl36_value(p, "fan_hi", None, 1.0 - speed_err)
+    # the runner folds a saved legacy fan_hi into eps_vfd_spd, so the speed error is the one threshold (as in the SQL)
+    if "eps_vfd_spd" in p:
+        fan_hi = round(1.0 - float(p["eps_vfd_spd"]), 6)
+    else:
+        fan_hi = _f(p, "fan_hi", 0.87)
     if "supply_fan_speed_command" not in d.columns:
         return _false(d.index)
     speed = norm_cmd(d["supply_fan_speed_command"])
@@ -1311,7 +1333,7 @@ def fc6(d, p, poll):
     design_flow = _f(p, "min_flow_design", 2359.735)
     fan = _fan(d)
     rat_minus_oat = (d["return_air_temperature"] - d["outdoor_air_intake_temperature"]).abs()
-    pct_oa = ((d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan)).clip(lower=0)
+    pct_oa = ((d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan))
     perc_oamin = design_flow / d["terminal_unit_discharge_air_total_volume_flow_rate"].replace(0, np.nan)
     oa_err = (pct_oa - perc_oamin).abs() * 100.0
     raw = (
@@ -1504,12 +1526,13 @@ def ahu_simul_heat_cool(d, p, poll):
 
 def econ1(d, p, poll):
     oat_min = _f(p, "econ1_oat_min", 12.777778)
+    damper_max = _f(p, "econ1_damper_max", 0.05)
     fan = _fan(d)
     econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0)
     stuck_closed = (
         d["outdoor_air_intake_damper_position_command"].notna()
         & d["outdoor_air_intake_temperature"].notna()
-        & (econ < 0.05)
+        & (econ < damper_max)
         & (d["outdoor_air_intake_temperature"] > oat_min)
     )
     return (fan > FAN_ON_MIN) & stuck_closed
@@ -1557,7 +1580,7 @@ def oa_mode_ok(d, min_oa_damper_pct):
 def econ4(d, p, poll):
     oa_min_pct = _f(p, "oa_min_pct", 21.0)
     oa_thr = oa_min_threshold(d, oa_min_pct, _f(p, "oa_min_margin_pct", 5.0))
-    rat_oat_min = _f(p, "oat_rat_delta_min", 1.2222222222222223)
+    rat_oat_min = _f(p, "oat_rat_delta_min", 1.222222)
     fan = _fan(d)
     oa_frac = (d["mixed_air_temperature"] - d["return_air_temperature"]) / (d["outdoor_air_intake_temperature"] - d["return_air_temperature"]).replace(0, np.nan) * 100.0
     return (
@@ -1569,9 +1592,10 @@ def econ4(d, p, poll):
 
 def econ5(d, p, poll):
     over = _f(p, "preheat_over", 1.222222)
+    htg_open = _f(p, "htg_open_min", 0.01)
     return (
         d["preheat_heating_coil_outlet_air_temperature"].notna() & d["discharge_air_temperature_setpoint"].notna() & d["outdoor_air_intake_temperature"].notna() & d["heating_valve_position_command"].notna()
-        & (norm_cmd(d["heating_valve_position_command"]).fillna(0) > 0.01)
+        & (norm_cmd(d["heating_valve_position_command"]).fillna(0) > htg_open)
         & (
             ((d["outdoor_air_intake_temperature"] > d["discharge_air_temperature_setpoint"]) & (d["preheat_heating_coil_outlet_air_temperature"] - d["outdoor_air_intake_temperature"] > over))
             | ((d["outdoor_air_intake_temperature"] < d["discharge_air_temperature_setpoint"]) & (d["preheat_heating_coil_outlet_air_temperature"] - d["discharge_air_temperature_setpoint"] > over))
@@ -1741,21 +1765,22 @@ def vav4(d, p, poll):
     full_open = _f(p, "full_open_pct", 0.975)
     hours = _f(p, "sustain_hours", 1.5)
     flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
-    roll = max(2, int(round(hours * 3600 / max(poll, 1))))
     dmp = norm_cmd(d["damper_position"]).fillna(0)
     cond = _vav_air_on(d, flow_min) & dmp.notna() & (dmp > full_open)
     gate = p.get("sustain_gate")
     if gate is not None:
         # #1959: a gate break (fan off, mode off or unknown, no run proof) restarts the sustain window, as the SQL streak does
         cond = cond & gate.reindex(d.index).fillna(False).astype(bool)
-    # the condition must hold for ``roll`` consecutive samples: the damper alone no longer carries across a break
-    return cond & (cond.astype(float).rolling(roll, min_periods=roll).min() > 0)
+    from open_fdd.rules.base import confirm_fault
+
+    # the condition must hold for ``sustain_hours`` of real time, not a number of samples: samples can be unevenly spaced
+    return confirm_fault(cond, poll_seconds=poll, confirm_seconds=hours * 3600.0)
 
 
 def vav5(d, p, poll):
-    dmp = norm_cmd(d["damper_position"]).fillna(0)
-    flow_thr = _param_si_flow_to_series(d, 23.597372)
-    return d["discharge_air_volume_flow_rate"].notna() & (d["discharge_air_volume_flow_rate"] > flow_thr) & (dmp < 0.10)
+    dmp = norm_cmd(d["damper_position"])
+    flow_thr = _param_si_flow_to_series(d, _f(p, "flow_bias", 23.59735))
+    return d["discharge_air_volume_flow_rate"].notna() & (d["discharge_air_volume_flow_rate"] > flow_thr) & (dmp < _f(p, "damper_closed_max", 0.10))
 
 
 def vav6(d, p, poll):
@@ -1782,7 +1807,7 @@ def vav7(d, p, poll):
         return under
     flow_min = _f(p, "flow_on_min", FLOW_ON_MIN_DEFAULT)
     air_on = _vav_air_on(d, flow_min)
-    window = max(6, int(round(3600.0 / max(float(poll), 1.0))))
+    window = max(6, int(np.ceil(_f(p, "fixed_flow_hours", 1.0) * 3600.0 / max(float(poll), 1.0))))
     roll_std = flow.rolling(window, min_periods=max(3, window // 2)).std()
     roll_mean = flow.rolling(window, min_periods=max(3, window // 2)).mean()
     max_std = _param_si_flow_to_series(d, _f(p, "fixed_flow_max_std", 7.079211))
@@ -2092,6 +2117,7 @@ def fcu_mode_cycle(d, p, poll):
     mode = mode.mask(cool > _f(p, "mode_valve_min", 0.10), -1)
     active = mode.where(mode != 0).ffill().fillna(0)
     changes = ((active != active.shift()) & (active != 0) & (active.shift().fillna(0) != 0)).astype(int).cumsum()
+    metrics_out(p)["fcu_mode_assessment"] = "assessed" if bool((mode != 0).any()) else "no_active_mode"
     # Idle samples are omitted from the transition sequence and must not become
     # fault rows after the threshold is crossed.
     return (mode != 0) & (changes >= int(_f(p, "mode_changes", 4.0)))
@@ -2462,7 +2488,7 @@ RULES: list[CookbookRule] = [
             CookbookParam("flatline_tol", "Flatline tolerance", "°C", 0.011111, 0.555556, 0.011111, 0.055556, direction="stricter"),
             CookbookParam("flatline_hours", "Flatline window", "h", 0.25, 8.0, 0.25, 1.0, direction="fewer"),
             CookbookParam("track_tol", "In-control tracking tol", "°C", 0.1, 2.0, 0.1, 0.5, direction="fewer"),
-            CookbookParam("actuator_move", "Actuator move to exempt", "%", 0.5, 20.0, 0.5, 2.0, direction="fewer"),
+            CookbookParam("actuator_move", "Actuator move to exempt", "PERCENT", 0.5, 20.0, 0.5, 2.0, direction="fewer"),
             CookbookParam("max_silence_hours", "Max sensor silence", "h", 0.25, 12.0, 0.25, 0.5),
             CookbookParam("require_operational_gate", "Require operational gate", "bool", 0.0, 1.0, 1.0, 1.0),
             CONFIRM_PARAM(),
@@ -2507,7 +2533,8 @@ RULES: list[CookbookRule] = [
             CookbookParam("transition_window_min", "Transition window", "min", 5.0, 60.0, 5.0, 20.0),
             CookbookParam("max_gap_hours", "Max sample gap", "h", 0.25, 6.0, 0.25, 2.0),
             CookbookParam("design_flow", "Design flow (flow profiles)", "L/s", 0.0, 47194.7, 47.1947, 0.0),
-            CookbookParam("sensor_span", "Sensor span (flow/pressure)", "eng", 0.0, 100000.0, 10.0, 0.0),
+            CookbookParam("steady_fault_per_hour", "Steady-state slew limit", "Δ°C/h", 0.555556, 33.333333, 0.277778, 3.333333, direction="fewer"),
+            CookbookParam("sensor_span", "Sensor span (scales the slew limit; 100 = as is)", "eng", 1.0, 500.0, 1.0, 100.0, direction="fewer"),
             CONFIRM_PARAM(),
         ],
         sensor_sweep=True,
@@ -2521,12 +2548,13 @@ RULES: list[CookbookRule] = [
         "suspected loop hunting (not proof of bad PID alone).",
         _pid_hunt_1,
         params=[
+            CookbookParam("window_hours", "Hunting lookback window", "h", 0.25, 4.0, 0.25, 1.0),
             CookbookParam("change_deadband_pct", "Ignore changes below", "% out", 0.0, 10.0, 0.5, 1.0),
             CookbookParam("minimum_span_pct", "Minimum observed span", "% out", 5.0, 100.0, 5.0, 20.0),
             CookbookParam("total_variation_fault_pct", "Total travel threshold", "%/h", 50.0, 2000.0, 50.0, 500.0),
             CookbookParam("minimum_equivalent_cycles", "Min equivalent cycles", "cyc/h", 0.5, 20.0, 0.5, 2.5),
             CookbookParam("minimum_reversals", "Min direction reversals", "count", 1, 40, 1, 4),
-            CookbookParam("minimum_coverage_pct", "Minimum data coverage", "%", 25.0, 100.0, 5.0, 80.0),
+            CookbookParam("minimum_coverage_pct", "Minimum data coverage", "PERCENT", 25.0, 100.0, 5.0, 80.0),
             CONFIRM_PARAM(),
         ],
         optional_roles=["operating_mode_status"],
@@ -2693,7 +2721,10 @@ RULES: list[CookbookRule] = [
     # --- Economizer & ventilation ---
     CookbookRule("ECON-1", "Economizer stuck closed", "ahu", ["ahu"],
         ["supply_fan_command", "outdoor_air_intake_damper_position_command", "outdoor_air_intake_temperature"], "Fan on, OA damper < 5%, OAT > 12.8 °C (should be economizing).",
-        econ1, params=[CookbookParam("econ1_oat_min", "Favorable OAT", "°C", 7.222222, 21.111111, 0.555556, 12.777778), CONFIRM_PARAM()], confirm_seconds=600),
+        econ1, params=[
+            CookbookParam("econ1_oat_min", "Favorable OAT", "°C", 7.222222, 21.111111, 0.555556, 12.777778),
+            CookbookParam("econ1_damper_max", "Stuck-closed damper", "frac", 0.0, 0.2, 0.01, 0.05),
+            CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule("ECON-2", "Economizing when outdoor unfavorable", "ahu", ["ahu"],
         ["outdoor_air_intake_temperature", "outdoor_air_intake_damper_position_command"], "OAT > 17.2 °C AND OA damper > 42% (should be at minimum).",
         econ2, params=[
@@ -2717,6 +2748,7 @@ RULES: list[CookbookRule] = [
             CookbookParam("econ3_db_max", "Free-cool OA dry-bulb max", "°C", 18.333333, 26.666667, 0.555556, 22.222222),
             CookbookParam("econ3_dp_max", "Free-cool OA dew point max", "°C", 7.222222, 20.0, 0.555556, 15.555556),
             CookbookParam("econ3_damper_hi", "Integrated economizer damper", "frac", 0.5, 1.0, 0.02, 0.90, direction="fewer"),
+            CookbookParam("clg_open_min", "Cooling valve open minimum", "frac", 0.0, 0.5, 0.01, 0.01, direction="fewer"),
             CONFIRM_PARAM(),
         ],
         optional_roles=["weather_service_air_temperature", "weather_service_air_dew_point_temperature", "weather_service_air_relative_humidity"],
@@ -2724,11 +2756,14 @@ RULES: list[CookbookRule] = [
     ),
     CookbookRule("ECON-4", "Low estimated OA fraction", "ahu", ["ahu"],
         ["mixed_air_temperature", "return_air_temperature", "outdoor_air_intake_temperature"], "Fan on, |RAT−OAT| > 1.2 Δ°C, estimated OA fraction < 21% (or the bound AHU minimum less the margin). Skips min-OA damper mode unless a min OA is bound.",
-        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "%", 5.0, 40.0, 1.0, 21.0, direction="stricter"), OA_MIN_MARGIN_PARAM(), MIN_OA_DAMPER_PARAM(), CONFIRM_PARAM()],
+        econ4, params=[CookbookParam("oa_min_pct", "Min OA fraction", "PERCENT", 5.0, 40.0, 1.0, 21.0, direction="stricter"),
+            CookbookParam("oat_rat_delta_min", "Min |RAT−OAT| for the OA-fraction estimate", "Δ°C", 0.277778, 5.555556, 0.055556, 1.222222),
+            OA_MIN_MARGIN_PARAM(), MIN_OA_DAMPER_PARAM(), CONFIRM_PARAM()],
         optional_roles=["supply_fan_operating_status", "supply_fan_command", "outdoor_air_intake_minimum", "outdoor_air_intake_damper_position_command"], confirm_seconds=600),
     CookbookRule("ECON-5", "Preheat over-conditioning", "ahu", ["ahu"],
         ["preheat_heating_coil_outlet_air_temperature", "discharge_air_temperature_setpoint", "outdoor_air_intake_temperature", "heating_valve_position_command"], "Preheat leaving air > 1.2°C above target while preheat active.",
-        econ5, params=[CookbookParam("preheat_over", "Preheat over ΔT", "Δ°C", 0.277778, 4.444444, 0.055556, 1.222222, direction="fewer"), CONFIRM_PARAM()], confirm_seconds=600),
+        econ5, params=[CookbookParam("preheat_over", "Preheat over ΔT", "Δ°C", 0.277778, 4.444444, 0.055556, 1.222222, direction="fewer"),
+            CookbookParam("htg_open_min", "Heating valve open minimum", "frac", 0.0, 0.5, 0.01, 0.01, direction="fewer"), CONFIRM_PARAM()], confirm_seconds=600),
     CookbookRule(
         "ECON-6",
         "Economizing in freezing weather",
@@ -2764,6 +2799,7 @@ RULES: list[CookbookRule] = [
             CookbookParam("econ7_db_max", "Econ-OK dry-bulb max", "°C", 18.333333, 26.666667, 0.555556, 22.222222),
             CookbookParam("econ7_dp_max", "Econ-OK dew point max", "°C", 7.222222, 20.0, 0.555556, 15.555556),
             CookbookParam("econ7_damper_min", "Economizing damper threshold", "frac", 0.2, 0.9, 0.02, 0.50, direction="stricter"),
+            CookbookParam("clg_open_min", "Cooling valve open minimum", "frac", 0.0, 0.5, 0.01, 0.05, direction="fewer"),
             CONFIRM_PARAM(),
         ],
         optional_roles=[
@@ -2868,7 +2904,7 @@ RULES: list[CookbookRule] = [
         "Fan on: filter DP or fan effort too high.",
         filter_load, params=[
             CookbookParam("dp_dirty", "Dirty filter pressure drop", "Pa", 49.768, 995.36, 12.442, 248.84),
-            CookbookParam("flow_frac", "Minimum airflow fraction", "frac", 0.0, 0.9, 0.05, 0.5),
+            CookbookParam("flow_frac", "Minimum airflow fraction", "fraction (0-1)", 0.0, 0.9, 0.05, 0.5),
             CookbookParam("effort_ratio", "Fan effort ratio", "x", 1.05, 3.0, 0.05, 1.3),
             CONFIRM_PARAM(20.0)],
         optional_roles=["filter_air_pressure_delta", "supply_fan_electric_power", "discharge_air_volume_flow_rate",
@@ -2886,9 +2922,9 @@ RULES: list[CookbookRule] = [
         __import__("open_fdd.rules.cross_sensor", fromlist=["xs_copy"]).xs_copy, params=[
             CookbookParam("copy_tol", "Copy tolerance", "Δ°C", 0.0, 0.5, 0.01, 0.02, direction="stricter"),
             CookbookParam("change_min", "Minimum change over the run", "Δ°C", 0.277778, 5.555556, 0.138889, 1.0, direction="fewer"),
-            CookbookParam("oa_dmp_min", "OA damper minimum for the MAT/RAT pair", "%", 0.0, 50.0, 1.0, 5.0, direction="fewer"),
+            CookbookParam("oa_dmp_min", "OA damper minimum for the MAT/RAT pair", "PERCENT", 0.0, 50.0, 1.0, 5.0, direction="fewer"),
             CookbookParam("rat_oat_min", "Minimum RAT to OAT difference for the MAT/RAT pair", "Δ°C", 0.277778, 5.555556, 0.138889, 1.222222, direction="fewer"),
-            CookbookParam("coil_open_min", "Coil valve open minimum for the discharge pairs", "%", 0.0, 50.0, 1.0, 5.0, direction="fewer"),
+            CookbookParam("coil_open_min", "Coil valve open minimum for the discharge pairs", "PERCENT", 0.0, 50.0, 1.0, 5.0, direction="fewer"),
             CONFIRM_PARAM(120.0, 720.0)],
         optional_roles=["return_air_temperature", "discharge_air_temperature", "mixed_air_temperature", "zone_air_temperature",
                         "terminal_unit_discharge_air_temperature", "outdoor_air_intake_temperature",
@@ -2897,7 +2933,7 @@ RULES: list[CookbookRule] = [
     CookbookRule("XS-CLIP", "Clipped sensor", "sensor", ["ahu", "vav", "zone_other"], [],
         "Round maximum held for at least clip_share percent of samples.",
         __import__("open_fdd.rules.cross_sensor", fromlist=["xs_clip"]).xs_clip, params=[
-            CookbookParam("clip_share", "Share of samples at the limit", "%", 1.0, 50.0, 1.0, 5.0, direction="fewer"),
+            CookbookParam("clip_share", "Share of samples at the limit", "PERCENT", 1.0, 50.0, 1.0, 5.0, direction="fewer"),
             CookbookParam("co2_round", "CO₂ full-scale step", "ppm", 50.0, 1000.0, 50.0, 100.0),
             CookbookParam("static_round", "Duct static full-scale step", "Pa", 5.0, 250.0, 5.0, 25.0),
             CookbookParam("flow_round", "Airflow full-scale step", "L/s", 5.0, 500.0, 5.0, 50.0),
@@ -3015,7 +3051,10 @@ RULES: list[CookbookRule] = [
         optional_roles=["operating_mode_status"]),
     CookbookRule("VAV-5", "Airflow sensor bias", "vav", ["vav"],
         ["discharge_air_volume_flow_rate", "damper_position"], "Airflow > ~24 L/s while damper < 10% (implausible flow).",
-        vav5, params=[CONFIRM_PARAM()], confirm_seconds=900),
+        vav5, params=[
+            CookbookParam("flow_bias", "Airflow bias threshold", "L/s", 4.71947, 94.3894, 2.359735, 23.59735, direction="fewer"),
+            CookbookParam("damper_closed_max", "Damper closed maximum", "frac", 0.0, 0.5, 0.01, 0.10, direction="stricter"),
+            CONFIRM_PARAM()], confirm_seconds=900),
     CookbookRule("VAV-6", "Reheat when cooling available", "vav", ["vav"],
         ["outdoor_air_intake_temperature", "terminal_unit_heating_valve_position_command"],
         "OAT < 18.3 °C AND reheat valve > 25% (optional cooling-available must be true when mapped).",
@@ -3068,6 +3107,7 @@ RULES: list[CookbookRule] = [
             CookbookParam("fixed_flow_max_std", "Fixed-flow max std", "L/s", 0.471947, 37.75576, 0.471947, 7.079205),
             CookbookParam("fixed_flow_min_mean", "Fixed-flow min mean", "L/s", 23.59735, 943.894, 4.71947, 94.3894, direction="fewer"),
             CookbookParam("high_min_flow_sp", "High min-flow SP", "L/s", 23.59735, 943.894, 4.71947, 117.98675, direction="fewer"),
+            CookbookParam("fixed_flow_hours", "Fixed-flow rolling window", "h", 0.25, 6.0, 0.25, 1.0),
             CONFIRM_PARAM()], confirm_seconds=900),
 
     # --- Central plants ---
@@ -3078,7 +3118,7 @@ RULES: list[CookbookRule] = [
         ["chilled_water_pressure_delta", "chilled_water_pressure_delta_setpoint", "chilled_water_pump_command"], "Pump ≥ 87% AND CHW DP < DP SP − 2.2.",
         chw2, params=[
             CookbookParam("dp_margin", "DP margin", "Pa", 3447.379, 41368.542, 689.476, 15168.465),
-            CookbookParam("pump_hi", "Pump high-speed threshold", "frac", 0.5, 1.0, 0.01, 0.87),
+            CookbookParam("pump_hi", "Pump high-speed threshold", "fraction (0-1)", 0.5, 1.0, 0.01, 0.87),
             CONFIRM_PARAM()], confirm_seconds=300),
     CookbookRule("CHW-3", "Plant supply temp outside deadband", "plant", ["chiller"],
         ["supply_chilled_water_temperature", "supply_chilled_water_temperature_setpoint", "chilled_water_pump_command"], "Pump on AND |CHWS − CHWS SP| > 1.2 Δ°C.",
@@ -3087,7 +3127,7 @@ RULES: list[CookbookRule] = [
         ["chilled_water_volume_flow_rate", "chilled_water_pump_command"], "Pump ≥ 87% AND CHW flow > 69.4 L/s.",
         chw4, params=[
             CookbookParam("flow_hi", "Flow high", "L/s", 12.61804, 189.2706, 3.15451, 69.39922),
-            CookbookParam("pump_hi", "Pump high-speed threshold", "frac", 0.5, 1.0, 0.01, 0.87),
+            CookbookParam("pump_hi", "Pump high-speed threshold", "fraction (0-1)", 0.5, 1.0, 0.01, 0.87),
             CONFIRM_PARAM()], confirm_seconds=300),
 
     # --- Heat pumps ---
@@ -3234,7 +3274,7 @@ RULES: list[CookbookRule] = [
         "Unoccupied, zones satisfied, motor proven on.",
         sched_motor_offhrs,
         params=[
-            CookbookParam("zone_sat_fraction", "Zones satisfied fraction", "frac", 0.1, 1.0, 0.05, 0.5, direction="fewer"),
+            CookbookParam("zone_sat_fraction", "Zones satisfied fraction", "fraction (0-1)", 0.1, 1.0, 0.05, 0.5, direction="fewer"),
             CONFIRM_PARAM(30.0),
         ],
         optional_roles=[
@@ -3259,7 +3299,7 @@ RULES: list[CookbookRule] = [
         reset1, params=[
             CookbookParam("reset_err", "Reset error", "Δ°C", 0.277778, 5.555556, 0.277778, 1.666667),
             CookbookParam("reset_sat_at_ref", "SAT SP at the reset OAT reference", "°C", 7.222222, 18.333333, 0.277778, 11.111111),
-            CookbookParam("reset_slope", "Reset slope", "Δ°C/Δ°C", 0.05, 1.0, 0.05, 0.25),
+            CookbookParam("reset_slope", "Reset slope (Δ°C per Δ°C, as a percent)", "frac", 0.05, 1.0, 0.05, 0.25),
             CookbookParam("reset_oat_ref", "Reset OAT ref", "°C", 10.0, 26.666667, 0.555556, 18.333333),
             CONFIRM_PARAM()],
         optional_roles=["supply_fan_operating_status", "supply_fan_command"], confirm_seconds=900),

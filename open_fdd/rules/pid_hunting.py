@@ -10,7 +10,7 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class PidHuntingParams:
-    window: str = "1h"
+    window: str | pd.Timedelta = "1h"
     change_deadband_pct: float = 1.0
     minimum_span_pct: float = 20.0
     total_variation_fault_pct: float = 500.0

@@ -5,7 +5,6 @@ import importlib
 import inspect
 from functools import lru_cache
 
-import matplotlib as mpl
 import pandas as pd
 
 from open_fdd.notebook import _data, figures, style as st_
@@ -222,7 +221,8 @@ class Rule:
         """SQL algorithm view and the pandas twin in a two-column layout (IPython / Jupyter)."""
         from importlib.metadata import PackageNotFoundError, version
 
-        from IPython.display import HTML, display
+        ipd = st_.ipython_display()
+        HTML, display = ipd.HTML, ipd.display
 
         try:
             pkg = version("open-fdd")
@@ -490,7 +490,7 @@ class Result:
         hrs = self.ev.hours
         equip = equip or max(hrs, key=lambda e: ((hrs[e][1] or 0.0), (hrs[e][0] or 0.0), (hrs[e][2] or 0.0) if len(hrs[e]) > 2 else 0.0))
         print(f"Plotted: {equip}" + (", the equipment with most fault time" if len(hrs) > 1 else ""))
-        with mpl.rc_context(st_.STYLE):
+        with st_.matplotlib().rc_context(st_.STYLE):
             figures.draw(self, equip)
 
 
@@ -614,7 +614,7 @@ def datafusion_coverage(data=None) -> dict:
 
 def scoreboard(ids=None, data=None) -> None:
     """Verdict counts and the styled table of the given rules (default: every rule), all run on ``data``."""
-    from IPython.display import display
+    display = st_.ipython_display().display
 
     df = scoreboard_frame(ids, data)
     counts = df["Verdict"].value_counts()

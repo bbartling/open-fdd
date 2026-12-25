@@ -1,7 +1,6 @@
 """Shared look and number formatting for the parity notebooks: one matplotlib style, duration and time formats, verdict colours."""
 from __future__ import annotations
 
-import matplotlib as mpl
 import pandas as pd
 
 PANDAS = "#3b6ea8"    # pandas lane and bars
@@ -33,13 +32,33 @@ STYLE = {
     "legend.frameon": False, "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.6,
     "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
     "text.color": INK, "xtick.color": INK, "ytick.color": INK, "lines.linewidth": 1.1,
-    "axes.prop_cycle": mpl.cycler(color=PALETTE), "figure.constrained_layout.use": True,
+    "axes.prop_cycle": f"cycler('color', {PALETTE!r})", "figure.constrained_layout.use": True,
 }
+
+
+def matplotlib():
+    """The matplotlib module, loaded only when something is drawn; says how to install it when it is missing."""
+    try:
+        import matplotlib as mpl
+    except ImportError as exc:
+        raise ImportError(f"open_fdd.notebook needs matplotlib to draw ({exc}). "
+                          'Install it with: pip install "open-fdd[notebook]"') from exc
+    return mpl
+
+
+def ipython_display():
+    """The IPython.display module; says how to install it when it is missing."""
+    try:
+        import IPython.display as shown
+    except ImportError as exc:
+        raise ImportError(f"open_fdd.notebook needs IPython to show this ({exc}). "
+                          'Install it with: pip install "open-fdd[notebook]"') from exc
+    return shown
 
 
 def apply_style():
     """Opt in: set the notebook style as the global matplotlib style (the plot() methods do not need it)."""
-    mpl.rcParams.update(STYLE)
+    matplotlib().rcParams.update(STYLE)
 
 
 def fmt_duration(hours) -> str:
@@ -94,4 +113,9 @@ TABLE_STYLES = [
 
 def base_style(df: "pd.DataFrame", **kw):
     """A compact Styler with the notebook table look (index hidden)."""
-    return df.style.hide(axis="index").set_table_styles(TABLE_STYLES, **kw)
+    try:
+        styler = df.style
+    except (AttributeError, ImportError) as exc:   # pandas styles through jinja2 and reports it missing as an AttributeError
+        raise ImportError(f"open_fdd.notebook needs jinja2 to style a table ({exc}). "
+                          'Install it with: pip install "open-fdd[notebook]"') from exc
+    return styler.hide(axis="index").set_table_styles(TABLE_STYLES, **kw)

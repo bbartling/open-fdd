@@ -10,7 +10,7 @@ from open_fdd.binding.model import Model, Point
 
 
 class BindingError(RuntimeError):
-    """The Turtle could not be read as a model (``open_fdd.nf.export.read_turtle`` re-raises it as ``NFError``)."""
+    """The Turtle could not be read as a model."""
 
 
 def read_turtle(source: str | Path) -> Model:

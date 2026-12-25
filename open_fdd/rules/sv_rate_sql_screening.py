@@ -190,9 +190,11 @@ def sv_rate_sql_screening(
         vals = s[ok].to_numpy(dtype=float)
         en = energized_full[ok.to_numpy()]
         thr = _threshold_for_role(role, p, sweep_limits)
-        fh, _cov, conf = fault_hours_sql_twin(
+        fh, covered, conf = fault_hours_sql_twin(
             ep, vals, en, threshold=thr, max_gap_s=max_gap_s, confirm_s=confirm_s, observed_end=observed_end
         )
+        if covered <= 0.0:
+            continue                    # no two samples within the gap: not assessed (the SQL fault_hours NULL)
         sub_idx = idx[ok]
         role_mask = pd.Series(conf, index=sub_idx)
         mask = mask | role_mask.reindex(idx).fillna(False)

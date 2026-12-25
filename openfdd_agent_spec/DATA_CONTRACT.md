@@ -58,7 +58,8 @@ Rules and charts need **roles** (for example `discharge_air_temperature`, `zone_
 `sql/fdd/generated/fdd-catalog.json` carries them. `open_fdd/binding/` binds a point to a role when:
 
 1. its NF `class` is in the role's class list (best match), else
-2. it carries every marker of the role, or every marker of one `alt_markers` set.
+2. it carries every marker of the role (`markers`), else
+3. it carries every marker of one `alt_markers` set.
 
 The parent equipment gates the role: every `equip_markers` entry must be present and every `equip_forbid` entry
 absent. `equip_marker_implies` in the catalog applies first: `vav` counts as `airTerminalUnit`. A discharge-air

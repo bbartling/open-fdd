@@ -408,7 +408,7 @@ def main_episode(pe, se):
 
 def episodes_table(equip, pe, se, main, limit=MAX_EPISODES, *, sql_aggregate_only: bool = False):
     """Episodes on one equipment, pandas next to SQL. More than ``limit``: the ``limit - 1`` longest and a count of the rest."""
-    from IPython.display import display
+    display = st_.ipython_display().display
 
     if sql_aggregate_only and not se:
         print(
@@ -618,7 +618,6 @@ def _metric_plots(res) -> None:
     ax.set_xticklabels(equips, rotation=35, ha="right")
     ax.set_title(f"{res.rule_id} · {pk} by equipment (overview)")
     ax.legend(loc="upper right")
-    fig.tight_layout()
     plt.show()
     plt.close(fig)
     top = max(equips, key=lambda e: (sql_vals[equips.index(e)] or 0.0, pan_vals[equips.index(e)] or 0.0))
@@ -631,7 +630,6 @@ def _metric_plots(res) -> None:
         colLabels=["equipment", f"pandas {pk}", f"SQL {pk}"],
         loc="center",
     )
-    fig2.tight_layout()
     plt.show()
     plt.close(fig2)
 

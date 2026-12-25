@@ -20,7 +20,8 @@ pd = pytest.importorskip("pandas")
 from open_fdd.nf import NFClient, NFError  # noqa: E402
 from open_fdd.nf import cli as nfcli  # noqa: E402
 from open_fdd.nf.client import parse_nf_ts, sample_value, to_iso_z  # noqa: E402
-from open_fdd.nf.export import csv_frames, parse_column, read_csv_export, read_turtle  # noqa: E402
+from open_fdd.binding.turtle import read_turtle  # noqa: E402
+from open_fdd.nf.export import csv_frames, parse_column, read_csv_export  # noqa: E402
 from open_fdd.nf.model import (bind_equipment, load_catalog)
 from open_fdd.nf.units import to_si  # noqa: E402
 

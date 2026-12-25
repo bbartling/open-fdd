@@ -56,11 +56,8 @@ def runs(ds):
     return rules, pairs
 
 
-# Ungated SQL vs pandas: skip rules whose require_run_proof=0 path still diverges.
-# FC4 / VAV-4 stay pinned after #2075 fragments (authored {{REQUIRE_RUN_PROOF}} count is 2 like FC1).
-# VAV-6 stays on the list after the run_proof fragment move (authored count dropped to 2, but ungated
-# hours still diverge). FC1 / FC14 / FC15 stay in the ungated comparison.
-LEGACY_REQUIRE_RUN_PROOF_IDS = frozenset({"FC4", "VAV-4", "VAV-6"})
+# Ungated SQL vs pandas: rules whose require_run_proof=0 path diverges. None: FC4, VAV-4 and VAV-6 left the list in 5.2.1.
+LEGACY_REQUIRE_RUN_PROOF_IDS: frozenset[str] = frozenset()
 
 
 def _authored_require_run_proof_count(rule: str) -> int:
@@ -72,7 +69,7 @@ def test_legacy_require_run_proof_ids_are_pinned():
     rules = [r for r in _gated_sql_ids() if not r.startswith("SV-")]
     by_count = frozenset(r for r in rules if _authored_require_run_proof_count(r) > 2)
     assert by_count == frozenset()
-    assert LEGACY_REQUIRE_RUN_PROOF_IDS == frozenset({"FC4", "VAV-4", "VAV-6"})
+    assert LEGACY_REQUIRE_RUN_PROOF_IDS == frozenset()
     for rid in ("FC1", "FC14", "FC15", "FC4", "VAV-4", "VAV-6"):
         assert rid in rules
         assert _authored_require_run_proof_count(rid) == 2

@@ -8,9 +8,10 @@
 
 Bundle layout (every text file LF, UTF-8):
 
-    rules-manifest.json        per rule: id, title, equipment kinds, inputs (roles-file role, unit, required),
-                               confirm_min, output columns, dialect notes, parity status; "files": sha256 + size of
-                               every other entry
+    README.md                  one page: how to run a rule, with a worked FC1 example (scripts/rules_bundle_readme.md)
+    rules-manifest.json        per rule: id, title, equipment kinds, inputs (roles-file role, unit, required), run_proof
+                               (gated or exempt), confirm_min, output columns, dialect notes, parity status; "files":
+                               sha256 + size of every other entry
     rules/postgres/<ID>.sql    rule SQL rendered at the shipped defaults (sql/fdd/generated/pack-postgres.json); PostgreSQL,
                                TimescaleDB and DuckDB run these files unchanged
     helpers/postgres.sql       fdd.* helper functions (sql/fdd/postgres/postgres_helpers.sql)
@@ -53,6 +54,7 @@ ROLES = ROOT / "roles" / "openfdd-roles.json"
 CORE_SQL = ROOT / "sql" / "fdd" / "schema" / "core.sql"
 PG_HELPERS = ROOT / "sql" / "fdd" / "postgres" / "postgres_helpers.sql"
 DUCK_HELPERS = ROOT / "sql" / "fdd" / "duckdb" / "duckdb_helpers.sql"
+README = ROOT / "scripts" / "rules_bundle_readme.md"
 VERSION_FILE = ROOT / "VERSION"
 DIST = ROOT / "dist"
 # What sql/fdd/render_rule.py reads, shipped at the same relative paths under templates/.
@@ -156,7 +158,8 @@ def role_inputs(contract: dict, roles_doc: dict) -> dict[str, dict]:
 
 DIALECTS = {
     "postgresql": "PostgreSQL 14+. Run helpers/postgres.sql once, SET TimeZone = 'UTC', then each rules/postgres/<ID>.sql "
-                  "over the input tables of schema/inputs.sql.",
+                  "over the input tables of schema/inputs.sql. Those tables are temporary: use one session. README.md has an "
+                  "example.",
     "timescaledb": "Same SQL as PostgreSQL; no time_bucket, hypertables or continuous aggregates. Timescale only stores "
                    "fdd.input_sample and fdd.rule_result (schema/core.sql); the host builds the input tables from them.",
     "duckdb": "Run helpers/duckdb.sql (macros; plpgsql does not parse) and SET TimeZone = 'UTC', then rules/postgres/<ID>.sql "
@@ -213,6 +216,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
             "title": cat["description"],
             "equipment_kinds": cat["equipment_kinds"],
             "inputs": rule_inputs,
+            "run_proof": cat["operating_status"],
             "confirm_min": confirm_min,
             "confirm_min_tunable": "confirm_seconds" in cat.get("parameters", {}),
             "output_columns": prule["output_columns"],
@@ -226,6 +230,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
             "parity": parity,
         })
 
+    files["README.md"] = _text(README)
     files["helpers/postgres.sql"] = _text(PG_HELPERS)
     files["helpers/duckdb.sql"] = _text(DUCK_HELPERS)
     core = _text(CORE_SQL)
@@ -254,6 +259,9 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
                              "doc": "Input role ids and units are the roles file's: unit is the QUDT local name (the wire token), "
                                     "unit_display the Haystack symbol (display only); legacy_key is the input_contract.json "
                                     "column the rule SQL reads; sql_scale is that column's scale (apply to_sql at ingest)."},
+        "run_proof": "gated: the rule counts only time while history.operating_status is above 0.05. An equipment with no "
+                     "operating_status value is not assessed (fault_hours NULL, covered_hours 0); that is unknown, not healthy. "
+                     "The input is required: false because the rule still runs. exempt: the rule does not read it as a gate.",
         "confirm_min": {"default": CONFIRM_MIN_DEFAULT,
                         "doc": "Minutes a condition must hold before it counts as a fault. Each rule's value is the "
                                "default baked into its rendered SQL (unchanged); rules_with_other_default lists those "

@@ -49,12 +49,17 @@ jobs:
           # family notebooks are an execution check only; the committed library is one notebook per computation
           python scripts/gen_parity_notebooks.py --out "$RUNNER_TEMP/family-notebooks" --jobs 3
           python scripts/gen_engineering_notebooks.py --catalog-only --out examples/notebooks
-          python -m pytest -q tests/test_engineering_notebooks.py
+          python -m pytest -q tests/test_engineering_notebooks.py tests/test_notebook_quality.py
 
       - name: Execute all 114 engineering notebooks
         run: |
           python scripts/gen_engineering_notebooks.py --all --out "$RUNNER_TEMP/engineering-notebooks" --jobs 3
           python -m nbconvert --to notebook --execute --output-dir "$RUNNER_TEMP/engineering-notebooks" examples/notebooks/rdf_to_fault_detection.ipynb
+
+      - name: Check the quality of the notebooks as just executed
+        env:
+          OPENFDD_NOTEBOOK_DIR: ${{ runner.temp }}/engineering-notebooks
+        run: python -m pytest -q tests/test_notebook_quality.py
 
       - uses: actions/upload-artifact@v7
         with:

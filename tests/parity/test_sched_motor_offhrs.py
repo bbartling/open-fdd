@@ -116,7 +116,7 @@ def _pandas(case):
     df = df.astype(float)
     df.attrs["equipment_id"] = case["equipment_id"]
     df.attrs["equipment_type"] = "ahu"
-    return run_rule("SCHED-MOTOR-OFFHRS", df, params={"zone_sat_fraction": case["sat"] * 100.0, "confirm_min": 30.0})
+    return run_rule("SCHED-MOTOR-OFFHRS", df, params={"zone_sat_fraction": case["sat"], "confirm_min": 30.0})
 
 
 def _fault_seconds(res, case):
@@ -285,3 +285,19 @@ def test_motor_proof_lists_follow_run_proof_json():
     sql = rule_sql + "\n" + base_frag
     order = re.findall(r"WHEN (\w+) IS NOT NULL THEN CASE WHEN", sql)
     assert order == own["status"] + own["command"]
+
+
+def test_a_saved_percent_is_refused_not_a_silent_pass():
+    """5.2.0 took 50 for 50 %, 5.2.1 takes 0.5: the old value would never be reached and would hide every fault."""
+    from open_fdd.rules import RULES_BY_ID
+    from open_fdd.rules.runner import _params_for_rule
+
+    for rule_id, key, old in (("SCHED-MOTOR-OFFHRS", "zone_sat_fraction", 50), ("CHW-2", "pump_hi", 87), ("CHW-4", "pump_hi", 87),
+                              ("FILTER-LOAD", "flow_frac", 50)):
+        with pytest.raises(ValueError, match="divide it by 100"):
+            _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: old}})
+        for bad in (str(old), -0.5, float("nan")):
+            with pytest.raises(ValueError, match="is a fraction from 0 to 1"):
+                _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: bad}})
+        _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: None}})      # None is "use the default"
+        assert _params_for_rule(RULES_BY_ID[rule_id], {rule_id: {key: old / 100}})[key] == pytest.approx(old / 100)

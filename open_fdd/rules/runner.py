@@ -473,8 +473,18 @@ def _params_for_rule(rule: cb.CookbookRule, params_by_rule: dict[str, dict]) -> 
     legacy = overrides.get("require_operational_gate")
     if "require_run_proof" not in overrides and legacy is not None:
         overrides["require_run_proof"] = legacy
+    # VAV-1 spells its band zone_lo / zone_hi; the tuning catalog and the SQL say zone_t_lo / zone_t_hi, which wins
+    for catalog_key, twin_key in (("zone_t_lo", "zone_lo"), ("zone_t_hi", "zone_hi")):
+        if twin_key in p and catalog_key in overrides:
+            overrides[twin_key] = overrides.pop(catalog_key)
     if rule.id in run_proof_gated_ids():
         p.setdefault("require_run_proof", 1.0)
+    # 5.2.1: these settings were percents (50) and are fractions (0.5). An old saved value would hide the fault, so refuse it.
+    for param in rule.params:
+        value = overrides.get(param.key)  # None means the default
+        if param.unit == "fraction (0-1)" and value is not None and not 0.0 <= float(value) <= 1.0:  # NaN fails too
+            raise ValueError(f"{rule.id}: {param.key} is a fraction from 0 to 1, got {float(value):g}. "
+                             f"A value saved before 5.2.1 was a percent: divide it by 100.")
     p.update(overrides)
     for source in params_by_rule.values():
         if isinstance(source, dict) and "occupancy_schedule" in source:
@@ -816,6 +826,15 @@ def run_cookbook_rule(
                 )
             proof_ok = proof_on(proof)
             gate_meta = {**gate_meta, "run_proof_source": proof_src}
+            held = _eligible_hold_seconds(d.index)
+            if rule.id == "ECON-2" and not (proof_ok if held is None else proof_ok & (held > 0.0)).any():
+                # no other gate on this rule: never proven on is no result, as in the SQL, not an assessed zero
+                return equipment_off(
+                    rule.id, equipment_id, site_id=sid, building_id=bid, equipment_type=eq_type,
+                    metrics={**gate_meta, **weather_source_metrics(d)},
+                    notes=f"SKIPPED_EQUIPMENT_OFF — run proof via {proof_src}: no proven-on samples.",
+                    params_fingerprint=fp,
+                )
         mode_known = None
         if gate_meta.get("gate_applied") and gate_meta.get("gate_kind") == "control_loop":
             # #1922: a mode sample past the hold bound is unknown: out of the fault_pct denominator too (SQL held_seconds 0)
@@ -931,8 +950,8 @@ def run_cookbook_rule(
         else:
             pct_mask_val = None
         if pct_mask_val is not None and rule.id in cb.FAN_STATE_RULES:
-            # #2124: fan-state SQL ``proof_active`` always intersects fan_on, even when require_run_proof=0.
-            pct_mask_val = pct_mask_val & cb.fan_on_mask(d)
+            # #2124: the SQL ``proof_active`` reads the fan too, also when require_run_proof=0
+            pct_mask_val = pct_mask_val & cb.fan_active_mask(rule.id, d)
         elif pct_mask_val is not None and rule.id == "TRIM-1":
             # TRIM-1 SQL proof_active: proven-off fan_on=0 never counts; unknown fan keeps run-proof fallback in base.
             pct_mask_val = pct_mask_val & (cb.fan_on_tri_state(d) != 0)
@@ -952,9 +971,10 @@ def run_cookbook_rule(
             pct_mask=pct_mask_val,
         )
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
-                    else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"} else None)
+                    else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"}
+                    else "fcu_mode_assessment" if rule.id == "FCU-MODE-CYCLE" else None)
         if why_attr and sidecar.get(why_attr, "assessed") != "assessed":
-            # #1641 / #1780: missing inputs (no coil valve, no temperature pair, ...): never an assessed zero
+            # #1641 / #1780: missing inputs (no coil valve, no temperature pair, ...) or no valve ever open: never an assessed zero
             why = sidecar[why_attr]
             result.status = f"NOT_ASSESSED_{why.upper()}"
             result.fault_hours = None
@@ -1151,10 +1171,9 @@ def run_batch(
             comfort_lo = float(block["comfort_low"])
         if "comfort_high" in block:
             comfort_hi = float(block["comfort_high"])
-        if "zone_lo" in block:
-            comfort_lo = float(block["zone_lo"])
-        if "zone_hi" in block:
-            comfort_hi = float(block["zone_hi"])
+        for lo_key, hi_key in (("zone_lo", "zone_hi"), ("zone_t_lo", "zone_t_hi")):
+            comfort_lo = float(block.get(lo_key, comfort_lo))
+            comfort_hi = float(block.get(hi_key, comfort_hi))
         if "sat_band" in block:
             sat_band = float(block["sat_band"])
     aggregate_load_satisfaction(

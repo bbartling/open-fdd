@@ -38,6 +38,22 @@ The holdoff is row based, like pandas: a missing-row gap does not restart it (a 
 confirmation). Directed cases live in `tests/parity/test_startup_holdoff.py`. The FC rules keep their fan-restart (mode)
 holdoff as well. **TRIM-3 / TRIM-4** also match on roles and the `<=` comparison (#1588).
 
+FC1, FC2, FC10, FC11, FC12, FC13-SAT-HIGH, FC14 and FC15 have only the fan-restart (mode) holdoff, in pandas too since 5.2.1. It does not
+count the first sample of a window as a start. FC6 has it as well, but its SQL does count the window start. Windows that open inside a
+fault are compared in `tests/parity/test_window_start.py`.
+
+## Cooling proof on an air handler (MECH-OAT-1, ECON-7)
+
+The SQL takes the first proof bound to the equipment that ever runs: compressor status, chiller status, chiller current, chiller power. pandas
+picks by equipment type, so it ignores a chiller reading bound to an air handler. The two differ only for an air handler that has such a
+chiller point and no compressor that runs in the window. The synthetic data gives every unit every role, so a short window can show it.
+
+## Equipment that is off for almost the whole window
+
+For a rule with an operational gate, pandas reports `SKIPPED_EQUIPMENT_OFF` when the gate is on for less than 5 % of the samples
+(`minimum_active_coverage_pct`), or no result when no sample is occupied. Some SQL rules have no such floor (HP-1, the plant rules CHW, CW and TRIM, the
+zone rules, FC4, VAV-4, PID-HUNT-1): they report 0 hours, or the hours of the few samples.
+
 ## Imported FC1 healthy baseline was not healthy under current rules
 
 The old fixture held duct static at 1.2 against a 1.5 setpoint during ordinary fan-on hours. Current pandas/SQL use fan status for full-fan proof and therefore detect roughly 40 hours rather than the old one-hour expectation. The new fixture explicitly sets static equal to its setpoint outside the intended injection while preserving the one-hour injection and golden interval. This is a new fixture correction, not a changed expected value. The original ZIP remains byte-for-byte intact. `reports/initial_import_comparison.json` retains the original failure evidence.

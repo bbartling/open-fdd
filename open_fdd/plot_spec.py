@@ -7,8 +7,8 @@ display only (``open_fdd/data/units.json``). A producer in another language must
 same bytes for the same model (``to_json``); the golden tests pin them.
 
 Selection follows the catalog binding: a point fills a catalog role when its
-class is listed for the role (score 2) or it carries every marker of the role or one ``alt_markers`` set
-(score 1); weather points fill only ``web_*`` roles. The parent equipment gates ``equip_markers`` and
+class is listed for the role (score 3), it carries every marker of the role (score 2) or every marker of one
+``alt_markers`` set (score 1); the best score wins, then the name. Weather points fill only ``web_*`` roles. The parent equipment gates ``equip_markers`` and
 ``equip_forbid`` (``vav`` counts as ``airTerminalUnit``). No point names, name regexes or role-to-key maps
 are used. Rule ids may be matched by family (``SV-*`` sweeps, ``ECON-*``) because rule ids are part of the
 contract, not site data.
@@ -129,7 +129,7 @@ def _equip_kinds(equip_rec: Mapping[str, Any], catalog: Mapping[str, Any]) -> li
 
 
 def _role_score(p: Mapping[str, Any], role: str, definition: Mapping[str, Any], parent: set[str] | None = None) -> int:
-    """How well point ``p`` fills ``role``: 2 NF class, 1 marker set, 0 not at all."""
+    """How well point ``p`` fills ``role``: 3 NF class, 2 the role's own markers, 1 an ``alt_markers`` set, 0 not at all."""
     return score_point(tags=p.get("tags") or [], cls=str(p.get("cls") or ""), weather=_has(p, "weather"),
                        role=role, definition=definition, parent=parent)
 

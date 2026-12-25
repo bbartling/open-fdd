@@ -13,12 +13,12 @@ from open_fdd.parity.metric_twins import reference_metric_rule
 METRIC_RULE_IDS = frozenset(_PARITY_METRIC_IDS)
 
 
-def _params(rule_id: str, poll_seconds: float) -> dict[str, float]:
+def _params(rule_id: str, poll_seconds: float, tuning: dict | None = None) -> dict[str, float]:
     from open_fdd.notebook.render import _placeholder_values, tunable
 
     if rule_id not in METRIC_RULE_IDS or not tunable(rule_id):
         return {}
-    raw = _placeholder_values(rule_id, None, poll_seconds)
+    raw = _placeholder_values(rule_id, tuning, poll_seconds)
     params: dict[str, float] = {}
     for k, v in raw.items():
         params[k.lower()] = float(v)
@@ -33,6 +33,7 @@ def _reference_metric(
     utility_interval: list[dict] | None,
     utility_monthly: list[dict] | None,
     history: list[dict] | None = None,
+    tuning: dict | None = None,
 ) -> dict[str, dict[str, Any]]:
     # Pass None through: omitted is NOT_ASSESSED; empty list is NOT_ASSESSED_EMPTY. Do not coerce to [].
     per = reference_metric_rule(
@@ -41,7 +42,7 @@ def _reference_metric(
         history=history,
         utility_interval=utility_interval,
         utility_monthly=utility_monthly,
-        params=_params(rule_id, poll_seconds),
+        params=_params(rule_id, poll_seconds, tuning),
     )
     keys = METRIC_KEYS[rule_id]
     out: dict[str, dict[str, Any]] = {}

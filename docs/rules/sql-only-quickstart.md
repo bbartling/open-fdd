@@ -13,7 +13,7 @@ You need the distributed rules bundle (or wheel pack JSON), the published input 
 
 | Artifact | Where | Role |
 |---|---|---|
-| Rules bundle zip | Release `open-fdd-rules-<version>.zip` | Pre-rendered rule SQL, `helpers/duckdb.sql`, `schema/inputs.sql`, `rules-manifest.json` |
+| Rules bundle zip | Release `open-fdd-rules-<version>.zip` | `README.md` with a worked example, pre-rendered rule SQL, `helpers/duckdb.sql`, `schema/inputs.sql`, `rules-manifest.json` |
 | Wheel pack | `open_fdd/data/pack-postgres.json` | Same SQL bytes as the bundle |
 | Analytics SQL | `open_fdd/data/<query>.sql` | Twenty-two RCx templates (rendered by `open_fdd.analytics.sql_*`) |
 | Input contract | [`sql/fdd/input_contract.json`](https://github.com/bbartling/open-fdd/blob/master/sql/fdd/input_contract.json) | Scratch tables (`history`, `weather`, `utility_*`, …) and SI units |
@@ -73,7 +73,7 @@ FROM generate_series(0, 24) AS t(i);
 \i rules/postgres/FC1.sql
 ```
 
-The answer is the same **2.0** of **2.0** hours. To run on your own data, replace the `INSERT` with one that selects SI values from your historian. CI runs this and all **92** rule files on an empty PostgreSQL database.
+The answer is the same **2.0** of **2.0** hours. To run on your own data, replace the `INSERT` with one that selects SI values from your historian. Dampers, valves and fan speed are percent, 0 to 100. Without any `operating_status` value a gated rule does not assess the equipment: `fault_hours` is NULL, which is unknown, not healthy. CI runs this and all **92** rule files on an empty PostgreSQL database.
 
 The full synthetic inventory job loads parity `history`, `weather`, `sensor_history`, and `utility_*` rows the same way (helpers + `schema/inputs.sql` only) and executes all **92** rule SQL files from the manifest, with checks that no `fdd.*` optional core or projection tables appear before or after.
 

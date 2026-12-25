@@ -3,6 +3,87 @@
 Two version lines: the SQL rules (`VERSION`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.2.1 - 2026-12-24 (rules) / open-fdd 4.7.1 (PyPI)
+
+A fix release. The 92 rule files are unchanged and give the same fault hours as 5.2.0. The Python package had errors that could
+change a result, so read the upgrade steps if you use it.
+
+### Upgrade
+
+1. **SQL consumers:** nothing to change. Every rule file and `rule_hash` is the same as 5.2.0. The rules zip has a new `README.md`, and
+   `rules-manifest.json` has a new `run_proof` field.
+2. **Python, points bound with `open_fdd.binding` or `open_fdd.nf`:** fault hours can change. Damper, valve and fan-speed points now take
+   their scale from the declared unit. A point with no unit, or a unit that is not a percent or a fraction, is skipped with a
+   reason: give it `%` or `ratio`.
+3. **Python, rules run with your own settings:** fault hours can change for the rules listed below, to match the SQL. With default settings
+   they stay the same on every parity dataset. These edge cases now follow the SQL: a negative outdoor-air estimate in FC6, a missing
+   damper reading in VAV-5, ECON-2 and VAV-6 when the fan and the run proof disagree, FC1, FC2 and FC10 to FC15 when the data starts
+   with the fan running (up to 10 minutes more), VAV-4 on unevenly spaced samples, and 13 rules on data with a
+   step shorter than 5 minutes.
+4. **Python, saved settings:** `pump_hi` (CHW-2, CHW-4), `flow_frac` (FILTER-LOAD) and `zone_sat_fraction` (SCHED-MOTOR-OFFHRS) are fractions
+   from 0 to 1, and `reset_slope` (RESET-1) is a percent, as in the tuning catalog and the SQL. A saved fraction above 1, such as 50,
+   now raises an error: divide it by 100. A negative or NaN value is refused too. `run_batch` stops at the first refused value, so
+   correct saved settings before you upgrade a scheduled job.
+
+### Percent scale
+
+- **A valve at 1 % was read as fully open.** When the largest value in the window was 1.5 or less, the Python binding multiplied
+  everything by 100 and ignored the unit, so the answer could also change with the window. Now `%` stays as it is, `ratio` and
+  Bool are multiplied by 100, and anything else is skipped. The CSV reader made the same guess for a column without a unit.
+- A Bool point is 0 or 100 %, also when its history stores 0 and 100.
+
+### Which point fills a role
+
+- A point that carries a role's own markers now wins over a point that only matches the role's alternative markers. Both counted
+  the same before, so the name decided: another heating valve could take the place of the reheat valve and hide a fault.
+- When the best point has a unit the role cannot use, the next matching point fills the role. The rule was skipped before.
+
+### The pandas twins follow the settings
+
+- **Settings the SQL obeyed and pandas did not:** ECON-1, ECON-3, ECON-4, ECON-5, ECON-7, VAV-1, VAV-5, VAV-7, FC1, FC6, PID-HUNT-1, RESET-1, XS-CLIP,
+  XS-COPY, SV-FLATLINE (`actuator_move`) and SV-RATE (`sensor_span`, `steady_fault_per_hour`). FAULT-ELAPSED-HOURS and ZONE-COMFORT-PCT
+  ignored them only in the notebook `compare()`.
+- **FCU-MODE-CYCLE** is not assessed when no valve ever opens past `mode_valve_min`, as in the SQL. pandas reported a clean pass.
+- **`require_run_proof` = 0:** pandas divided the fault hours by a smaller number of hours than the SQL, so `fault_pct` was too high. ECON-2
+  and VAV-6 also kept a fan test that the SQL does not have.
+- **FC1, FC2 and FC10 to FC15** counted the first sample of a window as a fan start and left out up to 10 minutes. The SQL does not.
+- **On data with a step shorter than 5 minutes**, AHU-SIMUL, CHW-2, CHW-4, DMP-1, FC4, PID-HUNT-1, RESET-1, TRIM-1, VAV-3, VAV-4, VAV-5, VAV-7 and
+  VLV-1 left out the first minutes after every start. The SQL does not.
+- **VAV-4** counted samples for its 1.5 hours. It now adds up the time, as the SQL does.
+- **ECON-2** gives no result when the equipment was never proven on. pandas reported a clean pass.
+- **SV-RATE** in pandas does not judge a sensor whose samples are all more than one hour apart, as in the SQL.
+- A test now moves every numeric setting to its minimum and maximum and compares pandas with SQL.
+
+### Rules zip
+
+- **`README.md`** with a worked FC1 example and its answer. It also says that everything must run in one session, and that a missing
+  `operating_status` means not assessed, never healthy.
+- **`schema/inputs.sql` said fraction commands are 0-1.** Dampers, valves and fan speed are 0 to 100: loading 0.95 for 95 % gave FC1 a false healthy
+  answer. The file now lists the percent columns.
+
+### Notebooks
+
+- **The pandas code shown now gives the answer of the shipped function**, also when an input is missing. In 13 notebooks it lost an early
+  `return` and crashed or ran on, in others it stopped before the result or showed another equation (COIL-PERF, SCHED-247). A test runs
+  the shown code of every rule.
+- **The SQL shown is now the rule.** Many notebooks showed a shared step, such as the streak counter, in place of the fault test, and a few showed
+  SQL that is in no shipped file. The fault notebooks now show the step that decides the fault, cut from the shipped file, in at most 20 lines
+  with the default settings named; a long occupancy test is written as `is_unoccupied()`. Analytics notebooks show the query without its
+  shared steps. `mech_cooling_oat_bins` and `motor_weekly_runtime` stop before the final sum, which `nb.analytics(name).sql` has.
+- **Easier to read.** Shown SQL and pandas stay within 120 columns (some lines had 315), the setup code of the 22 analytics notebooks is
+  two lines, and each ends with how to read the result, most fault notebooks also with one setting to try. The analytics tables list 20 rows and count the
+  rest; nine notebooks were 1.4 to 24 MB, too large for GitHub to show, and are now under 1 MB.
+- `tests/test_notebook_quality.py` checks the layout, the sizes and the recorded results on every pull request, and again on the notebooks each master build executes.
+- Each notebook says how DataFusion runs the query. 80 of the 92 rules run the same text; 12 have up to 5 lines respelled, never in the fault test.
+- economizer_metrics shows SQL that PostgreSQL also accepts.
+- `open_fdd.notebook` imports without matplotlib. Only `plot()` needs it, so `open-fdd[oracle,duckdb]` can run and compare rules.
+  A table or a plot that needs jinja2 or IPython says how to install it.
+- `nb.analytics(name).sql` has its fragments inlined, as the notebooks say.
+
+### Removed
+
+- `open_fdd.nf.read_turtle`, which read an export that no longer exists. `open_fdd.binding.turtle.read_turtle` stays.
+
 ## 5.2.0 - 2026-12-23 (rules) / open-fdd 4.7.0 (PyPI)
 
 Core is vendor neutral: portable SQL rules you can run in your own database, with an optional RDF path to bind a building model.

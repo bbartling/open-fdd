@@ -6,6 +6,7 @@ import importlib
 import inspect
 import textwrap
 
+from open_fdd.notebook.layout import wrap_python
 from open_fdd.notebook.source_blocks import (
     AUTHORED_INLINE_MAX,
     AUTHORED_INLINE_MIN,
@@ -16,34 +17,54 @@ from open_fdd.notebook.source_blocks import (
 # Rules where statement-chunk excerpt is not valid Python (hand-authored core).
 _FAULT_HAND: dict[str, str] = {
     "COIL-PERF": (
-        "clg_v = pd.to_numeric(mapped.get('cooling_valve_position'), errors='coerce')\n"
-        "oat = pd.to_numeric(mapped.get('outdoor_air_temperature'), errors='coerce')\n"
-        "sat = pd.to_numeric(mapped.get('discharge_air_temperature'), errors='coerce')\n"
-        "fan = _fan_on(mapped)\n"
-        "clg = clg_v.gt(thresholds['clg_vlv_pct']).fillna(False)\n"
-        "hot = oat.gt(thresholds['oat_hot']).fillna(False)\n"
-        "cold = sat.lt(thresholds['sat_cold']).fillna(False)\n"
-        "fan = fan.fillna(False)\n"
-        "raw = (fan & clg & hot & cold).astype(int)\n"
-        "shown_fault = confirmed_fault_output(raw, mapped)\n"
+        "blank = pd.Series(np.nan, index=d.index)\n"
+        "col = lambda role: pd.to_numeric(d.get(role, blank), errors='coerce')\n"
+        "is_open, is_shut, min_dt = _f(p, 'valve_open', 0.8), _f(p, 'valve_shut', 0.05), _f(p, 'min_dt', 3.0)\n"
+        "valves = ('heating_valve_position_command', 'terminal_unit_heating_valve_position_command', 'cooling_valve_position_command')\n"
+        "heat, reheat, cool = (col(role) / 100.0 for role in valves)\n"
+        "supply = col('discharge_air_temperature')\n"
+        "box_rise = col('terminal_unit_discharge_air_temperature') - col('terminal_unit_inlet_air_temperature')\n"
+        "air_rise = (supply - col('mixed_air_temperature')).fillna(box_rise).fillna(supply - col('zone_air_temperature'))\n"
+        "rise = (col('heating_coil_outlet_air_temperature') - col('heating_coil_inlet_air_temperature')).fillna(air_rise)\n"
+        "drop = (col('cooling_coil_inlet_air_temperature') - col('cooling_coil_outlet_air_temperature')).fillna(-air_rise)\n"
+        "heating = (heat.fillna(reheat) >= is_open) & ~(cool > is_shut)\n"
+        "cooling = (cool >= is_open) & ~(heat > is_shut) & ~(reheat > is_shut)\n"
+        "no_air = col('discharge_air_volume_flow_rate') <= _f(p, 'flow_on_min', FLOW_ON_MIN_DEFAULT)\n"
+        "shown_fault = fan_on_mask(d) & ~no_air & ((heating & (rise < min_dt)) | (cooling & (drop < min_dt)))\n"
+    ),
+    "VAV-7": (
+        "nan = pd.Series(np.nan, index=d.index)\n"
+        "roles = ('discharge_air_volume_flow_rate', 'discharge_air_volume_flow_rate_minimum')\n"
+        "flow, minimum = (pd.to_numeric(d.get(role, nan), errors='coerce') for role in roles)\n"
+        "below_minimum = flow < minimum\n"
+        "# flow that hardly moves for an hour: the box is not controlling\n"
+        "window = max(6, int(np.ceil(_f(p, 'fixed_flow_hours', 1.0) * 3600.0 / max(float(poll), 1.0))))\n"
+        "roll = flow.rolling(window, min_periods=max(3, window // 2))\n"
+        "max_std = _param_si_flow_to_series(d, _f(p, 'fixed_flow_max_std', 7.079211))\n"
+        "min_mean = _param_si_flow_to_series(d, _f(p, 'fixed_flow_min_mean', 94.389489))\n"
+        "high_minimum = _param_si_flow_to_series(d, _f(p, 'high_min_flow_sp', 117.986861))\n"
+        "steady = _vav_air_on(d, _f(p, 'flow_on_min', FLOW_ON_MIN_DEFAULT)) & (roll.std() < max_std)\n"
+        "fixed_high = steady & flow.notna() & (roll.mean() > min_mean)\n"
+        "minimum_too_high = steady & (minimum > high_minimum)\n"
+        "shown_fault = below_minimum | fixed_high | minimum_too_high\n"
     ),
     "SCHED-247": (
-        "occ = mapped.get('occupancy_status')\n"
-        "poll_seconds = float(p.get('poll_seconds', 300.0))\n"
-        "if occ is None:\n"
-        "    shown_fault = empty_assessment()\n"
-        "else:\n"
-        "    labels = occ.astype(str).str.lower()\n"
-        "    unocc = labels.isin({'unoccupied', 'off', 'night', 'setback'}) | (pd.to_numeric(occ, errors='coerce') <= 0.05)\n"
-        "    motor = _any_motor_on(mapped)\n"
-        "    motor = motor.reindex(mapped.index).fillna(False)\n"
-        "    raw = (unocc & motor).astype(int)\n"
-        "    shown_fault = confirmed_fault_output(raw, mapped)\n"
+        "from open_fdd.rules.base import _eligible_hold_seconds\n"
+        "on, _source = _sched247_ranked_proof(d)  # the first status, else the first command; NaN is unknown\n"
+        "running = on == 1.0\n"
+        "held_s = _eligible_hold_seconds(d.index)\n"
+        "on_s = held_s[running].sum()\n"
+        "known_s = held_s[on.notna()].sum()\n"
+        "window_s = (d.index.max() - d.index.min()).total_seconds()\n"
+        "enough_proof = known_s >= SCHED247_MIN_COMPLETENESS * max(window_s, SCHED247_MIN_WINDOW_SECONDS)\n"
+        "always_on = enough_proof and 100.0 * on_s / known_s >= _f(p, 'always_on_pct', 95.0)\n"
+        "shown_fault = running if always_on else _false(d.index)\n"
     ),
     "SV-SPIKE": (
         "limits = _sweep_limits(p)\n"
         "max_silence_seconds = float(p.get('max_silence_hours', 0.5)) * 3600.0\n"
         "energized = _sweep_energized(mapped, p)\n"
+        "energized = energized & (energized.mean() >= 0.05)  # under 5 % proven run time judges nothing\n"
         "per_role = {}\n"
         "for role in SPIKE_SENSOR_ROLES:\n"
         "    if role not in mapped.columns:\n"
@@ -56,7 +77,7 @@ _FAULT_HAND: dict[str, str] = {
         "    jumps = valid.diff().abs()\n"
         "    gaps = valid.index.to_series().diff().dt.total_seconds()\n"
         "    jumped = jumps.where(gaps <= max_silence_seconds, np.nan).gt(limit).fillna(False)\n"
-        "    per_role[role] = jumped.reindex(mapped.index).fillna(False)\n"
+        "    per_role[role] = (jumped & energized.reindex(valid.index).fillna(False)).reindex(mapped.index).fillna(False)\n"
         "shown_fault = _publish_elapsed_sweep(mapped, per_role, poll=poll_seconds, p=p, rule_tag='SV-SPIKE')\n"
     ),
     "SV-RATE": (
@@ -82,14 +103,14 @@ _FAULT_HAND: dict[str, str] = {
     ),
     "FC1": (
         "err = float(p.get('eps_dsp', p.get('duct_static_err', 29.8608)))\n"
-        "speed_err = _gl36_value(p, 'eps_vfd_spd', None, 0.13)\n"
-        "fan_hi = _gl36_value(p, 'fan_hi', None, 1.0 - speed_err)\n"
+        "fan_hi = 1.0 - _f(p, 'eps_vfd_spd', 0.13)\n"
         "dsp = d['discharge_air_static_pressure']\n"
         "dsp_sp = d['discharge_air_static_pressure_setpoint']\n"
-        "speed = norm_cmd(d['supply_fan_speed_command'])\n"
+        "readings = dsp.notna() & dsp_sp.notna()\n"
+        "speed = norm_cmd(d.get('supply_fan_speed_command'))\n"
         "fan = _fan(d) > FAN_ON_MIN\n"
         "sp_low = dsp < dsp_sp - err\n"
-        "raw = dsp.notna() & dsp_sp.notna() & sp_low & fan & (speed >= fan_hi)\n"
+        "raw = readings & sp_low & fan & (speed >= fan_hi)\n"
         "shown_fault = raw.fillna(False) & _fc1_mode_stable(d, p, poll)\n"
     ),
     "AHU-DUCTHI": (
@@ -217,7 +238,7 @@ _FAULT_HAND: dict[str, str] = {
         "pre = d['preheat_heating_coil_outlet_air_temperature']\n"
         "sat_sp = d['discharge_air_temperature_setpoint']\n"
         "oat = d['outdoor_air_intake_temperature']\n"
-        "htg = norm_cmd(d['heating_valve_position_command']).fillna(0) > 0.01\n"
+        "htg = norm_cmd(d['heating_valve_position_command']).fillna(0) > _f(p, 'htg_open_min', 0.01)\n"
         "warm_path = (oat > sat_sp) & (pre - oat > over)\n"
         "cold_path = (oat < sat_sp) & (pre - sat_sp > over)\n"
         "inputs_ok = pre.notna() & sat_sp.notna() & oat.notna()\n"
@@ -273,11 +294,11 @@ _FAULT_HAND: dict[str, str] = {
         "shown_fault = fan_on & inputs_ok & valves_closed & (rise > pass_delta)\n"
     ),
     "FCU-SENSOR-NULL": (
-        "zone = pd.to_numeric(d['zone_air_temperature'], errors='coerce')\n"
+        "zone = pd.to_numeric(d.get('zone_air_temperature', pd.Series(np.nan, index=d.index)), errors='coerce')\n"
         "sp = pd.to_numeric(d['zone_air_temperature_setpoint'], errors='coerce')\n"
         "null_pct_thr = _f(p, 'null_fraction', 90.0)\n"
         "severe_pct = float(null_pct_thr)\n"
-        "eligible = sp.notna()\n"
+        "eligible = sp.notna() & ('zone_air_temperature' in d.columns)  # an unbound sensor is not a dead one\n"
         "null_fraction = 100.0 * float(zone[eligible].isna().mean()) if eligible.any() else 0.0\n"
         "null_reading = zone.isna()\n"
         "severe = null_fraction >= severe_pct\n"
@@ -285,8 +306,10 @@ _FAULT_HAND: dict[str, str] = {
         "shown_fault = fault_raw.fillna(False)\n"
     ),
     "PID-HUNT-1": (
+        "from open_fdd.rules.pid_hunting import PidHuntingParams, hunting_fault_mask, iter_control_output_series\n"
         "mask = _false(d.index)\n"
         "params = PidHuntingParams(\n"
+        "    window=pd.Timedelta(hours=_f(p, 'window_hours', 1.0)),\n"
         "    change_deadband_pct=_f(p, 'change_deadband_pct', 1.0),\n"
         "    minimum_span_pct=_f(p, 'minimum_span_pct', 20.0),\n"
         "    total_variation_fault_pct=_f(p, 'total_variation_fault_pct', 500.0),\n"
@@ -295,17 +318,16 @@ _FAULT_HAND: dict[str, str] = {
         "    minimum_coverage_pct=_f(p, 'minimum_coverage_pct', 80.0),\n"
         ")\n"
         "for _label, series in iter_control_output_series(d):\n"
-        "    out = to_percent_output(series)\n"
-        "    role_mask, _m = hunting_fault_mask(out, params=params, poll_seconds=poll)\n"
+        "    role_mask, _m = hunting_fault_mask(series, params=params, poll_seconds=poll)\n"
         "    mask = mask | role_mask.fillna(False)\n"
         "shown_fault = mask\n"
     ),
     "SHORT-CYCLE": (
+        "from open_fdd.rules.short_cycle import _proof, short_cycle_interval_events\n"
         "max_starts = float(p.get('max_starts_per_hour', 6.0))\n"
         "min_on = float(p.get('min_on_seconds', 600.0))\n"
         "min_short = float(p.get('min_short_cycles', 3.0))\n"
-        "poll_seconds = float(poll)\n"
-        "proof, proof_src = _proof(d)\n"
+        "proof, _source = _proof(d)\n"
         "shown_fault = pd.Series(False, index=d.index)\n"
         "if proof is not None:\n"
         "    idx = proof.dropna().index\n"
@@ -316,18 +338,23 @@ _FAULT_HAND: dict[str, str] = {
         "    shown_fault = trip.reindex(d.index).fillna(False)\n"
     ),
     "SV-FLATLINE": (
-        "tol = _f(p, 'flatline_tol', 0.055556)\n"
-        "hours = _f(p, 'flatline_hours', 1.0)\n"
         "gate = _sweep_energized(d, p)\n"
-        "limits = _sweep_limits(p)\n"
+        "units_map, limits = _units_map(p), _sweep_limits(p)\n"
         "per_role = {}\n"
         "for role in FLATLINE_SENSOR_ROLES:\n"
-        "    if role not in d.columns:\n"
+        "    if role not in d.columns or not sweep_assessable_role(role, None, units_map, rule_id='SV-FLATLINE', limits=limits):\n"
         "        continue\n"
         "    s = pd.to_numeric(d[role], errors='coerce')\n"
-        "    flat_tol = _sweep_profile(p, role, limits, 'SV-FLATLINE', flatline_tol=tol)['flat_tol']\n"
-        "    role_mask = _window_flatline_mask(s, hours=hours, tolerance=flat_tol, max_silence_hours=_f(p, 'max_silence_hours', 0.5), poll=poll, gate=gate)\n"
-        "    per_role[role] = role_mask\n"
+        "    if not s.notna().any():\n"
+        "        continue\n"
+        "    control = FLATLINE_CONTROL_MAP.get(role, {'setpoint': None, 'actuators': []})  # steady on purpose is not stuck\n"
+        "    per_role[role] = _window_flatline_mask(\n"
+        "        s, hours=_f(p, 'flatline_hours', 1.0), poll=poll, gate=gate.reindex(s.index).fillna(False),\n"
+        "        tolerance=_sweep_profile(p, role, limits, 'SV-FLATLINE', flatline_tol=_f(p, 'flatline_tol', 0.055556))['flat_tol'],\n"
+        "        max_silence_hours=_f(p, 'max_silence_hours', 0.5),\n"
+        "        setpoint=d.get(control['setpoint']), actuators=[d[a] for a in control['actuators'] if a in d.columns],\n"
+        "        track_tol=_f(p, 'track_tol', 0.5), actuator_move=_f(p, 'actuator_move', 2.0),\n"
+        "    )\n"
         "shown_fault = _publish_elapsed_sweep(d, per_role, poll=poll, p=p, rule_tag='SV-FLATLINE')\n"
     ),
     "TRIM-1": (
@@ -367,9 +394,9 @@ _FAULT_HAND: dict[str, str] = {
         "shown_fault = fault_raw.fillna(False)\n"
     ),
     "VAV-5": (
-        "closed_frac = 0.10\n"
-        "dmp = norm_cmd(d['damper_position']).fillna(0)\n"
-        "flow_thr = _param_si_flow_to_series(d, 23.597372)\n"
+        "closed_frac = _f(p, 'damper_closed_max', 0.10)\n"
+        "dmp = norm_cmd(d['damper_position'])\n"
+        "flow_thr = _f(p, 'flow_bias', 23.59735)\n"
         "flow = d['discharge_air_volume_flow_rate']\n"
         "has_flow = flow.notna()\n"
         "high_flow = flow > flow_thr\n"
@@ -377,6 +404,107 @@ _FAULT_HAND: dict[str, str] = {
         "leak_flow = high_flow & dmp_closed\n"
         "fault_raw = has_flow & leak_flow\n"
         "shown_fault = fault_raw.fillna(False)\n"
+    ),
+    "ECON-7": (
+        'db, dp, _src = resolve_web_drybulb_dewpoint(d)\n'
+        "damper = d.get('outdoor_air_intake_damper_position_command')\n"
+        "valve = d.get('cooling_valve_position_command')\n"
+        'mech_on, proof = mechanical_proof_mask(d, p)\n'
+        'demand = mech_on if proof else _false(d.index)\n'
+        'if valve is not None:\n'
+        "    demand = demand | (norm_cmd(valve).fillna(0) > _f(p, 'clg_open_min', 0.05))\n"
+        'if db is None or dp is None or damper is None:\n'
+        '    shown_fault = _false(d.index)\n'
+        'else:\n'
+        "    db_min, db_max = _f(p, 'econ7_db_min', 1.666667), _f(p, 'econ7_db_max', 22.222222)\n"
+        "    econ_ok = free_cool_opportunity_mask(db, dp, db_min=db_min, db_max=db_max, dp_max=_f(p, 'econ7_dp_max', 15.555556))\n"
+        "    not_economizing = norm_cmd(damper).fillna(0) < _f(p, 'econ7_damper_min', 0.5)\n"
+        '    shown_fault = (econ_ok & demand & not_economizing).fillna(False)\n'
+    ),
+    "FC4": (
+        'from open_fdd.run_proof import derive_run_proof, proof_on\n'
+        'state = _fc4_operating_state(d, p).astype(float)\n'
+        'proof, _src = derive_run_proof(d)\n'
+        "if proof is not None and float(p.get('require_run_proof', 1.0)) >= 0.5:\n"
+        '    state = state.where(proof_on(proof).reindex(d.index).fillna(False).astype(bool))\n'
+        'previous = state.shift()\n'
+        'is_entry = state.gt(0) & previous.notna() & state.ne(previous)\n'
+        "hour = pd.Series(pd.DatetimeIndex(d.index).floor('1h'), index=d.index)\n"
+        'entries_per_hour = is_entry[is_entry].groupby([hour[is_entry], state[is_entry]]).size()\n'
+        "too_many = entries_per_hour[entries_per_hour > _f(p, 'delta_os_max', 5.0)]\n"
+        'shown_fault = hour.isin(too_many.index.get_level_values(0))\n'
+    ),
+    "OAT-METEO": (
+        "bas = pd.to_numeric(d['outdoor_air_intake_temperature'], errors='coerce')\n"
+        "max_age_s = _f(p, 'web_cadence_seconds', 1200.0) + _f(p, 'web_asof_margin_seconds', 300.0)\n"
+        "own = d.get('web_oat_own', d.get('weather_service_air_temperature'))\n"
+        'if own is None:\n'
+        '    own = pd.Series(np.nan, index=d.index)\n'
+        "web = pd.to_numeric(own, errors='coerce')\n"
+        "if 'web_oat_site' in d.columns and 'web_oat_site_age_s' in d.columns:\n"
+        "    site = d['web_oat_site'].where(d['web_oat_site_age_s'] <= max_age_s)\n"
+        '    web = web.where(web.notna(), site)\n'
+        'assessed = bas.notna() & web.notna()\n'
+        "shown_fault = assessed & ((bas - web).abs() > _f(p, 'oat_err', 2.777778))\n"
+    ),
+    "SV-RANGE": (
+        'units_map, limits = _units_map(p), _sweep_limits(p)\n'
+        'energized = _sweep_energized(d, p)\n'
+        'per_role = {}\n'
+        'for role in SWEEP_SENSOR_ROLES:\n'
+        "    if role not in d.columns or not sweep_assessable_role(role, None, units_map, rule_id='SV-RANGE', limits=limits):\n"
+        '        continue\n'
+        "    s = pd.to_numeric(d[role], errors='coerce')\n"
+        '    if not s.notna().any():\n'
+        '        continue\n'
+        "    band = _sweep_profile(p, role, limits, 'SV-RANGE')\n"
+        "    middle = (band['lo'] + band['hi']) / 2.0\n"
+        "    half = (band['hi'] - band['lo']) / 2.0 * max(_role_type_scale(p, role, kind='range'), 1e-6)\n"
+        '    outside = ~np.isfinite(s) | (s < middle - half) | (s > middle + half)\n'
+        '    per_role[role] = s.notna() & outside & energized.reindex(s.index).fillna(False)\n'
+        "shown_fault = _publish_elapsed_sweep(d, per_role, poll=poll, p=p, rule_tag='SV-RANGE')\n"
+    ),
+    "SV-STALE": (
+        "threshold = max(0.0, _f(p, 'stale_after_hours', 0.5)) * 3600.0\n"
+        "declared, units_map, limits = p.get('sweep_series') or {}, _units_map(p), _sweep_limits(p)\n"
+        'segments = {}\n'
+        'for role in STALE_SENSOR_ROLES if len(d.index) else ():\n'
+        '    expected = role in d.columns or role in declared\n'
+        "    if not expected or not sweep_assessable_role(role, None, units_map, rule_id='SV-STALE', limits=limits):\n"
+        '        continue\n'
+        '    seen = d[role].dropna().index.sort_values() if role in d.columns else d.index[:0]\n'
+        '    first, last = declared.get(role, (d.index.min().timestamp(), d.index.max().timestamp()))\n'
+        '    marks = [(d.index.min(), first)] + [(t, t.timestamp()) for t in seen if first <= t.timestamp() <= last] + [(None, last)]\n'
+        '    segments[role] = []\n'
+        '    for (label, t0), (_next, t1) in zip(marks, marks[1:]):\n'
+        '        if t1 > t0:\n'
+        '            segments[role].append({\n'
+        "                'timestamp': label, 'raw_fault': False, 'break_before': False,\n"
+        "                'normal_seconds': min(t1 - t0, threshold),\n"
+        "                'silence_seconds': max(0.0, t1 - t0 - threshold),\n"
+        '            })\n'
+        "shown_fault = _publish_segments(d, segments, poll=poll, rule_tag='SV-STALE', p=p)\n"
+    ),
+    "FILTER-LOAD": (
+        "from open_fdd.rules.base import _eligible_hold_seconds\n"
+        "from open_fdd.rules.operational_gate import apply_startup_delay\n"
+        "blank = pd.Series(np.nan, index=d.index)\n"
+        "roles = ('filter_air_pressure_delta', 'supply_fan_electric_power', 'discharge_air_volume_flow_rate')\n"
+        "dp, power, flow = (pd.to_numeric(d.get(role, blank), errors='coerce') for role in roles)\n"
+        "fan_on = fan_on_mask(d, unknown_on=True)\n"
+        "ready = apply_startup_delay(fan_on.astype(float), poll, 600.0).fillna(0.0).astype(bool)\n"
+        "usual_flow = _rank_pick(flow[fan_on].dropna(), 9)  # 90th percentile airflow\n"
+        "enough_air = flow >= _f(p, 'flow_frac', 0.5) * usual_flow\n"
+        "if dp.notna().any():\n"
+        "    enough_air = enough_air | np.isnan(usual_flow)\n"
+        "    shown_fault = ready & enough_air & dp.between(0.0, 2500.0) & (dp > _f(p, 'dp_dirty', 248.84))\n"
+        "else:  # no filter pressure sensor: fan kW per L/s against the best tenth of its own airflow bin\n"
+        "    effort = (power / flow).where(ready & (power > 0.0) & (flow > 0.0) & enough_air)\n"
+        "    flow_bin = sum((flow >= edge * usual_flow).astype(int) for edge in FILTER_LOAD_BIN_EDGES)\n"
+        "    held_h = _eligible_hold_seconds(d.index).where(effort.notna(), 0.0) / 3600.0\n"
+        "    judged = effort.where(held_h.groupby(flow_bin).transform('sum') >= 1.0)\n"
+        "    clean = judged.groupby(flow_bin).transform(lambda e: _rank_pick(e.dropna(), 1))\n"
+        "    shown_fault = (judged > _f(p, 'effort_ratio', 1.3) * clean) & (held_h[judged.notna()].sum() >= 4.0)\n"
     ),
     "XS-COPY": (
         "tol, change = _f(p, 'copy_tol', 0.02), _f(p, 'change_min', 1.0)\n"
@@ -505,57 +633,91 @@ _METRIC_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {
 
 _ANALYTICS_HAND: dict[str, str] = {
     "economizer_metrics": (
-        "min_points = 8\n"
-        "g = sub.loc[ident].dropna(subset=['oa_frac_temp_pct', 'damper_fb_pct'])\n"
-        "if len(g) >= min_points:\n"
-        "    slope, intercept = np.polyfit(g['damper_fb_pct'], g['oa_frac_temp_pct'], 1)\n"
-        "else:\n"
-        "    slope = intercept = np.nan\n"
-        "resid = sub.loc[ident, 'mat_resid_f'].dropna()\n"
-        "fan_hours = round(_mask_hours_from_index(fan_on.reindex(mapped.index).fillna(False)), 2)\n"
-        "median_resid = round(float(resid.median()), 2) if len(resid) else np.nan\n"
-        "slope_out = float(slope) if len(g) >= 8 else np.nan\n"
-        "metrics_rows.append({'equipment_id': eq_id, 'fan_on_hours': fan_hours, 'median_mat_resid_f': median_resid})\n"
+        '# `mapped` holds one air handler, with role-named columns in SI. Residuals are degC.\n'
+        'oat = _econ_resolve_oat(mapped)\n'
+        "rat = pd.to_numeric(mapped['return_air_temperature'], errors='coerce')\n"
+        "mat = pd.to_numeric(mapped['mixed_air_temperature'], errors='coerce')\n"
+        "damper = _legacy_norm_cmd(mapped.get('outdoor_air_intake_damper_position_command'))\n"
+        'fan_on = _econ_fan_on_mask(mapped)\n'
+        'identifiable = fan_on & ((oat - rat).abs() >= ECON_DIAG_DT_MIN_C)\n'
+        'predicted = rat + damper * (oat - rat)\n'
+        'resid = (mat - predicted).where(identifiable).dropna()\n'
+        'metrics = {\n'
+        "    'fan_on_hours': round(_mask_hours_from_index(fan_on), 2),\n"
+        "    'n_fan_on_samples': int(fan_on.sum()),\n"
+        "    'n_identifiable': int(identifiable.sum()),\n"
+        "    'median_mat_resid_f': round(float(resid.median()), 2),\n"
+        "    'mat_resid_mae_f': round(float(resid.abs().mean()), 2),\n"
+        '}\n'
     ),
     "economizer_points": (
-        "delta_or = sub['delta_or_f']\n"
-        "delta_mr = sub['delta_mr_f']\n"
-        "if damper_fb is not None:\n"
-        "    mat_pred = sub['rat_f'] + (sub['damper_fb_pct'] / 100.0) * delta_or\n"
-        "    sub['mat_resid_f'] = sub['mat_f'] - mat_pred\n"
-        "sub['oa_frac_temp_pct'] = (100.0 * delta_or / delta_mr).where(delta_mr.abs() > 1e-6)\n"
-        "sub['oa_frac_temp_pct'] = sub['oa_frac_temp_pct'].clip(-20, 120)\n"
-        "points = sub.loc[ident, ['equipment_id', 't', 'd_or', 'd_mr']].copy()\n"
-        "points['d_or'] = points['d_or'].astype(float)\n"
-        "points['d_mr'] = points['d_mr'].astype(float)\n"
+        '# `mapped` holds one air handler, with role-named columns in SI.\n'
+        'oat = _econ_resolve_oat(mapped)\n'
+        "rat = pd.to_numeric(mapped['return_air_temperature'], errors='coerce')\n"
+        "mat = pd.to_numeric(mapped['mixed_air_temperature'], errors='coerce')\n"
+        "damper = _legacy_norm_cmd(mapped.get('outdoor_air_intake_damper_position_command'))\n"
+        "points = pd.DataFrame({'d_or': oat - rat, 'd_mr': mat - rat}, index=mapped.index)\n"
+        "points['identifiable'] = points['d_or'].abs() >= ECON_DIAG_DT_MIN_C\n"
+        "points['damper_pct'] = 100.0 * damper\n"
+        "points['mat_resid'] = mat - (rat + damper * points['d_or'])\n"
+        "points['oa_frac_pct'] = (100.0 * points['d_mr'] / points['d_or']).where(points['identifiable']).clip(-20, 120)\n"
+        'points = points[_econ_fan_on_mask(mapped)]\n'
+    ),
+    "motor_weekly_runtime_skipped": (
+        'family_of = role_family()\n'
+        "bound = {p['point_key']: (p['equipment_id'], *family_of[p['role']]) for p in points\n"
+        "         if p['site_id'] == site_id and p.get('equipment_id') is not None and p.get('role') in family_of}\n"
+        'sampled = {key for site, key, _ts, value in samples if site == site_id and key in bound and value is not None}\n'
+        'tiers = {}\n'
+        'for key in sorted(sampled):\n'
+        '    equipment_id, family, preference = bound[key]\n'
+        '    tiers.setdefault((equipment_id, family), {}).setdefault(preference, []).append(key)\n'
+        'skipped = []\n'
+        'for (equipment_id, family), by_preference in sorted(tiers.items()):\n'
+        '    best = by_preference[min(by_preference)]\n'
+        '    if len(best) > 1:\n'
+        "        skipped.append({'equipment_id': equipment_id, 'family': family, 'n_points': len(best), 'reason': 'ambiguous_binding'})\n"
+    ),
+    "zone_satisfied_fraction": (
+        'enough = max(1, math.ceil(min_valid_share * (n_zones or 0) - 1e-9))\n'
+        "t = np.array(sorted(set(grid)), dtype='int64')\n"
+        "n_valid = np.zeros(len(t), dtype='int64')\n"
+        "n_satisfied = np.zeros(len(t), dtype='int64')\n"
+        "for _zone, rows in _clean(samples).groupby('zone_key'):\n"
+        "    per_time = rows.groupby('ts_ms')['value'].mean()\n"
+        '    times = per_time.index.to_numpy()\n'
+        "    latest = np.searchsorted(times, t, side='right') - 1\n"
+        '    value = per_time.to_numpy()[latest.clip(0)]\n'
+        '    fresh = (latest >= 0) & (t - times[latest.clip(0)] <= max_gap_seconds * 1000)\n'
+        '    n_valid += fresh\n'
+        '    n_satisfied += fresh & (value >= lo) & (value <= hi)\n'
+        'result = np.where(n_valid >= enough, n_satisfied / np.maximum(n_valid, 1), np.nan)\n'
     ),
     "motor_weekly_runtime": (
-        "ON_THRESHOLD = 0.05\n"
-        "gap_ms = int(round(max_gap_seconds * 1000.0))\n"
-        "by_week = weekly_totals_from_sorted_samples(series_samples, gap_ms=gap_ms)\n"
-        "for week_start_ms, (on_ms, n_samples, tmin, tmax) in sorted(by_week.items()):\n"
-        "    if on_ms <= 0:\n"
-        "        continue\n"
-        "    rows.append({\n"
-        '        "equipment_id": equipment_id,\n'
-        '        "signal": signal_role,\n'
-        '        "motor_family": motor_family,\n'
-        '        "week_start_ms": week_start_ms,\n'
-        '        "run_hours": on_ms / 3_600_000.0,\n'
-        '        "n_samples": n_samples,\n'
-        "    })\n"
+        "# `run` is the run status (or 0-1 command) of one motor, with a UTC time index.\n"
+        "on = _is_on(run)\n"
+        "time = run.index.to_series()\n"
+        "held_s = time.diff().shift(-1).dt.total_seconds()\n"
+        "held_s = held_s.where((held_s > 0) & (held_s <= ELAPSED_MAX_GAP_SECONDS), 0.0)  # a longer gap is unknown\n"
+        "monday = time.dt.normalize() - pd.to_timedelta(time.dt.weekday, unit='D')\n"
+        "weekly = pd.DataFrame({\n"
+        "    'run_hours': held_s.where(on, 0.0).groupby(monday).sum() / 3600.0,\n"
+        "    'n_samples': run.groupby(monday).count(),\n"
+        "    'partial_week': time.groupby(monday).agg(lambda t: t.max() - t.min()) < pd.Timedelta(days=6),\n"
+        "})\n"
+        "weekly = weekly[weekly['run_hours'] > 0]\n"
     ),
     "mech_cooling_oat_bins": (
-        "mask = proof_active & mechanical_cooling_on\n"
-        "dur = interval_durations(idx, nominal_seconds=poll, max_gap_seconds=max_gap)\n"
-        "run_s = dur.where(mask, 0.0)\n"
-        "oat = pd.to_numeric(mapped['outdoor_air_temperature'], errors='coerce')\n"
-        "oat_ok = oat.notna()\n"
-        "bins = pd.cut(oat.where(oat_ok), bin_edges, labels=False, include_lowest=True)\n"
-        "valid_bins = bins.notna()\n"
-        "totals = run_s.where(valid_bins).groupby(bins).sum()\n"
-        "for oat_bin, seconds in totals.items():\n"
-        "    rows.append({'equipment_id': eq_id, 'oat_bin': int(oat_bin), 'run_hours': seconds / 3600.0})\n"
+        "# On one UTC time index: `run` is the proven cooling status of one device, `oat` the outdoor temperature in degC.\n"
+        "on = run.fillna(False).astype(bool)\n"
+        "time = run.index.to_series()\n"
+        "held_s = time.diff().shift(-1).dt.total_seconds()\n"
+        "held_s = held_s.where((held_s > 0) & (held_s <= ELAPSED_MAX_GAP_SECONDS), 0.0)  # a longer gap is unknown\n"
+        "counted = on & oat.notna() & (held_s > 0)\n"
+        "bin_start = oat[counted].map(lambda value: _mech_oat_sql_bin(float(value))[0])\n"
+        "run_hours = held_s[counted].groupby(bin_start).sum() / 3600.0\n"
+        "bins = pd.DataFrame({'bin_start': run_hours.index.astype(int), 'run_hours': run_hours.to_numpy()})\n"
+        "bins['bin_label'] = bins['bin_start'].map(_mech_oat_label_for_bin_start)\n"
     ),
     "sensor_stats": (
         "d = _clean(long, start_ms, end_ms)\n"
@@ -596,16 +758,16 @@ _ANALYTICS_HAND: dict[str, str] = {
         "within_band = float((delta.abs() <= float(band_c)).mean()) if n else None\n"
     ),
     "reset_scatter": (
-        "d = _clean(long, start_ms, end_ms)\n"
-        "roles = reset_scatter_roles(role_map)\n"
-        "subset = d[d['role'].isin(roles)]\n"
-        "pairs = []\n"
-        "for sp_role, proc_role in reset_pairs(role_map):\n"
-        "    sp = subset.loc[subset['role'] == sp_role, ['ts_ms', 'value']].rename(columns={'value': 'setpoint'})\n"
-        "    proc = subset.loc[subset['role'] == proc_role, ['ts_ms', 'value']].rename(columns={'value': 'process'})\n"
-        "    joined = sp.merge(proc, on='ts_ms', how='inner')\n"
-        "    pairs.append(joined.assign(setpoint_role=sp_role, process_role=proc_role))\n"
-        "scatter = pd.concat(pairs, ignore_index=True) if pairs else pd.DataFrame()\n"
+        "import pandas as pd\n"
+        "from open_fdd.analytics.weather_resolver import default_web_max_age_seconds\n"
+        "# `y` is the reset setpoint and `x` what it should follow (for example outdoor temperature), as SI series on UTC times.\n"
+        "y = pd.to_numeric(y, errors='coerce').dropna().sort_index()\n"
+        "x = pd.to_numeric(x, errors='coerce').dropna().sort_index()\n"
+        "max_age = default_web_max_age_seconds(y, x) if max_age_seconds is None else float(max_age_seconds)\n"
+        "left = pd.DataFrame({'t': y.index, 'y': y.to_numpy(dtype=float)})\n"
+        "right = pd.DataFrame({'t': x.index, 'x': x.to_numpy(dtype=float)})\n"
+        "pairs = pd.merge_asof(left, right, on='t', direction='backward', tolerance=pd.Timedelta(seconds=max_age))\n"
+        "pairs = pairs.dropna(subset=['x']).reset_index(drop=True)[['t', 'x', 'y']]\n"
     ),
     "role_timeseries": (
         "d = _clean(long, start_ms, end_ms)\n"
@@ -645,7 +807,7 @@ def _block_tail_functions(block: str, *, min_lines: int = AUTHORED_INLINE_MIN, m
     shown = [list(fns)[-1]]
 
     def text(names: list[str]) -> str:
-        return "\n\n".join(ast.unparse(fn) for name, fn in fns.items() if name in names)
+        return wrap_python("\n\n".join(ast.unparse(fn) for name, fn in fns.items() if name in names)).rstrip("\n")
 
     for name in shown:      # grows while it is read: helpers of helpers come last
         called = {node.id for node in ast.walk(fns[name]) if isinstance(node, ast.Name)} & fns.keys() - set(shown)
@@ -657,8 +819,22 @@ def _block_tail_functions(block: str, *, min_lines: int = AUTHORED_INLINE_MIN, m
     return text(shown)
 
 
+def _nested_returns(stmts: list[ast.stmt]) -> bool:
+    """True when a ``return`` other than the last statement leaves these statements early (nested functions aside)."""
+    pending: list[ast.AST] = list(stmts[:-1] if stmts and isinstance(stmts[-1], ast.Return) else stmts)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.Return):
+            return True
+        if not isinstance(node, (ast.FunctionDef, ast.Lambda, ast.ClassDef)):
+            pending.extend(ast.iter_child_nodes(node))
+    return False
+
+
 def _exec_safe_display(source: str, *, assign: str = "shown_fault") -> str:
-    """Turn the ``return`` of a bare function body into an assignment, so it compiles on its own. Whole functions keep theirs."""
+    """Turn the ``return`` that ends a bare function body into an assignment, so it compiles on its own. Whole functions keep theirs.
+
+    An early ``return`` cannot be shown that way: the code below it would run on with a missing input."""
 
     class _ReturnToAssign(ast.NodeTransformer):
         def __init__(self, name: str) -> None:
@@ -677,6 +853,8 @@ def _exec_safe_display(source: str, *, assign: str = "shown_fault") -> str:
             )
 
     tree = ast.parse(source)
+    if _nested_returns(tree.body):
+        raise ValueError("early return in a bare function body: show the whole function")
     rewrite = _ReturnToAssign(assign)
     new_tree = rewrite.visit(tree)
     if not rewrite.changed:
@@ -756,10 +934,25 @@ def _function_body_excerpt(fn, *, min_lines: int = AUTHORED_INLINE_MIN, max_line
     return out
 
 
-def _validate_block(text: str, label: str) -> str:
+def _function_node(fn) -> ast.FunctionDef:
+    """The parsed function without its docstring and without ``del`` of unused arguments."""
+    node = ast.parse(textwrap.dedent(inspect.getsource(fn))).body[0]
+    if ast.get_docstring(node) is not None:
+        node.body = node.body[1:]
+    node.body = [stmt for stmt in node.body if not isinstance(stmt, ast.Delete)]
+    return node
+
+
+def _whole_excerpt(fn) -> str:
+    """The whole rule: its body when it runs straight through, or the function with its returns when it can leave early."""
+    node = _function_node(fn)
+    return ast.unparse(node) if _nested_returns(node.body) else "\n".join(ast.unparse(stmt) for stmt in node.body)
+
+
+def _validate_block(text: str, label: str, *, assign: str = "shown_fault") -> str:
     raw = sanitize_shown_source(text.rstrip("\n") + "\n")
     raw = _expand_bool_lines(raw)
-    out = _exec_safe_display(raw)
+    out = _exec_safe_display(raw, assign=assign)
     for forbidden in _DISPLAY_FORBIDDEN:
         if forbidden in out:
             raise ValueError(f"{label}: padded/disconnected display line {forbidden!r}")
@@ -783,7 +976,7 @@ def fault_reader_pandas(rule_id: str) -> str:
     fn = Rule(rule_id).pandas
     if fn is None:
         raise ValueError(f"{rule_id}: no pandas twin for engineering reader")
-    excerpt = _function_body_excerpt(fn)
+    excerpt = _whole_excerpt(fn)
     block, _refs = pandas_notebook_block(rule_id)
     if block and AUTHORED_INLINE_MIN <= len(block.splitlines()) <= AUTHORED_INLINE_MAX:
         return _validate_block(block, rule_id)
@@ -800,9 +993,9 @@ def analytics_reader_pandas(name: str) -> str:
     na = importlib.import_module("open_fdd.notebook.analytics")
 
     if name in _ANALYTICS_HAND:
-        return _validate_block(_ANALYTICS_HAND[name], name)
+        return _validate_block(_ANALYTICS_HAND[name], name, assign="result")
     if name == "economizer_metrics":
-        return _validate_block(_ANALYTICS_HAND["economizer_metrics"], name)
+        return _validate_block(_ANALYTICS_HAND["economizer_metrics"], name, assign="result")
     if name in na.ANALYTICS_NOTEBOOK_INLINE:
         from open_fdd.notebook.analytics import analytics_notebook_pandas_markdown
 
@@ -815,12 +1008,12 @@ def analytics_reader_pandas(name: str) -> str:
             # prefer tier-loop excerpt from inline markdown tail
             tail = raw.split("\n\n")[-1].strip()
             if AUTHORED_INLINE_MIN <= len(tail.splitlines()) <= AUTHORED_INLINE_MAX:
-                return _validate_block(tail, name)
-            return _validate_block(excerpt, name)
+                return _validate_block(tail, name, assign="result")
+            return _validate_block(excerpt, name, assign="result")
         if AUTHORED_INLINE_MIN <= len(raw.splitlines()) <= AUTHORED_INLINE_MAX:
-            return _validate_block(raw, name)
+            return _validate_block(raw, name, assign="result")
         excerpt = "\n\n".join(part for part in raw.split("\n\n") if "def " not in part[:20])
-        return _validate_block(excerpt, name)
+        return _validate_block(excerpt, name, assign="result")
     spec = na.TEXTBOOK_ANALYTICS_PANDAS.get(name)
     if spec is not None:
         mod_name, fn_names = spec
@@ -832,14 +1025,14 @@ def analytics_reader_pandas(name: str) -> str:
             parts.append(_function_body_excerpt(getattr(mod, fn_name), max_lines=8))
         block = "\n".join(parts)
         if len(block.splitlines()) > AUTHORED_INLINE_MAX:
-            return _validate_block(_ANALYTICS_HAND["motor_weekly_runtime"], name)
-        return _validate_block(block, name)
+            return _validate_block(_ANALYTICS_HAND["motor_weekly_runtime"], name, assign="result")
+        return _validate_block(block, name, assign="result")
     mod_name, qual = na.TWINS[name].split(":")
     fn = getattr(importlib.import_module(mod_name), qual.rsplit(".", 1)[-1])
     src = textwrap.dedent(inspect.getsource(fn))
     if AUTHORED_INLINE_MIN <= len(src.splitlines()) <= AUTHORED_INLINE_MAX:
-        return _validate_block(src, name)
-    return _validate_block(_function_body_excerpt(fn), name)
+        return _validate_block(src, name, assign="result")
+    return _validate_block(_function_body_excerpt(fn), name, assign="result")
 
 
 def validate_all_reader_pandas() -> None:

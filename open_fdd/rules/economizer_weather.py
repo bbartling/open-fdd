@@ -79,11 +79,12 @@ def econ3_compute(d: pd.DataFrame, p: dict, poll: float, wx_ok: bool = True) -> 
     db_max = _f(p, "econ3_db_max", 22.222222)
     dp_max = _f(p, "econ3_dp_max", 15.555556)
     damper_hi = _f(p, "econ3_damper_hi", 0.90)
+    clg_open = _f(p, "clg_open_min", 0.01)
 
     econ = norm_cmd(d["outdoor_air_intake_damper_position_command"]).fillna(0)
     clg = norm_cmd(d["cooling_valve_position_command"]).fillna(0)
     opportunity = free_cool_opportunity_mask(db, dp, db_min=db_min, db_max=db_max, dp_max=dp_max)
-    mech = clg > 0.01
+    mech = clg > clg_open
     not_integrated = econ < damper_hi
     raw = opportunity & mech & not_integrated
     metrics_out(p)["econ3_weather_source"] = src
@@ -117,7 +118,7 @@ def econ7_compute(d: pd.DataFrame, p: dict, poll: float) -> pd.Series:
     demand = _false(d.index)
     has_demand_signal = False
     if "cooling_valve_position_command" in d.columns and d["cooling_valve_position_command"].notna().any():
-        demand = demand | (norm_cmd(d["cooling_valve_position_command"]).fillna(0) > 0.05)
+        demand = demand | (norm_cmd(d["cooling_valve_position_command"]).fillna(0) > _f(p, "clg_open_min", 0.05))
         has_demand_signal = True
     mech, kind = mechanical_proof_mask(d, p)
     metrics_out(p)["econ7_proof"] = kind

@@ -188,6 +188,7 @@ class Data:
                         utility_interval=getattr(self.ds, "utility_interval", None),
                         utility_monthly=getattr(self.ds, "utility_monthly", None),
                         history=self.history,
+                        tuning=tuning,
                     )
                     from open_fdd.notebook.metric_twins import METRIC_ABS_TOL
 

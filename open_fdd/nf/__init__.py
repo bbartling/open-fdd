@@ -7,14 +7,14 @@
     print(run_rules(frames))
 
 ``client`` is standard library only; ``model`` / ``rules`` / ``export`` need pandas
-(``pip install 'open-fdd[nf]'``); reading a Turtle file needs rdflib (``'open-fdd[rdf]'``).
+(``pip install 'open-fdd[nf]'``).
 """
 
 from open_fdd.nf.client import NFClient, NFError
 
 __all__ = [
     "NFClient", "NFError", "load_model", "bind_equipment", "equipment_frames", "run_rules",
-    "read_csv_export", "csv_frames", "read_turtle",
+    "read_csv_export", "csv_frames",
 ]
 
 
@@ -25,7 +25,7 @@ def __getattr__(name):  # lazy: keep ``import open_fdd.nf`` free of pandas
     if name == "run_rules":
         from open_fdd.nf import rules
         return rules.run_rules
-    if name in ("read_csv_export", "csv_frames", "read_turtle"):
+    if name in ("read_csv_export", "csv_frames"):
         from open_fdd.nf import export
         return getattr(export, name)
     raise AttributeError(name)
