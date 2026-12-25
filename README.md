@@ -1,7 +1,10 @@
 # Open-FDD
 
-Open-source fault detection and diagnostics (FDD) for HVAC. One set of portable SQL fault rules and analytics, with a
-pandas twin of every rule. CI checks that the two give the same results.
+**The hard 90 % of HVAC fault detection, done. You or your AI agent wire up the last 10.**
+
+Vendor-agnostic fault detection and diagnostics (FDD) math for HVAC: 92 fault rules in portable SQL, each checked against a Python twin
+in CI. Drop them into the database you already have. Want it turnkey? Run the
+[Open-FDD plugin for Normal Framework](https://github.com/normalframework/nf-open-fdd).
 
 <p>
   <a href="https://bbartling.github.io/open-fdd/rules/"><img src="https://img.shields.io/badge/FDD%20Rule%20Cookbook-92%20SQL%20%2B%2086%20Pandas%20%C2%B7%20SI-DC2626" alt="FDD Rule Cookbook — 92 SQL + 86 pandas, SI units"></a>
@@ -15,7 +18,6 @@ pandas twin of every rule. CI checks that the two give the same results.
 - **SI only:** the math is in SI units. Imperial data is converted before the rules run.
 - **No site-specific code:** inputs are bound by role (ASHRAE 223P names, Haystack tags).
 - **Vendor neutral:** use the SQL in your own application or warehouse. No platform or permanent tables required. RDF is optional.
-- **Want a ready-made UI?** Run the [Open-FDD plugin for Normal Framework](https://github.com/normalframework/nf-open-fdd).
 
 ## Where to look
 

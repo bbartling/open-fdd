@@ -1143,10 +1143,10 @@ def setpoint_unknown_mask(rule_id: str, d: pd.DataFrame) -> pd.Series:
 
     if rule_id == "FCU-DEADBAND":
         return ~(known("zone_cooling_air_temperature_setpoint") & known("zone_heating_air_temperature_setpoint"))
-    sides = [(SETPOINT_OF_RULE[rule_id],)] if rule_id in SETPOINT_OF_RULE else []
+    bound = [(SETPOINT_OF_RULE[rule_id],)] if rule_id in SETPOINT_OF_RULE else []
     if rule_id == "ZONE-TEMP-SP":
-        sides = [(side, "zone_air_temperature_setpoint") for side in ("zone_cooling_air_temperature_setpoint", "zone_heating_air_temperature_setpoint")]
-    for roles in sides:
+        bound = [("zone_cooling_air_temperature_setpoint", "zone_heating_air_temperature_setpoint", "zone_air_temperature_setpoint")]
+    for roles in bound:
         present = known(*roles)
         if present.any():
             unknown |= ~present

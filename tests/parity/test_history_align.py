@@ -200,6 +200,23 @@ def test_an_unknown_setpoint_is_not_covered_time(engine):
             assert row["fault_hours"] != 0 or judged <= known, (rule, row)
 
 
+@pytest.mark.parametrize("name", ["as polled", "all three", *SLOW, "setpoints once"])
+def test_sql_and_pandas_agree_on_every_rule(name):
+    """The oracle and the SQL reach the same verdict and hours, also for the sweeps, which read a sensor's own samples."""
+    from open_fdd.parity import compare
+    from open_fdd.parity.pandas_ref import reference
+
+    ds = generate(0, 4, 2, "inject")
+    if name == "all three":
+        ds = offset_dataset(ds, MOVES[name])
+    elif name in SLOW:
+        ds = slow_dataset(ds, *SLOW[name], held=False)
+    elif name == "setpoints once":
+        ds = slow_dataset(ds, SETPOINTS, 10**6, held=False)
+    verdict = compare(run("duckdb", ds), reference(ds))
+    assert (verdict.summary().endswith("OK"), verdict.unexpected_rules) == (True, [])
+
+
 def test_faults_found_while_the_setpoint_was_known_still_count():
     ds = generate(0, 4, 2, "inject")
     half = copy.deepcopy(ds)

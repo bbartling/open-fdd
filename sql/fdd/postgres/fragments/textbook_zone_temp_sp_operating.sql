@@ -10,11 +10,9 @@ h AS (
     h.zone_cooling_air_temperature_setpoint,
     h.zone_heating_air_temperature_setpoint,
     h.zone_air_temperature_setpoint,
-    -- a bound cooling or heating limit without a value on this row
-    CASE WHEN (COALESCE(h.zone_cooling_air_temperature_setpoint, h.zone_air_temperature_setpoint) IS NULL
-          AND COUNT(COALESCE(h.zone_cooling_air_temperature_setpoint, h.zone_air_temperature_setpoint)) OVER (PARTITION BY h.equipment_id) > 0)
-        OR (COALESCE(h.zone_heating_air_temperature_setpoint, h.zone_air_temperature_setpoint) IS NULL
-          AND COUNT(COALESCE(h.zone_heating_air_temperature_setpoint, h.zone_air_temperature_setpoint)) OVER (PARTITION BY h.equipment_id) > 0)
-      THEN 1 ELSE 0 END AS setpoint_unknown
+    -- a setpoint is bound, and none has a value on this row
+    CASE WHEN COALESCE(h.zone_cooling_air_temperature_setpoint, h.zone_heating_air_temperature_setpoint, h.zone_air_temperature_setpoint) IS NULL
+      AND COUNT(COALESCE(h.zone_cooling_air_temperature_setpoint, h.zone_heating_air_temperature_setpoint, h.zone_air_temperature_setpoint))
+        OVER (PARTITION BY h.equipment_id) > 0 THEN 1 ELSE 0 END AS setpoint_unknown
   FROM history h
 )

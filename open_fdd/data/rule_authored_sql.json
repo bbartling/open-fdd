@@ -367,7 +367,7 @@
   },
   "ZONE-TEMP-SP": {
    "file": "zone_temp_sp.sql",
-   "sql": "-- ZONE-TEMP-SP: Zone temperature away from setpoint while occupied\nWITH {{> textbook_zone_temp_sp_operating}},\nbase AS (\n  SELECT\n    equipment_id, timestamp_utc, temp_known,\n    CAST(CASE\n{{> require_occupied_off}}\n      WHEN temp_known = 0 THEN 0\n      WHEN zone_air_temperature > COALESCE(zone_cooling_air_temperature_setpoint, zone_air_temperature_setpoint) + {{TEMP_TOL}}\n        OR zone_air_temperature < COALESCE(zone_heating_air_temperature_setpoint, zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1\n      WHEN setpoint_unknown = 1 THEN NULL\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_temp_known}}\n"
+   "sql": "-- ZONE-TEMP-SP: Zone temperature away from setpoint while occupied\nWITH {{> textbook_zone_temp_sp_operating}},\nbase AS (\n  SELECT\n    equipment_id, timestamp_utc, temp_known,\n    CAST(CASE\n      WHEN setpoint_unknown = 1 THEN NULL\n{{> require_occupied_off}}\n      WHEN temp_known = 0 THEN 0\n      WHEN zone_air_temperature > COALESCE(zone_cooling_air_temperature_setpoint, zone_air_temperature_setpoint) + {{TEMP_TOL}}\n        OR zone_air_temperature < COALESCE(zone_heating_air_temperature_setpoint, zone_air_temperature_setpoint) - {{TEMP_TOL}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> output_zone_temp_known}}\n"
   }
  }
 }
