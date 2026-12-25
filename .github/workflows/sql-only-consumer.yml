@@ -120,7 +120,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[oracle,postgres]" pytest
           python -m pytest tests/test_sql_only_postgres.py -q -rs | tee "$RUNNER_TEMP/sql.log"
-          grep -Eq "^1 passed" "$RUNNER_TEMP/sql.log"
+          if grep -Eq "[0-9]+ skipped" "$RUNNER_TEMP/sql.log"; then echo "skipped tests: failing the lane"; exit 1; fi
 
       - name: RDF bindings to rule inputs (DuckDB and PostgreSQL; fail on skip)
         run: |
