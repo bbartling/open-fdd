@@ -26,7 +26,7 @@ def _alternating_null_dataset():
         if i >= n:
             break
         row = dict(r)
-        row["outdoor_air_intake_temperature"] = SPIKE if (i % 2 == 0) else None
+        row["outdoor_air_intake_temperature"] = SPIKE if i % 4 < 2 else None   # every second sample missing would be a slower poll: carried
         row["weather_service_air_temperature"] = WEB
         rows.append(row)
     weather = [{**w, "weather_service_air_temperature": WEB} for w in ds.weather]
@@ -34,7 +34,7 @@ def _alternating_null_dataset():
 
 
 def test_oat_alternating_null_is_not_assessable_sql_matches_pandas():
-    """One unshared AHU: 40 °C / NULL alternation must not accumulate confirmed fault hours."""
+    """One unshared AHU: 40 °C with two samples missing after every two must not accumulate confirmed fault hours."""
     ds = _alternating_null_dataset()
     ad = DuckDBAdapter()
     ad.load(ds)

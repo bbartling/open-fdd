@@ -2,7 +2,7 @@
   "bundle_version": 2,
   "consumer_integration_authority": "consumer_integration_v1",
   "dataset": {
-    "content_hash": "bd4eec515af3f1c196e9b3595577f47c0c5d85f533adb5b35e9deecab8239a60",
+    "content_hash": "996ba2409bac139e9dd665265c03522099e2e40c7e31091f10be9483643d446d",
     "days": 2,
     "equips": 4,
     "profile": "inject",
