@@ -521,6 +521,9 @@ def _window_flatline_mask(
         # this is the elapsed-time equivalent of RANGE ... PRECEDING.
         if lo > segment_start and first_epoch > cutoff and times[lo - 1] <= cutoff:
             window_values = np.concatenate(([values[lo - 1]], window_values))
+        # Two equal readings are chance: a window with fewer than three also needs the reading two back, in the same run of samples.
+        if i - lo + 1 < 3 and (i - 2 < segment_start or abs(values[i] - values[i - 2]) > tolerance):
+            continue
         span = float(np.max(window_values) - np.min(window_values))
         if span > tolerance or (gate_values is not None and not bool(gate_values[i])):
             continue

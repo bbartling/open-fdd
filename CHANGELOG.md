@@ -32,7 +32,7 @@ A fix release. Sites whose points come from more than one device can see faults 
 - **VAV-7 measures its fixed-airflow hour in time.** It counted twelve rows, which is twelve minutes on points read every minute, and called healthy
   boxes stuck. One absurd airflow value no longer stops the rule on PostgreSQL.
 - **SV-FLATLINE finds a stuck sensor that reports every 31 to 60 minutes.** It said PASS. A sensor that reports less often than hourly is not
-  assessed: two samples are too few to call it flat.
+  assessed. A flat line needs three equal readings now; two can be chance.
 - **CHW-NOLOAD-1 without a load input has no fault hours and no covered time.** It said PASS with a full day covered.
 - **FCU-MODE-CYCLE no longer counts a missed cooling sample as a mode change.**
 - **VAV-1, SCHED-1 and the zone metrics hold a zone sample for one hour, not two.**

@@ -128,11 +128,11 @@ def test_one_absurd_airflow_value_does_not_stop_the_rule(engine):
     assert row_of(engine, ds, "VAV-7")["fault_hours"] > 22
 
 
-def flatline(engine, minutes: list[float]):
+def flatline(engine, minutes: list[float], value=21.0):
     ds = one_unit({"supply_fan_operating_status": 1.0, "zone_air_temperature": 21.0})
     eq, start = ds.equipment[0]["equipment_id"], ds.history[0]["ts"]
     sensor = {"equipment_id": eq, "series_id": "s1", "sensor_role": "zone_air_temperature", "unit": "DEG_C"}
-    ds.sensor_history = [{**sensor, "ts": start + int(m * MIN), "value": 21.0} for m in minutes]
+    ds.sensor_history = [{**sensor, "ts": start + int(m * MIN), "value": value(m / 60) if callable(value) else value} for m in minutes]
     return next(r for r in run(engine, ds, ["SV-FLATLINE"])["SV-FLATLINE"] if r["series_id"] == "s1")
 
 
@@ -142,6 +142,9 @@ def test_a_stuck_sensor_is_found_or_not_judged_but_never_passes(engine):
         assert flatline(engine, [m for m in range(0, 24 * 60, every)])["fault_hours"] > 20, every
     lone = flatline(engine, [m for m in range(0, 24 * 60, 61)])    # no two samples within the hour: nothing to compare
     assert lone["fault_hours"] is None and lone["covered_hours"] == 0
+    # a healthy sensor read once an hour: two readings on both sides of a peak are equal by chance
+    healthy = flatline(engine, [m for m in range(0, 24 * 60, 60)], lambda h: 21 + 0.6 * math.sin((h + 1) * math.pi / 3))
+    assert healthy["fault_hours"] == 0 and healthy["covered_hours"] > 20
     rng, at = random.Random(435), [0.0]
     while at[-1] < 23 * 60:
         at.append(at[-1] + rng.uniform(40, 80))
