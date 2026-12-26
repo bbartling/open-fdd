@@ -44,7 +44,7 @@ _RELEASE_INJECT = {
     "FC9": 2.67,
     "ECON-7": 6.92,
     "FCU-MODE-CYCLE": 8.0,
-    "VLV-1": 12.0,
+    "VLV-1": 12.25,    # 12.0 and three carried samples: SQL and pandas agree
     "AHU-HTG-VLV-POS": 37.42,
     "VAV-REHEAT": 1.83,
 }

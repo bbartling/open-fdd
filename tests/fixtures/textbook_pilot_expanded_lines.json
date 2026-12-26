@@ -1,6 +1,6 @@
 {
   "release_ref": "release/5.1.2",
-  "release_sha": "6dcded72c19737520549effbcce4a4ff7e4920d9",
+  "release_sha": "34498ffaeea1480e872815de1193b9779671a6d6",
   "fault": {
     "econ1_stuck_closed.sql": [
       "WITH rp AS (",
