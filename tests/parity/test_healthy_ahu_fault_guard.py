@@ -33,14 +33,14 @@ _RELEASE_BASIC = {
 }
 _RELEASE_EDGE = {
     "VLV-1": 2.54,
-    "FC8": 5.63,
+    "FC8": 5.75,    # 5.63 and two missed samples inside the fault, which are carried now (ADR-019)
     "FC9": 4.52,
     "ECON-7": 10.26,
     "FCU-MODE-CYCLE": 23.53,
     "AHU-HTG-VLV-POS": 35.75,
 }
 _RELEASE_INJECT = {
-    "FC8": 5.92,
+    "FC8": 6.0,    # 5.92 and one carried sample
     "FC9": 2.67,
     "ECON-7": 6.92,
     "FCU-MODE-CYCLE": 8.0,

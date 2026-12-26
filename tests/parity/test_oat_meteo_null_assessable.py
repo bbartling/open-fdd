@@ -17,7 +17,7 @@ WEB = 18.0
 SPIKE = 40.0
 
 
-def _alternating_null_dataset():
+def _one_sample_dataset():
     ds = generate(0, 1, 1, "basic")
     eid = ds.equipment[0]["equipment_id"]
     n = HOURS * 3600 // ds.step_seconds
@@ -26,16 +26,16 @@ def _alternating_null_dataset():
         if i >= n:
             break
         row = dict(r)
-        row["outdoor_air_intake_temperature"] = SPIKE if i % 4 < 2 else None   # every second sample missing would be a slower poll: carried
+        row["outdoor_air_intake_temperature"] = SPIKE if i % 48 == 0 else None   # one sample, then silence
         row["weather_service_air_temperature"] = WEB
         rows.append(row)
     weather = [{**w, "weather_service_air_temperature": WEB} for w in ds.weather]
     return dataclasses.replace(ds, history=rows, weather=weather, equipment=ds.equipment[:1])
 
 
-def test_oat_alternating_null_is_not_assessable_sql_matches_pandas():
-    """One unshared AHU: 40 °C with two samples missing after every two must not accumulate confirmed fault hours."""
-    ds = _alternating_null_dataset()
+def test_oat_is_not_assessable_an_hour_after_its_last_sample_sql_matches_pandas():
+    """One unshared AHU: 40 °C with two samples missing after every two reports once: known for the hour it is carried, never a fault after it."""
+    ds = _one_sample_dataset()
     ad = DuckDBAdapter()
     ad.load(ds)
     try:
@@ -44,4 +44,4 @@ def test_oat_alternating_null_is_not_assessable_sql_matches_pandas():
         ad.close()
     pandas_h = float(reference(ds, ["OAT-METEO"], params={"require_run_proof": 0})["OAT-METEO"][ds.equipment[0]["equipment_id"]]["pandas"] or 0.0)
     assert sql_h == pytest.approx(pandas_h, abs=0.02)
-    assert sql_h == pytest.approx(0.0, abs=0.02)
+    assert 0.5 < sql_h <= 1.1
