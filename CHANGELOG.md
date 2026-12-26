@@ -34,7 +34,8 @@ A fix release. Sites whose points come from more than one device can see faults 
 - **SV-FLATLINE finds a stuck sensor that reports every 31 to 60 minutes.** It said PASS. A sensor that reports less often than hourly is not
   assessed. A flat line needs three equal readings now; two can be chance.
 - **CHW-NOLOAD-1 without a load input has no fault hours and no covered time.** It said PASS with a full day covered.
-- **FCU-MODE-CYCLE no longer counts a missed cooling sample as a mode change.**
+- **FCU-MODE-CYCLE no longer counts a missed cooling sample as a mode change,** and does not judge a unit whose heating or cooling command is silent.
+- **ECON-3, ECON-6 and ECON-7 without web weather have no result.** The start-up check answered for the first sample.
 - **VAV-1, SCHED-1 and the zone metrics hold a zone sample for one hour, not two.**
 - **FCU-SENSOR-NULL counts time without a known reading.** A zone sensor that reports slowly but regularly is held for up to an hour, so it is
   no longer called missing. One that stops still is. SV-STALE reports slow sensors.

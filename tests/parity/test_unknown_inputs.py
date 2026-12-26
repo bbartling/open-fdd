@@ -164,6 +164,27 @@ def test_a_missed_cooling_sample_is_not_a_mode_change(engine):
     assert row["fault_hours"] == 0 and 20 < row["covered_hours"] < 23
     cycling = {**both, "cooling_valve_position_command": lambda h: 60.0 if int(h) % 2 else 0.0}
     assert row_of(engine, one_unit(cycling), "FCU-MODE-CYCLE")["fault_hours"] > 15
+    for silent in ("heating_valve_position_command", "cooling_valve_position_command"):
+        got = run(engine, one_unit({**cycling, silent: None}), ["FCU-MODE-CYCLE"])["FCU-MODE-CYCLE"]
+        assert not any(r["covered_hours"] for r in got), f"{silent} never reported: nothing to judge"
+
+
+COOL_DAY = {"weather_service_air_temperature": 10.0, "weather_service_air_dew_point_temperature": 5.0}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("rule", ["ECON-3", "ECON-6", "ECON-7"])
+def test_an_economizer_rule_without_weather_is_not_judged_not_even_for_its_first_sample(engine, rule):
+    """The start-up holdoff answered "fine" for the first row before the weather was asked: 5 minutes covered, stored as a pass."""
+    unit = {"supply_fan_operating_status": 1.0, "outdoor_air_intake_damper_position_command": 60.0, "cooling_valve_position_command": 40.0}
+    known = row_of(engine, one_unit({**unit, **COOL_DAY}), rule)
+    assert known["fault_hours"] is not None and known["covered_hours"] > 23
+    blind = {"no weather": {}}
+    if rule != "ECON-6":    # it compares dry bulb only
+        blind["no dew point"] = {"weather_service_air_temperature": 10.0}
+    for name, weather in blind.items():
+        row = row_of(engine, one_unit({**unit, **weather}), rule)
+        assert (row["fault_hours"], row["covered_hours"]) == (None, 0), name
 
 
 @pytest.mark.parametrize("engine", ENGINES)

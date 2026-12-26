@@ -1213,7 +1213,12 @@ def required_input_unknown_mask(rule: CookbookRule, d: pd.DataFrame) -> pd.Serie
     if fan_state:
         unknown |= fan_on_tri_state(d).isna()
     if rule.id in ("ECON-3", "ECON-6", "ECON-7", "MECH-OAT-1") and "weather_service_air_temperature" in d.columns:
-        unknown |= d["weather_service_air_temperature"].isna()
+        from open_fdd.rules.economizer_weather import resolve_web_drybulb_dewpoint
+
+        dry_bulb, dew_point, _source = resolve_web_drybulb_dewpoint(d)
+        needs = [dry_bulb, dew_point] if rule.id in ("ECON-3", "ECON-7") else [dry_bulb]
+        for value in needs:
+            unknown |= True if value is None else value.isna()
     return unknown
 
 
@@ -2237,8 +2242,9 @@ def fcu_mode_cycle(d, p, poll):
     heat = norm_cmd(d["heating_valve_position_command"])
     cool = norm_cmd(d["cooling_valve_position_command"])
     mode = pd.Series(0, index=d.index, dtype=int)
-    mode = mode.mask((heat > _f(p, "mode_valve_min", 0.10)) & cool.notna(), 1)    # cooling unknown is not "cooling off"
-    mode = mode.mask(cool > _f(p, "mode_valve_min", 0.10), -1)
+    known = heat.notna() & cool.notna()    # a silent command is not "off"
+    mode = mode.mask(known & (heat > _f(p, "mode_valve_min", 0.10)), 1)
+    mode = mode.mask(known & (cool > _f(p, "mode_valve_min", 0.10)), -1)
     active = mode.where(mode != 0).ffill().fillna(0)
     changes = ((active != active.shift()) & (active != 0) & (active.shift().fillna(0) != 0)).astype(int).cumsum()
     metrics_out(p)["fcu_mode_assessment"] = "assessed" if bool((mode != 0).any()) else "no_active_mode"

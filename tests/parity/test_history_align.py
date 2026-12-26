@@ -209,13 +209,14 @@ def test_an_unknown_setpoint_is_not_covered_time(engine):
             assert row["fault_hours"] != 0 or judged <= known, (rule, row)
 
 
-#: Points that stop halfway through the window, in three groups so that every rule loses one input at a time.
+#: Points that stop halfway through the window, in four groups so that every rule loses one input at a time.
 SILENCED = (
     ("discharge_air_temperature", "cooling_valve_position_command", "discharge_air_static_pressure", "zone_air_temperature",
      "discharge_air_volume_flow_rate", "supply_chilled_water_temperature"),
     ("mixed_air_temperature", "outdoor_air_intake_damper_position_command", "supply_fan_operating_status", "supply_fan_command",
      "heating_valve_position_command", "damper_position"),
     ("outdoor_air_intake_temperature", "return_air_temperature", "operating_status", "occupancy_status"),
+    tuple(WEATHER),
 )
 
 
@@ -226,10 +227,12 @@ def silenced(ds, group: int):
     for row in out.history:
         if row["ts"] > middle:
             row.update(dict.fromkeys(SILENCED[group]))
+    if SILENCED[group] == tuple(WEATHER):
+        out.weather = [w for w in out.weather if w["ts"] <= middle]
     return out
 
 
-@pytest.mark.parametrize("name", ["as polled", "all three", *SLOW, "setpoints once", "silent 0", "silent 1", "silent 2"])
+@pytest.mark.parametrize("name", ["as polled", "all three", *SLOW, "setpoints once", "silent 0", "silent 1", "silent 2", "silent 3"])
 def test_sql_and_pandas_agree_on_every_rule(name):
     """The oracle and the SQL reach the same verdict and hours, also for the sweeps, which read a sensor's own samples."""
     from open_fdd.parity import compare

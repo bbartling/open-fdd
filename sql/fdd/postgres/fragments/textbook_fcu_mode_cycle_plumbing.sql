@@ -4,8 +4,9 @@ modes AS (
     equipment_id,
     timestamp_utc,
     CASE
+      -- a silent command is unknown, not "off": it cannot start or end a mode
+      WHEN cooling_valve_position_command IS NULL OR heating_valve_position_command IS NULL THEN NULL
       WHEN cooling_valve_position_command > {{MODE_VALVE_MIN}} THEN -1
-      WHEN cooling_valve_position_command IS NULL THEN NULL  -- unknown, not "cooling off": it cannot start or end a mode
       WHEN heating_valve_position_command > {{MODE_VALVE_MIN}} THEN 1
       ELSE 0
     END AS mode,
