@@ -304,5 +304,5 @@ def test_has_occupancy_spans_rows_with_null_readings():
         return {"zone_air_co2": 1500.0, "occupancy_status": None}
 
     sql, pandas = _hours("ZONE-CO2-HI", per_row=row)
-    # occupancy exists somewhere on the equipment, so the high-CO2 hours are assessed (and fault after confirm)
-    assert sql > 2.0 and sql == pytest.approx(pandas, abs=0.02), (sql, pandas)
+    # the last occupancy sample counts for one hour, then occupancy is unknown and nothing is judged (ADR-015)
+    assert 0.75 < sql < 1.0 and sql == pytest.approx(pandas, abs=0.02), (sql, pandas)

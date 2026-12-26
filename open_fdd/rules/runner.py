@@ -957,7 +957,7 @@ def run_cookbook_rule(
             pct_mask_val = pct_mask_val & (cb.fan_on_tri_state(d) != 0)
         unknown_input = cb.required_input_unknown_mask(rule, d)
         raw = raw & ~unknown_input    # unknown is neither a pass nor a fault
-        unknown_sp = cb.setpoint_unknown_mask(rule.id, d) & ~raw
+        unknown_sp = cb.setpoint_unknown_mask(rule.id, d, params) & ~raw
         if unknown_input.any():
             pct_mask_val = ~unknown_input if pct_mask_val is None else pct_mask_val & ~unknown_input
         if unknown_sp.any():

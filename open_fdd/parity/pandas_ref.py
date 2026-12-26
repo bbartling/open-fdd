@@ -119,6 +119,10 @@ def _rows_by_equip(ds: Dataset) -> dict[str, list[dict]]:
             for r in rows:
                 into.setdefault(r["equipment_id"], []).append(r)
         ds._rows_by_equip = cached
+        ds._airflow_sampled_at = {}    # raw samples (epoch seconds): the aligned rows also hold carried ones
+        for r in ds.sensor_history:
+            if r["sensor_role"] == "discharge_air_volume_flow_rate" and r["value"] is not None:
+                ds._airflow_sampled_at.setdefault(r["equipment_id"], []).append(r["ts"] / 1000.0)
         ds._sweep_rows_by_equip = {e: _sweep_rows(rows, cached.get(e, [])) for e, rows in polled.items()}
     return cached
 
@@ -134,6 +138,8 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
     swept = ds._sweep_rows_by_equip.get(equip, [])
     if len(swept) != len(rows) or any(a is not b and a != b for a, b in zip(swept, rows)):
         df.attrs["sweep_frame"] = _SweepFrame(_frame(ds, equip, swept, ingest))
+    if equip in ds._airflow_sampled_at:
+        df.attrs["airflow_sampled_at"] = tuple(sorted(ds._airflow_sampled_at[equip]))
     return df
 
 

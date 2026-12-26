@@ -351,7 +351,7 @@ _FAULT_HAND: dict[str, str] = {
         "    per_role[role] = _window_flatline_mask(\n"
         "        s, hours=_f(p, 'flatline_hours', 1.0), poll=poll, gate=gate.reindex(s.index).fillna(False),\n"
         "        tolerance=_sweep_profile(p, role, limits, 'SV-FLATLINE', flatline_tol=_f(p, 'flatline_tol', 0.055556))['flat_tol'],\n"
-        "        max_silence_hours=_f(p, 'max_silence_hours', 1.0),\n"
+        "        max_silence_hours=_f(p, 'max_silence_hours', 1.0834),\n"
         "        setpoint=d.get(control['setpoint']), actuators=[d[a] for a in control['actuators'] if a in d.columns],\n"
         "        track_tol=_f(p, 'track_tol', 0.5), actuator_move=_f(p, 'actuator_move', 2.0),\n"
         "    )\n"

@@ -1,4 +1,7 @@
 -- Trailing window aggregates and elapsed-window bounds for SV-FLATLINE ({{> textbook_sv_flatline_window}}).
+-- "Flat" is a rate: less than the tolerance in FLATLINE_SECONDS. A sensor that only shows larger steps (half degrees, whole
+-- percent) needs as many times longer to show that rate, at most 12 times. value_step is the smallest change it ever makes;
+-- above 24 tolerances it is a jump, not a resolution. A sensor that never moves has no step and keeps the plain window.
 windowed AS (
   SELECT valid.*,
     MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_first_epoch,
@@ -7,6 +10,10 @@ windowed AS (
     FIRST_VALUE(previous_value) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_first_prev_value,
     FIRST_VALUE(previous_epoch) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_first_prev_epoch,
     COUNT(*) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_samples,
+    MIN(CASE WHEN ABS(value - previous_value) > 0.000001 THEN ABS(value - previous_value) END)
+      OVER (PARTITION BY equipment_id, series_id) AS value_step,
+    MAX(CASE WHEN ABS(value - previous_value) > {{SV_FLATLINE_TOL}} THEN epoch_seconds END)
+      OVER (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds ROWS UNBOUNDED PRECEDING) AS moved_epoch,
     LAG(value, 2) OVER (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds) AS third_value,  -- two equal readings are chance; three are a flat line
     MAX(CASE WHEN control_sp IS NULL THEN 1 ELSE 0 END)
       OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_sp_missing,
@@ -22,6 +29,10 @@ segments_window AS (
 ),
 elapsed_window AS (
   SELECT segments_window.*,
+    epoch_seconds - COALESCE(moved_epoch, segment_start_epoch) AS flat_seconds,
+    CASE WHEN value_step <= {{SV_FLATLINE_TOL}} OR value_step > 24.0 * {{SV_FLATLINE_TOL}} OR value_step IS NULL THEN 1.0
+      WHEN value_step > 12.0 * {{SV_FLATLINE_TOL}} THEN 12.0
+      ELSE value_step / {{SV_FLATLINE_TOL}} END * {{FLATLINE_SECONDS}} AS flat_seconds_needed,
     CASE WHEN window_first_epoch > epoch_seconds - {{FLATLINE_SECONDS}} AND window_first_prev_epoch <= epoch_seconds - {{FLATLINE_SECONDS}}
       AND window_first_prev_epoch >= segment_start_epoch AND window_first_prev_value < window_min
       THEN window_first_prev_value ELSE window_min END AS elapsed_window_min,

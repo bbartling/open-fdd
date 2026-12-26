@@ -25,8 +25,9 @@ is proven off needs no other reading: off is a known answer. The shared hold ste
 
 A **role that is not bound** (column absent or every sample NULL for the equipment, same as #1946) is separate: required roles use the skip shape (#2008); optional roles omit that input from the predicate. **SCHED-1** without a bound `zone_air_temperature` keeps the unoccupied + fan test only. Partial NULL gaps while the role **is** bound are unknown after hold expiry, not in-band.
 
-**VAV-1** does not judge a sample with unknown occupancy. **ZONE-CO2-HI**, **ZONE-RH** and **ZONE-TEMP-SP** keep the prior occupied gate (NULL
-`occupancy_status` is not treated as unoccupied).
+**VAV-1**, **ZONE-CO2-HI**, **ZONE-RH** and **ZONE-TEMP-SP** do not judge a sample with unknown occupancy: no covered time and no fault time
+(5.2.2; before that the last three counted it as occupied). An occupancy point that reports only on change therefore needs a value at least once an
+hour, as SCHED-1 always needed.
 
 **Setpoints (5.2.2).** A rule that compares with a setpoint has nothing to say while a bound setpoint is unknown. Such a sample is
 not covered time and never a pass, unless the rule found a fault that does not need the setpoint (VAV-7 fixed airflow, VLV-1 against mixed air).
@@ -47,6 +48,6 @@ mapped and sent nothing in the whole window is unknown, one that is not mapped i
 
 - SCHED-1 no longer treats NULL `zone_air_temperature` as in-band; unbound zone (absent or all-NULL) still faults unoccupied + fan.
 - VAV-1 computes `has_occupancy` before zone filtering; a partial occupancy gap longer than an hour is not occupied.
-- Zone comfort rules unchanged on occupancy NULL handling (#2026).
+- Zone comfort rules follow the same rule since 5.2.2: a silent occupancy point is neither a pass nor a fault.
 - A required sensor that stops gives about an hour of result, not a day of PASS. SV-STALE names the sensor.
 - Less covered time than before is expected on sites with silent points.

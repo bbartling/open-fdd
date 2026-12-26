@@ -5,7 +5,7 @@
       THEN 0
       WHEN {{REQUIRE_OCCUPIED}} >= 0.5
        AND occ_known = 0
-      THEN 0
+      THEN NULL
       WHEN {{REQUIRE_OCCUPIED}} >= 0.5
        AND occ_unoccupied = 1
       THEN 0

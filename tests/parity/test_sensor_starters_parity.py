@@ -87,7 +87,7 @@ ENERGIZED_HELD = 215 * STEP   # samples 06:00 .. 23:50 (the last sample holds 0 
 EXPECTED = {   # (config, rule, series) -> fault hours ("shipped" rows hold for every config except zat-1); else 0
     ("shipped", "SV-RANGE", "zat-2"): 12 * STEP * H,
     ("shipped", "SV-SPIKE", "zat-2"): 2 * STEP * H,
-    ("shipped", "SV-FLATLINE", "zat-2"): 61 * STEP * H,      # windows 11:00 .. 16:00 all 22.0
+    ("shipped", "SV-FLATLINE", "zat-2"): 19 * STEP * H,      # it moves in steps of 0.25 K: 4.5 h to tell, so 14:30 .. 16:00
     ("shipped", "SV-STALE", "mixed_air_temperature-1"): (7500 - 1800) * H,     # 13:55 -> 16:00, less the 30 min threshold
     ("zat-1 at the boundary", "SV-FLATLINE", "zat-1"): ENERGIZED_HELD * H,
     ("zat-1 past the boundary", "SV-RANGE", "zat-1"): 54 * STEP * H,   # the energized 22.5 samples

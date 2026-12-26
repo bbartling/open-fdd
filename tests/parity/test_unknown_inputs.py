@@ -118,7 +118,31 @@ def test_fixed_airflow_is_an_hour_of_time_at_every_poll_rate(engine):
     healthy = {step: hours(step, lambda h: 200 + 60 * math.sin(h * 2 * math.pi / 6)) for step in (1, 2, 3, 5, 10, 15)}
     assert max(healthy.values()) - min(healthy.values()) < 2 and max(healthy.values()) < 5, healthy
     stuck = {step: hours(step, 200.0) for step in (1, 5, 15)}
-    assert min(stuck.values()) > 23, stuck
+    assert min(stuck.values()) > 22.9, stuck
+
+
+def airflow_box(flow, every: float, silent_after: float = 24):
+    """A box on 5 minute rows whose airflow alone reports every ``every`` minutes, with its raw samples as the host loads them."""
+    due = {5 * int(k * every // 5) for k in range(int(24 * 60 / every) + 1)}
+    sampled = lambda h: flow(h) if round(h * 60) in due and h <= silent_after else None  # noqa: E731
+    ds = one_unit({"discharge_air_volume_flow_rate": sampled, "discharge_air_volume_flow_rate_minimum": 100.0, "supply_fan_operating_status": 1.0})
+    ds.series = [{"equipment_id": ds.equipment[0]["equipment_id"], "series_id": "flow", "role": "discharge_air_volume_flow_rate", "unit": "L_PER_SEC"}]
+    return ds
+
+
+def swinging(h):
+    return 250 + 60 * math.sin(h * math.pi)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_carried_airflow_is_not_a_fixed_airflow(engine):
+    """Alignment repeats the last sample for an hour. Those copies have no deviation: a slow or silent healthy sensor looked fixed."""
+    bad = [(every, row_of(engine, airflow_box(swinging, every), "VAV-7")["fault_hours"]) for every in (5, 10, 15, 20, 30, 45, 61, 75, 90, 120)]
+    bad += [(every, stop, row_of(engine, airflow_box(swinging, every, stop), "VAV-7")["fault_hours"])
+            for every in (5, 20, 45) for stop in (10.5, 11, 11.25, 11.5, 11.75, 12)]
+    assert [b for b in bad if b[-1] != 0] == []
+    for every in (5, 10, 15, 20, 25, 30):
+        assert row_of(engine, airflow_box(lambda h: 200.0, every), "VAV-7")["fault_hours"] > 22, every
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -128,19 +152,19 @@ def test_one_absurd_airflow_value_does_not_stop_the_rule(engine):
     assert row_of(engine, ds, "VAV-7")["fault_hours"] > 22
 
 
-def flatline(engine, minutes: list[float], value=21.0):
-    ds = one_unit({"supply_fan_operating_status": 1.0, "zone_air_temperature": 21.0})
+def flatline(engine, minutes: list[float], value=21.0, role="zone_air_temperature", unit="DEG_C"):
+    ds = one_unit({"supply_fan_operating_status": 1.0, role: 21.0})
     eq, start = ds.equipment[0]["equipment_id"], ds.history[0]["ts"]
-    sensor = {"equipment_id": eq, "series_id": "s1", "sensor_role": "zone_air_temperature", "unit": "DEG_C"}
+    sensor = {"equipment_id": eq, "series_id": "s1", "sensor_role": role, "unit": unit}
     ds.sensor_history = [{**sensor, "ts": start + int(m * MIN), "value": value(m / 60) if callable(value) else value} for m in minutes]
     return next(r for r in run(engine, ds, ["SV-FLATLINE"])["SV-FLATLINE"] if r["series_id"] == "s1")
 
 
 @pytest.mark.parametrize("engine", ENGINES[:-1])    # the Timescale loader takes its sensor series from the wide history
 def test_a_stuck_sensor_is_found_or_not_judged_but_never_passes(engine):
-    for every in (25, 31, 45, 60):
+    for every in (5, 25, 31, 45, 60, 61, 65):    # an hourly sensor may be one poll late
         assert flatline(engine, [m for m in range(0, 24 * 60, every)])["fault_hours"] > 20, every
-    lone = flatline(engine, [m for m in range(0, 24 * 60, 61)])    # no two samples within the hour: nothing to compare
+    lone = flatline(engine, [m for m in range(0, 24 * 60, 75)])    # no two samples near enough: nothing to compare
     assert lone["fault_hours"] is None and lone["covered_hours"] == 0
     # a healthy sensor read once an hour: two readings on both sides of a peak are equal by chance
     healthy = flatline(engine, [m for m in range(0, 24 * 60, 60)], lambda h: 21 + 0.6 * math.sin((h + 1) * math.pi / 3))
@@ -167,6 +191,52 @@ def test_a_missed_cooling_sample_is_not_a_mode_change(engine):
     for silent in ("heating_valve_position_command", "cooling_valve_position_command"):
         got = run(engine, one_unit({**cycling, silent: None}), ["FCU-MODE-CYCLE"])["FCU-MODE-CYCLE"]
         assert not any(r["covered_hours"] for r in got), f"{silent} never reported: nothing to judge"
+
+
+OFFICE_DAY = {"occupancy_status": lambda h: 1.0 if 8 <= h < 18 else 0.0}
+FAULTY_ZONE = {"zone_air_temperature": 26.0, "zone_air_temperature_setpoint": 20.0, "zone_air_relative_humidity": 90.0, "zone_air_co2": 2000.0}
+HEALTHY_ZONE = {"zone_air_temperature": 22.0, "zone_air_temperature_setpoint": 22.0, "zone_air_relative_humidity": 45.0, "zone_air_co2": 600.0}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("rule", ["ZONE-TEMP-SP", "ZONE-RH", "ZONE-CO2-HI", "VAV-1"])
+def test_unknown_occupancy_is_not_occupied(engine, rule):
+    """A silent occupancy point counted as occupied: 6 h of false fault at night, or half a day of PASS nobody could judge."""
+    occupied = OFFICE_DAY["occupancy_status"]
+    known = {"all day": occupied, "stops at noon": lambda h: occupied(h) if h < 12 else None, "starts at noon": lambda h: occupied(h) if h >= 12 else None}
+    covered = {"all day": 24, "stops at noon": 13, "starts at noon": 12}
+    faulty = {"all day": 10, "stops at noon": 5, "starts at noon": 6}
+    for name, occupancy in known.items():
+        for zone, hours in ((HEALTHY_ZONE, 0), (FAULTY_ZONE, faulty[name])):
+            row = row_of(engine, one_unit({**zone, "supply_fan_operating_status": 1.0, "occupancy_status": occupancy}), rule)
+            assert row["covered_hours"] == pytest.approx(covered[name], abs=0.1), name
+            assert row["fault_hours"] == pytest.approx(hours, abs=0.3), name
+
+
+COARSE = {
+    "whole percent": ("zone_air_relative_humidity", "PERCENT_RH", lambda h: round(45 + 5 * math.sin(h * math.pi / 12))),
+    "half degrees": ("zone_air_temperature", "DEG_C", lambda h: round((22 + 1.5 * math.sin(h * math.pi / 12)) * 2) / 2),
+    "tenths": ("zone_air_temperature", "DEG_C", lambda h: round(22 + 1.0 * math.sin(h * math.pi / 3), 1)),
+}
+
+
+@pytest.mark.parametrize("engine", ENGINES[:-1])
+@pytest.mark.parametrize("sensor", COARSE)
+def test_a_healthy_sensor_with_a_coarse_display_is_not_flat(engine, sensor):
+    """A slow curve in whole percent stands still for hours: that is its display, not a stuck sensor."""
+    role, unit, value = COARSE[sensor]
+    for every in (5, 15, 20, 30, 45, 60):
+        got = flatline(engine, [m for m in range(0, 1440, every)], value, role, unit)
+        assert got["fault_hours"] == 0 and got["covered_hours"] > 22.9, every
+
+
+@pytest.mark.parametrize("engine", ENGINES[:-1])
+def test_a_sensor_that_gets_stuck_during_the_day_is_still_found(engine):
+    minutes, coarse = list(range(0, 1440, 5)), COARSE["half degrees"][2]
+    later = flatline(engine, minutes, lambda h: coarse(h) if h < 6 else 25.0)
+    assert later["fault_hours"] == pytest.approx(9, abs=0.2), "stuck since 6:00; half degrees take nine hours to tell"
+    replaced = flatline(engine, minutes, lambda h: 18.0 if h < 12 else 25.0)
+    assert replaced["fault_hours"] > 21, "one large jump is not a resolution"
 
 
 COOL_DAY = {"weather_service_air_temperature": 10.0, "weather_service_air_dew_point_temperature": 5.0}

@@ -268,14 +268,10 @@ def resolve_conditional(
 ) -> tuple[pd.Series, str]:
     """Point/context-aware gates for CONDITIONAL rules."""
     params = params or {}
-    if rule_id == "VAV-1":
-        from open_fdd.rules.cookbook_catalog import vav1_occupied_mask
+    if rule_id in ("VAV-1", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP"):
+        from open_fdd.rules.cookbook_catalog import occupied_mask_of
 
-        return vav1_occupied_mask(df, params)
-    if rule_id in ("ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP"):
-        from open_fdd.rules.cookbook_catalog import zone_comfort_occupied_mask
-
-        return zone_comfort_occupied_mask(df, params)
+        return occupied_mask_of(df, params)
     if rule_id == "DMP-1":
         fan, src = resolve_fan_running(df)
         if "outdoor_air_intake_damper_position_command" in df.columns:

@@ -35,6 +35,10 @@ A fix release. Sites whose points come from more than one device can see faults 
   assessed. A flat line needs three equal readings now; two can be chance.
 - **CHW-NOLOAD-1 without a load input has no fault hours and no covered time.** It said PASS with a full day covered.
 - **FCU-MODE-CYCLE no longer counts a missed cooling sample as a mode change,** and does not judge a unit whose heating or cooling command is silent.
+- **VAV-7 reads a fixed airflow from real samples only.** The carried copies of the last sample looked like a fixed flow on a healthy box whose airflow reports every 45 minutes or slower, or stops. A fixed flow now needs three samples over 40 minutes.
+- **A silent occupancy point is no longer "occupied"** in ZONE-TEMP-SP, ZONE-RH, ZONE-CO2-HI and VAV-1. It gave false faults at night. That time is not judged now.
+- **SV-FLATLINE leaves healthy sensors with a coarse display alone.** A sensor that shows half degrees or whole percent stands still for hours. How long is "flat" now follows the smallest step the sensor makes: 1 hour as before for fine steps, 9 hours for half degrees, 12 at most. A sensor that never moves is found as before.
+- **SV-FLATLINE joins samples of an hourly sensor that is one poll late** (65 minutes instead of 60).
 - **ECON-3, ECON-6 and ECON-7 without web weather have no result.** The start-up check answered for the first sample.
 - **VAV-1, SCHED-1 and the zone metrics hold a zone sample for one hour, not two.**
 - **FCU-SENSOR-NULL counts time without a known reading.** A zone sensor that reports slowly but regularly is held for up to an hour, so it is

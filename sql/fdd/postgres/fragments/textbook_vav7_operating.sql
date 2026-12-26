@@ -24,18 +24,45 @@ h AS (
     END AS fan_on
   FROM history LEFT JOIN mapped USING (equipment_id)
 ),
-timed AS (
-  SELECT h.*, EXTRACT(EPOCH FROM timestamp_utc) AS epoch_seconds,
-    CASE WHEN ABS(discharge_air_volume_flow_rate) < 1.0e9 THEN discharge_air_volume_flow_rate END AS flow  -- one absurd value must not overflow the deviation
-  FROM h
+-- Raw airflow samples up to each row. A row between two samples repeats the last one (alignment carries it): that is no new evidence.
+flow_times AS (
+  SELECT equipment_id, timestamp_utc, 0 AS is_sample FROM h
+  UNION ALL
+  SELECT equipment_id, timestamp_utc, 1 AS is_sample FROM sensor_history
+  WHERE sensor_role = 'discharge_air_volume_flow_rate' AND value IS NOT NULL
 ),
--- The trailing hour is an hour of time, whatever the poll rate. roll_known: airflow samples reach back over at least half of it.
-rolled AS (
-  SELECT timed.*,
-    STDDEV_SAMP(flow) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) AS roll_std,
-    AVG(flow) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) AS roll_mean,
-    CASE WHEN COUNT(flow) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) >= 3
-      AND epoch_seconds - MIN(CASE WHEN flow IS NOT NULL THEN epoch_seconds END) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) >= 0.5 * {{FIXED_FLOW_SECONDS}} - {{POLL_SECONDS}}
-      THEN 1 ELSE 0 END AS roll_known
+flow_counts AS (
+  SELECT equipment_id, timestamp_utc, is_sample,
+    SUM(is_sample) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc) AS n_samples,
+    SUM(is_sample) OVER (PARTITION BY equipment_id) AS all_samples
+  FROM flow_times
+),
+timed AS (
+  SELECT h.*, EXTRACT(EPOCH FROM h.timestamp_utc) AS epoch_seconds, c.n_samples,
+    CASE WHEN c.all_samples = 0    -- a host without raw samples: every row is one
+      OR c.n_samples > LAG(c.n_samples, 1, 0) OVER (PARTITION BY h.equipment_id ORDER BY h.timestamp_utc) THEN 1 ELSE 0 END AS new_sample
+  FROM h JOIN flow_counts c ON c.equipment_id = h.equipment_id AND c.timestamp_utc = h.timestamp_utc AND c.is_sample = 0
+),
+sampled AS (
+  SELECT timed.*,    -- one absurd value must not overflow the deviation
+    CASE WHEN new_sample = 1 AND ABS(discharge_air_volume_flow_rate) < 1.0e9 THEN discharge_air_volume_flow_rate END AS flow
   FROM timed
+),
+-- The trailing hour is an hour of time, whatever the poll rate. A fixed flow needs three samples over two thirds of it.
+judged AS (
+  SELECT sampled.*,
+    STDDEV_SAMP(flow) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) AS flow_std,
+    AVG(flow) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) AS flow_mean,
+    CASE WHEN new_sample = 1 AND COUNT(flow) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) >= 3
+      AND epoch_seconds - MIN(CASE WHEN flow IS NOT NULL THEN epoch_seconds END) OVER (PARTITION BY equipment_id ORDER BY epoch_seconds RANGE BETWEEN {{FIXED_FLOW_SECONDS}} PRECEDING AND CURRENT ROW) >= 0.667 * {{FIXED_FLOW_SECONDS}} - {{POLL_SECONDS}}
+      THEN 1 ELSE 0 END AS enough
+  FROM sampled
+),
+-- Until the next sample a row keeps the answer of the last one.
+rolled AS (
+  SELECT judged.*,
+    CASE WHEN new_sample = 1 THEN enough ELSE MAX(enough) OVER (PARTITION BY equipment_id, n_samples) END AS roll_known,
+    CASE WHEN new_sample = 1 THEN flow_std ELSE MAX(CASE WHEN enough = 1 THEN flow_std END) OVER (PARTITION BY equipment_id, n_samples) END AS roll_std,
+    CASE WHEN new_sample = 1 THEN flow_mean ELSE MAX(CASE WHEN enough = 1 THEN flow_mean END) OVER (PARTITION BY equipment_id, n_samples) END AS roll_mean
+  FROM judged
 )
