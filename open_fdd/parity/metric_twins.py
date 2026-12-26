@@ -128,7 +128,9 @@ def _zone_temp_held(df: pd.DataFrame) -> tuple[pd.Series | None, pd.Series | Non
         return None, None, status
     if not zt.notna().any():
         return None, None, "NOT_ASSESSED_ALL_NULL"
-    return zt, _held_seconds(zt.index, _max_gap_s()).where(zt.notna(), 0.0), None    # time runs from row to row; unknown is not covered
+    # time runs from row to row: unknown is not covered, and a reading is known for an hour after its sample (ADR-015)
+    held = _held_seconds(zt.index, float("inf")).clip(upper=_max_gap_s())
+    return zt, held.where(zt.notna(), 0.0), None
 
 
 def fault_elapsed_hours_twin(df: pd.DataFrame, *, zone_t_lo: float, zone_t_hi: float) -> tuple[float | None, str]:

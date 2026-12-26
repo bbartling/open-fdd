@@ -126,7 +126,8 @@ def align_history_rows(rows: list[dict], columns: Sequence[dict]) -> list[dict]:
         for ts in sorted(cells):
             seen.update((role, (ts, value)) for role, value in cells[ts].items())
             if clock is None or not cells[ts] or any(role in clock for role in cells[ts]):
-                filled[equip, ts] = {role: value for role, (at, value) in seen.items() if (ts - at) / 1000.0 <= max_age_seconds(role)}
+                filled[equip, ts] = {role: value for role, (at, value) in seen.items()    # from an earlier row, not from a duplicate of this one
+                                     if at < ts and (ts - at) / 1000.0 <= max_age_seconds(role)}
     out, changed = [], False
     for row in rows:
         known = filled.get((row["equipment_id"], row["ts"]))

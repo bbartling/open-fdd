@@ -26,6 +26,15 @@ START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 STATUS = {"no_filter_inputs": "SKIPPED_MISSING_ROLES", "insufficient_baseline": "NOT_ASSESSED_INSUFFICIENT_BASELINE"}
 
 
+def _aligned(rows):
+    """The case after the step every host runs before a rule: a value is known for an hour after its last sample (ADR-019)."""
+    from open_fdd.parity.history_align import align_history_rows
+
+    flat = [{"equipment_id": "ahu-1", "ts": int(ts.timestamp() * 1000), **vals} for ts, vals in rows]
+    return [(ts, {k: v for k, v in row.items() if k not in ("equipment_id", "ts")})
+            for (ts, _), row in zip(rows, align_history_rows(flat, PACK["contract"]["history"]))]
+
+
 def _rows(case):
     n = case.get("n", 97)
     pattern = dict(case.get("pattern", {}))
@@ -38,7 +47,7 @@ def _rows(case):
             vals.update(case.get("second_half", {}))
             vals.update({k: vals[k] * f for k, f in case.get("second_half_scale", {}).items()})
         out.append((START + pd.Timedelta(minutes=5 * i), {k: None if v is None else float(v) for k, v in vals.items()}))
-    return out
+    return _aligned(out)
 
 
 def _frame(case):

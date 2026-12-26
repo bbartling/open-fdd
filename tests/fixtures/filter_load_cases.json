@@ -167,7 +167,7 @@
       "second_half": {
         "discharge_air_volume_flow_rate": null
       },
-      "expect": 3.66667,
+      "expect": 4.66667,
       "path": "filter_dp"
     },
     {

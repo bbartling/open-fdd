@@ -1,6 +1,6 @@
 {
   "release_ref": "release/5.1.2",
-  "release_sha": "ee7490081c69baaaf1aaf078081eeb08afa73d8a",
+  "release_sha": "8cd7a94f994b3120e0bd78da5c9d8e1a925a788e",
   "fault": {
     "econ1_stuck_closed.sql": [
       "WITH rp AS (",
@@ -4432,8 +4432,8 @@
       "    equipment_id,",
       "    zone_air_temperature,",
       "    CASE",
-      "      WHEN zone_air_temperature IS NULL OR dt_seconds IS NULL OR dt_seconds <= 0.0 OR dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)",
-      "      THEN 0.0",
+      "      WHEN zone_air_temperature IS NULL OR dt_seconds IS NULL OR dt_seconds <= 0.0 THEN 0.0",
+      "      WHEN dt_seconds > {{MAX_GAP_HOURS}} * 3600.0 THEN {{MAX_GAP_HOURS}} * 3600.0  -- known for an hour after its last sample (ADR-015)",
       "      ELSE dt_seconds",
       "    END AS held_seconds",
       "  FROM ordered",
