@@ -14,7 +14,9 @@ windowed AS (
       OVER (PARTITION BY equipment_id, series_id) AS value_step,
     MAX(CASE WHEN ABS(value - previous_value) > {{SV_FLATLINE_TOL}} THEN epoch_seconds END)
       OVER (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds ROWS UNBOUNDED PRECEDING) AS moved_epoch,
-    LAG(value, 2) OVER (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds) AS third_value,  -- two equal readings are chance; three are a flat line
+    -- a slow sensor has one or two readings per window: two or three equal ones are chance, four are a flat line
+    LAG(value, 2) OVER (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds) AS third_value,
+    LAG(value, 3) OVER (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds) AS fourth_value,
     MAX(CASE WHEN control_sp IS NULL THEN 1 ELSE 0 END)
       OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_sp_missing,
     MAX(CASE WHEN control_sp IS NULL THEN NULL ELSE ABS(value - control_sp) END)

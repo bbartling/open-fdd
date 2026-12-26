@@ -216,6 +216,8 @@ def test_unknown_occupancy_is_not_occupied(engine, rule):
 COARSE = {
     "whole percent": ("zone_air_relative_humidity", "PERCENT_RH", lambda h: round(45 + 5 * math.sin(h * math.pi / 12))),
     "half degrees": ("zone_air_temperature", "DEG_C", lambda h: round((22 + 1.5 * math.sin(h * math.pi / 12)) * 2) / 2),
+    "noisy tenths": ("zone_air_relative_humidity", "PERCENT_RH",
+                     lambda h: round(41 + 2.4 * math.sin(h * 2 * math.pi / 9) + random.Random(round(h * 60)).uniform(-0.3, 0.3), 1)),
     "tenths": ("zone_air_temperature", "DEG_C", lambda h: round(22 + 1.0 * math.sin(h * math.pi / 3), 1)),
 }
 
