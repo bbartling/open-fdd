@@ -213,9 +213,13 @@ def test_weather_covers_each_equipment_on_its_own_and_only_within_the_bound():
 
 
 def test_weather_coverage_decides_the_result():
-    """Not vacuous: weather makes these rules assessable. XS-MIX compares three sensors, so it still needs its own."""
+    """Not vacuous: weather makes the rules that read it assessable. The others compare the unit's own outdoor sensor: without one they are
+    not assessed, whatever the weather (they reported a pass over the whole window, never having judged a sample)."""
+    pack = json.loads(PACK_PG_PATH.read_text(encoding="utf-8"))["rules"]
     same = [r for r in COVERAGE_RULES if _canon(_coverage("none")[r, "sql"][0]) == _canon(_coverage("hourly")[r, "sql"][0])]
-    assert same == ["XS-MIX"]
+    own = [r for r in COVERAGE_RULES if "wx_oa_asof" not in pack[r]["sql"]]
+    assert set(same) <= set(own) and "XS-MIX" in same and len(own) < len(COVERAGE_RULES)
+    assert [(r, row) for r in own for row in _coverage("hourly")[r, "sql"][0] if row["covered_hours"]] == []
 
 
 def test_every_window_asof_rule_is_covered():

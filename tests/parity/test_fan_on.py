@@ -141,11 +141,11 @@ def test_ahu_ducthi_gates_the_fan_like_sql(case):
 
 
 def test_ahu_ducthi_mixed_samples_per_sample():
-    """A status with gaps: the gap samples fall back to the command, per sample, in both engines."""
+    """A status with three hour gaps: known for an hour, then the samples fall back to the command, per sample, in both engines."""
     ds = _cmd1(None, None)
     rows = []
     for i, r in enumerate(ds.history):
-        status = 0.0 if i % 24 < 12 else None
+        status = 0.0 if i % 48 < 12 else None
         command = 1.0
         rows.append(dict(r, **DUCTHI, supply_fan_operating_status=status, supply_fan_command=command, operating_status=1.0))
     sql, pandas = _hours("AHU-DUCTHI", dataclasses.replace(ds, history=rows))

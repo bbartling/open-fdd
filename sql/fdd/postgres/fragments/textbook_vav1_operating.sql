@@ -8,21 +8,18 @@
 -- With neither signal (no non-null occupancy_status for the equipment) the zone is
 -- NOT_ASSESSED_NO_OCCUPANCY: the output skip shape (#2008 Option A), fault_hours NULL and
 -- covered_hours 0, never a clean pass. Unoccupied setback stays on VAV-2.
--- Partial occupancy and zone temperature gaps use hold-asof (ADR-015); unknown samples are
--- not faulted and not covered time (output_simple_cov).
+-- An occupancy or zone temperature without a value on the row is unknown (ADR-015): not faulted and not covered time
+-- (output_simple_cov).
 -- OFDD-065: do not reference supply_fan_command here. Zone-only parquet schemas
 -- often lack supply_fan_command; the rule is then → SKIPPED_MISSING_ROLES.
-{{> zone_occ_hold_asof}},
 h AS (
   SELECT
     h.equipment_id,
     h.timestamp_utc,
-    he.has_occupancy,
-    ha.occ_known,
-    ha.occ_unoccupied,
-    ha.zt_known AS zt_known,
-    ha.zone_air_temperature
+    CASE WHEN COUNT(h.occupancy_status) OVER (PARTITION BY h.equipment_id) > 0 THEN 1 ELSE 0 END AS has_occupancy,
+    CASE WHEN h.occupancy_status IS NOT NULL THEN 1 ELSE 0 END AS occ_known,
+    CASE WHEN {{> portable_unoccupied}} THEN 1 ELSE 0 END AS occ_unoccupied,
+    CASE WHEN h.zone_air_temperature IS NOT NULL THEN 1 ELSE 0 END AS zt_known,
+    h.zone_air_temperature
   FROM history h
-  LEFT JOIN hold_equip he ON he.equipment_id = h.equipment_id
-  LEFT JOIN hold_asof ha ON ha.equipment_id = h.equipment_id AND ha.timestamp_utc = h.timestamp_utc
 )

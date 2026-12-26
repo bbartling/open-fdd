@@ -17,14 +17,12 @@ both, and the extra rows reset every confirmation. Rules reported PASS with 0 fa
 1. One shared step puts every role on its equipment's own clock. It runs once on scratch `history`, after the duplicate collapse and before
    any rule: `sql/fdd/postgres/history_align.sql`, shipped as `history_align_sql` in the pack.
 2. The clock is the set of rows the equipment's own points share. The anchor is the own role sampled most often together with the others. An own
-   role is on the clock when at least 80 % of its samples land on the anchor's rows, a context role when 95 % land on the clock's rows.
-   At least half of those samples must also follow a sample on the clock row before. A point read every 5 minutes beside points read every
-   minute lands on their rows each time, but it is on a slower clock.
-3. A role on another or a slower clock takes its latest sample at or before the row, no older than `MAX_GAP_HOURS` (weather: its as-of bound, 25 min).
-   Older is NULL, which the rules treat as unknown. No value comes from a later timestamp.
-   `operating_mode_status` goes to the first row at or after its sample only: the rules that read it hold it for the hour themselves (ADR-015).
+   role is on the clock when at least 80 % of its samples land on the anchor's rows.
+3. On every row of the clock, a role without a sample takes its latest sample before the row, no older than `MAX_GAP_HOURS` (weather: its
+   as-of bound, 25 min). Older is NULL, which the rules treat as unknown. No value comes from a later timestamp. It makes no difference why the
+   sample is missing: another device's clock, a slower poll or a lost sample. This is the only place a value is carried (ADR-015).
 4. A row that holds only other-clock samples is dropped, so it cannot start, break or extend a confirmation.
-5. No bucketing and no change to the 92 rule equations or to `confirm_streak`. History that already shares one clock is returned unchanged.
+5. No bucketing. No sample is changed or moved: a row keeps every value it had.
 
 ## Alternatives
 
@@ -38,6 +36,6 @@ both, and the extra rows reset every confirmation. Rules reported PASS with 0 fa
 - A borrowed value can lag by up to one poll of the other device.
 - A setpoint that reports every 30 minutes is known all day. One that reports only on change is unknown after an hour, and rules that compare
   with it count no covered time there ([ADR-015](adr-015-missing-input-unknown.md)).
-- VAV-1 and SCHED-1 also hold zone temperature, and VAV-1 occupancy, for an hour. A slow or other-clock point that stops can count as known
-  for up to two hours in those two rules.
-- When own points overlap on 80 % or more of their samples but not all, they count as one clock and the remaining rows stay as delivered.
+- When own points overlap on 80 % or more of their samples but not all, they count as one clock and all their rows stay.
+- The SQL reads each role's latest `[epoch, value]` with one running maximum. It is materialized step by step, because PostgreSQL otherwise
+  spends more time planning it than running it.

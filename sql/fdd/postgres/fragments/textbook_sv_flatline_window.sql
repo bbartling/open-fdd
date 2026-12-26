@@ -14,7 +14,8 @@ windowed AS (
 ),
 segments_window AS (
   SELECT windowed.*,
-    MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_start_epoch
+    MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_start_epoch,
+    MAX(epoch_seconds) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_end_epoch  -- shorter than the window: not judged
   FROM windowed
 ),
 elapsed_window AS (

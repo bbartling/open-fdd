@@ -839,12 +839,10 @@ def run_cookbook_rule(
                 )
         mode_known = None
         if gate_meta.get("gate_applied") and gate_meta.get("gate_kind") == "control_loop":
-            # #1922: a mode sample past the hold bound is unknown: out of the fault_pct denominator too (SQL held_seconds 0)
-            from open_fdd.rules.operational_gate import MODE_HOLD_SECONDS, control_loop_mode_state
+            # #1922: an unknown mode is out of the fault_pct denominator too (SQL held_seconds 0)
+            from open_fdd.rules.operational_gate import control_loop_mode_state
 
-            state = control_loop_mode_state(
-                d, poll_seconds=poll_seconds, hold_seconds=float(params.get("mode_hold_seconds", MODE_HOLD_SECONDS))
-            )
+            state = control_loop_mode_state(d)
             mode_known = state[0] if state is not None else None
 
         def _with_mode(base):
@@ -957,7 +955,11 @@ def run_cookbook_rule(
         elif pct_mask_val is not None and rule.id == "TRIM-1":
             # TRIM-1 SQL proof_active: proven-off fan_on=0 never counts; unknown fan keeps run-proof fallback in base.
             pct_mask_val = pct_mask_val & (cb.fan_on_tri_state(d) != 0)
+        unknown_input = cb.required_input_unknown_mask(rule, d)
+        raw = raw & ~unknown_input    # unknown is neither a pass nor a fault
         unknown_sp = cb.setpoint_unknown_mask(rule.id, d) & ~raw
+        if unknown_input.any():
+            pct_mask_val = ~unknown_input if pct_mask_val is None else pct_mask_val & ~unknown_input
         if unknown_sp.any():
             pct_mask_val = ~unknown_sp if pct_mask_val is None else pct_mask_val & ~unknown_sp
         result = finalize_result(
@@ -975,12 +977,14 @@ def run_cookbook_rule(
             params_fingerprint=fp,
             pct_mask=pct_mask_val,
         )
-        if unknown_sp.any() and rule.id in cb.NO_ACTIVE_TIME_NOT_ASSESSED and not result.metrics.get("active_hours"):
-            result.status = "NOT_ASSESSED_SETPOINT_UNKNOWN"
+        if (unknown_sp | unknown_input).any() and rule.id in cb.NO_ACTIVE_TIME_NOT_ASSESSED and not result.metrics.get("active_hours"):
+            why = "setpoint_unknown" if unknown_sp.any() else "input_unknown"
+            result.status = f"NOT_ASSESSED_{why.upper()}"
             result.fault_hours = None
             result.fault_pct = None
-            result.notes = "NOT ASSESSED — the setpoint is unknown whenever the equipment runs"
-            result.metrics["assessment"] = "setpoint_unknown"
+            what = "the setpoint" if unknown_sp.any() else "a required input"
+            result.notes = f"NOT ASSESSED — {what} is unknown whenever the equipment runs"
+            result.metrics["assessment"] = why
         why_attr = ("coil_perf_assessment" if rule.id == "COIL-PERF"
                     else "xs_assessment" if rule.id in {"XS-MIX", "XS-COPY", "XS-CLIP"}
                     else "fcu_mode_assessment" if rule.id == "FCU-MODE-CYCLE" else None)

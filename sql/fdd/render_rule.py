@@ -6,11 +6,6 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parents[1]
-_haf_spec = importlib.util.spec_from_file_location("_hold_asof_fragments", ROOT / "hold_asof_fragments.py")
-_haf_mod = importlib.util.module_from_spec(_haf_spec)
-sys.modules.setdefault("_hold_asof_fragments", _haf_mod)
-_haf_spec.loader.exec_module(_haf_mod)
-GENERATED_HOLD_FRAGMENTS = _haf_mod.GENERATED_HOLD_FRAGMENTS
 SWEEP_ROLE_SOURCE = REPO_ROOT / "open_fdd" / "data" / "sensor_sweep_roles.json"
 ROLE_MAP_SOURCE = ROOT / "role_map.json"
 
@@ -75,9 +70,7 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/output_gated.sql',
     f'{FRAGMENTS_REL}/output_gated_cov.sql',
     f'{FRAGMENTS_REL}/fc4_operating_state.sql',
-    f'{FRAGMENTS_REL}/mode_hold_asof.sql',
-    f'{FRAGMENTS_REL}/zone_temp_hold_asof.sql',
-    f'{FRAGMENTS_REL}/zone_occ_hold_asof.sql',
+    f'{FRAGMENTS_REL}/mode_state.sql',
     f'{FRAGMENTS_REL}/portable_unoccupied.sql',
     f'{FRAGMENTS_REL}/require_occupied_off_hold.sql',
     f'{FRAGMENTS_REL}/final_confirmed_cov.sql',
@@ -107,7 +100,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/econ7_proof_active.sql',
     f'{FRAGMENTS_REL}/mech_oat_weather_asof.sql',
     f'{FRAGMENTS_REL}/mech_proof_fault_when.sql',
-    f'{FRAGMENTS_REL}/elapsed_hold_mode_unknown.sql',
     f'{FRAGMENTS_REL}/fc4_os_hourly_chain.sql',
     f'{FRAGMENTS_REL}/output_gated_cov_mode_loop.sql',
     f'{FRAGMENTS_REL}/fan_on_vav_airflow.sql',
@@ -185,7 +177,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_fc2_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc3_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc4_operating.sql',
-    f'{FRAGMENTS_REL}/textbook_fc4_mode_loop_confirm_tail.sql',
     f'{FRAGMENTS_REL}/textbook_fc5_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc6_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc8_operating.sql',
@@ -196,7 +187,6 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_fc13_sat_high_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc14_operating.sql',
     f'{FRAGMENTS_REL}/textbook_fc15_operating.sql',
-    f'{FRAGMENTS_REL}/textbook_fcu_confirm_tail.sql',
     f'{FRAGMENTS_REL}/textbook_fcu_deadband_plumbing.sql',
     f'{FRAGMENTS_REL}/textbook_fcu_inputs.sql',
     f'{FRAGMENTS_REL}/textbook_fcu_mode_cycle_plumbing.sql',
@@ -210,12 +200,10 @@ LOADER_FILES = (
     f'{FRAGMENTS_REL}/textbook_reset1_operating.sql',
     f'{FRAGMENTS_REL}/textbook_sched_motor_base.sql',
     f'{FRAGMENTS_REL}/textbook_sched_motor_confirm.sql',
-    f'{FRAGMENTS_REL}/textbook_simple_confirm_tail.sql',
     f'{FRAGMENTS_REL}/textbook_vlv1_operating.sql',
     f'{FRAGMENTS_REL}/textbook_wx1_lag.sql',
     f'{FRAGMENTS_REL}/textbook_xs_copy_assessment.sql',
     f'{FRAGMENTS_REL}/textbook_xs_mix_operating.sql',
-    f'{FRAGMENTS_REL}/elapsed_hold_h.sql',
     f'{FRAGMENTS_REL}/output_vav6_gated.sql',
     f'{FRAGMENTS_REL}/output_zone_assessed.sql',
     f'{FRAGMENTS_REL}/output_zone_co2.sql',
@@ -271,8 +259,6 @@ def _load_fragment_body(name, parent_source, active):
         raise ValueError(f'circular include ({chain}) included from {parent_source}')
     if len(active) >= _MAX_INCLUDE_DEPTH:
         raise ValueError(f'too many include expansion passes in {parent_source}')
-    if name in GENERATED_HOLD_FRAGMENTS:
-        return GENERATED_HOLD_FRAGMENTS[name]()
     path = FRAGMENTS_DIR / f'{name}.sql'
     if path.resolve().parent != FRAGMENTS_DIR.resolve() or not path.is_file():
         raise ValueError(f'unknown fragment {name!r} included from {parent_source}')
@@ -357,6 +343,49 @@ def _required_roles_all_null_sql(rule):
     if 'require_occupied' in (rule.get('parameters') or {}):
         parts.append('({{REQUIRE_OCCUPIED}} >= 0.5 AND COUNT(occupancy_status) = 0)')
     return ' OR '.join(parts) if parts else 'FALSE'
+
+
+# These two read outdoor air through {{> effective_oa}}: without any BAS sample the weather stands in, and the rule itself says when both
+# are missing. MECH-OAT-1 and HW-OAT-1 take the weather from the weather table, not from history, and say so themselves too.
+_EFFECTIVE_OA_RULE_IDS = frozenset({'ECON-4', 'OA-1'})
+_WEATHER_TABLE_RULE_IDS = frozenset({'MECH-OAT-1', 'HW-OAT-1'})
+# VLV-1 proves a leak against the setpoint or against mixed air: one of the two is enough for a fault, and the rule itself asks for both
+# before it calls the valve tight.
+_EITHER_ROLES = {'VLV-1': ('discharge_air_temperature_setpoint', 'mixed_air_temperature')}
+
+
+def _required_roles_known_sql(rule):
+    """Row predicate over ``history h``: every input the rule requires has a value (ADR-015).
+
+    The twin of :func:`_required_roles_all_null_sql` for one row instead of the whole window. A run-proof gated rule also needs its proof,
+    and a fan-state rule the fan's status or command. Equipment proven off needs nothing else: off is a known answer.
+    """
+    rid, parts = rule.get('rule_id'), []
+    fan_state = rid in _FAN_STATE_RULE_IDS and rid != 'FC6'
+    for name in dict.fromkeys(rule.get('required_roles') or []):
+        if not _SQL_IDENT_RE.fullmatch(name):
+            raise ValueError(f'invalid required role {name!r} on {rid}')
+        if name in _EITHER_ROLES.get(rid, ()) or (name == 'supply_fan_command' and fan_state) or (rid in _WEATHER_TABLE_RULE_IDS and name.startswith('weather_service_')):
+            continue
+        if name == 'outdoor_air_intake_temperature' and rid in _EFFECTIVE_OA_RULE_IDS:
+            parts.append(f'(h.{name} IS NOT NULL OR COUNT(h.{name}) OVER (PARTITION BY h.equipment_id) = 0)')
+        else:
+            parts.append(f'h.{name} IS NOT NULL')
+    if fan_state and rid != 'PID-HUNT-1':    # PID-HUNT-1 also takes the run proof as the fan state
+        parts.append('COALESCE(h.supply_fan_operating_status, h.supply_fan_command) IS NOT NULL')
+    if rule.get('operating_status') == 'gated':
+        return ('({{REQUIRE_RUN_PROOF}} < 0.5 OR h.operating_status IS NOT NULL)'
+                f" AND (({{{{REQUIRE_RUN_PROOF}}}} >= 0.5 AND h.operating_status <= 0.05) OR ({' AND '.join(parts) or '1 = 1'}))")
+    return ' AND '.join(parts) if parts else '1 = 1'
+
+
+def fill_required_roles(sql, rule):
+    """Fill the two registry predicates of the shared hold and skip steps."""
+    for key, predicate in (('REQUIRED_ROLES_ALL_NULL', _required_roles_all_null_sql), ('REQUIRED_ROLES_KNOWN', _required_roles_known_sql)):
+        marker = '{{' + key + '}}'
+        if marker in sql:
+            sql = sql.replace(marker, predicate(rule))
+    return sql
 
 
 def load_rule_source(sql_file):
@@ -616,8 +645,7 @@ def _render(rule_id, poll_seconds=300, overrides=None, parameter_controls=None, 
             sql = sql.replace('{{' + key + '}}', sentinel(key) if sentinels else text)
     else:
         inverse = {}
-    if '{{REQUIRED_ROLES_ALL_NULL}}' in sql:
-        sql = sql.replace('{{REQUIRED_ROLES_ALL_NULL}}', _required_roles_all_null_sql(rule))
+    sql = fill_required_roles(sql, rule)
     # Substitution is numeric only; data scope/identifiers belong in bound application queries.
     def replace(match):
         key = match[1]

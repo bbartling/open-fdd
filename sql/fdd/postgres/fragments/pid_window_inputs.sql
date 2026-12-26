@@ -8,7 +8,6 @@ rp AS (
   FROM history
   GROUP BY equipment_id
 ),
-{{> mode_hold_asof}},
 hb AS (
   SELECT
     history.equipment_id,
@@ -20,15 +19,13 @@ hb AS (
     terminal_unit_heating_valve_position_command,
     damper_position_command,
     supply_fan_speed_command,
-    mode_asof.mode_known,
-    mode_asof.mode_on AS loop_on,
+    {{> mode_state}},
     CASE
       WHEN MAX(CASE WHEN COALESCE(supply_fan_operating_status, supply_fan_command) IS NOT NULL THEN 1 ELSE 0 END)
              OVER (PARTITION BY history.equipment_id) = 0
       THEN CASE WHEN operating_status IS NULL THEN NULL WHEN operating_status > 0.05 THEN 1 ELSE 0 END
       ELSE {{> fan_on_else_null}} END AS fan_on
   FROM history
-  LEFT JOIN mode_asof ON mode_asof.equipment_id = history.equipment_id AND mode_asof.timestamp_utc = history.timestamp_utc
 ),
 {{> pid_hunt_output_chain}},
 window_inputs AS (
@@ -43,7 +40,7 @@ window_inputs AS (
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN COALESCE(win.fan_on, 0) = 0 THEN 0
       WHEN win.mode_known = 0 THEN 0
-      WHEN win.loop_on IS NOT NULL AND win.loop_on <= 0.05 THEN 0
+      WHEN win.mode_on = 0 THEN 0
       WHEN win.out_pct IS NULL THEN 0
       WHEN win.n_samples < CAST(CEIL({{WINDOW_ROWS}} * {{MINIMUM_COVERAGE_PCT}} / 100.0) AS INT) THEN 0
       ELSE 1

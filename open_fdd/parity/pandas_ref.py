@@ -237,6 +237,8 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
     every rule, e.g. ``{"require_run_proof": 0}``)."""
     frames = {e["equipment_id"]: equip_frame(ds, e["equipment_id"], ingest) for e in ds.equipment}
     ip = getattr(ds, "input_point", None) or []
+    for equip, frame in frames.items():
+        frame.attrs["mapped_roles"] = tuple(row["role"] for row in ip if row["equipment_id"] == equip)
     return reference_from_frames(
         frames,
         weather_frame(ds),

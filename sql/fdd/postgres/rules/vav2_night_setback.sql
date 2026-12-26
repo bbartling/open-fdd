@@ -1,5 +1,5 @@
 -- VAV-2: Unoccupied zone above heating setback (portable unoccupied tokens).
-WITH h AS (
+WITH base AS (
   SELECT
     h.equipment_id,
     h.timestamp_utc,
@@ -13,8 +13,5 @@ WITH h AS (
     END AS raw_fault
   FROM history h
 ),
-{{> elapsed_hold_h}},
-{{> confirm_streak}},
-{{> skip_required}},
-{{> final_confirmed}}
+{{> textbook_confirm_simple_tail}}
 {{> output_simple}}

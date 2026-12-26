@@ -501,8 +501,7 @@ def rule_tuning_templates(catalog, pg_rules):
     for r in catalog:
         rid = r["rule_id"]
         sql = render_rule.load_rule_source(r["sql_file"])
-        if "{{REQUIRED_ROLES_ALL_NULL}}" in sql:
-            sql = sql.replace("{{REQUIRED_ROLES_ALL_NULL}}", render_rule._required_roles_all_null_sql(r))
+        sql = render_rule.fill_required_roles(sql, r)
         if "{{ASSESSABLE_ROLES}}" in sql:
             names = sweep_roles[rid]
             allowed = ", ".join("'" + inverse[name].replace("'", "''") + "'" for name in names)

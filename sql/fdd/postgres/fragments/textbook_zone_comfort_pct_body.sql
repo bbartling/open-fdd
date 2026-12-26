@@ -8,14 +8,13 @@ ordered AS (
       - timestamp_utc
     )) AS dt_seconds
   FROM history
-  WHERE zone_air_temperature IS NOT NULL
 ),
 held AS (
   SELECT
     equipment_id,
     zone_air_temperature,
     CASE
-      WHEN dt_seconds IS NULL OR dt_seconds <= 0.0 OR dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
+      WHEN zone_air_temperature IS NULL OR dt_seconds IS NULL OR dt_seconds <= 0.0 OR dt_seconds > ({{MAX_GAP_HOURS}} * 3600.0)
       THEN 0.0
       ELSE dt_seconds
     END AS held_seconds

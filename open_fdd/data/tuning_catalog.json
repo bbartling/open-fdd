@@ -7257,7 +7257,7 @@
       "operating_status": "gated",
       "internal_constants": {
         "CONFIRM_SECONDS": 300.0,
-        "MAX_SILENCE_HOURS": 0.5
+        "MAX_SILENCE_HOURS": 1.0
       },
       "legacy_parameters": {
         "aliases": {},

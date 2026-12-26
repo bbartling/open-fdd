@@ -200,7 +200,27 @@ def test_an_unknown_setpoint_is_not_covered_time(engine):
             assert row["fault_hours"] != 0 or judged <= known, (rule, row)
 
 
-@pytest.mark.parametrize("name", ["as polled", "all three", *SLOW, "setpoints once"])
+#: Points that stop halfway through the window, in three groups so that every rule loses one input at a time.
+SILENCED = (
+    ("discharge_air_temperature", "cooling_valve_position_command", "discharge_air_static_pressure", "zone_air_temperature",
+     "discharge_air_volume_flow_rate", "supply_chilled_water_temperature"),
+    ("mixed_air_temperature", "outdoor_air_intake_damper_position_command", "supply_fan_operating_status", "supply_fan_command",
+     "heating_valve_position_command", "damper_position"),
+    ("outdoor_air_intake_temperature", "return_air_temperature", "operating_status", "occupancy_status"),
+)
+
+
+def silenced(ds, group: int):
+    out = copy.deepcopy(ds)
+    out.__dict__.pop("_rows_by_equip", None)
+    middle = (min(r["ts"] for r in ds.history) + max(r["ts"] for r in ds.history)) // 2
+    for row in out.history:
+        if row["ts"] > middle:
+            row.update(dict.fromkeys(SILENCED[group]))
+    return out
+
+
+@pytest.mark.parametrize("name", ["as polled", "all three", *SLOW, "setpoints once", "silent 0", "silent 1", "silent 2"])
 def test_sql_and_pandas_agree_on_every_rule(name):
     """The oracle and the SQL reach the same verdict and hours, also for the sweeps, which read a sensor's own samples."""
     from open_fdd.parity import compare
@@ -213,11 +233,13 @@ def test_sql_and_pandas_agree_on_every_rule(name):
         ds = slow_dataset(ds, *SLOW[name], held=False)
     elif name == "setpoints once":
         ds = slow_dataset(ds, SETPOINTS, 10**6, held=False)
+    elif name.startswith("silent"):
+        ds = silenced(ds, int(name[-1]))
     verdict = compare(run("duckdb", ds), reference(ds))
     assert (verdict.summary().endswith("OK"), verdict.unexpected_rules) == (True, [])
 
 
-def test_the_mode_a_rule_holds_itself_is_not_held_twice():
+def test_the_operating_mode_is_known_for_one_hour():
     """Seen once, the mode is known for one hour in FC4, PID-HUNT-1 and VAV-4, wherever its one sample falls between two rows."""
     ds = generate(0, 4, 2, "inject")
     known = []
@@ -300,28 +322,29 @@ def test_a_value_is_carried_forward_only_and_only_up_to_its_cap(role, cap, edge_
 
 
 @pytest.mark.parametrize("role", ["supply_fan_operating_status", "operating_status"])
-@pytest.mark.parametrize("missing, moves", [((5, 11, 17), False), (tuple(range(1, 24, 2)), True), (tuple(range(12, 24)), False)])
-def test_dropped_samples_and_outages_do_not_make_a_role_slow(role, missing, moves):
-    """A few lost samples, or a point that stopped halfway, stay unknown. Every second row missing is a slower poll: carried."""
+@pytest.mark.parametrize("missing, unknown", [((5, 11, 17), ()), (tuple(range(1, 24, 2)), ()), (tuple(range(8, 24)), range(20, 24))])
+def test_a_missed_sample_is_carried_and_an_outage_is_unknown_after_an_hour(role, missing, unknown):
+    """The same rule for a lost sample, a slower poll on the same marks and a point that stopped: known for its cap, then not."""
     duckdb = pytest.importorskip("duckdb")
     names = ("zone_air_temperature", "damper_position_command", role)
     columns = [{"name": "equipment_id", "type": "text"}, {"name": "timestamp_utc", "type": "timestamp"}] + [{"name": n, "type": "double"} for n in names]
     rows = _rows(role, [i * 300_000 for i in range(24) if i not in missing])
-    aligned = align_history_rows(rows, columns)
-    assert (aligned is not rows) is moves
+    aligned = {r["ts"]: r.get(role) for r in align_history_rows(rows, columns)}
+    assert [i for i in range(24) if aligned[i * 300_000] is None] == list(unknown)
     con = duckdb.connect()
     con.execute("CREATE TABLE history (equipment_id VARCHAR, timestamp_utc TIMESTAMPTZ, " + ", ".join(f"{n} DOUBLE" for n in names) + ")")
     con.executemany("INSERT INTO history VALUES (?, to_timestamp(? / 1000.0), ?, ?, ?)", [[r["equipment_id"], r["ts"], *(r.get(n) for n in names)] for r in rows])
-    got = dict(con.execute(f"SELECT CAST(epoch_ms(timestamp_utc) AS BIGINT), {role} FROM ({align_select_sql(columns)})").fetchall())
-    assert got == {r["ts"]: r.get(role) for r in aligned}
-    assert (None in got.values()) is not moves
+    assert dict(con.execute(f"SELECT CAST(epoch_ms(timestamp_utc) AS BIGINT), {role} FROM ({align_select_sql(columns)})").fetchall()) == aligned
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 @pytest.mark.parametrize("profile", ["basic", "edge", "inject"])
-def test_history_on_one_clock_is_unchanged(seed, profile):
+def test_alignment_keeps_every_sample_of_history_on_one_clock(seed, profile):
     ds = generate(seed, 4, 3, profile)
-    assert align_history_rows(ds.history, ds.history_columns) is ds.history
+    aligned = align_history_rows(ds.history, ds.history_columns)
+    assert len(aligned) == len(ds.history)
+    for got, had in zip(aligned, ds.history):
+        assert all(got[k] == v or (v != v and got[k] != got[k]) for k, v in had.items() if v is not None and not (v != v and got[k] == got[k]))
 
 
 def test_the_pack_ships_the_sql_every_engine_runs():

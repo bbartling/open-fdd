@@ -86,7 +86,7 @@ def _pydict_to_rows(columns: Sequence[str], data: dict[str, list]) -> list[dict]
 def register_aligned_history(ctx, spec: list[dict], raw_name: str) -> None:
     """``history`` = ``raw_name`` with duplicates collapsed and every role on the equipment's clock (held in memory once)."""
     ctx.sql(f"CREATE OR REPLACE VIEW _history_unique AS {dedup_select_sql(spec, source=raw_name)}").collect()
-    frame = ctx.sql(align_select_sql(spec, source="_history_unique"))
+    frame = ctx.sql(align_select_sql(spec, source="_history_unique", materialized=False))
     schema = frame.schema()
     batches = frame.collect()
     if not batches:

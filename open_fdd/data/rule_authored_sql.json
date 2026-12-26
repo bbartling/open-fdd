@@ -47,7 +47,7 @@
   },
   "CHW-NOLOAD-1": {
    "file": "chw_noload_1.sql",
-   "sql": "-- CHW-NOLOAD-1: Chiller running with no building load\nWITH {{> textbook_chw_noload_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    sat_present,\n    CAST(CASE\n      WHEN sat_present = 0 THEN 0\n      WHEN running IS NULL OR load_sat IS NULL THEN 0\n      WHEN running = 1 AND load_sat > 0.5 THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM proof\n),\n{{> textbook_chw_noload_confirm}}\n{{> output_chw_noload}}\n"
+   "sql": "-- CHW-NOLOAD-1: Chiller running with no building load\nWITH {{> textbook_chw_noload_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    sat_present,\n    CAST(CASE\n      WHEN running IS NULL OR load_sat IS NULL THEN NULL\n      WHEN running = 1 AND load_sat > 0.5 THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM proof\n),\n{{> textbook_chw_noload_confirm}}\n{{> output_chw_noload}}\n"
   },
   "CMD-1": {
    "file": "cmd1_fan_mismatch.sql",
@@ -83,11 +83,11 @@
   },
   "ECON-3": {
    "file": "econ3_mech_without_econ.sql",
-   "sql": "-- ECON-3: Mechanical cooling without economizer\nWITH {{> textbook_econ3_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR startup_ok = 0 THEN 0\n      WHEN weather_service_air_temperature IS NULL OR weather_service_air_dew_point_temperature IS NULL OR oa_d IS NULL OR clg IS NULL THEN 0\n      WHEN weather_service_air_temperature >= {{ECON3_DB_MIN}} AND weather_service_air_temperature < {{ECON3_DB_MAX}}\n       AND weather_service_air_dew_point_temperature < {{ECON3_DP_MAX}} AND clg > {{CLG_OPEN_MIN}} AND oa_d < {{ECON3_DAMPER_HI}} THEN 1\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM started\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-3: Mechanical cooling without economizer\nWITH {{> textbook_econ3_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR startup_ok = 0 THEN 0\n      WHEN weather_service_air_temperature IS NULL OR weather_service_air_dew_point_temperature IS NULL OR oa_d IS NULL OR clg IS NULL THEN NULL\n      WHEN weather_service_air_temperature >= {{ECON3_DB_MIN}} AND weather_service_air_temperature < {{ECON3_DB_MAX}}\n       AND weather_service_air_dew_point_temperature < {{ECON3_DP_MAX}} AND clg > {{CLG_OPEN_MIN}} AND oa_d < {{ECON3_DAMPER_HI}} THEN 1\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM started\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-4": {
    "file": "econ4_low_oa_frac.sql",
-   "sql": "-- ECON-4: Low estimated outdoor-air fraction\nWITH {{> textbook_econ4_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN eligible = 1\n       AND 100.0 * (mat - rat) / NULLIF(oat - rat, 0) < oa_thr\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-4: Low estimated outdoor-air fraction\nWITH {{> textbook_econ4_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN eligible = 1\n       AND 100.0 * (mat - rat) / NULLIF(oat - rat, 0) < oa_thr THEN 1\n      WHEN fan_on = 1 AND oat IS NULL THEN NULL\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-5": {
    "file": "econ5_preheat_over.sql",
@@ -95,11 +95,11 @@
   },
   "ECON-6": {
    "file": "econ6_econ_freezing.sql",
-   "sql": "-- ECON-6: Economizer open in freezing web weather\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> textbook_econ6_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN startup_ok = 0 OR COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN weather_service_air_temperature IS NULL OR oa_d IS NULL THEN 0\n      WHEN weather_service_air_temperature < {{ECON6_OAT_MAX}} AND oa_d > {{ECON6_DAMPER_MAX}} THEN 1\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM started\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-6: Economizer open in freezing web weather\nWITH {{> run_proof_rp_fan}},\n{{> wx_oa_asof}},\n{{> textbook_econ6_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN startup_ok = 0 OR COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN weather_service_air_temperature IS NULL OR oa_d IS NULL THEN NULL\n      WHEN weather_service_air_temperature < {{ECON6_OAT_MAX}} AND oa_d > {{ECON6_DAMPER_MAX}} THEN 1\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM started\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "ECON-7": {
    "file": "econ7_ok_not_economizing.sql",
-   "sql": "-- ECON-7: Not economizing under favorable weather\nWITH {{> textbook_econ7_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR startup_ok = 0 THEN 0\n      WHEN weather_service_air_temperature IS NULL OR weather_service_air_dew_point_temperature IS NULL OR oa_d IS NULL THEN 0\n      WHEN weather_service_air_temperature >= {{ECON7_DB_MIN}} AND weather_service_air_temperature < {{ECON7_DB_MAX}}\n       AND weather_service_air_dew_point_temperature < {{ECON7_DP_MAX}} AND cooling_demand = 1 AND oa_d < {{ECON7_DAMPER_MIN}} THEN 1\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM started\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
+   "sql": "-- ECON-7: Not economizing under favorable weather\nWITH {{> textbook_econ7_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR startup_ok = 0 THEN 0\n      WHEN weather_service_air_temperature IS NULL OR weather_service_air_dew_point_temperature IS NULL OR oa_d IS NULL THEN NULL\n      WHEN weather_service_air_temperature >= {{ECON7_DB_MIN}} AND weather_service_air_temperature < {{ECON7_DB_MAX}}\n       AND weather_service_air_dew_point_temperature < {{ECON7_DP_MAX}} AND cooling_demand = 1 AND oa_d < {{ECON7_DAMPER_MIN}} THEN 1\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM started\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "FAN-RUNTIME-HOURS": {
    "file": "fan_runtime_hours.sql",
@@ -147,7 +147,7 @@
   },
   "FC4": {
    "file": "fc4_os_hunting.sql",
-   "sql": "-- FC4: hourly operating-state hunting\nWITH {{> textbook_fc4_operating}},\nhold_src AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN mode_known = 0 OR mode_on = 0 THEN 0\n      WHEN entries_min_oa > {{DELTA_OS_MAX}} OR entries_econ > {{DELTA_OS_MAX}}\n        OR entries_econ_mech > {{DELTA_OS_MAX}} OR entries_mech > {{DELTA_OS_MAX}}\n        OR entries_htg > {{DELTA_OS_MAX}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    mode_known,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM hourly\n),\n{{> textbook_fc4_mode_loop_confirm_tail}},\n{{> output_gated_cov_mode_loop}}\n"
+   "sql": "-- FC4: hourly operating-state hunting\nWITH {{> textbook_fc4_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN mode_known = 0 THEN NULL\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN mode_on = 0 THEN 0\n      WHEN entries_min_oa > {{DELTA_OS_MAX}} OR entries_econ > {{DELTA_OS_MAX}}\n        OR entries_econ_mech > {{DELTA_OS_MAX}} OR entries_mech > {{DELTA_OS_MAX}}\n        OR entries_htg > {{DELTA_OS_MAX}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM hourly\n),\n{{> textbook_confirm_tail}},\n{{> output_gated_cov_mode_loop}}\n"
   },
   "FC5": {
    "file": "fc5_sat_cold_heating.sql",
@@ -171,15 +171,15 @@
   },
   "FCU-CLG-COIL": {
    "file": "fcu_clg_coil.sql",
-   "sql": "-- FCU-CLG-COIL: cooling coil screening\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND clg >= {{VALVE_OPEN}} AND htg <= 5.0 AND discharge_air_temperature - zone_air_temperature >= 0.0\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_fcu_confirm_tail}}\n{{> output_simple}}\n"
+   "sql": "-- FCU-CLG-COIL: cooling coil screening\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND clg >= {{VALVE_OPEN}} AND htg <= 5.0 AND discharge_air_temperature - zone_air_temperature >= 0.0\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "FCU-CO2-DAMPER": {
    "file": "fcu_co2_damper.sql",
-   "sql": "-- FCU-CO2-DAMPER: high CO2, low damper\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN fan_on = 1 AND zone_air_co2 IS NOT NULL AND zone_air_co2 > {{CO2_HIGH_PPM}} AND zone_air_co2 >= 300.0\n       AND dcmd IS NOT NULL AND dcmd < {{DAMPER_LOW}} THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_fcu_confirm_tail}}\n{{> output_simple}}\n"
+   "sql": "-- FCU-CO2-DAMPER: high CO2, low damper\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN fan_on = 1 AND zone_air_co2 IS NOT NULL AND zone_air_co2 > {{CO2_HIGH_PPM}} AND zone_air_co2 >= 300.0\n       AND dcmd IS NOT NULL AND dcmd < {{DAMPER_LOW}} THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "FCU-DAMPER-POS": {
    "file": "fcu_damper_pos.sql",
-   "sql": "-- FCU-DAMPER-POS: damper tracking error\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN fan_on = 1 AND dcmd IS NOT NULL AND dpos IS NOT NULL\n       AND dcmd >= {{COMMAND_MIN}} AND dcmd - dpos > {{POSITION_ERROR}} THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_fcu_confirm_tail}}\n{{> output_simple}}\n"
+   "sql": "-- FCU-DAMPER-POS: damper tracking error\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN fan_on = 1 AND dcmd IS NOT NULL AND dpos IS NOT NULL\n       AND dcmd >= {{COMMAND_MIN}} AND dcmd - dpos > {{POSITION_ERROR}} THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "FCU-DEADBAND": {
    "file": "fcu_deadband.sql",
@@ -187,7 +187,7 @@
   },
   "FCU-HTG-COIL": {
    "file": "fcu_htg_coil.sql",
-   "sql": "-- FCU-HTG-COIL: heating coil screening\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND htg >= {{VALVE_OPEN}} AND discharge_air_temperature - zone_air_temperature < {{COIL_DELTA}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_fcu_confirm_tail}}\n{{> output_simple}}\n"
+   "sql": "-- FCU-HTG-COIL: heating coil screening\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND htg >= {{VALVE_OPEN}} AND discharge_air_temperature - zone_air_temperature < {{COIL_DELTA}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "FCU-MODE-CYCLE": {
    "file": "fcu_mode_cycle.sql",
@@ -199,11 +199,11 @@
   },
   "FCU-VALVE-PASS-CLG": {
    "file": "fcu_valve_pass_clg.sql",
-   "sql": "-- FCU-VALVE-PASS-CLG: SAT pass-through cooling\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND htg <= 5.0 AND clg <= 5.0 AND zone_air_temperature - discharge_air_temperature > {{PASS_DELTA}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_fcu_confirm_tail}}\n{{> output_simple}}\n"
+   "sql": "-- FCU-VALVE-PASS-CLG: SAT pass-through cooling\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND htg <= 5.0 AND clg <= 5.0 AND zone_air_temperature - discharge_air_temperature > {{PASS_DELTA}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "FCU-VALVE-PASS-HTG": {
    "file": "fcu_valve_pass_htg.sql",
-   "sql": "-- FCU-VALVE-PASS-HTG: SAT pass-through heating\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND htg <= 5.0 AND clg <= 5.0 AND discharge_air_temperature - zone_air_temperature > {{PASS_DELTA}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_fcu_confirm_tail}}\n{{> output_simple}}\n"
+   "sql": "-- FCU-VALVE-PASS-HTG: SAT pass-through heating\nWITH {{> textbook_fcu_inputs}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN discharge_air_temperature IS NOT NULL AND zone_air_temperature IS NOT NULL AND fan_on = 1\n       AND htg <= 5.0 AND clg <= 5.0 AND discharge_air_temperature - zone_air_temperature > {{PASS_DELTA}}\n      THEN 1 ELSE 0 END AS INT) AS raw_fault\n  FROM normalized\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "FILTER-LOAD": {
    "file": "filter_load.sql",
@@ -219,11 +219,11 @@
   },
   "MECH-OAT-1": {
    "file": "mech_oat_1.sql",
-   "sql": "-- MECH-OAT-1: Mechanical cooling below cold outdoor limit\nWITH {{> textbook_mech_oat_operating}},\nbase AS (\n  SELECT h.equipment_id, h.timestamp_utc,\n    CAST(CASE\n      WHEN h.weather_service_air_temperature IS NULL THEN 0\n      WHEN h.weather_service_air_temperature >= {{MECH_OAT_MAX}} THEN 0\n      WHEN pp.proof_kind = 1 AND h.compressor_on = 1 THEN 1\n      WHEN pp.proof_kind = 2 AND h.chiller_on = 1 THEN 1\n      WHEN pp.proof_kind = 3 AND h.chiller_amps_on = 1 THEN 1\n      WHEN pp.proof_kind = 4 AND h.chiller_kw_on = 1 THEN 1\n      ELSE 0 END AS INT) AS raw_fault\n  FROM h\n  JOIN proof_pick pp ON pp.equipment_id = h.equipment_id\n),\n{{> textbook_confirm_plain_tail}}\n{{> mech_oat_output}}\n"
+   "sql": "-- MECH-OAT-1: Mechanical cooling below cold outdoor limit\nWITH {{> textbook_mech_oat_operating}},\nbase AS (\n  SELECT h.equipment_id, h.timestamp_utc,\n    CAST(CASE\n      WHEN h.weather_service_air_temperature IS NULL THEN NULL\n      WHEN h.weather_service_air_temperature >= {{MECH_OAT_MAX}} THEN 0\n      WHEN pp.proof_kind = 1 AND h.compressor_on = 1 THEN 1\n      WHEN pp.proof_kind = 2 AND h.chiller_on = 1 THEN 1\n      WHEN pp.proof_kind = 3 AND h.chiller_amps_on = 1 THEN 1\n      WHEN pp.proof_kind = 4 AND h.chiller_kw_on = 1 THEN 1\n      ELSE 0 END AS INT) AS raw_fault\n  FROM h\n  JOIN proof_pick pp ON pp.equipment_id = h.equipment_id\n),\n{{> textbook_confirm_plain_tail}}\n{{> mech_oat_output}}\n"
   },
   "OA-1": {
    "file": "oa1_low_oa_frac.sql",
-   "sql": "-- OA-1: Low outdoor-air fraction\nWITH {{> textbook_oa1_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN eligible = 1 AND fan_on = 1\n       AND ABS(rat - oat) > {{OAT_RAT_GUARD}}\n       AND 100.0 * (mat - rat) / NULLIF(oat - rat, 0) < oa_thr\n      THEN 1 ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
+   "sql": "-- OA-1: Low outdoor-air fraction\nWITH {{> textbook_oa1_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN eligible = 1 AND fan_on = 1\n       AND ABS(rat - oat) > {{OAT_RAT_GUARD}}\n       AND 100.0 * (mat - rat) / NULLIF(oat - rat, 0) < oa_thr THEN 1\n      WHEN fan_on = 1 AND oat IS NULL THEN NULL\n      ELSE 0 END AS INT) AS raw_fault,\n    {{> textbook_proof_active_fan}}\n  FROM row_ready\n),\n{{> elapsed_hold}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed_proof_active}}\n{{> output_gated}}\n"
   },
   "OAT-METEO": {
    "file": "oat_meteo_fault.sql",
@@ -239,7 +239,7 @@
   },
   "SCHED-1": {
    "file": "sched1_unoccupied_runtime.sql",
-   "sql": "-- SCHED-1: supply fan on while unoccupied (optional zone comfort gate)\nWITH {{> zone_temp_hold_asof}},\nbase AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    CAST(CASE WHEN ze.has_reading = 0 THEN 1 ELSE za.zt_known END AS INT) AS cov_known,\n    CAST(CASE\n          WHEN h.occupancy_status IS NULL OR h.supply_fan_operating_status IS NULL THEN 0\n          WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}}\n            AND {{> portable_unoccupied}}\n            AND (ze.has_reading = 0 OR (za.zt_known = 1 AND za.zone_air_temperature >= {{ZONE_T_LO}} AND za.zone_air_temperature <= {{ZONE_T_HI}}))\n          THEN 1\n          ELSE 0\n        END AS INT) AS raw_fault\n  FROM history h\n  LEFT JOIN zt_equip ze ON ze.equipment_id = h.equipment_id\n  LEFT JOIN zt_asof za ON za.equipment_id = h.equipment_id AND za.timestamp_utc = h.timestamp_utc\n),\n{{> textbook_cov_confirm_output}}\n"
+   "sql": "-- SCHED-1: supply fan on while unoccupied (optional zone comfort gate)\nWITH h AS (\n  SELECT history.*, COUNT(zone_air_temperature) OVER (PARTITION BY equipment_id) AS zone_samples FROM history\n),\nbase AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    CASE WHEN h.zone_samples = 0 OR h.zone_air_temperature IS NOT NULL THEN 1 ELSE 0 END AS cov_known,\n    CAST(CASE\n      WHEN h.occupancy_status IS NULL OR h.supply_fan_operating_status IS NULL THEN 0\n      WHEN h.supply_fan_operating_status > {{FAN_ON_MIN}}\n        AND {{> portable_unoccupied}}\n        AND (h.zone_samples = 0 OR (h.zone_air_temperature >= {{ZONE_T_LO}} AND h.zone_air_temperature <= {{ZONE_T_HI}})) THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> textbook_cov_confirm_output}}\n"
   },
   "SCHED-247": {
    "file": "sched247_always_on.sql",
@@ -255,7 +255,7 @@
   },
   "SV-FLATLINE": {
    "file": "sv_flatline.sql",
-   "sql": "-- SV-FLATLINE: (elapsed max - min) <= flat_tol while energized; setpoint+actuator move exempts flat at sp.\nWITH {{> sv_sweep_flatline_through_valid}}, {{> textbook_sv_flatline_window}},\nsignals AS (\n  SELECT elapsed_window.*,\n    CASE WHEN next_epoch IS NULL OR next_epoch <= epoch_seconds THEN 0.0 ELSE next_epoch - epoch_seconds END AS dt_seconds,\n    CAST(CASE WHEN segment_start_epoch <= epoch_seconds - {{FLATLINE_SECONDS}} AND elapsed_window_max - elapsed_window_min <= {{SV_FLATLINE_TOL}}\n      AND energized = 1 AND NOT (window_sp_missing = 0 AND window_track_err IS NOT NULL AND window_track_err <= {{TRACK_TOL}} AND actuator_moved = 1)\n      THEN 1 ELSE 0 END AS INT) AS raw_fault FROM elapsed_window\n),\n{{> sv_sweep_streak_scored}}\n{{> sv_sweep_per_sensor_select}}\n"
+   "sql": "-- SV-FLATLINE: (elapsed max - min) <= flat_tol while energized; setpoint+actuator move exempts flat at sp.\nWITH {{> sv_sweep_flatline_through_valid}}, {{> textbook_sv_flatline_window}},\nsignals AS (\n  SELECT elapsed_window.*,\n    CASE WHEN next_epoch IS NULL OR next_epoch <= epoch_seconds OR segment_end_epoch - segment_start_epoch < {{FLATLINE_SECONDS}} THEN 0.0 ELSE next_epoch - epoch_seconds END AS dt_seconds,\n    CAST(CASE WHEN segment_start_epoch <= epoch_seconds - {{FLATLINE_SECONDS}} AND elapsed_window_max - elapsed_window_min <= {{SV_FLATLINE_TOL}}\n      AND energized = 1 AND NOT (window_sp_missing = 0 AND window_track_err IS NOT NULL AND window_track_err <= {{TRACK_TOL}} AND actuator_moved = 1)\n      THEN 1 ELSE 0 END AS INT) AS raw_fault FROM elapsed_window\n),\n{{> sv_sweep_streak_scored}}\n{{> sv_sweep_per_sensor_select}}\n"
   },
   "SV-RANGE": {
    "file": "sv_range.sql",
@@ -299,7 +299,7 @@
   },
   "VAV-2": {
    "file": "vav2_night_setback.sql",
-   "sql": "-- VAV-2: Unoccupied zone above heating setback (portable unoccupied tokens).\nWITH h AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    h.zone_air_temperature,\n    h.occupancy_status,\n    CASE\n      WHEN h.occupancy_status IS NULL THEN 0\n      WHEN {{> portable_unoccupied}}\n       AND h.zone_air_temperature IS NOT NULL AND h.zone_air_temperature > {{SETBACK_HI}} THEN 1\n      ELSE 0\n    END AS raw_fault\n  FROM history h\n),\n{{> elapsed_hold_h}},\n{{> confirm_streak}},\n{{> skip_required}},\n{{> final_confirmed}}\n{{> output_simple}}\n"
+   "sql": "-- VAV-2: Unoccupied zone above heating setback (portable unoccupied tokens).\nWITH base AS (\n  SELECT\n    h.equipment_id,\n    h.timestamp_utc,\n    h.zone_air_temperature,\n    h.occupancy_status,\n    CASE\n      WHEN h.occupancy_status IS NULL THEN 0\n      WHEN {{> portable_unoccupied}}\n       AND h.zone_air_temperature IS NOT NULL AND h.zone_air_temperature > {{SETBACK_HI}} THEN 1\n      ELSE 0\n    END AS raw_fault\n  FROM history h\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "VAV-3": {
    "file": "vav3_excessive_reheat.sql",
@@ -307,7 +307,7 @@
   },
   "VAV-4": {
    "file": "vav4_damper_full_open.sql",
-   "sql": "-- VAV-4: Damper full open sustain fault\nWITH {{> textbook_vav4_operating}},\nhold_src AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN mode_known = 0 OR mode_on = 0 THEN 0\n      WHEN dmp IS NULL THEN 0\n      WHEN COALESCE(discharge_air_volume_flow_rate, 0) > {{FLOW_ON_MIN}} AND dmp > {{FULL_OPEN_PCT}} THEN 1\n      ELSE 0\n    END AS INT) AS cond_fault,\n    mode_known,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM h\n),\n{{> elapsed_hold_mode_unknown}},\n{{> vav4_sustain_confirm}}\n{{> output_vav4_rp_scalar}}\n"
+   "sql": "-- VAV-4: Damper full open sustain fault\nWITH {{> textbook_vav4_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN mode_known = 0 THEN NULL\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 THEN 0\n      WHEN mode_on = 0 THEN 0\n      WHEN dmp IS NULL THEN 0\n      WHEN COALESCE(discharge_air_volume_flow_rate, 0) > {{FLOW_ON_MIN}} AND dmp > {{FULL_OPEN_PCT}} THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM h\n),\n{{> elapsed_hold}},\n{{> vav4_sustain_confirm}}\n{{> output_vav4_rp_scalar}}\n"
   },
   "VAV-5": {
    "file": "vav5_airflow_bias.sql",
@@ -319,7 +319,7 @@
   },
   "VAV-7": {
    "file": "vav7_min_airflow.sql",
-   "sql": "-- VAV-7: Minimum airflow faults\nWITH {{> textbook_vav7_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR discharge_air_volume_flow_rate IS NULL THEN 0\n      WHEN discharge_air_volume_flow_rate < discharge_air_volume_flow_rate_minimum THEN 1\n      WHEN roll_n >= {{FIXED_FLOW_MIN_PERIODS}} AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}\n       AND roll_std < {{FIXED_FLOW_MAX_STD}} AND roll_mean > {{FIXED_FLOW_MIN_MEAN}} THEN 1\n      WHEN roll_n >= {{FIXED_FLOW_MIN_PERIODS}} AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}\n       AND discharge_air_volume_flow_rate_minimum > {{HIGH_MIN_FLOW_SP}}\n       AND roll_std < {{FIXED_FLOW_MAX_STD}} THEN 1\n      WHEN setpoint_unknown = 1 THEN NULL\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM rolled\n),\n{{> textbook_gated_output}}\n"
+   "sql": "-- VAV-7: Minimum airflow faults\nWITH {{> textbook_vav7_operating}},\nbase AS (\n  SELECT equipment_id, timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR discharge_air_volume_flow_rate IS NULL THEN 0\n      WHEN discharge_air_volume_flow_rate < discharge_air_volume_flow_rate_minimum THEN 1\n      WHEN roll_known = 1 AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}\n       AND roll_std < {{FIXED_FLOW_MAX_STD}} AND roll_mean > {{FIXED_FLOW_MIN_MEAN}} THEN 1\n      WHEN roll_known = 1 AND discharge_air_volume_flow_rate > {{FLOW_ON_MIN}}\n       AND discharge_air_volume_flow_rate_minimum > {{HIGH_MIN_FLOW_SP}}\n       AND roll_std < {{FIXED_FLOW_MAX_STD}} THEN 1\n      WHEN setpoint_unknown = 1 THEN NULL\n      ELSE 0\n    END AS INT) AS raw_fault,\n    CASE WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM rolled\n),\n{{> textbook_gated_output}}\n"
   },
   "VAV-AHU-LEAVE": {
    "file": "vav_ahu_leave.sql",
@@ -335,11 +335,11 @@
   },
   "VLV-1": {
    "file": "vlv1_clg_valve_leak.sql",
-   "sql": "-- VLV-1: cooling valve leak with valve closed (SAT_ERR, MAT_LEAK_DELTA SI).\nWITH {{> textbook_vlv1_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR clg IS NULL OR sat IS NULL THEN 0\n      WHEN clg <= 5.0 AND ((sat_sp IS NOT NULL AND sat < sat_sp - {{SAT_ERR}})\n        OR (mat IS NOT NULL AND sat < mat - {{MAT_LEAK_DELTA}})) THEN 1\n      WHEN sat_sp IS NULL THEN NULL\n      ELSE 0 END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM h\n),\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
+   "sql": "-- VLV-1: cooling valve leak with valve closed (SAT_ERR, MAT_LEAK_DELTA SI).\nWITH {{> textbook_vlv1_operating}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0\n      WHEN COALESCE(fan_on, 0) = 0 OR clg IS NULL OR sat IS NULL THEN 0\n      WHEN clg <= 5.0 AND ((sat_sp IS NOT NULL AND sat < sat_sp - {{SAT_ERR}})\n        OR (mat IS NOT NULL AND sat < mat - {{MAT_LEAK_DELTA}})) THEN 1\n      WHEN sat_sp IS NULL OR mat IS NULL THEN NULL\n      ELSE 0 END AS INT) AS raw_fault,\n    CASE WHEN fan_on IS NULL THEN 0 WHEN {{REQUIRE_RUN_PROOF}} < 0.5 THEN 1 WHEN operating_status > 0.05 THEN 1 ELSE 0 END AS proof_active\n  FROM h\n),\n{{> textbook_confirm_tail}}\n{{> output_gated}}\n"
   },
   "WX-1": {
    "file": "wx1_oa_spike.sql",
-   "sql": "-- WX-1: outdoor-air step exceeds gap-scaled SPIKE_LIMIT\nWITH {{> textbook_wx1_lag}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN outdoor_air_intake_temperature IS NULL OR prev_oa_t IS NULL THEN 0\n      WHEN ABS(outdoor_air_intake_temperature - prev_oa_t) > (\n        {{SPIKE_LIMIT}} * CASE\n          WHEN back_dt_seconds IS NULL OR back_dt_seconds <= {{POLL_SECONDS}} THEN 1.0\n          ELSE back_dt_seconds / {{POLL_SECONDS}}\n        END\n      ) THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> textbook_simple_confirm_tail}}\n{{> output_simple}}\n"
+   "sql": "-- WX-1: outdoor-air step exceeds gap-scaled SPIKE_LIMIT\nWITH {{> textbook_wx1_lag}},\nbase AS (\n  SELECT\n    equipment_id,\n    timestamp_utc,\n    CAST(CASE\n      WHEN outdoor_air_intake_temperature IS NULL OR prev_oa_t IS NULL THEN 0\n      WHEN ABS(outdoor_air_intake_temperature - prev_oa_t) > (\n        {{SPIKE_LIMIT}} * CASE\n          WHEN back_dt_seconds IS NULL OR back_dt_seconds <= {{POLL_SECONDS}} THEN 1.0\n          ELSE back_dt_seconds / {{POLL_SECONDS}}\n        END\n      ) THEN 1\n      ELSE 0\n    END AS INT) AS raw_fault\n  FROM h\n),\n{{> textbook_confirm_simple_tail}}\n{{> output_simple}}\n"
   },
   "XS-CLIP": {
    "file": "xs_clip.sql",

@@ -127,8 +127,10 @@ def apply_zone_satisfied_fraction_to_history(history: list[dict[str, Any]]) -> l
 def attach_zone_satisfied_fraction_to_frame(df, equipment_id: str):
     """Add derived ``zone_satisfied_fraction`` (PERCENT) from the frame grid and ``zone_air_temperature``.
 
-    When there are no zone temperature samples, an existing ``zone_satisfied_fraction`` column is left unchanged.
+    An existing ``zone_satisfied_fraction`` with values is left unchanged: the host derived it from the samples as polled.
     """
+    if "zone_satisfied_fraction" in df.columns and df["zone_satisfied_fraction"].notna().any():
+        return df
     if "zone_air_temperature" not in df.columns:
         return df
     rows = _rows_from_frame(df, equipment_id)

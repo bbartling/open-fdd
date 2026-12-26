@@ -10,25 +10,37 @@ A fix release. Sites whose points come from more than one device can see faults 
 ### Upgrade
 
 1. **SQL consumers:** run the pack's new `history_align_sql` (`schema/align_history.sql` in the rules zip) once after you fill `history`, before
-   any rule. Skip it only when all points of an equipment, its run proof and the weather already share timestamps.
-2. **Rule files:** 71 of the 92 files change (`rule_hash` too), and 21 of them compute something new: the five sensor sweeps, PID-HUNT-1 and
-   the fifteen setpoint rules. The other 50 carry one shared line that has no effect there. Any rule can change where points were polled at
-   different times or rates.
-3. **Hosts:** bind `terminal_unit_discharge_air_temperature` for the sensor sweeps. The catalog lists it as an input now.
+   any rule. Do not skip it: rules no longer carry a value over a gap themselves.
+2. **SQL consumers:** fill `input_point` with every role you map, not only outdoor air. VAV-7 and ZONE-TEMP-SP read it to tell a silent setpoint
+   from one that does not exist.
+3. **Rule files:** 84 of the 92 files change (`rule_hash` too). Expect less covered time on equipment with silent points, and results where
+   there were none on sites polled at different times or rates.
+4. **Hosts:** bind `terminal_unit_discharge_air_temperature` for the sensor sweeps. The catalog lists it as an input now. The setting
+   `MODE_HOLD_SECONDS` is gone.
 
 ### Fixes
 
 - **False PASS when devices are polled at different instants (#2162).** Run proof from the feeding air handler, weather and points on a
   second device never shared a row with the equipment's own points. VAV-7, SV-FLATLINE, SCHED-247, SCHED-MOTOR-OFFHRS, OAT-METEO, ZONE-RH,
   ZONE-TEMP-SP and PID-HUNT-1 lost their faults or their result. One shared step now puts every role on the equipment's own clock:
-  latest earlier value, at most one hour old, 25 minutes for weather (ADR-019). It also covers points polled more slowly on the same
-  marks, such as an air handler every 5 minutes beside a box every minute.
-- **An unknown setpoint is no longer a pass.** Fifteen rules counted time without a setpoint as covered and healthy. That time is not
-  covered now. A setpoint that reports once gives about an hour of coverage, not a day. The list is in ADR-015.
+  latest earlier value, at most one hour old, 25 minutes for weather (ADR-019). It also covers points polled at any other rate and samples that
+  were lost.
+- **An unknown input is no longer a pass, nor a fault.** A setpoint, sensor, command, run proof or fan status is known for an hour after its last
+  sample. After that the rule counts no covered time and no fault. Rules reported a whole healthy day from a sensor that stopped after half an
+  hour, and some, such as FC8, read a silent valve command as "closed" and reported faults. The time of the known hour still counts.
+  This covers a setpoint that is mapped and sent nothing in the window. ADR-015 has the rule.
+- **VAV-7 measures its fixed-airflow hour in time.** It counted twelve rows, which is twelve minutes on points read every minute, and called healthy
+  boxes stuck. One absurd airflow value no longer stops the rule on PostgreSQL.
+- **SV-FLATLINE finds a stuck sensor that reports every 31 to 60 minutes.** It said PASS. A sensor that reports less often than hourly is not
+  assessed: two samples are too few to call it flat.
+- **CHW-NOLOAD-1 without a load input has no fault hours and no covered time.** It said PASS with a full day covered.
+- **FCU-MODE-CYCLE no longer counts a missed cooling sample as a mode change.**
+- **VAV-1, SCHED-1 and the zone metrics hold a zone sample for one hour, not two.**
 - **FCU-SENSOR-NULL counts time without a known reading.** A zone sensor that reports slowly but regularly is held for up to an hour, so it is
   no longer called missing. One that stops still is. SV-STALE reports slow sensors.
 - **PID-HUNT-1 judges terminal boxes.** It asked for a supply-fan point, which a box does not have, so every box was not assessed. It
   uses the run proof of the feeding air handler now. With no proof at all it is still not assessed.
+- **pandas CMD-1, VLV-1 and DMP-1 no longer read a missing command as off or closed.** The SQL never did.
 - **Terminal-unit discharge temperature is swept again (#2163).** SV-RANGE, SV-FLATLINE, SV-SPIKE, SV-STALE and SV-RATE left out
   `terminal_unit_discharge_air_temperature`. It has the limits of `discharge_air_temperature`. A test now requires every measured
   temperature input to be swept or listed with a reason.

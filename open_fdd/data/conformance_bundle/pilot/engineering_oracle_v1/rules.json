@@ -12,25 +12,25 @@
   "rules": {
     "AVG-ZONE-TEMP": [
       {
-        "avg_zone_temp": 22.186854911458333,
+        "avg_zone_temp": 22.18685491145832,
         "equipment_id": "AHU-1",
         "max_zone_temp": 23.055556,
         "min_zone_temp": 20.0
       },
       {
-        "avg_zone_temp": 20.91098865798611,
+        "avg_zone_temp": 20.910988657986113,
         "equipment_id": "AHU-2",
         "max_zone_temp": 26.110258,
         "min_zone_temp": 15.000853
       },
       {
-        "avg_zone_temp": 22.383272586805532,
+        "avg_zone_temp": 22.38327258680554,
         "equipment_id": "AHU-3",
         "max_zone_temp": 30.0,
         "min_zone_temp": 21.388889
       },
       {
-        "avg_zone_temp": 22.780814249999995,
+        "avg_zone_temp": 22.690490775,
         "equipment_id": "AHU-4",
         "max_zone_temp": 23.055556,
         "min_zone_temp": 22.222222
@@ -82,8 +82,8 @@
         "fault_pct": 2.898550724637681
       },
       {
-        "active_hours": 36.5,
-        "covered_hours": 47.916666666666664,
+        "active_hours": 35.5,
+        "covered_hours": 46.916666666666664,
         "equipment_id": "AHU-3",
         "fault_hours": 0.0,
         "fault_pct": 0.0

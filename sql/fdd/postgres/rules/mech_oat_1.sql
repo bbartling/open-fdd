@@ -3,7 +3,7 @@ WITH {{> textbook_mech_oat_operating}},
 base AS (
   SELECT h.equipment_id, h.timestamp_utc,
     CAST(CASE
-      WHEN h.weather_service_air_temperature IS NULL THEN 0
+      WHEN h.weather_service_air_temperature IS NULL THEN NULL
       WHEN h.weather_service_air_temperature >= {{MECH_OAT_MAX}} THEN 0
       WHEN pp.proof_kind = 1 AND h.compressor_on = 1 THEN 1
       WHEN pp.proof_kind = 2 AND h.chiller_on = 1 THEN 1

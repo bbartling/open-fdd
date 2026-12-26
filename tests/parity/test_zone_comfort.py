@@ -81,10 +81,10 @@ def _quiet(rule, **values):
 
 
 def _null_run_hold(rule, col, bad, extra_null=None):
-    """A fault window followed at once by a NULL run of the input: hold ends at the first NULL (unknown is never a fault)."""
+    """A fault window followed at once by a two hour NULL run of the input: the last value is known for one hour, then unknown (ADR-015)."""
     extra_null = extra_null or {}
     per_hour = 3600 // 300                       # 5-minute grid
-    fault_end, null_end = 2 * per_hour, 3 * per_hour
+    fault_end, null_end = 2 * per_hour, 4 * per_hour
 
     def row(i):
         if i < fault_end:
@@ -94,7 +94,7 @@ def _null_run_hold(rule, col, bad, extra_null=None):
         return {}
 
     sql, pandas = _hours(rule, per_row=row)
-    assert 1.5 < pandas < 2.1, pandas             # about two hours, not the extra hour of the null run
+    assert 2.5 < pandas < 3.1, pandas             # two hours and the hour it is carried, not the second hour of the null run
     assert sql == pytest.approx(pandas, abs=0.02)
 
 
@@ -279,17 +279,17 @@ def test_rh_fan_test_uses_the_shared_fan_on_placeholder_not_a_literal():
     assert "supply_fan_command > 0" not in expanded and "supply_fan_operating_status > 0" not in expanded
 
 
-def test_co2_null_run_after_a_fault_ends_the_hold_at_the_null():
+def test_co2_null_run_after_a_fault_is_carried_for_one_hour():
     _null_run_hold("ZONE-CO2-HI", "zone_air_co2", 1500.0)
 
 
-def test_rh_null_run_after_a_fault_ends_the_hold_at_the_null():
+def test_rh_null_run_after_a_fault_is_carried_for_one_hour():
     _null_run_hold("ZONE-RH", "zone_air_relative_humidity", 80.0, {"return_air_relative_humidity": None})
 
 
-def test_temp_sp_null_run_after_a_fault_ends_the_hold_at_the_null():
-    """Seed 3 edge: a fault window is followed at once by a NULL zone_air_temperature run. The last faulted sample is held only to
-    the first NULL sample (unknown is never a fault), not across the whole run to the next real sample."""
+def test_temp_sp_null_run_after_a_fault_is_carried_for_one_hour():
+    """Seed 3 edge: a fault window is followed at once by a NULL zone_air_temperature run. The last faulted sample is held for
+    one hour (unknown after that is never a fault), not across the whole run to the next real sample."""
     _null_run_hold("ZONE-TEMP-SP", "zone_air_temperature", 80.0)
 
 
