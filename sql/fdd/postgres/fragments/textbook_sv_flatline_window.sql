@@ -31,6 +31,7 @@ segments_window AS (
 ),
 elapsed_window AS (
   SELECT segments_window.*,
+    CASE WHEN window_samples >= 3 OR (ABS(value - third_value) <= {{SV_FLATLINE_TOL}} AND ABS(value - fourth_value) <= {{SV_FLATLINE_TOL}}) THEN 1 ELSE 0 END AS enough_alike,
     epoch_seconds - COALESCE(moved_epoch, segment_start_epoch) AS flat_seconds,
     CASE WHEN value_step <= {{SV_FLATLINE_TOL}} OR value_step > 24.0 * {{SV_FLATLINE_TOL}} OR value_step IS NULL THEN 1.0
       WHEN value_step > 12.0 * {{SV_FLATLINE_TOL}} THEN 12.0
