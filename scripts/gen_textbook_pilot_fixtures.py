@@ -317,7 +317,13 @@ def main() -> None:
         action="store_true",
         help="fail if the fixture file differs from a fresh build",
     )
+    parser.add_argument("--slices", action="store_true", help="first rewrite the two slice snapshots from this checkout")
     args = parser.parse_args()
+    if args.slices:
+        for path, names in ((SLICE_2116, FAULT_SLICES_2116), (SLICE_2112, FAULT_SLICES_2112)):
+            snapshot = json.loads(path.read_text(encoding="utf-8"))
+            snapshot["fault"] = {rule: _fault_from_checkout(rule) for rule in names}
+            path.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
     doc = build_doc()
     if args.check:
         if not OUT.is_file():

@@ -143,6 +143,15 @@ SLOW = {
 }
 
 
+def without_dead_sensors(ds):
+    """``ds`` less AHU-4, whose zone sensor stops for good: a value held by hand there is a sample again and is carried once more."""
+    out = copy.deepcopy(ds)
+    out.__dict__.pop("_rows_by_equip", None)
+    for name in ("history", "equipment", "series", "authorized_series"):
+        setattr(out, name, [r for r in getattr(ds, name) if r["equipment_id"] != "AHU-4"])
+    return out
+
+
 def slow_dataset(ds, roles, every: int, held: bool):
     """``ds`` with ``roles`` sampled on every ``every``-th row only; ``held`` writes each sample onto the rows until the next by hand."""
     out = copy.deepcopy(ds)
@@ -167,7 +176,7 @@ def slow_dataset(ds, roles, every: int, held: bool):
 @pytest.mark.parametrize("name", SLOW)
 def test_points_polled_more_slowly_on_the_same_marks_are_carried(engine, name):
     """A slow point lands on the clock's rows every time it is read, so landing on them does not make it part of the clock."""
-    ds = generate(0, 4, 2, "inject")
+    ds = without_dead_sensors(generate(0, 4, 2, "inject"))
     roles, every = SLOW[name]
     # What reads a sensor's own samples is not on this list: holding a sample by hand makes a silent sensor look alive to the sweeps, and
     # the host already holds a zone sample for an hour when it computes the zone fraction of SCHED-MOTOR-OFFHRS.
@@ -182,7 +191,7 @@ def test_points_polled_more_slowly_on_the_same_marks_are_carried(engine, name):
 def test_pandas_reference_agrees_on_slow_points(name):
     from open_fdd.parity.pandas_ref import reference
 
-    ds = generate(0, 4, 2, "inject")
+    ds = without_dead_sensors(generate(0, 4, 2, "inject"))
     roles, every = SLOW[name]
     assert reference(slow_dataset(ds, roles, every, held=False), SETPOINT_RULES) == reference(slow_dataset(ds, roles, every, held=True), SETPOINT_RULES)
 
@@ -270,7 +279,7 @@ def test_faults_found_while_the_setpoint_was_known_still_count():
             assert part["fault_hours"] is None
             continue
         assert 0 < part["fault_hours"] < full["fault_hours"]
-        assert part["covered_hours"] == pytest.approx(full["covered_hours"] / 2, abs=0.2)
+        assert part["covered_hours"] == pytest.approx(full["covered_hours"] / 2 + 1, abs=0.2)    # and the hour it is carried
 
 
 @pytest.mark.parametrize("engine", ENGINES)
