@@ -2,12 +2,36 @@
   "_doc": "Canonical engine-independent scratch input contract. Role names and units are roles/openfdd-roles.json (QUDT local names). Values are SI on the wire: temperatures DEG_C, pressure PA, flow L-PER-SEC, damper/valve/fan-speed PERCENT 0-100, start/stop commands boolean 0/1. legacy_keys resolve old names. supply_fan_speed_command is read by FC1 and is not a rule_input in 1.1.0.",
   "version": 3,
   "history_grain": {
-    "_doc": "Scratch history is one row per (equipment_id, timestamp_utc). Loaders keep source sample timestamps (no time_bucket on the FDD path) and collapse duplicate rows with max per column before rules run (#1904, ADR-016, #2122).",
+    "_doc": "Scratch history is one row per (equipment_id, timestamp_utc). Loaders keep source sample timestamps (no time_bucket on the FDD path) and collapse duplicate rows with max per column before rules run (#1904, ADR-016, #2122). Then every role is put on its equipment's own clock, once, with the shipped SQL (alignment below, ADR-019).",
     "keys": [
       "equipment_id",
       "timestamp_utc"
     ],
-    "duplicate_policy": "max_per_column"
+    "duplicate_policy": "max_per_column",
+    "alignment": {
+      "_doc": "Devices are polled at their own instants, so a role read on another device never shares a timestamp with the equipment's own points. sql/fdd/postgres/history_align.sql (pack key history_align_sql) runs once after the duplicate collapse and before any rule. The equipment's clock is the rows its own points share. A role on another clock, or sampled more slowly than the clock, takes its latest sample at or before the row, never a later one and never past its cap (then NULL: unknown). A row that holds only other-clock samples is dropped. History already on one clock is unchanged.",
+      "mode": "asof_backward",
+      "max_age_seconds": 3600.0,
+      "weather_max_age_seconds": 1500.0,
+      "own_share": 0.8,
+      "context_share": 0.95,
+      "step_share": 0.5,
+      "context_roles": [
+        "operating_status",
+        "air_handling_unit_discharge_air_temperature",
+        "occupancy_status",
+        "weather_service_air_temperature",
+        "weather_service_air_dew_point_temperature",
+        "weather_service_air_relative_humidity",
+        "weather_service_air_wet_bulb_temperature"
+      ],
+      "row_roles": [
+        "zone_satisfied_fraction"
+      ],
+      "rule_held_roles": [
+        "operating_mode_status"
+      ]
+    }
   },
   "sources": {
     "point": {

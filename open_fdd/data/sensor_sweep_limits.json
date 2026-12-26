@@ -82,6 +82,17 @@
       "source": "Open-FDD 5.0.12 effective default (imperial-derived band; moved unchanged)"
     },
     {
+      "role": "terminal_unit_discharge_air_temperature",
+      "quantity": "absolute_temperature",
+      "lo": -1.111111,
+      "hi": 65.555555,
+      "spike_delta": 22.222222,
+      "flat_tol": null,
+      "stale_tol": null,
+      "rate_per_h": 3.333333,
+      "source": "Same limits as discharge_air_temperature, the role these sensors were swept under before 5.2.1"
+    },
+    {
       "role": "supply_chilled_water_temperature",
       "quantity": "absolute_temperature",
       "lo": -1.111111,

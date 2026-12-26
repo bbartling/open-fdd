@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from open_fdd.parity.dataset import Dataset, role_map
+from open_fdd.parity.history_align import MAX_AGE_SECONDS, align_history_rows
+from open_fdd.parity.zone_fraction import apply_zone_satisfied_fraction_to_history
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -44,6 +46,18 @@ class _EquipSensorHistory:
         return self
 
 
+class _SweepFrame:
+    """The frame the sensor sweeps read, carried on ``df.attrs`` (read-only, so a deepcopy shares it)."""
+
+    __slots__ = ("df",)
+
+    def __init__(self, df):
+        self.df = df
+
+    def __deepcopy__(self, memo: dict) -> "_SweepFrame":
+        return self
+
+
 def _confirm_min() -> dict[str, float]:
     return json.loads((DATA_DIR / "parity_contract.json").read_text(encoding="utf-8"))["confirm_min"]
 
@@ -67,13 +81,45 @@ def twin_rule_ids() -> tuple[list[str], list[str]]:
     return twins, no_twin
 
 
+def _swept_roles() -> frozenset[str]:
+    """Every sensor role some sweep assesses."""
+    from open_fdd.rules.cookbook_catalog import ASSESSABLE_ROLES_BY_SWEEP
+
+    return frozenset(role for roles in ASSESSABLE_ROLES_BY_SWEEP.values() for role in roles)
+
+
+def _sweep_rows(raw: list[dict], aligned: list[dict]) -> list[dict]:
+    """What the sensor sweeps read. The swept sensors keep their own samples, never a value carried to another row. All else (run proof,
+    the setpoint and valves of the SV-FLATLINE exemption) is the aligned history's; on a row alignment dropped, the run proof is the latest
+    one before it (the SQL sweeps' ``proof_asof``). ``raw`` itself when alignment changed nothing."""
+    if len(raw) == len(aligned) and all(a is b or a == b for a, b in zip(raw, aligned)):
+        return raw
+    swept = _swept_roles()
+    out, at, last = [], 0, None
+    aligned = sorted(aligned, key=lambda r: r["ts"])
+    for row in sorted(raw, key=lambda r: r["ts"]):
+        while at < len(aligned) and aligned[at]["ts"] <= row["ts"]:
+            last = aligned[at]
+            at += 1
+        if last is not None and last["ts"] == row["ts"]:
+            out.append({**last, **{k: v for k, v in row.items() if k in swept}})
+        else:
+            fresh = last is not None and row["ts"] - last["ts"] < MAX_AGE_SECONDS * 1000
+            out.append({**row, "operating_status": last.get("operating_status") if fresh else None})
+    return out
+
+
 def _rows_by_equip(ds: Dataset) -> dict[str, list[dict]]:
     cached = getattr(ds, "_rows_by_equip", None)
     if cached is None:
-        cached = {}
-        for r in ds.history:
-            cached.setdefault(r["equipment_id"], []).append(r)
+        # the host computes the zone fraction from the samples as polled, before they are put on one clock
+        raw = apply_zone_satisfied_fraction_to_history(ds.history)
+        cached, polled = {}, {}
+        for into, rows in ((polled, raw), (cached, align_history_rows(raw, ds.history_columns))):
+            for r in rows:
+                into.setdefault(r["equipment_id"], []).append(r)
         ds._rows_by_equip = cached
+        ds._sweep_rows_by_equip = {e: _sweep_rows(rows, cached.get(e, [])) for e, rows in polled.items()}
     return cached
 
 
@@ -83,9 +129,17 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
     ``ingest``: ``as_is`` keeps the rows as delivered; ``sorted`` (default) sorts by time and drops duplicate
     timestamps (keeping the last row), which is a no-op on the ``basic`` profile.
     """
+    rows = _rows_by_equip(ds).get(equip, [])
+    df = _frame(ds, equip, rows, ingest)
+    swept = ds._sweep_rows_by_equip.get(equip, [])
+    if len(swept) != len(rows) or any(a is not b and a != b for a, b in zip(swept, rows)):
+        df.attrs["sweep_frame"] = _SweepFrame(_frame(ds, equip, swept, ingest))
+    return df
+
+
+def _frame(ds: Dataset, equip: str, rows: list[dict], ingest: str):
     import pandas as pd
 
-    rows = _rows_by_equip(ds).get(equip, [])
     idx = pd.DatetimeIndex(pd.to_datetime([r["ts"] for r in rows], unit="ms", utc=True), name="timestamp_utc")
     rmap = {**role_map()}
     cols = {}
@@ -94,9 +148,7 @@ def equip_frame(ds: Dataset, equip: str, ingest: str = "sorted"):
         s = pd.Series([r.get(name) for r in rows], index=idx)
         cols[rmap.get(name, name)] = pd.to_numeric(s, errors="coerce") if c["type"] != "text" else s
     df = pd.DataFrame(cols, index=idx)
-    from open_fdd.parity.zone_fraction import attach_zone_satisfied_fraction_to_frame
-
-    df = attach_zone_satisfied_fraction_to_frame(df, equip)
+    df["zone_satisfied_fraction"] = pd.to_numeric(pd.Series([r.get("zone_satisfied_fraction") for r in rows], index=idx, dtype=object), errors="coerce")
     if ingest not in ("as_is", "sorted"):
         raise ValueError(f"unknown ingest {ingest!r}")
     if ingest == "sorted":
@@ -150,6 +202,10 @@ def pandas_rule_result(rule_id: str, df, weather, poll_seconds: float = 300.0, p
     from open_fdd.rules.base import hours_true
     from open_fdd.rules.runner import run_cookbook_rule
 
+    if rule_id.startswith("SV-") and "sweep_frame" in df.attrs:
+        attrs = {k: v for k, v in df.attrs.items() if k != "sweep_frame"}
+        df = df.attrs["sweep_frame"].df.copy()
+        df.attrs.update(attrs)
     rule = RULES_BY_ID[PANDAS_ID.get(rule_id, rule_id)]
     kind = rule.equipment_kinds[0] if rule.equipment_kinds else "ahu"
     df.attrs["equipment_type"] = kind.upper()  # type-dispatched proofs (mechanical cooling, ...) need it
@@ -189,7 +245,7 @@ def reference(ds: Dataset, rules: Iterable[str] | None = None, ingest: str = "so
         params,
         input_point=ip,
         dataset=ds,
-        history=list(ds.history),
+        history=list(align_history_rows(ds.history, ds.history_columns)),
         utility_interval=list(ds.utility_interval),
         utility_monthly=list(ds.utility_monthly),
     )

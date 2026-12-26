@@ -258,6 +258,8 @@ def test_the_fan_state_rules_are_not_assessed_without_a_fan_point(inject_runs):
     assert len(gated) == len(FAN_STATE_RULES), sorted(set(FAN_STATE_RULES) - {PANDAS_ID.get(r, r) for r in gated})
     assert sum(_tot(bound_sql[r]) > 0 for r in gated) >= 15      # the check is not vacuous: they do fault with a fan bound
     for rule in gated:
+        if rule == "PID-HUNT-1":    # without a fan point it runs on the resolved run proof (test_history_align.py)
+            continue
         for row in neither_sql[rule]:
             assert row["fault_hours"] is None and not row["covered_hours"], f"{rule}: SQL assessed with no fan point: {row}"
         for equip, ref in neither_pandas[rule].items():

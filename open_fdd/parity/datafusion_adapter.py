@@ -15,6 +15,7 @@ from open_fdd.parity.datafusion_dialect import prepare_datafusion_session, rewri
 from open_fdd.parity.datafusion_helpers import register_fdd_helpers
 from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
 from open_fdd.parity.duckdb_adapter import PACK_PG_PATH, _cell_value, _peak_rss_mb, _table_columns
+from open_fdd.parity.history_align import align_select_sql
 from open_fdd.parity.history_dedup import (
     dedup_select_sql,
     dedup_sensor_select_sql,
@@ -82,6 +83,19 @@ def _pydict_to_rows(columns: Sequence[str], data: dict[str, list]) -> list[dict]
     return out
 
 
+def register_aligned_history(ctx, spec: list[dict], raw_name: str) -> None:
+    """``history`` = ``raw_name`` with duplicates collapsed and every role on the equipment's clock (held in memory once)."""
+    ctx.sql(f"CREATE OR REPLACE VIEW _history_unique AS {dedup_select_sql(spec, source=raw_name)}").collect()
+    frame = ctx.sql(align_select_sql(spec, source="_history_unique"))
+    schema = frame.schema()
+    batches = frame.collect()
+    if not batches:
+        import pyarrow as pa
+
+        batches = [pa.RecordBatch.from_pylist([], schema=schema)]
+    ctx.register_record_batches("history", [batches])
+
+
 class DataFusionAdapter:
     """Runs the PostgreSQL rule pack in DataFusion with ``fdd.*`` UDFs registered."""
 
@@ -125,8 +139,7 @@ class DataFusionAdapter:
                 raw_name = "_history_raw"
                 batch = _rows_to_batch(spec, rows)
                 self._ctx.register_record_batches(raw_name, [[batch]])
-                select_sql = dedup_select_sql(spec, source=raw_name)
-                self._ctx.sql(f"CREATE OR REPLACE VIEW {table} AS {select_sql}").collect()
+                register_aligned_history(self._ctx, spec, raw_name)
                 continue
             if table == "sensor_history" and rows:
                 raw_name = "_sensor_history_raw"

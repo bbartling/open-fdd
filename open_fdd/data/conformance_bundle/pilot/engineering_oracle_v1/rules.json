@@ -12,28 +12,28 @@
   "rules": {
     "AVG-ZONE-TEMP": [
       {
-        "avg_zone_temp": 22.186854911458298,
+        "avg_zone_temp": 22.186854911458333,
         "equipment_id": "AHU-1",
         "max_zone_temp": 23.055556,
         "min_zone_temp": 20.0
       },
       {
-        "avg_zone_temp": 20.91098865798614,
+        "avg_zone_temp": 20.91098865798611,
         "equipment_id": "AHU-2",
         "max_zone_temp": 26.110258,
         "min_zone_temp": 15.000853
       },
       {
-        "avg_zone_temp": 22.38327258680553,
+        "avg_zone_temp": 22.383272586805532,
         "equipment_id": "AHU-3",
         "max_zone_temp": 30.0,
         "min_zone_temp": 21.388889
       },
       {
-        "avg_zone_temp": 22.247107793103446,
+        "avg_zone_temp": 22.780814249999995,
         "equipment_id": "AHU-4",
-        "max_zone_temp": 22.94391,
-        "min_zone_temp": 21.500534
+        "max_zone_temp": 23.055556,
+        "min_zone_temp": 22.222222
       }
     ],
     "FC1": [
@@ -935,7 +935,7 @@
       {
         "covered_hours": 47.916666666666664,
         "equipment_id": "AHU-4",
-        "fault_hours": 33.416666666666664,
+        "fault_hours": 45.166666666666664,
         "sensor_role": "zone_air_temperature",
         "series_id": "series-AHU-4-zone_air_temperature"
       }
@@ -960,7 +960,7 @@
         "fault_pct": 0.0
       },
       {
-        "covered_hours": 31.416666666666668,
+        "covered_hours": 3.3333333333333335,
         "equipment_id": "AHU-4",
         "fault_hours": 0.0,
         "fault_pct": 0.0

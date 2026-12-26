@@ -58,7 +58,8 @@ CASES = [
     ("status_beats_command", rows(grid(DAY), status=lambda i, t: 1.0 if i % 2 == 0 else None,
                                   cmd=lambda i, t: 0.0 if i % 2 == 0 else 0.8),
      {"assessment": "assessed", "proven_on_hours": 24.0, "proven_off_hours": 0.0}),
-    ("command_beats_nothing_off", rows(grid(DAY), status=lambda i, t: 1.0 if i % 2 == 0 else None, cmd=0.0),
+    # the status stops halfway: from there on the command decides
+    ("command_beats_nothing_off", rows(grid(DAY), status=lambda i, t: 1.0 if i < 144 else None, cmd=0.0),
      {"assessment": "assessed", "proven_on_hours": 12.0, "proven_off_hours": 12.0, "fault_hours": 0.0}),
     # half the day the proof is missing: unknown is not OFF, and too little is known for a verdict
     ("half_unknown", rows(grid(DAY), status=lambda i, t: 1.0 if i < 144 else None),

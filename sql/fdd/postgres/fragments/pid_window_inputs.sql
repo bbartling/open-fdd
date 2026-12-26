@@ -1,5 +1,13 @@
 -- PID-HUNT window prep: run proof, modes, unpivot, rolling metrics ({{> pid_window_inputs}}).
-{{> run_proof_rp_fan}},
+rp AS (
+  -- The fan state is the supply fan's status, else its command, else the resolved run proof: a terminal box has no fan of its own and
+  -- runs on the proof of the unit that feeds it. None of the three bound: unknown, never assumed on (#1916).
+  SELECT equipment_id,
+    CASE WHEN ({{REQUIRE_RUN_PROOF}} >= 0.5 AND COUNT(operating_status) = 0)
+           OR COUNT(supply_fan_operating_status) + COUNT(supply_fan_command) + COUNT(operating_status) = 0 THEN 1 ELSE 0 END AS no_run_proof
+  FROM history
+  GROUP BY equipment_id
+),
 {{> mode_hold_asof}},
 hb AS (
   SELECT
@@ -14,7 +22,11 @@ hb AS (
     supply_fan_speed_command,
     mode_asof.mode_known,
     mode_asof.mode_on AS loop_on,
-    {{> fan_on_else_null}} AS fan_on
+    CASE
+      WHEN MAX(CASE WHEN COALESCE(supply_fan_operating_status, supply_fan_command) IS NOT NULL THEN 1 ELSE 0 END)
+             OVER (PARTITION BY history.equipment_id) = 0
+      THEN CASE WHEN operating_status IS NULL THEN NULL WHEN operating_status > 0.05 THEN 1 ELSE 0 END
+      ELSE {{> fan_on_else_null}} END AS fan_on
   FROM history
   LEFT JOIN mode_asof ON mode_asof.equipment_id = history.equipment_id AND mode_asof.timestamp_utc = history.timestamp_utc
 ),

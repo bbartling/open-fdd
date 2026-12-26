@@ -7,6 +7,8 @@ h AS (
     timestamp_utc,
     discharge_air_volume_flow_rate,
     discharge_air_volume_flow_rate_minimum,
+    CASE WHEN discharge_air_volume_flow_rate_minimum IS NULL
+      AND COUNT(discharge_air_volume_flow_rate_minimum) OVER (PARTITION BY equipment_id) > 0 THEN 1 ELSE 0 END AS setpoint_unknown,
     supply_fan_command,
     supply_fan_operating_status,
     CASE

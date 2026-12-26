@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
+from open_fdd.parity.history_align import align_select_sql
 from open_fdd.parity.history_dedup import (
     apply_history_dedup_sql,
     dedup_select_sql,
@@ -141,6 +142,7 @@ class DuckDBAdapter:
             if table == "history" and rows:
                 select_sql = dedup_select_sql(spec)
                 self._conn.execute(f"CREATE OR REPLACE TABLE {table} AS {select_sql}")
+                self._conn.execute(f"CREATE OR REPLACE TABLE {table} AS {align_select_sql(spec)}")
             elif table == "sensor_history" and rows:
                 select_sql = dedup_sensor_select_sql(spec)
                 self._conn.execute(f"CREATE OR REPLACE TABLE {table} AS {select_sql}")

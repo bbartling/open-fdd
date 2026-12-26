@@ -1699,6 +1699,7 @@ rules:
   - zone_air_temperature
   - return_air_temperature
   - discharge_air_temperature
+  - terminal_unit_discharge_air_temperature
   - supply_chilled_water_temperature
   - return_chilled_water_temperature
   - supply_hot_water_temperature
@@ -1800,6 +1801,7 @@ rules:
   - zone_air_temperature
   - return_air_temperature
   - discharge_air_temperature
+  - terminal_unit_discharge_air_temperature
   - supply_chilled_water_temperature
   - return_chilled_water_temperature
   - supply_hot_water_temperature
@@ -1905,6 +1907,7 @@ rules:
   - zone_air_temperature
   - return_air_temperature
   - discharge_air_temperature
+  - terminal_unit_discharge_air_temperature
   - supply_chilled_water_temperature
   - return_chilled_water_temperature
   - supply_hot_water_temperature
@@ -2010,6 +2013,7 @@ rules:
   - zone_air_temperature
   - return_air_temperature
   - discharge_air_temperature
+  - terminal_unit_discharge_air_temperature
   - supply_chilled_water_temperature
   - return_chilled_water_temperature
   - supply_hot_water_temperature
@@ -2064,6 +2068,7 @@ rules:
   - zone_air_temperature
   - return_air_temperature
   - discharge_air_temperature
+  - terminal_unit_discharge_air_temperature
   - operating_status
   output_columns:
   - equipment_id

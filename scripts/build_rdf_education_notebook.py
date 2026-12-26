@@ -47,6 +47,9 @@ def build_notebook():
                 "model_path, shapes_path = sm.spike_data_paths()\n"
                 "site = Graph().parse(model_path, format='turtle')\n"
                 "shacl = validate_shacl(site, Graph().parse(shapes_path, format='turtle'), engine='shifty')\n"
+                "print('Whole-site SHACL conforms:', shacl['conforms'], '(spike includes deliberate violations)')"
+            ),
+            new_code_cell(
                 "from open_fdd.architecture.education_fc1 import (\n"
                 "    fc1_notebook_require_run_proof,\n"
                 "    fc1_notebook_tuning_fractions,\n"
@@ -60,7 +63,7 @@ def build_notebook():
                 "    delay = effective_mode_delay_min(resolve_mode_delay_params(p))\n"
                 "    fan_on = fan_on_mask(d)\n"
                 "    return fan_restart_stable(fan_on, mode_delay_rows(delay, poll_seconds))\n"
-                "print('Whole-site SHACL conforms:', shacl['conforms'], '(spike includes deliberate violations)')"
+                "print(f'FC1 settings: static pressure tolerance {err:g} Pa, fan at full speed from {fan_hi:.0%}')"
             ),
             new_code_cell(
                 "tmp = Path(tempfile.mkdtemp())\n"
@@ -92,6 +95,9 @@ def build_notebook():
                 "from open_fdd.notebook import datafusion as dfleg\n"
                 "if not dfleg.available():\n"
                 "    raise RuntimeError('DataFusion extra required for this notebook')\n"
+                "print('Four paths ready: SQL, pandas, RDF binding and DataFusion')"
+            ),
+            new_code_cell(
                 "series = sm.spike_fc1_point_series(fault=True)\n"
                 "rows = [(full, role, bindings[role]) for role in roles]\n"
                 "sql_h = path_a_standalone_sql(series, rows, equipment_id=full).fault_hours\n"

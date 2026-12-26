@@ -1113,6 +1113,62 @@ def fan_active_mask(rule_id: str, d: pd.DataFrame) -> pd.Series:
     return fan_on_mask(d)
 
 
+#: The setpoint each of these rules compares with (pandas rule id). Where it is unknown and no fault was found, the sample is not
+#: assessable: no covered time, never a pass (ADR-015; the SQL ``raw_fault`` NULL).
+SETPOINT_OF_RULE = {
+    "AHU-SATDEV": "discharge_air_temperature_setpoint", "ECON-5": "discharge_air_temperature_setpoint",
+    "FC7": "discharge_air_temperature_setpoint", "FC9": "discharge_air_temperature_setpoint",
+    "FC11": "discharge_air_temperature_setpoint", "FC13": "discharge_air_temperature_setpoint",
+    "RESET-1": "discharge_air_temperature_setpoint", "VLV-1": "discharge_air_temperature_setpoint",
+    "AHU-DUCTHI": "discharge_air_static_pressure_setpoint", "FC1": "discharge_air_static_pressure_setpoint",
+    "CHW-2": "chilled_water_pressure_delta_setpoint", "CHW-3": "supply_chilled_water_temperature_setpoint",
+    "VAV-7": "discharge_air_volume_flow_rate_minimum",
+}
+
+
+#: Of these, the rules whose SQL output (``output_gated``) is NULL without any assessed running time.
+NO_ACTIVE_TIME_NOT_ASSESSED = frozenset({"AHU-SATDEV", "CHW-2", "CHW-3", "ECON-5", "RESET-1", "VAV-7", "VLV-1"})
+
+
+def setpoint_unknown_mask(rule_id: str, d: pd.DataFrame) -> pd.Series:
+    """Samples whose bound setpoint has no value, so ``rule_id`` has nothing to compare with."""
+    unknown = pd.Series(False, index=d.index)
+
+    def known(*roles: str) -> pd.Series:
+        present = pd.Series(False, index=d.index)
+        for role in roles:
+            if role in d.columns:
+                present |= pd.to_numeric(d[role], errors="coerce").notna()
+        return present
+
+    if rule_id == "FCU-DEADBAND":
+        return ~(known("zone_cooling_air_temperature_setpoint") & known("zone_heating_air_temperature_setpoint"))
+    bound = [(SETPOINT_OF_RULE[rule_id],)] if rule_id in SETPOINT_OF_RULE else []
+    if rule_id == "ZONE-TEMP-SP":
+        bound = [("zone_cooling_air_temperature_setpoint", "zone_heating_air_temperature_setpoint", "zone_air_temperature_setpoint")]
+    for roles in bound:
+        present = known(*roles)
+        if present.any():
+            unknown |= ~present
+    if rule_id == "VAV-7":    # off, or no airflow reading: no fault, whatever the minimum is
+        from open_fdd.rules.operational_gate import VAV_AIRFLOW_PROOF_LPS
+
+        flow, fan = pd.to_numeric(d["discharge_air_volume_flow_rate"], errors="coerce"), fan_on_tri_state(d)
+        unknown &= flow.notna() & fan.where(fan.notna(), (flow > VAV_AIRFLOW_PROOF_LPS).astype(float)).eq(1.0)
+    elif rule_id == "VLV-1":
+        unknown &= fan_on_mask(d) & known("cooling_valve_position_command") & known("discharge_air_temperature")
+    return unknown
+
+
+def with_borrowed_fan_state(d: pd.DataFrame) -> pd.DataFrame:
+    """PID-HUNT-1 on equipment with no supply-fan point of its own (a terminal box): the resolved run proof is the fan state."""
+    if fan_state_bound(d) or "operating_status" not in d.columns or not d["operating_status"].notna().any():
+        return d
+    out = d.copy()
+    out["supply_fan_operating_status"] = pd.to_numeric(d["operating_status"], errors="coerce")
+    return out
+
+
 def fan_state_bound(d: pd.DataFrame) -> bool:
     """True when the frame carries at least one supply-fan status or command value (else the fan state is unknown)."""
     return any(c in d.columns and d[c].notna().any() for c in ("supply_fan_operating_status", "supply_fan_command"))

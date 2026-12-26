@@ -1,0 +1,33 @@
+# The algorithms people read stay short: 10 to 20 lines for every authored SQL rule and analytic, at most 20 for every SQL and pandas
+# block and code cell of the published notebooks. Seconds, no package install beyond pytest and PyYAML, and no path filter, so it can be
+# a required check.
+name: Algorithm length
+
+on:
+  push:
+    branches: [master, "release/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  length:
+    name: algorithms are 20 lines or less
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --quiet pytest pyyaml
+      - name: Notebook blocks and cells
+        run: python scripts/check_algorithm_length.py
+      - name: Authored SQL files
+        run: python scripts/check_authored_sql_lines.py --check
+      - name: The check itself fails on a long block
+        run: python -m pytest -q tests/test_check_algorithm_length.py

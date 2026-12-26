@@ -939,6 +939,6 @@ def _apply_inject(per_equip, ids, steps, step_seconds) -> dict:
         row["occupancy_status"] = "1.0"                              # 24/7 use is scheduled: SCHED-1 stays quiet (its NULL-zone handling differs)
         co2 = row["zone_air_co2"]
         row["zone_air_co2"] = None if co2 is None else min(co2 + 300.0, 1000.0)   # XS-CLIP: the CO2 sensor tops out at 1000 ppm
-        if i % 20 != 0:
-            row["zone_air_temperature"] = None                        # FCU-SENSOR-NULL: 95 % of the zone readings are missing
+        if i >= len(last) // 20:
+            row["zone_air_temperature"] = None                        # FCU-SENSOR-NULL: the zone sensor dies, 95 % of its readings are missing
     return {"inject": {"windows": windows}}
