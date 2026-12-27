@@ -24,7 +24,8 @@ def _frame(row):
 def test_coil_perf_pandas_matches_the_sql_cases(case):
     hours, status, res = pandas_rule_result("COIL-PERF", _frame(case["row"]), None, 300.0)
     if isinstance(case["expect"], str):
-        assert status == f"NOT_ASSESSED_{case['expect'].upper()}", (status, res.notes if res else None)
+        expected = "SKIPPED_EQUIPMENT_OFF" if case["expect"] == "no_active_time" else f"NOT_ASSESSED_{case['expect'].upper()}"
+        assert status == expected, (status, res.notes if res else None)
         assert hours is None
     else:
         assert status in ("FAULT", "PASS"), status

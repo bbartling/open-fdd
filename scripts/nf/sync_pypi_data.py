@@ -38,6 +38,7 @@ PAIRS = [
     ("sql/fdd/tuning_catalog.json", "open_fdd/data/tuning_catalog.json"),
     # post-rule sensor-fault correlation SELECT (open_fdd.correlation)
     ("sql/fdd/fault_correlation.sql", "open_fdd/data/fault_correlation.sql"),
+    ("sql/fdd/postgres/history_align.sql", "open_fdd/data/history_align.sql"),
 ]
 for _sql in sorted((ROOT / "sql" / "analytics").glob("*.sql")):
     PAIRS.append((f"sql/analytics/{_sql.name}", f"open_fdd/data/{_sql.name}"))
@@ -126,19 +127,15 @@ def sensor_sweep_band_sql() -> bytes:
 
 
 def rule_skip_predicates() -> bytes:
-    """``{{REQUIRED_ROLES_ALL_NULL}}`` SQL per rule (from render_rule, for notebook algorithm view)."""
+    """``{{REQUIRED_ROLES_ALL_NULL}}`` and ``{{REQUIRED_ROLES_KNOWN}}`` SQL per rule (from render_rule, for the notebook algorithm view)."""
     sys.path.insert(0, str(ROOT / "sql" / "fdd"))
     import render_rule  # noqa: WPS433
 
     tuning = json.loads((ROOT / "sql" / "fdd" / "tuning_catalog.json").read_text(encoding="utf-8"))
-    rules: dict[str, str] = {}
-    for r in tuning["rules"]:
-        pred = render_rule._required_roles_all_null_sql(r)  # noqa: SLF001
-        if pred:
-            rules[r["rule_id"]] = pred
     doc = {
-        "_doc": "Derived by scripts/nf/sync_pypi_data.py. Required-role skip predicates for algorithm_sql.",
-        "rules": rules,
+        "_doc": "Derived by scripts/nf/sync_pypi_data.py. Required-role predicates for algorithm_sql: skip (whole window), known (one row).",
+        "rules": {r["rule_id"]: render_rule._required_roles_all_null_sql(r) for r in tuning["rules"]},  # noqa: SLF001
+        "known": {r["rule_id"]: render_rule._required_roles_known_sql(r) for r in tuning["rules"]},  # noqa: SLF001
     }
     return (json.dumps(doc, indent=1, ensure_ascii=True) + "\n").encode("utf-8")
 

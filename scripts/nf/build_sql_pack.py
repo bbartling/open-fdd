@@ -13,6 +13,7 @@ Both files have the shape
     "duckdb_helpers_sql": "<postgres only: the same helpers as DuckDB macros (sql/fdd/duckdb), #1645>",
     "helper_functions": [...],              # sqlite only: implemented in JS by engines.js
     "contract": { table: [ {name, type} ] },  # type = double | text | timestamp
+    "history_align_sql": "<SELECT over history: every role on its equipment's own clock; run once before the rules>",
     "rules": { rule_id: { "sql", "output_columns", "timeline_sql", "timeline_reason" } },
     "skipped": { rule_id: reason },         # sqlite only: rules we refuse to translate
     "notes": { rule_id: [text] } }          # sqlite only: documented semantic caveats
@@ -54,6 +55,8 @@ POLL_SECONDS = 300
 TIMELINE_PIN = SQL_DIR / "timeline_pin.json"
 
 sys.path.insert(0, str(SQL_DIR))
+sys.path.insert(0, str(ROOT))
+from open_fdd.parity.history_align import align_select_sql  # noqa: E402
 import render_rule  # noqa: E402
 from render_rule import render  # noqa: E402  (shared renderer, not copied)
 from input_contract import load_contract  # noqa: E402
@@ -407,15 +410,12 @@ def _build_timeline_pg(pg_sql):
             sel = f"SELECT equipment_id, {_TS.format(t='timestamp_utc')}, confirmed, held_seconds FROM final {order}"
             return head + "\n" + sel + "\n"
         if after == ["cov"]:
-            gate = re.search(r"WHEN\s+(\S+)\s*<\s*0\.5\s+THEN\s+SUM", tail)
-            thr = re.search(r"MAX\(c\.cov_pct\)\s*<\s*(\S+)\s+THEN\s+0\.0", tail)
-            # #1631: the GL36 templates no longer bypass the coverage floor when the run-proof gate is off (no `gate`)
+            thr = re.search(r"MAX\(c\.cov_pct\)\s*<\s*(\S+)\s+OR\s", tail)
             if not (thr and "FROM final f" in tail and "LEFT JOIN cov c" in tail):
                 raise NoTimeline("coverage-gated rule with an unrecognised final SELECT")
             tween = s[c + 1:main].rstrip()
-            bypass = f"WHEN {gate.group(1)} < 0.5 THEN f.confirmed " if gate else ""
             sel = (f"SELECT f.equipment_id, {_TS.format(t='f.timestamp_utc')},\n"
-                   f"  CASE {bypass}WHEN c.cov_pct < {thr.group(1)} THEN 0 ELSE f.confirmed END AS confirmed,\n"
+                   f"  CASE WHEN c.cov_pct < {thr.group(1)} THEN NULL ELSE f.confirmed END AS confirmed,\n"
                    f"  f.held_seconds\n"
                    f"FROM final f LEFT JOIN cov c ON f.equipment_id = c.equipment_id ORDER BY f.equipment_id, f.timestamp_utc")
             return head + tween + "\n" + sel + "\n"
@@ -498,8 +498,7 @@ def rule_tuning_templates(catalog, pg_rules):
     for r in catalog:
         rid = r["rule_id"]
         sql = render_rule.load_rule_source(r["sql_file"])
-        if "{{REQUIRED_ROLES_ALL_NULL}}" in sql:
-            sql = sql.replace("{{REQUIRED_ROLES_ALL_NULL}}", render_rule._required_roles_all_null_sql(r))
+        sql = render_rule.fill_required_roles(sql, r)
         if "{{ASSESSABLE_ROLES}}" in sql:
             names = sweep_roles[rid]
             allowed = ", ".join("'" + inverse[name].replace("'", "''") + "'" for name in names)
@@ -722,8 +721,11 @@ def build():
     correlation_sql = (SQL_DIR / "fault_correlation.sql").read_text(encoding="utf-8").replace("\r\n", "\n")
     if "corr_timeline" not in correlation_sql or "SV-RANGE" not in correlation_sql:
         problems.append("fault_correlation.sql is missing the timeline join")
+    # One clock per equipment (ADR-019): a loader runs this once on scratch history, before any rule.
+    align_template = (SQL_DIR / "postgres" / "history_align.sql").read_text(encoding="utf-8")
     pg_pack = {**head, "dialect": "postgres", "helpers_sql": helpers, "duckdb_helpers_sql": duckdb_helpers,
-               "contract": contract, "rules": pg_rules,
+               "contract": contract, "history_align_sql": align_select_sql(contract["history"], template=align_template),
+               "rules": pg_rules,
                "fault_correlation_sql": correlation_sql,
                "role_limit_templates": role_limit_templates(pg_rules),
                "rule_tuning_templates": rule_tuning_templates(catalog, pg_rules)}

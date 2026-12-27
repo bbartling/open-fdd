@@ -14,12 +14,13 @@ def test_sv_window_and_silence_minimum_render_as_elapsed_seconds():
 
 
 def test_sweep_silence_cutoff_is_a_fixed_internal_constant():
-    """#1671: the gap cutoff of SV-RANGE / SV-FLATLINE / SV-SPIKE is fixed at its shipped 0.5 h (internal_constants);
+    """#1671: the gap cutoff of SV-RANGE / SV-FLATLINE / SV-SPIKE is fixed as shipped (internal_constants): 1 h and one poll for SV-FLATLINE, whose
+    window is an hour, 0.5 h for the others;
     a saved max_silence_hours there is retired. On SV-STALE it is still the alias of stale_after_hours (#1673)."""
     for rule_id in ("SV-RANGE", "SV-FLATLINE", "SV-SPIKE"):
         sql = render(rule_id, poll_seconds=420)
         assert "epoch_seconds - previous_epoch <= 1800" in sql or rule_id != "SV-SPIKE"
-        assert "dt_seconds > 1800" in sql
+        assert f"dt_seconds > {3900 if rule_id == 'SV-FLATLINE' else 1800}" in sql
         with pytest.raises(ValueError, match="retired"):
             render(rule_id, overrides={"max_silence_hours": 0.25})
     assert "dt_seconds > 900" in render("SV-STALE", poll_seconds=420, overrides={"max_silence_hours": 0.25})

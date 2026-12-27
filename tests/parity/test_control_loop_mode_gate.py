@@ -1,8 +1,8 @@
 """#1922: the control-loop gate reads operating_mode_status in SQL as in pandas (FC4, PID-HUNT-1, VAV-4).
 
 pandas gates these three rules on the fan running AND the operating mode being on (``operational_gate`` kind ``control_loop``).
-A missing mode sample is UNKNOWN, never off and never on: the last known mode is carried forward for MODE_HOLD_SECONDS
-(3600 s, the run-proof ``MAX_GAP_HOURS`` bound); past it the sample is not assessable (no fault, not covered time).
+A missing mode sample is UNKNOWN, never off and never on: alignment carries the last known mode for an hour (ADR-019,
+the run-proof ``MAX_GAP_HOURS`` bound); past it the sample is not assessable (no fault, not covered time).
 A mode column with no value at all is a role that is not bound: the gate is the fan alone, in both engines.
 """
 from __future__ import annotations
@@ -256,4 +256,4 @@ def test_pandas_constants_match_the_sql_defaults():
 
     dflt = json.loads((ROOT / "sql/fdd/runtime_defaults.json").read_text(encoding="utf-8"))
     assert og.VAV_AIRFLOW_PROOF_LPS == dflt["VAV_AIRFLOW_PROOF_LPS"]
-    assert og.MODE_HOLD_SECONDS == dflt["MODE_HOLD_SECONDS"] == dflt["MAX_GAP_HOURS"] * 3600.0
+    assert "MODE_HOLD_SECONDS" not in dflt, "alignment is the only place a value is carried"

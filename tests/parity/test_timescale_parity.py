@@ -32,7 +32,7 @@ def _duckdb(ds):
 def _pinned_verdict(ds, rows):
     verdict = compare(rows, reference(ds), Policy.default(PINNED["profile"], stress=True),
                       expected_identities=expected_identities_from_dataset(ds))
-    assert {k: verdict.to_dict()[k] for k in PINNED["verdict"]} == PINNED["verdict"], verdict.summary()
+    assert {k: verdict.to_dict()[k] for k in PINNED["verdict"]} == PINNED["verdict"], (verdict.summary(), verdict.unexpected_rules)
 
 
 def test_baseline_file_is_the_documented_verdict():

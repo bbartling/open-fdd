@@ -136,6 +136,7 @@ def test_every_rule_runs_offline_on_duckdb_and_matches_the_pinned_parity(unpacke
             con.executemany(f"INSERT INTO {table} ({names}) VALUES ({marks})",
                             [tuple(_cell_value(row, c) for c in spec) for row in rows])
     assert con.execute("SELECT count(*) FROM history").fetchone()[0] == len(ds.history)
+    con.execute((unpacked / "schema" / "align_history.sql").read_text(encoding="utf-8"))    # the step the README asks for
 
     results, errors = {}, {}
     for r in manifest["rules"]:

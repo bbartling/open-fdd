@@ -6,11 +6,11 @@ nav_order: 3.2
 
 # SQL fragment includes
 
-Every shipped rule under `sql/fdd/postgres/rules/` is a **short algorithm**: fault logic, confirm/output `{{> …}}` includes, and numeric `{{TOKEN}}` placeholders filled at render time. Shared plumbing (run proof, as-of holds, streak counting, skip shapes) lives in `sql/fdd/postgres/fragments/` and is included once per rule, not pasted inline (#1943).
+Every shipped rule under `sql/fdd/postgres/rules/` is a **short algorithm**: fault logic, confirm/output `{{> …}}` includes, and numeric `{{TOKEN}}` placeholders filled at render time. Shared plumbing (run proof, known inputs, streak counting, skip shapes) lives in `sql/fdd/postgres/fragments/` and is included once per rule, not pasted inline (#1943).
 
 | Fragment | Role |
 |---|---|
-| `elapsed_hold` | Confirmation streak / elapsed hold before a fault counts |
+| `elapsed_hold` | Time each sample holds; none where a required input is unknown |
 | `confirm_streak` | Minimum consecutive fault samples |
 | `skip_required` | Skip equipment when required roles are absent |
 | `fan_on_else_0` / `fan_on_else_null` | Per-sample fan-on test for a rule's own gate |
@@ -21,7 +21,7 @@ Every shipped rule under `sql/fdd/postgres/rules/` is a **short algorithm**: fau
 | `wx_oa_asof` / `wx_same_source_*` / `wx_econ_dew_points` | Weather as-of and economizer dew point helpers |
 | `effective_oa` | Estimated outdoor-air fraction helper |
 | `fc4_operating_state` | GL36 operating-state classification (FC4 family) |
-| `mode_hold_asof` / `zone_temp_hold_asof` / `zone_occ_hold_asof` | As-of holds for mode, zone temperature and occupancy |
+| `mode_state` | Operating mode for the control-loop gate: known, on |
 | `require_occupied_off` / `require_occupied_off_hold` / `portable_unoccupied` | Occupancy and unoccupied schedule helpers |
 
 Cookbook entries link the **authored** rule file (includes intact). The [parity notebooks](../rules/notebooks.md) expand includes inline in the algorithm view; engines still execute the structurally expanded SQL from the pack.

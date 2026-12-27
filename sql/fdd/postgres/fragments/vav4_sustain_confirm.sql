@@ -1,9 +1,9 @@
--- VAV-4 two-stage sustain then confirm on cond_fault (requires prior elapsed_hold).
+-- VAV-4 two-stage sustain then confirm on raw_fault (requires prior elapsed_hold).
 lagged1 AS (
   SELECT
     *,
     CASE
-      WHEN cond_fault = LAG(cond_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
+      WHEN raw_fault = LAG(raw_fault) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc)
        AND COALESCE(LAG(gap_after) OVER (PARTITION BY equipment_id ORDER BY timestamp_utc), 0) = 0
       THEN 0 ELSE 1
     END AS is_new1
@@ -19,7 +19,7 @@ sustained AS (
   SELECT
     *,
     CAST(CASE
-      WHEN cond_fault = 1
+      WHEN raw_fault = 1
        AND SUM(held_seconds) OVER (
          PARTITION BY equipment_id, streak1 ORDER BY timestamp_utc
          ROWS UNBOUNDED PRECEDING

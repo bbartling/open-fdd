@@ -22,6 +22,7 @@ from open_fdd.notebook.render import (
     _placeholder_values,
     _strip_authored_boilerplate,
     _sweep_band_placeholders,
+    _fill_required_roles,
     _sweep_placeholder_values,
     tunable,
 )
@@ -50,9 +51,7 @@ def expanded_sql_help_markdown(kind: str, computation_id: str) -> str:
 def _fill_fault_placeholders(rule_id: str, text: str, poll_seconds: float = 300.0) -> str:
     if tunable(rule_id):
         values = _placeholder_values(rule_id, None, poll_seconds)
-        if "{{REQUIRED_ROLES_ALL_NULL}}" in text:
-            pred = _data.load("rule_skip_predicates.json")["rules"].get(rule_id, "")
-            text = text.replace("{{REQUIRED_ROLES_ALL_NULL}}", pred)
+        text = _fill_required_roles(rule_id, text)
         if rule_id == "SV-STALE" and "{{ASSESSABLE_ROLES}}" in text:
             text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
         return _apply_algo_placeholders(text, values, rule_id, strict=True)

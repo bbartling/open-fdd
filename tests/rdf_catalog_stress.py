@@ -152,6 +152,11 @@ def _same(a: Any, b: Any) -> bool:
     return a == b
 
 
+#: Metrics over one point. The bindings bring that point alone, so there is no row in a gap where the equipment's other points have one, and
+#: these two count time from row to row. The direct path gets the same rows here.
+ZONE_METRICS = ("FAULT-ELAPSED-HOURS", "ZONE-COMFORT-PCT")
+
+
 def compare_paths(
     con, *, equips: int, days: int, profile: str, seed: int = 0, only: frozenset[str] | None = None
 ) -> dict[str, Any]:
@@ -214,7 +219,10 @@ def compare_paths(
         assessed = {label[uri] for comp, uri in eligible if comp == rule_id}
         if not assessed:
             report["differences"].append({"rule": rule_id, "not_assessed": "no equipment is eligible, so nothing was compared"})
-        _load(con, "history", columns, [r for r in rows if r[0] in assessed])
+        direct = [r for r in rows if r[0] in assessed]
+        if rule_id in ZONE_METRICS:
+            direct = [r for r in direct if r[columns.index("zone_air_temperature")] is not None]
+        _load(con, "history", columns, direct)
         if sweep:
             _load(
                 con,

@@ -19,6 +19,9 @@ applied::
   command). With no bound proof it stays NULL and the rule reports ``no_run_proof``. Proof is never assumed.
 * With a window, ``sweep_series`` declares every bound sensor, so SV-STALE also reports one that sent nothing at all.
 
+Each rule gets the points it reads and no others. FAULT-ELAPSED-HOURS and ZONE-COMFORT-PCT read one point, so a gap in it has no rows here,
+while a history of all the equipment's points has some: the covered time around a gap can differ by up to an hour.
+
 The host still loads what does not come from equipment points: ``weather``, ``utility_interval``, ``utility_monthly`` and the
 derived ``zone_satisfied_fraction``.
 """

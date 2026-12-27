@@ -125,6 +125,10 @@ Create the tables from `sql/fdd/input_contract.sql` (scratch DDL generated from 
 Values are SI: °C, Δ°C, Pa, L/s, kW, kWh; positions and speeds 0-100 %; on/off commands and statuses 0/1; relative humidity 0-100 %RH. Rules never convert units
 (see the [units convention](sql-cookbook.html#units-convention)).
 
+### One clock per equipment
+
+Run the pack's `history_align_sql` (`schema/align_history.sql` in the rules zip) once, after `history` holds one row per timestamp and before any rule. Points on another device's clock are carried onto the equipment's own rows: latest earlier sample, at most 1 h old (weather 25 min). Rows only another device wrote are dropped. Aligned history is unchanged. ADR-019 in repo `docs/architecture/` has the reasons.
+
 ### Point binding precedence
 
 `sql/fdd/input_contract.json` names three binding decisions every loader must apply before rules run (#2076). Wording is engine-neutral (no integrator-specific schema).

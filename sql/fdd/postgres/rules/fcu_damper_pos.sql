@@ -7,5 +7,5 @@ base AS (
        AND dcmd >= {{COMMAND_MIN}} AND dcmd - dpos > {{POSITION_ERROR}} THEN 1 ELSE 0 END AS INT) AS raw_fault
   FROM normalized
 ),
-{{> textbook_fcu_confirm_tail}}
+{{> textbook_confirm_simple_tail}}
 {{> output_simple}}

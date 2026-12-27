@@ -51,8 +51,9 @@ chiller point and no compressor that runs in the window. The synthetic data give
 ## Equipment that is off for almost the whole window
 
 For a rule with an operational gate, pandas reports `SKIPPED_EQUIPMENT_OFF` when the gate is on for less than 5 % of the samples
-(`minimum_active_coverage_pct`), or no result when no sample is occupied. Some SQL rules have no such floor (HP-1, the plant rules CHW, CW and TRIM, the
-zone rules, FC4, VAV-4, PID-HUNT-1): they report 0 hours, or the hours of the few samples.
+(`minimum_active_coverage_pct`), or no result when no sample is occupied. The SQL of FC1 to FC15 has the same floor and returns NULL hours. Some SQL rules
+have no such floor (HP-1, the plant rules CHW, CW and TRIM, the zone rules, VAV-4, PID-HUNT-1): they report the hours of the few samples. Without any
+active time every gated rule returns NULL (`tests/parity/test_gated_rules_need_operation.py`).
 
 ## Imported FC1 healthy baseline was not healthy under current rules
 

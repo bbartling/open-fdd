@@ -242,12 +242,12 @@ def test_a_ref_that_also_names_the_requester_binds_nothing():
     assert not resolve_run_proof(w, [a, w], spec()).found
 
 
-def test_explicit_off_proof_is_assessed_zero_not_missing_proof():
+def test_explicit_off_proof_is_equipment_off_not_missing_proof():
     df = _vav("resolved")
     df["operating_status"] = 0.0
     result = _run("VAV-3", df)
-    assert result.status != "SKIPPED_NO_RUN_PROOF"
-    assert result.fault_hours == 0
+    assert result.status == "SKIPPED_EQUIPMENT_OFF"
+    assert result.fault_hours is None, "never seen running is no measured zero (#2124)"
 
 
 def test_stale_proof_samples_do_not_prove_operation():

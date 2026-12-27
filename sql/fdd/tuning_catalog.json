@@ -7132,6 +7132,7 @@
         "zone_air_temperature",
         "return_air_temperature",
         "discharge_air_temperature",
+        "terminal_unit_discharge_air_temperature",
         "supply_chilled_water_temperature",
         "return_chilled_water_temperature",
         "supply_hot_water_temperature",
@@ -7256,7 +7257,7 @@
       "operating_status": "gated",
       "internal_constants": {
         "CONFIRM_SECONDS": 300.0,
-        "MAX_SILENCE_HOURS": 0.5
+        "MAX_SILENCE_HOURS": 1.0834
       },
       "legacy_parameters": {
         "aliases": {},
@@ -7289,6 +7290,7 @@
         "zone_air_temperature",
         "return_air_temperature",
         "discharge_air_temperature",
+        "terminal_unit_discharge_air_temperature",
         "supply_chilled_water_temperature",
         "return_chilled_water_temperature",
         "supply_hot_water_temperature",
@@ -7441,6 +7443,7 @@
         "zone_air_temperature",
         "return_air_temperature",
         "discharge_air_temperature",
+        "terminal_unit_discharge_air_temperature",
         "operating_status"
       ],
       "output_columns": [
@@ -7559,6 +7562,7 @@
         "zone_air_temperature",
         "return_air_temperature",
         "discharge_air_temperature",
+        "terminal_unit_discharge_air_temperature",
         "supply_chilled_water_temperature",
         "return_chilled_water_temperature",
         "supply_hot_water_temperature",
@@ -7724,6 +7728,7 @@
         "zone_air_temperature",
         "return_air_temperature",
         "discharge_air_temperature",
+        "terminal_unit_discharge_air_temperature",
         "supply_chilled_water_temperature",
         "return_chilled_water_temperature",
         "supply_hot_water_temperature",

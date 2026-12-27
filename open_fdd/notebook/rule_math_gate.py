@@ -103,7 +103,9 @@ G("SCHED-247", "Not gated by run proof; the running bit is part of the condition
 G("SCHED-MOTOR-OFFHRS", "Not gated by run proof; the motor proof is part of the condition. A sample with occupancy, zone share or motor proof unknown is not assessed.")
 G("SHORT-CYCLE", "Not gated by run proof; the start count comes from the run status itself.",
   confirm="No confirmation delay: the counts already span the trailing hour.")
-G("PID-HUNT-1", "The supply fan must be on (status above 0.05, else command above 0.05; with neither bound the fan state is unknown and the rule is not assessed), and, when "
+G("PID-HUNT-1", "The supply fan must be on (status above 0.05, else command above 0.05). "
+  "Equipment with neither, such as a terminal box, uses its resolved run proof; with none of the three bound the fan state is unknown and the rule is "
+  "not assessed. When "
   "`operating_mode_status` is bound, the mode must be above 0.05; "
   "a missing sample carries the last known mode for 1 h, then the sample is not assessed (no fault, not covered time).",
   "The SQL scores every bound output separately and ORs the results, as the pandas twin does.", confirm="No confirmation delay: the trailing window already spans one hour.")

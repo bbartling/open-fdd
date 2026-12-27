@@ -3,6 +3,59 @@
 Two version lines: the SQL rules (`VERSION`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
+## 5.2.2 - 2026-12-27 (rules) / open-fdd 4.7.2 (PyPI)
+
+A fix release. Sites whose points come from more than one device can see faults that 5.2.0 and 5.2.1 reported as healthy.
+
+### Upgrade
+
+1. **SQL consumers:** run the pack's new `history_align_sql` (`schema/align_history.sql` in the rules zip) once after you fill `history`, before
+   any rule. Do not skip it: rules no longer carry a value over a gap themselves.
+2. **SQL consumers:** fill `input_point` with every role you map, not only outdoor air. VAV-7 and ZONE-TEMP-SP read it to tell a silent setpoint
+   from one that does not exist.
+3. **Rule files:** 84 of the 92 files change (`rule_hash` too). Expect less covered time on equipment with silent points, and results where
+   there were none on sites polled at different times or rates.
+4. **Hosts:** bind `terminal_unit_discharge_air_temperature` for the sensor sweeps. The catalog lists it as an input now. The setting
+   `MODE_HOLD_SECONDS` is gone.
+
+### Fixes
+
+- **False PASS when devices are polled at different instants (#2162).** Run proof from the feeding air handler, weather and points on a
+  second device never shared a row with the equipment's own points. VAV-7, SV-FLATLINE, SCHED-247, SCHED-MOTOR-OFFHRS, OAT-METEO, ZONE-RH,
+  ZONE-TEMP-SP and PID-HUNT-1 lost their faults or their result. One shared step now puts every role on the equipment's own clock:
+  latest earlier value, at most one hour old, 25 minutes for weather (ADR-019). It also covers points polled at any other rate and samples that
+  were lost.
+- **An unknown input is no longer a pass, nor a fault.** A setpoint, sensor, command, run proof or fan status is known for an hour after its last
+  sample. After that the rule counts no covered time and no fault. Rules reported a whole healthy day from a sensor that stopped after half an
+  hour, and some, such as FC8, read a silent valve command as "closed" and reported faults. The time of the known hour still counts.
+  This covers a setpoint that is mapped and sent nothing in the window. ADR-015 has the rule.
+- **No rule passes a unit it never saw run (#2124).** A duct pressure sensor that stopped before the fan started gave FC1 a PASS, 0 h, from the
+  hours the fan was off. FC1 to FC15, XS-MIX, VAV-4, VAV-6, COIL-PERF and FILTER-LOAD now give no result (NULL) without active hours, as the other
+  gated rules did. The GL36 rules also give no result when the unit ran for less than 5 % of the window: they said 0 hours, whatever they found.
+  COIL-PERF and FILTER-LOAD no longer count running time in which their valve, temperatures, filter pressure or airflow sent nothing.
+- **VAV-7 measures its fixed-airflow hour in time.** It counted twelve rows, which is twelve minutes on points read every minute, and called healthy
+  boxes stuck. One absurd airflow value no longer stops the rule on PostgreSQL.
+- **SV-FLATLINE finds a stuck sensor that reports every 31 to 60 minutes.** It said PASS. A sensor that reports less often than hourly is not
+  assessed. A flat line needs four equal readings where a sensor reports slower than every half hour; fewer can be chance.
+- **CHW-NOLOAD-1 without a load input has no fault hours and no covered time.** It said PASS with a full day covered.
+- **FCU-MODE-CYCLE no longer counts a missed cooling sample as a mode change,** and does not judge a unit whose heating or cooling command is silent.
+- **VAV-7 reads a fixed airflow from real samples only.** The carried copies of the last sample looked like a fixed flow on a healthy box whose airflow reports every 45 minutes or slower, or stops. A fixed flow now needs three samples over 40 minutes.
+- **A silent occupancy point is no longer "occupied"** in ZONE-TEMP-SP, ZONE-RH, ZONE-CO2-HI and VAV-1. It gave false faults at night. That time is not judged now.
+- **SV-FLATLINE leaves healthy sensors with a coarse display alone.** A sensor that shows half degrees or whole percent stands still for hours. How long is "flat" now follows the smallest step between values the sensor holds: 1 hour as before for fine steps, 9 hours for half degrees, 12 at most. One odd or averaged reading does not count. A sensor that changes fewer than three times, or fewer than 2.5 times a day, is stuck: its few jumps do not lengthen the wait. Two changes about eight hours apart in a 24-hour window are not judged: that is a sensor with three changes a day as much as a stuck one that jumps twice. A run of fewer than four readings is not judged.
+- **SV-FLATLINE joins samples of an hourly sensor that is one poll late** (65 minutes instead of 60).
+- **ECON-3, ECON-6 and ECON-7 without web weather have no result.** The start-up check answered for the first sample.
+- **VAV-1, SCHED-1 and the zone metrics hold a zone sample for one hour, not two.**
+- **FCU-SENSOR-NULL counts time without a known reading.** A zone sensor that reports slowly but regularly is held for up to an hour, so it is
+  no longer called missing. One that stops still is. SV-STALE reports slow sensors.
+- **PID-HUNT-1 judges terminal boxes.** It asked for a supply-fan point, which a box does not have, so every box was not assessed. It
+  uses the run proof of the feeding air handler now. With no proof at all it is still not assessed.
+- **pandas CMD-1, VLV-1 and DMP-1 no longer read a missing command as off or closed.** The SQL never did.
+- **Terminal-unit discharge temperature is swept again (#2163).** SV-RANGE, SV-FLATLINE, SV-SPIKE, SV-STALE and SV-RATE left out
+  `terminal_unit_discharge_air_temperature`. It has the limits of `discharge_air_temperature`. A test now requires every measured
+  temperature input to be swept or listed with a reason.
+- **Binding:** a derived role is never bound from tags, and a role with custom markers needs all of them on the point. A hot-water
+  pressure sensor could fill `hot_water_reset_request_count`.
+
 ## 5.2.1 - 2026-12-24 (rules) / open-fdd 4.7.1 (PyPI)
 
 A fix release. The 92 rule files are unchanged and give the same fault hours as 5.2.0. The Python package had errors that could

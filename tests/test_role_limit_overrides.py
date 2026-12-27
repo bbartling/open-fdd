@@ -134,7 +134,7 @@ V1_PACK = ROOT / "tests" / "fixtures" / "role-limit-pack-v1.json"
 def test_legacy_role_limit_pack_v1_raises_instead_of_leaving_sentinels():
     """Pack v1 (SV_*_BANDS) with a v2 renderer must not return SQL still containing sentinels."""
     legacy = json.loads(V1_PACK.read_text(encoding="utf-8"))["templates"]
-    limits = cat.load_role_limits(legacy["shipped"])
+    limits = cat.load_role_limits()
     for rid in ("SV-RANGE", "SV-SPIKE"):
         tpl = legacy["rules"][rid]
         for name in ("sql", "timeline_sql"):

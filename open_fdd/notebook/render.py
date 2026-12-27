@@ -299,6 +299,15 @@ def _drop_unit_scale_noise(text: str) -> str:
     return _SCALE_ONE_RE.sub(r" /* \1 */", text)
 
 
+def _fill_required_roles(rule_id: str, text: str) -> str:
+    """The registry predicates of the shared skip and hold steps."""
+    for key, table in (("REQUIRED_ROLES_ALL_NULL", "rules"), ("REQUIRED_ROLES_KNOWN", "known")):
+        marker = "{{" + key + "}}"
+        if marker in text:
+            text = text.replace(marker, _data.load("rule_skip_predicates.json")[table].get(rule_id, ""))
+    return text
+
+
 def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float = 300.0) -> str:
     """Algorithm SQL for notebooks: expanded for most rules; short authored includes for textbook pilots."""
     raw = _strip_authored_boilerplate(_data.authored_rule_sql(rule_id))
@@ -308,9 +317,7 @@ def algorithm_sql(rule_id: str, tuning: dict | None = None, poll_seconds: float 
     if tunable(rule_id):
         values = _placeholder_values(rule_id, tuning, poll_seconds)
         text = expanded
-        if "{{REQUIRED_ROLES_ALL_NULL}}" in text:
-            pred = _data.load("rule_skip_predicates.json")["rules"].get(rule_id, "")
-            text = text.replace("{{REQUIRED_ROLES_ALL_NULL}}", pred)
+        text = _fill_required_roles(rule_id, text)
         if rule_id == "SV-STALE" and "{{ASSESSABLE_ROLES}}" in text:
             text = text.replace("{{ASSESSABLE_ROLES}}", _assessable_roles_sql(rule_id))
             text = _wrap_assessable_roles_in_list(text, rule_id)

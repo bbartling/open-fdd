@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from open_fdd.parity.history_align import align_history_rows, align_select_sql
 from open_fdd.rules import run_rule
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,6 +45,9 @@ def duck():
             [(case["equipment_id"], datetime.fromtimestamp(r["ts"] / 1000, tz=timezone.utc), r["supply_fan_operating_status"], r["supply_fan_command"])
              for r in case["rows"]],
         )
+    con.execute(f"CREATE TABLE aligned AS {align_select_sql(cols)}")    # as every host does before a rule runs
+    con.execute("DROP TABLE history")
+    con.execute("ALTER TABLE aligned RENAME TO history")
     rule = PACK["rules"]["SCHED-247"]
     cur = con.execute(rule["sql"])
     names = [d[0] for d in cur.description]
@@ -56,7 +60,8 @@ def duck():
 
 
 def _pandas(case):
-    df = pd.DataFrame(case["rows"])
+    rows = align_history_rows([{**r, "equipment_id": case["equipment_id"]} for r in case["rows"]], PACK["contract"]["history"])
+    df = pd.DataFrame(rows).drop(columns="equipment_id")
     df.index = pd.to_datetime(df.pop("ts"), unit="ms", utc=True)
     df = df.rename(columns={"supply_fan_operating_status": "supply_fan_operating_status", "supply_fan_command": "supply_fan_command"}).astype(float)
     df.attrs["equipment_id"] = case["equipment_id"]

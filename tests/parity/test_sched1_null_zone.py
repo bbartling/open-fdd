@@ -1,4 +1,4 @@
-"""#1951 / #1946: SCHED-1 zone unbound vs hold-asof gaps, SQL == pandas."""
+"""#1951 / #1946: SCHED-1 zone unbound vs gaps in a bound one, SQL == pandas."""
 from __future__ import annotations
 
 import dataclasses
@@ -99,7 +99,7 @@ def test_out_of_band_zone_is_clear_in_both():
 
 
 def test_hold_expiry_stops_in_band_faulting():
-    """After MODE_HOLD_SECONDS without a zone reading, in-band time no longer faults."""
+    """More than an hour without a zone reading, in-band time no longer faults."""
     hold_samples = 3600 // 300
     sql, pandas = _hours(lambda i: IN_BAND if i < hold_samples else None)
     assert sql == pytest.approx(pandas, abs=0.02)

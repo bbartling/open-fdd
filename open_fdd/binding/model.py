@@ -167,12 +167,17 @@ def parent_allows(definition: Mapping, parent: set[str] | None) -> bool:
 
 
 def marker_score(tags: Iterable[str], definition: Mapping) -> int:
-    """2 when ``tags`` carries every one of the role's own ``markers``, 1 for every marker of one ``alt_markers`` set, else 0."""
+    """2 when ``tags`` carries every one of the role's own ``markers``, 1 for every marker of one ``alt_markers`` set, else 0.
+
+    Either way the tags must also carry every one of the role's ``custom_markers``.
+    """
     have = set(tags)
 
     def carries(need: Iterable[str] | None) -> bool:
         return bool(need) and all(marker in have for marker in need)
 
+    if any(marker not in have for marker in definition.get("custom_markers") or []):
+        return 0
     if carries(definition.get("markers")):
         return 2
     return 1 if any(carries(need) for need in definition.get("alt_markers") or []) else 0
@@ -184,6 +189,8 @@ def score_point(*, tags: Iterable[str], cls: str, weather: bool, role: str, defi
 
     ``parent`` is the expanded parent-equipment marker set. Omit it only for a lookup that is not one equip.
     """
+    if definition.get("binding_scope") == "derived":   # computed by the consumer, never bound from tags
+        return 0
     if _is_web(role, definition) != weather:
         return 0
     if not parent_allows(definition, parent):

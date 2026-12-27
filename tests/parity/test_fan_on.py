@@ -141,11 +141,11 @@ def test_ahu_ducthi_gates_the_fan_like_sql(case):
 
 
 def test_ahu_ducthi_mixed_samples_per_sample():
-    """A status with gaps: the gap samples fall back to the command, per sample, in both engines."""
+    """A status with three hour gaps: known for an hour, then the samples fall back to the command, per sample, in both engines."""
     ds = _cmd1(None, None)
     rows = []
     for i, r in enumerate(ds.history):
-        status = 0.0 if i % 24 < 12 else None
+        status = 0.0 if i % 48 < 12 else None
         command = 1.0
         rows.append(dict(r, **DUCTHI, supply_fan_operating_status=status, supply_fan_command=command, operating_status=1.0))
     sql, pandas = _hours("AHU-DUCTHI", dataclasses.replace(ds, history=rows))
@@ -258,6 +258,8 @@ def test_the_fan_state_rules_are_not_assessed_without_a_fan_point(inject_runs):
     assert len(gated) == len(FAN_STATE_RULES), sorted(set(FAN_STATE_RULES) - {PANDAS_ID.get(r, r) for r in gated})
     assert sum(_tot(bound_sql[r]) > 0 for r in gated) >= 15      # the check is not vacuous: they do fault with a fan bound
     for rule in gated:
+        if rule == "PID-HUNT-1":    # without a fan point it runs on the resolved run proof (test_history_align.py)
+            continue
         for row in neither_sql[rule]:
             assert row["fault_hours"] is None and not row["covered_hours"], f"{rule}: SQL assessed with no fan point: {row}"
         for equip, ref in neither_pandas[rule].items():

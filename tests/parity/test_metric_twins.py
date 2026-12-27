@@ -249,7 +249,7 @@ def test_fault_elapsed_hours_matrix(temps, expected_status, expected_none):
         ([None, None, None], "NOT_ASSESSED_ALL_NULL", True),
         (["bad"], "NOT_ASSESSED_INVALID", True),
         ([21.0], "NOT_ASSESSED", True),  # insufficient coverage (held 0)
-        ([21.0, 21.0], "NOT_ASSESSED", True),  # stale 2 h gap → held 0
+        ([21.0, 21.0], "PASS", False),  # 2 h gap: the first reading is known for an hour (ADR-015)
         ([21.0, 21.5, 22.0], "PASS", False),
         ([30.0, 30.0, 30.0], "PASS", False),
     ],

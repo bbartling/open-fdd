@@ -4,13 +4,13 @@ ho AS (
   -- One series per bound control output: each is scored on its own and the results are ORed below, as pandas does.
   -- The outputs are the analog (PERCENT-scale) command roles of the roles contract. Boolean start/stop commands (fan, pump)
   -- cannot hunt and are not outputs; pandas takes the same list (CONTROL_OUTPUT_ROLES).
-  SELECT equipment_id, timestamp_utc, 1 AS out_id, outdoor_air_intake_damper_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 2 AS out_id, cooling_valve_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 3 AS out_id, heating_valve_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 4 AS out_id, damper_position AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 5 AS out_id, terminal_unit_heating_valve_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 6 AS out_id, damper_position_command AS out_pct, loop_on, mode_known, fan_on FROM hb UNION ALL
-  SELECT equipment_id, timestamp_utc, 7 AS out_id, supply_fan_speed_command AS out_pct, loop_on, mode_known, fan_on FROM hb
+  SELECT equipment_id, timestamp_utc, 1 AS out_id, outdoor_air_intake_damper_position_command AS out_pct, mode_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 2 AS out_id, cooling_valve_position_command AS out_pct, mode_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 3 AS out_id, heating_valve_position_command AS out_pct, mode_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 4 AS out_id, damper_position AS out_pct, mode_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 5 AS out_id, terminal_unit_heating_valve_position_command AS out_pct, mode_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 6 AS out_id, damper_position_command AS out_pct, mode_on, mode_known, fan_on FROM hb UNION ALL
+  SELECT equipment_id, timestamp_utc, 7 AS out_id, supply_fan_speed_command AS out_pct, mode_on, mode_known, fan_on FROM hb
 ),
 h AS (
   SELECT
@@ -68,7 +68,7 @@ win AS (
     out_id,
     out_pct,
     fan_on,
-    loop_on,
+    mode_on,
     mode_known,
     COUNT(out_pct) OVER (
       PARTITION BY equipment_id, out_id ORDER BY timestamp_utc

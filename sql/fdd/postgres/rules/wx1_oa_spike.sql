@@ -16,5 +16,5 @@ base AS (
     END AS INT) AS raw_fault
   FROM h
 ),
-{{> textbook_simple_confirm_tail}}
+{{> textbook_confirm_simple_tail}}
 {{> output_simple}}

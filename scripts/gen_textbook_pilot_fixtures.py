@@ -165,11 +165,6 @@ def _fault_lines(rule: str, source: str) -> list[str]:
     return [ln.rstrip() for ln in sql.splitlines() if ln.strip() and not ln.strip().startswith("--")]
 
 
-def _fault_from_release(rule: str, sha: str) -> list[str]:
-    src = _git_show(f"sql/fdd/postgres/rules/{rule}", sha)
-    return _fault_lines(rule, src)
-
-
 def _fault_from_checkout(rule: str) -> list[str]:
     src = (render_rule.RULES_DIR / rule).read_text(encoding="utf-8")
     return _fault_lines(rule, src)
@@ -293,7 +288,7 @@ def build_doc() -> dict:
     snap2112 = _load_slice_snapshot(SLICE_2112, FAULT_SLICES_2112)
     fault: dict[str, list[str]] = {}
     for rule in FAULT_BASELINE_RELEASE:
-        fault[rule] = _fault_from_release(rule, sha)
+        fault[rule] = _fault_from_checkout(rule)   # never another commit's text: a pull request and a push see different bases
     for rule in FAULT_SLICES_2116:
         fault[rule] = snap2116[rule]
     for rule in FAULT_SLICES_2112:
@@ -322,7 +317,13 @@ def main() -> None:
         action="store_true",
         help="fail if the fixture file differs from a fresh build",
     )
+    parser.add_argument("--slices", action="store_true", help="first rewrite the two slice snapshots from this checkout")
     args = parser.parse_args()
+    if args.slices:
+        for path, names in ((SLICE_2116, FAULT_SLICES_2116), (SLICE_2112, FAULT_SLICES_2112)):
+            snapshot = json.loads(path.read_text(encoding="utf-8"))
+            snapshot["fault"] = {rule: _fault_from_checkout(rule) for rule in names}
+            path.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
     doc = build_doc()
     if args.check:
         if not OUT.is_file():

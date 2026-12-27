@@ -58,11 +58,12 @@ CASES = [
     ("status_beats_command", rows(grid(DAY), status=lambda i, t: 1.0 if i % 2 == 0 else None,
                                   cmd=lambda i, t: 0.0 if i % 2 == 0 else 0.8),
      {"assessment": "assessed", "proven_on_hours": 24.0, "proven_off_hours": 0.0}),
-    ("command_beats_nothing_off", rows(grid(DAY), status=lambda i, t: 1.0 if i % 2 == 0 else None, cmd=0.0),
-     {"assessment": "assessed", "proven_on_hours": 12.0, "proven_off_hours": 12.0, "fault_hours": 0.0}),
-    # half the day the proof is missing: unknown is not OFF, and too little is known for a verdict
+    # the status stops halfway: it is known for one more hour (alignment, ADR-019), then the command decides
+    ("command_beats_nothing_off", rows(grid(DAY), status=lambda i, t: 1.0 if i < 144 else None, cmd=0.0),
+     {"assessment": "assessed", "proven_on_hours": 13.0, "proven_off_hours": 11.0, "fault_hours": 0.0}),
+    # half the day the proof is missing, less the hour the last value is carried: unknown is not OFF, and too little is known for a verdict
     ("half_unknown", rows(grid(DAY), status=lambda i, t: 1.0 if i < 144 else None),
-     {"assessment": "insufficient_proof", "proven_on_hours": 12.0, "proven_off_hours": 0.0, "unknown_hours": 12.0,
+     {"assessment": "insufficient_proof", "proven_on_hours": 13.0, "proven_off_hours": 0.0, "unknown_hours": 11.0,
       "fault_hours": None}),
     # irregular cadence with a 90-minute gap (> MAX_GAP_HOURS): the gap is unknown time, 23.5 of 25 h known
     ("irregular_with_gap", rows(irregular(25 * 60, 600, 90), status=1.0),

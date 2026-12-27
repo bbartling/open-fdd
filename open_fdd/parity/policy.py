@@ -821,7 +821,7 @@ def compare(sql_rows: Mapping[str, list[dict]], ref_rows: Mapping[str, Mapping[s
                     proof_mismatches.append(
                         f"{rule}/{equip}: pandas {ref_status}, SQL active_hours {active_why}")
                     continue
-                if active_h is not None and float(active_h) > policy.abs_tol_h:
+                if active_h is not None and float(active_h) > policy.abs_tol_h and not ref.get("ran_under_floor"):
                     per[equip] = {"sql": float("nan"), "pandas": None, "status": ref_status}
                     proof_mismatches.append(
                         f"{rule}/{equip}: pandas {ref_status}, SQL active_hours {float(active_h):.4f}")

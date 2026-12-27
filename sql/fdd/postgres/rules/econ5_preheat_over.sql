@@ -3,6 +3,7 @@ WITH {{> textbook_econ5_operating}},
 base AS (
   SELECT equipment_id, timestamp_utc,
     CAST(CASE
+      WHEN sat_sp IS NULL THEN NULL
       WHEN eligible = 1 AND htg > {{HTG_OPEN_MIN}}
        AND ((oat > sat_sp AND preheat - oat > {{PREHEAT_OVER}})
          OR (oat < sat_sp AND preheat - sat_sp > {{PREHEAT_OVER}}))

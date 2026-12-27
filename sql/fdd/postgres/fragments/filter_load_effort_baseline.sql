@@ -16,6 +16,11 @@ e AS (
   SELECT
     started.*,
     fr.flow_ref,
+    -- the reading this unit is judged by, and its airflow when it reports one
+    CASE WHEN av.path = 'filter_dp' AND started.filter_air_pressure_delta IS NULL THEN 0
+         WHEN av.path = 'fan_effort' AND started.supply_fan_electric_power IS NULL THEN 0
+         WHEN fr.flow_ref IS NOT NULL AND started.discharge_air_volume_flow_rate IS NULL THEN 0
+         ELSE 1 END AS inputs_seen,
     CASE WHEN started.fan_on = 1 AND started.supply_fan_electric_power > 0.0 AND started.discharge_air_volume_flow_rate > 0.0
           AND started.discharge_air_volume_flow_rate >= {{FLOW_FRAC}} * fr.flow_ref
          THEN started.supply_fan_electric_power / started.discharge_air_volume_flow_rate ELSE NULL END AS effort,
@@ -38,6 +43,7 @@ e AS (
       END
     ELSE NULL END AS flow_bin
   FROM started
+  JOIN avail av ON av.equipment_id = started.equipment_id
   LEFT JOIN flow_ref fr ON fr.equipment_id = started.equipment_id
 ),
 effort_rank AS (

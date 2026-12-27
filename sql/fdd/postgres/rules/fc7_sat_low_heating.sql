@@ -5,6 +5,7 @@ base AS (
     equipment_id,
     timestamp_utc,
     CAST(CASE
+      WHEN discharge_air_temperature_setpoint IS NULL THEN NULL
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
       WHEN startup_ok = 0 THEN 0
       WHEN discharge_air_temperature IS NOT NULL AND discharge_air_temperature_setpoint IS NOT NULL

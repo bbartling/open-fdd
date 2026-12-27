@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from open_fdd.parity.datafusion_adapter import DataFusionAdapter
+from open_fdd.parity.datafusion_adapter import DataFusionAdapter, register_aligned_history
 from open_fdd.parity.datafusion_dialect import rewrite_rule_sql_for_datafusion
 from open_fdd.parity.datafusion_sql import prepare_rule_sql_for_datafusion
 from open_fdd.parity.duckdb_adapter import PACK_PG_PATH, _peak_rss_mb
-from open_fdd.parity.history_dedup import dedup_select_sql, dedup_sensor_select_sql
+from open_fdd.parity.history_dedup import dedup_sensor_select_sql
 from open_fdd.runtime.datafusion.contract import SCRATCH_TABLES
 from open_fdd.runtime.datafusion.session import prepare_runtime_context
 
@@ -55,8 +55,7 @@ class DataFusionFddRuntime:
             pq = str(p.resolve())
             if name == "history":
                 self._ctx.register_parquet("_history_raw", pq)
-                select_sql = dedup_select_sql(spec["history"], source="_history_raw")
-                self._ctx.sql(f"CREATE OR REPLACE VIEW history AS {select_sql}").collect()
+                register_aligned_history(self._ctx, spec["history"], "_history_raw")
             elif name == "sensor_history":
                 self._ctx.register_parquet("_sensor_history_raw", pq)
                 select_sql = dedup_sensor_select_sql(spec["sensor_history"], source="_sensor_history_raw")

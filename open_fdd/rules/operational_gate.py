@@ -148,9 +148,6 @@ PUMP_PROOF_ROLES = (
 PUMP_CMD_FALLBACK = ("pump-cmd", "chilled_water_pump_command", "hw-pump-cmd")
 
 VAV_AIRFLOW_PROOF_LPS = 23.59735  # L/s (SI); sql/fdd/runtime_defaults.json VAV_AIRFLOW_PROOF_LPS (VAV-4, VAV-7 SQL)
-#: #1922: how long a missing operating_mode_status sample carries the last known mode (s); past it the sample is unknown
-#: (not assessable). sql/fdd/runtime_defaults.json MODE_HOLD_SECONDS, equal to MAX_GAP_HOURS (the run-proof as-of bound).
-MODE_HOLD_SECONDS = 3600.0
 
 COMPRESSOR_ROLES = ("compressor_operating_status", "equipment-enable", "supply_fan_operating_status", "supply_fan_command")
 
@@ -162,51 +159,24 @@ def _series_on(series: pd.Series, *, threshold: float = FAN_ON_MIN) -> pd.Series
     return as_bool(series)
 
 
-def held_input_state(
-    df: pd.DataFrame,
-    column: str,
-    *,
-    poll_seconds: float = 300.0,
-    hold_seconds: float | None = None,
-) -> tuple[pd.Series, pd.Series] | None:
-    """(known, carried_value) for a scalar input column (ADR-015), or None when the role is not bound.
+def input_state(df: pd.DataFrame, column: str) -> tuple[pd.Series, pd.Series] | None:
+    """(known, value) of one input column, or None when the role is not bound (ADR-015).
 
-    A missing sample is UNKNOWN: the last known value carries forward for ``hold_seconds`` (3600 s by default, equal to
-    ``MODE_HOLD_SECONDS`` and ``MAX_GAP_HOURS``), then ``known`` is False. Callers must read ``known`` before interpreting
-    ``carried_value``. A column with no non-null value at all is not bound (``None``), same as a missing column (#1946).
+    A sample without a value is unknown. Nothing is carried here: the alignment step already gave every row its latest sample no older
+    than ``MAX_GAP_HOURS`` (:mod:`open_fdd.parity.history_align`, ADR-019). A column with no value at all is not bound (#1946).
     """
-    if column not in df.columns:
+    if column not in df.columns or not df[column].notna().any():
         return None
-    values = df[column]
-    num = pd.to_numeric(values, errors="coerce")
-    has_text = values.notna() & num.isna()
-    if not num.notna().any() and not has_text.any():
-        return None
-    hold = MODE_HOLD_SECONDS if hold_seconds is None else float(hold_seconds)
-    if isinstance(df.index, pd.DatetimeIndex):
-        t = pd.Series((df.index - df.index[0]).total_seconds().astype("float64"), index=df.index)
-    else:
-        t = pd.Series(np.arange(len(df), dtype="float64") * max(poll_seconds, 1.0), index=df.index)
-    observed = num.notna() | has_text
-    last_t = t.where(observed).ffill()
-    known = (last_t.notna() & ((t - last_t) <= hold)).fillna(False).astype(bool)
-    carried = values.ffill()
-    return known, carried
+    return df[column].notna(), df[column]
 
 
-def control_loop_mode_state(
-    df: pd.DataFrame,
-    *,
-    poll_seconds: float = 300.0,
-    hold_seconds: float | None = None,
-) -> tuple[pd.Series, pd.Series] | None:
+def control_loop_mode_state(df: pd.DataFrame) -> tuple[pd.Series, pd.Series] | None:
     """(known, on) of ``operating_mode_status`` for the control-loop gate (#1922), or None when the mode is not bound."""
-    state = held_input_state(df, "operating_mode_status", poll_seconds=poll_seconds, hold_seconds=hold_seconds)
+    state = input_state(df, "operating_mode_status")
     if state is None:
         return None
-    known, carried = state
-    on = (pd.to_numeric(carried, errors="coerce") > MODE_ON_MIN).fillna(False).astype(bool)
-    return known, on & known
+    known, mode = state
+    return known, (pd.to_numeric(mode, errors="coerce") > MODE_ON_MIN).fillna(False).astype(bool)
 
 
 def _first_present_on(
@@ -219,6 +189,18 @@ def _first_present_on(
         if role in df.columns and df[role].notna().any():
             return _series_on(df[role], threshold=threshold), role
     return None, None
+
+
+def _box_air_where_fan_unknown(df: pd.DataFrame, mask: pd.Series, rule_id: str) -> pd.Series:
+    """A terminal box has no fan of its own. On a row without a fan reading, VAV-7 takes the airflow as proof and the other box rules
+    leave it to their own airflow test, row by row as the SQL does."""
+    known = pd.Series(False, index=df.index)
+    for role in ("supply_fan_operating_status", "supply_fan_command"):
+        if role in df.columns:
+            known |= df[role].notna()
+    if rule_id != "VAV-7" or "discharge_air_volume_flow_rate" not in df.columns:
+        return mask.where(known, True)
+    return mask.where(known, pd.to_numeric(df["discharge_air_volume_flow_rate"], errors="coerce") > VAV_AIRFLOW_PROOF_LPS)
 
 
 def resolve_fan_running(df: pd.DataFrame, *, command_fallback: bool = True) -> tuple[pd.Series, str]:
@@ -286,14 +268,10 @@ def resolve_conditional(
 ) -> tuple[pd.Series, str]:
     """Point/context-aware gates for CONDITIONAL rules."""
     params = params or {}
-    if rule_id == "VAV-1":
-        from open_fdd.rules.cookbook_catalog import vav1_occupied_mask
+    if rule_id in ("VAV-1", "ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP"):
+        from open_fdd.rules.cookbook_catalog import occupied_mask_of
 
-        return vav1_occupied_mask(df, params)
-    if rule_id in ("ZONE-CO2-HI", "ZONE-RH", "ZONE-TEMP-SP"):
-        from open_fdd.rules.cookbook_catalog import zone_comfort_occupied_mask
-
-        return zone_comfort_occupied_mask(df, params)
+        return occupied_mask_of(df, params)
     if rule_id == "DMP-1":
         fan, src = resolve_fan_running(df)
         if "outdoor_air_intake_damper_position_command" in df.columns:
@@ -374,6 +352,8 @@ def resolve_operational_mask(
 
     if spec.kind == "fan_running":
         active, src = resolve_fan_running(df, command_fallback=spec.command_fallback_allowed)
+        if rule_id.startswith("VAV-"):
+            active = _box_air_where_fan_unknown(df, active, rule_id)
     elif spec.kind == "hydronic_flow":
         active, src = resolve_hydronic_running(df, command_fallback=spec.command_fallback_allowed)
     elif spec.kind == "compressor":
@@ -382,11 +362,9 @@ def resolve_operational_mask(
         active, src = resolve_equipment_energized(df, command_fallback=spec.command_fallback_allowed)
     elif spec.kind == "control_loop":
         active, src = resolve_fan_running(df, command_fallback=spec.command_fallback_allowed)
-        state = control_loop_mode_state(
-            df, poll_seconds=poll_seconds, hold_seconds=float(params.get("mode_hold_seconds", MODE_HOLD_SECONDS))
-        )
+        state = control_loop_mode_state(df)
         if state is not None:
-            # #1922: unknown mode (past the hold bound) is not assessable, not off and not on
+            # #1922: an unknown mode is not assessable, not off and not on
             active = active & state[1]
             src = f"{src}+operating_mode_status"
     elif spec.kind == "conditional":

@@ -12,6 +12,9 @@ Only the standard library is used here. Every value is SI (degC, Pa, L/s, kW, ..
 Seeds: seed 0 is the data the JS generator produces (its only "seed" is a hash of each column name). Other seeds salt
 that hash (and, for ``basic``, move the series start by whole weeks), so they are different but structurally identical datasets. The
 known-difference list is validated on seed 0 only.
+
+Every unit has every role, so that every rule runs on every unit: an air handler here also has a terminal box's reheat valve. A
+site binds only the roles its equipment has, so hours can differ: COIL-PERF does not judge while a reheat valve is open.
 """
 from __future__ import annotations
 
@@ -939,6 +942,6 @@ def _apply_inject(per_equip, ids, steps, step_seconds) -> dict:
         row["occupancy_status"] = "1.0"                              # 24/7 use is scheduled: SCHED-1 stays quiet (its NULL-zone handling differs)
         co2 = row["zone_air_co2"]
         row["zone_air_co2"] = None if co2 is None else min(co2 + 300.0, 1000.0)   # XS-CLIP: the CO2 sensor tops out at 1000 ppm
-        if i % 20 != 0:
-            row["zone_air_temperature"] = None                        # FCU-SENSOR-NULL: 95 % of the zone readings are missing
+        if i >= len(last) // 20:
+            row["zone_air_temperature"] = None                        # FCU-SENSOR-NULL: the zone sensor dies, 95 % of its readings are missing
     return {"inject": {"windows": windows}}

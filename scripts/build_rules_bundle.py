@@ -59,7 +59,7 @@ VERSION_FILE = ROOT / "VERSION"
 DIST = ROOT / "dist"
 # What sql/fdd/render_rule.py reads, shipped at the same relative paths under templates/.
 # The loader (render_rule.py) names its own rule-source glob and extra files, so the zip cannot drift from it.
-TEMPLATE_FILES = ["sql/fdd/render_rule.py", "sql/fdd/hold_asof_fragments.py", "open_fdd/rules/sql_include_scan.py",
+TEMPLATE_FILES = ["sql/fdd/render_rule.py", "open_fdd/rules/sql_include_scan.py",
                   *render_rule.LOADER_FILES, "sql/fdd/tuning_catalog.json", "sql/fdd/runtime_defaults.json",
                   "sql/fdd/role_map.json", "open_fdd/rules/sensor_sweep_catalog.py", "open_fdd/analytics/zone_band.py",
                   "open_fdd/data/sensor_sweep_roles.json", "open_fdd/data/sensor_sweep_limits.json",
@@ -120,6 +120,14 @@ def input_sample_sql(contract: dict) -> str:
             f"-- {src['doc']}\n"
             "CREATE SCHEMA IF NOT EXISTS fdd;\n"
             f"CREATE TABLE IF NOT EXISTS fdd.input_sample (\n{cols},\n  PRIMARY KEY (site_id, point_key, ts)\n);\n")
+
+
+def align_history_sql(pack: dict) -> str:
+    """The alignment step as a script on the temporary ``history`` table. The same text runs on PostgreSQL and DuckDB."""
+    names = ", ".join(f'"{c["name"]}"' for c in pack["contract"]["history"])
+    return ("-- Run once, after history is filled and before any rule: every role on its equipment's own clock (README.md).\n"
+            f"CREATE TEMPORARY TABLE history_aligned AS\n{pack['history_align_sql'].strip()};\n"
+            f"DELETE FROM history;\nINSERT INTO history ({names}) SELECT {names} FROM history_aligned;\nDROP TABLE history_aligned;\n")
 
 
 def role_inputs(contract: dict, roles_doc: dict) -> dict[str, dict]:
@@ -238,6 +246,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
     files["schema/core.duckdb.sql"] = core_duckdb(core)
     files["schema/input_sample.sql"] = input_sample_sql(contract)
     files["schema/inputs.sql"] = _text(CONTRACT_SQL)
+    files["schema/align_history.sql"] = align_history_sql(pg)
     files["schema/fault_correlation.sql"] = _text(ROOT / "sql" / "fdd" / "fault_correlation.sql")
     for rel in TEMPLATE_FILES + sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob(TEMPLATE_GLOB)):
         files[f"templates/{rel}"] = _text(ROOT / rel)
@@ -271,6 +280,7 @@ def build_manifest(version: str) -> tuple[dict, dict[str, str]]:
         "sqlite_udfs": [],
         "schema": {"core": "schema/core.sql", "core_duckdb": "schema/core.duckdb.sql",
                    "input_sample": "schema/input_sample.sql", "inputs": "schema/inputs.sql",
+                   "align_history": "schema/align_history.sql",
                    "fault_correlation": "schema/fault_correlation.sql",
                    "helpers": {"postgresql": "helpers/postgres.sql", "timescaledb": "helpers/postgres.sql",
                                "duckdb": "helpers/duckdb.sql"}},
