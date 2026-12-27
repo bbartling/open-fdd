@@ -118,6 +118,8 @@ def _pandas(case):
 def _not_assessed_status(case):
     if case["expect"] == "no_run_proof":
         return "SKIPPED_NO_RUN_PROOF"
+    if case["expect"] == "no_active_time":
+        return "SKIPPED_EQUIPMENT_OFF"
     if case["rule"] == "XS-MIX":
         return "SKIPPED_MISSING_ROLES"   # a required temperature role is not bound
     return f"NOT_ASSESSED_{case['expect'].upper()}"
@@ -140,7 +142,8 @@ def test_sql_matches_the_fixture_and_pandas(engine, case):
     row = ENGINES[engine](case)
     if isinstance(case["expect"], str):
         assert row["assessment"] == case["expect"], (engine, row)
-        assert row["fault_hours"] is None and row["fault_pct"] is None and row["covered_hours"] == 0, (engine, row)
+        assert row["fault_hours"] is None and row["fault_pct"] is None, (engine, row)
+        assert row["active_hours" if case["expect"] == "no_active_time" else "covered_hours"] == 0, (engine, row)
         return
     assert row["assessment"] == "assessed", (engine, row)
     assert float(row["fault_hours"]) == pytest.approx(case["expect"], abs=1e-5), (engine, row)

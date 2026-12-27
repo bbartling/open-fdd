@@ -82,7 +82,7 @@
         "return_air_temperature": 22.0,
         "mixed_air_temperature": 33.0
       },
-      "expect": 0.0
+      "expect": "no_active_time"
     },
     {
       "id": "mix_shorter_than_confirm",
