@@ -56,5 +56,5 @@ elapsed_window AS (
       AND window_first_prev_epoch >= segment_start_epoch AND window_first_prev_value > window_max
       THEN window_first_prev_value ELSE window_max END AS elapsed_window_max
   FROM segments_window
-  LEFT JOIN sensor_step ON sensor_step.equipment_id = segments_window.equipment_id AND sensor_step.series_id = segments_window.series_id
+  LEFT JOIN sensor_step USING (equipment_id, series_id)
 )
