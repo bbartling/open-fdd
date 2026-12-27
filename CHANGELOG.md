@@ -29,6 +29,10 @@ A fix release. Sites whose points come from more than one device can see faults 
   sample. After that the rule counts no covered time and no fault. Rules reported a whole healthy day from a sensor that stopped after half an
   hour, and some, such as FC8, read a silent valve command as "closed" and reported faults. The time of the known hour still counts.
   This covers a setpoint that is mapped and sent nothing in the window. ADR-015 has the rule.
+- **No rule passes a unit it never saw run (#2124).** A duct pressure sensor that stopped before the fan started gave FC1 a PASS, 0 h, from the
+  hours the fan was off. FC1 to FC15, XS-MIX, VAV-4, VAV-6, COIL-PERF and FILTER-LOAD now give no result (NULL) without active hours, as the other
+  gated rules did. The GL36 rules also give no result when the unit ran for less than 5 % of the window: they said 0 hours, whatever they found.
+  COIL-PERF and FILTER-LOAD no longer count running time in which their valve, temperatures, filter pressure or airflow sent nothing.
 - **VAV-7 measures its fixed-airflow hour in time.** It counted twelve rows, which is twelve minutes on points read every minute, and called healthy
   boxes stuck. One absurd airflow value no longer stops the rule on PostgreSQL.
 - **SV-FLATLINE finds a stuck sensor that reports every 31 to 60 minutes.** It said PASS. A sensor that reports less often than hourly is not
@@ -37,7 +41,7 @@ A fix release. Sites whose points come from more than one device can see faults 
 - **FCU-MODE-CYCLE no longer counts a missed cooling sample as a mode change,** and does not judge a unit whose heating or cooling command is silent.
 - **VAV-7 reads a fixed airflow from real samples only.** The carried copies of the last sample looked like a fixed flow on a healthy box whose airflow reports every 45 minutes or slower, or stops. A fixed flow now needs three samples over 40 minutes.
 - **A silent occupancy point is no longer "occupied"** in ZONE-TEMP-SP, ZONE-RH, ZONE-CO2-HI and VAV-1. It gave false faults at night. That time is not judged now.
-- **SV-FLATLINE leaves healthy sensors with a coarse display alone.** A sensor that shows half degrees or whole percent stands still for hours. How long is "flat" now follows the smallest step between values the sensor holds: 1 hour as before for fine steps, 9 hours for half degrees, 12 at most. One odd or averaged reading does not count. A sensor that changes fewer than three times, or fewer than 2.5 times a day, is stuck: its few jumps do not lengthen the wait. A run of fewer than four readings is not judged.
+- **SV-FLATLINE leaves healthy sensors with a coarse display alone.** A sensor that shows half degrees or whole percent stands still for hours. How long is "flat" now follows the smallest step between values the sensor holds: 1 hour as before for fine steps, 9 hours for half degrees, 12 at most. One odd or averaged reading does not count. A sensor that changes fewer than three times, or fewer than 2.5 times a day, is stuck: its few jumps do not lengthen the wait. Two changes about eight hours apart in a 24-hour window are not judged: that is a sensor with three changes a day as much as a stuck one that jumps twice. A run of fewer than four readings is not judged.
 - **SV-FLATLINE joins samples of an hourly sensor that is one poll late** (65 minutes instead of 60).
 - **ECON-3, ECON-6 and ECON-7 without web weather have no result.** The start-up check answered for the first sample.
 - **VAV-1, SCHED-1 and the zone metrics hold a zone sample for one hour, not two.**

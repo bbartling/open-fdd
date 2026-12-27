@@ -977,7 +977,14 @@ def run_cookbook_rule(
             params_fingerprint=fp,
             pct_mask=pct_mask_val,
         )
-        if (unknown_sp | unknown_input).any() and rule.id in cb.NO_ACTIVE_TIME_NOT_ASSESSED and not result.metrics.get("active_hours"):
+        never_active = (rule.id in cb.NO_ACTIVE_TIME_NOT_ASSESSED and pct_mask_val is not None
+                        and hours_true(pct_mask_val.reindex(d.index).fillna(False).astype(bool), poll_seconds) <= 0.0)
+        if never_active and proof_ok is not None and hours_true(proof_ok.reindex(d.index).fillna(False).astype(bool), poll_seconds) <= 0.0:
+            return equipment_off(
+                rule.id, equipment_id, site_id=sid, building_id=bid, equipment_type=eq_type, metrics=result.metrics,
+                notes="SKIPPED_EQUIPMENT_OFF — the equipment was never proven on.", params_fingerprint=fp,
+            )
+        if (unknown_sp | unknown_input).any() and never_active:
             why = "setpoint_unknown" if unknown_sp.any() else "input_unknown"
             result.status = f"NOT_ASSESSED_{why.upper()}"
             result.fault_hours = None

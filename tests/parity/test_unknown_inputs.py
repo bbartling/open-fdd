@@ -265,8 +265,22 @@ def test_a_sensor_that_only_jumps_once_or_twice_a_day_is_stuck(engine, jump):
     """The jump was read as the size of its display: up to 12 h of waiting, starting again at each jump, so a PASS."""
     minutes = list(range(0, 1440, 5))
     assert flatline(engine, minutes, lambda h: 22 + jump * (h >= 12))["fault_hours"] > 21
-    assert flatline(engine, minutes, lambda h: 22 + jump * ((h >= 8) + (h >= 16)))["fault_hours"] > 20
+    assert flatline(engine, minutes, lambda h: 22 + jump * ((h >= 5) + (h >= 17)))["fault_hours"] > 20
     assert flatline(engine, minutes, lambda h: 22 + jump * (12 <= h < 12.2))["fault_hours"] > 21
+
+
+@pytest.mark.parametrize("engine", ENGINES[:-1])
+@pytest.mark.parametrize("step", [0.5, 1.3])
+def test_two_changes_eight_hours_apart_are_not_judged(engine, step):
+    """Three even changes a day are healthy. In one of eight hourly windows the third falls on the edge, and the two that are left are
+    the same readings as a stuck sensor that jumps twice: neither a fault nor a pass. Longer than its display explains is stuck."""
+    minutes = list(range(0, 1440, 5))
+    for value in (lambda h: 22 + step * (8 <= h < 16), lambda h: 22 + step * ((h >= 8) + (h >= 16))):
+        got = flatline(engine, minutes, value)
+        assert got["fault_hours"] is None and got["covered_hours"] == 0
+    assert flatline(engine, minutes, lambda h: 22 + step * (7 <= h < 15))["covered_hours"] == 0
+    assert flatline(engine, minutes, lambda h: 22 + step * (4 <= h < 14.5))["fault_hours"] > 20
+    assert flatline(engine, minutes, lambda h: 22 + 0.2 * (8 <= h < 16))["fault_hours"] > 20, "a display in tenths moves within hours"
 
 
 COOL_DAY = {"weather_service_air_temperature": 10.0, "weather_service_air_dew_point_temperature": 5.0}

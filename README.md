@@ -44,7 +44,7 @@ in CI. Drop them into the database you already have. Want it turnkey? Run the
 
 ```bash
 pip install open-fdd
-pip install "open-fdd[duckdb]"
+pip install "open-fdd[duckdb]"    # DuckDB 2 needs a processor with AVX2 (it stops with "illegal instruction" without)
 ```
 
 The bare install is ECM and ROI calculators (stdlib). Combine extras in one command, for example

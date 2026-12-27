@@ -74,7 +74,7 @@
         "discharge_air_volume_flow_rate": 2000.0,
         "filter_air_pressure_delta": 350.0
       },
-      "expect": 0.0,
+      "expect": "no_active_time",
       "path": "filter_dp"
     },
     {

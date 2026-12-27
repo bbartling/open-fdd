@@ -347,6 +347,8 @@ def reference_from_frames(
                 status = res.notes if str(res.notes).startswith("ERROR") else f"ERROR {res.notes}"
             item = {"pandas": None if ph is None else float(ph), "status": status}
             if res is not None:  # samples the rule assessed after its operational gate (motor status / command)
+                if status == "SKIPPED_EQUIPMENT_OFF" and int((res.metrics or {}).get("active_sample_count") or 0) > 0:
+                    item["ran_under_floor"] = True    # it ran, for less than minimum_active_coverage_pct: no result, but active time
                 item["active_samples"] = int(res.sample_count or 0)
                 if (res.metrics or {}).get("active_hours") is not None:
                     item["active_hours"] = float(res.metrics["active_hours"])   # #1723: the fault_pct denominator

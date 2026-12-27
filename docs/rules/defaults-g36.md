@@ -61,7 +61,14 @@ Limits of SV-FLATLINE, by design:
 - It waits as long as the sensor's own steps ask for: 1 h for fine steps, 9 h for half degrees, 12 h for one degree, whole percent
   and coarser. A coarse sensor that gets stuck is found that much later.
 - A sensor that changes fewer than three times, or fewer than 2.5 times a day, is reported as stuck, also when a very steady room is the
-  reason. A stuck sensor with three or more jumps a day can pass.
+  reason: also a room that changes three times a day but then stands still for more than 9.6 hours. A stuck sensor with three or more
+  jumps a day can pass.
+- Two changes in the window that split it into stands no longer than the display explains (at most 9.6 hours) are not judged. The same
+  readings come from a healthy sensor whose third change falls just outside the window.
+
+A single odd reading counts for as long as it stands for. On data stored every 5 minutes, one value out of range is 5 minutes, long enough to
+confirm SV-RANGE and SV-SPIKE. On 1-minute data it is 1 minute and is not confirmed. The same sensor can so be a short fault on a host that keeps
+the last value of each 5 minutes and none on a host that keeps every reading.
 - It needs four readings in a row, each at most 65 minutes after the last.
 
 ## Inputs that report rarely

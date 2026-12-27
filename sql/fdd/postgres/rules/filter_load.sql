@@ -4,6 +4,7 @@ base AS (
   SELECT e.equipment_id, e.timestamp_utc,
     CAST(CASE
       WHEN {{REQUIRE_RUN_PROOF}} >= 0.5 AND COALESCE(operating_status, 0) <= 0.05 THEN 0
+      WHEN e.fan_on = 1 AND e.inputs_seen = 0 THEN NULL
       WHEN e.fan_on = 0 OR e.startup_ok = 0 THEN 0
       WHEN a.assessment = 'assessed' AND a.path = 'filter_dp'
        AND e.filter_air_pressure_delta BETWEEN 0.0 AND 2500.0 AND e.filter_air_pressure_delta > {{DP_DIRTY}}

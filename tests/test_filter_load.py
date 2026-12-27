@@ -23,7 +23,8 @@ ROLE_MAP = json.loads((ROOT / "sql/fdd/role_map.json").read_text(encoding="utf-8
 PACK = json.loads((ROOT / "sql/fdd/generated/pack-postgres.json").read_text(encoding="utf-8"))
 RULE = PACK["rules"]["FILTER-LOAD"]
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
-STATUS = {"no_filter_inputs": "SKIPPED_MISSING_ROLES", "insufficient_baseline": "NOT_ASSESSED_INSUFFICIENT_BASELINE"}
+STATUS = {"no_filter_inputs": "SKIPPED_MISSING_ROLES", "insufficient_baseline": "NOT_ASSESSED_INSUFFICIENT_BASELINE",
+          "no_active_time": "SKIPPED_EQUIPMENT_OFF"}
 
 
 def _aligned(rows):
@@ -61,7 +62,7 @@ def _frame(case):
 def _check(case, row):
     if isinstance(case["expect"], str):
         assert row["assessment"] == case["expect"]
-        assert row["fault_hours"] is None and row["covered_hours"] == 0
+        assert row["fault_hours"] is None and (row["covered_hours"] == 0 or case["expect"] == "no_active_time")
     else:
         assert row["assessment"] == "assessed" and row["filter_path"] == case["path"]
         assert row["fault_hours"] == pytest.approx(case["expect"], abs=1e-5)

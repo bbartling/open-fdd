@@ -32,4 +32,13 @@ h AS (
     END AS cool_drop
   FROM history
 ),
+seen AS (
+  -- no reading to judge by: a valve that reports at other times is silent, or no temperature pair is there
+  SELECT h.*,
+    CASE WHEN htg IS NULL AND (clg IS NULL OR COUNT(htg) OVER (PARTITION BY equipment_id) > 0) THEN 0
+         WHEN clg IS NULL AND COUNT(clg) OVER (PARTITION BY equipment_id) > 0 THEN 0
+         WHEN heat_rise IS NULL AND cool_drop IS NULL THEN 0
+         ELSE 1 END AS inputs_seen
+  FROM h
+),
 {{> coil_perf_pairs}}
