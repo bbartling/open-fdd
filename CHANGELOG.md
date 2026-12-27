@@ -3,7 +3,7 @@
 Two version lines: the SQL rules (`VERSION`, tags `vX.Y.Z`) and the PyPI package
 `open-fdd` (`pyproject.toml`, tags `open-fdd-vX.Y.Z`, which publish to PyPI).
 
-## 5.2.2 - unreleased (rules) / open-fdd 4.7.2 (PyPI)
+## 5.2.2 - 2026-12-27 (rules) / open-fdd 4.7.2 (PyPI)
 
 A fix release. Sites whose points come from more than one device can see faults that 5.2.0 and 5.2.1 reported as healthy.
 
