@@ -1,7 +1,20 @@
 -- Trailing window aggregates and elapsed-window bounds for SV-FLATLINE ({{> textbook_sv_flatline_window}}).
 -- "Flat" is a rate: less than the tolerance in FLATLINE_SECONDS. A sensor that only shows larger steps (half degrees, whole
--- percent) needs as many times longer to show that rate, at most 12 times. value_step is the smallest change it ever makes;
--- above 24 tolerances it is a jump, not a resolution. A sensor that never moves has no step and keeps the plain window.
+-- percent) needs as many times longer to show that rate, at most 12 times. Its step is the smallest change between values it holds:
+-- shown twice in a row, or for 20 minutes. One odd or averaged reading is not held. A sensor with fewer than 3 such changes, or
+-- fewer than 2.5 a day, stands still: its jumps say nothing about its display, and it keeps the plain window.
+next_reading AS (
+  SELECT equipment_id, series_id, epoch_seconds, value, LEAD(value) OVER w AS next_value, LEAD(epoch_seconds) OVER w AS next_value_epoch
+  FROM valid WINDOW w AS (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds)
+),
+held_change AS (
+  SELECT equipment_id, series_id, ABS(value - LAG(value) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds)) AS change
+  FROM next_reading WHERE ABS(next_value - value) <= 0.000001 OR next_value_epoch - epoch_seconds >= 1200
+),
+sensor_step AS (
+  SELECT equipment_id, series_id, MIN(change) AS value_step, COUNT(*) AS step_count
+  FROM held_change WHERE change > 0.000001 GROUP BY equipment_id, series_id
+),
 windowed AS (
   SELECT valid.*,
     MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_first_epoch,
@@ -10,8 +23,6 @@ windowed AS (
     FIRST_VALUE(previous_value) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_first_prev_value,
     FIRST_VALUE(previous_epoch) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_first_prev_epoch,
     COUNT(*) OVER (PARTITION BY equipment_id, series_id ORDER BY epoch_seconds RANGE BETWEEN {{FLATLINE_SECONDS}} PRECEDING AND CURRENT ROW) AS window_samples,
-    MIN(CASE WHEN ABS(value - previous_value) > 0.000001 THEN ABS(value - previous_value) END)
-      OVER (PARTITION BY equipment_id, series_id) AS value_step,
     MAX(CASE WHEN ABS(value - previous_value) > {{SV_FLATLINE_TOL}} THEN epoch_seconds END)
       OVER (PARTITION BY equipment_id, series_id, data_segment ORDER BY epoch_seconds ROWS UNBOUNDED PRECEDING) AS moved_epoch,
     -- a slow sensor has one or two readings per window: two or three equal ones are chance, four are a flat line
@@ -26,14 +37,16 @@ windowed AS (
 segments_window AS (
   SELECT windowed.*,
     MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_start_epoch,
-    MAX(epoch_seconds) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_end_epoch  -- shorter than the window: not judged
+    MAX(epoch_seconds) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_end_epoch,  -- shorter than the window: not judged
+    COUNT(*) OVER (PARTITION BY equipment_id, series_id, data_segment) AS segment_readings,  -- fewer than four: not judged either
+    MAX(epoch_seconds) OVER (PARTITION BY equipment_id, series_id) - MIN(epoch_seconds) OVER (PARTITION BY equipment_id, series_id) AS series_seconds
   FROM windowed
 ),
 elapsed_window AS (
-  SELECT segments_window.*,
+  SELECT segments_window.*, value_step,
     CASE WHEN window_samples >= 3 OR (ABS(value - third_value) <= {{SV_FLATLINE_TOL}} AND ABS(value - fourth_value) <= {{SV_FLATLINE_TOL}}) THEN 1 ELSE 0 END AS enough_alike,
     epoch_seconds - COALESCE(moved_epoch, segment_start_epoch) AS flat_seconds,
-    CASE WHEN value_step <= {{SV_FLATLINE_TOL}} OR value_step > 24.0 * {{SV_FLATLINE_TOL}} OR value_step IS NULL THEN 1.0
+    CASE WHEN value_step IS NULL OR value_step <= {{SV_FLATLINE_TOL}} OR step_count < 3 OR step_count * 86400.0 < 2.5 * series_seconds THEN 1.0
       WHEN value_step > 12.0 * {{SV_FLATLINE_TOL}} THEN 12.0
       ELSE value_step / {{SV_FLATLINE_TOL}} END * {{FLATLINE_SECONDS}} AS flat_seconds_needed,
     CASE WHEN window_first_epoch > epoch_seconds - {{FLATLINE_SECONDS}} AND window_first_prev_epoch <= epoch_seconds - {{FLATLINE_SECONDS}}
@@ -43,4 +56,5 @@ elapsed_window AS (
       AND window_first_prev_epoch >= segment_start_epoch AND window_first_prev_value > window_max
       THEN window_first_prev_value ELSE window_max END AS elapsed_window_max
   FROM segments_window
+  LEFT JOIN sensor_step ON sensor_step.equipment_id = segments_window.equipment_id AND sensor_step.series_id = segments_window.series_id
 )

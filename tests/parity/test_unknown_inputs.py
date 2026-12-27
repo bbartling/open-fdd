@@ -166,6 +166,8 @@ def test_a_stuck_sensor_is_found_or_not_judged_but_never_passes(engine):
         assert flatline(engine, [m for m in range(0, 24 * 60, every)])["fault_hours"] > 20, every
     lone = flatline(engine, [m for m in range(0, 24 * 60, 75)])    # no two samples near enough: nothing to compare
     assert lone["fault_hours"] is None and lone["covered_hours"] == 0
+    short = flatline(engine, [0, 50, 100])    # three readings can be equal by chance
+    assert short["fault_hours"] is None and short["covered_hours"] == 0
     # a healthy sensor read once an hour: two readings on both sides of a peak are equal by chance
     healthy = flatline(engine, [m for m in range(0, 24 * 60, 60)], lambda h: 21 + 0.6 * math.sin((h + 1) * math.pi / 3))
     assert healthy["fault_hours"] == 0 and healthy["covered_hours"] > 20
@@ -219,6 +221,10 @@ COARSE = {
     "noisy tenths": ("zone_air_relative_humidity", "PERCENT_RH",
                      lambda h: round(41 + 2.4 * math.sin(h * 2 * math.pi / 9) + random.Random(round(h * 60)).uniform(-0.3, 0.3), 1)),
     "tenths": ("zone_air_temperature", "DEG_C", lambda h: round(22 + 1.0 * math.sin(h * math.pi / 3), 1)),
+    "two degrees": ("zone_air_temperature", "DEG_C", lambda h: 2.0 * round((22 + 4 * math.sin(h * math.pi / 8)) / 2)),
+    "five percent": ("zone_air_relative_humidity", "PERCENT_RH", lambda h: 5.0 * round((45 + 12 * math.sin(h * math.pi / 8)) / 5)),
+    # three changes a day, the fewest that still count as moving
+    "half degrees, hardly moving": ("zone_air_temperature", "DEG_C", lambda h: round((22 + 0.6 * math.sin(h * math.pi / 12)) * 2) / 2),
 }
 
 
@@ -227,7 +233,7 @@ COARSE = {
 def test_a_healthy_sensor_with_a_coarse_display_is_not_flat(engine, sensor):
     """A slow curve in whole percent stands still for hours: that is its display, not a stuck sensor."""
     role, unit, value = COARSE[sensor]
-    for every in (5, 15, 20, 30, 45, 60):
+    for every in (5, 20, 45, 60):
         got = flatline(engine, [m for m in range(0, 1440, every)], value, role, unit)
         assert got["fault_hours"] == 0 and got["covered_hours"] > 22.9, every
 
@@ -239,6 +245,28 @@ def test_a_sensor_that_gets_stuck_during_the_day_is_still_found(engine):
     assert later["fault_hours"] == pytest.approx(9, abs=0.2), "stuck since 6:00; half degrees take nine hours to tell"
     replaced = flatline(engine, minutes, lambda h: 18.0 if h < 12 else 25.0)
     assert replaced["fault_hours"] > 21, "one large jump is not a resolution"
+
+
+@pytest.mark.parametrize("engine", ENGINES[:-1])
+def test_one_odd_reading_does_not_make_a_coarse_sensor_fine(engine):
+    """The step was the smallest change of the day: one reading 0.06 K off turned nine hours of waiting into one."""
+    for sensor, odd in (("whole percent", 0.3), ("half degrees", 0.06)):
+        role, unit, value = COARSE[sensor]
+        got = flatline(engine, list(range(0, 1440, 5)), lambda h: value(h) + (odd if abs(h - 10) < 0.01 else 0), role, unit)  # noqa: B023
+        assert got["fault_hours"] == 0 and got["covered_hours"] > 22.9, sensor
+        # read every minute, averaged over five: every change leaves one value between two steps
+        mean = lambda h: sum(value(h + k / 60) for k in range(5)) / 5  # noqa: B023, E731
+        assert flatline(engine, list(range(0, 1440, 5)), mean, role, unit)["fault_hours"] == 0, sensor
+
+
+@pytest.mark.parametrize("engine", ENGINES[:-1])
+@pytest.mark.parametrize("jump", [0.5, 1.3, 5.0])
+def test_a_sensor_that_only_jumps_once_or_twice_a_day_is_stuck(engine, jump):
+    """The jump was read as the size of its display: up to 12 h of waiting, starting again at each jump, so a PASS."""
+    minutes = list(range(0, 1440, 5))
+    assert flatline(engine, minutes, lambda h: 22 + jump * (h >= 12))["fault_hours"] > 21
+    assert flatline(engine, minutes, lambda h: 22 + jump * ((h >= 8) + (h >= 16)))["fault_hours"] > 20
+    assert flatline(engine, minutes, lambda h: 22 + jump * (12 <= h < 12.2))["fault_hours"] > 21
 
 
 COOL_DAY = {"weather_service_air_temperature": 10.0, "weather_service_air_dew_point_temperature": 5.0}

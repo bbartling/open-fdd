@@ -436,10 +436,10 @@ def _elapsed_segments(
             "silence_seconds": silent,
             "break_before": bool(i > 0 and float(epochs[i]) - float(epochs[i - 1]) > cap),
         })
-    if min_span_seconds > 0.0:    # a run of samples shorter than the window cannot be judged
+    if min_span_seconds > 0.0:    # a run of samples shorter than the window, or of fewer than four, cannot be judged
         starts = [i for i, row in enumerate(out) if i == 0 or row["break_before"]]
         for start, stop in zip(starts, [*starts[1:], len(out)]):
-            if float(epochs[stop - 1]) - float(epochs[start]) < min_span_seconds:
+            if stop - start < 4 or float(epochs[stop - 1]) - float(epochs[start]) < min_span_seconds:
                 for row in out[start:stop]:
                     row["normal_seconds"] = 0.0
     return out
@@ -466,16 +466,20 @@ def _actuator_range_at(
     return float(np.max(window) - np.min(window))
 
 
-def _flat_time_factor(values: np.ndarray, tolerance: float) -> float:
-    """How many times longer than the plain window a sensor must stand still, from the smallest step it ever makes.
+def _flat_time_factor(values: np.ndarray, times: np.ndarray, tolerance: float, max_silence: float) -> float:
+    """How many times longer than the plain window a sensor must stand still, from the smallest step between values it holds.
 
     Flat is a rate, less than ``tolerance`` per window: a sensor that shows half degrees needs nine hours to show 0.056 K per hour.
-    A step above 24 tolerances is a jump, not a resolution. A sensor that never moves keeps the plain window.
+    A value is held when it is shown twice in a row or for 20 minutes; one odd or averaged reading is not. A sensor with fewer than
+    3 such changes, or fewer than 2.5 a day, stands still: its jumps say nothing about its display, and it keeps the plain window.
     """
-    changes = np.abs(np.diff(values))
+    gaps = np.diff(times)
+    held = (gaps <= max_silence) & ((np.abs(np.diff(values)) <= 1e-6) | (gaps >= 1200))
+    changes = np.abs(np.diff(values[:-1][held]))
     changes = changes[changes > 1e-6]
-    factor = float(changes.min()) / tolerance if len(changes) and tolerance > 0 else 1.0
-    return min(factor, 12.0) if 1.0 < factor <= 24.0 else 1.0
+    if len(changes) < 3 or len(changes) * 86400.0 < 2.5 * (times[-1] - times[0]):
+        return 1.0
+    return min(max(float(changes.min()) / tolerance, 1.0), 12.0) if tolerance > 0 else 1.0
 
 
 def _window_flatline_mask(
@@ -504,9 +508,9 @@ def _window_flatline_mask(
         return result
     values = valid.to_numpy(dtype="float64")
     cutoff_width = max(0.0, float(hours)) * 3600.0
-    needed = cutoff_width * _flat_time_factor(values, tolerance)
-    flat_since = times[0]
     max_silence = max(0.0, float(max_silence_hours)) * 3600.0
+    needed = cutoff_width * _flat_time_factor(values, times, tolerance, max_silence)
+    flat_since = times[0]
     gate_values = gate.reindex(valid.index).fillna(False).to_numpy(dtype=bool) if gate is not None else None
     sp = pd.to_numeric(setpoint, errors="coerce") if setpoint is not None else None
     if sp is not None:

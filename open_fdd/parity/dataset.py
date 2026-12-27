@@ -12,6 +12,9 @@ Only the standard library is used here. Every value is SI (degC, Pa, L/s, kW, ..
 Seeds: seed 0 is the data the JS generator produces (its only "seed" is a hash of each column name). Other seeds salt
 that hash (and, for ``basic``, move the series start by whole weeks), so they are different but structurally identical datasets. The
 known-difference list is validated on seed 0 only.
+
+Every unit has every role, so that every rule runs on every unit: an air handler here also has a terminal box's reheat valve. A
+site binds only the roles its equipment has, so hours can differ: COIL-PERF does not judge while a reheat valve is open.
 """
 from __future__ import annotations
 

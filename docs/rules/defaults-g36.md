@@ -56,6 +56,21 @@ Sensor-error allowances belong in the multi-sensor equations above. They are not
 validity bands or setpoints. A constant reading can be legitimate (a well-controlled loop or idle equipment), so
 flatline is a suspected-stuck indication only.
 
+Limits of SV-FLATLINE, by design:
+
+- It waits as long as the sensor's own steps ask for: 1 h for fine steps, 9 h for half degrees, 12 h for one degree, whole percent
+  and coarser. A coarse sensor that gets stuck is found that much later.
+- A sensor that changes fewer than three times, or fewer than 2.5 times a day, is reported as stuck, also when a very steady room is the
+  reason. A stuck sensor with three or more jumps a day can pass.
+- It needs four readings in a row, each at most 65 minutes after the last.
+
+## Inputs that report rarely
+
+- **Occupancy** that reports only when it changes is known for an hour after each change. The rest of the day is not judged by
+  ZONE-TEMP-SP, ZONE-RH, ZONE-CO2-HI and VAV-1. Trend it at least once an hour, or use a schedule instead of the point.
+- **Outdoor air** falls back to the web weather when the site's own sensor sent nothing in the whole window (ECON-4, OA-1 and the others that read
+  outdoor air). The web differs from the sensor by a degree or two, which can turn into fault hours. SV-STALE reports the silent sensor.
+
 ## Known label and default issues
 
 - FC1 `eps_vfd_spd` was labelled "GL36 default 5 %" with a 0.13 default. The label is corrected; the value is unchanged.

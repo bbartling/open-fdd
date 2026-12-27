@@ -2,7 +2,7 @@
 WITH {{> sv_sweep_flatline_through_valid}}, {{> textbook_sv_flatline_window}},
 signals AS (
   SELECT elapsed_window.*,
-    CASE WHEN next_epoch IS NULL OR next_epoch <= epoch_seconds OR segment_end_epoch - segment_start_epoch < {{FLATLINE_SECONDS}} THEN 0.0 ELSE next_epoch - epoch_seconds END AS dt_seconds,
+    CASE WHEN next_epoch IS NULL OR next_epoch <= epoch_seconds OR segment_readings < 4 OR segment_end_epoch - segment_start_epoch < {{FLATLINE_SECONDS}} THEN 0.0 ELSE next_epoch - epoch_seconds END AS dt_seconds,
     CAST(CASE WHEN segment_start_epoch <= epoch_seconds - {{FLATLINE_SECONDS}} AND elapsed_window_max - elapsed_window_min <= {{SV_FLATLINE_TOL}}
       AND enough_alike = 1 AND flat_seconds >= flat_seconds_needed - 1 AND energized = 1 AND NOT (window_sp_missing = 0 AND window_track_err IS NOT NULL AND window_track_err <= {{TRACK_TOL}} AND actuator_moved = 1)
       THEN 1 ELSE 0 END AS INT) AS raw_fault FROM elapsed_window
